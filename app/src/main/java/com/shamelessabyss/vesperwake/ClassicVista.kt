@@ -169,6 +169,15 @@ internal class SkyTransit {
     private var datum=0.0
     private var target=0.0
     private var continental=false
+    // Grove pages arrive on a different cadence from display frames. Keep
+    // only the last presentation words through a short missing-page gap,
+    // never an old road, forest, actor, or save. Three 6-tick observations.
+    private var observedAt=Double.NaN
+    private var observedRegion=0
+    private var observedNeighbor=0
+    private var observedShare=0
+    private var observedShade=0
+    private var observedZenith=0
 
     fun draw(b:LumenQuadBatch,w:Int,h:Int,u:Float,cx:Double,cy:Double,
              left:Int,top:Int,cols:Int,tiles:IntArray,road:WaterRoad?,world:Long,
@@ -179,7 +188,22 @@ internal class SkyTransit {
         val row=if(continent)road!!.surfaceRow.toDouble() else flume.toDouble()
         val now=tick.toDouble()+fraction.coerceIn(0.0,1.0)
         val elapsed=now-lastTime
+        val reset=!elapsed.isFinite() || elapsed< -1.01 || elapsed>90 || seed!=world || session!=visit ||
+            continent!=continental || abs(cx-lastX)>30 || abs(cy-lastY)>12
+        if(reset) observedAt=Double.NaN
+        val sky=if(continent)road?.scenery else null
+        if(sky!=null && sky.horizon in 1..23) {
+            observedAt=now
+            observedRegion=sky.horizon
+            observedNeighbor=sky.neighbor
+            observedShare=sky.approach
+            observedShade=sky.shade
+            observedZenith=sky.zenith
+        }
+        val age=now-observedAt
+        val recent=continent && age>= -1.01 && age<=18.0
         val region=when {
+            recent -> observedRegion
             continent -> road!!.skyRegion(cy)
             biome==Biome.VITRIAL_STEPPE -> 6
             classicVisible && b.artReady && biome==Biome.LANTERNFEN -> 1
@@ -194,11 +218,9 @@ internal class SkyTransit {
             return id+(if(rain)32 else 0)+64*band
         }
         val key=style(region)
-        val sky=if(continent)road?.scenery else null
-        val adjacent=sky?.neighbor?.takeIf { it in 1..23 } ?: region
-        val shade=(sky?.shade ?: 0).coerceIn(0,100)*.01
-        if(!elapsed.isFinite() || elapsed< -1.01 || elapsed>90 || seed!=world || session!=visit ||
-            continent!=continental || abs(cx-lastX)>12 || abs(cy-lastY)>12) {
+        val adjacent=if(recent && observedNeighbor in 1..23)observedNeighbor else region
+        val shade=if(recent)observedShade.coerceIn(0,100)*.01 else 0.0
+        if(reset) {
             exchange.reset(key)
             veil=shade
             datum=row
@@ -214,7 +236,14 @@ internal class SkyTransit {
             val delta=(target-datum).coerceIn(-1.0,1.0)
             datum+=delta*(.125*dt)
             target=row
-            exchange.advance(key,style(adjacent),sky?.approach ?: 0,dt)
+            // Give large surface silhouettes twice the travel time of a
+            // shaft or weather cue. The same clock runs backwards on a
+            // reversal and is independent of 30/60/120 Hz presentation.
+            val lower=exchange.lower and 31
+            val upper=exchange.upper and 31
+            val surface=continent && region in 1..8 && lower in 1..8 && upper in 1..8 &&
+                (lower!=upper || region!=lower || adjacent!=region)
+            exchange.advance(key,style(adjacent),if(recent)observedShare else 0,if(surface)dt*.5 else dt)
             veil+=(shade-veil).coerceIn(-.04*dt,.04*dt)
         }
         val weight=exchange.weight
@@ -267,7 +296,7 @@ internal class SkyTransit {
         // stay legible. No terrain read or extra texture is needed here.
         // One gradient in the existing Vulkan batch. The foreground, HUD
         // and light mask keep their unmodified contrast.
-        val zenith=sky?.zenith ?: 0
+        val zenith=if(recent)observedZenith else 0
         if(zenith!=0) b.gradient(0f,0f,w.toFloat(),h.toFloat(),0x29000000 or zenith,0x08000000 or zenith)
         if(veil>0.004) {
             val dusk=(veil*135).toInt() shl 24

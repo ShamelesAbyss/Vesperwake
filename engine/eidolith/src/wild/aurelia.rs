@@ -1,4 +1,5 @@
-//! Temporary movement and defense. The WLD1 save continues to hold only durable history.
+//! Temporary movement, grapple pendulum physics, and defense.
+//! The WLD1 save continues to hold only durable history.
 use super::VesperWorld;
 use crate::cataclysm::Boss;
 
@@ -8,8 +9,9 @@ pub(crate) struct Action {
     pub guard: u8,
     pub ward: u16,
     rest: u8,
-    anchor: Option<(i32, i32)>,
+    pub(crate) anchor: Option<(i32, i32)>,
     vx: f64,
+    tether_len: f64,
 }
 
 impl VesperWorld {
@@ -89,22 +91,28 @@ impl VesperWorld {
             263 => self.launch_skill(dx, dy),
             259 => {
                 if self.wild.action.anchor.take().is_some() {
+                    self.wild.action.tether_len = 0.0;
+                    if let Some(s) = self.leviathan.get_mut() {
+                        s.grapple_vel = (0.0, 0.0);
+                    }
                     return true;
                 }
                 let Some(anchor) = self.grapple_anchor(dx, dy) else {
                     return false;
                 };
+                let length = self.grapple_path(anchor.0, anchor.1).2;
                 self.wild.action.anchor = Some(anchor);
+                self.wild.action.tether_len = length.clamp(1.5, 10.5);
+                self.leviathan.ensure_mut().grapple_vel = (self.wild.action.vx, self.vy);
                 self.wild.action.riding = false;
                 true
             }
             260 => {
-                if self.wild.hunt.is_some()
-                    || !self
-                        .wild
-                        .history
-                        .as_ref()
-                        .is_some_and(|h| h.has(Boss::FenCrown))
+                if !self
+                    .wild
+                    .history
+                    .as_ref()
+                    .is_some_and(|h| h.has(Boss::FenCrown))
                 {
                     return false;
                 }
@@ -118,9 +126,16 @@ impl VesperWorld {
                 self.wild.action.ward = 600;
                 true
             }
-            262 if self.wild.hunt.is_some() && self.wild.action.rest == 0 => {
+            262 if (self.wild.hunt.is_some()
+                || self.leviathan.get().is_some_and(|s| {
+                    s.projectiles.active_count() > 0 || s.ecosystem.entity_count() > 0
+                }))
+                && self.wild.action.rest == 0 =>
+            {
                 self.wild.action.guard = 24;
                 self.wild.action.rest = if self.roots.kit.buckler() { 36 } else { 48 };
+                let s = self.leviathan.ensure_mut();
+                s.player_combat.guard.raise(0.0, 12);
                 true
             }
             _ => false,
@@ -132,7 +147,7 @@ impl VesperWorld {
         a.guard = a.guard.saturating_sub(1);
         a.rest = a.rest.saturating_sub(1);
         a.ward = a.ward.saturating_sub(1);
-        if self.wild.hunt.is_some() || self.lift_ticks > 0 || self.bell.view.site.is_some() {
+        if self.lift_ticks > 0 || self.bell.view.site.is_some() {
             a.anchor = None;
             a.vx = 0.;
             a.riding = false;
@@ -141,11 +156,25 @@ impl VesperWorld {
             let (dx, dy, len, clear) = self.grapple_path(x, y);
             let a = &mut self.wild.action;
             if clear {
-                let tension = ((len - 1.5) * 0.019).clamp(0., 0.06);
-                a.vx = (a.vx * 0.93 + dx / len * tension + axis * 0.007).clamp(-0.165, 0.165);
-                return (a.vx, dy / len * tension);
+                // Radial pendulum constraint conserving tangential speed + horizontal swing pump.
+                let nx = -dx / len.max(1e-5);
+                let ny = -dy / len.max(1e-5);
+                let mut vx = a.vx * 0.992 + axis * 0.011;
+                let mut vy = self.vy + 0.018;
+                // Remove outward radial velocity when taut to preserve tangential arc speed.
+                let radial_v = vx * nx + vy * ny;
+                if radial_v > 0.0 {
+                    vx -= nx * radial_v;
+                    vy -= ny * radial_v;
+                }
+                let tension = ((len - a.tether_len.max(1.5)) * 0.024).clamp(0., 0.075);
+                vx = (vx + (dx / len) * tension).clamp(-0.22, 0.22);
+                let pull = ((dy / len) * tension + (vy - self.vy) * 0.25).clamp(-0.18, 0.08);
+                a.vx = vx;
+                return (vx, pull);
             }
-            a.anchor = None;
+            self.wild.action.anchor = None;
+            self.wild.action.tether_len = 0.0;
         }
         let a = &mut self.wild.action;
         if self.grounded_last_tick || a.vx.abs() < 0.001 {

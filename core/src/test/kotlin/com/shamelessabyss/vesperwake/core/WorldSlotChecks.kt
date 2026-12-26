@@ -147,6 +147,15 @@ fun checkWorldSlots() {
                 check(spec.adjusted(7,target.x+target.w/2,target.y+target.h/2,min,min)==spec)
                 val custom=swap.adjusted(7,spec.width/2,spec.height*2/5,2*min,min)
                 check(custom.boxes[7].h==min*2 && spec.restore(custom.record(),min)==custom) { "Edit round trip $w $d $scale $mirror $lower $custom" }
+                for(layout in listOf(spec,custom,swap)){
+                    val fit=layout.duelPlates()
+                    val bands=listOfNotNull(fit.boss,fit.life,fit.cue)
+                    check(fit.boss!=null && fit.cue!=null) { "missing hunt band on $layout" }
+                    for((n,box) in bands.withIndex()){
+                        check(box.x>=0 && box.x+box.w<=layout.width && box.y+box.h<=layout.height)
+                        check(layout.boxes.none(box::overlaps) && bands.take(n).none(box::overlaps))
+                    }
+                }
                 for((i,a) in spec.boxes.withIndex()) {
                     check(a.x>=0 && a.y>=0 && a.x+a.w<=spec.width && a.y+a.h<=spec.height)
                     check(a.w>=48*d && a.h>=48*d)

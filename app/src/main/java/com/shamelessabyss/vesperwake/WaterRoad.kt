@@ -358,6 +358,8 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
             p[14]==1 && p[5] and 8!=0->"Shell cracked   /   Guard or dodge"
             p[14]==1->warning(p)
             p[14]==3->when {
+                scenery?.skillKind in 7..11 && scenery?.skillReady==true ->
+                    "Tap "+scenery.skillName+"   /   Or strike the core"
                 p[8]==88->"Aim at gold or tap Strike before it fades"
                 p[15]<0->"Wait for the core to surface"
                 else->"Watch for the next pulse"
@@ -857,37 +859,6 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
                 b.strokeRect(xx-u*.14f,yy-u*.31f,xx+.14f*u,yy+.31f*u,u*.085f,color,crit)
             }
         }
-        // Spell the attack in space as well as in the ribbon. All origins are
-        // the captured tell, never the moving camera or a predicted hit.
-        if(warning){
-            when(p[19]){
-                3,9->for(i in 0..12){
-                    val k=(i-6)/6f
-                    val h=max(0f,1f-abs(clock-abs(k))*4f)
-                    val xx=impact+span*k
-                    b.rect(xx,line-u*(.16f+h*.86f),xx+.13f*u,line-u*.09f,color,crit)
-                }
-                4->for(j in 0..2){
-                    val radius=(.7f+j*.52f)*(1.55f-clock)*u
-                    for(i in 0..17){
-                        val a=i*.349066f
-                        val xx=impact+cos(a)*radius
-                        val yy=line-u*.92f+sin(a)*radius
-                        b.rect(xx,yy,xx+.09f*u,yy+.09f*u,color,crit)
-                    }
-                }
-                5,7->for(i in 0..9){
-                    val xx=impact+span*(i/5f-1f)
-                    val yy=line-u*(1.1f+sin(t*4+i*.5f)*.41f)
-                    b.rect(xx,yy,xx+u*.5f,yy+u*.08f,color,crit)
-                }
-                else->for(i in 0..8){
-                    val xx=impact+span*(i/4f-1f)
-                    val yy=line-u*(1f+(i%3)*.45f+2*(1-clock))
-                    b.rect(xx,yy,xx+.09f*u,yy+u*.74f,color,crit)
-                }
-            }
-        }
         if(p[11]==2){
             val depth=if(warning)clock else .1f
             for(i in -4..4){
@@ -990,6 +961,9 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
                 b.rect(px-q,py-q,px+q,py+q,hue)
             }
         }
+        // The moving boss cannot occlude the captured warning. Keep the
+        // actual strike socket and the last weak-point marks above the art.
+        if(warning) AttackWarningArt.draw(b,p[19],impact,line,span,u,clock,tick>0)
         if(p[14]==4 || p[8]==88 || p[5] and 1!=0){
             val center=socket
             val radius=if(p[14]==4).51f*u else .36f*u

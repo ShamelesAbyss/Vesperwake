@@ -19,6 +19,8 @@ Play as the **Surveyor** or choose a **Hero**. Cut a staircase into a cliff, bui
   <a href="#first-expedition">Start playing</a> &nbsp; · &nbsp; <a href="#gallery">Screenshots</a> &nbsp; · &nbsp; <a href="#the-parallax-chronicle">Combat</a> &nbsp; · &nbsp; <a href="#the-aurelia-deck">Controls</a> &nbsp; · &nbsp; <a href="#the-world-remembers">Nine destinations</a> &nbsp; · &nbsp; <a href="#soundtrack">Music</a> &nbsp; · &nbsp; <a href="#eidolith">Engine</a> &nbsp; · &nbsp; <a href="#build">Build</a> &nbsp; · &nbsp; <a href="#in-memory">In memory</a>
 </p>
 
+**[Aftercurrent · v0.0.11](release/v0.0.11.md) is in qualification.** Try **Gear → Draw weapon** for field combat, aim a returned spell after a perfect defense or follow a moth to a harvest. [Integration and test status](docs/apotheosis.md).
+
 **[Spellflight · v0.0.10](release/v0.0.10.md) is available.** Throw an axe at the Regent’s moving crown. Follow a Bell pulse into its protective circle. Furnish a registered cabin to welcome Wick, Ivy and Bran. [Download and verification](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.10).
 
 **[Parallax · v0.0.9](release/v0.0.9.md)** · Ten hunts gain signature final-phase attacks, precision interrupts, distinct weapon arcs, ward channeling and native combat feedback. [Release and qualification evidence](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.9).
@@ -204,11 +206,11 @@ The [opening film](assets/cinematics/vesperwake-opening-cinematic.mp4) is silent
 
 ## EIDOLITH
 
-**[EIDOLITH 0.3.0 · INFINITUM](https://github.com/ShamelesAbyss/EIDOLITH/tree/1d0e71641841c39c2efc0eaaed67ca17fe3d1433)** powers the integrated runtime described here. Kotlin reads your touch, Rust checks what your tools can reach, and C++ sends the changed terrain to Vulkan. When you reopen the expedition, the hole you cut is still there.
+Aftercurrent integrates [EIDOLITH 0.4.0 · LEVIATHAN](https://github.com/ShamelesAbyss/EIDOLITH/releases/tag/v0.4.0) at [9bd6d176](https://github.com/ShamelesAbyss/EIDOLITH/commit/9bd6d1765c3be4968a427f5b9e93ee36b2220355). The earlier Spellflight APK uses INFINITUM. Kotlin reads your touch, Rust checks what your tools can reach, and C++ sends the changed terrain to Vulkan. When you reopen the expedition, the hole you cut is still there.
 
 | In the field | Under the hood |
 | --- | --- |
-| A patch of trees breaks up the dunes without replacing the desert sky. | [Regional Sky](engine/eidolith/src/regional_sky.rs) samples 17 positions. A neighboring stretch needs four consecutive observations spanning at least nine columns to enter the blend. Turn around and the blend reverses. |
+| A patch of trees breaks up the dunes without replacing the desert sky. | [Regional Sky](engine/eidolith/src/regional_sky.rs) samples 31 surface positions and uses 17 in high or deep regions. A new surface region needs at least 19 coherent columns. Turn around and the blend reverses. |
 | A roofed tunnel darkens sooner than an open shaft. | KINETICS checks overhead cover. LUMEN tints the distant sky behind the player and terrain. |
 | A wall softens nearby impacts. The surf comes in before the coast fills the screen. | [RESONANCE](engine/eidolith/src/resonance/night.rs) mixes the changing landscape with spatial sound. The score stays with the established region through brief excursions. |
 | Heat pockets can sit at different depths on opposite sides of a ridge. | [WorldForge](engine/eidolith/src/worldforge) uses seeded thermal boundaries for new Nightfall expeditions. |

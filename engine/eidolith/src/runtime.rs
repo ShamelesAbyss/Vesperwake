@@ -474,6 +474,10 @@ impl EidolithRuntime {
 
     /// Emit exactly one strike on commit. Inspect the credited material, since
     /// the actual tile and its ore marker have already gone by that point.
+    pub fn vesper_mut(&mut self) -> &mut VesperWorld {
+        &mut self.vesper
+    }
+
     pub fn vesper_work_mine(&mut self, session_id: u64, event_id: u64, tx: i32, ty: i32) -> i32 {
         use crate::vesper_world::{TILE_EARTH, TILE_LUMEN, TILE_MOSS};
         let inventory = self.vesper.inventory;
@@ -517,12 +521,13 @@ impl EidolithRuntime {
                     && w.action_use(verb,rune >> 16,i32::from(rune as i16))
             } else if verb == 258 {
                 // Signed aim axes share the existing Water Road command envelope.
+                // Works both in boss hunts and in open-world directional combat.
                 let w = &mut self.vesper;
                 sid != 0 && sid == w.world_session_id && !w.qa_force_reject_edits
-                    && w.roots.hearth.hp > 0 && w.wild.hunt.is_some()
+                    && w.roots.hearth.hp > 0
                     && w.wild_frame()[10] as u32 == revision
                     && w.try_hunt_attack(rune >> 16, i32::from(rune as i16))
-            } else if verb>=120 { self.vesper.roots_use(sid,revision,verb) }
+            } else if verb>=120 { self.vesper.roots_command(sid,revision,verb,rune) }
             else if self.vesper.roots.hearth.hp<=0 { false }
             else if verb>=80 { self.vesper.wild_use(sid,revision,verb) } else if self.vesper.wild.hunt.is_some() {false} else {self.vesper.trail_use(sid, revision, verb)}
         } else {

@@ -20,6 +20,11 @@ internal class RootsPanel(val page:Int,val p:IntArray,val forest:IntArray,val ge
         4->"Frost arrow"
         5->"Storm arrow"
         6->"Bell pulse"
+        7->"Briar bloom"
+        8->"Stillwater"
+        9->"Fault line"
+        10->"Riptide"
+        11->"Nova"
         else->"Equip arrows"
     }
     companion object {
@@ -67,6 +72,8 @@ internal class RootsPanel(val page:Int,val p:IntArray,val forest:IntArray,val ge
         132->"Stow 1W";133->"Take 1W";134->"Stow "+p[17]+"W";135->"Take "+p[18]+"W"
         144->"Dig down";145->"Footway";146->"Cut plug";147->"Brace 1W";148->"Unbrace"
         149->"Dig free";150->"Wall 1W";151->"Lift wall";152->"Pour sand";153->"Step up";154->"Fit lamp"
+        155->"Fire W +"+abs(p[9]);156->"Fire E +"+abs(p[9])
+        176->quote("2Lumen",44)
         in 210..214, in 225..229->kitLabel(verb(side))
         206->"Bore home";207->"Lift grate";208->"Recall lamp";209->if(p[8]>0)"Brace 1W" else "Bed 1 soil"
         204->"Flint knife";205->"Copper pick"
@@ -118,6 +125,7 @@ internal class RootsPanel(val page:Int,val p:IntArray,val forest:IntArray,val ge
         page==2 && p[14]>0->"Buried  /  Dig free!"
         page==2 && p[17]==3->"Move clear  /  "+((p[18]+59)/60)+"s"
         page==2 && p[17]==4->"Sand falling"
+        page==2 && abs(p[9]) in 2..4->Delve.title(p[9])
         page==2 ->material(p[23])+"  /  "+when(p[17]){2->"Loose roof";5->"Braced";6->"Settled";else->"Wood "+p[8]}
         page==3 && OceanLine.present(p[27])->OceanLine.title(p)
         page==3 && p[27] and 1024!=0->"A bite!   /   Life "+p[7]
@@ -145,8 +153,11 @@ internal class RootsPanel(val page:Int,val p:IntArray,val forest:IntArray,val ge
         dead->"Pack   "+p[23]+" wood   "+p[24]+"C   "+p[25]+" tiles"
         page==1 && p[9]==0->"Gathered "+Integer.bitCount(p[23])+" of 3   /   use the bank"
         page==1->"Axe "+p[24]+"   Wood "+p[8]+"   Seeds "+p[25]
+        page==2 && abs(p[9]) in 2..4->Delve.recipe(p[9],p[10])
+        page==2 && p[22]==2 && p[10]==4->"Dig down with moss to find glass seams"
         page==2 && p[22]==2->"No gallery found nearby"
         page==3 && OceanLine.present(p[27])->OceanLine.hint(p)
+        homeMarket && (3..6).any { p[it]==176 }->"Wick   /   44C for two Lumen"
         homeMarket->LanternHouse.greeting(boards,p[7])
         page==2->"Shaft X "+p[21]+"   Floor "+p[22]+"   Soil "+p[24]
         else->""+p[15]+"G  "+p[16]+"S  "+p[17]+"B  "+p[18]+"C"
@@ -189,6 +200,7 @@ internal class RootsPanel(val page:Int,val p:IntArray,val forest:IntArray,val ge
         page==2 && p[17] in 3..4->"Clear sand at X "+p[26]+"   /   Y "+p[27]
         page==2 && p[17]==2->"Brace first   /   the east passage can bury you"
         page==2 && p[17]==5->"The wooden brace is bearing the load"
+        page==2 && abs(p[9]) in 2..4->"Wick buys pairs   /   Glow knot uses one"
         page==2->"Dig at the shaft   /   Camp builds a shelter"
         page==3 && OceanLine.present(p[27])->OceanLine.hint(p)
         page==3 && (3..6).any { p[it]==173 }->"Sell cooked fish for 1 moss and 1 wood"
@@ -206,6 +218,10 @@ internal class RootsPanel(val page:Int,val p:IntArray,val forest:IntArray,val ge
     // and water positions use the exact terrain camera, including negatives.
     fun drawCast(b:LumenQuadBatch,mx:Float,my:Float,cx:Double,cy:Double,u:Float,px:Double,py:Double,tick:Long) {
         if(u<=0f)return
+        if(page==2) {
+            Delve.draw(b,mx,my,cx,cy,u,px,py,tick,p[9],p[10]==0)
+            return
+        }
         // Both panels retain a world-space anchor from this frame's Rust receipt.
         val loft=page==8 && p[13]==1
         val furnished=if(loft)p[9] else boards

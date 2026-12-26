@@ -43,8 +43,8 @@ internal object NightSound {
         88 -> if(worn and ((1 shl 1) or (1 shl 22) or (1 shl 25))!=0 &&
             worn and ((1 shl 2) or (1 shl 3) or (1 shl 4))!=0) BOW else SWING
         124,131 -> AXE
-        125,in 132..135,161,162,163,164,165,166,167,170,172,174,175,213,214 -> PACK
-        97,98,171,173 -> EidolithNativeRuntime.SOUND_CRAFT
+        125,in 132..135,161,162,163,164,165,166,167,170,172,174,175,176,213,214 -> PACK
+        97,98,155,156,171,173 -> EidolithNativeRuntime.SOUND_CRAFT
         144,145,149 -> EidolithNativeRuntime.SOUND_MINING_IMPACT
         else -> null
     }
@@ -53,7 +53,11 @@ internal object NightSound {
         1->AXE
         2->SWING
         in 3..5->BOW
-        6->EidolithNativeRuntime.SOUND_BELL
+        6,8->EidolithNativeRuntime.SOUND_BELL
+        7->MOSS
+        9->STONE
+        10->SWING
+        11->PARRY
         else->null
     }
 

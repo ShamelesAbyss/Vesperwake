@@ -78,6 +78,43 @@ internal fun nightButtonPixels(label:String):IntArray? {
             bar(12,2,2,7,core);bar(10,3,3,2,cream)
             bar(3,4,2,1,core);bar(10,11,1,2,core)
         }
+        "Briar bloom","Stillwater","Fault line","Riptide","Nova" -> {
+            // A return arrow surrounds the captured attack's silhouette.
+            val color=when(label) {
+                "Briar bloom"->mint
+                "Stillwater"->ice
+                "Fault line"->gold
+                "Riptide"->0xff75bcff.toInt()
+                else->0xffff815d.toInt()
+            }
+            bar(3,11,9,2,brass);bar(11,10,3,2,gold);bar(13,6,2,5,cream)
+            for(i in 0..3)bar(1+i,11-i,2,2,gold)
+            bar(2,12,2,2,gold);bar(3,13,2,2,cream)
+            when(label) {
+                "Briar bloom"->{
+                    bar(6,2,2,7,color);bar(3,4,8,2,color)
+                    bar(4,3,6,4,color);spark(7,5,cream)
+                }
+                "Stillwater"->{
+                    for(j in 0..2)bar(2+j*2,3+j*2,7-j,1,color)
+                    spark(9,3,cream)
+                }
+                "Fault line"->{
+                    for(i in 0..3)bar(3+i,2+i,2,2,color)
+                    for(i in 0..3)bar(6+i,4+i,3,2,color)
+                    bar(8,2,3,2,cream)
+                }
+                "Riptide"->{
+                    bar(1,7,10,2,color);bar(4,5,6,2,color)
+                    bar(6,3,5,2,color);bar(9,4,3,2,ice);bar(8,6,2,1,jade)
+                }
+                else->{
+                    bar(2,4,10,2,color);bar(6,1,2,8,color)
+                    for(i in 0..6){bar(4+i,2+i,1,1,gold);bar(4+i,8-i,1,1,gold)}
+                    spark(7,5,cream)
+                }
+            }
+        }
         "Bell pulse" -> {
             bar(7,1,2,2,gold);bar(5,3,6,1,cream);bar(4,4,8,6,brass)
             bar(5,4,5,6,gold);bar(6,4,2,5,cream)
@@ -184,7 +221,8 @@ internal fun styleNightButton(button:Button,label:String) {
         }
     } else if(label=="Hook"){
         LevelListDrawable().apply {
-            val skills=arrayOf("Hook","Hunt axe","Hunt blade","Ember","Frost","Storm","Bell pulse","Ember")
+            val skills=arrayOf("Hook","Hunt axe","Hunt blade","Ember","Frost","Storm","Bell pulse",
+                "Briar bloom","Stillwater","Fault line","Riptide","Nova","Ember")
             for(i in skills.indices){
                 val pixels=checkNotNull(nightButtonPixels(skills[i]))
                 val art=BitmapDrawable(resources,Bitmap.createBitmap(pixels,16,16,Bitmap.Config.ARGB_8888))

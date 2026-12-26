@@ -13,6 +13,7 @@ internal object NightPackChecks {
     fun verify() {
         FieldStripChecks.verify()
         NightComparisonChecks.verify()
+        NightHuntChecks.verify()
         verifyMeasuredButtons()
         for(width in listOf(200,240,258,292,308,344,390,480,560,620,740,980))
         for(height in listOf(200,230,256,320,400,670))
@@ -126,10 +127,10 @@ internal object NightPackChecks {
         // 988x1024 and 1040x850 captures plus extremes on either side.
         for(width in listOf(168,208,248,274,312,367,399,480,688,968))
         for(scale in listOf(1f,1.3f,1.6f,2f,2.5f))
-        for(active in 0..3)
+        for(active in 0..4)
         for(footerHidden in listOf(true,false)) {
             fun button(text:Int)=maxOf(48,(text*scale).toInt()+12)
-            val tabs=listOf(33,32,34,51,27,48,33).map(::button)
+            val tabs=listOf(33,32,34,51,39,27,48,33).map(::button)
             val more=button(34)
             val close=button(37)
             val plan=NightPackLayout.header(width,tabs,active,more,close,footerHidden)
@@ -141,8 +142,14 @@ internal object NightPackChecks {
                 check(active in plan.direct && plan.direct==plan.direct.distinct().sorted())
                 check(plan.direct.sumOf { tabs[it] }+close+(if(plan.more)more else 0)<=width)
             }
-            if(width==367 && scale==1f) check((0..3).all { it in plan.direct })
+            if(width==367 && scale==1f) check((0..4).all { it in plan.direct })
             if(width>=688 && scale==1f) check(plan.direct==tabs.indices.toList())
+            // Routes, Defense, Returns and a long route name.
+            val nav=listOf(43,55,52,120).map(::button)
+            val room=width-16
+            val rows=NightPackLayout.rows(room,nav)
+            check(rows.flatten()==nav.indices.toList())
+            for(row in rows) check(row.sumOf { nav[it].coerceAtMost(room) }<=room)
             val sizes=listOf(99,41,55,31,68,133).map(::button)
             val groups=NightPackLayout.rows(width,sizes)
             check(groups.flatten()==sizes.indices.toList())

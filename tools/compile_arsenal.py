@@ -42,7 +42,7 @@ MOUNTS = [
 CELL = 80
 COLS = 16
 WIDTH = 1280
-HEIGHT = 512
+HEIGHT = 480  # the next 32 rows belong to the habitat layers
 OFFSET = 512
 
 

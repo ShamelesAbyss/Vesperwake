@@ -33,14 +33,14 @@ inline OverlayBudgetStats forEachAdmittedOverlay(
         const bool is_critical = (flags[i] & kQuadFlagCritical) != 0u;
         if (is_critical) {
             if (stats.critical_accepted < kReservedCriticalHudQuads) {
-                emit(i, static_cast<uint32_t>(flags[i]) & 0xFFu);
+                emit(i, static_cast<uint32_t>(flags[i]) & 0x3EFFu);
                 ++stats.critical_accepted;
             } else {
                 ++stats.critical_dropped;
             }
         } else {
             if (stats.cosmetic_accepted < kMaxCosmeticOverlayQuads) {
-                emit(i, static_cast<uint32_t>(flags[i]) & 0xFFu);
+                emit(i, static_cast<uint32_t>(flags[i]) & 0x3EFFu);
                 ++stats.cosmetic_accepted;
             } else {
                 ++stats.cosmetic_dropped;

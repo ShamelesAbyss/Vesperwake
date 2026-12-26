@@ -17,7 +17,7 @@ int main() {
     using namespace foundry;
     static_assert(width==1792 && height==2048);
     std::vector<uint8_t> page(width * height * 4u, 0xa5);
-    arsenal::upload<width,height>(page.data());
+    arsenal::uploadEquipment<width,height>(page.data());
     size_t written=0;
     for (unsigned y=0; y<height; ++y) for (unsigned x=0; x<width; ++x) {
         const auto* p=page.data()+(y*width+x)*4u;
@@ -32,6 +32,59 @@ int main() {
         }
     }
     assert(written==std::size(arsenal::ink) && written>20000);
+    // The combined upload fills only previously unused habitat pixels.
+    auto combined=page;
+    arsenal::upload<width,height>(combined.data());
+    size_t added=0;
+    for (unsigned y=0; y<height; ++y) for (unsigned x=0; x<width; ++x) {
+        const unsigned offset=(y*width+x)*4;
+        const bool sign=x>=512 && y>=480 && y<512;
+        if (sign && added<std::size(habitat::dots) &&
+            (habitat::dots[added]>>16)==(y-480)*1280+(x-512)) {
+            const unsigned c=habitat::dots[added++];
+            assert((combined[offset]>>3)==((c>>11)&31) && (combined[offset+1]>>2)==((c>>5)&63));
+            assert((combined[offset+2]>>3)==(c&31) && combined[offset+3]==255);
+        } else {
+            for(unsigned i=0;i<4;++i) assert(page[offset+i]==combined[offset+i]);
+        }
+    }
+    assert(added==std::size(habitat::dots) && added>4000);
+    bool visited[std::size(habitat::frames)]{};
+    for (int kind:{12,14,16,18,20,22,24,26,28,30,32,38,40,42}) {
+        for(int act:{0,1,3,6,11}) {
+            const auto c=habitat::sign(kind,act).clip;
+            const bool aquatic=kind==14 || kind==16;
+            assert(bool(c.count)==(aquatic ? act<=7 : act==11));
+            if (!c.count) continue;
+            for(unsigned tick=0;tick<240;++tick) {
+                const auto& f=habitat::frame(c,tick,159,true);
+                visited[&f-habitat::frames]=true;
+                assert(&f==&habitat::frame(c,tick+240,159,true));
+                assert(&habitat::frame(c,tick,159,false)==&habitat::frames[c.first]);
+                Q q{210,130,32,float(tick),float(kind),1,float(act),0,1,0,159,0,0,0,0,3,8};
+                Q a{},b{};
+                assert((habitat::draw<width,height>(q,a)));
+                q.v0=-1;
+                assert((habitat::draw<width,height>(q,b)));
+                assert(a.flags==4 && a.u0==b.u1 && a.u1==b.u0 && a.v0==b.v0);
+                assert(a.x0<a.x1 && a.y0<a.y1 && std::abs(a.x1+b.x0-420)<.001f);
+                assert(a.u0*width>=512 && a.u1<=1 && a.v0*height>=480 && a.v1*height<=512);
+                assert(aquatic ? a.y0>=114 && a.y1<=146 : a.y1<=146);
+            }
+        }
+    }
+    for (bool v:visited) assert(v);
+    for (const auto& f:habitat::frames) {
+        unsigned opaque=0;
+        for (int y=-1;y<=f.h;++y) for (int x=-1;x<=f.w;++x) {
+            const unsigned i=((480+f.y+y)*width+512+f.x+x)*4+3;
+            if (y<0 || x<0 || y==f.h || x==f.w) assert(combined[i]==0xa5);
+            opaque+=combined[i]==255;
+        }
+        assert(opaque>2);
+    }
+    std::printf("HABITAT_PASS %zu opaque texels, %zu poses, gutters, mirroring, wrap and reduced motion\n",
+                added,std::size(habitat::frames));
     Q equipment{0,0,1,1,3.5f,0,1,1,1,1,1,1,1,1,1,1,4};
     const auto mirrored=scene(equipment);
     assert(mirrored.u0==1 && mirrored.u1*width==512 && mirrored.v1*height==512);
@@ -123,6 +176,10 @@ int main() {
                     assert(out[0].v0>=512.f/height && out[0].v1<1.f);
                     assert(out[0].x1>out[0].x0 && out[0].y1>out[0].y0);
                     if (action==8 || action==9) assert(count>1 && !out[1].flags);
+                    if (habitat::sign(id,action).clip.count) {
+                        assert(count==(action==11 ? 4u : 2u) && out[count-1].flags==4);
+                        if(action==11) assert(out[1].flags==0 && out[2].flags==0);
+                    }
                     if (!tick) first=out[0];
                     else changed|=out[0].u0!=first.u0 || out[0].v0!=first.v0;
                     q.x0=-500;

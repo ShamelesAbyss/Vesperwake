@@ -118,6 +118,7 @@ impl VesperWorld {
             return p;
         }
         match page {
+            0x3000_0000..=0x3fff_ffff => return self.kit_preview(page),
             31 => return self.oath_frame(),
             1 => self.grove_frame(&mut p),
             2 => self.drift_frame(&mut p),
@@ -170,6 +171,9 @@ impl VesperWorld {
         p
     }
     pub fn roots_use(&mut self, sid: u64, rev: u32, v: i32) -> bool {
+        self.roots_command(sid, rev, v, 0)
+    }
+    pub(crate) fn roots_command(&mut self, sid: u64, rev: u32, v: i32, rune: i32) -> bool {
         if sid == 0
             || sid != self.world_session_id
             || self.continental_key().is_none()
@@ -188,11 +192,14 @@ impl VesperWorld {
             190..=209 => 4,
             210..=214 | 225..=229 => 5,
             215..=224 => 6,
-            230..=257 if self.terrain_version() >= 2 => 7,
+            230..=257 | crate::kit::LOADOUT if self.terrain_version() >= 2 => 7,
             _ => return false,
         };
         let p = self.roots_frame(page);
-        let offered = if page == 7 {
+        let offered = if v == crate::kit::LOADOUT {
+            // The full kit must match the observed index before validating fit.
+            (1..=0x0fff_ffff).contains(&rune)
+        } else if page == 7 {
             // An index command changes only the highlighted pattern.
             // Actual crafting still requires a fresh page 5 transaction.
             v - 229 != p[2]
@@ -208,6 +215,7 @@ impl VesperWorld {
             1 => self.grove_use(v),
             2 => self.drift_use(v),
             4 => self.river_use(v),
+            7 if v == crate::kit::LOADOUT => self.kit_fit(rune),
             5 | 7 => self.kit_use(v),
             6 => self.camp_use(v),
             8 => self.loft_use(&p, v),

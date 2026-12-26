@@ -99,6 +99,49 @@ fn gear(w: &mut VesperWorld, v: i32) {
     wild(w, 83);
     walk(w, p[15]);
 }
+// Branch at the actual altar reached on foot. This uses only the commands
+// exposed to the signed game and leaves the existing alternate route intact.
+fn turn_back_the_first_attack(w: &VesperWorld, id: i32) {
+    use eidolith::runtime::EidolithRuntime;
+    let mut rt = EidolithRuntime::new(Default::default()).unwrap();
+    let sid = rt.vesper_decode(&w.encode_save()).unwrap();
+    let before = rt.vesper().wild_frame();
+    assert_eq!(before[11], id);
+    assert!(rt.road_use(sid, before[10] as u32, 85, 0));
+    let mut launch = None;
+    for _ in 0..700 {
+        rt.vesper_step_tick(0., false);
+        let p = rt.vesper().wild_frame();
+        let s = rt.presentation_page(96);
+        if let Some((hp, kind)) = launch {
+            if p[12] < hp {
+                assert!(p[5] & (1 << 23) != 0 && p[16] > 0);
+                assert_ne!(p[8], 88);
+                println!("returned {id} kind {kind} hit {}", hp - p[12]);
+                return;
+            }
+        } else if p[14] == 1 && p[15] == 6 {
+            assert!(rt.road_use(sid, p[10] as u32, 262, 0));
+        } else if p[14] == 3 && s[24] & 4096 != 0 {
+            let kind = (s[24] >> 8) & 15;
+            assert!((7..=11).contains(&kind));
+            let dx = f64::from(p[2]) / 16. - rt.vesper().x;
+            let dy = f64::from(p[3]) / 16. - rt.vesper().y;
+            let norm = dx.hypot(dy).max(0.001);
+            let aim = (((dx * 100. / norm).round() as i32) << 16)
+                | ((dy * 100. / norm).round() as i32 & 65535);
+            assert!(rt.road_use(sid, p[10] as u32, 263, aim));
+            assert_eq!(rt.presentation_page(96)[27] & 15, kind);
+            assert_eq!(rt.vesper().wild_frame()[12], p[12]);
+            launch = Some((p[12], kind));
+        }
+    }
+    panic!(
+        "could not reflect at {id} with {launch:?} frame {:?}",
+        rt.vesper().wild_frame()
+    );
+}
+
 fn claim(w: &mut VesperWorld, id: i32) {
     let entering = w.wild.history.as_ref().unwrap().difficulty();
     println!(
@@ -114,6 +157,9 @@ fn claim(w: &mut VesperWorld, id: i32) {
     let bits = w.wild_frame()[12];
     let unique = bits & (1 << (id - 1)) == 0;
     let qualifying = unique && id <= 8;
+    if unique {
+        turn_back_the_first_attack(w, id);
+    }
     let due = match id {
         1 | 2 => [0, 0, 1, 0],
         3 => [1, 0, 1, 0],
@@ -396,7 +442,11 @@ fn both_blights_reach_the_sundering() {
         let warn = w.wild_frame();
         assert_eq!(warn[14], 1);
         assert_eq!(warn[16], if v == 81 { 3 } else { 4 });
-        assert!(if v == 81 { warn[15] > 144 } else { warn[15] <= 120 });
+        assert!(if v == 81 {
+            warn[15] > 144
+        } else {
+            warn[15] <= 120
+        });
         wild(&mut w, 90);
         assert_eq!(w.inventory, before);
         let continued = VesperWorld::decode_save(&w.encode_save(), SID).unwrap();

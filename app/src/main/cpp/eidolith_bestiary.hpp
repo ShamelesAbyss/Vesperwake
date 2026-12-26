@@ -2,6 +2,7 @@
 #pragma once
 #include <algorithm>
 #include "eidolith_foundry.hpp"
+#include "eidolith_habitat.hpp"
 #include <cmath>
 #include <cstdint>
 
@@ -485,7 +486,9 @@ template<class Q> unsigned drawAtlasAnimal(const Q& q,Q* dst,unsigned room,float
     if (playback) {
         playback->body(q,dst[0]);
         brush.n=1;
-        brush.signal(); // Always retain the existing combat and feeding cues.
+        brush.signal(); // Preserve existing combat and feeding cues.
+        if (brush.n<kAtlasAnimalBudget &&
+            habitat::draw<foundry::width,foundry::height>(q,dst[brush.n])) ++brush.n;
     } else brush.paint();
     return brush.overflow?0:brush.n;
 }

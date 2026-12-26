@@ -379,6 +379,11 @@ internal class EidolithNativeRuntime : AutoCloseable {
         if (h != 0L) runCatching { nativeWorldBellCancel(h) }
     }
 
+    fun readLeviathanFrame(outInts: IntArray): Int {
+        val h = handle
+        return if (h != 0L) runCatching { nativeReadLeviathanFrame(h, outInts) }.getOrDefault(-1) else -1
+    }
+
     override fun close() {
         val main = android.os.Looper.getMainLooper()
         check(android.os.Looper.myLooper() == main)
@@ -491,6 +496,7 @@ internal class EidolithNativeRuntime : AutoCloseable {
         @JvmStatic private external fun nativeWorldBellBegin(handle: Long, x: Int, y: Int, lampX: Int, warningWindow: Int): Boolean
         @JvmStatic private external fun nativeWorldBellTick(handle: Long, guardPressed: Boolean, outView6: LongArray): Int
         @JvmStatic private external fun nativeWorldBellCancel(handle: Long)
+        @JvmStatic private external fun nativeReadLeviathanFrame(handle: Long, outInts: IntArray): Int
         @JvmStatic private external fun nativeDestroy(handle: Long)
     }
 }

@@ -177,11 +177,24 @@ internal class NightCoast(
         // the exposed side of its neighbour. Never cut the standing tile.
         val x = area.left + .65f * area.width()
         val y = area.top + .67f * area.height()
+        // Rain can regrow the first cut while the thumb is still down.
+        // Rust checks on multiples of 60 ticks. Start early in a period
+        // so the rendered pose and the release have time to catch up.
+        var start = initial
+        until("start of a bait harvesting window") {
+            start = frame()
+            start.tick % 60L < 15L
+        }
         finger(MotionEvent.ACTION_DOWN, x, y)
         try {
             finger(MotionEvent.ACTION_MOVE, x - .83f * radius, y + .62f * radius)
             until("two hand-mined moss", 18000) { frame().moss >= 2 }
-        } finally { finger(MotionEvent.ACTION_UP) }
+        } finally {
+            finger(MotionEvent.ACTION_UP)
+            val release = frame()
+            report("bait hold ticks=${start.tick}..${release.tick} phase=${start.tick % 60L} " +
+                "ms=${now() - down} moss=${start.moss}->${release.moss}")
+        }
         advance(8)
         check(frame().moss == 2 && frame().lumen == 0 && frame().grounded)
         report("two moss from the inland ledge")

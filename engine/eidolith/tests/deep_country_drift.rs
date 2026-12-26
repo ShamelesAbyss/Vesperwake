@@ -193,6 +193,10 @@ fn permanent_hero_real_cave_in_and_surveyor_succession() {
     let mut w = VesperWorld::begin_oath(key, [81; 16], 1).unwrap();
     wait(&mut w, 16);
     let mut w = prepare_passage(w, key.seed);
+    // Make the Reed spear from the tree and stone collected on the way down.
+    let kit = w.roots_frame(5);
+    assert_eq!((kit[15], kit[5]), (1, 212));
+    assert!(w.roots_use(w.world_session_id, kit[1] as u32, 212));
     let a = w.roots_frame(2)[15];
     assert_eq!(w.roots_frame(31)[1], 1);
     act(&mut w, 146);
@@ -214,6 +218,7 @@ fn permanent_hero_real_cave_in_and_surveyor_succession() {
     assert!(!w.roots_use(w.world_session_id, f[1] as u32, 160));
     assert!(!w.roots_use(w.world_session_id - 1, f[1] as u32, 168));
     assert_eq!(w.encode_save(), dead);
+    check_surveyor_loadout(&dead);
     act(&mut w, 168);
     assert!(!w.roots_use(w.world_session_id, f[1] as u32, 168));
     w = reopen(&w);
@@ -225,6 +230,35 @@ fn permanent_hero_real_cave_in_and_surveyor_succession() {
     assert_eq!(w.roots_frame(31)[1], 3);
     act(&mut w, 160);
     assert_eq!(reopen(&w).roots_frame(31)[1], 3);
+}
+
+fn check_surveyor_loadout(dead: &[u8]) {
+    use eidolith::runtime::EidolithRuntime;
+    const SPEAR: i32 = 1;
+    const PREVIEW: i32 = 0x3000_0000 | SPEAR;
+    let mut rt = EidolithRuntime::new(Default::default()).unwrap();
+    let sid = rt.vesper_decode(dead).unwrap();
+    assert_eq!(rt.presentation_page(31)[1], 2);
+    assert_eq!(rt.presentation_page(PREVIEW), [0; 28]);
+    assert!(!rt.road_use(sid, rt.presentation_page(7)[1] as u32, 280, SPEAR));
+    assert_eq!(rt.vesper_encode(), dead);
+    assert!(rt.road_use(sid, rt.presentation_page(3)[1] as u32, 168, 0));
+    let mut active = sid;
+    for reopened in [false, true] {
+        if reopened {
+            let save = rt.vesper_encode();
+            active = rt.vesper_decode(&save).unwrap();
+            assert_eq!(rt.presentation_page(5)[21], SPEAR);
+            // Stow the saved spear, then fit that same favorite once more.
+            assert!(rt.road_use(active, rt.presentation_page(5)[1] as u32, 214, 0));
+        }
+        assert_eq!(rt.presentation_page(31)[1], 3);
+        assert_eq!(rt.presentation_page(5)[7], 100);
+        let revision = rt.presentation_page(7)[1];
+        assert_eq!(&rt.presentation_page(PREVIEW)[..2], &[PREVIEW, revision]);
+        assert!(rt.road_use(active, revision as u32, 280, SPEAR));
+        assert_eq!(rt.presentation_page(5)[21], SPEAR);
+    }
 }
 
 #[test]

@@ -13,7 +13,7 @@ internal fun aureliaField(b:LumenQuadBatch,road:WaterRoad,input:MobileIntent,x:F
     val pearl=0xfffff4d7.toInt()
     val green=0xff93f9dd.toInt()
     val violet=0xffd993ff.toInt()
-    fun dot(px:Float,py:Float,r:Float,color:Int)=b.rect(px-r,py-r,px+r,py+r,color)
+    fun dot(px:Float,py:Float,r:Float,color:Int,extra:Int=0)=b.rect(px-r,py-r,px+r,py+r,color,extra)
     if(road.duel && s.focusWord!=0){
         val focus=(s.focusWord and 255).coerceAtMost(120)/120f
         val left=x-.8f*u
@@ -32,13 +32,25 @@ internal fun aureliaField(b:LumenQuadBatch,road:WaterRoad,input:MobileIntent,x:F
             4->0xff79e5ff.toInt()
             5->gold
             6->violet
+            7->green
+            8->pearl
+            9->gold
+            10->0xff75bcff.toInt()
+            11->0xffff815d.toInt()
             else->green
         }
         if(burst>0){
-            val radius=when(kind){6->1.4f;5->.9f;else->.58f}*(1f-burst/13f)*u
+            val radius=when(kind){6->1.4f;5->.9f;9->1.05f;11->.45f;else->.58f}*(1f-burst/13f)*u
             for(i in 0 until 20){
                 val a=i*.3141593f
-                dot(px+cos(a)*radius,py+sin(a)*radius,u*.068f,if(i%3==0)pearl else hue)
+                val reach=when(kind) {
+                    7->radius*(1f+.44f*sin(5f*a))
+                    9->radius*(if(i%2==0)1.28f else .6f)
+                    11->radius*(if(i%5==0)2.6f else 1.4f)
+                    else->radius
+                }
+                val height=if(kind==10).56f else 1f
+                dot(px+cos(a)*reach,py+sin(a)*reach*height,u*.068f,if(i%3==0)pearl else hue)
             }
         }else if(kind<=2){
             val a=age*.46f*if(s.castWord shl 8 shr 24<0)-1 else 1
@@ -128,6 +140,6 @@ internal fun aureliaField(b:LumenQuadBatch,road:WaterRoad,input:MobileIntent,x:F
             i<4->pearl
             else->gold
         }
-        dot(x+cos(turn)*r,y+sin(turn)*r,u*if(kit.hasKit(16)).09f else .055f,hue)
+        dot(x+cos(turn)*r,y+sin(turn)*r,u*if(kit.hasKit(16)).09f else .055f,hue,LumenQuadBatch.FX_WEAPON_TRAIL or LumenQuadBatch.FX_EMISSIVE_GLOW)
     }
 }

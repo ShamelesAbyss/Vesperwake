@@ -20,18 +20,33 @@ NAMES = {BASE + "src/worldforge/" + n + ".rs" for n in MODULES}
 NAMES.update(BASE + "tests/" + n + ".rs" for n in
              ("cosmogenesis_core", "cosmogenesis_qualification", "overdrive_core"))
 NAMES.update(BASE + n for n in [
+    "src/boss_engine.rs",
+    "src/combat.rs",
     "src/content_pack.rs",
+    "src/ecosystem.rs",
     "src/kinetic_bodies.rs",
+    "src/kinetics_v2.rs",
+    "src/living_terrain.rs",
     "src/lumen_atmosphere.rs",
+    "src/lumen_v2.rs",
+    "src/parallel.rs",
+    "src/projectiles.rs",
     "src/resonance_acoustics.rs",
     "src/worldforge/discovery.rs",
     "src/worldforge/population.rs",
     "src/worldforge/render_snapshot.rs",
     "src/worldforge/terrain.rs",
     "src/worldforge/terrain/character.rs",
+    "tests/boss_engine.rs",
+    "tests/combat.rs",
     "tests/content_pack.rs",
+    "tests/ecosystem.rs",
     "tests/kinetic_bodies.rs",
+    "tests/kinetics_v2.rs",
+    "tests/living_terrain.rs",
     "tests/lumen_atmosphere.rs",
+    "tests/lumen_v2.rs",
+    "tests/projectiles.rs",
     "tests/resonance_acoustics.rs",
     "tests/worldforge.rs",
     "tests/worldforge_character.rs",
@@ -52,8 +67,9 @@ def check(ok, message):
         raise SystemExit(message)
 
 
-def verify(record):
-    check(set(record["files"]) >= NAMES | {LICENSE}, "missing modules")
+def verify(record, require_all=True):
+    if require_all:
+        check(set(record["files"]) >= NAMES | {LICENSE}, "missing modules")
     for name, digest in record["files"].items():
         check(name == LICENSE or name in NAMES or PATH.fullmatch(name), name)
         p = ROOT / name
@@ -124,7 +140,19 @@ def stage(source, pin, old):
         check(p.resolve() == p and (not p.exists() or name in old), "would replace " + name)
         files[name] = git("show", pin + ":" + ("LICENSE" if name == LICENSE else name))
     record = dict(repository="https://github.com/ShamelesAbyss/EIDOLITH", commit=pin,
-                  license="Apache-2.0", patches=adaptations(files), features=["worldforge::cosmogenesis", "worldforge::overdrive"],
+                  license="Apache-2.0", patches=adaptations(files),
+                  features=[
+                      "worldforge::cosmogenesis",
+                      "worldforge::overdrive",
+                      "kinetics_v2",
+                      "projectiles",
+                      "combat",
+                      "ecosystem",
+                      "boss_engine",
+                      "living_terrain",
+                      "lumen_v2",
+                      "parallel",
+                  ],
                   files={n: sha256(b).hexdigest() for n, b in files.items()})
     for name, data in files.items():
         path = ROOT / name
@@ -142,7 +170,7 @@ if __name__ == "__main__":
     record = None
     if LOCK.exists():
         record = json.loads(LOCK.read_bytes())
-        verify(record)
+        verify(record, require_all=not (args.source or args.pin))
     if args.source or args.pin:
         check(args.source and args.pin, "require both source and pin")
         record = stage(args.source.resolve(), args.pin, record["files"] if record else {})

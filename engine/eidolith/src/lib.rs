@@ -2,15 +2,24 @@
 #![forbid(unsafe_code)]
 
 pub mod aegis;
+pub mod boss_engine;
 pub mod cataclysm;
 pub mod chunk;
+pub mod combat;
+pub mod ecosystem;
 pub mod fluid;
 pub mod frame;
 pub mod genesis;
 pub mod kinetic;
 pub mod kinetic_bodies;
+pub mod kinetics_v2;
+pub mod leviathan_bridge;
+pub mod living_terrain;
 pub mod content_pack;
 pub mod lumen_atmosphere;
+pub mod lumen_v2;
+pub mod parallel;
+pub mod projectiles;
 pub mod resonance_acoustics;
 pub mod living_planet;
 pub mod materials;

@@ -508,29 +508,38 @@ pub struct EntityId(pub u32);
 struct SpatialEntry {
     id: EntityId,
     tile: WorldTileCoord,
-    bucket: usize,
 }
 
-/// Contiguous uniform-grid spatial index with zero heap allocations during `query_rect`.
+/// Contiguous uniform-grid spatial index with O(1) bucket linking and zero heap allocations
+/// during `query_rect` and `find_nearest`.
 /// Returned entity IDs are always sorted ascending for deterministic simulation order.
 pub struct SpatialGrid {
     cell_size: i64,
     table_len: usize,
     entries: Vec<SpatialEntry>,
+    heads: Vec<u32>,
+    next: Vec<u32>,
 }
 
 impl SpatialGrid {
+    const EMPTY: u32 = u32::MAX;
+    const MAX_DEDUP_BUCKETS: usize = 64;
+
     pub fn new(cell_size: i64, table_len: usize, initial_cap: usize) -> Self {
         let len = table_len.max(1).next_power_of_two();
         Self {
             cell_size: cell_size.max(1),
             table_len: len,
             entries: Vec::with_capacity(initial_cap),
+            heads: vec![Self::EMPTY; len],
+            next: Vec::with_capacity(initial_cap),
         }
     }
 
     pub fn clear(&mut self) {
         self.entries.clear();
+        self.next.clear();
+        self.heads.fill(Self::EMPTY);
     }
 
     pub fn len(&self) -> usize {
@@ -550,11 +559,11 @@ impl SpatialGrid {
     pub fn insert(&mut self, id: EntityId, tile: WorldTileCoord) {
         let cx = tile.x.div_euclid(self.cell_size);
         let cy = tile.y.div_euclid(self.cell_size);
-        self.entries.push(SpatialEntry {
-            id,
-            tile,
-            bucket: self.hash_cell(cx, cy),
-        });
+        let bucket = self.hash_cell(cx, cy);
+        let idx = self.entries.len() as u32;
+        self.entries.push(SpatialEntry { id, tile });
+        self.next.push(self.heads[bucket]);
+        self.heads[bucket] = idx;
     }
 
     /// Query all entities inside `[min_x..=max_x, min_y..=max_y]` into caller buffer `out`.
@@ -567,18 +576,53 @@ impl SpatialGrid {
         max_y: i64,
         out: &mut [EntityId],
     ) -> usize {
-        if out.is_empty() || min_x > max_x || min_y > max_y {
+        if out.is_empty() || min_x > max_x || min_y > max_y || self.entries.is_empty() {
             return 0;
         }
+        let min_cx = min_x.div_euclid(self.cell_size);
+        let max_cx = max_x.div_euclid(self.cell_size);
+        let min_cy = min_y.div_euclid(self.cell_size);
+        let max_cy = max_y.div_euclid(self.cell_size);
+        let cells_x = (max_cx as i128) - (min_cx as i128) + 1;
+        let cells_y = (max_cy as i128) - (min_cy as i128) + 1;
+        let total_cells = cells_x.saturating_mul(cells_y);
+
         let mut count = 0usize;
-        for entry in &self.entries {
-            if entry.tile.x >= min_x
-                && entry.tile.x <= max_x
-                && entry.tile.y >= min_y
-                && entry.tile.y <= max_y
-            {
-                let _ = entry.bucket;
-                if count < out.len() {
+        if total_cells <= Self::MAX_DEDUP_BUCKETS as i128 && total_cells < self.table_len as i128 {
+            let mut visited = [0usize; Self::MAX_DEDUP_BUCKETS];
+            let mut vlen = 0usize;
+            for cy in min_cy..=max_cy {
+                for cx in min_cx..=max_cx {
+                    let bucket = self.hash_cell(cx, cy);
+                    if visited[..vlen].contains(&bucket) {
+                        continue;
+                    }
+                    visited[vlen] = bucket;
+                    vlen += 1;
+                    let mut idx = self.heads[bucket];
+                    while idx != Self::EMPTY {
+                        let entry = self.entries[idx as usize];
+                        if entry.tile.x >= min_x
+                            && entry.tile.x <= max_x
+                            && entry.tile.y >= min_y
+                            && entry.tile.y <= max_y
+                            && count < out.len()
+                        {
+                            out[count] = entry.id;
+                            count += 1;
+                        }
+                        idx = self.next[idx as usize];
+                    }
+                }
+            }
+        } else {
+            for entry in &self.entries {
+                if entry.tile.x >= min_x
+                    && entry.tile.x <= max_x
+                    && entry.tile.y >= min_y
+                    && entry.tile.y <= max_y
+                    && count < out.len()
+                {
                     out[count] = entry.id;
                     count += 1;
                 }
@@ -590,9 +634,24 @@ impl SpatialGrid {
 
     /// Check if any indexed entity lies within `tile` radius (inclusive Chebyshev distance).
     pub fn find_nearest(&self, origin: WorldTileCoord, max_radius: i64) -> Option<EntityId> {
+        if self.entries.is_empty() {
+            return None;
+        }
         let r = max_radius.max(0);
+        let min_x = origin.x.saturating_sub(r);
+        let max_x = origin.x.saturating_add(r);
+        let min_y = origin.y.saturating_sub(r);
+        let max_y = origin.y.saturating_add(r);
+        let min_cx = min_x.div_euclid(self.cell_size);
+        let max_cx = max_x.div_euclid(self.cell_size);
+        let min_cy = min_y.div_euclid(self.cell_size);
+        let max_cy = max_y.div_euclid(self.cell_size);
+        let cells_x = (max_cx as i128) - (min_cx as i128) + 1;
+        let cells_y = (max_cy as i128) - (min_cy as i128) + 1;
+        let total_cells = cells_x.saturating_mul(cells_y);
+
         let mut best: Option<(i128, EntityId)> = None;
-        for entry in &self.entries {
+        let mut consider = |entry: SpatialEntry| {
             let dx = (entry.tile.x as i128) - (origin.x as i128);
             let dy = (entry.tile.y as i128) - (origin.y as i128);
             if dx.abs() <= r as i128 && dy.abs() <= r as i128 {
@@ -604,6 +663,30 @@ impl SpatialGrid {
                     }
                     _ => {}
                 }
+            }
+        };
+
+        if total_cells <= Self::MAX_DEDUP_BUCKETS as i128 && total_cells < self.table_len as i128 {
+            let mut visited = [0usize; Self::MAX_DEDUP_BUCKETS];
+            let mut vlen = 0usize;
+            for cy in min_cy..=max_cy {
+                for cx in min_cx..=max_cx {
+                    let bucket = self.hash_cell(cx, cy);
+                    if visited[..vlen].contains(&bucket) {
+                        continue;
+                    }
+                    visited[vlen] = bucket;
+                    vlen += 1;
+                    let mut idx = self.heads[bucket];
+                    while idx != Self::EMPTY {
+                        consider(self.entries[idx as usize]);
+                        idx = self.next[idx as usize];
+                    }
+                }
+            }
+        } else {
+            for &entry in &self.entries {
+                consider(entry);
             }
         }
         best.map(|(_, id)| id)

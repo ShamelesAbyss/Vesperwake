@@ -331,12 +331,17 @@ impl VesperWorld {
     // Prefer separation along the attack axis. A swimmer or flier with a
     // blocked exit can turn across it. Stop at the last legal cell instead
     // of pinning a fleeing animal against a wall or over a missing floor.
-    fn break_away(&self, v: Visitor, threat: &Visitor) -> (i32, i32) {
+    pub(super) fn break_away(
+        &self,
+        v: Visitor,
+        threat: (i32, i32),
+        prefer_left: bool,
+    ) -> (i32, i32) {
         let (x, y) = (v.actor.x.div_euclid(16), v.actor.y.div_euclid(16));
-        let dx = x - threat.actor.x.div_euclid(16);
-        let dy = y - threat.actor.y.div_euclid(16);
+        let dx = x - threat.0;
+        let dy = y - threat.1;
         let side = if dx == 0 {
-            if v.root < threat.root {
+            if prefer_left {
                 -1
             } else {
                 1
@@ -373,6 +378,39 @@ impl VesperWorld {
             }
         }
         best
+    }
+
+    // The same nearest dry sprig a player can sample. A pollinator's
+    // approach stays within its home range, and scans at most 7 columns
+    // on its existing decision beat. A carved corridor through stone
+    // cannot create a new treatment or let a moth fly through the roof.
+    fn pollinate(&self, v: Visitor) -> Option<(i32, (i32, i32))> {
+        let (x, y) = (v.actor.x.div_euclid(16), v.actor.y.div_euclid(16));
+        let side = if v.actor.facing < 0 { -1 } else { 1 };
+        for step in [0, 1, -1, 2, -2, 3, -3] {
+            let col = x + side * step;
+            if col.abs_diff(v.root.0) > 7 {
+                continue;
+            }
+            for row in y..=y + 2 {
+                if self.tile(col, row) != 0 {
+                    break;
+                }
+                if self.tile(col, row + 1) == 0 {
+                    continue;
+                }
+                if row.abs_diff(v.root.1) <= 4
+                    && self.sprig_at(col, row + 1).is_some()
+                    && self.visible_neighbour(v.kind, (x, y), (col, row))
+                {
+                    let goal = (center(col), center(row));
+                    let settled = (v.actor.x, v.actor.y) == goal;
+                    return Some((if settled { FEED } else { FOLLOW }, goal));
+                }
+                break;
+            }
+        }
+        None
     }
 
     // One decision per existing AI interval, not a second animal clock.
@@ -433,7 +471,8 @@ impl VesperWorld {
                 return Some((STALK, (center(other.actor.x.div_euclid(16)), other.actor.y)));
             }
             if !hunter && x.abs_diff(v.root.0) <= 6 {
-                return Some((3, self.break_away(v, other)));
+                let cue = (other.actor.x.div_euclid(16), other.actor.y.div_euclid(16));
+                return Some((3, self.break_away(v, cue, v.root < other.root)));
             }
         }
         if hunter {
@@ -504,6 +543,16 @@ impl VesperWorld {
         {
             return Some((REST, (v.actor.x, v.actor.y)));
         }
+        // Static and mirror moths guide the player to exposed treatments.
+        // Evasion takes precedence. Tuft owls hunt the same insects by night.
+        if !rain
+            && (matches!(habitat, Habitat::Thunderwreath | Habitat::VitrialSteppe)
+                || (night && habitat == Habitat::Cloudpine))
+        {
+            if let Some(goal) = self.pollinate(v) {
+                return Some(goal);
+            }
+        }
         if let Some(r) = leader {
             if matches!(behavior, Behavior::Flock | Behavior::School)
                 && gap >= 3
@@ -528,9 +577,13 @@ mod tests {
     use crate::genesis::Size;
 
     fn river() -> VesperWorld {
+        river_seed(40303)
+    }
+
+    fn river_seed(seed: i64) -> VesperWorld {
         VesperWorld::begin_continental_versioned(
             WorldKey {
-                seed: 40303,
+                seed,
                 size: Size::Tiny,
                 id: [44; 16],
             },
@@ -553,6 +606,107 @@ mod tests {
                 awake: true,
                 ..Animal::default()
             },
+        }
+    }
+
+    #[test]
+    fn pollinators_signal_only_real_exposed_treatments_and_leave_on_harvest() {
+        let mut w = river();
+        let (x, y) = (-200..-20)
+            .find_map(|col| {
+                let row = w.surface(col) - 1;
+                (w.sprig_at(col, row + 1).is_some()
+                    && (row - 2..=row).all(|r| w.visitor_cell(20, col, r))
+                    && !w.weather_is_rain(col))
+                .then_some((col, row))
+            })
+            .expect("seed 40303 has an exposed dry sprig");
+        let mut moth = actor(20, x, y - 2);
+        assert_eq!(w.pollinate(moth), Some((FOLLOW, (center(x), center(y)))));
+        assert!(w.change_tile(x, y - 1, 3));
+        assert_ne!(w.pollinate(moth), Some((FOLLOW, (center(x), center(y)))));
+        assert!(w.change_tile(x, y - 1, 0));
+        for _ in 0..44 {
+            moth = w.advance_range(moth, false).unwrap();
+            if moth.actor.intent == FEED {
+                break;
+            }
+            w.clock_ticks += 3;
+        }
+        assert_eq!(moth.actor.intent, FEED);
+        assert_eq!((moth.actor.x, moth.actor.y), (center(x), center(y)));
+        assert_ne!(w.social_goal(moth, true).map(|p| p.0), Some(FEED));
+        let mut danger = actor(13, x, y - 1);
+        danger.root = (x - 1, y - 1);
+        w.wild.neighbours.slots[1] = Some(danger);
+        assert_eq!(w.social_goal(moth, false).unwrap().0, 3);
+        w.wild.neighbours.slots[1] = None;
+        w.wild.neighbours.slots[0] = Some(moth);
+        assert_eq!(w.wildlife_page(1)[23], FEED);
+        assert!(w.change_tile(x, y + 1, 0));
+        let lifted = w.advance_range(moth, false).unwrap();
+        assert_ne!(lifted.actor.intent, FEED);
+        assert!(w.sprig_at(x, y + 1).is_none());
+    }
+
+    #[test]
+    fn shoals_scatter_away_from_a_cut_using_live_submerged_cells() {
+        let mut w = river_seed(22001);
+        let (x, y) = (-103, -20);
+        assert!(w.visitor_cell(14, x, y));
+        for kind in [14, 16] {
+            let mut fish = actor(kind, x, y);
+            let direction = if w.visitor_cell(kind, x + 1, y) {
+                1
+            } else {
+                -1
+            };
+            assert!(w.visitor_cell(kind, x + direction, y));
+            w.wild.neighbours.slots[0] = Some(fish);
+            w.disturb(x - direction, y);
+            fish = w.wild.neighbours.slots[0].take().unwrap();
+            let first = w.advance_range(fish, false).unwrap();
+            assert_eq!(first.actor.intent, 3);
+            assert_eq!(first.actor.x, center(x) + direction * 4);
+            for _ in 0..12 {
+                fish = w.advance_range(fish, false).unwrap();
+                assert!(w.visitor_cell(
+                    kind,
+                    fish.actor.x.div_euclid(16),
+                    fish.actor.y.div_euclid(16)
+                ));
+                assert!((fish.actor.x - center(x)) * direction >= 0);
+            }
+        }
+    }
+
+    // Read only ordinary River starts and WLF1. A distant known treatment
+    // must be the very same exposed tile a journey can harvest.
+    #[test]
+    fn wild_guides_lead_to_sprigs_on_ordinary_starts() {
+        for (seed, species_id) in [(1, 22), (3, 20), (4, 26), (14, 18), (158, 20)] {
+            let mut w = river_seed(seed);
+            let mut found = false;
+            'walk: for tick in 1..=240 {
+                w.step_tick(0., false);
+                if tick % 3 != 0 {
+                    continue;
+                }
+                for page in 1..5 {
+                    for row in w.wildlife_page(page)[1..].chunks_exact(9) {
+                        if row[0] != species_id || row[4] != FEED {
+                            continue;
+                        }
+                        let x = row[1].div_euclid(16);
+                        let soil = row[2].div_euclid(16) + 1;
+                        let herb = w.sprig_at(x, soil).expect("feeding on a live treatment");
+                        println!("Tiny {seed}, tick {tick}, species {species_id}, herb {herb} at ({x},{soil})");
+                        found = true;
+                        break 'walk;
+                    }
+                }
+            }
+            assert!(found, "seed {seed}, species {species_id}");
         }
     }
 

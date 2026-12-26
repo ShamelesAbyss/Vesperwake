@@ -600,3 +600,57 @@ fn starter_throw_parry_and_relic_from_played_world() {
         assert_eq!(&after.presentation_page(96)[24..], &[0; 4]);
     }
 }
+
+#[test]
+fn a_late_parry_turns_the_regents_attack_into_a_living_bloom() {
+    use eidolith::runtime::EidolithRuntime;
+    for seed in [40101, 40202, 40303, 513008] {
+        let mut game = EidolithRuntime::new(Default::default()).unwrap();
+        let sid = game.vesper_decode(&home(seed, 81).encode_save()).unwrap();
+        assert!(game.road_use(sid, game.vesper().wild_frame()[10] as u32, 85, 0));
+        let mut launched = false;
+        let mut resolved = false;
+        let mut wounded = false;
+        for _ in 0..1800 {
+            game.vesper_step_tick(0., false);
+            let w = game.vesper().wild_frame();
+            let rev = w[10] as u32;
+            let page = game.presentation_page(96);
+            let kind = (page[24] >> 8) & 15;
+            if w[14] == 3 && w[16] == 2 && !wounded {
+                // Take one real hit, then defend on the next warning.
+                assert_ne!(kind, 7);
+                assert!(!game.road_use(sid, rev, 263, 65436));
+                wounded = true;
+            }
+            if wounded && w[14] == 1 && w[15] == 6 {
+                assert!(game.road_use(sid, rev, 262, 0));
+            }
+            if !launched && w[14] == 3 && kind == 7 && page[24] & 4096 != 0 {
+                let dx = f64::from(w[2]) / 16. - game.vesper().x;
+                let dy = f64::from(w[3]) / 16. - game.vesper().y;
+                let aim = (((dx * 100. / dx.hypot(dy)).round() as i32) << 16)
+                    | ((dy * 100. / dx.hypot(dy)).round() as i32 & 65535);
+                assert_eq!(w[16], 2);
+                assert!(game.road_use(sid, rev, 263, aim));
+                let after = game.presentation_page(96);
+                assert_eq!(after[27] & 15, 7);
+                assert_eq!(after[24] & 255, (page[24] & 255) - 60);
+                assert_eq!(game.vesper().wild_frame()[12], w[12]);
+                assert!(!game.road_use(sid, game.vesper().wild_frame()[10] as u32, 263, aim));
+                launched = true;
+            }
+            if launched && w[16] == 3 {
+                assert!(w[12] < 180 && w[5] & (1 << 23) != 0);
+                assert_eq!(w[8], 0);
+                assert_ne!(kind, 7);
+                resolved = true;
+                break;
+            }
+        }
+        assert!(
+            wounded && launched && resolved,
+            "failed to reverse on {seed}"
+        );
+    }
+}

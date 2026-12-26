@@ -1623,6 +1623,57 @@ pub unsafe extern "C" fn eidolith_water_road_v1(
     })).unwrap_or(-8)
 }
 
+/// Batched single-call snapshot of active Leviathan v0.4.0 projectiles, boss segments,
+/// ecosystem creatures, particles, and combat counters.
+///
+/// # Safety
+/// `handle` must be a live `EidolithRuntime`; `out_ints` must be writable for `cap` elements.
+#[no_mangle]
+pub unsafe extern "C" fn eidolith_world_read_leviathan_frame_v2(
+    handle: *const EidolithRuntime,
+    out_ints: *mut i32,
+    cap: usize,
+) -> i32 {
+    if handle.is_null() || out_ints.is_null() || cap < 8 {
+        return -1;
+    }
+    catch_unwind(AssertUnwindSafe(|| {
+        let rt = unsafe { &*handle };
+        let dst = unsafe { slice::from_raw_parts_mut(out_ints, cap.min(640)) };
+        rt.vesper().read_leviathan_frame(dst) as i32
+    }))
+    .unwrap_or(-8)
+}
+
+#[test]
+fn lev1_never_exposes_a_partial_record_or_writes_past_the_caller() {
+    use eidolith::{genesis::Size, vesper_world::VesperWorld, worldforge::WorldKey};
+    let key = WorldKey { seed: 50503, size: Size::Tiny, id: [4; 16] };
+    let w = VesperWorld::begin_continental_versioned(key, 2, 7).unwrap();
+    let mut rt = EidolithRuntime::new(EngineConfig::default()).unwrap();
+    let sid = rt.vesper_decode(&w.encode_save()).unwrap();
+    for _ in 0..30 { rt.vesper_step_tick(0.,false); }
+    let revision = rt.vesper().wild_frame()[10] as u32;
+    assert!(rt.road_use(sid, revision, 263, 60 << 16));
+    let saved = rt.vesper_encode();
+    unsafe {
+        assert_eq!(eidolith_world_read_leviathan_frame_v2(&rt, std::ptr::null_mut(), 0), -1);
+        for cap in [0,7,8,9,13,14,15,16,17,18,640,641] {
+            let mut b = [-9;642];
+            let n = eidolith_world_read_leviathan_frame_v2(&rt,b.as_mut_ptr(),cap);
+            if cap < 8 { assert_eq!(n,-1); }
+            else {
+                assert_eq!(b[0],0x4c455631);
+                assert_eq!(n,8+6*b[1]+3*b[2]+4*b[3]);
+                assert!(n as usize <= cap);
+                if cap >= 14 { assert_eq!(b[1],1); }
+            }
+            assert!(b[cap.min(640)..].iter().all(|&x|x == -9));
+        }
+    }
+    assert_eq!(saved,rt.vesper_encode());
+}
+
 #[test]
 fn wlf1_companion_poses_are_session_scoped_and_read_only() {
     use eidolith::{genesis::Size, vesper_world::VesperWorld, worldforge::WorldKey};

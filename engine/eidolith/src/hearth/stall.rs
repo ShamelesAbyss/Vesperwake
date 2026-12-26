@@ -27,8 +27,11 @@ impl Stall {
     pub(super) fn flags(self) -> i32 {
         self.0 << SHIFT
     }
+    pub(super) fn wick(self) -> bool {
+        self.0 >= 1
+    }
     pub(super) fn lamp(self) -> i64 {
-        if self.0 >= 1 {
+        if self.wick() {
             25
         } else {
             40
