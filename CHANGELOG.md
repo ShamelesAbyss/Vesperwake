@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.0.11 · [Aftercurrent](release/v0.0.11.md)
+
+- Integrated the 60-file LEVIATHAN pin, Vulkan projectile and boss presentation, field weapon stance, defensive spell returns and combat cues.
+- Added equipment favorites, a hunt guide, Glasswick seam extraction and trade, new wildlife behavior and a Surveyor succession fix.
+- Broadened regional sky and audio sampling. On the fixed route suite, dominant sky changes fell from 84 to 50 while all 234 local habitat changes remained.
+- Preserved the production identity and existing world formats. See the [integration ledger](docs/apotheosis.md) and release verification.
+
 ## v0.0.10 · [Spellflight](release/v0.0.10.md)
 
 [Stable ARM64 release](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.10) · [Signed upgrade from Parallax](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/51923374099)

@@ -1,0 +1,22 @@
+# Operation Apotheosis
+
+## Verified in the engine
+
+[EIDOLITH 0.4.0](https://github.com/ShamelesAbyss/EIDOLITH/releases/tag/v0.4.0) passed host and Android checks. The game pins the 60 files recorded in `engine/worldforge-vii.json` at `9bd6d1765c3be4968a427f5b9e93ee36b2220355`. Engine PR 9 preserves that Rust code and restores Vulkan byte counts in the generated client headers. Run `python tools/worldforge_pin.py` to check the embedded copy. The game uses its own compatible Vulkan effect bits so bit 8 remains reserved for critical UI.
+
+## Integrated gameplay and remaining checks
+
+| Area | Active path | Evidence and limits |
+| --- | --- | --- |
+| Field combat | Gear → Draw weapon → aim Use → 258 → Rust kit, strike and ecosystem. Guard issues 262. | Native seeds 50501–50503, 40101, 139801, 142 and 1963716225 produced an attack warning, incoming bolt, health loss and reload. Patrols use live ground and habitat, and remain transient. |
+| Projectiles | LEVIATHAN projectile pool, swept terrain queries, equipped ammunition and staff fan. Combat events apply damage. | Separate fixtures for airborne contact, wall interception and reflection. Boss skills use the hunt’s own precise collision trace. LEV1 reads those same shots without spawning duplicates. |
+| Bosses | Ten hurt windows, five returns and profile-specific rigs. The hunt owns HP. | Native progression routes and hit tests. The three chain rigs drive visible tails. Independent appendage damage and new phases remain unfinished. |
+| Controls and movement | Existing world physics, same anchor for preview and attachment, swing constraint and tangential pumping. | Glancing anchors and equipment gates have regression coverage. A complete player migration to KINETICS II and its rope solver is pending. |
+| Android rendering | Rust LEV1 snapshot → runtime v2 → JNI → LeviathanReader → Vulkan command batches. | Capped at 64 shots, 16 segments and 32 actors. Host decoder tests cover bounds, culling and HUD reserve. Frame presentation, sustained 120 Hz and thermals on the physical Fold remain unmeasured. |
+| Living terrain | Existing EFL1 water, excavation and new reactive dry seams. | Fluid mass and round-trip tests. The additional engine terrain world is not yet seeded from live chunks. Heat, ignition and erosion need an authoritative persistent mapping before activation. |
+| Parallel work | Engine benchmark confirmed identical batched output. | No claim that every Android game subsystem runs in parallel. The existing simulation lane retains ownership. |
+| Continuity | The production APK must pass the signed upgrade and both memorial checks. | See the corresponding release for exact source, checksums, APK, captures and qualification, when published. No physical USB or debugging workflow is required. |
+
+## Work continuing
+
+Priorities include reversible regional visuals and sound, world management with recovery, broad generation coverage across all supported sizes, Foundry art and character motion, further combat and equipment, and persistent settlements. Nine-destination accessibility and complete endgame play on every seed are still unverified. The existing evidence covers specific routes.
