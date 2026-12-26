@@ -307,7 +307,7 @@ internal class ExpeditionLibrary(
             val difficulty=row.hunts?.first
             val code=if(row.forge!=null && row.seed!=null && scale!=null && difficulty!=null)
                 ForgeSpec.share(row.seed,scale,difficulty,row.forge.toIntArray()) else null
-            if(row.forge!=null)details.add("Recreating this terrain requires its Forge code as well as the seed.")
+            if(code!=null)details.add("The Forge code includes seed, landscape, size and difficulty. Progress and Hero stay here.")
             if(code!=null)actions["Copy Forge code"]={
                 activity.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(
                     ClipData.newPlainText("Vesperwake Forge code",code))

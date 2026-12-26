@@ -5,6 +5,14 @@ import java.nio.ByteOrder
 import kotlin.math.abs
 
 fun checkAudio() {
+    // First frame on the cold API 34 emulator, then a slow seek and recovery.
+    check(CinematicStart.next(-1, 0, 0, 0) == CinematicStart.WAIT)
+    check(CinematicStart.next(700, 257, 0, 0) == 700)
+    check(CinematicStart.next(1100, 700, 1, 400) == 1280)
+    check(CinematicStart.next(1240, 1280, 2, 140) == CinematicStart.OPEN)
+    check(CinematicStart.next(8800, 9250, 1, 250) == 8800)
+    check(CinematicStart.next(9890, 9120, 3, 100) == CinematicStart.STOP)
+    check(CinematicStart.next(9890, 9750, 3, 100) == CinematicStart.OPEN)
     checkEffectWarmup()
     checkAtomicCueCache()
     val waveforms=GlassCue.entries.map { cue ->

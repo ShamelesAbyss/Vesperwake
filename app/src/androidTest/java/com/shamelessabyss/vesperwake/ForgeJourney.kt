@@ -11,13 +11,14 @@ import java.util.UUID
 /** Exercise the production JNI and both sides of the custom save boundary.
  * No edits, platform hooks, hero assignments or changes to a player's slot. */
 internal object ForgeJourney {
-    fun verify() {
+    fun verify(runner:android.app.Instrumentation) {
         ForgeChoiceChecks.verify()
         ForgeVistaChecks.verify()
         val permit=CreationPermit()
         check(permit.claim() && !permit.cancel() && !permit.claim())
         if(!BuildConfig.EIDOLITH_NATIVE)return
-        EidolithNativeRuntime().use { rt ->
+        val rt=EidolithNativeRuntime()
+        try {
             check(rt.start())
             val world=UUID(234,891)
             val hero=UUID(983,254)
@@ -53,6 +54,8 @@ internal object ForgeJourney {
                 val moved=checkNotNull(rt.worldEncode())
                 check(rt.worldDecode(moved)>0 && moved.contentEquals(rt.worldEncode()))
             }
+        } finally {
+            runner.runOnMainSync { rt.close() }
         }
         android.util.Log.i("WorldForge","FORGE_JNI_PASS 4 worlds 640 elevations hard and sworn reopen")
     }
