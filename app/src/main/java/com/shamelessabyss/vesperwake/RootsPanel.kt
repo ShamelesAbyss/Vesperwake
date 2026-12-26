@@ -91,6 +91,7 @@ internal class RootsPanel(val page:Int,val p:IntArray,val forest:IntArray,val ge
         215->"Build "+p[22]+"W "+p[23]+"S";216->"Panel 1W";217->"Lift +"+p[9]+"W"
         218->"Set home";219->"Use spawn";220->"Stew +"+min(40,100-p[7]);221->"Rest +"+min(15,100-p[7])
         222->"Brace 1W";223->"Unbrace";224->"Cut roof"
+        265->"Span 3W";266->"Lift +3W"
         else->""
     }
     fun extraSide(f:Float,line:Int):Int=when{
@@ -192,6 +193,8 @@ internal class RootsPanel(val page:Int,val p:IntArray,val forest:IntArray,val ge
             p[27]==1 && p[17]==1 && victories!=0->"Home chimes   /   Victories "+Integer.bitCount(victories)
             p[27]==1 && p[17]==1->"Your shelter is the active return point"
             p[27]==1->"Set home on the surface away from spawn"
+            (3..6).any { p[it]==266 }->"Jump up through the span   /   Push down to drop"
+            (3..6).any { p[it]==265 }->"Span   /   Three wood builds a high walkway"
             p[22]<0->"Find three level dry blocks clear of trees"
             else->"Cabin needs "+p[22]+" wood and "+p[23]+" soil"
         }

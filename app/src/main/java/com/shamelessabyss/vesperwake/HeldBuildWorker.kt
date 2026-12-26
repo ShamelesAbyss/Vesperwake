@@ -4,6 +4,7 @@ import com.shamelessabyss.vesperwake.core.PlacementResult
 import com.shamelessabyss.vesperwake.core.PlacementStatus
 import com.shamelessabyss.vesperwake.core.Sandbox
 import com.shamelessabyss.vesperwake.core.ToolRay
+import com.shamelessabyss.vesperwake.core.WorldPoint
 
 /** One owned Field world. Sandbox is touched only from the simulation/storage lane. */
 internal class HeldBuildWorker(private val world:Sandbox,private val lease:HoldBuildAim=HoldBuildAim()) {
@@ -16,16 +17,18 @@ internal class HeldBuildWorker(private val world:Sandbox,private val lease:HoldB
     }
 
     /** UI receives active tick from immutable worker frame, not world directly. */
-    fun arm(enabled:Boolean,scope:HoldBuildAim.Scope,tick:Long,x:Double,y:Double,strength:Double):Boolean =
-        lease.arm(enabled,scope,tick,x,y,strength)
+    fun arm(enabled:Boolean,scope:HoldBuildAim.Scope,tick:Long,x:Double,y:Double,strength:Double,pin:WorldPoint?=null):Boolean =
+        lease.arm(enabled,scope,tick,x,y,strength,pin)
     fun invalidate()=lease.invalidate()
     fun isLatched():Boolean=lease.isLatched()
     fun shows(preview:Preview,scope:HoldBuildAim.Scope,tick:Long):Boolean =
         lease.forPreview(scope,tick)===preview.stamp.aim
 
-    private fun ray(aim:HoldBuildAim.Aim):HoldBuildAim.Target? =
-        ToolRay.trace(world.x,world.y,aim.x,aim.y,aim.strength,world::tile).build
-            ?.let { HoldBuildAim.Target(it.x,it.y) }
+    private fun ray(aim:HoldBuildAim.Aim):HoldBuildAim.Target? {
+        val cell=if(aim.pin!=null) ToolRay.exact(world.x,world.y,aim.pin,false,world::tile)
+            else ToolRay.trace(world.x,world.y,aim.x,aim.y,aim.strength,world::tile).build
+        return cell?.let { HoldBuildAim.Target(it.x,it.y) }
+    }
 
     fun workerPreview(scope:HoldBuildAim.Scope):Preview? {
         val aim=lease.forPreview(scope,world.clockTicks) ?: return null

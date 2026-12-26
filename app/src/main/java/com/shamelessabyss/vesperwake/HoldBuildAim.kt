@@ -1,6 +1,7 @@
 package com.shamelessabyss.vesperwake
 
 import com.shamelessabyss.vesperwake.core.Tile
+import com.shamelessabyss.vesperwake.core.WorldPoint
 import kotlin.math.abs
 import kotlin.math.hypot
 
@@ -8,7 +9,7 @@ import kotlin.math.hypot
 internal class HoldBuildAim {
     data class Scope(val generation:Long,val modeRevision:Long,val material:Tile)
     class Aim internal constructor(val scope:Scope,val x:Double,val y:Double,val strength:Double,
-                                   internal val began:Long)
+                                   internal val began:Long,val pin:WorldPoint?=null)
     data class Target(val x:Int,val y:Int)
     data class Preview(val aim:Aim,val tick:Long,val ready:Target?)
     class Request internal constructor(val aim:Aim,val target:Target,val previewTick:Long)
@@ -20,20 +21,21 @@ internal class HoldBuildAim {
     private var latched:Aim?=null
     private var pending:Request?=null
 
-    @Synchronized fun arm(enabled:Boolean,scope:Scope,tick:Long,x:Double,y:Double,strength:Double):Boolean {
+    @Synchronized fun arm(enabled:Boolean,scope:Scope,tick:Long,x:Double,y:Double,strength:Double,pin:WorldPoint?=null):Boolean {
         if(!enabled || (scope.material!=Tile.EARTH && scope.material!=Tile.STONE) || tick<0L ||
             !x.isFinite() || !y.isFinite() || abs(x)>1.0 || abs(y)>1.0 ||
             !strength.isFinite() || strength !in 0.0..1.0) return false
         val magnitude=hypot(x,y)
         if(magnitude<.001 || strength==0.0) return false
+        if(pin!=null && (!pin.x.isFinite() || !pin.y.isFinite()))return false
         pending=null
-        latched=Aim(scope,x/magnitude,y/magnitude,strength,tick)
+        latched=Aim(scope,x/magnitude,y/magnitude,strength,tick,pin)
         return true
     }
     @Synchronized fun invalidate() { latched=null; pending=null }
     @Synchronized fun isLatched():Boolean=latched!=null
 
-    /** Worker traces this direction live from current player pose; never reuse a pre-jump cell. */
+    /** The worker checks the held bearing or explicit pin from the current player pose. */
     @Synchronized fun forPreview(scope:Scope,tick:Long):Aim? =
         latched?.takeIf { valid(it,scope,tick) }
 

@@ -10,15 +10,26 @@ import kotlin.math.abs
 class VerticalGrip {
     private val gesture=GestureJump()
     private val pending=AtomicBoolean()
+    @Volatile private var down=false
+
+    fun descending(profile:ControlProfile) = profile.stickDown && down
 
     fun sample(p:MobileIntent, grounded:Boolean, profile:ControlProfile) {
-        if(!profile.stickJump) { reset(); return }
+        // Stay engaged through small grip tremors. Crossing a threshold
+        // twice must not drop a player through two consecutive spans.
+        down=if(!down) lowering(p,profile) else {
+            val s=p.moveStick
+            profile.stickDown && p.moveHeld &&
+                p.moveVerticalAxis in (profile.downThreshold-12)/100.0..1.0 &&
+                (s==null || abs(s.dy)>=abs(s.dx)*.70)
+        }
+        if(!profile.stickJump) { gesture.reset(); pending.set(false); return }
         if(gesture.request(p,grounded,profile.jumpThreshold)) pending.set(true)
     }
     fun take(grounded:Boolean, enabled:Boolean):Boolean =
         pending.getAndSet(false) && grounded && enabled
 
-    fun reset() { gesture.reset(); pending.set(false) }
+    fun reset() { gesture.reset(); pending.set(false); down=false }
 
     companion object {
         // Compare raw directions before sensitivity and easing. Diagonal

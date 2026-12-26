@@ -31,6 +31,8 @@ internal class AureliaCursor(private val context:Context) {
     @Volatile var dead=15;private set
     @Volatile private var lift=0
     private var steady=true
+    private var nudge=true
+    private val floating=FloatingAim()
     private var inDuel=false
     private val memory=WorldAimMemory()
     private val contact=WorldContact()
@@ -58,6 +60,7 @@ internal class AureliaCursor(private val context:Context) {
         cancel()
         lift=prefs.getInt(key+"lift",0).coerceIn(0,4)
         steady=prefs.getBoolean(key+"steady",profile!=1)
+        nudge=prefs.getBoolean(key+"nudge",profile!=1)
         showHook=prefs.getBoolean(key+"hook",true)
         smart=prefs.getBoolean(key+"smart",profile!=2)
         fire=prefs.getBoolean(key+"fire",profile!=2)
@@ -79,7 +82,8 @@ internal class AureliaCursor(private val context:Context) {
         notice=Toast.makeText(context,label,Toast.LENGTH_SHORT).apply { show() }
     }
     fun toggleSmart(){
-        smart=!smart; pinned=false
+        release()
+        smart=!smart
         prefs.edit().putBoolean(key+"smart",smart).apply()
         message(if(smart)"Smart Cursor" else "Manual Cursor")
     }
@@ -128,6 +132,14 @@ internal class AureliaCursor(private val context:Context) {
         form.addView(TextView(owner).apply {
             text="Hold still to keep the tile. Drag to retarget. Turn off to aim under your finger as the world moves."
         })
+        val refine=CheckBox(owner).apply {
+            text="Manual Cursor · drag Use to refine a tapped point"
+            isChecked=nudge
+            form.addView(this)
+        }
+        form.addView(TextView(owner).apply {
+            text="Tap the world in Aim Only, then nudge up to two tiles per drag. Tap Use to confirm."
+        })
         val contact=Spinner(owner).apply {
             adapter=ArrayAdapter(owner,android.R.layout.simple_spinner_dropdown_item,listOf(
                 "Touch aim · use global offset","Touch aim · under finger",
@@ -161,7 +173,7 @@ internal class AureliaCursor(private val context:Context) {
             .setView(ScrollView(owner).apply {addView(form)})
             .setNegativeButton("Cancel",null).setPositiveButton("Save"){_,_->
                 prefs.edit().putBoolean(id+"hook",hook.isChecked).putInt(id+"lift",contact.selectedItemPosition).putBoolean(id+"move",move.isChecked).putInt(id+"grid",gridChoice.selectedItemPosition)
-                    .putBoolean(id+"steady",holdTile.isChecked)
+                    .putBoolean(id+"steady",holdTile.isChecked).putBoolean(id+"nudge",refine.isChecked)
                     .putInt(id+"alpha",alpha.progress+5).putInt(id+"gain",gain.progress+50)
                     .putInt(id+"dead",zone.progress+5).apply()
                 if(id==key)load()
@@ -181,7 +193,9 @@ internal class AureliaCursor(private val context:Context) {
     fun shortPress()=SystemClock.uptimeMillis()-pressed<125
     fun press(){
         contact.disarm()
-        pressed=SystemClock.uptimeMillis();held=true;dragging=false;lastTouch=pressed
+        pressed=SystemClock.uptimeMillis()
+        floating.begin(if(nudge && !smart && pinned && !inDuel)memory.target(0.0,0.0,false,pressed) else null)
+        held=true;dragging=false;lastTouch=pressed
     }
     fun release(){
         contact.disarm()
@@ -191,19 +205,17 @@ internal class AureliaCursor(private val context:Context) {
     val canCommit get()=!centered
     fun drag(x:Float,y:Float) {
         if(!held)return
-        val mag=hypot(x,y)
-        if(!mag.isFinite() || mag<dead/100f){
+        val ray=floating.steer(x,y,dead,sensitivity,!smart)
+        if(ray==null){
             centered=dragging
             return
         }
         centered=false
         contact.cancel();direct=false
-        val distance=(mag*sensitivity/100f).coerceIn(.06f,1f)*ToolRay.MAX_RANGE
-        val ray=WorldPoint((x/mag*distance).toDouble(),(y/mag*distance).toDouble())
         unlock()
-        pinned=false
+        pinned=floating.absolute
         lastTouch=SystemClock.uptimeMillis()
-        memory.steer(ray,lastTouch)
+        if(pinned)memory.pin(ray,lastTouch) else memory.steer(ray,lastTouch)
         dragging=true
     }
     private fun sample(now:Long):WorldPoint? {
@@ -273,6 +285,7 @@ internal class AureliaCursor(private val context:Context) {
         val selected=when {
             tracking -> WorldPoint(w!![2]/16.0,w[3]/16.0)
             manual -> saved
+            base.aimActive && !smart -> FloatingAim.lower(base,x,y)
             base.aimActive || follow -> null
             else -> saved
         }
@@ -288,12 +301,12 @@ internal class AureliaCursor(private val context:Context) {
             (direct && fire && contact.holdingUse(now)) || (!manual && fire && base.mineRequested)
         val cursor=target ?: WorldPoint(x+ax*ToolRay.MAX_RANGE,y+ay*ToolRay.MAX_RANGE)
         return base.copy(aimX=ax,aimY=ay,aimActive=true,mineRequested=use,point=cursor,
-            smart=smart && !(pinned && target!=null && !tracking),locked=tracking,aimStick=if(manual)null else base.aimStick)
+            smart=smart && !(pinned && target!=null && !tracking),locked=tracking,aimStick=FloatingAim.activeStick(base,manual))
     }
 }
 
 internal fun AureliaCursor.draw(b:LumenQuadBatch,input:MobileIntent,cx:Double,cy:Double,
-    mx:Float,my:Float,u:Float,mode:Tile,cellX:Int?,cellY:Int?,valid:Boolean,tick:Long) {
+    mx:Float,my:Float,u:Float,mode:Tile,cellX:Int?,cellY:Int?,valid:Boolean,tick:Long,weapon:Boolean=false) {
     val point=input.point
     if(u<=0f)return
     val x=cellX ?: point?.column
@@ -325,8 +338,9 @@ internal fun AureliaCursor.draw(b:LumenQuadBatch,input:MobileIntent,cx:Double,cy
         input.smart || input.locked -> 0xffcb72
         else -> 0x72fbe0
     }
-    val sx=mx+((if(input.locked)point.x else x+.5)-cx).toFloat()*u
-    val sy=my+((if(input.locked)point.y else y+.5)-cy).toFloat()*u
+    val continuous=input.locked || weapon && !input.smart
+    val sx=mx+((if(continuous)point.x else x+.5)-cx).toFloat()*u
+    val sy=my+((if(continuous)point.y else y+.5)-cy).toFloat()*u
     val h=u*(if(input.locked).55f+.08f*sin((tick%48)*.131f) else .48f)
     val q=maxOf(1.2f,u*.043f)
     for(i in -1..1 step 2)for(j in -1..1 step 2){
@@ -338,7 +352,7 @@ internal fun AureliaCursor.draw(b:LumenQuadBatch,input:MobileIntent,cx:Double,cy
     val px=if(input.smart && cellX!=null)sx else mx+(point.x-cx).toFloat()*u
     val py=if(input.smart && cellY!=null)sy else my+(point.y-cy).toFloat()*u
     b.rect(px-q,py-q,px+q,py+q,hue)
-    if(!valid && !input.smart)for(i in -3..3){
+    if(!valid && !input.smart && !weapon)for(i in -3..3){
         val a=sx+u*i*.09f;val d=sy-u*i*.09f
         b.rect(a-q,d-q,a+q,d+q,0xffed817b.toInt())
     }

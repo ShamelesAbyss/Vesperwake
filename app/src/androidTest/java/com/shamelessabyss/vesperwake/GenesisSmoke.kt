@@ -4191,6 +4191,7 @@ class GenesisSmoke : Instrumentation() {
                 finish(Activity.RESULT_OK,result); return
             }
             if(scenario=="nightThumbs") {
+                runOnMainSync { GripChecks.verify() }
                 NightEquipmentChecks.verify()
                 NightPackChecks.verify()
                 nightThumbs()

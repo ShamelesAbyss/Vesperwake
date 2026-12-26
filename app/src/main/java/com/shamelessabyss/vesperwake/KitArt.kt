@@ -4,21 +4,24 @@ package com.shamelessabyss.vesperwake
 /** The same 32 by 48 pose coordinates as HeroPixels. Read the native worn
  * mask only. A tool swing takes the hand back for the duration of the edit. */
 internal fun RootsPanel.outfit(b:LumenQuadBatch,x:Float,y:Float,u:Float,left:Boolean,frame:Int,busy:Boolean,
-    wild:IntArray?=null,animate:Boolean=true,low:Boolean=false):Boolean {
+    wild:IntArray?=null,animate:Boolean=true,pose:TrailPose=TrailPose.NORMAL):Boolean {
     val scale=u/32f
-    // Compress only the worn layer with the crouched atlas rect. Anchor
-    // at the boots, and translate the grip without shrinking the weapon.
-    val bodyScale=if(low) scale*(1.13f/1.50f) else scale
-    val center=if(low) y+u*.185f else y
-    val bob=when(frame){5,9,12,13,19->-1;18->-2;21,23->1;22->3;else->0}
-    // Reflect around the original sheet pivot instead of swapping item slots.
-    val useArt=b.artReady && !busy
-    val holding=kitBlocks(worn,busy,useArt) { l,t,w,h,c ->
-        val a=x+scale*(if(left)-l-w else l)
-        val d=center+bodyScale*(t+bob)
-        b.rect(a,d,a+w*scale,d+h*bodyScale,c,LumenQuadBatch.FLAG_CRITICAL)
+    val bob=if(pose!=TrailPose.NORMAL) 0 else when(frame){5,9,12,13,19->-1;18->-2;21,23->1;22->3;else->0}
+    // Both hands are on the winch. Stow the actual kit, retaining a
+    // buckler on the pack. A long shaft already reaches the ground.
+    val stowed=busy || pose.rope
+    val useArt=b.artReady && !stowed
+    val grip=when {
+        stowed -> pose.chest
+        !pose.low || useArt && (worn.hasKit(1) || worn.hasKit(28)) -> 0
+        else -> 3
     }
-    if(useArt) ArsenalArt.draw(b,this,x,center+bob*bodyScale,scale,left,wild,animate)
+    val holding=kitBlocks(worn,stowed,useArt,pose,grip) { l,t,w,h,c ->
+        val a=x+scale*(if(left)-l-w else l)
+        val d=y+scale*(t+bob+grip)
+        b.rect(a,d,a+w*scale,d+h*scale,c,LumenQuadBatch.FLAG_CRITICAL)
+    }
+    if(useArt) ArsenalArt.draw(b,this,x,y+(bob+grip)*scale,scale,left,wild,animate)
     return holding
 }
 
@@ -26,57 +29,20 @@ internal fun Int.hasKit(id:Int)=this and (1 shl(id-1))!=0
 
 /** The portrait and field share right-facing pixels. Mirror and bob are
  * applied at the final placement, never by mutating equipped slot IDs. */
-internal inline fun kitBlocks(worn:Int,busy:Boolean,foundry:Boolean=false,block:(Int,Int,Int,Int,Int)->Unit):Boolean {
+internal inline fun kitBlocks(worn:Int,busy:Boolean,foundry:Boolean=false,
+    pose:TrailPose=TrailPose.NORMAL,grip:Int=0,block:(Int,Int,Int,Int,Int)->Unit):Boolean {
     val brass=0xffefae61.toInt()
     val ink=0xff211934.toInt()
     val silver=0xffaff4df.toInt()
     val ash=0xff855059.toInt()
     val dusk=0xff534369.toInt()
     val jewel=0xff59cfbf.toInt()
-    if(worn.hasKit(21)){
-        for(i in 0..3){
-            block(-23+i*3,-18+i*6,5,10,if(i%2==0)silver else jewel)
-            block(-23+i*3,-8+i*6,5,2,dusk)
-        }
-    }
-    if(worn.hasKit(7)){
-        block(-8,-21,14,4,ink)
-        block(-10,-19,18,4,0xff29726e.toInt())
-        block(-10,-18,19,2,jewel)
-        block(-11,-16,4,10,0xff2d696e.toInt())
-        block(-9,-20,6,2,jewel)
-        block(-9,-16,1,7,brass)
-        block(5,-18,2,3,silver)
-    }
-    if(worn.hasKit(8) || worn.hasKit(22)){
-        block(-7,-4,14,12,if(worn.hasKit(22))dusk else ash)
-        for(i in 0..2)block(-6,i*4-3,12-i*2,2,if(worn.hasKit(22))silver else brass)
-    }
-    if(worn.hasKit(9))for(i in -1..1 step 2)block(i*5-2,9,5,5,jewel)
-    if(worn.hasKit(10))for(i in -1..1 step 2)block(i*5-2,15,7,3,brass)
-    // A complete set has a linked sash with an eight-point clasp. Keep
-    // the silhouette readable at rest, including reduced-motion play.
-    if(worn.hasKit(7) && (worn.hasKit(8) || worn.hasKit(22)) && worn.hasKit(9) && worn.hasKit(10)){
-        val thread=if(worn.hasKit(22))silver else brass
-        for(i in 0..3)block(-7+i*3,5-i*2,4,2,thread)
-        block(-8,0,7,5,ink)
-        block(-7,2,5,1,silver)
-        block(-5,0,1,5,silver)
-    }
-    if(worn.hasKit(11) || worn.hasKit(24) || worn.hasKit(25)){
-        block(1,-5,5,6,ink)
-        block(2,-4,3,4,when{worn.hasKit(24)->silver;worn.hasKit(25)->brass;else->jewel})
-    }
-    // Loaded shafts remain visible even when the bow is out of hand.
-    if(worn.hasKit(3) || worn.hasKit(4) || worn.hasKit(5)){
-        val flight=when { worn.hasKit(5)->silver; worn.hasKit(4)->jewel; else->brass }
-        block(-15,-6,6,11,ink)
-        block(-14,-5,4,9,ash)
-        block(-15,-4,6,2,brass)
-        for(n in 0..1) {
-            block(-15+n*3,-12+n*2,1,7,brass)
-            block(-16+n*3,-13+n*2,3,3,flight)
-        }
+    kitWear(worn,pose) { l,t,w,h,c -> block(l,t+pose.chest-grip,w,h,c) }
+    if(pose.rope && worn.hasKit(6)) {
+        block(-19,-5,10,12,ink)
+        block(-18,-4,8,9,brass)
+        block(-16,-2,4,5,ash)
+        block(-15,0,2,2,silver)
     }
     if(busy) {
         // Active mining and placement retain the hand. Keep an equipped
@@ -272,4 +238,66 @@ internal inline fun kitBlocks(worn:Int,busy:Boolean,foundry:Boolean=false,block:
         return true
     }
     return false
+}
+
+// The jacket, hood and each boot have separate anchors. Keep their
+// authored pixel dimensions through crouch, stride and suspended poses.
+internal inline fun kitWear(worn:Int,pose:TrailPose,block:(Int,Int,Int,Int,Int)->Unit) {
+    val brass=0xffefae61.toInt()
+    val ink=0xff211934.toInt()
+    val silver=0xffaff4df.toInt()
+    val ash=0xff855059.toInt()
+    val dusk=0xff534369.toInt()
+    val jewel=0xff59cfbf.toInt()
+    if(worn.hasKit(21)){
+        for(i in 0..3){
+            block(-23+i*3,-18+i*6,5,10,if(i%2==0)silver else jewel)
+            block(-23+i*3,-8+i*6,5,2,dusk)
+        }
+    }
+    if(worn.hasKit(7)){
+        val dx=pose.headX
+        val dy=pose.headY-pose.chest
+        block(dx-8,dy-21,14,4,ink)
+        block(dx-10,dy-19,18,4,0xff29726e.toInt())
+        block(dx-10,dy-18,19,2,jewel)
+        block(dx-11,dy-16,4,10,0xff2d696e.toInt())
+        block(dx-9,dy-20,6,2,jewel)
+        block(dx-9,dy-16,1,7,brass)
+        block(dx+5,dy-18,2,3,silver)
+    }
+    if(worn.hasKit(8) || worn.hasKit(22)){
+        block(-7,-4,14,12,if(worn.hasKit(22))dusk else ash)
+        for(i in 0..2)block(-6,i*4-3,12-i*2,2,if(worn.hasKit(22))silver else brass)
+    }
+    if(worn.hasKit(9) || worn.hasKit(10)) for(i in 0..1) {
+        val cx=(if(i==0) pose.heel else pose.toe)-16
+        val foot=(if(i==0) pose.heelY else pose.toeY)-24-pose.chest
+        if(worn.hasKit(9)) block(cx-2,foot-(if(pose.low)8 else 11),5,5,jewel)
+        if(worn.hasKit(10)) block(cx-2,foot-5,7,3,brass)
+    }
+    // A complete set has a linked sash with an eight-point clasp. Keep
+    // the silhouette readable at rest, including reduced-motion play.
+    if(worn.hasKit(7) && (worn.hasKit(8) || worn.hasKit(22)) && worn.hasKit(9) && worn.hasKit(10)){
+        val thread=if(worn.hasKit(22))silver else brass
+        for(i in 0..3)block(-7+i*3,5-i*2,4,2,thread)
+        block(-8,0,7,5,ink)
+        block(-7,2,5,1,silver)
+        block(-5,0,1,5,silver)
+    }
+    if(worn.hasKit(11) || worn.hasKit(24) || worn.hasKit(25)){
+        block(1,-5,5,6,ink)
+        block(2,-4,3,4,when{worn.hasKit(24)->silver;worn.hasKit(25)->brass;else->jewel})
+    }
+    // Loaded shafts remain visible even when the bow is out of hand.
+    if(worn.hasKit(3) || worn.hasKit(4) || worn.hasKit(5)){
+        val flight=when { worn.hasKit(5)->silver; worn.hasKit(4)->jewel; else->brass }
+        block(-15,-6,6,11,ink)
+        block(-14,-5,4,9,ash)
+        block(-15,-4,6,2,brass)
+        for(n in 0..1) {
+            block(-15+n*3,-12+n*2,1,7,brass)
+            block(-16+n*3,-13+n*2,3,3,flight)
+        }
+    }
 }

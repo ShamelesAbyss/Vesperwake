@@ -9,7 +9,6 @@ import android.graphics.drawable.BitmapDrawable
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.ColorDrawable
-import android.graphics.drawable.GradientDrawable
 import android.text.Editable
 import android.text.InputFilter
 import android.text.TextWatcher
@@ -26,8 +25,8 @@ import com.shamelessabyss.vesperwake.core.Tile
 import kotlin.math.roundToInt
 
 /** The Activity owns this modal's menu gate. A card never spends or equips on inspection.
- * Pattern activation navigates to Kit. A loadout requires an explicit
- * Equip action after a native preview of the complete outfit. */
+ * Pattern activation navigates to Kit. Both a single fitting and a loadout
+ * require explicit confirmation after a native preview of the complete outfit. */
 internal class NightPack(
     private val owner:Activity,
     private val stock:BackpackCatalog.Snapshot,
@@ -47,6 +46,17 @@ internal class NightPack(
     var onRoad:(Long,Int)->Unit={_,_->}
 
     private enum class Tab { PACK, GEAR, CRAFT, STORAGE, HUNTS }
+    private enum class Leaf(val title:String) {
+        MORE("Destinations"),SHELVES("Categories"),SPELLS("Hunt skills"),SHOP("Market")
+    }
+    private var leaf:Leaf?=null
+    private var leafScroll=0
+    private var skillScroll:Int?=null
+    private val shelves=mutableMapOf<Tab,PackShelf>()
+    private var shelf:PackShelf
+        get()=shelves[tab] ?: PackShelf.ALL
+        set(value){shelves[tab]=value}
+    private val canVisit get()=road?.expedition==true && !road.duel && page?.dead==false
     private val guide by lazy(LazyThreadSafetyMode.NONE) { HuntGuide(road,stock) }
     private var huntPage=0
     private var huntRoute=0
@@ -57,7 +67,6 @@ internal class NightPack(
     private val teal=0xff8ce6d9.toInt()
     private val lilac=FieldworkSkin.lilac
     private val white=FieldworkSkin.title
-    private val edge=0xff574669.toInt()
     private val icons=NightPackIcons(owner.resources)
     private val prefs=owner.getSharedPreferences("nightpack_display_v1",Context.MODE_PRIVATE)
     private val pins=prefs.getStringSet("pins",emptySet()).orEmpty().toMutableSet()
@@ -112,11 +121,6 @@ internal class NightPack(
     private fun dp(n:Int)=(n*owner.resources.displayMetrics.density).roundToInt()
     private fun line()=LinearLayout(owner).apply { orientation=LinearLayout.HORIZONTAL }
     private fun stack()=LinearLayout(owner).apply { orientation=LinearLayout.VERTICAL }
-    private fun style(fill:Int,stroke:Int=edge,radius:Int=10)=GradientDrawable().apply {
-        setColor(fill)
-        setStroke(dp(1),stroke)
-        cornerRadius=dp(radius).toFloat()
-    }
     private fun LinearLayout.full(child:View)=addView(child,LinearLayout.LayoutParams(-1,-2))
     private fun LinearLayout.share(child:View,weight:Float=1f)=addView(child,
         LinearLayout.LayoutParams(0,-2,weight).apply { marginEnd=dp(3) })
@@ -138,6 +142,7 @@ internal class NightPack(
         minHeight=dp(48)
         setPadding(dp(11),dp(3),dp(11),dp(3))
         FieldworkSkin.craftButton(this,accent,menuTone=true)
+        if(!accent)background=VesperSurface(owner,VesperSurface.Kind.KEY)
         setTextColor(if(accent)golden else white)
         setOnClickListener { view ->
             // A click queued before a fold or slot filter must not open a
@@ -150,16 +155,16 @@ internal class NightPack(
         addView(row)
     }
     private val root=stack().apply {
-        setPadding(dp(10),dp(5),dp(8),dp(7))
-        background=style(0xf018122c.toInt(),0xff9078a4.toInt(),16)
+        background=VesperSurface(owner,VesperSurface.Kind.FRAME)
+        setPadding(dp(10),dp(16),dp(10),dp(9))
         isFocusableInTouchMode=true
         requestFocus()
     }
-    val window:AlertDialog=AlertDialog.Builder(owner,R.style.VesperFieldworkDialog)
+    val window:AlertDialog=FieldworkSkin.builder(owner)
         .setView(root).create()
     private val nav=mutableListOf<Button>()
     private val header=line().apply { gravity=Gravity.CENTER_VERTICAL }
-    private val more=button("More"){ extraActions() }
+    private val more=button("More"){ if(leaf==Leaf.MORE)closeLeaf() else openLeaf(Leaf.MORE) }
     private val close=button("Close"){ window.dismiss() }
     private val footer=line()
     private val fieldActions=rail(footer)
@@ -178,9 +183,18 @@ internal class NightPack(
 
     init {
         window.setCanceledOnTouchOutside(true)
+        window.setOnKeyListener { _,key,event ->
+            if(key!=android.view.KeyEvent.KEYCODE_BACK || (leaf==null && !inspecting && loadout<0))
+                return@setOnKeyListener false
+            if(event.action==android.view.KeyEvent.ACTION_UP && !event.isCanceled) {
+                if(leaf!=null)closeLeaf() else returnToList()
+            }
+            true
+        }
         for((n,item) in Tab.entries.withIndex()) {
             val next=button(listOf("Pack","Gear","Craft","Storage","Hunts")[n]) {
-                if(item==Tab.HUNTS) showHuntPage()
+                if(item==tab && leaf!=null)closeLeaf()
+                else if(item==Tab.HUNTS) showHuntPage()
                 else if(tab!=item) {
                     leaveCard()
                     tab=item
@@ -193,7 +207,7 @@ internal class NightPack(
         }
         nav.add(button("Map"){ onAction(Action.MAP) })
         nav.add(button("Journal"){ onAction(Action.JOURNAL) })
-        nav.add(button("Links"){ assigning=null; showLinks=!showLinks; drawLinks() })
+        nav.add(button("Links"){ if(leaf!=null)closeLeaf(); assigning=null; showLinks=!showLinks; drawLinks() })
         root.full(header)
         root.full(rail(shortcuts).apply { isFillViewport=true })
         root.addView(body,LinearLayout.LayoutParams(-1,0,1f))
@@ -223,7 +237,7 @@ internal class NightPack(
     private fun fitHeader() {
         header.removeAllViews()
         headerFor=tab
-        for(button in nav+more+close) button.setPadding(dp(6),dp(3),dp(6),dp(3))
+        for(button in nav+more+close) button.setPadding(dp(7),dp(3),dp(7),dp(3))
         val widths=nav.map(::naturalWidth)
         val hiddenTools=compact || naturalWidth(footer)>panelSpace
         val layout=NightPackLayout.header(panelSpace,widths,tab.ordinal,naturalWidth(more),
@@ -256,17 +270,156 @@ internal class NightPack(
         }
     }
 
-    /** Make every rail destination reachable without swiping in cover mode. */
-    private fun extraActions() {
-        val popup=PopupMenu(owner,more)
-        val tools=(0 until footer.childCount).mapNotNull { footer.getChildAt(it) as? Button }
-        for(action in nav.filter { it.parent==null }+tools) {
-            popup.menu.add(action.text).setOnMenuItemClickListener {
-                if(window.isShowing) action.performClick()
-                true
-            }
+    private fun openLeaf(next:Leaf) {
+        if(leaf==null)leafScroll=body.scrollY
+        hideKeyboard()
+        leaf=next
+        rebuild()
+    }
+
+    private fun closeLeaf() {
+        leaf=null
+        rebuild()
+        val from=tab
+        body.post { if(window.isShowing && from==tab && leaf==null)body.scrollTo(0,leafScroll) }
+    }
+
+    private fun heading(caption:String)=text(caption,golden,17f,true).apply {
+        FieldworkSkin.heading(this)
+        setPadding(dp(8),dp(5),dp(5),dp(5))
+    }
+
+    private fun badgeButton(caption:String,badge:Int,active:Boolean=false,press:()->Unit)=
+        button(caption,active,press).apply {
+            gravity=Gravity.START or Gravity.CENTER_VERTICAL
+            setPadding(dp(12),dp(6),dp(10),dp(6))
+            setCompoundDrawablesRelative(icons.badge(badge,dp(26)),null,null,null)
+            compoundDrawablePadding=dp(8)
         }
-        popup.show()
+
+    /** In-panel pages inherit the same scroll, focus and current publication.
+     * Opening one cancels an outstanding review, without spending anything. */
+    private fun drawLeaf(which:Leaf) {
+        drawLinks()
+        content.full(line().apply {
+            gravity=Gravity.CENTER_VERTICAL
+            addView(button("Back"){closeLeaf()})
+            share(heading(which.title))
+        })
+        when(which) {
+            Leaf.MORE -> {
+                val hidden=nav.filter { it.parent==null }
+                fun destinations(label:String,controls:List<Button>) {
+                    if(controls.isEmpty())return
+                    content.full(text(label,teal,14f,true))
+                    content.full(wrapActions(line().apply {
+                        for(action in controls)addView(button(action.text.toString(),action.isSelected) {
+                            action.performClick()
+                        })
+                    }))
+                }
+                destinations("Pack & journal",hidden)
+                destinations("Field actions",(0 until footer.childCount).mapNotNull { footer.getChildAt(it) as? Button })
+            }
+            Leaf.SHELVES -> {
+                val counts=visible(ignoreShelf=true).groupingBy { it.family }.eachCount()
+                for(group in PackShelf.entries) {
+                    val count=if(group==PackShelf.ALL) counts.values.sum() else counts[group] ?: 0
+                    if(count==0 && group!=PackShelf.ALL && group!=shelf)continue
+                    content.full(badgeButton(group.caption+"  ·  "+count,group.badge,group==shelf) {
+                        shelf=group
+                        selectedSlot=null
+                        swapping=null
+                        leafScroll=0
+                        closeLeaf()
+                    })
+                }
+                if(counts.isEmpty())content.full(text("Clear your other filters to see more items.",teal))
+            }
+            Leaf.SPELLS -> drawArts()
+            Leaf.SHOP -> drawMarket()
+        }
+        body.scrollTo(0,0)
+    }
+
+    /** Only show the actual offers from this paused world's Hearth page.
+     * The player still chooses and pays at the live counter after resuming. */
+    private fun drawMarket() {
+        val snap=stores
+        val stall=snap?.stall
+        if(stall==null)content.full(text(if(snap==null)"Checking the stall…" else "Stall unavailable"))
+        else {
+            val boards=stall.boards
+            content.full(text("${stall.coins} copper   ·   "+stall.summary,teal,15f,true))
+            if(boards!=null) {
+                content.full(text("Lantern House   ·   $boards / 6 boards",golden,16f,true))
+                content.full(text(LanternHouse.next(boards),white))
+            }
+            if(canVisit)content.full(button("Open Market",true){onRoad(checkNotNull(road).session,3)})
+            if(stall.offers.isNotEmpty())content.full(text("Choose an offer in the live Market.",lilac))
+            val workers=mutableListOf<View>()
+            for(who in NightStores.Trader.entries) {
+                if(boards==null || boards<who.boards)continue
+                val offers=stall.offers.filter { it.trader==who }
+                workers.add(stack().apply {
+                    background=VesperSurface(owner,VesperSurface.Kind.PAGE)
+                    setPadding(dp(10),dp(8),dp(10),dp(9))
+                    full(text(who.label+"   ·   "+who.specialty,golden,16f,true).apply {
+                        gravity=Gravity.CENTER_VERTICAL
+                        compoundDrawablePadding=dp(10)
+                        setCompoundDrawablesRelative(icons.portrait(who,dp(42)),null,null,null)
+                    })
+                    if(offers.isEmpty())full(text("No current offer",lilac))
+                    for(offer in offers)full(text(offer.caption,teal,15f,true))
+                })
+            }
+            if(workers.isNotEmpty())content.full(grid(workers,if(split)2 else 1))
+            for(offer in stall.offers.filter { it.trader==null })content.full(text(offer.caption,white,15f,true))
+        }
+        if(stall==null && canVisit)content.full(button("Open Market"){onRoad(checkNotNull(road).session,3)})
+        content.full(wrapActions(line().apply {
+            if(canVisit)addView(button("Camp"){onRoad(checkNotNull(road).session,6)})
+            addView(button("Map"){onAction(Action.MAP)})
+        }))
+    }
+
+    private fun drawArts() {
+        val source=book
+        if(source==null) {
+            content.full(text(if(bookRead)"Inspect equipment in Kit." else "Reading equipment…"))
+            return
+        }
+        content.full(text("During a hunt warning, aim and tap the glowing skill. Your hand and loaded arrows choose the skill.",white))
+        content.full(button("Return spells"){showHuntPage(2)})
+        fun targets(ids:IntArray)=wrapActions(line().apply {
+            for(id in ids) {
+                val row=source.patterns.firstOrNull { it.id==id } ?: continue
+                addView(button(row.name,source.equipped(row)) {
+                    if(source===book) {
+                        val at=body.scrollY
+                        openCard(pattern(row,source),fit=true)
+                        skillScroll=at
+                    }
+                })
+            }
+        })
+        val active=PackArt.entries.firstOrNull { it.active(source) }
+        if(active==null)content.full(text("Load arrows for your bow.",golden))
+        if(active==null)content.full(targets(WornSlot.AMMO.patterns))
+        for(art in PackArt.entries.sortedByDescending { it==active }) {
+            if(source.patterns.none { it.id in art.kit })continue
+            content.full(stack().apply {
+                background=VesperSurface(owner,if(art==active)VesperSurface.Kind.CURRENT else VesperSurface.Kind.PAGE)
+                setPadding(dp(9),dp(7),dp(9),dp(8))
+                full(text(art.caption+"  ·  ${art.focus} focus"+if(art==active)"  ·  Active" else "",golden,15f,true).apply {
+                    returnIcon(art.glyph)
+                })
+                full(text(art.hint,white))
+                full(targets(art.kit))
+            })
+        }
+        content.full(heading("Bows"))
+        content.full(targets(kitBows.toIntArray()))
     }
 
     /** Keep the lower field visible, without making the background touchable.
@@ -327,6 +480,7 @@ internal class NightPack(
         bookRead=true
         book=NightEquipment.from(snapshot)
         choosePattern=pick
+        if(leaf!=null) { rebuild(); return }
         if(tab==Tab.HUNTS || inspecting && batch!=null) { drawLinks(); return }
         drawCards()
         if(tab!=Tab.STORAGE && (split || tab==Tab.GEAR)) drawHero()
@@ -335,7 +489,7 @@ internal class NightPack(
     fun showStores(snapshot:NightStores) {
         if(!window.isShowing) return
         stores=snapshot
-        if(tab==Tab.STORAGE) rebuild()
+        if(tab==Tab.STORAGE || leaf==Leaf.SHOP) rebuild()
     }
 
     private fun drawStorage() {
@@ -345,7 +499,7 @@ internal class NightPack(
             if(entries.isEmpty()) return
             parent.full(stack().apply {
                 setPadding(dp(5),dp(4),dp(5),dp(6))
-                background=style(0xcb231935.toInt())
+                background=VesperSurface(owner,VesperSurface.Kind.PAGE)
                 full(text(name,teal,16f,true))
                 for(line in entries) full(text(line,white))
                 if(index!=null && road!=null && page!=null && !page.dead && !road.duel) {
@@ -380,6 +534,11 @@ internal class NightPack(
         val description:String,val amount:Int=0,val tile:Tile?=null,
         val kit:KitListing?=null,val recipe:BackpackCatalog.Formula?=null) {
         val ready get()=kit?.available ?: (recipe?.status==BackpackCatalog.Status.READY)
+        val family get()=when {
+            kit!=null -> PackShelf.kit(kit.id)
+            tile==Tile.AIR || recipe?.outputTool!=null -> PackShelf.TOOLS
+            else -> PackShelf.MATERIALS
+        }
     }
 
     private fun title(t:Tile)=t.name.lowercase().replaceFirstChar { it.uppercase() }
@@ -434,13 +593,14 @@ internal class NightPack(
         for((i,choice) in tabs.withIndex()) {
             val active=i==tab.ordinal
             choice.isSelected=active
-            FieldworkSkin.craftButton(choice,active,menuTone=true)
+            choice.background=VesperSurface(owner,if(active)VesperSurface.Kind.ACTION else VesperSurface.Kind.KEY)
             choice.setTextColor(if(active) golden else white)
         }
         if(headerFor!=tab) fitHeader()
         for(child in listOf(listColumn,detail,cards,heroColumn)) (child.parent as? LinearLayout)?.removeView(child)
         content.removeAllViews()
         listColumn.removeAllViews()
+        leaf?.let { drawLeaf(it); return }
         if(menuOnly) content.full(text(tabs[tab.ordinal].text.toString(),teal,15f,true).apply {
             if(android.os.Build.VERSION.SDK_INT>=28) isAccessibilityHeading=true
         })
@@ -469,10 +629,6 @@ internal class NightPack(
         if(tab==Tab.PACK && !split && page!=null) listColumn.full(text(supplies(page),teal))
         val topFilters=tab==Tab.GEAR && hasBook && !split
         if(topFilters) content.full(filters())
-        if(tab==Tab.GEAR && hasBook && page?.dead!=true) {
-            val tip=if(split) "Tap gear or drag it to its slot to compare." else "Tap gear for a fitting preview."
-            listColumn.full(text(tip,teal))
-        }
         if(tab==Tab.GEAR && !hasBook) {
             listColumn.full(text("Tools and building materials",teal,15f,true))
         } else if(!topFilters) listColumn.full(filters())
@@ -491,7 +647,7 @@ internal class NightPack(
                 share(heroColumn)
             })
         } else {
-            if(tab==Tab.GEAR && selectedSlot==null && (gearFilter==NightGearFilter.ALL || page?.dead==true))
+            if(tab==Tab.GEAR && selectedSlot==null && shelf==PackShelf.ALL && (gearFilter==NightGearFilter.ALL || page?.dead==true))
                 content.full(heroColumn)
             content.full(listColumn)
         }
@@ -532,7 +688,7 @@ internal class NightPack(
         fun note(label:String,hint:String,icon:String?=null) {
             content.full(stack().apply {
                 setPadding(dp(7),dp(6),dp(7),dp(7))
-                background=style(0xee271e3f.toInt(),edge)
+                background=VesperSurface(owner,VesperSurface.Kind.PAGE)
                 full(heading(label,icon))
                 full(text(hint,white,15f))
             })
@@ -652,7 +808,7 @@ internal class NightPack(
         val preview=text(if(need==null) "Checking fit…" else if(mask==0) "Choose gear below or make a Reed spear."
             else "Missing ${kitItemName(need)} · choose another item or visit Kit.",
             if(need==null) teal else golden,14f,true).apply {
-            background=style(0xf129223d.toInt(),edge,8)
+            background=VesperSurface(owner,VesperSurface.Kind.PAGE)
             accessibilityLiveRegion=View.ACCESSIBILITY_LIVE_REGION_POLITE
         }
         content.full(preview)
@@ -713,9 +869,13 @@ internal class NightPack(
         }
     }
 
+    private fun categoryButton()=button(if(shelf==PackShelf.ALL)"Categories" else shelf.caption,shelf!=PackShelf.ALL) {
+        openLeaf(Leaf.SHELVES)
+    }.apply { contentDescription="Categories · "+shelf.caption }
+
     private fun filters()=wrapActions(line().apply {
         if(tab==Tab.PACK) {
-            addView(button("Hunt guide",true){ showHuntPage() })
+            addView(button("Hunt guide"){ showHuntPage() })
             addView(button("Sort · "+listOf("Type","Name","Count","Custom")[order]) {
                 swapping=null
                 order=(order+1)%4
@@ -723,6 +883,9 @@ internal class NightPack(
                 rebuild()
             })
             addView(button("Favorites",pinnedOnly) { swapping=null; pinnedOnly=!pinnedOnly; rebuild() })
+            addView(categoryButton())
+            if(canVisit)addView(button("Shop"){openLeaf(Leaf.SHOP)})
+            if(hasBook)addView(button("Spells"){openLeaf(Leaf.SPELLS)})
         } else if(tab==Tab.CRAFT) {
             addView(button("Ready",readyOnly) { readyOnly=!readyOnly; rebuild() })
             addView(button("Pinned",pinnedOnly) { pinnedOnly=!pinnedOnly; rebuild() })
@@ -731,15 +894,16 @@ internal class NightPack(
                 hideKeyboard()
                 rebuild()
             })
-            if(query.isNotBlank() || pinnedOnly || readyOnly) addView(button("Clear"){
-                query=""; pinnedOnly=false; readyOnly=false; rebuild()
+            addView(categoryButton())
+            if(query.isNotBlank() || pinnedOnly || readyOnly || shelf!=PackShelf.ALL) addView(button("Clear"){
+                query=""; pinnedOnly=false; readyOnly=false; shelf=PackShelf.ALL; rebuild()
             })
             addView(button("Workshop") { onAction(Action.CRAFT) })
         } else {
             if(hasBook && road?.expedition==true && !road.duel && road.roots?.dead==false) {
                 addView(button(if(fieldArmed) "Sheathe" else "Draw weapon",fieldArmed) { onFieldWeapon() })
             }
-            if(hasBook) addView(button("Loadouts",true) {
+            if(hasBook) addView(button("Loadouts") {
                 val source=book
                 if(source!=null && outfitKey.isNotEmpty()) {
                     returnScroll=body.scrollY
@@ -750,6 +914,7 @@ internal class NightPack(
             for(filter in NightGearFilter.entries) {
                 addView(button(filter.label,selectedSlot==null && filter==gearFilter) {
                     selectedSlot=null
+                    if(filter==NightGearFilter.ALL)shelf=PackShelf.ALL
                     gearFilter=filter
                     rebuild()
                 })
@@ -758,12 +923,16 @@ internal class NightPack(
                     break
                 }
             }
+            if(hasBook && selectedSlot==null) {
+                addView(categoryButton())
+                addView(button("Spells"){openLeaf(Leaf.SPELLS)})
+            }
         }
         // The background drawable resets the button insets. Apply these
         // before measuring so large type wraps the row instead of hiding
         // Worn or Workshop beyond the right edge.
         for(i in 0 until childCount)
-            (getChildAt(i) as? Button)?.setPadding(dp(10),dp(3),dp(10),dp(3))
+            (getChildAt(i) as? Button)?.setPadding(dp(8),dp(3),dp(8),dp(3))
     },NightPackLayout.listWidth(panelSpace,split))
 
     private fun search()=EditText(owner).apply {
@@ -772,6 +941,7 @@ internal class NightPack(
         contentDescription="Find recipes"
         filters=arrayOf(InputFilter.LengthFilter(64))
         setSingleLine(true)
+        FieldworkSkin.input(this)
         minHeight=dp(48)
         textSize=15f
         imeOptions=EditorInfo.IME_ACTION_SEARCH
@@ -791,7 +961,7 @@ internal class NightPack(
         })
     }
 
-    private fun visible():List<Item> {
+    private fun visible(ignoreShelf:Boolean=false):List<Item> {
         val result=ArrayList<Item>()
         if(tab!=Tab.CRAFT) {
             if(tab==Tab.PACK) for(entry in stock.materials) result.add(material(entry.tile))
@@ -818,6 +988,7 @@ internal class NightPack(
             2 -> result.sortByDescending { it.amount }
             3 -> result.sortBy { arrangement.rank(it.key) }
         }
+        if(!ignoreShelf && shelf!=PackShelf.ALL)result.removeAll { it.family!=shelf }
         if(tab==Tab.GEAR) return result
         val words=query.trim().split(Regex("\\s+"))
         return result.filter { it ->
@@ -859,6 +1030,7 @@ internal class NightPack(
         val current=items.firstOrNull { it.key==selected } ?: items.firstOrNull()
         if(items.isEmpty()) cards.full(button("No matches · Clear filters") {
             pinnedOnly=false
+            shelf=PackShelf.ALL
             if(tab==Tab.CRAFT) {query=""; readyOnly=false}
             if(tab==Tab.GEAR) {
                 selectedSlot=null
@@ -878,6 +1050,7 @@ internal class NightPack(
                 pinned -> "Pinned"
                 tile.kit?.packed==true -> tile.subtitle
                 tile.ready -> "Ready"
+                tile.kit!=null -> "Locked"
                 else -> ""
             }
             val label=if(quantity.isNotEmpty()) tile.name+" "+quantity else tile.name
@@ -894,6 +1067,11 @@ internal class NightPack(
                 }
                 text=if(caption.isNotBlank() && caption!=label) "$label\n$caption" else label
                 textSize=13f
+                background=VesperSurface(owner,when {
+                    chosen -> VesperSurface.Kind.ACTION
+                    wearing -> VesperSurface.Kind.CURRENT
+                    else -> VesperSurface.Kind.PAGE
+                })
                 setTextColor(tone)
                 setPadding(dp(3),dp(8),dp(3),dp(8))
                 setCompoundDrawables(null,icons.badge(tile.art,dp(31)),null,null)
@@ -941,6 +1119,8 @@ internal class NightPack(
     }
 
     private fun leaveCard() {
+        leaf=null
+        skillScroll=null
         loadout=-1
         previewSerial++
         hideKeyboard()
@@ -966,7 +1146,14 @@ internal class NightPack(
     }
 
     private fun returnToList(move:String?=null) {
+        val at=skillScroll
         leaveCard()
+        if(move==null && at!=null) {
+            leaf=Leaf.SPELLS
+            rebuild()
+            body.post { if(window.isShowing && leaf==Leaf.SPELLS)body.scrollTo(0,at) }
+            return
+        }
         swapping=move
         rebuild()
         val from=tab
@@ -997,6 +1184,7 @@ internal class NightPack(
         selectedSlot=null
         gearFilter=NightGearFilter.ALL
         tab=if(item.tile!=null || item.kit?.packed==true) Tab.PACK else Tab.CRAFT
+        shelf=PackShelf.ALL
         pinnedOnly=false
         returnScroll=0
         openCard(item,false,initial=initial)
@@ -1152,6 +1340,7 @@ internal class NightPack(
             val note=worn?.name ?: if(locked) "Both hands" else "Empty"
             button(slot.title,tab==Tab.GEAR && slot==selectedSlot) {
                 tab=Tab.GEAR
+                shelf=PackShelf.ALL
                 selectedSlot=slot
                 gearFilter=NightGearFilter.ALL
                 selected="kit."+(worn ?: source.options(slot).first()).id
@@ -1175,6 +1364,8 @@ internal class NightPack(
             }
         }
         heroColumn.full(grid(slots,slotColumns))
+        if(tab==Tab.GEAR)heroColumn.full(text(if(split)"Drag gear to a slot or tap a card to compare."
+            else "Tap a slot to view matching gear.",teal,13f))
     }
 
     /** Classic has no Kit page. Use that space for a real, reachable
@@ -1186,7 +1377,7 @@ internal class NightPack(
         val item=formula(recipe)
         parent.full(stack().apply {
             setPadding(dp(6),dp(4),dp(6),dp(6))
-            background=style(0xe9221b37.toInt(),0xff706181.toInt())
+            background=VesperSurface(owner,VesperSurface.Kind.PAGE)
             val heading=if(upgraded) "Refill · ${item.name}" else "Upgrade · ${item.name}"
             full(button(heading,item.ready){ inspect(item) }.apply {
                 gravity=Gravity.START or Gravity.CENTER_VERTICAL
@@ -1221,12 +1412,45 @@ internal class NightPack(
             "Gather ${step.shortEarth} more Earth to press ${step.missing} Stone.",lilac))
     }
 
+    /** Follow the first missing ingredient or station reported by Kit. Going
+     * there never spends stock or makes the selected pattern automatically. */
+    private fun supplyRoute(source:NightEquipment,row:KitListing) {
+        val route=road ?: return
+        if(!canVisit || row.available || row.packed && row.id !in WornSlot.AMMO.patterns)return
+        fun work(label:String,index:Int) {
+            if(index < (page?.tabCount ?: 0))detail.full(button(label){onRoad(route.session,index)})
+        }
+        fun station(id:Int) {
+            val target=source.patterns.firstOrNull { it.id==id && it!==row } ?: return
+            detail.full(badgeButton("Kit · "+target.name,id) { if(source===book)choosePattern(id) })
+        }
+        when(source.requirementCode(row)) {
+            1 -> work("Gather timber · Grove",1)
+            2 -> {
+                work("Mine stone · Dig",2)
+                stock.formula(BackpackCatalog.Plan.PRESS_STONE.key)?.let { recipe ->
+                    detail.full(button("Press earth into stone"){inspect(formula(recipe))})
+                }
+            }
+            3,5,6,14 -> work("Gather supplies · Dig",2)
+            4 -> detail.full(button("Check lamp prices"){openLeaf(Leaf.SHOP)})
+            7 -> work("Tool upgrades · River",4)
+            10 -> station(12)
+            11,13 -> detail.full(button("Hunt guide"){showHuntPage()})
+            12 -> station(20)
+            15 -> if(row.id==27 || row.id==28) {
+                val hunt=HuntNotes.routes.first { it.id==row.id-26 }
+                detail.full(button("Find "+hunt.title){showHuntPage(id=hunt.id)})
+            }
+        }
+    }
+
     private fun showDetail(item:Item?,items:List<Item> = emptyList()) {
         detail.removeAllViews()
         detail.visibility=if(item==null) View.GONE else View.VISIBLE
         if(item==null) return
         detail.setPadding(dp(7),dp(5),dp(7),dp(4))
-        detail.background=style(0xea291f42.toInt())
+        detail.background=VesperSurface(owner,VesperSurface.Kind.PAGE)
         val subtitle=if(tilesOnly(item)) "${item.amount}/${Sandbox.MAX_EDITS}" else item.subtitle
         if(!inspecting) {
             detail.full(button("${item.name} · $subtitle · Details",true){openCard(item)})
@@ -1264,12 +1488,14 @@ internal class NightPack(
             drawBatch(item,draft)
         } else if(fit!=null && comparing && source!=null && row!=null) {
             showComparison(fit)
+            if(fit.owned)offerFitting(source,row,fit)
             if(!fit.owned) {
                 detail.full(text(row.cost,white))
                 val reason=source.requirement(row)
                 if(reason.isNotBlank()) detail.full(text(reason,teal))
             }
         } else detail.full(text(item.description,white))
+        if(source!=null && row!=null)supplyRoute(source,row)
         if(item.tile==Tile.AIR && page?.dead!=true) drawToolRoute(detail)
         if(item.recipe?.status==BackpackCatalog.Status.NEEDS_INGREDIENTS) {
             for(cost in item.recipe.ingredients.filter { it.missing>0 }) {
@@ -1299,6 +1525,7 @@ internal class NightPack(
                         leaveCard()
                         tab=Tab.CRAFT
                         query=title(tile)
+                        shelf=PackShelf.ALL
                         readyOnly=false
                         pinnedOnly=false
                         selected=null
@@ -1329,26 +1556,76 @@ internal class NightPack(
 
     private fun showComparison(fit:PackComparison) {
         fun side(label:String,look:PackLook,color:Int)=stack().apply {
-            background=style(0xfb1a172d.toInt(),color)
+            background=VesperSurface(owner,if(color==teal)VesperSurface.Kind.CURRENT else VesperSurface.Kind.PAGE)
             setPadding(dp(4),dp(5),dp(4),dp(5))
             full(text(label,color,14f,true))
             if(base!=null) addView(HeroPreview(owner,base,still=true).apply {
+                background=VesperSurface(owner,VesperSurface.Kind.PORTRAIT)
                 show(hero)
                 showFitting(look)
                 importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO
-            },LinearLayout.LayoutParams(-1,dp(102)))
+            },LinearLayout.LayoutParams(-1,dp(if(compact)82 else 96)))
             full(text(look.item?.name ?: "${fit.slot.title} empty",white,15f,true))
             if(look.effect.isNotBlank()) full(text(look.effect,white))
             if(look.detail.isNotBlank()) full(text(look.detail,color))
         }
         val before=side("Current",fit.now,lilac)
         val after=side(fit.heading,fit.preview,teal)
-        if(stackActions) {
+        if(panelSpace < dp(252)*owner.resources.configuration.fontScale) {
             detail.full(before)
             detail.full(after)
         } else detail.full(line().apply { share(before); share(after) })
         if(fit.displaced.isNotEmpty()) detail.full(text("Would stow "+fit.displaced.joinToString(" and "),golden))
-        detail.full(text("Preview only · change gear in Kit",teal))
+    }
+
+    /** Submit only a new, owned and internally complete outfit. Even one
+     * change takes the normal Rust preview path. Never reuse a result after
+     * changing items, folding the phone or receiving a newer catalogue. */
+    private fun offerFitting(source:NightEquipment,row:KitListing,fit:PackComparison) {
+        val mask=source.quickFit(row)
+        if(mask==null || outfitKey.isEmpty() || !NightLoadouts.available(page,road?.duel==true)) {
+            if(source.isBow(row) && !fit.stowing && source.worn(WornSlot.AMMO)==null)
+                detail.full(button("Choose arrows"){
+                    leaveCard()
+                    tab=Tab.GEAR
+                    selectedSlot=WornSlot.AMMO
+                    shelf=PackShelf.ALL
+                    gearFilter=NightGearFilter.ALL
+                    rebuild()
+                })
+            detail.full(text("Use Kit for this change.",teal))
+            return
+        }
+        val revision=fitRevision
+        val serial=++previewSerial
+        val preview=text("Checking fit…",teal,14f,true).apply {
+            accessibilityLiveRegion=View.ACCESSIBILITY_LIVE_REGION_POLITE
+        }
+        fun current()=serial==previewSerial && comparing && inspecting && revision==fitRevision &&
+            book===source && selected=="kit.${row.id}" && window.isShowing && leaf==null
+        val verb=when {
+            fit.stowing -> "Stow"
+            fit.slot==WornSlot.AMMO -> "Load"
+            else -> "Equip"
+        }
+        var accepted=false
+        val apply=button("$verb ${row.name}",true) {
+            if(current() && accepted) {
+                accepted=false
+                previewSerial++
+                applyFit(mask)
+            }
+        }.apply { isEnabled=false }
+        detail.full(preview)
+        detail.full(apply)
+        previewFit(mask) { report ->
+            if(current()) {
+                val stats=NightLoadouts(source).stats(mask,revision,report)
+                preview.text=stats ?: "Kit changed or unavailable. Reopen Gear."
+                accepted=stats!=null
+                apply.isEnabled=accepted
+            }
+        }
     }
 
     private fun drawBatch(item:Item,draft:NightBatch) {
@@ -1394,7 +1671,11 @@ internal class NightPack(
             if(batch!==draft || selected!=item.key) return@button
             val token=draft.review() ?: return@button
             prompt.removeAllViews()
-            prompt.full(text("Make ${item.name} ×${token.amount}?",golden,15f,true))
+            prompt.full(text("Confirm · ${item.name} ×${token.amount}",golden,15f,true).apply {
+                setCompoundDrawablesRelative(icons.badge(item.art,dp(28)),null,null,null)
+                compoundDrawablePadding=dp(7)
+                accessibilityLiveRegion=View.ACCESSIBILITY_LIVE_REGION_POLITE
+            })
             prompt.full(text(draft.details(),white))
             val confirm=line()
             confirm.apply {

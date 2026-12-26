@@ -9,7 +9,9 @@ use crate::{
 use std::collections::{BTreeMap, BTreeSet};
 mod delve;
 mod loft;
+mod span;
 type Pos = (i32, i32);
+const DECK: u8 = 16;
 const WALL: u8 = 1;
 const BRACE: u8 = 2;
 const LOOSE: u8 = 4;
@@ -57,7 +59,10 @@ impl Drift {
         self.queue.insert((t, p));
     }
     pub fn encode(&self) -> Vec<u8> {
-        let mut b = vec![if self.pools.empty() {1} else {2}];
+        // Use the original bytes for every world without a timber span.
+        // v3/v4 opt into the new bit, with the same dry/wet pairing as v1/v2.
+        let spans = self.marks.values().any(|f| f & DECK != 0);
+        let mut b = vec![1 + u8::from(!self.pools.empty()) + 2 * u8::from(spans)];
         for i in [
             self.burial,
             self.steps,
@@ -81,7 +86,7 @@ impl Drift {
         b
     }
     pub fn decode(b: &[u8]) -> Result<Self, &'static str> {
-        if b.len() < 17 || !matches!(b[0], 1 | 2) {
+        if b.len() < 17 || !matches!(b[0], 1..=4) {
             return Err("unknown drift journal");
         }
         let num = |i: usize| i32::from_be_bytes(b[i..i + 4].try_into().unwrap());
@@ -96,7 +101,7 @@ impl Drift {
             return Err("invalid drift lengths");
         }
         let end = 17 + 9 * n + 17 * m;
-        let pools = if b[0] == 2 {
+        let pools = if matches!(b[0], 2 | 4) {
             crate::catchments::Catchments::read(&b[end..])?
         } else if end == b.len() {
             Default::default()
@@ -117,9 +122,10 @@ impl Drift {
                 Ok(p)
             }
         };
+        let limit = if b[0] >= 3 { 32 } else { 16 };
         for i in (17..17 + n * 9).step_by(9) {
             let f = b[i + 8];
-            if !(1..16).contains(&f) || f & 12 == 12 || s.marks.insert(pos(i)?, f).is_some() {
+            if !(1..limit).contains(&f) || f & 12 == 12 || s.marks.insert(pos(i)?, f).is_some() {
                 return Err("invalid drift material");
             }
         }
@@ -329,7 +335,7 @@ impl VesperWorld {
     /// Called after change_tile. Foreground edits cannot consume a rear panel.
     pub fn drift_changed(&mut self, x: i32, y: i32) {
         let p = (x, y);
-        let mut f = self.roots.drift.flags(p) & WALL;
+        let mut f = self.roots.drift.flags(p) & (WALL | DECK);
         self.roots.drift.sleep(p);
         if self.tile(x, y) == TILE_EARTH
             && self.loose_source(p, || self.approach_plug())
@@ -444,7 +450,7 @@ impl VesperWorld {
                 continue;
             }
             assert!(self.change_tile(q.0, q.1, TILE_EARTH));
-            let f = self.roots.drift.flags(q) & WALL;
+            let f = self.roots.drift.flags(q) & (WALL | DECK);
             self.roots.drift.set(q, f | LOOSE);
             self.roots.drift.steps = self.roots.drift.steps.saturating_add(1);
             self.roots
@@ -478,7 +484,9 @@ impl VesperWorld {
         let depth = y - s;
         let flags = self.roots.drift.flags(p);
         if t == TILE_AIR {
-            return if flags & WALL != 0 {
+            return if flags & DECK != 0 {
+                23
+            } else if flags & WALL != 0 {
                 18
             } else if depth < 0 || self.wet(p) {
                 0
@@ -793,6 +801,9 @@ impl VesperWorld {
         if roof && self.tile(x, y - 3) == TILE_EARTH && self.removable(x, y - 3) {
             offer(224);
         }
+        if let Some(verb) = self.span_offer(x, y) {
+            offer(verb);
+        }
         p[3..7].copy_from_slice(&choices);
     }
     // Called after roots_use checks the complete fresh offer and revision.
@@ -864,6 +875,7 @@ impl VesperWorld {
                 }
             }
             224 => return self.cut_drift(x, y - 3),
+            265 | 266 => return self.span_use(x, y, v),
             _ => return false,
         }
         true
@@ -1042,7 +1054,7 @@ impl VesperWorld {
                     return false;
                 }
                 let f = self.roots.drift.flags(q);
-                self.roots.drift.set(q, (f & WALL) | LOOSE);
+                self.roots.drift.set(q, (f & (WALL | DECK)) | LOOSE);
                 self.inventory[2] -= 1;
                 self.wake_sand(q, 5);
             }
@@ -1130,6 +1142,109 @@ mod tests {
         assert!(p[3..7].contains(&v), "missing {v}: {p:?}");
         assert!(w.roots_use(w.world_session_id, p[1] as u32, v));
         assert!(!w.roots_use(w.world_session_id, p[1] as u32, v));
+    }
+    #[test]
+    fn span_journal_rejects_legacy_bit_and_reserves_all_three_boards() {
+        let mut w = world(40101);
+        wait(&mut w, 20);
+        let x = w.x.floor() as i32;
+        let y = w.depth_floor();
+        w.roots.timber = 2;
+        assert!(!w.roots_frame(6)[3..7].contains(&265));
+        w.roots.timber = 3;
+        let rev = w.roots_frame(6)[1] as u32;
+        for i in 0..CAP as i32 - 2 {
+            w.roots.drift.set((10000 + i, y), WALL);
+        }
+        assert!(!w.roots_use(w.world_session_id, rev, 265));
+        assert_eq!(w.roots.timber, 3);
+        assert_eq!(w.roots.drift.marks.len(), CAP - 2);
+        w.roots.drift.marks.clear();
+        let old = w.roots.drift.encode();
+        assert_eq!(old[0], 1);
+        camp_action(&mut w, 265);
+        let mut b = w.roots.drift.encode();
+        assert_eq!(b[0], 3);
+        b[0] = 1;
+        assert!(Drift::decode(&b).is_err());
+        b[0] = 3;
+        b[25] |= 32;
+        assert!(Drift::decode(&b).is_err());
+        w.roots.timber = 997;
+        assert!(!w.roots_frame(6)[3..7].contains(&266));
+        w.roots.timber = 0;
+        w.roots.drift.set((x, y - 2), WALL | DECK);
+        camp_action(&mut w, 266);
+        assert_eq!(w.roots.drift.flags((x, y - 2)), WALL);
+        w.roots.drift.set((x, y - 2), 0);
+        assert_eq!(w.roots.drift.encode(), old);
+    }
+    #[test]
+    fn span_sweeps_both_edges_and_never_blocks_ascent() {
+        let mut w = world(40101);
+        let x = -9;
+        let row = w.surface(x) - 5;
+        w.roots.drift.set((x, row), DECK);
+        w.y = f64::from(row) - 0.80;
+        for delta in [-0.27, 0.5, 1.27] {
+            w.x = f64::from(x) + delta;
+            assert_eq!(w.deck_crossing(0.105), Some(row));
+            assert_eq!(w.deck_crossing(-0.105), None);
+            assert_eq!(w.deck_crossing(0.01), None);
+        }
+        w.x = f64::from(x) - 0.28;
+        assert_eq!(w.deck_crossing(0.105), None);
+        w.x = f64::from(x) + 0.5;
+        w.y += 0.09;
+        assert_eq!(w.deck_crossing(0.105), None);
+    }
+    #[test]
+    fn span_lands_jumps_drops_once_and_reopens() {
+        let mut w = world(40101);
+        wait(&mut w, 20);
+        let x = w.x.floor() as i32;
+        let y = w.depth_floor();
+        w.roots.timber = 6;
+        let stamp = w.roots_frame(6)[1] as u32;
+        assert!(!w.roots_use(99, stamp, 265));
+        assert_eq!(w.roots.timber, 6);
+        for level in 1..=2 {
+            camp_action(&mut w, 265);
+            let row = y - 2 * level;
+            assert_eq!(w.layer(x, row, w.surface(x)), 23);
+            w.step_tick(0., true);
+            assert!(w.vy < 0.);
+            wait(&mut w, 45);
+            assert!(w.is_grounded());
+            assert!((w.y + 0.72 - f64::from(row)).abs() < 0.00001);
+            assert!(!w.blocked(w.x, w.y + 0.05));
+        }
+        let mut w = VesperWorld::decode_save(&w.encode_save(), 17).unwrap();
+        assert_eq!(w.roots.timber, 0);
+        assert!(w.is_grounded());
+        // A complete hold must stop at the next lip.
+        for _ in 0..36 {
+            assert!(w.queue_down());
+            w.step_tick(0., false);
+        }
+        assert!(w.wild.action.crouched);
+        assert_eq!(w.depth_floor(), y - 2);
+        w.step_tick(0., false);
+        camp_action(&mut w, 266);
+        assert!(w.queue_down());
+        w.step_tick(0., false);
+        wait(&mut w, 36);
+        assert_eq!(w.depth_floor(), y);
+        assert!(w.is_grounded());
+        camp_action(&mut w, 266);
+        assert_eq!(w.roots.timber, 6);
+        assert!(!w.roots_frame(6)[3..7].contains(&266));
+        for _ in 0..30 {
+            assert!(w.queue_down());
+            w.step_tick(0., false);
+        }
+        assert!(w.wild.action.crouched && w.blocked(w.x,w.y+0.04));
+        assert_eq!(w.depth_floor(), y);
     }
     #[test]
     fn cabin_receipt_healing_home_and_damage() {

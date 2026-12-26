@@ -196,10 +196,9 @@ class MainActivity : Activity(), MenuSaveOwner {
             val bmp=runCatching { HeroAtlas.dress(base,hero) }.getOrDefault(base)
             if(bmp!==base) base.recycle()
             if (bmp.width == PrismaAtlas.SURVEYOR_WIDTH && bmp.height == PrismaAtlas.SURVEYOR_HEIGHT) {
-                val bytes = ByteArray(bmp.width * bmp.height * 4)
-                val buf = java.nio.ByteBuffer.wrap(bytes)
-                bmp.copyPixelsToBuffer(buf)
-                eidolithRuntime.uploadSurveyorAtlas(bmp.width, bmp.height, bytes)
+                val page=IntArray(TrailSheet.WIDTH*TrailSheet.HEIGHT)
+                bmp.getPixels(page,0,TrailSheet.WIDTH,0,0,bmp.width,bmp.height)
+                eidolithRuntime.uploadSurveyorAtlas(TrailSheet.WIDTH,TrailSheet.HEIGHT,TrailSheet.rgba(page))
             }
             bmp.recycle()
         }
@@ -1666,6 +1665,7 @@ class MainActivity : Activity(), MenuSaveOwner {
         val jumpButton=nativeControl("Jump","↑") {}
         jumpButton.jumpOnContact({field.gameplayAllowed}) { field.jump.set(1) }
         var touchUse=false
+        val useContact=UseContact()
         val use=nativeControl("Use","⊕") { if(!touchUse && field.gameplayAllowed) field.accessibleUse() }
         use.setOnTouchListener { button,event ->
             fun settle() {
@@ -1676,17 +1676,26 @@ class MainActivity : Activity(), MenuSaveOwner {
             when(event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
                     if(!field.gameplayAllowed)return@setOnTouchListener true
+                    useContact.begin(event.getPointerId(0),event.x,event.y)
                     button.isPressed=true
                     if(BuildConfig.NIGHTFALL)field.startAttack() else field.holdUse(true)
                 }
                 MotionEvent.ACTION_MOVE -> if(button.isPressed && BuildConfig.NIGHTFALL) {
-                    val x=event.x*2/button.width-1f
-                    val y=event.y*2/button.height-1f
-                    field.aimAttack(x,y)
-                    setAimKnob(use,x,y)
+                    val index=event.findPointerIndex(useContact.owner)
+                    if(index>=0 && useContact.move(event.getPointerId(index),event.getX(index),event.getY(index),button.width,button.height)){
+                        field.aimAttack(useContact.dx,useContact.dy)
+                        setAimKnob(use,useContact.dx,useContact.dy)
+                    } else {
+                        useContact.release(useContact.owner)
+                        field.endAttack(false)
+                        settle()
+                    }
                 }
-                MotionEvent.ACTION_UP,MotionEvent.ACTION_CANCEL -> {
-                    val click=button.isPressed && event.actionMasked==MotionEvent.ACTION_UP
+                MotionEvent.ACTION_UP,MotionEvent.ACTION_POINTER_UP,MotionEvent.ACTION_CANCEL -> {
+                    val cancelled=event.actionMasked==MotionEvent.ACTION_CANCEL
+                    if(!useContact.release(if(cancelled)useContact.owner else event.getPointerId(event.actionIndex)))
+                        return@setOnTouchListener true
+                    val click=button.isPressed && !cancelled
                     if(BuildConfig.NIGHTFALL)field.endAttack(click) else field.holdUse(false)
                     settle()
                     if(click) {
@@ -2617,9 +2626,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         } else {
             val shown=presentedBuild ?: return
             if(shown.generation!=controlsGeneration || shown.material!=mode || shown.status!=PlacementStatus.READY ||
-                p.build!=shown || p.heldBuild!=null)return
+                p.build!=shown || p.heldBuild!=null || !p.matchesPreview(intent,shown))return
             val pin=WorldPoint(shown.cell.x+.5,shown.cell.y+.5)
-            if(!intent.smart && intent.point?.let { it.column!=pin.column || it.row!=pin.row }==true)return
             edits.offer(Edit(intent.copy(point=pin,smart=false),mode,controlsGeneration,buildModeRevision))
         }
     }
@@ -3800,8 +3808,10 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     }
                     // Only acknowledge an accepted, paid command. The worker owns
                     // expiry so pausing cannot consume the time to read it.
-                    receiptPage=if(verb==155 || verb==156)2 else 3
+                    receiptPage=when(verb) { 155,156 -> 2; 265,266 -> 6; else -> 3 }
                     coastReceipt=when(verb) {
+                        265 -> "Span raised   /   Jump up, press down to drop"
+                        266 -> "Span reclaimed   /   +3 timber"
                         155,156 -> "Seam fired   /   +"+kotlin.math.abs(action.roots!!.p[9])+" Lumen"
                         176 -> "Wick paid   /   +44 copper"
                         170 -> "Reeled in   /   +1 Lumen"
@@ -3826,7 +3836,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                         11 -> GlassCue.GUARD
                         12 -> GlassCue.HIT
                         43 -> GlassCue.STEP
-                        46 -> GlassCue.PLACE
+                        46,265,266 -> GlassCue.PLACE
                         61,65,70 -> GlassCue.STONE
                         64,68 -> GlassCue.STEP
                         48,66,72 -> GlassCue.LUMEN
@@ -3864,7 +3874,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                         }
                     }
                 } else {
-                    val tile=if(!encounter.isExhausted) e.aim?.let { targeted(it,g.x,g.y,false,g::tile) } else null
+                    val current=e.modeRevision==buildModeRevision && mode==e.material
+                    val tile=if(current && !encounter.isExhausted) e.aim?.let { targeted(it,g.x,g.y,false,g::tile) } else null
                     tile?.let {
                         placedCoord=it
                         val result=g.placeWithResult(it.x,it.y,e.material)
@@ -3919,7 +3930,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             val directJump=jump.getAndSet(0)!=0
             val manual=gamepadJump.take() || directJump
             val upward=verticalGrip.take(g.isGrounded,controlProfile.stickJump)
-            val lower=BuildConfig.NIGHTFALL && !manual && !upward && VerticalGrip.lowering(mobile,controlProfile)
+            val lower=BuildConfig.NIGHTFALL && !manual && !upward && verticalGrip.descending(controlProfile)
             usedTool=usedTool || (gesture.aimActive && gesture.mineRequested && mode==Tile.AIR)
             val assisted=if(manual || upward || lower || !controlProfile.autoHop) { autoHop.reset(); false }
                 else autoHop.request(g,axis,usedTool)
@@ -4573,6 +4584,26 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         val targets=ToolRay.trace(x,y,input.aimX,input.aimY,range,tile)
         return (if(mine) targets.mine else targets.build)?.let { Dig(it.x,it.y) }
     }
+    /** Match the displayed cell to this aim and immutable raster. Native
+     * placement still rechecks inventory, terrain and reach on the worker. */
+    private fun Frame.matchesPreview(input:MobileIntent,preview:BuildPreview):Boolean {
+        if(exhausted || road?.roots?.dead==true)return false
+        if(preview.status==PlacementStatus.READY && when(preview.material){
+            Tile.EARTH->earth
+            Tile.STONE->stone
+            Tile.MOSS->moss
+            Tile.LUMEN->lumen
+            else->0
+        }<=0)return false
+        if(heldBuild!=null)return true // gated by its own lease and drawn stamp
+        return targeted(input,x,y,false){ tx,ty ->
+            val col=tx-left
+            val row=ty-top
+            if(col in 0 until area.cols && row in 0 until area.rows)
+                Tile.entries.getOrNull(cells[row*area.cols+col]) ?: Tile.BEDROCK
+            else Tile.BEDROCK
+        }==preview.cell
+    }
     private fun resolvedControls(castFrame:Frame?=null):MobileIntent {
         val touch=mobile
         val remote=hardware
@@ -4752,8 +4783,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         val frame=latest ?: return
         val intent=resolvedControls()
         if(intent.aimActive && !frame.exhausted && worker.arm(true,press.scope,frame.clockTicks,
-                intent.aimX,intent.aimY,aimStrength(intent)))
-            holdFeedback("Build aim held. Press Use once.")
+                intent.aimX,intent.aimY,aimStrength(intent),intent.point?.takeUnless { intent.smart }))
+            holdFeedback(if(intent.smart)"Build aim held. Press Use once." else "Tile held. Press Use once.")
         else holdFeedback("Aim with Earth or Stone first.")
     }
     private fun useHeldBuild():Boolean {
@@ -5092,20 +5123,20 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     vkFgBatch.rect(x-u*0.04f,y-u*0.8f,x+u*0.04f,y,0xffcbb8e6.toInt())
                     vkFgBatch.rect(x,y-u*0.8f,x+u*0.38f,y-u*0.48f,if(p.route?.mark==pin) 0xffffd880.toInt() else 0xff9ecae1.toInt())
                 }
-                // SURVEYOR (binding 1: exact PrismaAtlas.surveyor(frame) UVs, feet anchor, facing flip!)
-                val crouch=p.road?.scenery?.crouched==true && p.grounded && p.progress<=0
-                val sFrame=if(crouch) PrismaAtlas.animationFrame(SurveyorPose.LAND,0L) else SurveyorAnimation.frame(
+                // Binding 1 keeps the same 32 × 48 character and feet anchor.
+                val kit=p.road?.scenery
+                val pose=TrailPose.choose(kit,p.grounded,p.progress>0,p.x!=p.x0,p.clockTicks,canAnimateField)
+                val sFrame=SurveyorAnimation.frame(
                     p.clockTicks,p.x!=p.x0,!p.grounded,p.progress>0 && mode==Tile.AIR,
                     canAnimateField,SurveyorAnimation.flightForContext(p.flight,motionContextCurrent),p.landingAge)
                 val sx=mx+(playerX-cx).toFloat()*u
                 val sy=my+(playerY-cy).toFloat()*u
-                vkFgBatch.surveyor(sFrame,sx,sy,u,playerFacesLeft,crouch)
-                val kit=p.road?.scenery
+                vkFgBatch.surveyor(sFrame,sx,sy,u,playerFacesLeft,pose)
                 val holding=kit!=null && kit.worn!=0 && !kit.dead &&
                     kit.outfit(vkFgBatch,sx,sy,u,playerFacesLeft,sFrame,
                         p.progress>0 || (kit.page==1 && p.road?.duel!=true) || p.guideMode!=Tile.AIR,
-                        p.road?.wild,canAnimateField,crouch)
-                if(!holding && p.guideMode==Tile.AIR) Lanternfen.pick(vkFgBatch,sx,if(crouch)sy+u*.185f else sy,u,playerFacesLeft,
+                        p.road?.wild,canAnimateField,pose)
+                if(!holding && !pose.rope && p.guideMode==Tile.AIR) Lanternfen.pick(vkFgBatch,sx,sy+u*pose.chest/32f,u,playerFacesLeft,
                     p.upgraded,p.strideAfter,p.progress,canAnimateField)
             }
 
@@ -5121,8 +5152,10 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             }==true
             val building=p.build?.takeIf {
                 !menuGate.open && (if(p.heldBuild!=null) heldVisible else controls.aimActive) &&
-                    atPlayerCamera() && campAction==null && !stepBusy && it.material==drawMode && it.generation==controlsGeneration
+                    atPlayerCamera() && campAction==null && !stepBusy && it.material==drawMode && it.generation==controlsGeneration &&
+                    p.matchesPreview(controls,it)
             }
+            drawnHeldStamp=null
             if(passEffects) {
                 // Rain streaks (sky-occluded per tile)
                 val rainStreaks=cosmeticTier.rainStreaks(weatherMotionReduced)
@@ -5149,9 +5182,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                         vkFgBatch.clampedFill(x+2f,y+u-5f*scale,x+u-2f,y+u-2f*scale,p.progress,0xfff2c68b.toInt())
                     }
                 }
-                // Placement preview
-                drawnHeldStamp=null
-                building?.let {
+                // Stamp only a complete placement preview outside the HUD reserve.
+                building?.takeIf { vkFgBatch.canFitScene(if(it.status==PlacementStatus.READY)5 else 14) }?.let {
                     shownBuild=it
                     val x=mx+(it.cell.x-cx).toFloat()*u; val y=my+(it.cell.y-cy).toFloat()*u
                     val col=if(it.status==PlacementStatus.READY) 0xff9ee8be.toInt() else 0xfff59082.toInt()
@@ -5179,12 +5211,12 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             val action=if(wispArmed) "Wisp armed · Aim and press Use"
             else if(drawMode==Tile.AIR) {
                 if(p.upgraded) "Mossbound pick · Hold Use to mine" else "Aim at a block and hold Use"
-            } else BuildTargetText.hint(drawMode,buildStock,building?.status)
+            } else BuildTargetText.hint(drawMode,buildStock,shownBuild?.status)
             val holdHint=when {
                 drawnHeldStamp!=null -> "Aim held · Use once"
-                heldVisible && (building==null || building.status==PlacementStatus.OCCUPIED ||
-                    building.status==PlacementStatus.OUT_OF_REACH || building.status==PlacementStatus.BODY_OVERLAP) -> "Aim held · wait for clear target"
-                p.heldBuild==null && !p.exhausted && controls.aimActive && building?.status==PlacementStatus.READY &&
+                heldVisible && (shownBuild==null || shownBuild?.status==PlacementStatus.OCCUPIED ||
+                    shownBuild?.status==PlacementStatus.OUT_OF_REACH || shownBuild?.status==PlacementStatus.BODY_OVERLAP) -> "Aim held · wait for clear target"
+                p.heldBuild==null && !p.exhausted && controls.aimActive && shownBuild?.status==PlacementStatus.READY &&
                     currentHoldScope(holdScope()) -> "Ready · hold Tool to keep aim"
                 else -> null
             }
@@ -5338,9 +5370,12 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                         anchor.drawGrapple(vkFgBatch,cx,cy,mx,my,u,playerX,playerY)
                     }
                     val tree=groveAim(p,controls)
-                    val picked=building?.cell ?: p.target
-                    cursor.draw(vkFgBatch,controls,cx,cy,mx,my,u,drawMode,tree?.column ?: picked?.x,tree?.row ?: picked?.y,
-                        tree!=null || building?.status==PlacementStatus.READY || p.target!=null || p.road?.duel==true,p.clockTicks)
+                    val picked=shownBuild?.cell ?: p.target
+                    val display=if(heldVisible && picked!=null) controls.copy(
+                        point=WorldPoint(picked.x+.5,picked.y+.5),smart=false,locked=false) else controls
+                    cursor.draw(vkFgBatch,display,cx,cy,mx,my,u,drawMode,tree?.column ?: picked?.x,tree?.row ?: picked?.y,
+                        tree!=null || shownBuild?.status==PlacementStatus.READY || p.target!=null || p.road?.duel==true,
+                        p.clockTicks,weapon=fieldArmed || p.road?.duel==true)
                     tree?.draw(vkFgBatch,cx,cy,mx,my,u)
                 }
                 val latestCast=if(p.leviathan!=null && p.road?.duel==true && vkFgBatch.canFitScene(172)) p.road.scenery else null
@@ -5370,6 +5405,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         nativeWorldRuntime?.vulkanProofSnapshot(vkProofBuf)
         val vulkanPresented=vulkanProvenActive && vkProofBuf[0]==1L && vkProofBuf[3]>0L
         presentedBuild=if(vulkanPresented)shownBuild else null
+        if(!vulkanPresented)drawnHeldStamp=null
         if(vulkanPresented) {
             cursor.camera(cx,cy,mx,my,u,p.road)
             onPortraitKit?.invoke(p.road?.scenery)
@@ -5416,9 +5452,9 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 (getTag(R.id.vesper_build_target_proof) as? AtomicReference<DrawnBuildPreview>)?.set(
                     DrawnBuildPreview(
                         mode,
-                        p.build?.cell?.x,
-                        p.build?.cell?.y,
-                        p.build?.status,
+                        shownBuild?.cell?.x,
+                        shownBuild?.cell?.y,
+                        shownBuild?.status,
                         p.clockTicks,
                         when(mode) { Tile.EARTH->p.earth; Tile.MOSS->p.moss; Tile.STONE->p.stone; Tile.LUMEN->p.lumen; else->0 },
                         lastBuildHint.orEmpty(),

@@ -193,7 +193,7 @@ impl VesperWorld {
             160..=189 => 3,
             190..=209 => 4,
             210..=214 | 225..=229 => 5,
-            215..=224 => 6,
+            215..=224 | 265 | 266 => 6,
             230..=257 | crate::kit::LOADOUT if self.terrain_version() >= 2 => 7,
             _ => return false,
         };

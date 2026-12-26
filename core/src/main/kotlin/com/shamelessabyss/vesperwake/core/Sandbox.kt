@@ -192,6 +192,10 @@ class Sandbox(val seed: Long) {
     var onEditCommitted: ((tileX: Int, tileY: Int, newMaterial: Tile) -> Unit)? = null
     /** When non-null (live Android), Rust VesperWorld is the sole writer; Kotlin keeps only a read-only cache. */
     var nativeAuthority: NativeWorldAuthority? = null
+        set(value) {
+            if (field !== value) footingEpoch = -1L
+            field = value
+        }
     var nativeContinental: Boolean = false
     private val snapPose = DoubleArray(3)
     private val snapInv = IntArray(6)
@@ -201,6 +205,8 @@ class Sandbox(val seed: Long) {
     fun syncFromNativeSnapshot() {
         val na = nativeAuthority ?: return
         if (na.readSnapshot(snapPose, snapInv, snapMeta) != 0) return
+        if (x != snapPose[0] || y != snapPose[1] || vy != snapPose[2] ||
+            clockTicks != snapMeta[0] || terrainEpoch != snapMeta[1]) footingEpoch = -1L
         x = snapPose[0]
         y = snapPose[1]
         vy = snapPose[2]
@@ -224,6 +230,7 @@ class Sandbox(val seed: Long) {
         savedHunts = decoded.savedHunts
         edits.clear()
         edits.putAll(decoded.edits)
+        footingEpoch = -1L
         x = decoded.x
         y = decoded.y
         vy = decoded.vy
@@ -237,12 +244,16 @@ class Sandbox(val seed: Long) {
     var x = 0.5; private set
     var y = surface(0) - 1.0; private set
     private var vy = 0.0
-    /** Cosmetic observation from the last completed tick; not stored or consulted by physics. */
+    /** The native step knows about one-way supports that are air in the terrain raster.
+     * Its footing bit belongs only to the matching pose and terrain revision. */
+    private var footingEpoch = -1L
+    /** Last completed step, never persisted or consulted by physics. */
     internal var groundedLastTick=false
         private set
     private var jumpHeld = false
     /** Read-only presentation/input query; the existing tick remains physics authority. */
-    val isGrounded:Boolean get() = vy>=0.0 && blocked(x,y+.04)
+    val isGrounded:Boolean get() = if (footingEpoch == terrainEpoch) groundedLastTick
+        else vy>=0.0 && blocked(x,y+.04)
     /** World-lane presentation snapshot in tiles/tick; positive falls, negative rises. */
     val verticalVelocity:Double get() = vy
     val isJumpHeld:Boolean get() = jumpHeld
@@ -587,11 +598,14 @@ class Sandbox(val seed: Long) {
         vy = nextVy
         jumpHeld = nextJumpHeld
         groundedLastTick = nextGrounded
+        footingEpoch = -1L
         if (nativeClockTicks >= 0L) {
             clockTicks = nativeClockTicks
             if (nativeTerrainEpoch >= 0L && nativeTerrainEpoch != terrainEpoch) {
                 syncEditsFromNativeBytes()
             }
+            if (x == nextX && y == nextY && vy == nextVy && clockTicks == nativeClockTicks)
+                footingEpoch = terrainEpoch
         } else {
             if (clockTicks < Long.MAX_VALUE) clockTicks++
             if (clockTicks % HZ == 0L) regrowMossInRain()
@@ -612,6 +626,7 @@ class Sandbox(val seed: Long) {
         return mask
     }
     fun tick(input: Input = Input()) {
+        footingEpoch = -1L
         val axis=if(input.moveAxis.isFinite()) input.moveAxis.coerceIn(-1.0,1.0) else 0.0
         val next = x + axis * .11
         if (!blocked(next, y)) x = next

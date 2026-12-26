@@ -25,6 +25,7 @@ internal class ControlStore(context:Context) {
             deadZonePercent=data.getInt("dead_zone",15),sensitivity=data.getInt("sensitivity",100),
             activationStart=data.getInt("activation_start",61),activationWidth=data.getInt("activation_width",42),
             followThumb=data.getBoolean("follow_thumb",defaults.followThumb),
+            restingGuide=data.getBoolean("resting_guide",defaults.restingGuide),
             fixed=data.getBoolean("fixed",!BuildConfig.NIGHTFALL),mirrored=data.getBoolean("mirrored",false),
             dragAnywhere=data.getBoolean("drag_anywhere",!data.getBoolean("fixed",false)),
             aimSensitivity=data.getInt("aim_gain",100),smoothMovement=data.getBoolean("smooth_move",!data.contains("fixed")),
@@ -48,6 +49,7 @@ internal class ControlStore(context:Context) {
             .putBoolean("fixed",v.fixed).putBoolean("mirrored",v.mirrored)
             .putBoolean("drag_anywhere",v.dragAnywhere).putInt("aim_gain",v.aimSensitivity)
             .putBoolean("smooth_move",v.smoothMovement).putBoolean("follow_thumb",v.followThumb)
+            .putBoolean("resting_guide",v.restingGuide)
             .putInt("wide_start",v.wideStart).putInt("wide_width",v.wideWidth)
             .putBoolean("pinch",v.pinch).putBoolean("auto_mine",v.autoMine)
             .putBoolean("haptics",v.haptics).putBoolean("auto_hop",v.autoHop)
@@ -89,6 +91,7 @@ internal class ControlsEditor(context:Context,start:ControlProfile) {
         slider("Aim sensitivity",50,175,profile.aimSensitivity,"%"," percent") { profile=profile.copy(aimSensitivity=it) }
         check("Ease into movement",profile.smoothMovement) { profile=profile.copy(smoothMovement=it) }
         val fixed=check("Fixed grips",profile.fixed) { profile=profile.copy(fixed=it) }
+        val guide=check("Show floating stick at rest",profile.restingGuide) { profile=profile.copy(restingGuide=it) }
         val travel=check("Follow movement thumb on long drags",profile.followThumb) { profile=profile.copy(followThumb=it) }
         val extended=check("Full-side drags",profile.dragAnywhere) { profile=profile.copy(dragAnywhere=it) }
         check("Left-handed layout",profile.mirrored) { profile=profile.copy(mirrored=it) }
@@ -129,6 +132,7 @@ internal class ControlsEditor(context:Context,start:ControlProfile) {
         }
         refreshPreview={
             travel.isEnabled=!profile.fixed
+            guide.isEnabled=!profile.fixed
             extended.isEnabled=profile.fixed
             diagram.visibility=if(profile.fixed)View.VISIBLE else View.GONE
             tip.visibility=diagram.visibility
@@ -213,7 +217,7 @@ internal class ControlsEditor(context:Context,start:ControlProfile) {
         check("Upward move-stick jump (off: manual Jump button)",profile.stickJump) { profile=profile.copy(stickJump=it) }
         slider("Upward jump threshold",40,90,profile.jumpThreshold,"%"," percent") { profile=profile.copy(jumpThreshold=it) }
         if(BuildConfig.NIGHTFALL) {
-            check("Down to crouch, descend or lower the hook",profile.stickDown) { profile=profile.copy(stickDown=it) }
+            check("Down to crouch, drop through spans or lower the hook",profile.stickDown) { profile=profile.copy(stickDown=it) }
             slider("Downward threshold",40,90,profile.downThreshold,"%"," percent") { profile=profile.copy(downThreshold=it) }
         }
         check("Repeat attacks while held",profile.autoSwing) { profile=profile.copy(autoSwing=it) }

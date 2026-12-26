@@ -5,9 +5,16 @@ package com.shamelessabyss.vesperwake
  * live Roots page but never stores or submits the verbs or their revisions. */
 internal class NightStores private constructor(
     val supplies:List<String>, val market:List<String>, val recovery:List<String>,
-    val cabin:List<String>, val home:Location?, val dropped:Location?
+    val cabin:List<String>, val home:Location?, val dropped:Location?, val stall:Stall?
 ) {
     data class Location(val label:String,val x:Int,val y:Int)
+    enum class Trader(val label:String,val boards:Int,val specialty:String) {
+        WICK("Wick",1,"Lampwright"),IVY("Ivy",2,"Healer"),BRAN("Bran",4,"Builder")
+    }
+    // This is the same receipt that supplies Storage. Only visible text,
+    // never verbs or a revision that could be replayed after the pack closes.
+    data class Offer(val trader:Trader?,val label:String,val caption:String)
+    data class Stall(val coins:Long,val summary:String,val boards:Int?,val offers:List<Offer>)
 
     companion object {
         fun read(rt:EidolithNativeRuntime,sid:Long,roots:Boolean,kit:Boolean):NightStores {
@@ -31,6 +38,7 @@ internal class NightStores private constructor(
             val cabin=mutableListOf<String>()
             var home:Location?=null
             var pack:Location?=null
+            var stall:Stall?=null
             validate(hearth)?.let { p ->
                 val coins=(p[12].toLong() shl 32) or (p[11].toLong() and 0xffffffffL)
                 carried+="Timber ${p[8]}/999  ·  $coins copper coins"
@@ -61,11 +69,33 @@ internal class NightStores private constructor(
                     flags and 512!=0 -> market+="Line in the water"
                     flags and 256!=0 -> market+="Fishing shore"
                 }
-                val quotes=(6..9).filter {
-                    val verb=labels.verb(it)
-                    trade && (verb in 163..167 || verb==176) || verb in 169..175
-                }.map { labels.label(it) }.filter { it.isNotBlank() }
-                if(quotes.isNotEmpty()) market+=quotes.joinToString("\n")
+                val boards=labels.boards.takeIf { trade && flags and 8==0 && flags and 128!=0 &&
+                    p[7]>0 && it in 0..6 }
+                val offers=(6..9).mapNotNull { side ->
+                    val verb=labels.verb(side)
+                    if(p[7]==0 || !(trade && flags and 8==0 && (verb in 163..167 || verb==176) ||
+                        verb in 169..175))return@mapNotNull null
+                    val trader=when(verb) {
+                        164,176 -> Trader.WICK
+                        172 -> Trader.IVY
+                        163,165,166 -> Trader.BRAN
+                        else -> null
+                    }?.takeIf { boards!=null && boards>=it.boards }
+                    val label=labels.label(side)
+                    if(label.isBlank())return@mapNotNull null
+                    val name=when(verb) {
+                        163 -> "Sell one log"
+                        164 -> "Buy a lamp"
+                        165 -> "Buy two soil"
+                        166 -> "Sell all ${p[8]} logs"
+                        167 -> "Buy a log"
+                        176 -> "Sell two Lumen"
+                        else -> ""
+                    }
+                    Offer(trader,label,if(name.isBlank())label else name+"   "+label.substringAfter(' '))
+                }
+                stall=Stall(coins,market.first(),boards,offers)
+                if(offers.isNotEmpty()) market+=offers.joinToString("\n") { it.label }
                 if(p[13]==0) recovery+="No lost packs."
                 if(p[13] in 1..1024) {
                     pack=Location("Pack",p[21],p[22])
@@ -107,7 +137,7 @@ internal class NightStores private constructor(
                     else -> "Open sky"
                 }
             }
-            return NightStores(carried,market,recovery,cabin,home,pack)
+            return NightStores(carried,market,recovery,cabin,home,pack,stall)
         }
     }
 }
