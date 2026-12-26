@@ -4,11 +4,11 @@
 
 <h1 align="center">Vesperwake</h1>
 <p align="center"><em>The moon left memories in the stone.</em></p>
-<p align="center"><strong>Offline survival sandbox for Android &nbsp; ✦ &nbsp; v0.0.18 Starweave &nbsp; ✦ &nbsp; EIDOLITH 0.5.0</strong></p>
+<p align="center"><strong>Offline survival sandbox for Android &nbsp; ✦ &nbsp; v0.0.19 Drystone &nbsp; ✦ &nbsp; EIDOLITH 0.5.0</strong></p>
 
 <p align="center">
-  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.18/Vesperwake-v0.0.18-android.apk"><strong>Download Starweave · Signed ARM64 APK</strong></a><br>
-  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.18">Release notes</a> &nbsp; · &nbsp; <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.18/SHA256SUMS.txt">Checksums</a> &nbsp; · &nbsp; <a href="soundtrack/runtime/well-of-stars.ogg">Listen to the opening theme</a>
+  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.19/Vesperwake-v0.0.19-android.apk"><strong>Download Drystone · Signed ARM64 APK</strong></a><br>
+  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.19">Release notes</a> &nbsp; · &nbsp; <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.19/SHA256SUMS.txt">Checksums</a> &nbsp; · &nbsp; <a href="soundtrack/runtime/well-of-stars.ogg">Listen to the opening theme</a>
 </p>
 
 On the road to Dreadtide, you can hear the ocean before you see it. Follow the shoreline until you find the drowned beacon. Leave a lamp at the entrance. When you come back at dusk, a Mirror Moth might have found it first.
@@ -19,7 +19,9 @@ Play as the **Surveyor** or choose a **Hero**. Cut a staircase into a cliff, bui
   <a href="#first-expedition">Start playing</a> &nbsp; · &nbsp; <a href="#gallery">Screenshots</a> &nbsp; · &nbsp; <a href="#the-parallax-chronicle">Combat</a> &nbsp; · &nbsp; <a href="#the-aurelia-deck">Controls</a> &nbsp; · &nbsp; <a href="#the-world-remembers">Nine destinations</a> &nbsp; · &nbsp; <a href="#soundtrack">Music</a> &nbsp; · &nbsp; <a href="#eidolith">Engine</a> &nbsp; · &nbsp; <a href="#build">Build</a> &nbsp; · &nbsp; <a href="#in-memory">In memory</a>
 </p>
 
-**[Starweave · v0.0.18](release/v0.0.18.md) is available.** Shape a new world in World Forge and compare the same seed across nine landscapes. Enter a meadow after rain, look for grazers and open **Pack → Field report** to see what changed underfoot.
+**[Drystone · v0.0.19](release/v0.0.19.md) is available.** Look for a lit cairn, mine through two seals and bring the ore home. Restore a Moon fir in Cloudpine and follow the tuft owl to another stump.
+
+**[Starweave · v0.0.18](release/v0.0.18.md)** · Shape a new world in World Forge and compare the same seed across nine landscapes. Enter a meadow after rain, look for grazers and open **Pack → Field report** to see what changed underfoot.
 
 **[Kilnfall · v0.0.17](release/v0.0.17.md)** · Try the kiln below a lit watch. Turn six loose earth into four building stones, prepare Frost ammunition or mix a balm. Follow the moving wound after an early return in any of the ten hunts.
 
@@ -55,13 +57,13 @@ Play as the **Surveyor** or choose a **Hero**. Cut a staircase into a cliff, bui
 ## Gallery
 
 <p align="center">
-  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.18/v18-drawn.png"><img src="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.18/v18-drawn.png" width="40%" alt="The Hero draws a weapon by holding Target lock on the trail"></a>
-  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.18/v18-reopened.png"><img src="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.18/v18-reopened.png" width="40%" alt="Lark returns to the same spot after mining and restarting"></a>
+  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.19/v19-drawn.png"><img src="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.19/v19-drawn.png" width="40%" alt="The Hero draws a weapon by holding Target lock on the trail"></a>
+  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.19/v19-reopened.png"><img src="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.19/v19-reopened.png" width="40%" alt="Lark returns to the same spot after mining and restarting"></a>
 </p>
 
-<p align="center"><sub>STARWEAVE · Signed ARM64 upgrade on hosted Android</sub></p>
+<p align="center"><sub>DRYSTONE · Signed ARM64 upgrade on hosted Android</sub></p>
 
-The [continuity run](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52011172518) checked that drawing and sheathing left the pack untouched. It also reopened two expeditions and verified the resized attack button. The field parry route is covered separately by the [native tests](engine/eidolith/tests/leviathan_vesperwake.rs).
+The [continuity run](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52019250289) checked that drawing and sheathing left the pack untouched. It also reopened two expeditions and verified the resized attack button. The field parry route is covered separately by the [native tests](engine/eidolith/tests/leviathan_vesperwake.rs).
 
 <p align="center">
   <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.14/v14-play.png"><img src="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.14/v14-play.png" width="40%" alt="A mining trip with the Skystep movement guide and action controls"></a>
@@ -210,7 +212,7 @@ Open **Pause → Edit HUD layout** or **Pause → Targeting profile**. Direct to
 
 ## First expedition
 
-**Android 8.0 or newer · ARM64 · Vulkan.** Play offline without an account. Install Starweave directly over the official v0.0.17 build to keep your saves. **Uninstalling can erase local worlds.** River QA uses a separate app and saves.
+**Android 8.0 or newer · ARM64 · Vulkan.** Play offline without an account. Install Drystone directly over the official v0.0.18 build to keep your saves. **Uninstalling can erase local worlds.** River QA uses a separate app and saves.
 
 1. Open **New expedition** and choose an empty slot. For a short first trip, pick **Nightfall**, **Tiny**, **Medium** difficulty and seed **142**. Leave Permanent Death off.
 2. Walk west to the flint at column **42**. Drag on the left to move and aim on the right. Gather two flint and one stone for a knife.
@@ -294,6 +296,7 @@ Rainline also fixes a texture error that could put part of an animal in a tree. 
 
 | Version | Milestone |
 | --- | --- |
+| [**0.0.19 · Drystone**](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.19) | Mine vaults, restore Cloudpine and outwit the next flank. |
 | [**0.0.18 · Starweave**](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.18) | Preview terrain and follow the first NOOSPHERE field observations. |
 | [**0.0.17 · Kilnfall**](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.17) | Craft at a lit watch and strike moving wounds in all ten hunts. |
 | [**0.0.16 · Wayfire**](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.16) | Light hillside watches, earn copper and dodge in either direction. |
@@ -325,14 +328,14 @@ Rainline also fixes a texture error that could put part of an animal in a tree. 
 
 ## Release qualification
 
-| Evidence | Starweave |
+| Evidence | Drystone |
 | --- | --- |
-| Release | Stable signed ARM64 APK · version code 18 |
-| Source | [1469158b6](https://github.com/ShamelesAbyss/Vesperwake/commit/1469158b64a56b7555dcb536be1a060e771471b1) |
-| Review | [PR #208](https://github.com/ShamelesAbyss/Vesperwake/pull/208) |
-| Production signing | [Signing run](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52010483218) |
-| Save continuity | [Signed Android 14 upgrade](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52011172518) |
-| Integrity | [SHA-256 checksums](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.18/SHA256SUMS.txt) · [Qualification manifest](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.18/APK-QUALIFICATION.json) |
+| Release | Stable signed ARM64 APK · version code 19 |
+| Source | [4d24ad837](https://github.com/ShamelesAbyss/Vesperwake/commit/4d24ad837678c1c87d3f705177f2b2257547e687) |
+| Review | [PR #210](https://github.com/ShamelesAbyss/Vesperwake/pull/210) |
+| Production signing | [Signing run](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52018632036) |
+| Save continuity | [Signed Android 14 upgrade](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52019250289) |
+| Integrity | [SHA-256 checksums](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.19/SHA256SUMS.txt) · [Qualification manifest](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.19/APK-QUALIFICATION.json) |
 
 The [Wayfire record](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.16) preserves the previous build and evidence. Physical Fold frame pacing, long-session thermals and hardware haptics remain unmeasured.
 

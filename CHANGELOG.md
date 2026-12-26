@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.0.20 · [Seedkin](release/v0.0.20.md)
+
+- Raise a young grazer with inherited feeding behavior and a persistent home. The confirmed nest requires this version or later.
+- Irrigate a suitable replanting bed through the existing waterwheel and read the actual growth time before planting.
+- Back off optional terrain work under memory and timing pressure. Report over-budget steps in the Pack.
+
 ## v0.0.19 · [Drystone](release/v0.0.19.md)
 
 - Follow lit cairns to sealed vaults. Mine through the seals and craft with flint, copper or iron.
