@@ -20,8 +20,12 @@ class GestureJump {
     fun reset() { armed=true }
 
     /** Caller gates this with ControlProfile.stickJump; reset while disabled. */
-    fun request(intent:MobileIntent,grounded:Boolean,threshold:Int=60):Boolean =
-        request(grounded,if(VerticalGrip.vertical(intent)) intent.moveVerticalAxis else 0.0,true,threshold/100.0)
+    fun request(intent:MobileIntent,grounded:Boolean,threshold:Int=60):Boolean {
+        // Grazing the edge of the upward sector is not a return to
+        // neutral. Require a real release before another landing jump.
+        if(!VerticalGrip.vertical(intent) && intent.moveVerticalAxis < -REARM_THRESHOLD) return false
+        return request(grounded,intent.moveVerticalAxis,true,threshold/100.0)
+    }
 
     /**
      * [grounded] must describe the world's actual footing immediately before tick.

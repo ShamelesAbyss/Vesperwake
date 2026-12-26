@@ -3930,7 +3930,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             val directJump=jump.getAndSet(0)!=0
             val manual=gamepadJump.take() || directJump
             val upward=verticalGrip.take(g.isGrounded,controlProfile.stickJump)
-            val lower=BuildConfig.NIGHTFALL && !manual && !upward && VerticalGrip.lowering(mobile,controlProfile)
+            val lower=BuildConfig.NIGHTFALL && !manual && !upward && verticalGrip.descending(controlProfile)
             usedTool=usedTool || (gesture.aimActive && gesture.mineRequested && mode==Tile.AIR)
             val assisted=if(manual || upward || lower || !controlProfile.autoHop) { autoHop.reset(); false }
                 else autoHop.request(g,axis,usedTool)
