@@ -4,6 +4,7 @@ import kotlin.math.abs
 import kotlin.math.hypot
 
 fun checkMobileInput() {
+    checkFloatingBrake()
     checkPinnedDrag()
     checkAureliaAim()
     checkSteadyTouch()

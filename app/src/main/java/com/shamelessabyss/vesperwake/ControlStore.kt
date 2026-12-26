@@ -24,6 +24,7 @@ internal class ControlStore(context:Context) {
             sizeDp=data.getInt("size",defaults.sizeDp),opacity=data.getInt("opacity",defaults.opacity),
             deadZonePercent=data.getInt("dead_zone",15),sensitivity=data.getInt("sensitivity",100),
             activationStart=data.getInt("activation_start",61),activationWidth=data.getInt("activation_width",42),
+            followThumb=data.getBoolean("follow_thumb",BuildConfig.NIGHTFALL),
             fixed=data.getBoolean("fixed",!BuildConfig.NIGHTFALL),mirrored=data.getBoolean("mirrored",false),
             dragAnywhere=data.getBoolean("drag_anywhere",!data.getBoolean("fixed",false)),
             aimSensitivity=data.getInt("aim_gain",100),smoothMovement=data.getBoolean("smooth_move",!data.contains("fixed")),
@@ -45,7 +46,7 @@ internal class ControlStore(context:Context) {
             .putInt("activation_start",v.activationStart).putInt("activation_width",v.activationWidth)
             .putBoolean("fixed",v.fixed).putBoolean("mirrored",v.mirrored)
             .putBoolean("drag_anywhere",v.dragAnywhere).putInt("aim_gain",v.aimSensitivity)
-            .putBoolean("smooth_move",v.smoothMovement)
+            .putBoolean("smooth_move",v.smoothMovement).putBoolean("follow_thumb",v.followThumb)
             .putInt("wide_start",v.wideStart).putInt("wide_width",v.wideWidth)
             .putBoolean("pinch",v.pinch).putBoolean("auto_mine",v.autoMine)
             .putBoolean("haptics",v.haptics).putBoolean("auto_hop",v.autoHop)
@@ -86,6 +87,7 @@ internal class ControlsEditor(context:Context,start:ControlProfile) {
         slider("Aim sensitivity",50,175,profile.aimSensitivity,"%"," percent") { profile=profile.copy(aimSensitivity=it) }
         check("Ease into movement",profile.smoothMovement) { profile=profile.copy(smoothMovement=it) }
         val fixed=check("Fixed grips",profile.fixed) { profile=profile.copy(fixed=it) }
+        val travel=check("Follow movement thumb on long drags",profile.followThumb) { profile=profile.copy(followThumb=it) }
         val extended=check("Full-side drags",profile.dragAnywhere) { profile=profile.copy(dragAnywhere=it) }
         check("Left-handed layout",profile.mirrored) { profile=profile.copy(mirrored=it) }
         var wide=false
@@ -124,6 +126,7 @@ internal class ControlsEditor(context:Context,start:ControlProfile) {
             group.addView(this)
         }
         refreshPreview={
+            travel.isEnabled=!profile.fixed
             extended.isEnabled=profile.fixed
             diagram.visibility=if(profile.fixed)View.VISIBLE else View.GONE
             tip.visibility=diagram.visibility

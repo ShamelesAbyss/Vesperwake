@@ -1,0 +1,45 @@
+// SPDX-License-Identifier: Apache-2.0
+package com.shamelessabyss.vesperwake.core
+
+import kotlin.math.abs
+
+internal fun checkFloatingBrake() {
+    val sizes=listOf(360 to 824,824 to 360,894 to 904,904 to 894,1280 to 720)
+    for((width,height) in sizes) for(mirror in listOf(false,true)) {
+        val w=width.toDouble()
+        val h=height.toDouble()
+        val input=MobileInput()
+        val r=minOf(w*.1,h*.1,70.0)
+        val s=if(mirror)-1.0 else 1.0
+        val x=if(mirror)w*.83 else w*.17
+        val y=h*.78
+        input.configure(w,h,r,mirrored=mirror,deadZone=.15,smoothMovement=true,followThumb=true)
+        input.armMining(true,true)
+        check(input.down(3,x,y) && input.down(7,w-x,y))
+        input.move(7,w-x+s*r*.6,y-r*.8)
+        val aim=input.snapshot()
+        check(aim.mineRequested)
+        for(i in 1..60) {
+            input.move(3,x+s*i*r*.1,y)
+            val p=input.snapshot()
+            check(p.aimStick==aim.aimStick && p.aimActive && p.mineRequested)
+            if(i>=10)check(abs(p.moveAxis-s)<1e-8)
+        }
+        // Brake and reverse after a six-radius overrun, without lifting.
+        val stop=x+s*5*r
+        input.move(3,stop,y)
+        check(input.snapshot().moveAxis==0.0)
+        input.move(3,stop+s*.04*r,y-r)
+        check(input.snapshot().moveAxis==0.0 && input.snapshot().moveVerticalAxis< -.98)
+        input.move(3,stop-s*r,y)
+        check(input.snapshot().moveAxis*s< -.99)
+        check(input.up(7) && input.snapshot().moveHeld && !input.snapshot().mineRequested)
+        input.cancel()
+        check(input.snapshot()==MobileIntent())
+        input.configure(w,h,r,mirrored=mirror,followThumb=false)
+        input.down(4,x,y)
+        input.move(4,x+s*3*r,y)
+        check(input.snapshot().moveStick?.originX==x)
+    }
+    println("THUMB_PASS ten cover, inner, landscape and mirrored holds with independent aim, vertical tremor, stop, reverse and cancel")
+}

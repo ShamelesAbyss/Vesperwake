@@ -10,7 +10,8 @@ data class ControlProfile(
     val holdBuildAim:Boolean=false, val reduceWeatherMotion:Boolean=false,
     val dragAnywhere:Boolean=true, val aimSensitivity:Int=100, val smoothMovement:Boolean=true,
     val wideStart:Int=0, val wideWidth:Int=0,
-    val jumpThreshold:Int=60,val autoSwing:Boolean=true,val offsetCursor:Boolean=false
+    val jumpThreshold:Int=60,val autoSwing:Boolean=true,val offsetCursor:Boolean=false,
+    val followThumb:Boolean=true
 ) {
     fun normalized()=copy(
         jumpThreshold=jumpThreshold.coerceIn(40,90),
