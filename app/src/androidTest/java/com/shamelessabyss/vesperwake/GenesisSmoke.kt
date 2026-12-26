@@ -4194,6 +4194,8 @@ class GenesisSmoke : Instrumentation() {
                 runOnMainSync { GripChecks.verify() }
                 NightEquipmentChecks.verify()
                 NightPackChecks.verify()
+                VaultSignChecks.verify()
+                DrystoneChecks.verify()
                 verifyKilnJourney()
                 nightThumbs()
                 result.putString("stream","\nNIGHT_THUMBS_PASS\n")

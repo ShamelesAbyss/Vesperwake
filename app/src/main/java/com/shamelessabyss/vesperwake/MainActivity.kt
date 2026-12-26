@@ -2240,7 +2240,7 @@ private data class Frame(val seed:Long,val flumeDatum:Int,val area: Area, val le
                          val lights: LightField?, val biome: Biome, val warning: StrikeWarning?,
                          val resolve: Int, val exhausted: Boolean, val reaction: EncounterEvent, val survey: SurveyStep, val guideMode:Tile,
                          val pins:List<Trailmark>, val route:TrailRoute?, val surveyLine:SurveyLine?, val camps:List<Dig>,val echo:EchoDiscovery?,val look:Look,val landmark:FieldLandmark?,val moths:List<MirrorMoth>,val strata:StrataSlice?,val twoLights:JournalPage,val mineNotice:String?,val mineReceipt:MiningReceipt?,val miningChips:MiningChipBurst?,val mineFocus:MiningRefusalFocus?,val seamFace:Dig?,val bell:BellView?,val wisps:List<WispView>,val heldBuild:HeldBuildWorker.Preview?,val step:StepPreview?,val lastStepCommit:SwitchbackCommit?,val campFootprint:CampFramePreview?,val grounded:Boolean=false,val visibility:PrismaVisibilityMask?=null,val road:WaterRoad?=null,val wildScene:WildScene?=null,val coastReceipt:String?=null,val grapple:GrapplePreview?=null,
-                         val leviathan:LeviathanScene?=null,val fires:WayfirePage?=null)
+                         val leviathan:LeviathanScene?=null,val fires:WayfirePage?=null,val vault:VaultSign?=null)
 
 internal fun expeditionPreferences(context: Context) =
     context.getSharedPreferences("vesper_worlds_v1", Context.MODE_PRIVATE)
@@ -2738,6 +2738,14 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         val target=currentRoad()
         if(target!=null){
             val s=target.state
+            val frame=latest
+            val claim=frame?.vault
+            if(claim!=null && claim.verb==VaultSign.TAKE && frame.road?.session==s.session &&
+                !s.duel && !s.fighting && s.roots?.open==false && !s.roots.dead && !frame.exhausted &&
+                frame.bell?.site==null) {
+                roadTap.compareAndSet(null,RoadTap(s,target.generation,0,claim))
+                return
+            }
             val id=when {
                 s.duel && s.slot(3) in 89..91 -> 3
                 s.duel -> -1
@@ -3105,11 +3113,12 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             pickPattern.set(PatternPick(session,revision,id,selected))
     }
 
-    private data class RoadTap(val state:WaterRoad,val generation:Long,val rune:Int)
+    private data class RoadTap(val state:WaterRoad,val generation:Long,val rune:Int,val vault:VaultSign?=null)
     private val roadTap=java.util.concurrent.atomic.AtomicReference<RoadTap?>()
     private val roadBuffer=IntArray(28)
     private val leviathanReader=LeviathanReader()
     private val wayfireReader=WayfireReader()
+    private val vaultReader=VaultReader()
     private var lastWayfireReceipt=0L to 0
     private val wildBuffer=IntArray(28)
     private var rootsTab=0
@@ -3903,6 +3912,28 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             }?.let { RoadTap(it.road,mineInputGeneration,it.side) }
             requested?.let { tap ->
                 val action=tap.state
+                val vault=tap.vault
+                if(vault!=null) {
+                    if(tap.generation!=controlsGeneration || action.session!=nativeWorldSessionId ||
+                        !active || menuGate!==gate || gate.open || viewportGate!==viewport ||
+                        encounter.isExhausted || !atPlayerCamera() || rustBellSite!=null || !allowSave)return@let
+                    val taken=vault.verb==VaultSign.TAKE &&
+                        nativeWorldRuntime?.waterRoad(action.session,vault.revision,vault.verb,0,roadBuffer)==1
+                    vaultReader.invalidate()
+                    val notice=if(taken) {
+                        changed=true
+                        g.syncFromNativeSnapshot()
+                        if(save())vault.reward else vault.reward+" · Save not confirmed"
+                    } else "Check the vault again"
+                    post {
+                        if(active && nativeWorldSessionId==action.session && !menuGate.open) {
+                            if(taken){ chime(GlassCue.WAY_YOU_MADE); tactile() }
+                            announceForAccessibility(notice)
+                            Toast.makeText(context,notice,Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                    return@let
+                }
                 if(tap.rune in 10..16 || tap.rune==18){
                     if(action.session==nativeWorldSessionId && tap.generation==controlsGeneration &&
                         (tap.rune!=18 || action.roots?.enabled(18)==true)){
@@ -4662,6 +4693,17 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             wayfireReader.sample(road.session,g.clockTicks,rasterEpoch) { out ->
                 nativeWorldRuntime?.waterRoad(road.session,WayfirePage.PAGE,0,RootsPanel.QUERY,out)==0
             } else null
+        val vault=if(BuildConfig.NIGHTFALL && road?.expedition==true && road.session==nativeWorldSessionId &&
+            !road.duel && !road.fighting && road.roots?.dead==false && rustBellSite==null)
+            vaultReader.sample(road.session,g.clockTicks,rasterEpoch,sx,sy) { out ->
+                nativeWorldRuntime?.waterRoad(road.session,VaultSign.PAGE,0,RootsPanel.QUERY,out)==0
+            }?.takeIf { sign ->
+                val mark=sign.art
+                lit.at(mark.x,mark.y-1)>0 || mark.stage!=1 && lit.at(mark.x,mark.y)>0
+            } else null
+        if(vault?.verb==VaultSign.TAKE && vault!==previous?.vault)post {
+            if(active && latest?.vault===vault && !menuGate.open)announceForAccessibility(vault.hint)
+        }
         if(fires?.receipt!=null &&
             (lastWayfireReceipt.first!=nativeWorldSessionId || lastWayfireReceipt.second!=fires.total)) {
             lastWayfireReceipt=nativeWorldSessionId to fires.total
@@ -4690,7 +4732,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         }
         latest = Frame(g.seed,g.groundElevation(Lanternfen.spill(g.seed)),a,left,top,rasterEpoch,terrainRaster,layers,raster,classicOverride,geology,rasterIndex,oreAppearance,wetLampTiles,x0,y0,g.x,g.y,strideBefore,strideAfter,surveyorFlight.pose,surveyorFlight.landingAge,time,stock.earth,stock.lumen,stock.moss,stock.stone,saveNotice,g.clockTicks,phase,weather,rainWindow,shelterSurvey.statusAt(g,sx,sy),animals,animalMotion,gate.revision,viewport.revision,motionLifecycle,reach,g.ownsMossboundPick,dig,building,buildCommitNotice,
             miningFraction,lit,RegionClimate.at(floor(g.x).toInt()),encounter.warning,encounter.resolve,encounter.isExhausted,reaction,g.currentSurveyStep(),selected,trailSnapshot,refreshTrailSurvey(g).route,surveyLine,camps,echoMark,camera,landmark,moths,strata,twoLights.page,mineNotice,mineReceipt,miningChips,mineFocus,seamFace,activeBellView,wisps.list(),holdPreview,stepPreview,lastStepCommit,campFootprint,g.isGrounded,visibility,road,wildScene,
-            coastReceipt?.takeIf { g.clockTicks<coastUntil && road?.roots?.page==receiptPage && !road.roots.dead },grapple,leviathan,fires)
+            coastReceipt?.takeIf { g.clockTicks<coastUntil && road?.roots?.page==receiptPage && !road.roots.dead },grapple,leviathan,fires,vault)
         cursor.patrol?.let { prior -> cursor.follow(prior,latest?.trackPatrol(prior)) }
         // Publish the requested pose before doing any speculative work.
         // On a spare simulation pulse, warm a bounded part of the leading
@@ -5307,6 +5349,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     vkFgBatch.rect(x-u*0.04f,y-u*0.8f,x+u*0.04f,y,0xffcbb8e6.toInt())
                     vkFgBatch.rect(x,y-u*0.8f,x+u*0.38f,y-u*0.48f,if(p.route?.mark==pin) 0xffffd880.toInt() else 0xff9ecae1.toInt())
                 }
+                p.vault?.art?.draw(vkFgBatch,cx,cy,mx,my,u,p.clockTicks,canAnimateField && !weatherMotionReduced)
                 // Binding 1 keeps the same 32 × 48 character and feet anchor.
                 val kit=p.road?.scenery
                 val pose=TrailPose.choose(kit,p.grounded,p.progress>0,p.x!=p.x0,p.clockTicks,canAnimateField)
@@ -5498,7 +5541,10 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     val fire=p.fires?.takeIf { road?.duel==false && !road.fighting &&
                         road.roots?.open==false && !road.roots.dead && !p.exhausted && p.bell?.site==null &&
                         p.target==null && building==null && atPlayerCamera() && !lumenOverlay.isOpen }
-                    val watchHint=fire?.hint(fieldArmed)
+                    val vaultHint=p.vault?.takeIf { road?.duel==false && !road.fighting &&
+                        road.roots?.open==false && !road.roots.dead && !p.exhausted && p.bell?.site==null &&
+                        p.target==null && building==null && atPlayerCamera() && !lumenOverlay.isOpen }?.hint
+                    val watchHint=vaultHint ?: fire?.hint(fieldArmed)
                     val stance=if(fieldArmed && road?.duel==false && !road.fighting && road.roots?.dead==false)
                         when {
                             (p.leviathan?.riposte ?: 0)>0 -> "Parried!   /   Strike in melee for a critical"
