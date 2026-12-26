@@ -11,6 +11,7 @@ internal object NightPackChecks {
         println("NIGHT_PACK_TOUCH_PASS compact widths and fonts, custom order, stale review, capacity, gross/net")
     }
     fun verify() {
+        KilnChecks.verify()
         FieldStripChecks.verify()
         NightComparisonChecks.verify()
         NightHuntChecks.verify()

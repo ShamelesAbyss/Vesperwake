@@ -3,6 +3,7 @@
 use crate::genesis::Matter;
 use crate::vesper_world::{VesperWorld, MAX_EDITS, TILE_AIR, TILE_BEDROCK, TILE_EARTH, TILE_LUMEN};
 
+mod kiln;
 mod shore;
 pub(crate) mod wayfire;
 mod stall;

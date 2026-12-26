@@ -90,6 +90,9 @@ fn walk(w: VesperWorld, goal: i32, expected: i32) {
             let p = g.vesper().roots_frame(101);
             assert_eq!(&p[1..3], &[1, 0]);
             assert!(p[4..].chunks_exact(6).any(|p| p[0] == goal && p[3] == 2));
+            let mut copy = EidolithRuntime::new(Default::default()).unwrap();
+            let test_sid = copy.vesper_decode(&bytes).unwrap();
+            earn_and_spend(&mut copy, test_sid, goal);
             assert!(command(&mut g, sid, 1., 0.));
             assert_eq!(g.vesper().roots_frame(3)[11], before + row[4]);
             return;
@@ -194,5 +197,77 @@ fn surveying_never_changes_legacy_world_bytes() {
                 .encode_save(),
             snapshot
         );
+    }
+}
+fn earn_and_spend(g: &mut EidolithRuntime, sid: u64, goal: i32) {
+    for _ in 0..70 {
+        let dx = goal as f64 + 0.5 - g.vesper().x;
+        g.vesper_step_tick(if dx.abs() > 0.12 { dx.signum() } else { 0. }, false);
+    }
+    for step in 0..5 {
+        for dx in [-2, 2, -3, 3] {
+            let x = goal + dx;
+            let y = g.vesper().surface(x) + step;
+            let id = g.vesper().last_edit_event_id + 1;
+            for _ in 0..120 {
+                g.vesper_step_tick(0., false);
+                if g.vesper_work_mine(sid, id, x, y) != eidolith::vesper_world::MINE_WORKING {
+                    break;
+                }
+            }
+        }
+    }
+    let p = g.vesper().roots_frame(102);
+    let index = match goal {
+        // This holdout has a broken approach after digging. Fail closed.
+        166 => {
+            assert_eq!(p[26], 0);
+            assert_eq!(p[3..7], [0; 4]);
+            return;
+        }
+        33 | 287 => 2,
+        -98 => 0,
+        _ => 1,
+    };
+    assert_eq!(p[26], 3);
+    let verb = 268 + index as i32;
+    assert_eq!(p[index + 3], verb);
+    let rev = p[1] as u32;
+    assert!(g.road_use(sid, rev, verb, 0));
+    assert!(!g.road_use(sid, rev, verb, 0));
+    let b = g.vesper().encode_save();
+    let w = VesperWorld::decode_save(&b, 55).unwrap();
+    let after = w.roots_frame(102);
+    assert_eq!(w.encode_save(), b);
+    assert_eq!(after[10], p[10] - (p[18 + index] & 255));
+    match index {
+        0 => {
+            assert_eq!(w.inventory[1], p[12] - 1);
+            assert_eq!(after[16], 100);
+        }
+        1 => {
+            assert_eq!(w.inventory[2], p[13] - 6);
+            assert_eq!(w.inventory[3], p[14] + 4);
+            // Place one of the fresh stones on a reachable cut and reopen again.
+            let x = goal + 2;
+            let y = w.surface(x);
+            let mut built = false;
+            for dy in (0..=5).rev() {
+                if g.vesper_place(sid, g.vesper().last_edit_event_id + 1, x, y + dy, 3)
+                    == eidolith::vesper_world::PLACE_READY
+                {
+                    let saved = VesperWorld::decode_save(&g.vesper().encode_save(), 57).unwrap();
+                    assert_eq!(saved.tile(x, y + dy), 3);
+                    assert_eq!(saved.inventory[3], w.inventory[3] - 1);
+                    built = true;
+                    break;
+                }
+            }
+            assert!(built, "no masonry placed on {goal}");
+        }
+        _ => {
+            assert_eq!(w.inventory[3], p[14] - 2);
+            assert_eq!(after[17], p[17] + 6);
+        }
     }
 }

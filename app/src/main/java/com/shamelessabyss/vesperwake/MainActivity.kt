@@ -1953,6 +1953,10 @@ class MainActivity : Activity(), MenuSaveOwner {
         val win=sheet.window
         fun live()=owner===field && ownsModal(win)
         sheet.fieldArmed=owner.fieldArmed
+        sheet.kilnAvailable=owner.hasKiln()
+        sheet.onFire={ quote,offer ->
+            if(live() && owner.fireKiln(quote,offer))win.dismiss()
+        }
         sheet.onFieldWeapon={
             if(live() && owner.packRoad()?.let { it.expedition && !it.duel && it.roots?.dead==false }==true) {
                 val draw=!owner.fieldArmed
@@ -1986,6 +1990,7 @@ class MainActivity : Activity(), MenuSaveOwner {
         presentModal(win,Panel.BACKPACK)
         if(live()) {
             sheet.place()
+            if(sheet.kilnAvailable)owner.readKiln { if(live())sheet.showKiln(it) }
             owner.readNightStores { stores -> if(live()) { owner.nightChart.stores(stores); sheet.showStores(stores) } }
             if(owner.hasPatternBook()) owner.readPatternBook { sid,page ->
                 if(!live()) return@readPatternBook
@@ -2844,6 +2849,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     fun setMenuOpen(open:Boolean) {
         if(open) {
             outfit.set(null)
+            firing.set(null)
             revokeWispInput()
             clearSwitchback()
         }
@@ -3050,6 +3056,26 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             if(nativeWorldRuntime?.waterRoad(sid,7,0,RootsPanel.QUERY,page)==0 && page[0]==RootsPanel.QUERY)
                 post { if(live()) deliver(sid,page) }
         }
+    }
+    private data class Firing(val session:Long,val revision:Int,val recipe:WayfireKiln.Offer,val resume:Long)
+    private val firing=AtomicReference<Firing?>()
+    fun hasKiln()=latest?.fires!=null && packRoad()?.let{ !it.duel && it.roots?.dead==false }==true
+    fun readKiln(deliver:(WayfireKiln)->Unit) {
+        val sid=nativeWorldSessionId
+        val opened=menuGate
+        fun live()=active && opened.open && menuGate===opened && sid>0 && sid==nativeWorldSessionId
+        WorldLane.worker.execute {
+            if(!live())return@execute
+            val page=IntArray(28)
+            if(nativeWorldRuntime?.waterRoad(sid,WayfireKiln.PAGE,0,RootsPanel.QUERY,page)==0)
+                WayfireKiln.read(page)?.let { q -> post { if(live())deliver(q) } }
+        }
+    }
+    fun fireKiln(quote:WayfireKiln,item:WayfireKiln.Offer):Boolean {
+        val gate=menuGate
+        return active && gate.open && nativeWorldSessionId>0 && hasKiln() &&
+            item.verb in 268..271 && quote.offers.any { it===item } &&
+            firing.compareAndSet(null,Firing(nativeWorldSessionId,quote.revision,item,gate.revision+1))
     }
     fun outfitKey(hero:HeroIdentity?)=NightLoadouts.key(slot.name,latest?.seed,hero,oath)
     private fun canFitOutfit()=allowSave && !encounter.isExhausted && atPlayerCamera() &&
@@ -3780,6 +3806,22 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             }
             // One explicit Gear action, only on the first return from its
             // own modal. Never route a kit mask through a tile or hunt tap.
+            firing.getAndSet(null)?.let { order ->
+                val accepted=order.session==nativeWorldSessionId && order.resume==gate.revision &&
+                    active && menuGate===gate && !gate.open && viewportGate===viewport && allowSave &&
+                    hasKiln() && !encounter.isExhausted && atPlayerCamera() && rustBellSite==null &&
+                    nativeWorldRuntime?.waterRoad(order.session,order.revision,order.recipe.verb,0,roadBuffer)==1
+                val label=if(accepted) {
+                    changed=true
+                    g.syncFromNativeSnapshot()
+                    if(save()) order.recipe.result else "Crafted · save not confirmed"
+                } else "Kiln unchanged · check the hearth again"
+                post { if(active && !menuGate.open && order.session==nativeWorldSessionId) {
+                    if(accepted) { chime(GlassCue.CRAFT); tactile() }
+                    announceForAccessibility(label)
+                    Toast.makeText(context,label,Toast.LENGTH_SHORT).show()
+                } }
+            }
             outfit.getAndSet(null)?.let { fit ->
                 val accepted=fit.session==nativeWorldSessionId && fit.resume==gate.revision &&
                     active && menuGate===gate && !gate.open && viewportGate===viewport && canFitOutfit() &&

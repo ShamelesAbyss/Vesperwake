@@ -42,7 +42,7 @@ pub(crate) struct Watch {
 }
 
 #[derive(Default, Debug, Clone, PartialEq, Eq)]
-pub(super) struct Lights(Vec<i16>);
+pub(super) struct Lights(pub(super) Vec<i16>);
 
 impl Lights {
     pub(super) const MAX: usize = 6 + 2 * MAX_SITES;
@@ -141,6 +141,21 @@ impl VesperWorld {
             .binary_search(&site.key())
             .is_ok()
     }
+    pub(super) fn kiln_site(&self) -> Option<(i32, i32, i32, i32)> {
+        let site = self.watch_site((self.x.floor() as i32).div_euclid(SPAN))?;
+        if !site.near(self, 5.) || !site.intact(self) {
+            return None;
+        }
+        let status = if !self.lit(site) {
+            1
+        } else if self.hearth_reach((site.x, site.floor - 1)) {
+            3
+        } else {
+            2
+        };
+        Some((site.x, site.floor, site.kind, status))
+    }
+
     pub(crate) fn challenge(&self) -> Option<Site> {
         let site = self.watch_site((self.x.floor() as i32).div_euclid(SPAN))?;
         (site.near(self, 5.)
