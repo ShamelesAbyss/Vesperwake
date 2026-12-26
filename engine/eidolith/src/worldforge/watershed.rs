@@ -121,6 +121,7 @@ impl Watershed {
         let dawn_west = f.rank(3, 0, 0) & 1 == 1;
         let range = 68 + (f.rank(4, 0, 0) % 100) as i32;
         let fold = 20 + (f.rank(5, 0, 0) % 29) as i32;
+        let surface_changed = config.surface_changed();
         let mut banks = Vec::with_capacity(width as usize);
         for x in -edge..edge {
             let n = |d, w| f.noise(d, x, 0, w, 1);
@@ -171,8 +172,8 @@ impl Watershed {
                 let ramp = inland.min(24);
                 let peak = (crest.max(0) / 118 + rise / 8).max(0);
                 let lift = dial(ELEVATION) * 5 + dial(MOUNTAIN) * peak
-                    + dial(ROUGH) * n(15, 12) / 280
-                    + dial(FAULT) * (shoulder - 4)
+                    + dial(ROUGH).max(0) * n(15, 12) / 280
+                    + dial(FAULT) * shoulder / 2
                     - dial(VALLEY) * (400 - rill.abs()).max(0) / 120;
                 rise = (rise + ramp * lift / 24).max(0);
             }
@@ -232,8 +233,9 @@ impl Watershed {
                 && !matches!(province, Province::DryBasin | Province::Wetland)
                 && n(25, 9) > 456;
             surface = surface.max(height / 6);
-            if config.surface_changed() {
+            if surface_changed {
                 water = water.min(surface);
+                rise = sea - surface;
             }
             banks.push(Bank {
                 c: Column {
@@ -249,6 +251,53 @@ impl Watershed {
                 flint,
                 crack,
             });
+        }
+        // A negative roughness actually removes short ridges, rather than
+        // inverting the noise and adding another set of steep slopes.
+        if dial(ROUGH) < 0 {
+            let start = (west + edge + 7) as usize;
+            let end = (east + edge - 7) as usize;
+            let radius = (-dial(ROUGH) * 3) as usize;
+            let span = 2 * radius + 1;
+            let mut trailing = [0; 19];
+            let mut sum = 0;
+            for i in start..end {
+                let slot = (i - start) % span;
+                let original = banks[i].c.surface_y;
+                sum += original - trailing[slot];
+                trailing[slot] = original;
+                if i + 1 >= start + span {
+                    let b = &mut banks[i - radius];
+                    let y = (sum + radius as i32) / span as i32;
+                    b.c.surface_y = y;
+                    b.c.uplift = (sea - y).max(0) as u16;
+                    b.water = y;
+                }
+            }
+        }
+        // On long continental traversals, weather steep banks from both
+        // directions before surveying drainage or fitting the settlements.
+        // A hero can cross the deposited talus without spending the world's
+        // entire edit budget on repeated footholds. The old profiles and
+        // configurations affecting only the sky, trees or geology stay exact.
+        if width >= 32_768 && [ELEVATION, MOUNTAIN, ROUGH, OCEAN, VALLEY, FAULT, RIVER]
+            .into_iter().any(|slot| dial(slot) != 0)
+        {
+            let land = &mut banks[(west + edge + 4) as usize..(east + edge - 3) as usize];
+            for reverse in [false, true] {
+                let mut lip = height;
+                for step in 0..land.len() {
+                    let i = if reverse { land.len() - step - 1 } else { step };
+                    let b = &mut land[i];
+                    if b.c.surface_y > lip + 1 {
+                        b.c.surface_y = lip + 1;
+                        b.c.uplift = (sea - b.c.surface_y).max(0) as u16;
+                        b.water = b.c.surface_y;
+                        b.crack = false;
+                    }
+                    lip = b.c.surface_y;
+                }
+            }
         }
         let pools = dial(RESERVOIR);
         // Additional catchments must be in moist valleys. Select candidates

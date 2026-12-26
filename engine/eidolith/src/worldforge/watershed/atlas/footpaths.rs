@@ -115,7 +115,11 @@ impl Hike {
             }
             self.step(0., false);
         }
-        panic!("low roof {x} {y}");
+        panic!(
+            "low roof {x} {y}, edits {} stock {:?}",
+            self.w.edits.len(),
+            self.w.inventory
+        );
     }
     fn cut_step(&mut self, next: i32, floor: i32) {
         for up in 2..=4 {
@@ -145,9 +149,11 @@ impl Hike {
                 if self.w.tile(self.col(), floor - up) != TILE_AIR {
                     assert!(
                         self.mine(self.col(), floor - up),
-                        "roof {} {}",
+                        "roof {} {} edits {} stock {:?}",
                         self.col(),
-                        floor - up
+                        floor - up,
+                        self.w.edits.len(),
+                        self.w.inventory
                     );
                 }
             }
@@ -403,6 +409,10 @@ fn travel(seed: i64, size: Size, sworn: bool) {
         VesperWorld::begin_continental_versioned(key, UNIFIED, 1)
     }
     .unwrap();
+    hike(w, seed, size, sworn);
+}
+
+fn hike(w: VesperWorld, seed: i64, size: Size, sworn: bool) {
     assert_eq!(w.roots_frame(31)[1], i32::from(sworn));
     let p = w.world_plan().unwrap();
     let atlas = p.watershed.as_ref().unwrap().atlas.as_ref().unwrap();
@@ -645,4 +655,89 @@ fn public_signs_on_larger_continents() {
     for size in Size::ALL.into_iter().skip(1) {
         public_route(size, HOLDOUT);
     }
+}
+
+// ForgeSpec defaults, expressed as the public terrain vector. Do not
+// pass hidden locations to generation, change inventory or relocate a hero.
+pub(super) const STYLES: &[&[(usize, i8)]] = &[
+    &[],
+    &[(0, -1), (6, 3), (9, 2), (19, 3), (7, 1)],
+    &[(1, 2), (2, 3), (5, 2), (11, 1), (17, 3), (21, 2)],
+    &[(3, 3), (4, 3), (20, 2), (9, 1)],
+    &[(0, 2), (1, 3), (2, 1), (7, 2), (10, 3)],
+    &[(11, 3), (12, 2), (13, 3), (16, 2), (22, 1)],
+    &[(0, 1), (1, 1), (14, 3), (18, 1)],
+    &[(7, 2), (15, 1), (22, -2), (23, 3)],
+    &[(8, 2), (10, 1), (15, -2), (18, 3), (22, 2), (23, -2)],
+];
+
+fn forged(style: usize, size: Size, seed: i64, sworn: bool) {
+    let mut config = ForgeConfig::default();
+    for &(slot, value) in STYLES[style] {
+        config.0[slot] = value;
+    }
+    let key = WorldKey {
+        size,
+        seed,
+        id: [73; 16],
+    };
+    let w = if sworn {
+        VesperWorld::begin_forged_oath(key, [45; 16], 1, config)
+    } else {
+        VesperWorld::begin_forged(key, 1, config)
+    }
+    .unwrap();
+    assert_eq!(
+        w.world_plan().unwrap().watershed.as_ref().unwrap().config,
+        config
+    );
+    println!("FORGE style={style} size={size:?} seed={seed} sworn={sworn}");
+    hike(w, seed, size, sworn);
+}
+
+#[test]
+fn forged_styles_keep_nine_real_stops() {
+    for style in 0..STYLES.len() {
+        let seed = [142, -905, HOLDOUT][style % 3];
+        forged(style, Size::Tiny, seed, style % 2 == 0);
+    }
+}
+
+#[test]
+#[ignore = "long opt-in traversal of configured worlds from Small through Titanic"]
+fn forged_styles_scale_to_titanic() {
+    for (style, size, seed) in [
+        (1, Size::Small, -905),
+        (2, Size::Medium, HOLDOUT),
+        (4, Size::Large, 142),
+        (5, Size::Vast, -905),
+        (8, Size::Colossal, HOLDOUT),
+        (3, Size::Titanic, -905),
+    ] {
+        forged(style, size, seed, true);
+    }
+}
+
+#[test]
+#[ignore = "opt-in long traversal of steep continental fault lines"]
+fn forged_cliff_overdrive() {
+    forged(2, Size::Titanic, 142, true);
+}
+#[test]
+#[ignore = "opt-in long traversal of high mountain passes"]
+fn forged_cliff_highlands() {
+    forged(4, Size::Titanic, HOLDOUT, true);
+}
+#[test]
+#[ignore = "opt-in long traversal of maximal settings"]
+fn forged_cliff_extreme() {
+    let seed = -905;
+    let size = Size::Titanic;
+    let key = WorldKey {
+        size,
+        seed,
+        id: [73; 16],
+    };
+    let w = VesperWorld::begin_forged(key, 1, ForgeConfig([3; 24])).unwrap();
+    hike(w, seed, size, false);
 }

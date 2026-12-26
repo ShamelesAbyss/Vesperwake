@@ -48,6 +48,7 @@ impl ForgeConfig {
         self.0[CAVES..=LINKS] != [0; 3]
             || self.0[ORE..=CRYSTAL] != [0; 2]
             || self.0[LAYERS..=ORE_DEPTH] != [0; 2]
+            || self.0[FAULT] != 0
     }
 
     pub(super) fn climate(&self, value: i32, center: i32) -> i32 {
@@ -83,16 +84,32 @@ impl ForgeConfig {
         if islands <= 0 {
             return bed + islands * (f.noise(23, x, 0, 16, 1) + 320).max(0) / 340;
         }
-        let sector = sea_distance / 64;
+        // Fit islands to the actual shelf. A wider sea carries bigger islands,
+        // not an endless row of identical skerries. Each coast has its own
+        // count, each crown a flat landing and separate lee and windward slopes.
+        let width = edge - x.abs() + sea_distance;
+        let count = (width / 62).clamp(1, 4 + (f.rank(204, x.signum(), 0) % 3) as i32);
+        let span = (width + count - 1) / count;
+        let sector = sea_distance / span;
         let roll = f.rank(203, sector, x.signum());
-        if (roll % 3) as i32 >= islands {
+        if (roll % 3) as i32 >= islands && sector != count / 2 {
             return bed;
         }
-        let centre = 23 + ((roll >> 9) % 18) as i32;
-        let dx = (sea_distance % 64 - centre).abs();
-        let height = 3 + ((roll >> 18) % 7) as i32;
-        let slope = (dx - 3).max(0);
-        let crown = height - slope / 2 - slope * slope / 17;
+        let centre = span * (35 + ((roll >> 8) % 31) as i32) / 100;
+        let offset = sea_distance % span - centre;
+        let width_roll = if offset < 0 { roll >> 16 } else { roll >> 24 };
+        let radius = (span * (7 + islands * 2 + (width_roll % 15) as i32) / 100).max(6);
+        let height = (1 + islands + ((roll >> 32) % 15) as i32).min((span / 7).max(4));
+        let flat = (span / 27).clamp(3, 16);
+        let d = offset.abs();
+        let crown = if d > radius {
+            // A submerged ramp meets the native reef without a vertical drop.
+            -(d - radius) * 2
+        } else {
+            let q = (d - flat).max(0) * 256 / (radius - flat);
+            let shoulder = f.noise(205, x, 0, (span / 7).clamp(10, 94), 1) / 214;
+            (height * (256 - q) / 256 + shoulder * q * (256 - q) / 16384).max(0)
+        };
         bed.max(crown.min(sea_distance - 7).min(edge - x.abs() - 8))
     }
 
@@ -207,10 +224,12 @@ impl Watershed {
             }
         }
         let layers = cfg.value(LAYERS);
-        if layers != 0 && !matches!(out, Rock::CrystalHost | Rock::OreVein) {
-            let phase = y - surface
-                + i32::from(p.region_for_x(x).age_index)
-                + self.field.noise(218, x, 0, 38, 1) * (3 + layers) / 383;
+        let throw = cfg.value(FAULT);
+        if (layers != 0 || throw != 0) && !matches!(out, Rock::CrystalHost | Rock::OreVein) {
+            // The bedding on either side moves with the same shared fault.
+            let phase = y - surface + i32::from(p.region_for_x(x).age_index)
+                - p.fault_offset_at(x) * (3 + throw) / 3
+                + self.field.noise(218, x, 0, 38, 1) * layers.abs() / 255;
             out = [Rock::Chalk, Rock::Shale, Rock::Stone, Rock::Basalt]
                 [phase.div_euclid(16 - layers * 3).rem_euclid(4) as usize];
         }
