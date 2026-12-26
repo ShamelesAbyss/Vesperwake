@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.0.14 · [Skystep](release/v0.0.14.md)
+
+[Stable ARM64 release](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.14) · [Signed upgrade from Moonreach](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/51952277182)
+
+- Build three-board spans from Camp, jump through from below and drop through one floor per deliberate downstroke.
+- See the floating grip at rest and turn its direction hints on or off. Both stick jumping and the immediate right Jump button remain available.
+- Refine manual aim, keep a specific block targeted while moving and see the Hero crouch and winch with equipped gear.
+- Compare equipment and browse spell, ingredient and Market routes from the pack.
+- Worlds with spans use the extended construction record. Older app versions cannot open them.
+
 ## v0.0.13 · [Moonreach](release/v0.0.13.md)
 
 [Stable ARM64 release](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.13) · [Signed upgrade from Rainforge](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/51941620710)

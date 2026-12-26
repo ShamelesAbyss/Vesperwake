@@ -28,6 +28,15 @@
 | Device testing remaining | Manage worlds from the title or pause menu. Page beyond six slots, search, copy or share a seed, rename, duplicate Classic worlds, remove inactive worlds and restore them. Rust saves supply the initial difficulty and number of defeated bosses. | The surveyed thumbnail is a cache. Local timestamps and active frame intervals belong to this device. Recovery retains storage. No permanent purge, portable Continental transfer or Continental cloning yet. |
 | Released | [Verified ARM64 update](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.12) | [Android 14 signed upgrade over Aftercurrent](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/51934094072) with two worlds and a cold restart. |
 
+## Skystep integration
+
+| State | Work | Evidence or remaining check |
+| --- | --- | --- |
+| Released | [Skystep](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.14) | [Signed Moonreach upgrade](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/51952277182) with two worlds and a cold restart. |
+| Verified on host with Kotlin controls and Rust | Tree harvest, elevated supports, landing, save, drop and recovery | Tiny Deep Country seeds 40101, 40202, 40303 and 8. Use Grove to earn the axe, cut the marked tree, collect nine timber, then spend three in Dig → Camp. Reopen on top, hold aim, jump and land again with the stick held up, press down and reclaim the three boards from underneath. |
+| Verified in Android host views | Configurable movement guide, both gestures and Jump contact | Eight standard and mirrored layouts, three Jump layouts and four pack geometries. |
+| Remaining | Physical Fold interaction, long sessions, heat and sustained frame pacing | Compare grip transition and in-game platform feel on both displays. |
+
 ## Moonreach integration
 
 | State | Work | Evidence or remaining check |
