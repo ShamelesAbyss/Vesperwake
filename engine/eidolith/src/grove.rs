@@ -849,7 +849,7 @@ impl VesperWorld {
                     stem.stage = STAIR;
                     self.roots.timber -= 2;
                 } else {
-                    stem.due = self.sapling_due(at, stem);
+                    stem.due = self.sapling_due(at, stem, true);
                     self.roots.grove.seeds -= 1;
                 }
                 self.roots.grove.stems.insert(at, stem);
@@ -1029,16 +1029,59 @@ impl VesperWorld {
         );
         test.advance_to(now).births == 1
     }
+    // A direct replant can draw on the working wheel. A stump shooting
+    // on its own keeps the familiar ambient pasture rate.
+    fn planting_time(&self, p: Root, species: u8, manual: bool) -> (i32, i64, i64) {
+        let cycle = WOOD[usize::from(species) - 1].seconds * HZ;
+        if manual && self.irrigated_cutting(p) {
+            (2, cycle, cycle / 2)
+        } else if self.fresh_cutting(p) {
+            (1, cycle, cycle * 3 / 4)
+        } else {
+            (0, cycle, cycle)
+        }
+    }
+
     // One deadline per legitimate planting or natural regrowth. GRV1
     // retains that deadline unchanged when leaving the site or reloading.
-    fn sapling_due(&self, p: Root, t: Stem) -> i64 {
-        let cycle = t.grain().seconds * HZ;
-        let delay = if self.fresh_cutting(p) {
-            cycle * 3 / 4
-        } else {
-            cycle
+    fn sapling_due(&self, p: Root, t: Stem, manual: bool) -> i64 {
+        self.clock_ticks
+            .saturating_add(self.planting_time(p, t.species, manual).2)
+    }
+
+    /// IRG1 is a reading of the same target, seed and timing as Grove 126.
+    /// It neither refreshes the survey nor reserves a discounted planting.
+    pub(crate) fn irrigation_page(&self) -> [i32; 28] {
+        let mut page = [0; 28];
+        if self.terrain_version() != crate::worldforge::watershed::UNIFIED
+            || self.world_session_id == 0
+            || self.qa_force_reject_edits
+            || self.bell.view.site.is_some()
+            || self.wild.hunt.is_some()
+            || self.roots.hearth.hp <= 0
+            || self.roots.grove.axe == 0
+            || self.roots.grove.seeds == 0
+            || !self.is_grounded()
+        {
+            return page;
+        }
+        let Some(p) = self.wood_site(true) else {
+            return page;
         };
-        self.clock_ticks.saturating_add(delay)
+        let Some(species) = self.grove_species(p) else {
+            return page;
+        };
+        let (mode, cycle, delay) = self.planting_time(p, species, true);
+        page[..7].copy_from_slice(&[
+            0x49524731,
+            mode,
+            p.0,
+            p.1,
+            i32::from(species),
+            cycle as i32,
+            delay as i32,
+        ]);
+        page
     }
 
     pub fn grove_tick(&mut self) {
@@ -1096,7 +1139,7 @@ impl VesperWorld {
                 }
                 STUMP => {
                     t.stage = SAPLING;
-                    t.due = self.sapling_due(p, t);
+                    t.due = self.sapling_due(p, t, false);
                     self.roots.grove.stems.insert(p, t);
                 }
                 _ => {
@@ -1674,6 +1717,193 @@ mod tests {
         assert_eq!(w.wind_perch(), None);
         assert!(!w.wind_sow(far, 28));
         assert_eq!(w.roots.grove.stems[&far].stage, STUMP);
+    }
+
+    // Real first axe, local logs, operated drain and an ordinary jump
+    // across the notch. No inventory, sapling or river flags injected.
+    fn watered_willow() -> VesperWorld {
+        let key = WorldKey {
+            id: [42; 16],
+            seed: -121,
+            size: Size::Tiny,
+        };
+        let mut w = VesperWorld::begin_forged(key, 1, Default::default()).unwrap();
+        let walk = |w: &mut VesperWorld, x| {
+            for _ in 0..1000 {
+                let dx = x as f64 + 0.5 - w.x;
+                if dx.abs() < 0.06 {
+                    break;
+                }
+                let jump = w.grove_foot() == (204, 7) && w.is_grounded();
+                w.step_tick(dx.signum(), jump);
+            }
+            wait_by_river(w, 30);
+            assert_eq!(w.grove_foot().0, x);
+            assert!(w.is_grounded());
+        };
+        let river = |w: &mut VesperWorld, v| {
+            let p = w.roots_frame(4);
+            assert!(p[3..7].contains(&v), "{p:?}");
+            assert!(w.roots_use(w.world_session_id, p[1] as u32, v));
+        };
+        wait_by_river(&mut w, 30);
+        for v in 120..=123 {
+            use_verb(&mut w, v);
+        }
+        walk(&mut w, 206);
+        let target = (205, 6);
+        let tree = w.roots_frame(1);
+        assert_eq!((tree[15], tree[16]), target);
+        assert_eq!(w.irrigation_page(), [0; 28]);
+        for _ in 0..tree[19] {
+            use_verb(&mut w, 124);
+            wait_by_river(&mut w, 15);
+        }
+        wait_by_river(&mut w, 30);
+        use_verb(&mut w, 125);
+        assert_eq!(
+            &w.irrigation_page()[..7],
+            &[0x49524731, 1, 205, 6, 8, 2700, 2025]
+        );
+        walk(&mut w, 201);
+        river(&mut w, 201);
+        // In flight, then a single arrival, then sustained delivery.
+        for (prev, active, bed) in [(0, 0, None), (0, 100, None), (100, 100, Some(0))] {
+            wait_by_river(&mut w, 6);
+            let c = &w.roots.leat.as_ref().unwrap().water;
+            assert!(c.conservation_holds());
+            assert_eq!(c.boundary_handoff_pending, 100);
+            assert_eq!((c.prev_flow_rate, c.active_flow_rate), (prev, active));
+            assert_eq!(w.wheel_bed(target), bed);
+        }
+        wait_by_river(&mut w, 30);
+        assert!(w.irrigated_cutting(target));
+        let mut closed = w.clone();
+        river(&mut closed, 191);
+        assert!(!closed.irrigated_cutting(target));
+        assert_eq!(closed.wheel_bed(target), None);
+        wait_by_river(&mut closed, 30);
+        assert_eq!(closed.roots.leat.as_ref().unwrap().water.wheel_rpm, 0);
+        walk(&mut w, 206);
+        assert_eq!(w.wood_site(true), Some(target));
+        assert_eq!(
+            &w.irrigation_page()[..7],
+            &[0x49524731, 2, 205, 6, 8, 2700, 1350]
+        );
+        w
+    }
+
+    fn wait_by_river(w: &mut VesperWorld, n: i32) {
+        for _ in 0..n {
+            w.step_tick(0., false)
+        }
+    }
+
+    #[test]
+    fn irrigation_works_route() {
+        let mut w = watered_willow();
+        let target = (205, 6);
+        assert_eq!(w.wheel_bed((204, 6)), None);
+        assert_eq!(w.wheel_bed((209, 6)), None);
+        assert_eq!(w.wheel_bed((205, 7)), None);
+        let page = w.irrigation_page();
+        let bytes = w.encode_save();
+        for _ in 0..12 {
+            assert_eq!(w.irrigation_page(), page);
+        }
+        assert_eq!(w.encode_save(), bytes);
+        let mut resumed = reopen(&w);
+        assert_eq!(resumed.irrigation_page()[1], 0);
+        wait_by_river(&mut resumed, 30);
+        wait_by_river(&mut w, 30);
+        assert_eq!(resumed.irrigation_page(), page);
+        assert_eq!(resumed.encode_save(), w.encode_save());
+
+        // Close the source notch with the very turf dug out by 201.
+        // Cancel even before the next water or growth update.
+        let rev = w.roots_frame(1)[1] as u32;
+        let mut plugged = w.clone();
+        assert_eq!(
+            plugged.place(1, 1, 204, 6, TILE_MOSS),
+            crate::vesper_world::PLACE_READY
+        );
+        assert!(!plugged.roots_use(1, rev, 126));
+        assert_eq!(plugged.wheel_bed(target), None);
+        assert_ne!(plugged.irrigation_page()[1], 2);
+        wait_by_river(&mut plugged, 30);
+        assert_eq!(plugged.roots.leat.as_ref().unwrap().water.wheel_rpm, 0);
+        assert_eq!(plugged.irrigation_page()[1], 1);
+        use_verb(&mut plugged, 126);
+        assert_eq!(
+            plugged.roots.grove.stems[&target].due,
+            plugged.clock_ticks + 2025
+        );
+
+        let before = w.roots.leat.clone();
+        let inventory = w.inventory;
+        let edits = w.edits.clone();
+        let stump = w.roots.grove.stems[&target];
+        assert_eq!(w.sapling_due(target, stump, false), w.clock_ticks + 2025);
+        use_verb(&mut w, 126);
+        assert_eq!(w.roots.grove.seeds, 0);
+        assert_eq!(w.irrigation_page(), [0; 28]);
+        assert_eq!(w.roots.leat, before);
+        assert_eq!(w.inventory, inventory);
+        assert_eq!(w.edits, edits);
+        let tree = w.roots.grove.stems[&target];
+        assert_eq!(tree.stage, SAPLING);
+        assert_eq!(tree.due, w.clock_ticks + 1350);
+
+        // Rate fixed once. Restarting midway through growth cannot
+        // refresh the discount, move water or duplicate the seed.
+        wait_by_river(&mut w, 600);
+        let mut saved = reopen(&w);
+        for world in [&mut w, &mut saved] {
+            wait_by_river(world, 749);
+            assert_eq!(world.roots.grove.stems[&target], tree);
+            wait_by_river(world, 30);
+            assert_eq!(world.roots.grove.stems[&target].stage, MATURE);
+            assert!(world
+                .roots
+                .leat
+                .as_ref()
+                .unwrap()
+                .water
+                .conservation_holds());
+        }
+        assert_eq!(w.encode_save(), saved.encode_save());
+        wait_by_river(&mut plugged, 1379);
+        assert_eq!(plugged.roots.grove.stems[&target].stage, SAPLING);
+    }
+
+    #[test]
+    fn irrigation_works_catchment() {
+        let mut w = watered_willow();
+        // Separate inland pond on this seed. Disturb its natural floor
+        // directly so this test can isolate a simultaneous catchment.
+        assert_eq!(w.surface(-85), -8);
+        assert!(w.change_tile(-85, -8, TILE_AIR));
+        assert!(!w.roots.drift.pools.empty());
+        wait_by_river(&mut w, 30);
+        assert_eq!(w.irrigation_page()[1], 2);
+        let pool = |w: &VesperWorld| {
+            let mut bytes = vec![];
+            w.roots.drift.pools.append(&mut bytes);
+            bytes
+        };
+        let before = pool(&w);
+        assert!(!before.is_empty());
+        let mut control = w.clone();
+        use_verb(&mut w, 126);
+        assert_eq!(pool(&w), before);
+        let mut copy = reopen(&w);
+        assert_eq!(pool(&copy), before);
+        for _ in 0..20 {
+            wait_by_river(&mut copy, 6);
+            wait_by_river(&mut control, 6);
+            assert_eq!(pool(&copy), pool(&control));
+            assert_eq!(copy.roots.leat, control.roots.leat);
+        }
     }
 
     #[test]

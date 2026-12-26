@@ -13,6 +13,7 @@ use crate::{
 const RADIUS: i32 = 6;
 const COLS: usize = 2 * RADIUS as usize + 1;
 const BEAT: i64 = 30;
+const IRRIGATED: usize = 4;
 
 #[derive(Default)]
 pub(super) struct Meadow {
@@ -20,6 +21,7 @@ pub(super) struct Meadow {
     stamp: Option<(i64, i64, i32)>,
     eligible: i32,
     moisture: [u8; COLS],
+    irrigated: u16,
     #[cfg(test)]
     paused: bool,
 }
@@ -32,6 +34,7 @@ impl Clone for Meadow {
             stamp: self.stamp,
             eligible: self.eligible,
             moisture: self.moisture,
+            irrigated: self.irrigated,
             ..Self::default()
         }
     }
@@ -44,7 +47,11 @@ impl std::fmt::Debug for Meadow {
 }
 
 impl Meadow {
-    fn sample(&mut self, cells: [LivingCell; COLS]) {
+    fn sample(
+        &mut self,
+        cells: [LivingCell; COLS],
+        beds: [Option<(usize, LivingCell)>; IRRIGATED],
+    ) {
         let inner = self
             .scratch
             .get_or_insert_with(|| Box::new(LivingTerrainWorld2D::new(1)));
@@ -56,9 +63,9 @@ impl Meadow {
         for _ in 1..BEAT {
             idle_visits += side.step().cells_visited;
         }
-        // At most the 13 beds which grew on the preceding pulse
+        // At most the 17 beds which grew on the preceding pulse
         // require cleanup. No neighbor media or heat diffusion.
-        debug_assert!(idle_visits <= COLS as u32);
+        debug_assert!(idle_visits <= (COLS + IRRIGATED) as u32);
         // Local coordinates are 1..13 at row 8 in ONE chunk, independent
         // of world size. Overwrite all cells, including old or vacant sites.
         // No moving media or heat sources: neighbors stay at ambient and
@@ -66,9 +73,26 @@ impl Meadow {
         for (i, cell) in cells.into_iter().enumerate() {
             side.inner.set_cell(1 + i as i32, 8, cell);
         }
+        // A second, isolated row in the same chunk measures germination
+        // at the wheel. It must not inflate the pasture survey or change
+        // animal navigation. No liquid enters this scratch projection.
+        if self.irrigated != 0 || beds.iter().any(Option::is_some) {
+            for (i, site) in beds.iter().enumerate() {
+                side.inner
+                    .set_cell(1 + i as i32, 12, site.map(|(_, c)| c).unwrap_or_default());
+            }
+        }
         let step = side.step();
+        self.irrigated = 0;
+        for (i, site) in beds.into_iter().enumerate() {
+            if let Some((idx, _)) = site {
+                if side.inner.get(1 + i as i32, 12).vegetation > 0 {
+                    self.irrigated |= 1 << idx;
+                }
+            }
+        }
         debug_assert_eq!(side.inner.loaded_chunks(), 1);
-        debug_assert!(step.cells_visited <= (3 * COLS + 2) as u32);
+        debug_assert!(step.cells_visited <= (3 * (COLS + IRRIGATED) + 4) as u32);
         for (i, score) in self.moisture.iter_mut().enumerate() {
             let cell = side.inner.get(1 + i as i32, 8);
             *score = if cell.vegetation > 0 {
@@ -77,7 +101,10 @@ impl Meadow {
                 0
             };
         }
-        debug_assert_eq!(step.growth_events as i32, self.growing());
+        debug_assert_eq!(
+            step.growth_events as i32,
+            self.growing() + self.irrigated.count_ones() as i32
+        );
     }
 
     fn growing(&self) -> i32 {
@@ -131,6 +158,7 @@ impl VesperWorld {
         let foot = (self.y + 0.72).round() as i32;
         let mut beds = [LivingCell::default(); COLS];
         let mut eligible = 0;
+        let mut wheel = [None; IRRIGATED];
         for (idx, bed) in beds.iter_mut().enumerate() {
             let x = cx + idx as i32 - RADIUS;
             let Some(column) = land.column(x) else {
@@ -158,13 +186,21 @@ impl VesperWorld {
             let available = u32::from(column.moisture) / 21 + 60 * u32::from(wet);
             let warmth = u32::from(column.heat).min(1200);
             bed.moisture = (available * warmth / 1200) as u8;
+            if let Some(slot) = self.wheel_bed((x, y)) {
+                // A working bed has at least the moisture of rain on
+                // warm, viable soil. Frost still inhibits germination.
+                let mut tended = *bed;
+                tended.moisture = (available.max(160) * warmth / 1200) as u8;
+                wheel[slot] = Some((idx, tended));
+            }
         }
         let pasture = &mut self.wild.meadow;
         pasture.eligible = eligible;
         if eligible > 0 {
-            pasture.sample(beds);
+            pasture.sample(beds, wheel);
         } else {
             pasture.moisture.fill(0);
+            pasture.irrigated = 0;
         }
         pasture.stamp = Some(stamp);
     }
@@ -186,6 +222,18 @@ impl VesperWorld {
         let (_, growing) = self.pasture_reading()?;
         let (_, _, cx) = self.wild.meadow.stamp?;
         (growing > 0).then_some(cx - RADIUS)
+    }
+
+    pub(crate) fn irrigated_cutting(&self, p: (i32, i32)) -> bool {
+        let m = &self.wild.meadow;
+        if m.irrigated == 0 || self.pasture_reading().is_none() {
+            return false;
+        }
+        let Some((_, _, cx)) = m.stamp else {
+            return false;
+        };
+        let idx = (p.0 - (cx - RADIUS)) as usize;
+        idx < COLS && m.irrigated & (1 << idx) != 0 && self.wheel_bed(p).is_some()
     }
 
     pub(crate) fn fresh_cutting(&self, (x, y): (i32, i32)) -> bool {
