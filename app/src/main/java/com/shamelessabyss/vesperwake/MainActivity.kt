@@ -2229,7 +2229,7 @@ private data class Frame(val seed:Long,val flumeDatum:Int,val area: Area, val le
                          val lights: LightField?, val biome: Biome, val warning: StrikeWarning?,
                          val resolve: Int, val exhausted: Boolean, val reaction: EncounterEvent, val survey: SurveyStep, val guideMode:Tile,
                          val pins:List<Trailmark>, val route:TrailRoute?, val surveyLine:SurveyLine?, val camps:List<Dig>,val echo:EchoDiscovery?,val look:Look,val landmark:FieldLandmark?,val moths:List<MirrorMoth>,val strata:StrataSlice?,val twoLights:JournalPage,val mineNotice:String?,val mineReceipt:MiningReceipt?,val miningChips:MiningChipBurst?,val mineFocus:MiningRefusalFocus?,val seamFace:Dig?,val bell:BellView?,val wisps:List<WispView>,val heldBuild:HeldBuildWorker.Preview?,val step:StepPreview?,val lastStepCommit:SwitchbackCommit?,val campFootprint:CampFramePreview?,val grounded:Boolean=false,val visibility:PrismaVisibilityMask?=null,val road:WaterRoad?=null,val wildScene:WildScene?=null,val coastReceipt:String?=null,val grapple:GrapplePreview?=null,
-                         val leviathan:LeviathanScene?=null)
+                         val leviathan:LeviathanScene?=null,val fires:WayfirePage?=null)
 
 internal fun expeditionPreferences(context: Context) =
     context.getSharedPreferences("vesper_worlds_v1", Context.MODE_PRIVATE)
@@ -3055,6 +3055,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private val roadTap=java.util.concurrent.atomic.AtomicReference<RoadTap?>()
     private val roadBuffer=IntArray(28)
     private val leviathanReader=LeviathanReader()
+    private val wayfireReader=WayfireReader()
+    private var lastWayfireReceipt=0L to 0
     private val wildBuffer=IntArray(28)
     private var rootsTab=0
     private val rootsScratch=IntArray(28)
@@ -4565,6 +4567,20 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         }else null
         val wildScene=WildScene.read(nativeWorldRuntime,nativeWorldSessionId,road?.wild)
         val leviathan=if(BuildConfig.NIGHTFALL) leviathanReader.read(nativeWorldRuntime,nativeWorldSessionId,road) else null
+        val fires=if(BuildConfig.NIGHTFALL && road?.expedition==true && road.session==nativeWorldSessionId)
+            wayfireReader.sample(road.session,g.clockTicks,rasterEpoch) { out ->
+                nativeWorldRuntime?.waterRoad(road.session,WayfirePage.PAGE,0,RootsPanel.QUERY,out)==0
+            } else null
+        if(fires?.receipt!=null &&
+            (lastWayfireReceipt.first!=nativeWorldSessionId || lastWayfireReceipt.second!=fires.total)) {
+            lastWayfireReceipt=nativeWorldSessionId to fires.total
+            val sid=nativeWorldSessionId
+            val ok=save()
+            post { if(active && sid==nativeWorldSessionId) {
+                if(ok) { chime(GlassCue.WAY_YOU_MADE); tactile() }
+                announceForAccessibility(if(ok) fires.receipt else "Wayfire lit. Save not confirmed. Retry before leaving.")
+            } }
+        }
         val strata=strataWindow.sample(g,left,a.cols)
         // An unchanged immutable raster also carries the identical geology and
         // Classic sample. A new light field can uncover ore without a tile edit.
@@ -4583,7 +4599,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         }
         latest = Frame(g.seed,g.groundElevation(Lanternfen.spill(g.seed)),a,left,top,rasterEpoch,terrainRaster,layers,raster,classicOverride,geology,rasterIndex,oreAppearance,wetLampTiles,x0,y0,g.x,g.y,strideBefore,strideAfter,surveyorFlight.pose,surveyorFlight.landingAge,time,stock.earth,stock.lumen,stock.moss,stock.stone,saveNotice,g.clockTicks,phase,weather,rainWindow,shelterSurvey.statusAt(g,sx,sy),animals,animalMotion,gate.revision,viewport.revision,motionLifecycle,reach,g.ownsMossboundPick,dig,building,buildCommitNotice,
             miningFraction,lit,RegionClimate.at(floor(g.x).toInt()),encounter.warning,encounter.resolve,encounter.isExhausted,reaction,g.currentSurveyStep(),selected,trailSnapshot,refreshTrailSurvey(g).route,surveyLine,camps,echoMark,camera,landmark,moths,strata,twoLights.page,mineNotice,mineReceipt,miningChips,mineFocus,seamFace,activeBellView,wisps.list(),holdPreview,stepPreview,lastStepCommit,campFootprint,g.isGrounded,visibility,road,wildScene,
-            coastReceipt?.takeIf { g.clockTicks<coastUntil && road?.roots?.page==receiptPage && !road.roots.dead },grapple,leviathan)
+            coastReceipt?.takeIf { g.clockTicks<coastUntil && road?.roots?.page==receiptPage && !road.roots.dead },grapple,leviathan,fires)
         cursor.patrol?.let { prior -> cursor.follow(prior,latest?.trackPatrol(prior)) }
         // Publish the requested pose before doing any speculative work.
         // On a spare simulation pulse, warm a bounded part of the leading
@@ -5023,6 +5039,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 p.road?.horizon(vkBgBatch,mx,my,cx,cy,u,if(canAnimateField && !weatherMotionReduced)p.clockTicks else 0L,skyDrawn=true)
                 p.road?.verge(vkBgBatch,skyTransit,mx,my,cx,cy,u,p.left,p.top,cols,rows,terrainCells,p.seed,if(canAnimateField && !weatherMotionReduced)p.clockTicks else 0L)
                 p.road?.scenery?.canopy(vkBgBatch,mx,my,cx,cy,u,if(canAnimateField && !weatherMotionReduced)p.clockTicks else 0L)
+                p.fires?.sites?.forEach { it.draw(vkBgBatch,cx,cy,mx,my,u,p.clockTicks,canAnimateField && !weatherMotionReduced) }
                 p.road?.animal(vkBgBatch,mx,my,cx,cy,u,canAnimateField && !weatherMotionReduced,nativeField=true,
                     homeMark=p.wildScene?.focusMark ?: 0)
                 p.leviathan?.background(vkBgBatch,mx,my,cx,cy,u,p.x,p.clockTicks,canAnimateField && !weatherMotionReduced)
@@ -5386,13 +5403,18 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                             "Water underfoot   /   Press stone to seal a leak" else null
                     }
                     val road=p.road
+                    val fire=p.fires?.takeIf { road?.duel==false && !road.fighting &&
+                        road.roots?.open==false && !road.roots.dead && !p.exhausted && p.bell?.site==null &&
+                        p.target==null && building==null && atPlayerCamera() && !lumenOverlay.isOpen }
+                    val watchHint=fire?.hint(fieldArmed)
                     val stance=if(fieldArmed && road?.duel==false && !road.fighting && road.roots?.dead==false)
                         when {
                             (p.leviathan?.riposte ?: 0)>0 -> "Parried!   /   Strike in melee for a critical"
+                            watchHint!=null -> watchHint
                             cursor.patrol!=null -> "Tracking   /   Guard as the bolt arrives"
                             else -> "Weapon drawn   /   Hold lock to sheathe"
                         } else null
-                    val status=(p.saveNotice ?: stance ?: bearing ?: wetHint ?: road?.takeIf {
+                    val status=(p.saveNotice ?: fire?.receipt ?: stance ?: watchHint ?: bearing ?: wetHint ?: road?.takeIf {
                         it.roots?.open==true || it.duel || it.fighting || it.fieldNotice || it.skyNotice
                     }?.let { activeRoad ->
                         val line=activeRoad.status()
@@ -5503,7 +5525,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 nightChart.observe(nativeWorldSessionId,p.clockTicks,p.x,p.y,p.rasterEpoch,
                     p.left,p.top,p.area.cols,p.area.rows,terrainCells,p.geology,p.visibility,
                     p.strata,p.landmark,p.pins,trailSurvey.bearing?.markId ?: p.route?.mark?.id,p.road,p.biome,
-                    width/u,height/u)
+                    width/u,height/u,p.fires)
 
             lastProvenEpoch=vkProofBuf[1]
             lastProvenGeneration=vkProofBuf[2]

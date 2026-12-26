@@ -263,6 +263,7 @@ internal class NightMap(private val owner:Activity, private val chart:NightChart
             val heading=NightHeading.location(loc) ?: continue
             follow(heading) { chart.guideTo(loc) }
         }
+        chart.fires?.bearings?.forEach { point -> follow(point) { chart.guideToSite(point) } }
         for(site in chart.sites) follow(site) { chart.guideToSite(site) }
         for(index in slots.indices) {
             val mark=chart.waypoint(index) ?: continue
@@ -475,7 +476,7 @@ internal class NightMap(private val owner:Activity, private val chart:NightChart
         raster.setPixels(chart.pixels(w,h,frame,hits,flagScale),0,w,0,0,w,h)
         image.invalidate()
         val active=chart.guidance
-        val available=chart.ready && (chart.tracksSites || chart.destinations.isNotEmpty() ||
+        val available=chart.ready && (!chart.fires?.bearings.isNullOrEmpty() || chart.tracksSites || chart.destinations.isNotEmpty() ||
             slots.indices.any { chart.waypoint(it)!=null })
         guide.visibility=if(available) View.VISIBLE else View.GONE
         guide.setTextColor(active?.color ?: FieldworkSkin.amber)
