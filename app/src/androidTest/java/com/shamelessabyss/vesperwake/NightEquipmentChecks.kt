@@ -348,6 +348,7 @@ internal object NightEquipmentChecks {
     }
 
     fun verify() {
+        NightActionChecks.verify()
         verifyWarnings()
         NightSkyChecks.verify()
         NightLoadoutChecks.verify()
