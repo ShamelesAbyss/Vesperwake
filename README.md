@@ -19,6 +19,8 @@ Play as the **Surveyor** or choose a **Hero**. Cut a staircase into a cliff, bui
   <a href="#first-expedition">Start playing</a> &nbsp; · &nbsp; <a href="#gallery">Screenshots</a> &nbsp; · &nbsp; <a href="#the-parallax-chronicle">Combat</a> &nbsp; · &nbsp; <a href="#the-aurelia-deck">Controls</a> &nbsp; · &nbsp; <a href="#the-world-remembers">Nine destinations</a> &nbsp; · &nbsp; <a href="#soundtrack">Music</a> &nbsp; · &nbsp; <a href="#eidolith">Engine</a> &nbsp; · &nbsp; <a href="#build">Build</a> &nbsp; · &nbsp; <a href="#in-memory">In memory</a>
 </p>
 
+**[Rainforge · v0.0.12](release/v0.0.12.md) is in qualification.** Crack boss armor and defend to expose the core. Work a lamp-side kiln in the rain. Find the Honey Saint by watching the sand for a stretch of seven stones. The expedition library now grows as you play.
+
 **[Aftercurrent · v0.0.11](release/v0.0.11.md) is available.** Try **Gear → Draw weapon** for field combat, aim a returned spell after a perfect defense or follow a moth to a harvest. [Integration and test status](docs/apotheosis.md).
 
 **[Spellflight · v0.0.10](release/v0.0.10.md)** · Throw an axe at the Regent’s moving crown. Follow a Bell pulse into its protective circle. Furnish a registered cabin to welcome Wick, Ivy and Bran. [Download and verification](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.10).

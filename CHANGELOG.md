@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.0.12 · [Rainforge](release/v0.0.12.md)
+
+- Split boss armor, then defend for a stronger counter. Parry and damage cues have their own space.
+- Use open rain or a crafted frost tip to make Lumen beside a fitted lamp.
+- Scout all nine destinations through the Map Guide. Follow the river and spot a stone cap in the sand.
+- Browse more worlds, sort by activity, inspect saved progress and surveyed thumbnails, and restore removed expeditions.
+- Keep vegetation anchored across biome boundaries, bridges and cuts. Blend mist with the moving horizon.
+
 ## v0.0.11 · [Aftercurrent](release/v0.0.11.md)
 
 [Stable ARM64 release](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.11) · [Signed upgrade from Spellflight](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/51929063398)
