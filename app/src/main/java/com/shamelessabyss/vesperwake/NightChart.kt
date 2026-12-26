@@ -42,10 +42,12 @@ internal class NightChart(private val announce:(String)->Unit={}) {
     private var destination:NightStores.Location?=null
     var guidance:NightHeading?=null; private set
     private var survey:SiteSurvey?=null
+    private val signs=FieldSigns()
     private var seam=Int.MIN_VALUE
     private var wheel=Int.MIN_VALUE
     var clue:SiteClue?=null; private set
     val notes get()=survey
+    val clueBearing get()=if(clue!=null)label else null
     fun followClue(source:SiteSurvey,lead:SiteClue):Boolean {
         if(!ready || survey!==source || sites.any { it.code==lead.code }) return false
         follow(null)
@@ -61,7 +63,7 @@ internal class NightChart(private val announce:(String)->Unit={}) {
     fun clueText(lead:SiteClue):String {
         val column=leadColumn(lead)
         val hint=when {
-            column==Int.MIN_VALUE -> ""
+            column==Int.MIN_VALUE -> signs.advice(lead,x)
             column==x -> "The River guide marks this column. "
             column<x -> "The River guide points west. "
             else -> "The River guide points east. "
@@ -71,7 +73,7 @@ internal class NightChart(private val announce:(String)->Unit={}) {
     private fun trailLabel(lead:SiteClue):String {
         val column=leadColumn(lead)
         return when {
-            column==Int.MIN_VALUE -> lead.short
+            column==Int.MIN_VALUE -> signs.label(lead,x)
             column==x -> lead.short+" HERE"
             column<x -> lead.short+" W"
             else -> lead.short+" E"
@@ -124,6 +126,7 @@ internal class NightChart(private val announce:(String)->Unit={}) {
     private fun observeSites(next:SiteSurvey,time:Long) {
         val prior=survey
         survey=next
+        signs.survey(x,next)
         val lead=clue
         if(lead!=null && next.places.any { it.code==lead.code }) clue=null
         val active=guidance
@@ -213,6 +216,7 @@ internal class NightChart(private val announce:(String)->Unit={}) {
             survey=null
             clue=null
             seam=Int.MIN_VALUE; wheel=Int.MIN_VALUE
+            signs.clear()
             arrival=null
             home=null; pack=null
             session=sid
@@ -242,12 +246,13 @@ internal class NightChart(private val announce:(String)->Unit={}) {
         pins=marks
         target=marks.firstOrNull { it.id==focused }
         if(next!=null && next!==survey) observeSites(next,time)
+        val signsRoad=road?.takeIf { next!=null }
+        if(signsRoad!=null) signs.lowVane(x,signsRoad.lowVaneOffset)
         // Values from pages already published to the HUD take precedence.
         road?.roots?.let { panel ->
             if(panel.page==6) home=published(NightStores.from(null,panel.p,null,null).home)
             if(panel.page==3) pack=published(NightStores.from(panel.p,null,null,null).dropped)
         }
-        updateLabel()
         val rx=min(10,(spanX/2-1).toInt())
         val ry=min(6,(spanY/2-1).toInt())
         val minX=max(x-rx,left); val maxX=min(x+rx,left+cols-1)
@@ -272,6 +277,10 @@ internal class NightChart(private val announce:(String)->Unit={}) {
                     val distance=max(abs(i-x),abs(j-y))
                     if(distance>2 && light!=null && (idx>=light.size || !light.isLit(idx))) continue
                     if(!clear(i-x,j-y)) continue
+                    if(signsRoad!=null && j==signsRoad.surfaceRow && distance<=2 && geology!=null &&
+                        idx<geology.size && j>=y) {
+                        signs.face(i,j,geology[idx].toInt() and 255)
+                    }
                     if(bytes==null) {
                         if(sheets.size>=LIMIT) sheets.remove(sheets.keys.first())
                         bytes=ByteArray(256)
@@ -291,6 +300,7 @@ internal class NightChart(private val announce:(String)->Unit={}) {
                 }
             }
         }
+        updateLabel()
         if(landmark!=null && abs(landmark.x-x)<=1 && abs(landmark.y-y)<=1 &&
             cell(landmark.x,landmark.y)!=VOID && (light==null ||
                 ((landmark.y-top)*cols+landmark.x-left).let { it in 0 until light.size && light.isLit(it) })) {

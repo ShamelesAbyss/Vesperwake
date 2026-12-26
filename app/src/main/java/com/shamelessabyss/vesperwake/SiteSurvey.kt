@@ -94,5 +94,5 @@ internal enum class SiteClue(val code:Char,val sign:String,val short:String,val 
     WIND('7',"The low vane","Rimepeak",
         "Search the high snowy ridge for a low bell. Brace the vane with one block, then ride the gust toward the floating shelves."),
     VAULT('2',"The chambered shaft","Sunscar",
-        "Look for flint in the dry basin. Carry a copper pick and leave a stair past the roots and spores to the crystal chamber. The Chime decides who answers.")
+        "Walk across seven stone faces edged with sand. The guide remembers their middle on this journey. Dig there with a copper pick, past roots and spores to the crystal chamber. The Chime decides who answers.")
 }

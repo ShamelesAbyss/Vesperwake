@@ -227,7 +227,96 @@ internal object NightWaypointChecks {
         println("FIELD_LEADS_PASS nine terrain clues, redacted map, River directions, arrival, stale reports, upper shelves and furnace")
     }
 
+    /** Observe only the classified face at walking distance. A sign
+     * doesn't mint a site, a hit target or an underground tile. */
+    private fun publicSigns() {
+        val chart=NightChart()
+        val empty=SiteSurvey(0,null,emptyList())
+        val cells=IntArray(17*13)
+        val geology=ByteArray(cells.size)
+        val c=2218 // observed on the Titanic holdout
+        val y=-26
+        var time=0L
+        fun see(x:Int,sid:Long,sites:SiteSurvey=empty,edit:Boolean=false,
+                buried:Boolean=false,dx:Int?=null,upper:Boolean=false,source:Long=sid) {
+            cells.fill(0)
+            geology.fill(0)
+            for(i in 0..16) {
+                val wx=x-8+i
+                val idx=7*17+i
+                val tag=when {
+                    edit && wx==c -> 3 // player-placed rock
+                    wx in c-3..c+3 -> 35
+                    else -> 58
+                }
+                geology[idx]=tag.toByte()
+                cells[idx]=tag and 7
+                if(buried) cells[idx-17]=3
+            }
+            val packet=IntArray(28).apply {
+                this[27]=0x54524c31; this[10]=5; this[16]=y
+                if(dx!=null) {
+                    this[0]=60; this[2]=1; this[8]=dx
+                    this[9]=if(buried)40 else 0
+                    this[20]=if(upper)0x534b03 else 0x534b01
+                }
+            }
+            time+=30
+            chart.observe(sid,time,x+.25,y-(if(buried) 1.75 else .75),1,x-8,y-7,17,13,
+                cells,geology,null,null,null,emptyList(),null,WaterRoad(packet,source,sites=sites),
+                Biome.VITRIAL_STEPPE,14f,10f)
+        }
+        see(c+7,1)
+        check(chart.followClue(empty,SiteClue.VAULT))
+        for(x in c+6 downTo c-6) see(x,1,edit=true)
+        check(chart.clueBearing=="Scout E")
+        for(x in c-6..c+6) see(x,1,buried=true)
+        check(chart.clueBearing=="Scout E")
+        for(x in c-6..c+6) see(x,1,source=2)
+        check(chart.clueBearing=="Scout E")
+        for(x in c+6 downTo c-6) see(x,1)
+        check(chart.clueBearing=="Flint E" && "east" in chart.clueText(SiteClue.VAULT))
+        see(49149,1)
+        check(chart.clueBearing=="Flint W" && "west" in chart.clueText(SiteClue.VAULT))
+        see(c,1)
+        check(chart.clueBearing=="Dig down" && chart.sites.isEmpty() && chart.guidance==null)
+        val hits=NightHits(96,64)
+        chart.pixels(96,64,NightChart.Viewport(c,517,.25f),hits)
+        check(chart.cell(c,517)==0 && hits.cells.all { it==Long.MIN_VALUE })
+        see(c-7,2)
+        check(chart.clueBearing==null && chart.followClue(empty,SiteClue.VAULT))
+        check(chart.clueBearing=="Scout E")
+        for(x in c-6..c+6) see(x,2)
+        check(chart.clueBearing=="Flint W")
+        time=0
+        see(-20,2)
+        check(chart.followClue(empty,SiteClue.VAULT) && chart.clueBearing=="Scout W")
+        val shore=NightHeading("Auroral Net",'5',-49149,8,0)
+        val west=SiteSurvey(16,shore,listOf(shore))
+        see(-49149,2,west)
+        check(chart.clueBearing=="Scout E")
+        val glass=NightHeading("Vitrial Road",'9',-27230,-11,0)
+        val road=SiteSurvey(256,null,listOf(glass))
+        see(-27500,3,road)
+        check(chart.followClue(road,SiteClue.MARSH) && chart.clueBearing=="Verge E")
+        see(glass.x,3,road)
+        check(chart.clueBearing=="Pool W")
+        check(chart.followClue(road,SiteClue.WIND))
+        see(-8,3,road,dx=2,upper=true)
+        check(chart.clueBearing=="Scout W")
+        see(-8,3,road,dx=2,buried=true)
+        check(chart.clueBearing=="Scout W")
+        see(-8,3,road,dx=2)
+        check(chart.clueBearing=="Vane E")
+        see(-6,3,road)
+        check(chart.clueBearing=="Vane HERE")
+        see(100,3,road)
+        check(chart.clueBearing=="Vane W")
+        println("NIGHT_SIGNS_PASS observed natural cap both ways, no edit, occlusion or fog leak, coasts, pool, ground vane, rewind")
+    }
+
     fun verify() {
+        publicSigns()
         leadsAndDeepTravel()
         discoveries()
         destinations()

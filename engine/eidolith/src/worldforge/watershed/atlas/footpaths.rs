@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Navigation oracle only. Use the same movement, jump and gated edits as the
-//! game. No teleporting, seeded inventory, state edits or awarded victories.
+//! Exercise published clues as well as exact-address routes. Use the same
+//! movement, jump and gated edits as the game. No teleporting, seeded
+//! inventory, state edits or awarded victories.
 use super::*;
 use crate::{
     genesis::Size,
@@ -404,23 +405,7 @@ fn travel(seed: i64, size: Size, sworn: bool) {
     h.walk(seam);
     let lip = h.floor();
     h.descend(sites[7].1);
-    // First Light Below has flint in its cap, then copper on the
-    // west wall. Earn the pick before going down to Honey Saint.
-    use crate::vesper_world::{RECIPE_COPPER_PICK, RECIPE_FLINT_KNIFE};
-    let (bore, depth) = sites[7];
-    assert!(h.w.craft_mineral_tool(RECIPE_FLINT_KNIFE));
-    h.walk(bore - 3);
-    for (dx, dy) in [(-4, -1), (-4, -2), (-5, -1)] {
-        assert!(
-            h.mine(bore + dx, depth + dy),
-            "wall {dx} {dy} at {},{}",
-            h.w.x,
-            h.w.y
-        );
-    }
-    assert!(h.w.craft_mineral_tool(RECIPE_COPPER_PICK));
-    h.walk(bore);
-    h.visit(7);
+    h.earn_pick(seam, sites[7].1);
     while h.floor() > lip {
         assert!(h.climb(lip));
     }
@@ -476,5 +461,160 @@ fn travel(seed: i64, size: Size, sworn: bool) {
         assert_eq!(heir.roots_frame(31)[1], 3);
         assert_eq!(heir.roots_frame(98)[1], before[1]);
         assert_eq!(heir.tool_tier, 2);
+    }
+}
+
+// No plan, reservation, hidden WAY1 address, or map oracle. Walk beside
+// the exposed surface. Read only from the public player frames until
+// an arrival is confirmed. The cap can be recognized in either direction.
+fn public_route(size: Size, seed: i64) {
+    let key = WorldKey {
+        size,
+        seed,
+        id: [35; 16],
+    };
+    let mut h = Hike {
+        w: VesperWorld::begin_continental_versioned(key, UNIFIED, 1).unwrap(),
+        sid: 1,
+        event: 0,
+        steps: 0,
+        limit: size.dimensions().0 as u32 * 90,
+        jumps: 0,
+        dug: 0,
+        placed: 0,
+    };
+    println!("SCOUT {size:?} seed={seed} start={}", h.col());
+    let seam = h.w.roots_frame(4)[21];
+    h.walk(seam);
+    let lip = h.floor();
+    h.dig_to_discovery(7);
+    let depth = h.w.roots_frame(98)[18];
+    h.descend(depth);
+    h.earn_pick(seam, depth);
+    while h.floor() > lip {
+        assert!(h.climb(lip));
+    }
+    let mut sign = None;
+    let mut direction = if h.col() < 0 { -1 } else { 1 };
+    let mut mask = h.w.roots_frame(98)[1];
+    let mut prior = None;
+    use crate::{
+        genesis::Matter,
+        vesper_world::{TILE_EARTH, TILE_STONE},
+    };
+    const S: u8 = ((Matter::Sand as u8) << 3) | TILE_EARTH;
+    const F: u8 = ((Matter::Stone as u8) << 3) | TILE_STONE;
+    const CAP: [u8; 9] = [S, F, F, F, F, F, F, F, S];
+    assert_eq!((S, F), (58, 35), "Android FieldSigns classification");
+    let mut band = [0u8; 9];
+    for _ in 0..size.dimensions().0 * 2 {
+        let x = h.col() + direction;
+        h.walk(x);
+        let y = h.floor();
+        if prior != Some(y) {
+            band.fill(0);
+            prior = Some(y);
+        }
+        // One classified ground face at the player's feet. Player edits
+        // cannot synthesize the original stone or sand material tag.
+        let mut face = [0u8; 1];
+        assert_eq!(h.w.sample_field(x, y, 1, 1, &mut face), 1);
+        band.rotate_left(1);
+        band[8] = face[0];
+        if band == CAP {
+            let center = x - 4 * direction;
+            // Verify the same ground row and packed field the Android
+            // chart sees. Never take a bearing from a hidden WAY1 word.
+            assert_eq!(h.w.field_frame()[16], y);
+            let mut raster = [0u8; 2 * 17 * 13];
+            assert_eq!(
+                h.w.sample_lit_field(x - 8, y - 7, 17, 13, &mut raster),
+                17 * 13
+            );
+            let left = 7 * 17 + (center - 4 - (x - 8)) as usize;
+            assert_eq!(raster[left..left + 9], CAP);
+            assert!(
+                sign.is_none() || sign == Some(center),
+                "ambiguous cap {sign:?} and {center}"
+            );
+            sign = Some(center);
+            println!("SURFACE_SIGN x={center} y={y} direction={direction}");
+        }
+        let seen = h.w.roots_frame(98);
+        if seen[1] != mask {
+            println!(
+                "SCOUT_MAP x={} y={y} mask={:03x} ticks={}",
+                h.col(),
+                seen[1],
+                h.steps
+            );
+            let shore = (seen[1] ^ mask) & 0x30 != 0;
+            mask = seen[1];
+            if mask & 0x30 == 0x30 {
+                break;
+            }
+            if shore {
+                direction = -direction;
+                band.fill(0);
+            }
+        }
+    }
+    assert_eq!(
+        mask, 0x1fd,
+        "surface sweep missed sites {size:?} {seed} mask={mask:03x}"
+    );
+    let shaft = sign.expect("no exposed seven-stone cap between both coasts");
+    h.walk(shaft);
+    h.dig_to_discovery(1);
+    assert_eq!(h.w.roots_frame(98)[1], 0x1ff);
+    h.visit(1);
+    println!(
+        "PUBLIC_ROUTE {size:?} seed={seed} ticks={} jumps={} dug={} built={} mask=511",
+        h.steps, h.jumps, h.dug, h.placed
+    );
+}
+
+impl Hike {
+    fn earn_pick(&mut self, bore: i32, depth: i32) {
+        // First Light Below has flint in its cap, then copper on the
+        // west wall. Earn the pick before going down to Honey Saint.
+        use crate::vesper_world::{RECIPE_COPPER_PICK, RECIPE_FLINT_KNIFE};
+        assert!(self.w.craft_mineral_tool(RECIPE_FLINT_KNIFE));
+        self.walk(bore - 3);
+        for (dx, dy) in [(-4, -1), (-4, -2), (-5, -1)] {
+            assert!(
+                self.mine(bore + dx, depth + dy),
+                "wall {dx} {dy} at {},{}",
+                self.w.x,
+                self.w.y
+            );
+        }
+        assert!(self.w.craft_mineral_tool(RECIPE_COPPER_PICK));
+        self.walk(bore);
+        self.visit(7);
+    }
+    fn dig_to_discovery(&mut self, site: u32) {
+        for _ in 0..4096 {
+            if self.w.roots_frame(98)[1] & (1 << site) != 0 {
+                return;
+            }
+            self.descend(self.floor() + 1);
+        }
+        panic!("site {site} missing under visible entrance {}", self.col());
+    }
+}
+
+#[test]
+fn public_signs_from_landing_to_both_coasts_and_the_vault() {
+    for seed in [142, 12, -905, HOLDOUT] {
+        public_route(Size::Tiny, seed);
+    }
+}
+
+#[test]
+#[ignore = "opt-in coast-to-coast player survey through Titanic"]
+fn public_signs_on_larger_continents() {
+    for size in Size::ALL.into_iter().skip(1) {
+        public_route(size, HOLDOUT);
     }
 }
