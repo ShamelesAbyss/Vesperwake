@@ -1,8 +1,17 @@
 <resources>
-    <!-- Passed only to AlertDialog.Builder for Field Pack and Workshop. -->
+    <string name="forge_stage">Stage %1$d of %2$d</string>
+    <!-- In-game sheets only. System pickers retain their platform themes. -->
     <style name="VesperFieldworkDialog" parent="@android:style/Theme.Material.Dialog.Alert">
         <item name="android:colorAccent">#FFDDA6</item>
         <item name="android:textColorPrimary">#F5EAFA</item>
         <item name="android:textColorSecondary">#E0D2EB</item>
+        <item name="android:colorControlNormal">#BDAECF</item>
+        <item name="android:colorControlActivated">#A1E4D7</item>
+        <item name="android:colorControlHighlight">#5569C8BC</item>
+        <item name="android:textColorHint">#BDAECF</item>
+        <item name="android:textColorLink">#A1E4D7</item>
+        <item name="android:backgroundDimAmount">0.64</item>
+        <item name="android:windowMinWidthMinor">94%</item>
+        <item name="android:windowMinWidthMajor">78%</item>
     </style>
 </resources>
