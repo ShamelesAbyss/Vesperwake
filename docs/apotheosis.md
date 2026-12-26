@@ -28,6 +28,16 @@
 | Device testing remaining | Manage worlds from the title or pause menu. Page beyond six slots, search, copy or share a seed, rename, duplicate Classic worlds, remove inactive worlds and restore them. Rust saves supply the initial difficulty and number of defeated bosses. | The surveyed thumbnail is a cache. Local timestamps and active frame intervals belong to this device. Recovery retains storage. No permanent purge, portable Continental transfer or Continental cloning yet. |
 | Released | [Verified ARM64 update](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.12) | [Android 14 signed upgrade over Aftercurrent](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/51934094072) with two worlds and a cold restart. |
 
+## Counterlight integration
+
+| State | Work | Evidence or remaining check |
+| --- | --- | --- |
+| Released | [Counterlight](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.15) | [Signed update from Skystep](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/51970169151) includes a long press to draw and sheathe, inventory comparisons, a new mining haul and two reopened expeditions. |
+| Verified in Rust | Time a patrol reflection and a critical melee counter | Start Tiny Deep Country at seed 50501, strike right, guard against the incoming bolt, then close and strike. Seven patrol routes tested. Counter state clears on reload. |
+| Adapter | LEV1 word 5 | Low byte retains quality. Bits 8–15 report up to 90 field counter ticks and bits 16–23 up to 20 recovery ticks. No frame length or save changes. |
+| Verified on host | Control presets and aim practice | Cover and wide roles, mirrored grips, restore and cancellation checks. Smart pick covered 400 shaft samples and 50 tunnel bearings. |
+| Remaining | Physical Fold feel, haptics and sustained display pacing | Repeat the guard and counter on the phone and check role transitions when folding. The signed emulator route does not prove physical timing. |
+
 ## Skystep integration
 
 | State | Work | Evidence or remaining check |
