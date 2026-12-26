@@ -1,6 +1,24 @@
 package com.shamelessabyss.vesperwake.core
 
 fun checkVisualThermals() {
+    val room=TerrainHeadroom()
+    check(room.maySurvey(0))
+    room.measured(1,6_250_000,120)
+    check(room.maySurvey(2))
+    var at=10L
+    for(delay in listOf(50,100,200,400,800,800)) {
+        room.measured(at,6_250_001,120)
+        check(!room.maySurvey(at+delay-1))
+        at+=delay
+        check(room.maySurvey(at))
+    }
+    repeat(6) { room.measured(at++,12_500_000,60) }
+    room.measured(at,-1,60)
+    check(room.surveys==14L && room.overruns==7L)
+    check(room.maySurvey(at+50))
+    room.memoryPressure(at)
+    room.memoryPressure(at+1_000)
+    check(!room.maySurvey(at+30_999) && room.maySurvey(at+31_000))
     val p=VisualThermals()
     val spare=VisualThermals()
     val normal=spare.update(0,0)

@@ -2092,6 +2092,13 @@ class MainActivity : Activity(), MenuSaveOwner {
     }
     private fun currentDisplayHz(): Int =
         if (android.os.Build.VERSION.SDK_INT >= 30) (display?.refreshRate ?: 60f).toInt().coerceAtLeast(1) else 60
+    @Suppress("DEPRECATION", "OVERRIDE_DEPRECATION")
+    override fun onTrimMemory(level:Int) {
+        super.onTrimMemory(level)
+        // UI_HIDDEN is also sent for a normal task switch or fold.
+        if(::field.isInitialized && level>=android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW &&
+            level!=android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN)field.deferSpareTerrain()
+    }
     override fun onConfigurationChanged(configuration:android.content.res.Configuration) {
         super.onConfigurationChanged(configuration)
         liveDisplayHz=currentDisplayHz()
@@ -3107,7 +3114,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         val nearby=playTiming.biome
         val crossing=if(nearby.crossings==0L)"" else
             "\nBiome crossings  ${nearby.crossings}   ·   Gaps over 50 ms within 400 ms  ${nearby.gaps}"
-        return "${width} × ${height}$hz\nThermal status  ·  $heat\n$readings$crossing"
+        return "${width} × ${height}$hz\nThermal status  ·  $heat\n$readings$crossing" +
+            "\nTerrain surveys  ${terrainRoom.surveys}   ·   Over budget  ${terrainRoom.overruns}"
     }
     fun readFieldReport(deliver:(FieldReading?)->Unit) {
         val sid=nativeWorldSessionId
@@ -3191,6 +3199,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private val sitePage=SitePage()
     private val groveWindow=com.shamelessabyss.vesperwake.core.GroveWindow()
     private val groveKey=IntArray(28)
+    private val terrainRoom=TerrainHeadroom()
+    fun deferSpareTerrain()=terrainRoom.memoryPressure(android.os.SystemClock.uptimeMillis())
     private var warmTerrain=false
     private var warmTick=Long.MIN_VALUE
     @Volatile private var fringeHits=0
@@ -4823,9 +4833,12 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         if(reusable==null)warmTerrain=road?.expedition==true
         else if(warmTerrain && !gate.open && gate===menuGate && active &&
             viewport===viewportGate && viewport.playable && g.clockTicks!=warmTick &&
+            terrainRoom.maySurvey(android.os.SystemClock.uptimeMillis()) &&
             quality.spareTerrain(g.clockTicks,System.nanoTime()-now,(context as? MainActivity)?.liveDisplayHz ?: 60)) {
             warmTick=g.clockTicks
             val ok=nativeWorldRuntime?.waterRoad(nativeWorldSessionId,97,0,RootsPanel.QUERY,rootsScratch)==0
+            terrainRoom.measured(android.os.SystemClock.uptimeMillis(),System.nanoTime()-now,
+                (context as? MainActivity)?.liveDisplayHz ?: 60)
             warmTerrain=ok && rootsScratch[2]==1
             if(ok) {
                 fringeHits=rootsScratch[0]
