@@ -684,7 +684,13 @@ impl VesperWorld {
             } else {
                 Weather::Clear
             };
-            let intent = creature.intent(d, rx.abs_diff(x).max(ry.abs_diff(y)), weather, 0);
+            let mut intent = creature.intent(d, rx.abs_diff(x).max(ry.abs_diff(y)), weather, 0);
+            // Only a calm caretaker can replace the juvenile's default
+            // proximity response. Alarm and social threats still run first.
+            let companion = self.companion_goal(previous);
+            if companion.is_some() && intent == Intent::Flee {
+                intent = Intent::Follow;
+            }
             let cycle = (now / 72 + rx as i64).rem_euclid(4) as i32;
             let side = if cycle < 2 { 1 } else { -1 };
             a.next = now.saturating_add(18);
@@ -790,6 +796,10 @@ impl VesperWorld {
                 if let Some((pose, goal)) = social {
                     a.intent = pose;
                     a.goal = goal;
+                } else if let Some((pose, goal)) = companion {
+                    a.intent = pose;
+                    a.goal = goal;
+                    a.next = now.saturating_add(12);
                 } else if !predator
                     && mode == Travel::Foot
                     && !(flee && self.terrain_version() >= COSMO_RIVER)
