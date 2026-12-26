@@ -13,8 +13,124 @@ struct Q {
     unsigned flags;
 };
 
+static bool usesPose(const Q& quad,const foundry::Frame& f) {
+    return quad.flags==4 && std::min(quad.u0,quad.u1)==f.x/float(foundry::width) &&
+        std::max(quad.u0,quad.u1)==(f.x+f.w)/float(foundry::width) &&
+        quad.v0==f.y/float(foundry::height) && quad.v1==(f.y+f.h)/float(foundry::height);
+}
+
+static void wildlifeMotion() {
+    using namespace foundry;
+    Playback clock;
+    Q out[kAtlasAnimalBudget]{};
+    Q q{210,130,32,0,0,1,1,0,1,0,159,0,0,0,0,3,8};
+    auto render=[&](unsigned tick) {
+        q.y1=float(tick%240);
+        clock.begin();
+        const auto n=drawWild(q,out,kAtlasAnimalBudget,420,260,&clock);
+        assert(n>=1 && n<=3 && out[0].flags==4);
+        return n;
+    };
+    auto role=[&](unsigned index) -> const Track& {
+        return tracks[bodies[unsigned(q.u0)-4][index]];
+    };
+    auto uses=[&](unsigned index) {
+        const auto& t=role(index);
+        const auto start=t.start+(t.west && q.v0<0 ? t.count : 0);
+        for (int i=0;i<t.count;++i) if (usesPose(out[0],cells[start+i])) return true;
+        return false;
+    };
+    // A reached air goal isn't a perch. A bat heading for the roof
+    // cannot tuck into its roost until the actual arrival snapshot.
+    for (float dir:{-1.f,1.f}) {
+        q.v0=dir;
+        for (int id:{7,8,9,10,11,12,13,20,28,34,36}) {
+            q.u0=float(id);
+            q.u1=7; q.v1=0;
+            render(0);
+            assert(uses(1));
+            q.v1=1;
+            render(3);
+            assert(uses(3));
+            if (id==34 || id==36) continue;
+            q.u1=1;
+            render(6);
+            assert(uses(1));
+            if (id==8 || id==10) {
+                q.u1=4;
+                render(9);
+                const auto& f=pose(role(3),dir<0,0);
+                const float scale=(out[0].x1-out[0].x0)/f.w;
+                assert(std::abs(out[0].y0+f.oy*scale-146.f)<.001f);
+            }
+        }
+        for (int id:{6,8,16,34}) {
+            q.u0=float(id);
+            q.u1=1; q.v1=(id==16 || id==34) ? 1.f : 0.f;
+            Q prior{};
+            unsigned changes=0;
+            for (unsigned tick=0;tick<720;++tick) {
+                render(tick);
+                if (tick>=480) {
+                    assert(uses(id==16 ? 3 : 1));
+                    changes+=out[0].u0!=prior.u0 || out[0].v0!=prior.v0;
+                }
+                prior=out[0];
+            }
+            assert(changes>=3); // still breathing or in flight after eight seconds
+        }
+        q.v1=0;
+        for (int id:{21,22,24,25,26,27,30,32,40,42}) {
+            q.u0=float(id); q.u1=1; q.tr=1; q.tg=0;
+            assert(render(236)==1); // no evidence of motion yet
+            const auto& walk=role(id==22 ? 2 : 1);
+            const unsigned count=(id==21 || id==30) ? 1u : 3u;
+            for (unsigned step=1;step<=16;++step) {
+                q.tg=float(step%16);
+                const unsigned tick=236+step*3;
+                assert(render(tick)==count);
+                assert(usesPose(out[0],pose(walk,dir<0,duration(walk)*(step%16)/16)));
+                for (unsigned j=1;j<count;++j) {
+                    assert(!out[j].flags && out[j].y0>=130 && out[j].y1<=146);
+                    assert(dir>0 ? out[j].x1<210 : out[j].x0>210);
+                }
+                q.x0+=12;
+                assert(render(tick+1)==count);
+                assert(usesPose(out[0],pose(walk,dir<0,duration(walk)*(step%16)/16)));
+                q.x0-=12;
+            }
+            assert(render(290)==1 && uses(0)); // grazing pause, goal remains ahead
+            q.tg=3;
+            assert(render(293)==count);
+            q.tr=0;
+            assert(render(296)==1);
+            const auto still=out[0];
+            q.tg=12;
+            assert(render(332)==1 && out[0].u0==still.u0 && out[0].v0==still.v0);
+        }
+        q.tr=1; q.u1=5;
+        for (int id:{21,25}) {
+            q.u0=float(id); q.tg=0;
+            render(0); q.tg=3;
+            assert(render(3)==1 && uses(3)); // crouched stalk, no scuff
+        }
+        for (int id:{15,17}) {
+            q.u0=float(id); q.u1=5;
+            for (unsigned tick=0;tick<240;++tick) {
+                assert(render(tick)==2 && out[1].flags==4);
+                assert(out[1].x0>=194 && out[1].x1<=226);
+                assert(out[1].y0>=114 && out[1].y1<=146);
+            }
+            q.u1=1;
+            assert(render(0)==1);
+        }
+    }
+    std::puts("WILDLIFE_PASS flight, roost, shelter, stalks, water signs, measured gait and rest");
+}
+
 int main() {
     using namespace foundry;
+    wildlifeMotion();
     static_assert(width==1792 && height==2048);
     std::vector<uint8_t> page(width * height * 4u, 0xa5);
     arsenal::uploadEquipment<width,height>(page.data());
