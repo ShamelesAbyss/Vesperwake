@@ -46,10 +46,6 @@ impl Strips {
         if deep < MIN_DEEP {
             return;
         }
-        if std::thread::available_parallelism().map_or(true, |n| n.get() < 4) {
-            *self = Self::Scalar;
-            return;
-        }
         // Serialize startup without waiting. A failed pool construction
         // suppresses retries under thread pressure across later sessions.
         if CAN_START
@@ -58,13 +54,22 @@ impl Strips {
         {
             return;
         }
-        *self = match HyperionExecutor::new(2, 2) {
-            Ok(pool) => {
+        let cores = std::thread::available_parallelism().map_or(0, |n| n.get());
+        *self = match Self::for_cores(cores) {
+            Ok(mode) => {
                 CAN_START.store(true, Ordering::Release);
-                Self::Ready(pool)
+                mode
             }
             Err(_) => Self::Scalar,
         };
+    }
+
+    fn for_cores(cores: usize) -> Result<Self, crate::hyperion::HyperionError> {
+        if cores < 4 {
+            Ok(Self::Scalar)
+        } else {
+            HyperionExecutor::new(2, 2).map(Self::Ready)
+        }
     }
 
     /// Only fill addresses guaranteed to be sampled this update. The
@@ -189,7 +194,14 @@ mod tests {
         assert_eq!(b.sample_field(x, y, w, h, &mut dst), dst.len());
         assert_eq!(src, dst, "{w}x{h} at ({x},{y})");
         assert_eq!(a.river_view_stats(), b.river_view_stats());
-        assert_eq!(a.prepare_fringe(), b.prepare_fringe());
+        let src = a.prepare_fringe();
+        let dst = b.prepare_fringe();
+        assert_eq!(src[..3], dst[..3]);
+        assert_eq!(src[8..], dst[8..]);
+        assert_eq!(src[3..8], a.strip_counts());
+        assert_eq!(dst[3..8], b.strip_counts());
+        assert_eq!(src[3], dst[3] + dst[4]);
+        assert_eq!(src[6], dst[6] + dst[7]);
         let l = a.river_view.0.lock().unwrap();
         let r = b.river_view.0.lock().unwrap();
         assert_eq!(
@@ -233,6 +245,9 @@ mod tests {
             }
             same(&a, &b, -36, y, 78, 62);
             assert_eq!(submitted(&b), 8);
+            same(&a, &b, -5, y, 78, 62);
+            assert_eq!(submitted(&b), 10);
+            assert_eq!(b.strip_counts()[4], 1);
             assert_eq!(a.encode_save(), b.encode_save());
             assert!(b.clone().river_view_stats().is_none());
         }
@@ -290,6 +305,100 @@ mod tests {
         ) {
             assert_eq!(submitted(&w), 2);
         }
+    }
+
+    #[test]
+    fn core_budgets_preserve_tiles_saves_and_scheduler_totals() {
+        for cores in [0, 1, 2, 3, 4, 8, 16] {
+            let a = expedition(UNIFIED, 142, Strips::Scalar);
+            let b = expedition(UNIFIED, 142, Strips::for_cores(cores).unwrap());
+            same(&a, &b, -40, 40, 78, 62);
+            same(&a, &b, -39, 40, 78, 62);
+            let pooled = i32::from(cores >= 4);
+            assert_eq!(b.strip_counts(), [2 - pooled, pooled, pooled, 1, 0]);
+            assert_eq!(a.encode_save(), b.encode_save());
+        }
+    }
+
+    #[test]
+    fn ordinary_mining_and_zoom_report_only_completed_lit_views() {
+        use crate::vesper_world::{MINE_MINED, MINE_WORKING};
+        let key = WorldKey {
+            seed: 101,
+            id: [73; 16],
+            size: Size::Tiny,
+        };
+        let mut world = VesperWorld::begin_forged(key, 19, Default::default()).unwrap();
+        assert_eq!(world.strip_counts(), [0; 5]);
+        // MainActivity.refreshArea at 1482x1536, density 2.0. Use the
+        // production two-plane route and the centered camera, without warps.
+        let view = |w: &VesperWorld, zoom: f32| {
+            let width = (1482.0 / (40.0 * zoom)).ceil() as usize + 4;
+            let height = (1536.0 / (40.0 * zoom)).ceil() as usize + 4;
+            let left = w.x.floor() as i32 - width as i32 / 2;
+            let top = w.y.floor() as i32 - height as i32 / 2;
+            let mut frame = vec![0; 2 * width * height];
+            let mut serial = vec![0; frame.len()];
+            let cold = w.clone();
+            assert_eq!(
+                cold.sample_lit_field(left, top, width, height, &mut serial),
+                width * height
+            );
+            assert_eq!(
+                w.sample_lit_field(left, top, width, height, &mut frame),
+                width * height
+            );
+            assert_eq!(frame, serial);
+            assert_eq!(w.roots_frame(97)[3..8], w.strip_counts());
+        };
+        let settle = |w: &mut VesperWorld| {
+            for _ in 0..120 {
+                w.step_tick(0.0, false);
+                if w.grounded_last_tick {
+                    return;
+                }
+            }
+            panic!("No stable footing");
+        };
+        settle(&mut world);
+        view(&world, 1.35);
+        view(&world, 0.78);
+        assert_eq!(world.strip_counts(), [2, 0, 0, 0, 0]);
+        let mut event = 0;
+        for _ in 0..12 {
+            let x = world.x.floor() as i32;
+            let y = (world.y + 0.72).round() as i32;
+            for _ in 0..360 {
+                world.step_tick(0.0, false);
+                event += 1;
+                match world.work_mine(19, event, x, y) {
+                    MINE_MINED => break,
+                    MINE_WORKING => continue,
+                    code => panic!("Cut at {x},{y} failed: {code}"),
+                }
+            }
+            assert_eq!(world.tile(x, y), 0);
+            settle(&mut world);
+            view(&world, 0.78);
+        }
+        let cpus = std::thread::available_parallelism().map_or(0, |n| n.get());
+        let primed = i32::from(cpus >= 4);
+        assert_eq!(world.strip_counts(), [2, 0, primed, 12, 0]);
+        let save = world.encode_save();
+        view(&world, 0.8);
+        view(&world, 0.8);
+        assert_eq!(world.strip_counts(), [3 - primed, primed, primed, 12, 0]);
+        {
+            let _busy = world.river_view.0.lock().unwrap();
+            assert_eq!(world.strip_counts(), [0; 5]);
+        }
+        assert_eq!(world.encode_save(), save);
+        let restored = VesperWorld::decode_save(&save, 20).unwrap();
+        assert_eq!(restored.strip_counts(), [0; 5]);
+        eprintln!(
+            "seed=101 live CPUs={cpus} strip_counts={:?}",
+            world.strip_counts()
+        );
     }
 
     #[test]

@@ -21,6 +21,24 @@ struct Window {
     counts: [u64; 8],
     fringe: Fringe,
     strips: hyperion::Strips,
+    pooled_full: u64,
+    pooled_pans: u64,
+    primed: bool,
+}
+
+impl Window {
+    fn strip_counts(&self) -> [i32; 5] {
+        if self.identity.1 < crate::worldforge::watershed::COSMO_RIVER {
+            return [0; 5];
+        }
+        [
+            self.counts[1] - self.pooled_full,
+            self.pooled_full,
+            u64::from(self.primed),
+            self.counts[4] - self.pooled_pans,
+            self.pooled_pans,
+        ].map(|n| n.min(i32::MAX as u64) as i32)
+    }
 }
 
 // Cache *only* classified natural cells. The live journal, fluids and light are
@@ -117,6 +135,9 @@ impl VesperWorld {
             counts: [0; 8],
             fringe: Fringe::default(),
             strips: hyperion::Strips::default(),
+            pooled_full: 0,
+            pooled_pans: 0,
+            primed: false,
         });
         if s.identity != identity || (s.cache.width, s.cache.height) != (w, h) {
             s.identity = identity;
@@ -137,6 +158,10 @@ impl VesperWorld {
         s.fringe.hits -= filled as u64;
         out.copy_from_slice(s.cache.cells());
         let after = s.cache.stats;
+        if filled != 0 {
+            s.pooled_full += after.full_rebuilds - before.full_rebuilds;
+            s.pooled_pans += after.strip_updates - before.strip_updates;
+        }
         s.counts[0] += 1;
         s.counts[1] += after.full_rebuilds - before.full_rebuilds;
         s.counts[2] += after.cells_regenerated - before.cells_regenerated;
@@ -241,6 +266,8 @@ impl VesperWorld {
         let Some((left, top)) = f.origin else { return out };
         let (w, h) = (s.cache.width, s.cache.height);
         s.strips.idle(self, left, top, w, h);
+        // A successful prime is durable for this view, even after fallback.
+        s.primed |= matches!(s.strips, hyperion::Strips::Ready(_));
         let (dx, dy) = f.direction;
         let across = if dx == 0 { 0 } else { h };
         let per_layer = across + if dy == 0 { 0 } else { w };
@@ -265,7 +292,16 @@ impl VesperWorld {
         out[0] = f.hits.min(i32::MAX as u64) as i32;
         out[1] = f.prepared.min(i32::MAX as u64) as i32;
         out[2] = i32::from(f.cursor < per_layer * 6 && w <= 96 && h <= 96);
+        out[3..8].copy_from_slice(&s.strip_counts());
         out
+    }
+
+    /// Cumulative scalar/pooled rebuilds, successful primes (at most one),
+    /// scalar/pooled pans for this live view. Reading never primes a pool,
+    /// prepares terrain or waits for a pending viewport publication.
+    pub(crate) fn strip_counts(&self) -> [i32; 5] {
+        let Ok(guard) = self.river_view.0.try_lock() else { return [0; 5] };
+        guard.as_ref().map_or([0; 5], Window::strip_counts)
     }
 
     /// Requests, full rebuilds, generated, reused, pans, invalidations,
