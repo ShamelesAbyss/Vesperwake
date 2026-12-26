@@ -307,7 +307,7 @@ class AwakeningActivity : Activity() {
         val activeSlot = runCatching { expeditionPreferences(this).getString("active",null) }.getOrNull()
         val actions = when {
             !BuildConfig.NIGHTFALL -> listOf(enter,choose,settings)
-            WorldSlot.entries.any { it.name == activeSlot } -> listOf(enter,fresh,choose,settings)
+            WorldSlot.remembered(activeSlot)!=null -> listOf(enter,fresh,choose,settings)
             else -> listOf(fresh,enter,choose,settings)
         }
         for ((index,button) in actions.withIndex()) {

@@ -33,6 +33,14 @@ private fun checkLeatReadback(dir: SlotDirectory) {
     check(dir.createContinentalWithReceipt(WorldSlot.ONE, bytes).status == WorldCreationStatus.CREATED)
     check(dir.files(WorldSlot.ONE).primary.bytes!!.contentEquals(original))
     check(dir.open(WorldSlot.ONE).world!!.clockTicks == 252L)
+    check(dir.previewPortableExport(WorldSlot.ONE)==null)
+    val extra=WorldSlot.numbered(84)
+    val secondWorld=wrapForTest(-40101L,45,Sandbox.begin(-40101L).encode())
+    check(dir.createContinentalWithReceipt(extra,secondWorld).status==WorldCreationStatus.CREATED)
+    check(extra in dir.slots() && dir.open(extra).seed == -40101L)
+    check(dir.previewPortableExport(extra)==null)
+    check(!dir.commitCurrent(extra,secondWorld,original))
+    check(dir.files(extra).primary.bytes!!.contentEquals(secondWorld))
     fun refuse(bad: ByteArray) {
         val end = bad.size - 4
         val crc = CRC32().apply { update(bad, 0, end) }.value.toInt()

@@ -116,7 +116,67 @@ private fun checkGroveReturns() {
     println("GROVE_RETURNS_PASS coldPages=$cold warmPages=0 samples=1100")
 }
 
+private fun checkExpandingSlots() {
+    val path=Files.createTempDirectory("vesper-library")
+    try {
+        fun reopen()=SlotDirectory(path)
+        check(reopen().slots()==WorldSlot.entries)
+        val oldNames=listOf("LEGACY","ONE","TWO","THREE","FOUR","FIVE","SIX")
+        check(WorldSlot.entries.map { it.name }==oldNames)
+        for(i in oldNames.indices) check(WorldSlot.remembered(oldNames[i])==WorldSlot.entries[i])
+        for(invalid in listOf(null,"","SLOT_1","SLOT_0","SLOT_07","SLOT_+7","SLOT_-1","SLOT_7/../","SLOT_2147483648"))
+            check(WorldSlot.remembered(invalid)==null)
+        val preserved=mutableMapOf<WorldSlot,ByteArray>()
+        for(n in 1..32) {
+            val slot=reopen().vacantSlots().first()
+            check(slot==WorldSlot.numbered(n) && WorldSlot.remembered(slot.name)==slot)
+            val seed=if(n==7 || n==8) Long.MIN_VALUE else (-n).toLong()
+            check(reopen().createWithReceipt(slot,seed.toString()).status==WorldCreationStatus.CREATED)
+            preserved[slot]=Files.readAllBytes(path.resolve(slot.basename))
+        }
+        val first=WorldSlot.numbered(7)
+        val before=preserved.getValue(first)
+        val preview=checkNotNull(reopen().previewPortableExport(first))
+        val copy=WorldSlot.numbered(33)
+        check(reopen().duplicateClassic(preview,copy))
+        check(!reopen().duplicateClassic(preview,copy))
+        val changed=Sandbox.decode(before).apply { repeat(40){tick()} }.encode()
+        check(reopen().commitCurrent(first,before,changed))
+        check(!reopen().commitCurrent(first,before,before))
+        check(!reopen().duplicateClassic(preview,WorldSlot.numbered(34)))
+        check(reopen().open(first).world?.clockTicks==40L)
+        check(reopen().open(copy).world?.clockTicks==0L)
+        check(reopen().storageBytes(first)==(before.size+changed.size).toLong())
+        val sevenFile=path.resolve(first.basename)
+        Files.write(sevenFile,byteArrayOf(1,2))
+        check(reopen().open(first).state==SlotState.READ_ONLY)
+        check(reopen().open(first).seed==Long.MIN_VALUE)
+        check(!reopen().duplicateClassic(preview,WorldSlot.numbered(34)))
+        for((i,suffix) in listOf(".new",".bak",".verified","").withIndex()) {
+            val slot=WorldSlot.numbered(34+i)
+            val file=path.resolve(slot.basename+suffix)
+            Files.write(file,if(i==3)byteArrayOf(7) else before)
+            check(slot in reopen().slots() && slot !in reopen().vacantSlots())
+            check(reopen().createWithReceipt(slot,"12").status==WorldCreationStatus.NOT_CREATED)
+            val expect=listOf(SlotState.INTERRUPTED,SlotState.READ_ONLY,SlotState.READ_ONLY,SlotState.DAMAGED)
+            check(reopen().open(slot).state==expect[i])
+        }
+        val huge=WorldSlot.numbered(Int.MAX_VALUE)
+        Files.write(path.resolve(huge.basename+".bak"),before)
+        for(invalid in listOf("038.bin","38.bin.new.tmp","38.bin.foo","2147483648.bin","38.bin.verified.extra"))
+            Files.write(path.resolve("vesperwake-world-slot-$invalid"),byteArrayOf(9))
+        check(reopen().vacantSlots()==listOf(WorldSlot.numbered(38)))
+        check(reopen().slots().let { it.size==40 && it.last()==huge })
+        for((slot,bytes) in preserved) if(slot!=first)
+            check(Files.readAllBytes(path.resolve(slot.basename)).contentEquals(bytes))
+    } finally {
+        Files.newDirectoryStream(path).use { files -> files.forEach { Files.delete(it) } }
+        Files.delete(path)
+    }
+}
+
 fun checkWorldSlots() {
+    checkExpandingSlots()
     checkGroveReturns()
     checkSkyExchange()
     checkGroveWindow()

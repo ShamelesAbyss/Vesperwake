@@ -17,6 +17,27 @@ data class PortableImport(val status:PortableImportStatus,val slotState:SlotStat
 
 /** All callers use the one simulation/storage lane and app-private directory. */
 class SlotDirectory(private val root:Path) {
+    /** Directory evidence is authoritative, including incomplete and backup-only saves.
+     * Never allocate a range based on the largest filename present. */
+    fun slots():List<WorldSlot> {
+        val taken=sortedSetOf<Int>()
+        Files.newDirectoryStream(root).use { names ->
+            for(path in names) WorldSlot.discover(path.fileName.toString())?.let { taken.add(it.number) }
+        }
+        var spare=1
+        while(spare in taken) spare++
+        return WorldSlot.entries + (taken + spare).filter { it>=WorldSlot.entries.size }
+            .sorted().map(WorldSlot::numbered)
+    }
+
+    fun vacantSlots(exclude:WorldSlot?=null):List<WorldSlot> = slots().filter {
+        it!=WorldSlot.LEGACY && it!=exclude && !exists(base(it)) && !exists(previous(it)) &&
+            !exists(lastGood(it)) && !exists(staged(it))
+    }
+
+    fun storageBytes(slot:WorldSlot):Long = listOf(base(slot),previous(slot),lastGood(slot),staged(slot))
+        .filter { Files.isRegularFile(it,LinkOption.NOFOLLOW_LINKS) }.sumOf { Files.size(it) }
+
     private fun base(slot:WorldSlot)=root.resolve(slot.basename)
     private fun staged(slot:WorldSlot)=root.resolve(slot.basename+".new")
     private fun previous(slot:WorldSlot)=root.resolve(slot.basename+".bak")
@@ -26,16 +47,18 @@ class SlotDirectory(private val root:Path) {
         if(!Files.isRegularFile(path,LinkOption.NOFOLLOW_LINKS)) return SaveCandidate(true,null)
         val bytes=try {
             Files.newInputStream(path).use { source ->
-                val bound=ByteArray(ContinentalSlotSave.MAX_BYTES+1)
+                val length=Files.size(path)
+                if(length !in 0L..ContinentalSlotSave.MAX_BYTES.toLong()) return SaveCandidate(true,null)
+                val bound=ByteArray(length.toInt())
                 var used=0
                 while(used<bound.size) {
                     val n=source.read(bound,used,bound.size-used)
                     if(n<=0) break
                     used+=n
                 }
-                if (used > ContinentalSlotSave.MAX_BYTES ||
+                if (used!=bound.size || source.read()!=-1 ||
                     (used > Sandbox.MAX_SAVE_LENGTH && !ContinentalSlotSave.matches(bound))) null
-                else bound.copyOf(used)
+                else bound
             }
         } catch(_:Exception) { null }
         return SaveCandidate(true,bytes)
