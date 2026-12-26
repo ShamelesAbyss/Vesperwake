@@ -120,7 +120,7 @@ internal class LumenQuadBatch(val maxQuads: Int = MAX_QUADS, private val reserve
         count++
     }
 
-    fun surveyor(frame: Int, centerX: Float, centerY: Float, unit: Float, facingLeft: Boolean) {
+    fun surveyor(frame: Int, centerX: Float, centerY: Float, unit: Float, facingLeft: Boolean, crouch:Boolean=false) {
         if (frame !in 0 until PrismaAtlas.SURVEYOR_COUNT || unit <= 0f) return
         val reg = PrismaAtlas.surveyor(frame)
         val invW = 1f / PrismaAtlas.SURVEYOR_WIDTH.toFloat()
@@ -133,7 +133,7 @@ internal class LumenQuadBatch(val maxQuads: Int = MAX_QUADS, private val reserve
         val v1 = (reg.top + reg.height).toFloat() * invH
         textured(
             centerX - unit * 0.5f,
-            centerY - unit * 0.75f,
+            centerY - unit * (if(crouch) 0.38f else 0.75f),
             centerX + unit * 0.5f,
             centerY + unit * 0.75f,
             u0, v0, u1, v1,

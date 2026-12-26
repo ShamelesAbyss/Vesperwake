@@ -1663,7 +1663,8 @@ class MainActivity : Activity(), MenuSaveOwner {
             setOnClickListener { click() }
         }
         val edge=(48*resources.displayMetrics.density).toInt()
-        val jumpButton=nativeControl("Jump","↑") { if(field.gameplayAllowed) field.jump.set(1) }
+        val jumpButton=nativeControl("Jump","↑") {}
+        jumpButton.jumpOnContact({field.gameplayAllowed}) { field.jump.set(1) }
         var touchUse=false
         val use=nativeControl("Use","⊕") { if(!touchUse && field.gameplayAllowed) field.accessibleUse() }
         use.setOnTouchListener { button,event ->
@@ -1799,7 +1800,7 @@ class MainActivity : Activity(), MenuSaveOwner {
                 nativeControl("Mount","") { field.skill(260) },
                 nativeControl("Ward","") { field.skill(261) },
                 nativeControl("Interact","") { field.interact() },aux,field.cursor) { field.arrangeDeck(it) }
-            field.onCombatHud=layer::combat
+            field.onCombatHud={ road,resolve,lumen -> layer.combat(road,resolve,field.fieldArmed,field.mode,lumen) }
             deck=layer
             layer.refreshHero(hero)
             field.onPortraitKit={ face.showKit(it,compact=true) }
@@ -2555,7 +2556,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         return Tile.AIR
     }
     private val ability=SkillQueue()
-    var onCombatHud:((WaterRoad?,Int)->Unit)?=null
+    var onCombatHud:((WaterRoad?,Int,Int)->Unit)?=null
     private fun encodeAim(x:Double,y:Double):Int {
         val n=hypot(x,y)
         if(n<.12 || !n.isFinite())return 0
@@ -2699,7 +2700,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private var buildCommitNotice:BuildCommitNotice?=null
     private var observedControls=-1L
     private val autoHop=AutoHop()
-    private val gestureJump=GestureJump()
+    private val verticalGrip=VerticalGrip()
     private var world: Sandbox? = null
     @Volatile private var heldBuildWorker:HeldBuildWorker?=null
     @Volatile private var aimRise=0L
@@ -3012,6 +3013,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         }
         if(!read(96))return null
         rootsScratch.copyInto(groveKey,0,0,16)
+        val crouched=rootsScratch[16]==2
         val riding=rootsScratch[16]==1
         val guarding=rootsScratch[17];val ward=rootsScratch[18];val rest=rootsScratch[19]
         val hooked=rootsScratch[20]==1;val anchorX=rootsScratch[21];val anchorY=rootsScratch[22]
@@ -3026,7 +3028,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             if(!read(id))false else { rootsScratch.copyInto(out,offset); true }
         } ?: return null
         return RootsPanel(page,p,trees,if(page==2 || p[2]==1)columns(70,4) else IntArray(0),river,worn,RootsPanel.victoryMask(wild),
-            groveKey[6],groveKey[7],groveKey[8],groveKey[9],groveKey[10],groveKey[11],groveKey[12],groveKey[13],groveKey[14],groveKey[15],riding,guarding,ward,rest,hooked,anchorX,anchorY,stag,focus,shotX,shotY,shot,cord,blight)
+            groveKey[6],groveKey[7],groveKey[8],groveKey[9],groveKey[10],groveKey[11],groveKey[12],groveKey[13],groveKey[14],groveKey[15],riding,guarding,ward,rest,hooked,anchorX,anchorY,stag,focus,shotX,shotY,shot,cord,blight,crouched)
     }
     private var roadTarget:RoadTarget?=null
     private var roadDown:RoadTarget?=null
@@ -3703,6 +3705,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                         val sound=if(launched)NightSound.launch(cmd.kind) else null
                         post {
                             if(active && !menuGate.open && nativeWorldSessionId==cmd.sid){
+                                tactile()
                                 if(sound!=null && isNativeAudioActive())onNativeSound(sound,6,.62f,0f,0f)
                                 else chime(when(cmd.verb){262->GlassCue.GUARD;263->GlassCue.HIT;else->GlassCue.STEP})
                             }
@@ -3890,13 +3893,13 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             val digital=if(held!=0) held else tap
             val axis=if(gesture.moveAxis!=0.0) gesture.moveAxis else digital.toDouble()
             val currentGeneration=controlsGeneration
-            if(observedControls!=currentGeneration) { autoHop.reset(); gestureJump.reset(); observedControls=currentGeneration }
+            if(observedControls!=currentGeneration) { autoHop.reset(); observedControls=currentGeneration }
             val directJump=jump.getAndSet(0)!=0
             val manual=gamepadJump.take() || directJump
-            val upward=if(controlProfile.stickJump) gestureJump.request(gesture,g.isGrounded,controlProfile.jumpThreshold)
-                else { gestureJump.reset(); false }
+            val upward=verticalGrip.take(g.isGrounded,controlProfile.stickJump)
+            val lower=BuildConfig.NIGHTFALL && !manual && !upward && VerticalGrip.lowering(mobile,controlProfile)
             usedTool=usedTool || (gesture.aimActive && gesture.mineRequested && mode==Tile.AIR)
-            val assisted=if(manual || upward || !controlProfile.autoHop) { autoHop.reset(); false }
+            val assisted=if(manual || upward || lower || !controlProfile.autoHop) { autoHop.reset(); false }
                 else autoHop.request(g,axis,usedTool)
             val groundedBefore=g.isGrounded
             val oldX=g.x; val oldY=g.y
@@ -3904,6 +3907,9 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             val wantJump=manual||upward||assisted
             val na=g.nativeAuthority
             if(na!=null) {
+                if(lower && nativeWorldSessionId>0L) {
+                    nativeWorldRuntime?.waterRoad(nativeWorldSessionId,g.clockTicks.toInt(),264,1,roadBuffer)
+                }
                 val flags=na.stepTick(axis,wantJump,worldPoseBuf,worldMetaBuf)
                 if(flags>=0) {
                     g.applyAuthoritativeMotion(worldPoseBuf[0],worldPoseBuf[1],worldPoseBuf[2],(flags and 2)!=0,(flags and 1)!=0,worldMetaBuf[0],worldMetaBuf[1])
@@ -3917,6 +3923,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             }
             when {
                 groundedBefore && !g.isGrounded && g.y<oldY -> post {
+                    if(manual || upward)tactile()
                     if(isNativeAudioActive()) onNativeSound(EidolithNativeRuntime.SOUND_JUMP,6,0.65f,0f,0f)
                     else chime(GlassCue.JUMP)
                 }
@@ -3964,7 +3971,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 val patrol=latest?.road?.takeIf { !it.duel && it.expedition && it.session==nativeWorldSessionId }
                 if(patrol?.wild!=null && (fieldArmed || latest?.leviathan!=null) && patrol.verb!=11) {
                     if(nativeWorldRuntime?.waterRoad(patrol.session,patrol.wild[10],262,0,roadBuffer)==1)
-                        post { chime(GlassCue.GUARD) }
+                        post { chime(GlassCue.GUARD); tactile() }
                 }
                 latest?.road?.takeIf { it.verb==11 && it.session==nativeWorldSessionId }?.let {
                     nativeWorldRuntime?.waterRoad(it.session,it.revision,11,0,roadBuffer)
@@ -4489,6 +4496,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         Tile.LUMEN -> GlassCue.LUMEN; else -> GlassCue.STONE
     }
     fun applyProfile(profile:ControlProfile) {
+        verticalGrip.reset()
         controlProfile=profile.normalized()
         resetControl()
         hud.profile(controlProfile)
@@ -4510,7 +4518,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         if(BuildConfig.DEBUG && (mobile.moveAxis!=0.0 || mobile.aimActive))
             android.util.Log.i("VesperInputProof","reset active controls; " +
                 Throwable().stackTrace.take(4).joinToString(" / ") { it.methodName })
-        hud.cancel(); mobile=hud.intent; holdForAccessibility=false
+        verticalGrip.reset(); hud.cancel(); mobile=hud.intent; holdForAccessibility=false
         hardware=ExternalAxes(); hardwareUse=false; buttonUse=false
         controlsGeneration++
         edits.clear(); campRequests.clear(); armedCamp=null; campBuildArm=null; walk.set(0); nudge.set(0); jump.set(0); gamepadJump.clear(); guard.set(0)
@@ -5060,12 +5068,13 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     vkFgBatch.rect(x,y-u*0.8f,x+u*0.38f,y-u*0.48f,if(p.route?.mark==pin) 0xffffd880.toInt() else 0xff9ecae1.toInt())
                 }
                 // SURVEYOR (binding 1: exact PrismaAtlas.surveyor(frame) UVs, feet anchor, facing flip!)
-                val sFrame=SurveyorAnimation.frame(
+                val crouch=p.road?.scenery?.crouched==true && p.grounded && p.progress<=0
+                val sFrame=if(crouch) PrismaAtlas.animationFrame(SurveyorPose.LAND,0L) else SurveyorAnimation.frame(
                     p.clockTicks,p.x!=p.x0,!p.grounded,p.progress>0 && mode==Tile.AIR,
                     canAnimateField,SurveyorAnimation.flightForContext(p.flight,motionContextCurrent),p.landingAge)
                 val sx=mx+(playerX-cx).toFloat()*u
                 val sy=my+(playerY-cy).toFloat()*u
-                vkFgBatch.surveyor(sFrame,sx,sy,u,playerFacesLeft)
+                vkFgBatch.surveyor(sFrame,sx,sy,u,playerFacesLeft,crouch)
                 val kit=p.road?.scenery
                 val holding=kit!=null && kit.worn!=0 && !kit.dead &&
                     kit.outfit(vkFgBatch,sx,sy,u,playerFacesLeft,sFrame,
@@ -5339,7 +5348,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         if(vulkanPresented) {
             cursor.camera(cx,cy,mx,my,u,p.road)
             onPortraitKit?.invoke(p.road?.scenery)
-            onCombatHud?.invoke(p.road,p.resolve)
+            onCombatHud?.invoke(p.road,p.resolve,p.lumen)
             if(BuildConfig.NIGHTFALL && active && !menuGate.open && viewportPlaying && atPlayerCamera())
                 nightChart.observe(nativeWorldSessionId,p.clockTicks,p.x,p.y,p.rasterEpoch,
                     p.left,p.top,p.area.cols,p.area.rows,terrainCells,p.geology,p.visibility,
@@ -5541,6 +5550,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             cursor.touch(event,hud.cameraBoundary,controlProfile.offsetCursor,mode!=Tile.AIR) else null
         val used=hud.handle(event)
         mobile=hud.intent
+        if(event.actionMasked==MotionEvent.ACTION_CANCEL || !gameplayAllowed)verticalGrip.reset()
+        else verticalGrip.sample(mobile,latest?.grounded==true,controlProfile)
         if(directUse!=null)requestUse(directUse)
         if(event.actionMasked==MotionEvent.ACTION_CANCEL) {
             clearSwitchback()

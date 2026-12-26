@@ -891,6 +891,8 @@ impl VesperWorld {
         };
         let wading = self.pool_depth(self.x.floor() as i32, (self.y+0.65).floor() as i32)
             .is_some_and(|depth|depth >= 250);
+        let descending = self.lower_stance(jump);
+        let axis = if self.wild.action.crouched { axis * 0.32 } else { axis };
         self.wind_hook(jump);
         let (drift, pull) = self.action_step(axis);
         let riding = self.wild.action.riding;
@@ -915,7 +917,8 @@ impl VesperWorld {
             self.vy = -0.30;
             if self.blocked(self.x,self.y-0.31){ self.lift_ticks=0; }
         } else {
-            self.vy = (self.vy + 0.018 + pull).min(0.42);
+            let gravity = if descending { 0.036 } else { 0.018 };
+            self.vy = (self.vy + gravity + pull).min(0.42);
             if pull < 0.0 {
                 self.vy = self.vy.max(-0.42);
             }
@@ -932,6 +935,7 @@ impl VesperWorld {
                 self.vy = 0.0;
             }
         }
+        if !self.grounded_last_tick { self.wild.action.crouched = false; }
         self.clock_ticks = self.clock_ticks.saturating_add(1);
         self.road_tick();
         self.wildlife_tick();

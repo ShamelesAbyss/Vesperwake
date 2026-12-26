@@ -1,9 +1,9 @@
 package com.shamelessabyss.vesperwake.core
 
 /**
- * Deliberate movement-stick jump, sampled once per simulation tick, not per touch event.
+ * Deliberate movement-stick jump with one edge per upward stroke.
  * Android vertical axes are negative upwards. A full diagonal qualifies; horizontal
- * movement and small upward drift do not. Keep this instance on the simulation lane.
+ * movement and small upward drift do not. Each latch belongs to a single input producer.
  *
  * An upward edge is consumed even in the air: holding up cannot queue a landing jump.
  * Lowering the stick below [REARM_THRESHOLD] or releasing it rearms the next edge.
@@ -21,7 +21,7 @@ class GestureJump {
 
     /** Caller gates this with ControlProfile.stickJump; reset while disabled. */
     fun request(intent:MobileIntent,grounded:Boolean,threshold:Int=60):Boolean =
-        request(grounded,intent.moveVerticalAxis,true,threshold/100.0)
+        request(grounded,if(VerticalGrip.vertical(intent)) intent.moveVerticalAxis else 0.0,true,threshold/100.0)
 
     /**
      * [grounded] must describe the world's actual footing immediately before tick.

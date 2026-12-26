@@ -11,7 +11,7 @@ internal class RootsPanel(val page:Int,val p:IntArray,val forest:IntArray,val ge
     val riding:Boolean=false,val guarding:Int=0,val ward:Int=0,val guardRest:Int=0,
     val hooked:Boolean=false,val hookX:Int=0,val hookY:Int=0,val hasStag:Boolean=false,
     val focusWord:Int=0,val castX:Int=0,val castY:Int=0,val castWord:Int=0,val cord:IntArray?=null,
-    val blight:IntArray?=null){
+    val blight:IntArray?=null,val crouched:Boolean=false){
     val skillKind get()=(focusWord ushr 8) and 15
     val skillReady get()=focusWord and 4096!=0
     val skillName get()=when(skillKind){

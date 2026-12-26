@@ -39,6 +39,12 @@ impl Line {
         self.goal = (self.goal - 0.85).max(MIN);
     }
 
+    pub(super) fn pay_out(&mut self) {
+        let length = (self.rope.seg_len * LINKS as f32 + WIND).min(10.5);
+        self.goal = length;
+        self.rope.seg_len = length / LINKS as f32;
+    }
+
     pub(super) fn reaction(&mut self, dx: f64, dy: f64) -> f64 {
         let rope = &mut self.rope;
         let length = (rope.seg_len * LINKS as f32 - WIND).max(self.goal);

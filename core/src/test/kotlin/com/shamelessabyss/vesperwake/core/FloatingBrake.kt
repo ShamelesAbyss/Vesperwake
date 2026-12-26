@@ -4,6 +4,7 @@ package com.shamelessabyss.vesperwake.core
 import kotlin.math.abs
 
 internal fun checkFloatingBrake() {
+    checkVerticalGrip()
     val sizes=listOf(360 to 824,824 to 360,894 to 904,904 to 894,1280 to 720)
     for((width,height) in sizes) for(mirror in listOf(false,true)) {
         val w=width.toDouble()
@@ -42,4 +43,52 @@ internal fun checkFloatingBrake() {
         check(input.snapshot().moveStick?.originX==x)
     }
     println("THUMB_PASS ten cover, inner, landscape and mirrored holds with independent aim, vertical tremor, stop, reverse and cancel")
+}
+
+private fun checkVerticalGrip() {
+    var cases=0
+    for(mirror in listOf(false,true)) for(fixed in listOf(false,true))
+        for(gain in listOf(.5,1.0,1.75)) for(threshold in listOf(40,60,90)) {
+            val c=ControlProfile(stickJump=true, jumpThreshold=threshold, downThreshold=threshold)
+            val p=MobileInput()
+            p.configure(600.0,480.0,60.0,fixed=fixed,mirrored=mirror,gain=gain,followThumb=true)
+            val v=VerticalGrip()
+            val x=p.snapshot().moveStick?.originX ?: if(mirror)480.0 else 120.0
+            val y=p.snapshot().moveStick?.originY ?: 360.0
+            check(p.down(2,x,y))
+            check(p.down(3,600-x,y))
+            p.move(3,600-x,y-60.0)
+            fun sample(dx:Double,dy:Double,ground:Boolean=true):MobileIntent {
+                p.move(2,x+dx,y+dy)
+                val s=p.snapshot()
+                check(s.aimActive)
+                v.sample(s,ground,c)
+                return s
+            }
+            sample(48.0,-30.0)
+            check(!v.take(true,true))
+            sample(0.0,0.0)
+            sample(0.0,-60.0)
+            sample(0.0,0.0) // flick began and ended between two simulation ticks
+            check(v.take(true,true) && !v.take(true,true))
+            sample(0.0,-60.0,false)
+            sample(0.0,-60.0,true)
+            check(!v.take(true,true))
+            sample(0.0,0.0)
+            val up=sample(0.0,-60.0)
+            check(!v.take(true,false) && !VerticalGrip.lowering(up,c))
+            v.reset()
+            v.sample(up,true,c.copy(stickJump=false))
+            check(!v.take(true,true))
+            val down=sample(0.0,60.0)
+            check(VerticalGrip.lowering(down,c))
+            check(!VerticalGrip.lowering(down,c.copy(stickDown=false)))
+            check(VerticalGrip.lowering(down,c.copy(stickJump=false)))
+            check(!v.take(true,true))
+            sample(0.0,-60.0)
+            v.reset()
+            check(!v.take(true,true))
+            cases++
+        }
+    println("VERTICAL_GRIP_PASS $cases cases with off-axis rejection, held aim, short upward flick, landing suppression and independent down")
 }

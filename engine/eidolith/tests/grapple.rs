@@ -122,6 +122,13 @@ fn player_dug_shaft_uses_the_same_hook_for_preview_latch_and_removal() {
             seed,
             rt.vesper().y
         );
+        let wound_length = rt.presentation_page(99)[3];
+        for _ in 0..10 {
+            let tick = rt.vesper().clock_ticks as u32;
+            assert!(rt.road_use(sid, tick, 264, 1));
+            rt.vesper_step_tick(0., false);
+        }
+        assert!(rt.presentation_page(99)[3] > wound_length + 700);
         assert!(rt.road_use(sid, rt.vesper().wild_frame()[10] as u32, 259, 0));
         assert_eq!(rt.presentation_page(99), [0; 28]);
         for _ in 0..90 {
@@ -139,5 +146,56 @@ fn player_dug_shaft_uses_the_same_hook_for_preview_latch_and_removal() {
         assert_eq!(rt.presentation_page(99), [0; 28]);
         assert_eq!(rt.presentation_page(96)[20], 0);
         assert_eq!(rt.presentation_page(up), [0; 28]);
+    }
+}
+
+#[test]
+fn down_is_scoped_to_one_tick_and_never_opens_solid_floor() {
+    for seed in [40101, 40202, 40303] {
+        let key = WorldKey {
+            seed,
+            size: Size::Tiny,
+            id: [9; 16],
+        };
+        let w = VesperWorld::begin_continental_versioned(key, 2, 1).unwrap();
+        let mut rt = EidolithRuntime::new(Default::default()).unwrap();
+        let sid = rt.vesper_decode(&w.encode_save()).unwrap();
+        for _ in 0..45 {
+            rt.vesper_step_tick(0., false);
+        }
+        assert!(rt.vesper().is_grounded());
+        let foot = rt.vesper().y;
+        let t = rt.vesper().clock_ticks as u32;
+        assert!(!rt.road_use(sid + 1, t, 264, 1));
+        assert!(!rt.road_use(sid, t - 1, 264, 1));
+        assert!(!rt.road_use(sid, t, 264, -1));
+        let old = rt.vesper_encode();
+        assert!(rt.road_use(sid, t, 264, 1));
+        assert!(!rt.road_use(sid, t, 264, 1));
+        assert_eq!(old, rt.vesper_encode());
+        rt.vesper_step_tick(0., false);
+        assert_eq!(rt.presentation_page(96)[16], 2);
+        for i in 1..90 {
+            assert!(rt.road_use(sid, t + i, 264, 1));
+            rt.vesper_step_tick(0., false);
+        }
+        assert!((rt.vesper().y - foot).abs() < 0.03);
+        rt.vesper_step_tick(0., false);
+        assert_eq!(rt.presentation_page(96)[16], 0);
+        assert!(rt.road_use(sid, t + 91, 264, 1));
+        rt.vesper_step_tick(0., true);
+        assert!(rt.vesper().y < foot - 0.20);
+        assert_eq!(rt.presentation_page(96)[16], 0);
+        let mut coast = rt.vesper().clone();
+        for i in 92..104 {
+            coast.step_tick(0., false);
+            assert!(rt.road_use(sid, t + i, 264, 1));
+            rt.vesper_step_tick(0., false);
+        }
+        assert!(rt.vesper().y > coast.y + 0.6);
+        for _ in 0..90 {
+            rt.vesper_step_tick(0., false);
+        }
+        assert!((rt.vesper().y - foot).abs() < 0.03);
     }
 }

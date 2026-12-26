@@ -6,6 +6,8 @@ use crate::cataclysm::Boss;
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Action {
     pub riding: bool,
+    pub crouched: bool,
+    down_tick: Option<i64>,
     pub guard: u8,
     pub ward: u16,
     rest: u8,
@@ -18,7 +20,7 @@ impl VesperWorld {
     pub(crate) fn action_report(&self, out: &mut [i32; 28]) {
         self.flight_report(out);
         let a = &self.wild.action;
-        out[16] = i32::from(a.riding);
+        out[16] = if a.riding { 1 } else if a.crouched { 2 } else { 0 };
         out[17] = i32::from(a.guard);
         out[18] = i32::from(a.ward);
         out[19] = i32::from(a.rest);
@@ -141,6 +143,33 @@ impl VesperWorld {
             }
             _ => false,
         }
+    }
+
+    pub(crate) fn queue_down(&mut self) -> bool {
+        if self.roots.hearth.hp <= 0 || self.road.down() || self.wild.action.riding
+            || self.lift_ticks > 0 || self.bell.view.site.is_some() || self.sky_duel()
+            || self.wild.action.down_tick == Some(self.clock_ticks)
+        {
+            return false;
+        }
+        self.wild.action.down_tick = Some(self.clock_ticks);
+        true
+    }
+
+    // Keep the original full standing clearance probe for saves, solids and
+    // ceilings. The compact target is only for incoming field projectiles.
+    pub(crate) fn lower_stance(&mut self, jump: bool) -> bool {
+        let down = self.wild.action.down_tick.take() == Some(self.clock_ticks)
+            && !jump && !self.wild.action.riding && self.lift_ticks == 0
+            && self.bell.view.site.is_none() && !self.sky_duel();
+        self.wild.action.crouched = down && self.is_grounded();
+        if down {
+            if let Some(line) = self.wild.action.line.as_mut() {
+                line.pay_out();
+                return false;
+            }
+        }
+        down && !self.wild.action.crouched
     }
 
     pub(crate) fn action_step(&mut self, axis: f64) -> (f64, f64) {

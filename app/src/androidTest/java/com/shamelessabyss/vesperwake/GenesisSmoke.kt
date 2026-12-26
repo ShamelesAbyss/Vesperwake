@@ -932,6 +932,7 @@ class GenesisSmoke : Instrumentation() {
     private fun nightThumbs() {
         verifyActionStrip()
         launch()
+        runOnMainSync { verifyJumpContact(checkNotNull(resumed)) }
         waitForVulkanInputWitness()
         waitForStableDock()
         val field=descriptiveView("Vesperwake world")

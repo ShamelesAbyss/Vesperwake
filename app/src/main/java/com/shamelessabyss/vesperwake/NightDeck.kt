@@ -4,6 +4,8 @@ package com.shamelessabyss.vesperwake
 import android.content.Context
 import android.app.Activity
 import android.graphics.Canvas
+import android.graphics.Paint
+import com.shamelessabyss.vesperwake.core.Tile
 import com.shamelessabyss.vesperwake.core.restore
 import android.view.ViewGroup
 import android.widget.Button
@@ -31,18 +33,50 @@ internal class NightDeck(context:Context,private val portrait:HeroPreview,privat
 
     fun editor(activity:Activity)=editAurelia(activity,this,prefs,key,checkNotNull(defaults),
         checkNotNull(deckBounds),opacity)
-    fun combat(road:WaterRoad?,resolve:Int) {
+    private val stroke=Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style=Paint.Style.STROKE
+        strokeCap=Paint.Cap.ROUND
+    }
+    private var guardTime=0
+    private var guardMax=48
+    private var lightTime=0
+    private var focus=-1
+    private var spell=false
+    fun combat(road:WaterRoad?,resolve:Int,armed:Boolean=false,mode:Tile=Tile.AIR,lumen:Int=0) {
         tools[0].isActivated=cursor.smart
         tools[1].isActivated=cursor.fire
         tools[2].isActivated=cursor.locked
         if(health.update(road,resolve))invalidate()
         val state=road?.scenery
         val worn=state?.worn ?: 0
-        if(shownKit!=worn){
-            shownKit=worn
-            use.background.level=weapons.firstOrNull { worn.hasKit(it) } ?: 0
-        }
         val casting=road?.duel==true
+        val action=when {
+            casting || armed -> weapons.firstOrNull { worn.hasKit(it) } ?: 100
+            mode.ordinal in 1..4 -> 100+mode.ordinal
+            else -> 0
+        }
+        if(shownKit!=action){
+            shownKit=action
+            use.background.level=action
+            use.tooltipText=when(action) {
+                0->"Use · Mine"
+                in 101..104->"Use · Place "+mode.name.lowercase()
+                else->"Use · Attack"
+            }
+            // Preserve the accessible action name and announce its mode separately.
+            if(android.os.Build.VERSION.SDK_INT>=30) use.stateDescription=use.tooltipText
+        }
+        val remaining=state?.guardRest ?: 0
+        val wardTicks=state?.ward ?: 0
+        val energy=if(casting && state?.skillKind in 1..11) (state!!.focusWord and 255).coerceAtMost(120) else -1
+        if(remaining!=guardTime || wardTicks!=lightTime || focus!=energy || spell!=casting) {
+            guardTime=remaining
+            guardMax=if(worn.hasKit(6))36 else 48
+            lightTime=wardTicks
+            focus=energy
+            spell=casting
+            invalidate()
+        }
         val label=if(casting)state?.skillName ?: "Hunt skill" else "Hook"
         if(hook.contentDescription!=label){
             hook.contentDescription=label
@@ -54,12 +88,46 @@ internal class NightDeck(context:Context,private val portrait:HeroPreview,privat
         mount.isActivated=state?.riding==true
         ward.isActivated=(state?.ward ?: 0)>0
         guard.isActivated=(state?.guarding ?: 0)>0
-        mount.alpha=opacity/100f*(if(state?.hasStag==true)1f else .65f)
+        mount.alpha=opacity/100f*(if(state?.hasStag==true && !casting)1f else .56f)
+        ward.alpha=opacity/100f*(if(ward.isActivated || lumen>0)1f else .56f)
         guard.alpha=opacity/100f*(if(!guard.isActivated && (state?.guardRest ?: 0)>0).58f else 1f)
+    }
+    // Rings use measured child bounds, including mirrored, resized and
+    // individually moved buttons. No touch layer and no animation clock.
+    private fun rim(c:Canvas,v:Button,progress:Float=0f,ink:Int=0xff8bf8de.toInt()) {
+        if(v.visibility!=VISIBLE || v.width<=0 || v.height<=0)return
+        val x=v.left+v.width*.5f
+        val y=v.top+v.height*.5f
+        val unit=minOf(v.width,v.height).toFloat()
+        fun arc(r:Float,from:Float,span:Float,width:Float,color:Int) {
+            stroke.color=color
+            stroke.alpha=(stroke.alpha*v.alpha).toInt()
+            stroke.strokeWidth=maxOf(1f,width*unit)
+            val d=r*unit
+            c.drawArc(x-d,y-d,x+d,y+d,from,span,false,stroke)
+        }
+        // The two inset strokes sit inside the existing gold rim.
+        arc(.407f,204f,128f,.016f,0x70fff3cd)
+        arc(.405f,26f,128f,.022f,0x890d0925.toInt())
+        if(progress>0f) {
+            arc(.471f,0f,360f,.045f,0xed1d1026.toInt())
+            arc(.471f,-90f,360f*progress.coerceAtMost(1f),.032f,ink)
+        }
+        if(v.isPressed || v.isFocused){
+            arc(.366f,0f,360f,.027f,0xfffff1b8.toInt())
+            for(i in 0..3)arc(.481f,i*90f-14f,28f,.03f,0xffffe6a2.toInt())
+        }
     }
     override fun dispatchDraw(canvas:Canvas) {
         deckBounds?.let { health.draw(canvas,it) }
         super.dispatchDraw(canvas)
+        rim(canvas,guard,guardTime.toFloat()/guardMax,if(guard.isActivated)0xff8bf8de.toInt() else 0xffffa76c.toInt())
+        rim(canvas,ward,lightTime/600f,0xffecadff.toInt())
+        rim(canvas,hook,if(spell)focus/120f else if(hook.isActivated)1f else 0f)
+        rim(canvas,mount,if(mount.isActivated)1f else 0f)
+        rim(canvas,jump)
+        rim(canvas,use)
+        rim(canvas,interact)
     }
     private var deckBounds:NightLayout?=null
     init {
