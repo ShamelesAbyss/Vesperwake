@@ -18,7 +18,7 @@ internal class PatrolMember(val slot:Int,val count:Int,val species:Int,val state
 /** The wire has no entity ID. Keep the original ordered slot only while
  * composition and motion are unambiguous. Never search for a replacement. */
 internal class PatrolLock private constructor(private val member:PatrolMember,
-    private val session:Long,private val tick:Long,private val token:Any) {
+    private val session:Long,private val tick:Long,private val token:Any,private val hitTick:Long?) {
     val point=WorldPoint(member.x,member.y)
     val hp=member.hp
 
@@ -54,10 +54,17 @@ internal class PatrolLock private constructor(private val member:PatrolMember,
                     val was=prior.member
                     if(was.slot!=i || was.count!=actor.count || was.species!=actor.species || actor.hp>was.hp)continue
                     val tolerance=.06+dt*.065
-                    if(hypot(actor.x-was.x,actor.y-was.y)>tolerance)continue
+                    // Give the same injured slot room for the horizontal impulse
+                    // in the Rust adapter (11 tiles/s for at most ten ticks).
+                    // Never expand vertical, visibility or identity tolerance.
+                    val age=prior.hitTick?.let { tick-it }
+                    val kick=if(actor.hp<was.hp || age!=null && age in 0L..10L)
+                        minOf(1.02,dt*(11.0/60.0)) else 0.0
+                    fun near(a:PatrolMember)=hypot(maxOf(0.0,abs(a.x-was.x)-kick),a.y-was.y)<=tolerance
+                    if(!near(actor))continue
                     val other=if(i==0)second else first
                     if(other!=null && other.species==was.species &&
-                        hypot(other.x-was.x,other.y-was.y)<=tolerance)return null
+                        near(other))return null
                 }
                 val dx=actor.x-x
                 val dy=actor.y-y
@@ -71,7 +78,8 @@ internal class PatrolLock private constructor(private val member:PatrolMember,
             val actor=best ?: return null
             if(second!=null && first.species==second.species &&
                 hypot(first.x-second.x,first.y-second.y)<.1)return null
-            return PatrolLock(actor,road.session,tick,prior?.token ?: Any())
+            val hit=if(prior!=null && actor.hp<prior.hp)tick else prior?.hitTick
+            return PatrolLock(actor,road.session,tick,prior?.token ?: Any(),hit)
         }
 
         // Supercover the short visible segment, including both faces at a

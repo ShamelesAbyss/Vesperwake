@@ -221,6 +221,14 @@ internal object NightHuntChecks {
         check(pick(scene(next.copyOf().apply { this[0]=393237 }),east)==null)
         val injured=checkNotNull(pick(scene(next.copyOf().apply { this[3]=24 }),east,tick=32))
         check(pick(scene(next),injured,tick=33)==null)
+        val shove=next.copyOf().apply { this[1]=321;this[3]=30 }
+        val pushed=checkNotNull(pick(scene(shove),east,tick=35))
+        val drift=shove.copyOf().apply { this[1]+=11 }
+        check(pick(scene(drift),pushed,tick=36)!=null)
+        check(pick(scene(shove.copyOf().apply { this[3]=40 }),east,tick=35)==null)
+        check(pick(scene(shove.copyOf().apply { this[2]-=36 }),east,tick=35)==null)
+        check(pick(scene(shove.copyOf().apply { this[5]=258 }),east,tick=35)==null)
+        check(pick(scene(drift),pick(scene(shove),pushed,tick=45)!!,tick=46)==null)
         check(pick(prior=west){x,_->x!= -2}==null) // no silent switch
         check(pick(steer=left){x,_->x!= -2}?.point==east.point)
         check(pick { x,_->x==0 }==null)
@@ -259,6 +267,11 @@ internal object NightHuntChecks {
         }
         val clock=3 or (90 shl 8) or (20 shl 16)
         val live=scene(clock)
+        val header=intArrayOf(0x4c455631,0,0,0,0,12 shl 16,0,0)
+        val wild=IntArray(28).apply { this[0]=0x574c4431 }
+        check(LeviathanScene.decode(header,8,wild)?.recovery==12)
+        header[5]=2
+        check(LeviathanScene.decode(header,8,wild)==null)
         check(live.riposte==90 && live.recovery==20)
         for(empty in listOf(scene(clock,true),scene(3),scene(-1))) {
             check(empty.riposte==0 && empty.recovery==0)

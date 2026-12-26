@@ -52,7 +52,7 @@ internal class NightDeck(context:Context,private val portrait:HeroPreview,privat
         tools[2].isActivated=cursor.locked
         // Selected means the weapon is drawn. Activated means an actual lock.
         // Both states survive mirroring and remapping of this same button.
-        tools[2].isSelected=armed
+        tools[2].isSelected=armed && !cursor.locked
         if(health.update(road,resolve))invalidate()
         val state=road?.scenery
         val worn=state?.worn ?: 0

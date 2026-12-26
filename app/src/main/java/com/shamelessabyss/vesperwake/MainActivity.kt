@@ -2571,6 +2571,18 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private val groveGrip=GroveGrip()
     private var presentedBuild:BuildPreview?=null
     private var weaponLatched=false
+    @Volatile private var fieldStrikes=0
+    // WLD1 includes the cell under the Hero. Query after movement so crossing
+    // a tile boundary cannot invalidate an otherwise timely field input.
+    // Hunts, menu actions and construction still require their displayed revision.
+    private val fieldWild=IntArray(28)
+    private fun fieldCommand(session:Long,verb:Int,vector:Int):Boolean {
+        val rt=nativeWorldRuntime ?: return false
+        if(session<=0 || session!=nativeWorldSessionId || (verb!=258 && verb!=262) ||
+            rt.waterRoad(session,0,0,0x574c4431,fieldWild)!=0 ||
+            fieldWild[0]!=0x574c4431 || fieldWild[14]!=0)return false
+        return rt.waterRoad(session,fieldWild[10],verb,vector,roadBuffer)==1
+    }
     private fun Frame.trackPatrol(prior:PatrolLock?,steer:MobileIntent?=null):PatrolLock? {
         if(!fieldArmed || mode!=Tile.AIR || !gameplayAllowed || !atPlayerCamera() || exhausted ||
             armedCamp!=null || bell?.site!=null || stepLease.blocksOrdinary(aimRise) ||
@@ -2651,7 +2663,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         if(mode==Tile.AIR) {
             val road=p.road
             val window=if(fieldArmed && road!=null && !road.duel && road.wild!=null)
-                StrikeWindow(p.clockTicks,road.session,road.wild[10],p.rasterEpoch,p.leviathan?.recovery ?: 0)
+                StrikeWindow(p.clockTicks,road.session,fieldStrikes,p.rasterEpoch,p.leviathan?.recovery ?: 0)
                 else null
             attackTap.set(AimTap(intent.copy(mineRequested=true),groveAim(p,intent),cursor.patrol,
                 controlsGeneration,buildModeRevision,if(released==null)cursor.stroke else null,window))
@@ -2666,7 +2678,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     fun endAttack(commit:Boolean){
         val stroke=cursor.stroke
         if(!commit)stroke?.cancel()
-        if(cursor.held && cursor.canCommit && commit && stroke?.onDown!=true &&
+        if(cursor.held && cursor.canCommit && commit && (stroke?.onDown!=true || cursor.dragging) &&
             (!cursor.dragging || cursor.fire) &&
             (mode!=Tile.AIR || (!cursor.dragging || stroke!=null) && (!cursor.fire || cursor.shortPress())))
             requestUse()
@@ -4051,7 +4063,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             if(guardPressed && !encounter.isExhausted && rustBellSite==null && allowSave) {
                 val patrol=latest?.road?.takeIf { !it.duel && it.expedition && it.session==nativeWorldSessionId }
                 if(patrol?.wild!=null && (fieldArmed || latest?.leviathan!=null) && patrol.verb!=11) {
-                    if(nativeWorldRuntime?.waterRoad(patrol.session,patrol.wild[10],262,0,roadBuffer)==1)
+                    if(fieldCommand(patrol.session,262,0))
                         post { chime(GlassCue.GUARD); tactile() }
                 }
                 latest?.road?.takeIf { it.verb==11 && it.session==nativeWorldSessionId }?.let {
@@ -4263,8 +4275,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 if(g.clockTicks>=echoUntil || !echo.stillThere(g,mark))
                     echoMark=null
             }
-            // Use the displayed WLD1 revision. The engine checks the window,
-            // target, weapon reach and line of sight against the live fight.
+            // Keep hunt actions on their displayed phase. The engine checks
+            // timing, target, reach and line of sight against the live fight.
             val duel=latest?.road?.takeIf { it.session==nativeWorldSessionId && it.duel }?.wild
             // Held aim must not spend an arrow and cancel the player's flight.
             // A deliberate new tap can still override it.
@@ -4283,7 +4295,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             val recovery=if(patrol!=null) latest?.leviathan?.recovery ?: 0 else 0
             val early=tapUse?.window
             if(lockValid && !groveGrip.blocks && fight!=null && allowed &&
-                (early==null || patrol!=null && early.valid(g.clockTicks,nativeWorldSessionId,fight[10],g.terrainEpoch)) &&
+                (early==null || patrol!=null && early.valid(g.clockTicks,nativeWorldSessionId,fieldStrikes,g.terrainEpoch)) &&
                 (tapUse!=null || !travelling && (g.clockTicks%3==0L || recovery==1)) &&
                 camp==null && !treatedStep && armedCamp==null && !stepLease.blocksOrdinary(aimRise) &&
                 gesture.aimActive && gesture.mineRequested && mode==Tile.AIR && atPlayerCamera() &&
@@ -4295,7 +4307,9 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 if(early!=null && early.waitForRecovery(g.clockTicks,recovery)) {
                     // One pending direction only. New touches always win.
                     attackTap.compareAndSet(null,tapUse)
-                } else if(nativeWorldRuntime?.waterRoad(nativeWorldSessionId,fight[10],258,vector,roadBuffer)==1) {
+                } else if(if(patrol!=null) recovery<=1 && fieldCommand(nativeWorldSessionId,258,vector)
+                    else nativeWorldRuntime?.waterRoad(nativeWorldSessionId,fight[10],258,vector,roadBuffer)==1) {
+                    if(patrol!=null)fieldStrikes++
                     stroke?.accepted()
                     // Refresh the existing save path for successful ranged spends only.
                     val gear=latest?.road?.scenery?.worn ?: 0

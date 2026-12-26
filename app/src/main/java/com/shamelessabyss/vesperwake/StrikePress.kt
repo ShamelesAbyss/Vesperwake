@@ -16,11 +16,11 @@ internal class StrikePress {
  * may wait for the same swing to finish. A later phase, terrain edit, target
  * change or another accepted attack invalidates it. No damage is predicted. */
 internal class StrikeWindow(
-    private val issued:Long, private val session:Long, private val revision:Int,
+    private val issued:Long, private val session:Long, private val strikeNumber:Int,
     private val terrain:Long, private val remaining:Int
 ) {
-    fun valid(now:Long,liveSession:Long,liveRevision:Int,liveTerrain:Long):Boolean =
-        session>0 && session==liveSession && revision==liveRevision && terrain==liveTerrain &&
+    fun valid(now:Long,liveSession:Long,currentStrike:Int,liveTerrain:Long):Boolean =
+        session>0 && session==liveSession && strikeNumber==currentStrike && terrain==liveTerrain &&
             now-issued in 0L..8L
     fun waitForRecovery(now:Long,left:Int):Boolean =
         remaining in 2..6 && left in 2..remaining && now-issued in 0L until remaining.toLong()

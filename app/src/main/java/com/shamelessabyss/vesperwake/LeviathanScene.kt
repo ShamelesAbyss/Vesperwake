@@ -39,7 +39,7 @@ internal class LeviathanScene private constructor(private val words: IntArray, p
 
         fun decode(src: IntArray, used: Int, wild: IntArray): LeviathanScene? {
             if (wild.size != 28 || wild[0] != 0x574c4431 ||
-                used <= HEADER || used > src.size || src[0] != 0x4c455631 ||
+                used < HEADER || used > src.size || src[0] != 0x4c455631 ||
                 src[1] !in 0..64 || src[2] !in 0..16 || src[3] !in 0..32 ||
                 used != HEADER + src[1]*SHOT + src[2]*LINK + src[3]*ACTOR) return null
             val boss = when {
@@ -47,6 +47,10 @@ internal class LeviathanScene private constructor(private val words: IntArray, p
                 wild[14] in 1..3 && wild[11] in 1..10 -> wild[11]
                 else -> return null
             }
+            // A final blow may clear the last actor while a weapon is
+            // recovering. Keep only a valid, live field clock in that case.
+            if(used==HEADER && (boss!=0 || ((src[5] ushr 16 and 255) !in 1..20 &&
+                    (src[5] ushr 8 and 255) !in 1..90)))return null
             return LeviathanScene(src.copyOf(used), boss)
         }
     }
