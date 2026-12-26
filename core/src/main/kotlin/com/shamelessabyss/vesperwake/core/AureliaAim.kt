@@ -98,6 +98,7 @@ class WorldContact {
         // packet. Keep its world point through the same slop used for taps.
         // After a deliberate drag, each actual finger move steers again.
         moved=moved || hypot(px-startX,py-startY)>.2f*unit
+        if(moved && anchor!=null && hypot(px-x,py-y)<.015f*unit)return true
         if(moved && (px!=x || py!=y))anchor=null
         x=px;y=py
         return true
