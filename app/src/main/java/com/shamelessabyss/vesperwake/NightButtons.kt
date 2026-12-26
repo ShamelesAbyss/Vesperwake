@@ -205,8 +205,18 @@ internal fun nightButtonPixels(label:String):IntArray? {
     return px
 }
 
+private fun buttonStamp(label:String):Bitmap? {
+    val pixels=AureliaActionArt.pixels(label) ?: nightButtonPixels(label) ?: return null
+    val n=if(pixels.size==256)16 else AureliaActionArt.SIZE
+    return Bitmap.createBitmap(pixels,n,n,Bitmap.Config.ARGB_8888)
+}
+
+private fun Button.ink(bitmap:Bitmap)=BitmapDrawable(resources,bitmap).apply {
+    setFilterBitmap(false)
+}
+
 /** A 48 dp control keeps the parent layout's exact hit area, input listeners and spoken action.
- * Level zero is the pick. Other levels are the actual stock icons from the open pack. */
+ * Use levels are pick (0), equipped Kit weapon (1..28), bare attack (100) or build (101..104). */
 internal fun styleNightButton(button:Button,label:String) {
     val resources=button.resources
     val density=resources.displayMetrics.density
@@ -215,19 +225,32 @@ internal fun styleNightButton(button:Button,label:String) {
     val round=use || aux || label in listOf("Guard","Jump","Ward","Interact","Hook","Mount")
     val icon=if(use) {
         val sprites=NightPackIcons(resources)
+        val sweep=checkNotNull(buttonStamp("Attack"))
         LevelListDrawable().apply {
-            addLevel(0,0,sprites.badge(nightToolArt(Tile.AIR),32))
-            for(id in listOf(1,2,13,14,15,16,23,26,27,28))addLevel(id,id,sprites.badge(id,32))
+            addLevel(0,0,button.ink(checkNotNull(buttonStamp("Use"))))
+            // The underlay changes neither the equipment nor the movable
+            // icon layer used by setAimKnob. Each child owns its callback.
+            for(id in listOf(1,2,13,14,15,16,23,26,27,28,100)) {
+                val badge=if(id==100) button.ink(checkNotNull(buttonStamp("Sword"))) else {
+                    ArsenalFrames.forItem(id)?.let { clip ->
+                        val lit=AureliaActionArt.backlit(clip.badge())
+                        button.ink(Bitmap.createBitmap(lit,32,32,Bitmap.Config.ARGB_8888))
+                    } ?: sprites.badge(id,32)
+                }
+                val active=LayerDrawable(arrayOf(button.ink(sweep),badge))
+                active.paddingMode=LayerDrawable.PADDING_MODE_STACK
+                addLevel(id,id,active)
+            }
+            for(id in 101..104) {
+                addLevel(id,id,sprites.badge(nightToolArt(Tile.entries[id-100]),32))
+            }
         }
     } else if(label=="Hook"){
         LevelListDrawable().apply {
             val skills=arrayOf("Hook","Hunt axe","Hunt blade","Ember","Frost","Storm","Bell pulse",
                 "Briar bloom","Stillwater","Fault line","Riptide","Nova","Ember")
             for(i in skills.indices){
-                val pixels=checkNotNull(nightButtonPixels(skills[i]))
-                val art=BitmapDrawable(resources,Bitmap.createBitmap(pixels,16,16,Bitmap.Config.ARGB_8888))
-                art.setFilterBitmap(false)
-                addLevel(i,i,art)
+                addLevel(i,i,button.ink(checkNotNull(buttonStamp(skills[i]))))
             }
         }
     } else if(label=="Cycle tool") {
@@ -238,10 +261,7 @@ internal fun styleNightButton(button:Button,label:String) {
             }
         }
     } else {
-        val pixels=nightButtonPixels(label) ?: return
-        BitmapDrawable(resources,Bitmap.createBitmap(pixels,16,16,Bitmap.Config.ARGB_8888)).apply {
-            setFilterBitmap(false)
-        }
+        button.ink(buttonStamp(label) ?: return)
     }
     val states=arrayOf(intArrayOf(-android.R.attr.state_enabled),intArrayOf(android.R.attr.state_pressed),
         intArrayOf(android.R.attr.state_focused),intArrayOf(android.R.attr.state_selected),
@@ -262,7 +282,7 @@ internal fun styleNightButton(button:Button,label:String) {
         setStroke((density*(if(use)2f else 1.1f)).toInt().coerceAtLeast(1),
             ColorStateList(states,intArrayOf(0x77413454,focus,0xff98ebde.toInt(),focus,focus,idle)))
     }
-    val content=LayerDrawable(arrayOf(InsetDrawable(shell,if(aux).12f else .05f),InsetDrawable(icon,if(aux).265f else if(round).19f else .17f)))
+    val content=LayerDrawable(arrayOf(InsetDrawable(shell,if(aux).12f else .05f),InsetDrawable(icon,if(aux).235f else if(round).19f else .17f)))
     content.paddingMode=LayerDrawable.PADDING_MODE_STACK
     button.backgroundTintList=null
     button.background=RippleDrawable(ColorStateList.valueOf(0x6cefe4ff),content,null)
