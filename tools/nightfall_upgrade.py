@@ -5,7 +5,7 @@ import re
 import subprocess
 import time
 import xml.etree.ElementTree as ET
-from smoke_official_apk import PKG, enter_hero_name, need, stage, verified_discovery_row, xy
+from smoke_official_apk import PKG, find, enter_hero_name, need, stage, verified_discovery_row, xy
 
 from verify_nightfall_upgrade import CONVERGENCE as BASELINE, OVERDRIVE, WAYFARER, RAINLINE, HEARTSTRIKE, AURELIA, PARALLAX, SPELLFLIGHT, AFTERCURRENT, RAINFORGE, MOONREACH, SKYSTEP, COUNTERLIGHT, WAYFIRE, KILNFALL
 
@@ -38,6 +38,33 @@ def mine_behind(baseline, adb, wait, stock, radial=False):
         if sum(stock().values()) > initial:
             return
     raise RuntimeError("No stock mined on the official baseline")
+
+
+def read_field(nodes, adb, label, prefix=False):
+    """Seek a report row without tapping a neighbouring action."""
+    deadline = time.monotonic() + 45
+    scrolls = 0
+    while time.monotonic() < deadline:
+        try:
+            tree = nodes()
+        except (RuntimeError, ET.ParseError, subprocess.TimeoutExpired):
+            time.sleep(.35)
+            continue
+        target = find(tree, label, prefix)
+        if target is not None:
+            xy(target)
+            return target
+        if scrolls >= 5:
+            break
+        pane = next((n for n in tree if n.get("class") == "android.widget.ScrollView"
+                     and n.get("scrollable") == "true"), None)
+        if pane is not None:
+            l,t,r,b = xy(pane)
+            x = (l+r)//2
+            adb("shell","input","swipe",x,b-(b-t)//5,x,t+(b-t)//3,400)
+            scrolls += 1
+        time.sleep(.35)
+    raise RuntimeError("Missing report row " + label)
 
 
 def exercise(args, adb, wait, tap, tap_id, nodes, position, stock, png, tap_setting):
@@ -336,9 +363,12 @@ def exercise(args, adb, wait, tap, tap_id, nodes, position, stock, png, tap_sett
             tap_setting("Field report")
             wait("Wildlife nearby")
             wait("Sky and shelter")
-            terrain=wait("Rebuilds",prefix=True)["text"]
+            terrain=read_field(nodes,adb,"Rebuilds",prefix=True)["text"]
             need("parallel" in terrain and "Pans" in terrain,"Missing terrain reading "+terrain)
             checkpoint(f"v{first+1}-field-report",terrain=terrain)
+            if first >= 18:
+                read_field(nodes,adb,"Display and pacing")
+                checkpoint(f"v{first+1}-pacing")
         stage("SIGNED_STARWEAVE_UPGRADE_PASS" if first==17 else "SIGNED_KILNFALL_UPGRADE_PASS" if first==16 else "SIGNED_WAYFIRE_UPGRADE_PASS" if first==15 else "SIGNED_COUNTERLIGHT_UPGRADE_PASS" if first==14 else "SIGNED_SKYSTEP_UPGRADE_PASS" if first==13 else "SIGNED_MOONREACH_UPGRADE_PASS" if first==12 else "SIGNED_RAINFORGE_UPGRADE_PASS" if first==11 else "SIGNED_AFTERCURRENT_UPGRADE_PASS" if first==10 else "SIGNED_SPELLFLIGHT_UPGRADE_PASS" if first==9 else "SIGNED_PARALLAX_UPGRADE_PASS" if first==8 else "SIGNED_AURELIA_UPGRADE_PASS" if first==7 else "SIGNED_HEARTSTRIKE_UPGRADE_PASS" if first==6 else "SIGNED_RAINLINE_UPGRADE_PASS")
 
     def upgrade_overdrive():

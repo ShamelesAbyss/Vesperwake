@@ -1,10 +1,25 @@
 import unittest
 from unittest.mock import Mock, call, patch
 
-from nightfall_upgrade import mine_behind
+from nightfall_upgrade import mine_behind, read_field
 from smoke_official_apk import close_keyboard, enter_hero_name, verified_discovery_row
 
 from verify_nightfall_upgrade import compare, CONVERGENCE, OVERDRIVE, WAYFARER, RAINLINE, HEARTSTRIKE, AURELIA, PARALLAX, SPELLFLIGHT, AFTERCURRENT, RAINFORGE, MOONREACH, SKYSTEP, COUNTERLIGHT, WAYFIRE, KILNFALL, PKG, OWNER_CERT, NATIVE_RELEASE_MEMBER
+
+
+class ViewportTests(unittest.TestCase):
+    @patch("nightfall_upgrade.time.sleep")
+    def test_report_only_scrolls_in_the_pane(self, _):
+        pane = {"class":"android.widget.ScrollView","scrollable":"true","bounds":"[60,100][340,700]"}
+        row = {"text":"Rebuilds   2","enabled":"true","bounds":"[80,300][280,400]"}
+        adb = Mock()
+        nodes = Mock(side_effect=[RuntimeError("rotating"),[pane],[pane,row]])
+        self.assertIs(read_field(nodes,adb,"Rebuilds",prefix=True),row)
+        adb.assert_called_once_with("shell","input","swipe",200,580,200,300,400)
+        adb.reset_mock()
+        with self.assertRaisesRegex(RuntimeError, "Missing report"):
+            read_field(lambda:[pane],adb,"Display and pacing")
+        self.assertEqual(adb.call_count,5)
 
 
 class UpgradeGateTests(unittest.TestCase):
