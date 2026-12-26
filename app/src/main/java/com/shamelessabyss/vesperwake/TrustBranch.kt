@@ -9,6 +9,7 @@ import android.view.View
 /** Two flowers on a branch. Filled flowers count recorded quiet visits.
  * A dormant bud and an open flower differ by silhouette as well as colour. */
 internal class TrustBranch(context:Context,private val count:Int):View(context) {
+    constructor(context:Context):this(context,0)
     private val brush=Paint()
     init {
         require(count in 0..2)
