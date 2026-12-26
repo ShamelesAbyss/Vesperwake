@@ -6,9 +6,10 @@ import kotlin.math.*
 
 /** Detached JNI journey using only the game's real world factory, commands
  * and save codec. No live slot, device input or render evidence is inferred. */
-internal fun verifyKilnJourney() {
+internal fun android.app.Instrumentation.verifyKilnJourney() {
     if(!BuildConfig.EIDOLITH_NATIVE)return
-    EidolithNativeRuntime().use { rt ->
+    val rt=EidolithNativeRuntime()
+    try {
         check(rt.start())
         val id=0x0909090909090909L
         val start=checkNotNull(rt.createWatershed(42,UUID(id,id),1,1,null,unified=true))
@@ -94,5 +95,7 @@ internal fun verifyKilnJourney() {
         val final=read(102)
         check(final[10]==32 && final[13]==before[13]-6 && final[14]==before[14]+4)
         android.util.Log.i("Wayfire","KILN_JNI_PASS seed=42 column=-365 copper=32 stone=+4 earth=-6 reopen=2")
+    } finally {
+        runOnMainSync { rt.close() }
     }
 }

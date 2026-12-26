@@ -2,6 +2,7 @@
 
 ## v0.0.17 · [Kilnfall](release/v0.0.17.md)
 
+- Check opening film sync after starting the audio device so a cold route can catch up before the music becomes audible.
 - Return to lit watches to make balm, masonry, Frost ammunition and Lightglass with local half-price recipes.
 - Follow a moving wound after an early return in all ten hunts. Strike between the marks for critical damage.
 - Improve flight, landing, swimming and ground contact for Foundry wildlife.
