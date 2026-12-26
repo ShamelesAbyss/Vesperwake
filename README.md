@@ -19,6 +19,8 @@ Play as the **Surveyor** or choose a **Hero**. Cut a staircase into a cliff, bui
   <a href="#first-expedition">Start playing</a> &nbsp; · &nbsp; <a href="#gallery">Screenshots</a> &nbsp; · &nbsp; <a href="#the-parallax-chronicle">Combat</a> &nbsp; · &nbsp; <a href="#the-aurelia-deck">Controls</a> &nbsp; · &nbsp; <a href="#the-world-remembers">Nine destinations</a> &nbsp; · &nbsp; <a href="#soundtrack">Music</a> &nbsp; · &nbsp; <a href="#eidolith">Engine</a> &nbsp; · &nbsp; <a href="#build">Build</a> &nbsp; · &nbsp; <a href="#in-memory">In memory</a>
 </p>
 
+**[Spellflight · v0.0.10](release/v0.0.10.md) is in qualification.** Throw an axe across the Regent’s guard, follow a Bell pulse into cover, or furnish a cabin to welcome Wick, Ivy and Bran. The download above stays on the verified build until upgrade checks pass.
+
 **[Parallax · v0.0.9](release/v0.0.9.md) is now available as a stable signed release.** Ten hunts gain signature final-phase attacks, precision interrupts, distinct weapon arcs, ward channeling and native combat feedback. [Release and qualification evidence](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.9).
 
 **[Aurelia · v0.0.8](release/v0.0.8.md)** brings an editable radial HUD, targeting profiles, hunt defenses and a full-frame opening. In an expedition, choose **Pause → Edit HUD layout** to adjust this screen’s controls. Drag a control to move it, then adjust its size and opacity. The opening always shows the entire film, even when you fold or unfold the screen.
