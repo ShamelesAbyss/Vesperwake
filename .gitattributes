@@ -47,3 +47,18 @@
 /engine/eidolith/tests/living_terrain.rs text eol=lf
 /engine/eidolith/tests/lumen_v2.rs text eol=lf
 /engine/eidolith/tests/projectiles.rs text eol=lf
+
+# NOOSPHERE 2D modules and upstream integration tests
+/engine/eidolith/src/agent_budget.rs text eol=lf
+/engine/eidolith/src/biosphere_v2.rs text eol=lf
+/engine/eidolith/src/cortex.rs text eol=lf
+/engine/eidolith/src/hereditas.rs text eol=lf
+/engine/eidolith/src/hyperion.rs text eol=lf
+/engine/eidolith/src/mnemosyne.rs text eol=lf
+/engine/eidolith/src/noosphere_checkpoint.rs text eol=lf
+/engine/eidolith/src/noosphere_learning.rs text eol=lf
+/engine/eidolith/src/noosphere_neural.rs text eol=lf
+/engine/eidolith/src/noosphere_telemetry.rs text eol=lf
+/engine/eidolith/src/synapse.rs text eol=lf
+/engine/eidolith/src/cataclysm/frontier/resident.rs text eol=lf
+/engine/eidolith/tests/noosphere*.rs text eol=lf

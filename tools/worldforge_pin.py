@@ -58,6 +58,18 @@ NAMES.update(BASE + n for n in [
     "tests/worldforge_scheduling.rs",
     "tests/worldforge_terrain.rs"
 ])
+NOOSPHERE = (
+    "agent_budget", "biosphere_v2", "cortex", "hereditas", "hyperion",
+    "mnemosyne", "noosphere_checkpoint", "noosphere_learning",
+    "noosphere_neural", "noosphere_telemetry", "synapse",
+)
+NAMES.update(BASE + "src/" + name + ".rs" for name in NOOSPHERE)
+NAMES.update(BASE + name for name in (
+    "src/cataclysm/frontier/resident.rs",
+    "tests/noosphere_integrated.rs",
+    "tests/noosphere_learning_replay.rs",
+    "tests/noosphere_slice.rs",
+))
 LICENSE = BASE + "WORLD_FORGE_LICENSE"
 PATH = re.compile(BASE + r"src/worldforge/(?:cosmogenesis|overdrive)/[a-z_]+\.rs")
 
@@ -131,6 +143,7 @@ def stage(source, pin, old):
         return subprocess.check_output(["git", "-c", "safe.directory=" + source.as_posix(),
                                         "-C", str(source), *args])
     git("merge-base", "--is-ancestor", "16680599fc2a2ba5d548c7d02d236edd7c7c2aae", pin)
+    git("merge-base", "--is-ancestor", "8be5e885e94770352b965be508c9e097e6425de0", pin)
     paths = set(git("ls-tree", "-r", "--name-only", pin).decode().splitlines())
     names = NAMES | {p for p in paths if PATH.fullmatch(p)} | {LICENSE}
     check(not set(old) - names, "review upstream removals manually")
@@ -152,6 +165,8 @@ def stage(source, pin, old):
                       "living_terrain",
                       "lumen_v2",
                       "parallel",
+                      *NOOSPHERE,
+                      "cataclysm::frontier::resident",
                   ],
                   files={n: sha256(b).hexdigest() for n, b in files.items()})
     for name, data in files.items():

@@ -1,6 +1,8 @@
 //! Synchronous propagation: read one immutable epoch including cardinal halos,
 //! publish the next only after all admitted chunks finish. Never writes terrain.
 use super::*;
+mod resident;
+pub use resident::{EpochProgress, FrontierError, ResidentFrontier};
 use crate::{
     chunk::{Chunk, CHUNK_SIDE},
     genesis::AREA,

@@ -2,6 +2,17 @@
 #![forbid(unsafe_code)]
 
 pub mod aegis;
+pub mod agent_budget;
+pub mod biosphere_v2;
+pub mod cortex;
+pub mod hereditas;
+pub mod hyperion;
+pub mod mnemosyne;
+pub mod noosphere_checkpoint;
+pub mod noosphere_learning;
+pub mod noosphere_neural;
+pub mod noosphere_telemetry;
+pub mod synapse;
 pub mod boss_engine;
 pub mod cataclysm;
 pub mod chunk;
