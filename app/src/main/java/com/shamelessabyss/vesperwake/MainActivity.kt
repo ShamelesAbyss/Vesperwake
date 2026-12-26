@@ -1787,7 +1787,7 @@ class MainActivity : Activity(), MenuSaveOwner {
                 true
             }
             val aux=listOf(nativeControl("Smart Cursor",""){field.cursor.toggleSmart()},
-                nativeControl("Aim mode",""){field.cursor.toggleFire()},
+                nativeControl("Aim mode",""){field.toggleAimMode()},
                 nativeControl("Target lock",""){field.targetLock()},auto,
                 nativeControl("Cycle profile",""){field.cursor.cycle();deck?.requestLayout()})
             val layer=NightDeck(this,face,hotbar,
@@ -2580,10 +2580,17 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             else Tile.BEDROCK
         }
     }
-    private fun requestUse(){
+    fun toggleAimMode() {
+        // Require an already deflected lower stick to recenter before auto-use.
+        hud.mining(mode==Tile.AIR)
+        mobile=hud.intent
+        attackTap.set(null)
+        cursor.toggleFire()
+    }
+    private fun requestUse(released:WorldPoint?=null){
         val p=latest ?: return
         if(!gameplayAllowed || !atPlayerCamera() || armedCamp!=null || stepLease.blocksOrdinary(aimRise))return
-        val intent=resolvedControls()
+        val intent=if(released==null)resolvedControls() else mobile.directTap(released,p.x,p.y) ?: return
         if(!intent.aimActive)return
         if(mode==Tile.AIR) {
             attackTap.set(AimTap(intent.copy(mineRequested=true),groveAim(p,intent)))
@@ -5530,11 +5537,11 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         if(BuildConfig.DEBUG && (event.actionMasked==MotionEvent.ACTION_POINTER_UP || event.actionMasked==MotionEvent.ACTION_CANCEL))
             android.util.Log.i("VesperInputProof","dispatch " + event.actionMasked + " pointers=" + event.pointerCount +
                 " generation=" + controlsGeneration)
-        val directUse=BuildConfig.NIGHTFALL && !controlProfile.cameraPeek && atPlayerCamera() &&
-            cursor.touch(event,hud.cameraBoundary,controlProfile.offsetCursor,mode!=Tile.AIR)
+        val directUse=if(BuildConfig.NIGHTFALL && !controlProfile.cameraPeek && atPlayerCamera())
+            cursor.touch(event,hud.cameraBoundary,controlProfile.offsetCursor,mode!=Tile.AIR) else null
         val used=hud.handle(event)
         mobile=hud.intent
-        if(directUse)requestUse()
+        if(directUse!=null)requestUse(directUse)
         if(event.actionMasked==MotionEvent.ACTION_CANCEL) {
             clearSwitchback()
             newBuildAim()

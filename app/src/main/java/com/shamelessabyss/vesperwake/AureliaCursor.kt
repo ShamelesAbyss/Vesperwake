@@ -37,7 +37,6 @@ internal class AureliaCursor(private val context:Context) {
     @Volatile var direct=false;private set
     @Volatile var held=false;private set
     @Volatile var dragging=false;private set
-    @Volatile private var since=0L
     @Volatile private var pressed=0L
     @Volatile private var boss=0
     private var touchOffset=0
@@ -83,6 +82,7 @@ internal class AureliaCursor(private val context:Context) {
         message(if(smart)"Smart Cursor" else "Manual Cursor")
     }
     fun toggleFire(){
+        release()
         fire=!fire
         prefs.edit().putBoolean(key+"fire",fire).apply()
         message(if(fire)"Aim and Use" else "Aim Only")
@@ -157,8 +157,12 @@ internal class AureliaCursor(private val context:Context) {
         locked=false;unit=0f;centered=false;pinned=false
     }
     fun shortPress()=SystemClock.uptimeMillis()-pressed<125
-    fun press(){pressed=SystemClock.uptimeMillis();held=true;dragging=false;lastTouch=pressed}
+    fun press(){
+        contact.disarm()
+        pressed=SystemClock.uptimeMillis();held=true;dragging=false;lastTouch=pressed
+    }
     fun release(){
+        contact.disarm()
         if(dragging)memory.release(SystemClock.uptimeMillis())
         held=false;dragging=false;centered=false
     }
@@ -180,27 +184,28 @@ internal class AureliaCursor(private val context:Context) {
         memory.steer(ray,lastTouch)
         dragging=true
     }
-    private fun sample(now:Long) {
+    private fun sample(now:Long):WorldPoint? {
         val anchored=contact.anchored
         val aim=contact.project(touchOffset,mx,my,cameraX,cameraY,unit)
-        if(aim==null){direct=false;memory.clear();pinned=false;return}
-        if(anchored && pinned)return
+        if(aim==null){direct=false;memory.clear();pinned=false;return null}
+        if(anchored && pinned)return aim
         pinned=true
         memory.pin(aim,now)
         lastTouch=now
+        return aim
     }
-    fun touch(e:MotionEvent,top:Float,offset:Boolean,placing:Boolean):Boolean {
+    fun touch(e:MotionEvent,top:Float,offset:Boolean,placing:Boolean):WorldPoint? {
         val i=e.actionIndex
         val id=e.getPointerId(i)
         val now=SystemClock.uptimeMillis()
         when(e.actionMasked){
             MotionEvent.ACTION_DOWN,MotionEvent.ACTION_POINTER_DOWN -> {
-                if(e.actionMasked==MotionEvent.ACTION_DOWN)contact.cancel()
-                if(e.getY(i)>=top || unit<=0f || dragging)return false
-                if(!contact.down(id,e.getX(i),e.getY(i),now,steady && !inDuel)){
-                    direct=false;memory.clear();pinned=false;return false
+                if(e.actionMasked==MotionEvent.ACTION_DOWN){contact.cancel();direct=false}
+                if(e.getY(i)>=top || unit<=0f || dragging)return null
+                if(!contact.down(id,e.getX(i),e.getY(i),now,steady && !inDuel,allowUse=fire && !held)){
+                    direct=false;memory.clear();pinned=false;return null
                 }
-                locked=false;since=now
+                locked=false
                 touchOffset=if(lift==0){if(offset)1 else 0}else lift-1
                 direct=true
                 sample(now)
@@ -213,22 +218,23 @@ internal class AureliaCursor(private val context:Context) {
                 }
             }
             MotionEvent.ACTION_UP,MotionEvent.ACTION_POINTER_UP -> {
-                if(id==contact.owner){
+                val released=if(id==contact.owner){
                     contact.move(id,e.getX(i),e.getY(i),unit)
-                    sample(now)
+                    val point=sample(now)
                     // Start the movement-aim grace period at release, even
                     // after a stationary hold lasting several seconds.
                     if(pinned){memory.release(now);lastTouch=now}
                     direct=false
-                }
-                return contact.up(id,now,placing) && fire && pinned
+                    point
+                } else null
+                return if(contact.up(id,now,placing) && fire && pinned)released else null
             }
             MotionEvent.ACTION_CANCEL -> {
                 contact.cancel()
                 if(direct){memory.clear();pinned=false;direct=false}
             }
         }
-        return false
+        return null
     }
     /** Direction and magnitude are independent from walking. A lock can
      * track a live WLD1 boss only. Rust evaluates timing, ammo, reach and walls. */
@@ -256,7 +262,7 @@ internal class AureliaCursor(private val context:Context) {
         val ax=if(length>.0001)dx/length else 1.0
         val ay=if(length>.0001)dy/length else 0.0
         val use=trigger || (held && !centered && fire && (dragging || now-pressed>=125)) ||
-            (direct && fire && now-since>=WorldContact.HOLD_MS) || (!manual && fire && base.mineRequested)
+            (direct && fire && contact.holdingUse(now)) || (!manual && fire && base.mineRequested)
         val cursor=target ?: WorldPoint(x+ax*ToolRay.MAX_RANGE,y+ay*ToolRay.MAX_RANGE)
         return base.copy(aimX=ax,aimY=ay,aimActive=true,mineRequested=use,point=cursor,
             smart=smart && !(pinned && target!=null && !tracking),locked=tracking,aimStick=if(manual)null else base.aimStick)
