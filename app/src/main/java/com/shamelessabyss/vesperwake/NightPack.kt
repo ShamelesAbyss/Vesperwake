@@ -4,6 +4,8 @@ package com.shamelessabyss.vesperwake
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.drawable.BitmapDrawable
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.ColorDrawable
@@ -42,7 +44,11 @@ internal class NightPack(
     var onMake:((BackpackCatalog.Plan,Int)->Unit)?=null
     var onRoad:(Long,Int)->Unit={_,_->}
 
-    private enum class Tab { PACK, GEAR, CRAFT, STORAGE }
+    private enum class Tab { PACK, GEAR, CRAFT, STORAGE, HUNTS }
+    private val guide by lazy(LazyThreadSafetyMode.NONE) { HuntGuide(road,stock) }
+    private var huntPage=0
+    private var huntRoute=0
+    private val huntIcons=mutableMapOf<String,Bitmap>()
     private var stores:NightStores?=null
     private var tab=if(gear) Tab.GEAR else Tab.PACK
     private val golden=FieldworkSkin.amber
@@ -171,8 +177,9 @@ internal class NightPack(
     init {
         window.setCanceledOnTouchOutside(true)
         for((n,item) in Tab.entries.withIndex()) {
-            val next=button(listOf("Pack","Gear","Craft","Storage")[n]) {
-                if(tab!=item) {
+            val next=button(listOf("Pack","Gear","Craft","Storage","Hunts")[n]) {
+                if(item==Tab.HUNTS) showHuntPage()
+                else if(tab!=item) {
                     leaveCard()
                     tab=item
                     selected=prefs.getString("selected_$tab",null)
@@ -318,7 +325,7 @@ internal class NightPack(
         bookRead=true
         book=NightEquipment.from(snapshot)
         choosePattern=pick
-        if(inspecting && batch!=null) { drawLinks(); return }
+        if(tab==Tab.HUNTS || inspecting && batch!=null) { drawLinks(); return }
         drawCards()
         if(tab!=Tab.STORAGE && (split || tab==Tab.GEAR)) drawHero()
     }
@@ -435,6 +442,11 @@ internal class NightPack(
         if(menuOnly) content.full(text(tabs[tab.ordinal].text.toString(),teal,15f,true).apply {
             if(android.os.Build.VERSION.SDK_INT>=28) isAccessibilityHeading=true
         })
+        if(tab==Tab.HUNTS) {
+            drawLinks()
+            drawHunts()
+            return
+        }
         if(loadout>=0 && tab==Tab.GEAR && book!=null) {
             drawLinks()
             drawOutfit(NightLoadouts(checkNotNull(book)))
@@ -485,6 +497,126 @@ internal class NightPack(
         drawCards()
         if(split || tab==Tab.GEAR) drawHero()
         body.scrollTo(0,0)
+    }
+
+    private fun showHuntPage(section:Int=0,id:Int=0) {
+        leaveCard()
+        tab=Tab.HUNTS
+        huntPage=section
+        huntRoute=id
+        if(compact) showLinks=false
+        rebuild()
+        body.scrollTo(0,0)
+    }
+
+    private fun TextView.returnIcon(label:String) {
+        val icon=huntIcons.getOrPut(label) {
+            val data=nightButtonPixels(label) ?: return
+            Bitmap.createBitmap(data,16,16,Bitmap.Config.ARGB_8888)
+        }
+        val badge=BitmapDrawable(owner.resources,icon).apply {
+            setFilterBitmap(false)
+            setBounds(0,0,dp(28),dp(28))
+        }
+        compoundDrawablePadding=dp(7)
+        setCompoundDrawablesRelative(badge,null,null,null)
+    }
+
+    private fun drawHunts() {
+        fun heading(label:String,icon:String?=null)=text(label,golden,17f,true).apply {
+            if(android.os.Build.VERSION.SDK_INT>=28) isAccessibilityHeading=true
+            if(icon!=null) returnIcon(icon)
+        }
+        fun note(label:String,hint:String,icon:String?=null) {
+            content.full(stack().apply {
+                setPadding(dp(7),dp(6),dp(7),dp(7))
+                background=style(0xee271e3f.toInt(),edge)
+                full(heading(label,icon))
+                full(text(hint,white,15f))
+            })
+        }
+        val chosen=HuntNotes.routes.firstOrNull { it.id==huntRoute }
+        content.full(wrapActions(line().apply {
+            for((i,label) in listOf("Routes","Defense","Returns").withIndex())
+                addView(button(label,huntPage==i && (i!=0 || chosen==null)){
+                    showHuntPage(i,if(i==0) 0 else huntRoute)
+                })
+            if(chosen!=null && huntPage!=0)
+                addView(button(chosen.title){ showHuntPage(id=chosen.id) })
+        }))
+        when(huntPage) {
+            1 -> {
+                note("Read the mark","Watch the main danger band and the separate flank tile. Move clear or jump above both. A low roof three to five tiles overhead guards against Lightning, Ember and Meteor.")
+                note("Answer on Trail","During the warning choose Deflect for Snare, Quake, Undertow, Gust, Fracture or Meteor. Choose Ground for Thorns, Silence, Lightning, Ember or Spores. The correct answer protects you. A return takes tighter timing.")
+                note("Perfect defense","Tap the shield just before contact while still inside the mark, or leave danger in the last third of a second in Deep Country or River. The Star Mantle widens the dodge window to half a second. A perfect defense restores 40 focus.")
+                note("Two openings","Aim for the moving gold target to crack the shell. That hit cannot finish a hunt. Defend the impact and wait for the core to open. Twin knives and the Fen sickle can strike twice. A perfect defense adds 50% to a normal counter.")
+                note("Claim at the core","Come within three tiles of the original call site. Clear walls and bring the full offering. Tap Take relic to spend it. Stay within ten tiles across and nine up or down during the fight or the hunt ends.")
+            }
+            2 -> {
+                note("Turn the spell","After a perfect block or dodge, release Attack. Wait for Return and the glowing skill in the Hook slot. Use Target lock or Aim Only. Tap the skill once before a normal strike. A wall or solid corner stops the shot.")
+                note("Read the ring","Focus refills to 120. Leave room for your return when casting during the warning. A shot in flight, recovery or a submerged core can delay the glow. A miss spends this chance. Center the shot for extra damage.")
+                for(art in HuntNotes.returns) {
+                    val effects=art.effects.joinToString(", ") { HuntNotes.effect(it) }
+                    note("${art.name} · ${art.focus} focus","$effects\n${art.tip}",art.name)
+                }
+            }
+            else -> if(chosen==null) {
+                content.full(heading("Hunter’s field guide"))
+                content.full(text(guide.heading(),teal,15f,true))
+                content.full(text("One blight per world. Null opens the Choir and Rot opens the Saint. Collect seven compatible seals and both late relics for the ending.",white))
+                val ordered=HuntNotes.routes.sortedByDescending { it.id==guide.station }
+                val choices=ordered.map { route ->
+                    val state=guide.status(route.id)
+                    val name=route.title+if(state.isEmpty()) "" else " · $state"
+                    button("$name\n${route.habitat}",route.id==guide.station) {
+                        showHuntPage(id=route.id)
+                    }.apply {
+                        gravity=Gravity.START or Gravity.CENTER_VERTICAL
+                        returnIcon(HuntNotes.art(route.attacks.last()).name)
+                        if(guide.claimed(route.id)) setTextColor(teal)
+                        contentDescription="$name. ${route.habitat}. View route and offering."
+                    }
+                }
+                content.full(grid(choices,if(split)2 else 1))
+            } else {
+                val route=chosen
+                val status=guide.status(route.id)
+                content.full(heading(route.title+if(status.isEmpty()) "" else " · $status"))
+                note(route.habitat,route.route)
+                guide.landmark(route)?.let { point ->
+                    content.full(button("Map · ${point.title} · ${point.x}, ${point.y}") {
+                        onAction(Action.MAP)
+                    }.apply { contentDescription="Open map. Known landmark ${point.title}, at ${point.x}, ${point.y}." })
+                }
+                note(guide.supplyHeading(route),guide.supplies(route).joinToString("\n")+
+                    "\nKeep the offering until you take the relic. Tap Call on Trail when the site answers.")
+                val plans=guide.recipes(route)
+                if(plans.isNotEmpty()) content.full(wrapActions(line().apply {
+                    for(plan in plans) {
+                        val recipe=formula(plan)
+                        addView(button("Recipe · "+recipe.name){ inspect(recipe) })
+                    }
+                }))
+                note(route.relic,route.benefit+"\nFirst River claim · "+route.salvage+". If the bundle cannot fit, you get one stone back.")
+                note("Counterplay",route.advice)
+                for((i,effect) in route.attacks.withIndex()) {
+                    val art=HuntNotes.art(effect)
+                    val attack=if(route.id==1 && effect==2) "Thorn Lash" else HuntNotes.effect(effect)
+                    val cue=if(i==2) "Final · ${route.finale} ($attack)" else attack
+                    note(cue,"${HuntNotes.answer(effect)} on Trail · Perfect return → ${art.name} · ${art.focus} focus",art.name)
+                }
+                content.full(wrapActions(line().apply {
+                    addView(button("All routes"){ showHuntPage() })
+                    addView(button("Next hunt"){ showHuntPage(id=route.id%10+1) })
+                    if(hasBook) addView(button("Gear"){
+                        leaveCard()
+                        tab=Tab.GEAR
+                        selected=prefs.getString("selected_$tab",null)
+                        rebuild()
+                    })
+                }))
+            }
+        }
     }
 
     private fun showOutfit(fits:NightLoadouts,index:Int) {
@@ -578,6 +710,7 @@ internal class NightPack(
 
     private fun filters()=wrapActions(line().apply {
         if(tab==Tab.PACK) {
+            addView(button("Hunt guide",true){ showHuntPage() })
             addView(button("Sort · "+listOf("Type","Name","Count","Custom")[order]) {
                 swapping=null
                 order=(order+1)%4
@@ -667,7 +800,7 @@ internal class NightPack(
                     Tab.PACK -> if(!row.packed) continue
                     Tab.GEAR -> if(!gearFilter.accepts(source,row,slot)) continue
                     Tab.CRAFT -> Unit
-                    Tab.STORAGE -> continue
+                    Tab.STORAGE, Tab.HUNTS -> continue
                 }
                 result.add(pattern(row,source))
             }
@@ -696,7 +829,7 @@ internal class NightPack(
     }
 
     private fun drawCards() {
-        if(tab==Tab.STORAGE) { drawLinks(); return }
+        if(tab==Tab.STORAGE || tab==Tab.HUNTS) { drawLinks(); return }
         val items=visible()
         cards.removeAllViews()
         drawLinks()

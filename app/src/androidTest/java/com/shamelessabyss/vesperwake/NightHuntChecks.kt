@@ -1,0 +1,80 @@
+// SPDX-License-Identifier: Apache-2.0
+package com.shamelessabyss.vesperwake
+
+import com.shamelessabyss.vesperwake.core.BackpackCatalog
+import com.shamelessabyss.vesperwake.core.Tile
+
+internal object NightHuntChecks {
+    fun verify() {
+        val routes=HuntNotes.routes
+        val arts=HuntNotes.returns
+        check(routes.map { it.id }==(1..10).toList())
+        check(routes.map { it.relic }.distinct().size==10 && routes.map { it.offering }.distinct().size==10)
+        check(arts.flatMap { it.effects }.sorted()==(1..11).toList())
+        check(arts.map { it.focus }==listOf(60,0,60,40,90))
+        check(arts.map { checkNotNull(nightButtonPixels(it.name)).contentHashCode() }.distinct().size==5)
+        val wild=IntArray(28).apply { this[0]=0x574c4431;this[22]=1;this[24]=1 }
+        val roots=IntArray(28).apply { this[7]=100 }
+        val trail=IntArray(28).apply { this[27]=0x54524c31 }
+        val river=IntArray(28).apply { this[9]=3 }
+        val stock=BackpackCatalog.fromStock(1,0,2,0,false)
+        fun field(w:IntArray=wild,places:SiteSurvey?=null,classic:Boolean=false)=HuntGuide(
+            WaterRoad(trail,6,w,RootsPanel(0,roots,IntArray(0),IntArray(0),if(classic) IntArray(0) else river),places),stock)
+        for((index,art) in arts.withIndex()) {
+            val panel=RootsPanel(0,roots,IntArray(0),IntArray(0),focusWord=(7+index) shl 8)
+            check(art.name==panel.skillName)
+        }
+        val expected=listOf("S","S","SM","SL","SEE","SEL","SS","SME","SSL","SLL")
+        val original=wild.copyOf()
+        for((i,route) in routes.withIndex()) {
+            check(route.cost.joinToString(""){ it.name.take(1) }==expected[i])
+            check(field(classic=true).costs(route)==listOf(Tile.STONE))
+            check(route.attacks.size==3)
+            for((j,effect) in route.attacks.withIndex()) {
+                val duel=wild.copyOf().apply { this[11]=route.id;this[14]=1;this[13]=3;this[19]=effect }
+                val label=WaterRoad(trail,6,duel).attack()
+                check(label==if(j==2) route.finale else HuntNotes.effect(effect))
+                check(HuntNotes.answer(effect)==if(effect%2==1) "Deflect" else "Ground")
+                check(HuntNotes.art(effect).name.isNotBlank())
+                check(!field(duel).claimed(route.id))
+            }
+        }
+        check(wild.contentEquals(original))
+        val start=field(wild.copyOf().apply { this[22]=0;this[24]=0 })
+        check("Chime" in start.heading())
+        check("short 2" in start.supplies(routes.first()).single())
+        check(start.recipes(routes.last()).map { it.plan }==
+            listOf(BackpackCatalog.Plan.PRESS_STONE,BackpackCatalog.Plan.KINDLE_LUMEN))
+        check(field().recipes(routes.first()).isEmpty())
+        check(field().recipes(routes.last()).single().plan==BackpackCatalog.Plan.KINDLE_LUMEN)
+        check(field().status(8)=="Other blight" && field().status(10)=="Needs six seals")
+        val point=NightHeading("Auroral Net",'5',-21,9,0)
+        check(field(places=SiteSurvey(0,null,listOf(point))).landmark(routes[2])==null)
+        check(field(places=SiteSurvey(16,null,listOf(point))).landmark(routes[2])==point)
+        check(HuntGuide(null,stock).station==0)
+        val station=wild.copyOf().apply { this[11]=1 }
+        check(field(station).status(1)=="Site found")
+        station[26]=85
+        check(field(station).status(1)=="Call here")
+        station[12]=1;station[23]=1
+        check(field(station).status(1)=="Rematch here")
+        station[26]=90
+        check(field(station).station==0 && !field(station).claimed(1))
+        val sixth=wild.copyOf().apply { this[12]=0x6f;this[23]=6 }
+        check("Ascension" in field(sixth).heading() && field(sixth).status(10)=="Defeat Furnace")
+        for(blight in 1..2) {
+            val done=wild.copyOf().apply {
+                this[12]=if(blight==1) 0x37f else 0x3bf
+                this[24]=blight
+                this[22]=17
+                this[23]=7
+            }
+            check("All nine" in field(done).heading())
+            check((1..10).count { field(done).claimed(it) }==9)
+            check(field(done).status(if(blight==1)8 else 7)=="Other blight")
+            done[26]=90
+            check("All nine" !in field(done).heading())
+        }
+        println("HUNTS_PASS ten routes, five returns, 30 warning names, history gates, recipe links and site privacy")
+    }
+}
