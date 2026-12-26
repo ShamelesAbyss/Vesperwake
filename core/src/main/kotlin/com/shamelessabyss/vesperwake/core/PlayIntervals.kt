@@ -42,6 +42,10 @@ class PlayIntervals {
     private var lastBuilderUs = -1L
     private var lastHz = 0
 
+    // Accumulate adjacent, proven gameplay frames only. No time accrues
+    // while paused, in menus, or across a lost surface / session boundary.
+    @Volatile var activeNanos=0L
+        private set
     private fun forgetEdges() {
         biome.interrupt()
         depth.interrupt()
@@ -62,6 +66,7 @@ class PlayIntervals {
             lastGeneration == proof[2] && lastPresent <= proof[3] &&
             frame == lastFrame+1 && vsyncNs > lastVsync) {
             val gap = vsyncNs-lastVsync
+            if(gap in 1..1_000_000_000L) activeNanos+=gap
             val repeated = lastPresent == proof[3]
             if (region>0 && lastRegion>0 && hz==lastHz) {
                 val change = biome.observe(vsyncNs,lastRegion,region)

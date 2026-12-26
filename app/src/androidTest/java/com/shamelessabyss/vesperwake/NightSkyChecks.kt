@@ -92,6 +92,41 @@ internal object NightSkyChecks {
         draw(506.0,desert)
         for(i in 507..580) draw(i.toDouble(),missing)
         check(coverage(3)==1f && sky.starts==1)
+        // Keep four real Vulkan verge commands identical when only the
+        // Hero's local ecology changes, including a compact fold and turn.
+        draw(600.0,desert,6.0,20.0,world=100)
+        val sample=IntArray(28)
+        for(i in 0..3) {
+            intArrayOf(2+i*3,20,0,intArrayOf(3,4,6,7)[i],8+i*8,0,0x56524731)
+                .copyInto(sample,i*7)
+        }
+        val field=IntArray(16*12){if(it/16>=8)1 else 0}
+        fun bank(local:Int,visible:Int=4):FloatArray {
+            val roots=RootsPanel(1,IntArray(28),sample,IntArray(0),horizon=5)
+            val path=WaterRoad(IntArray(28).apply {
+                this[10]=local;this[16]=20;this[27]=0x54524c31
+            },1,IntArray(28),roots)
+            batch.clear()
+            path.verge(batch,sky,360f,720f,6.0,20.0,28f,0,12,16,12,field,100,600)
+            check(batch.count in visible..10 && batch.dropped==0)
+            val first=(batch.count-visible)*16
+            // Both solid cypress silhouettes retain full opacity.
+            check(batch.floats[first+11]==1f && batch.floats[first+27]==1f)
+            return batch.floats.copyOf(batch.count*16)
+        }
+        val still=bank(5)
+        for(local in 1..8)check(still.contentEquals(bank(local)))
+        field[2*16+2]=3 // six blocks of clearance under a bridge
+        check(still.contentEquals(bank(5)))
+        sample[26]=103
+        check(!still.contentEquals(bank(5)))
+        field[8*16+11]=0 // excavating a sprig never moves it to the floor below
+        check(bank(5,3).size==still.size-16)
+        check(sky.mistTint(20.0)==0x4cfbb07d)
+        draw(601.0,seam,6.0,20.0,world=100,wide=true)
+        val tint=sky.mistTint(20.0)
+        check((tint and 255) in 126..129)
+        check(sky.mistTint(24.0) ushr 24==0)
         println("NIGHT_SKY_PASS RRT1 gaps, Sunscar/Cloudpine reversals, grapples, descent, fold, world reset and two-layer bounds")
     }
 }

@@ -65,7 +65,118 @@ internal object NightHuntChecks {
         println("HUNT_INPUT_PASS socket and manual aim, live guard, stale returns, simultaneous guard and cast")
     }
 
+    private fun verifyPlate() {
+        val w=IntArray(28)
+        w[0]=0x574c4431
+        w[2]=-40
+        w[3]=76
+        w[4]=180
+        val split=8 or 16
+        check(HuntPlate.cue(1,split,null)?.contains("Block or dodge")==true)
+        check(HuntPlate.cue(3,split,null)==null)
+        check(HuntPlate.cue(3,split or 1,null)?.contains("Strike now")==true)
+        check(HuntPlate.cue(3,split or 1,"Briar bloom")?.contains("Briar bloom +40%")==true)
+        for(flags in listOf(0,1,8,9,17))check(HuntPlate.cue(3,flags,"Nova")==null)
+        val b=LumenQuadBatch(82,reserveForHud=12)
+        for(id in 1..10) for(phase in 0..5) for(flags in listOf(0,8,16,24,25,25 or (24 shl 6))) {
+            w[5]=flags
+            w[11]=id
+            w[14]=phase
+            b.clear()
+            HuntPlate.draw(b,w,80f,60f,32f,-3.5,4.25,reserve=54)
+            val visible=flags and split==split && (phase in 1..2 || phase==3 && flags and 1!=0)
+            check(b.count==(if(visible)16 else 0) && b.dropped==0 && b.canFitScene(54))
+            for(i in 0 until b.count){
+                val o=i*16
+                val x=b.floats[o]
+                val y=b.floats[o+1]
+                val x1=b.floats[o+2]
+                val y1=b.floats[o+3]
+                check(x<x1 && y<y1 && y>=60f && y1<=92f)
+                // Aim projects to (112,76). The mark is .36 tiles wide on either side.
+                check(x1<=100f || x>=124f)
+            }
+        }
+        w[14]=3
+        w[5]=split or 1
+        b.clear()
+        b.rect(0f,0f,1f,1f,-1)
+        HuntPlate.draw(b,w,80f,60f,32f,-3.5,4.25,reserve=54)
+        check(b.count==1 && b.attempted==1)
+        b.clear()
+        w[0]=0
+        HuntPlate.draw(b,w,80f,60f,32f,-3.5,4.25)
+        check(b.count==0)
+    }
+
+    private fun verifyReadout() {
+        // Briar Bloom on the Regent immediately after a perfect guard. The
+        // socket can be directly above the hero while both notices are live.
+        val readout=HuntReadout()
+        val b=LumenQuadBatch(90,reserveForHud=20)
+        val font=LumenUiAtlas.bake()
+        val w=IntArray(28)
+        w[0]=0x574c4431
+        w[3]=-12
+        w[4]=180
+        w[11]=1
+        var cases=0
+        var peak=0
+        fun frame(width:Int,height:Int,u:Float,dx:Int,guard:Int,age:Int,amount:Int,kind:Int,flags:Int,expected:String){
+            val x=width/2f
+            val y=height/2f
+            w[2]=dx
+            w[14]=if(flags and 24==24)1 else 3
+            w[5]=flags or (guard shl 27) or (kind shl 24) or (amount shl 11) or (age shl 6)
+            b.clear()
+            readout.draw(b,font,w,x,y,u,0.0,0.0)
+            check(b.dropped==0 && b.attempted==b.count && b.count<=70)
+            var n=0
+            for(i in 0 until b.count){
+                check(b.flags[i] and LumenQuadBatch.FLAG_CRITICAL==0)
+                if(b.flags[i]!=LumenQuadBatch.TEX_UI)continue
+                val a=i*16
+                val glyph=font.glyph(expected[n++])
+                check(b.floats[a+4]==glyph.u0 && b.floats[a+5]==glyph.v0)
+                val l=b.floats[a]
+                val t=b.floats[a+1]
+                val r=b.floats[a+2]
+                val d=b.floats[a+3]
+                check(l>=0f && r<=width && t>=0f && d<=height && r>l && d>t)
+                check(r<=x-2.5f*u || l>=x+2.5f*u)
+                val mark=x+dx*u/16
+                check(r<=mark-1.2f*u || l>=mark+1.2f*u)
+                for(j in 0 until i) if(b.flags[j]==LumenQuadBatch.TEX_UI){
+                    val o=j*16
+                    check(r<=b.floats[o] || l>=b.floats[o+2] || d<=b.floats[o+1] || t>=b.floats[o+3])
+                }
+            }
+            check(n==expected.length)
+            peak=maxOf(peak,b.count)
+            cases++
+        }
+        for(guard in 1..15)for(age in 1..24){
+            frame(1040,850,27f,0,guard,age,80,1,32,"PARRY-80CRIT")
+            frame(320,520,32f,-16,guard,age,4095,2,24,"EVADE-4095SPLIT")
+            frame(640,320,20f,16,guard,age,6,4,0,"BLOCK-6")
+            frame(2208,1768,64f,-8,guard,age,126,5,32,"WARD-126CRIT")
+        }
+        frame(1040,850,27f,0,15,0,0,3,0,"-1")
+        frame(1040,850,27f,0,0,24,18,0,24,"-18SPLIT")
+        frame(1040,850,27f,0,0,0,80,1,32,"")
+        val packed=LumenQuadBatch(73,reserveForHud=20)
+        w[5]=(12 shl 27) or (1 shl 24) or (80 shl 11) or (23 shl 6)
+        readout.draw(packed,font,w,520f,425f,27f,0.0,0.0)
+        check(packed.attempted==0)
+        b.clear()
+        readout.draw(b,null,w,520f,425f,27f,0.0,0.0)
+        check(b.count==18)
+        println("HUNT_READOUT_PASS $cases close-range states, complete glyphs, no collisions, peak $peak/70 outside HUD reserve")
+    }
+
     fun verify() {
+        verifyReadout()
+        verifyPlate()
         verifyInputs()
         val routes=HuntNotes.routes
         val arts=HuntNotes.returns

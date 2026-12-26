@@ -169,6 +169,23 @@ internal class SkyTransit {
     private var datum=0.0
     private var target=0.0
     private var continental=false
+
+    // The near bank and hero stay on the live raster. Only the distant
+    // mist shares the continuously moving skyline datum and its two keys.
+    val mistLine get() = datum
+    fun mistTint(cy:Double): Int {
+        fun cover(id:Int) = if(id in 1..8) 1.0 else 0.0
+        val a=exchange.lower and 31
+        val b=exchange.upper and 31
+        val weight=exchange.weight
+        val amount=(cover(a)*(1.0-weight)+cover(b)*weight)*
+            ((datum-cy+4.0)*.5).coerceIn(0.0,1.0)
+        val warmth=(if(a==5)1.0-weight else 0.0)+(if(b==5)weight else 0.0)
+        return (((67+9*warmth)*amount).roundToInt() shl 24) or
+            ((213+38*warmth).roundToInt() shl 16) or
+            ((194-18*warmth).roundToInt() shl 8) or (229-104*warmth).roundToInt()
+    }
+
     // Grove pages arrive on a different cadence from display frames. Keep
     // only the last presentation words through a short missing-page gap,
     // never an old road, forest, actor, or save. Three 6-tick observations.

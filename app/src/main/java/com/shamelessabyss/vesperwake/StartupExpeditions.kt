@@ -4,7 +4,6 @@ import android.app.Activity
 import android.app.AlertDialog
 import android.os.Handler
 import android.os.Looper
-import android.widget.ArrayAdapter
 import com.shamelessabyss.vesperwake.core.SlotDirectory
 import com.shamelessabyss.vesperwake.core.SlotState
 import com.shamelessabyss.vesperwake.core.WorldCreationStatus
@@ -18,71 +17,17 @@ internal class StartupExpeditions(
     private val main = Handler(Looper.getMainLooper())
     private var current: AlertDialog? = null
 
-    private data class Row(val slot: WorldSlot, val state: SlotState?, val seed: Long?, val terrain: String, val displayName:String) {
-        val enabled get() = state == SlotState.READY || state == SlotState.VACANT
-        val text: String get() = "$displayName$terrain · " + when (state) {
-            SlotState.READY -> "seed $seed"
-            SlotState.VACANT -> if (slot == WorldSlot.LEGACY) "start Classic world" else "empty · create world"
-            SlotState.READ_ONLY -> "read-only · kept"
-            SlotState.DAMAGED -> "damaged · kept"
-            SlotState.INTERRUPTED -> "interrupted · kept"
-            null -> "unable to read · kept"
-        }
-    }
-
     fun show(newWorld:Boolean=false, resumeOriginal:Boolean=false) {
-        if (current != null) return
-        val waiting = AlertDialog.Builder(activity,R.style.VesperFieldworkDialog).setTitle("Choose expedition")
-            .setMessage("Checking local world saves…").setNegativeButton("Cancel", null).create()
-        show(waiting)
-        val directory = SlotDirectory(activity.filesDir.toPath())
-        WorldLane.worker.execute {
-            val rows = WorldSlot.entries.map { slot ->
-                val existing = runCatching { directory.open(slot) }.getOrNull()
-                Row(slot,existing?.state,existing?.seed,existing?.let { it.terrainLabel()+it.discoveryLabel() }.orEmpty(),
-                    if(existing?.state==SlotState.READY)HeroWardrobe(activity).displayName(slot) else slot.displayName)
+        if(current!=null)return
+        val directory=SlotDirectory(activity.filesDir.toPath())
+        ExpeditionLibrary(activity,directory,null,::show,{ it===current && current?.isShowing==true &&
+            !activity.isDestroyed && !activity.isFinishing },{ row ->
+            if(row.state==SlotState.VACANT && row.slot!=WorldSlot.LEGACY)askForSeed(directory,row.slot)
+            else {
+                close()
+                open(row.slot)
             }
-            main.post {
-                if (!owns(waiting)) return@post
-                if(resumeOriginal && rows.first().state==SlotState.READY) {
-                    close()
-                    open(WorldSlot.LEGACY)
-                    return@post
-                }
-                if(newWorld || (resumeOriginal && rows.all { it.state==SlotState.VACANT })) {
-                    val empty=rows.firstOrNull { it.slot!=WorldSlot.LEGACY && it.state==SlotState.VACANT }
-                    if(empty!=null) {
-                        askForSeed(directory,empty.slot)
-                        return@post
-                    }
-                }
-                val list = object : ArrayAdapter<String>(activity, android.R.layout.simple_list_item_1,
-                    rows.map { it.text }) {
-                    override fun getView(position:Int, convertView:android.view.View?, parent:android.view.ViewGroup):android.view.View {
-                        val view=super.getView(position,convertView,parent) as android.widget.TextView
-                        FieldworkSkin.listRow(view,isEnabled(position))
-                        view.setCompoundDrawablesRelative(MenuSeal(1).apply {
-                            val side=(24*activity.resources.displayMetrics.density).toInt()
-                            setBounds(0,0,side,side)
-                        },null,null,null)
-                        return view
-                    }
-                    override fun areAllItemsEnabled() = false
-                    override fun isEnabled(position: Int) = rows.getOrNull(position)?.enabled == true
-                }
-                show(AlertDialog.Builder(activity,R.style.VesperFieldworkDialog).setTitle(if(newWorld) "No empty slots" else "Choose expedition")
-                    .setAdapter(list) { origin, index ->
-                        if (current !== origin || !list.isEnabled(index)) return@setAdapter
-                        val row = rows[index]
-                        if (row.state == SlotState.VACANT && row.slot != WorldSlot.LEGACY)
-                            askForSeed(directory, row.slot)
-                        else {
-                            close()
-                            open(row.slot)
-                        }
-                    }.setNegativeButton("Cancel", null).create())
-            }
-        }
+        }).show(newWorld,resumeOriginal)
     }
 
     fun close() {

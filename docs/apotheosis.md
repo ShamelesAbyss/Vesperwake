@@ -17,6 +17,17 @@
 | Parallel work | Engine benchmark confirmed identical batched output. | No claim that every Android game subsystem runs in parallel. The existing simulation lane retains ownership. |
 | Continuity | The production APK must pass the signed upgrade and both memorial checks. | See the corresponding release for exact source, checksums, APK, captures and qualification, when published. No physical USB or debugging workflow is required. |
 
+## Rainforge integration
+
+| Status | Player action and evidence | Limits |
+| --- | --- | --- |
+| Verified on host | Split a boss plate, defend, then counter. Both progression routes and ten rigs keep one health total and one reward. The 1,443 close-range display checks use real glyph bounds. | User-panned edge cases and physical touch precision need device review. |
+| Verified on host | Fit a lamp in a clear bank. Use Dig to quench stone in open rain or with a frost arrow. A Tiny world on seed 2047400137 exercises both outcomes from the same reopened save. | LEVIATHAN simulates the sealed charge on demand. Free propagation between terrain chunks remains unimplemented. |
+| Verified on host | Guide uses public River and surface observations. Ten journeys reached all nine sites with public clues. Twenty-one additional journeys verified traversal and receipts using known goals. | Guidance remembers signs for this session only. Disturbing a shaft before observation may obscure its clue. |
+| Verified on host | Pan across a biome boundary. The VRG1 marker in a vacant RRT1 strip column binds decorative growth to a world coordinate. The seven words hold X, bank Y, zero stage, climate, sparse rank, live sprig ID and marker. | Real GRV1 records, JNI, shader bindings and save bytes are unchanged. Terrain edits still control whether a sprig is present. |
+| Device testing remaining | Manage worlds from the title or pause menu. Page beyond six slots, search, copy or share a seed, rename, duplicate Classic worlds, remove inactive worlds and restore them. Rust saves supply the initial difficulty and number of defeated bosses. | The surveyed thumbnail is a cache. Local timestamps and active frame intervals belong to this device. Recovery retains storage. No permanent purge, portable Continental transfer or Continental cloning yet. |
+| Release pending | Candidate package and signed predecessor are checked independently. | Release only after successful production installation over Aftercurrent and save continuity. |
+
 ## Work continuing
 
 Priorities include reversible regional visuals and sound, world management with recovery, broad generation coverage across all supported sizes, Foundry art and character motion, further combat and equipment, and persistent settlements. Nine-destination accessibility and complete endgame play on every seed are still unverified. The existing evidence covers specific routes.

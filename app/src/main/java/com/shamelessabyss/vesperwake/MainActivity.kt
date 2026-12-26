@@ -872,7 +872,6 @@ class MainActivity : Activity(), MenuSaveOwner {
             throw t
         }
     }
-    private data class SlotSummary(val slot:WorldSlot,val state:SlotState,val seed:Long?,val notice:String?,val terrain:String,val displayName:String,val discoveries:String)
     private fun slotPrefs()=expeditionPreferences(this)
     private fun replaceDialog(view:AlertDialog) {
         field.setMenuOpen(true)
@@ -881,49 +880,8 @@ class MainActivity : Activity(), MenuSaveOwner {
     }
     private fun worldMenu() {
         hardware.reset()
-        val loading=AlertDialog.Builder(this).setTitle("Expeditions").setMessage("Checking local world saves…")
-            .setNegativeButton("Close",null).create()
-        replaceDialog(loading)
-        WorldLane.worker.execute {
-            val entries=WorldSlot.entries.map { slot ->
-                val x=slotDirectory.open(slot)
-                if(x.state==SlotState.VACANT && slotDirectory.files(slot).vacant) HeroWardrobe(this).releaseVacant(slot)
-                SlotSummary(slot,x.state,x.seed,x.notice,x.terrainLabel(),
-                    if(x.state==SlotState.READY)HeroWardrobe(this).displayName(slot) else slot.displayName,x.discoveryLabel())
-            }
-            handler.post {
-                if(isDestroyed || isFinishing || dialog!==loading || !loading.isShowing) return@post
-                val labels=entries.map { entry ->
-                    val status=when(entry.state) {
-                        SlotState.VACANT -> if(entry.slot==WorldSlot.LEGACY) "Classic · default seed" else "empty"
-                        SlotState.READY -> "seed ${entry.seed}"
-                        SlotState.READ_ONLY -> "seed ${entry.seed}, read-only"
-                        SlotState.DAMAGED -> "damaged, preserved"
-                        SlotState.INTERRUPTED -> "interrupted, preserved"
-                    }
-                    val generator=entry.terrain
-                    "${entry.displayName}$generator · $status"+(if(entry.slot==currentSlot) " · active" else "")+entry.discoveries
-                }.toTypedArray()
-                val enabled=entries.map { entry ->
-                    expeditionRowActionable(entry.slot==currentSlot,entry.state==SlotState.READ_ONLY,BuildConfig.DEBUG)
-                }
-                val rows=object:ArrayAdapter<String>(this,android.R.layout.simple_list_item_1,labels) {
-                    override fun areAllItemsEnabled()=false
-                    override fun isEnabled(position:Int)=enabled.getOrElse(position){false}
-                    override fun getView(position:Int,convertView:View?,parent:ViewGroup):View =
-                        super.getView(position,convertView,parent).apply {
-                            isEnabled=isEnabled(position)
-                            importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_YES
-                        }
-                }
-                replaceDialog(AlertDialog.Builder(this).setTitle("Expeditions")
-                    .setAdapter(rows) { origin,i ->
-                        if(ownsModal(origin) && rows.isEnabled(i)) selectWorld(entries[i])
-                    }.setNegativeButton("Close",null)
-                    .setPositiveButton("Restore a copy") { origin,_->if(ownsModal(origin)) openSaveImport() }
-                    .setNeutralButton("Export save copy") { origin,_->if(ownsModal(origin)) showExportSources() }.create())
-            }
-        }
+        ExpeditionLibrary(this,slotDirectory,currentSlot,::replaceDialog,::ownsModal,
+            ::selectWorld,::openSaveImport,::showExportSources).show()
     }
 
     private fun showExportSources() {
@@ -932,8 +890,11 @@ class MainActivity : Activity(), MenuSaveOwner {
             .setNegativeButton("Back") { origin,_->if(ownsModal(origin)) worldMenu() }.create()
         replaceDialog(waiting)
         WorldLane.worker.execute {
-            val available=WorldSlot.entries.mapNotNull { slot ->
-                runCatching { slotDirectory.previewPortableExport(slot) }.getOrNull()
+            val wardrobe=HeroWardrobe(this)
+            val available=runCatching { slotDirectory.slots() }.getOrDefault(emptyList()).mapNotNull { slot ->
+                runCatching {
+                    if(wardrobe.listing(slot).deleted)null else slotDirectory.previewPortableExport(slot)
+                }.getOrNull()
                     ?.takeIf { it.origin==RecoveryCopyOrigin.COMMITTED_PRIMARY }
             }
             handler.post {
@@ -1198,8 +1159,7 @@ class MainActivity : Activity(), MenuSaveOwner {
         waiting.setMessage("Verified seed ${verified.seed}. Checking for empty slots…")
         val activeSlot=currentSlot
         WorldLane.worker.execute {
-            val targets=WorldSlot.entries.filter { it!=WorldSlot.LEGACY && it!=activeSlot &&
-                runCatching { slotDirectory.files(it).vacant }.getOrDefault(false) }
+            val targets=runCatching { slotDirectory.vacantSlots(activeSlot) }.getOrDefault(emptyList())
             handler.post {
                 if(owner!==field || !ownsModal(waiting)) return@post
                 if(targets.isEmpty()) {
@@ -1286,8 +1246,7 @@ class MainActivity : Activity(), MenuSaveOwner {
         replaceDialog(loading)
         WorldLane.worker.execute {
             val preview=slotDirectory.previewRecoveryCopy(source)
-            val empty=WorldSlot.entries.filter { it!=WorldSlot.LEGACY && it!=source &&
-                slotDirectory.open(it).state==SlotState.VACANT }
+            val empty=runCatching { slotDirectory.vacantSlots(currentSlot) }.getOrDefault(emptyList())
             handler.post {
                 if(isDestroyed || isFinishing || dialog!==loading || !loading.isShowing) return@post
                 if(preview==null || empty.isEmpty()) {
@@ -1451,7 +1410,7 @@ class MainActivity : Activity(), MenuSaveOwner {
             }
         }
         val remembered=runCatching { slotPrefs().getString("active",null) }.getOrNull()
-        currentSlot=WorldSlot.entries.firstOrNull { it.name==remembered } ?: WorldSlot.LEGACY
+        currentSlot=WorldSlot.remembered(remembered) ?: WorldSlot.LEGACY
         hero=HeroWardrobe(this).assigned(currentSlot)
         eidolithRuntime.start(seed = SEED, displayHz = currentDisplayHz())
         coldUploadPending = true
@@ -2444,6 +2403,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private val renderedInputProof=if(BuildConfig.DEBUG) DoubleArray(9) else null
     private val caveProbeOrigin=if(BuildConfig.DEBUG) IntArray(2) else null
     private val playTiming=PlayIntervals()
+    private var recordedThroughMs=0L // save lane only
     private var sceneRegion=0
     private var sceneDepth=0
     private var sceneRain=0
@@ -3502,6 +3462,16 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                         return false
                     }
                 }
+                // A cosmetic cache miss must never invalidate a verified save.
+                // Consume only an immutable card published by this Field.
+                runCatching {
+                    val book=HeroWardrobe(context)
+                    val item=book.listing(slot)
+                    val through=playTiming.activeNanos/1_000_000
+                    book.credit(item,through-recordedThroughMs)
+                    recordedThroughMs=through
+                    nightChart.card?.store(context.cacheDir,item,nativeWorldSessionId,g.clockTicks)
+                }
                 saveNotice=null
                 true
             }
@@ -3544,6 +3514,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 allowSave = outcome.mayAutosave
                 saveNotice = outcome.notice
                 world = it
+                recordedThroughMs=playTiming.activeNanos/1_000_000
                 nativeWorldSessionId = outcome.sessionId
                 val nrt = nativeWorldRuntime
                 if (nrt != null && nrt.isActive && outcome.sessionId > 0L) {
@@ -4858,7 +4829,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                         if(canAnimateField && !weatherMotionReduced) p.clockTicks else 0L)
                 }
                 p.road?.horizon(vkBgBatch,mx,my,cx,cy,u,if(canAnimateField && !weatherMotionReduced)p.clockTicks else 0L,skyDrawn=true)
-                p.road?.verge(vkBgBatch,mx,my,cx,cy,u,p.left,p.top,cols,rows,terrainCells,p.seed,if(canAnimateField && !weatherMotionReduced)p.clockTicks else 0L)
+                p.road?.verge(vkBgBatch,skyTransit,mx,my,cx,cy,u,p.left,p.top,cols,rows,terrainCells,p.seed,if(canAnimateField && !weatherMotionReduced)p.clockTicks else 0L)
                 p.road?.scenery?.canopy(vkBgBatch,mx,my,cx,cy,u,if(canAnimateField && !weatherMotionReduced)p.clockTicks else 0L)
                 p.road?.animal(vkBgBatch,mx,my,cx,cy,u,canAnimateField && !weatherMotionReduced,nativeField=true,
                     homeMark=p.wildScene?.focusMark ?: 0)

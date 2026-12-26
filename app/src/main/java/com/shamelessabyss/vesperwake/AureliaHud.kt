@@ -85,7 +85,8 @@ internal class AureliaHud {
             damage>0 -> "$hp / $max   -$damage"
             else -> "$hp / $max"
         }
-        cue=when(next) {
+        val reversal=if(kind in 7..11 && canCast)skill?.skillName else null
+        cue=HuntPlate.cue(next,flags,reversal) ?: when(next) {
             1 -> {
                 val threat=if(attack==2 && id==1)"Thorn Lash" else road?.attack().orEmpty()
                 when {

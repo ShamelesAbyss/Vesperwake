@@ -2,14 +2,42 @@ package com.shamelessabyss.vesperwake.core
 
 import java.security.MessageDigest
 
-enum class WorldSlot(val displayName:String,val basename:String) {
-    LEGACY("Original world","vesperwake-world-v1.bin"),
-    ONE("World 1","vesperwake-world-slot-1.bin"),
-    TWO("World 2","vesperwake-world-slot-2.bin"),
-    THREE("World 3","vesperwake-world-slot-3.bin"),
-    FOUR("World 4","vesperwake-world-slot-4.bin"),
-    FIVE("World 5","vesperwake-world-slot-5.bin"),
-    SIX("World 6","vesperwake-world-slot-6.bin")
+/** Stable storage key. Neither user-entered labels nor preference text become paths. */
+class WorldSlot private constructor(val number:Int) {
+    val displayName=if(number==0) "Original world" else "World $number"
+    val basename=if(number==0) "vesperwake-world-v1.bin" else "vesperwake-world-slot-$number.bin"
+    val name=legacyNames.getOrNull(number) ?: "SLOT_$number"
+    override fun equals(other:Any?)=other is WorldSlot && number==other.number
+    override fun hashCode()=number
+    override fun toString()=name
+
+    companion object {
+        private val legacyNames=listOf("LEGACY","ONE","TWO","THREE","FOUR","FIVE","SIX")
+        /** The original picker positions. Use SlotDirectory.slots() to discover all expeditions. */
+        val entries=legacyNames.indices.map(::WorldSlot)
+        val LEGACY=entries[0]
+        val ONE=entries[1]
+        val TWO=entries[2]
+        val THREE=entries[3]
+        val FOUR=entries[4]
+        val FIVE=entries[5]
+        val SIX=entries[6]
+
+        fun numbered(n:Int):WorldSlot {
+            require(n>0)
+            return entries.getOrNull(n) ?: WorldSlot(n)
+        }
+
+        fun remembered(name:String?):WorldSlot? {
+            entries.firstOrNull { it.name==name }?.let { return it }
+            val n=name?.removePrefix("SLOT_")?.toIntOrNull() ?: return null
+            return if(n>=entries.size && name=="SLOT_$n") numbered(n) else null
+        }
+
+        private val filename=Regex("""vesperwake-world-slot-([1-9][0-9]{0,9})\.bin(?:\.(?:bak|new|verified))?""")
+        internal fun discover(file:String):WorldSlot? =
+            filename.matchEntire(file)?.groupValues?.get(1)?.toIntOrNull()?.let(::numbered)
+    }
 }
 enum class SlotState { VACANT, READY, READ_ONLY, DAMAGED, INTERRUPTED }
 data class SlotFiles(val primary:SaveCandidate,val backup:SaveCandidate,val uncommitted:Boolean) {

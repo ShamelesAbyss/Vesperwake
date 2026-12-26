@@ -7,6 +7,7 @@ import com.shamelessabyss.vesperwake.core.*
 internal object NightEquipmentChecks {
     @JvmStatic fun main(args:Array<String>) {
         verify()
+        verifyCardCache()
         verifyMap()
         verifySound()
         verifyHero()
@@ -205,6 +206,10 @@ internal object NightEquipmentChecks {
         check(chart.cell(1,20)==NightChart.ROCK && chart.cell(2,20)==0)
         check(chart.cell(0,21)==NightChart.GRASS && chart.cell(0,22)==0)
         check(chart.cell(-12,20)==0 && chart.bearing?.id==31)
+        val card=checkNotNull(chart.card)
+        val mid=card.ink.length/2
+        check(card.ink[mid]=='5' && card.ink[mid-2]=='3' && card.ink[mid+2]=='2')
+        check(card.ink[mid+3]=='0' && card.ink[mid+1+2*TrailCard.WIDTH]=='0')
         val viewport=chart.fit(200,120)
         val original=chart.pixels(200,120,viewport)
         cells[center+2]=Tile.STONE.ordinal
@@ -311,6 +316,35 @@ internal object NightEquipmentChecks {
             }
         }
         println("HUNT_WARNING_PASS 11 silhouettes, fixed anchors, three scales, active states, reduced motion, 54 quads")
+    }
+
+    // Host-only filesystem exercise. Android instrumentation runs verify()
+    // and never touches the host temporary directory.
+    private fun verifyCardCache() {
+        val clock=VisitClock(created=1234).add(4567,123).add(5678,100)
+        check(clock.activeMs==223L && clock.last==5678L)
+        check(VisitClock.read("classic/-42",clock.encode("classic/-42"))==clock)
+        check(VisitClock.read("classic/42",clock.encode("classic/-42"))==VisitClock())
+        check(VisitClock.read("classic/42","classic/42|0|-1|2")==VisitClock())
+        check(clock.add(42,Long.MAX_VALUE)==clock)
+        val root=java.nio.file.Files.createTempDirectory("vesper-stamp").toFile()
+        val item=WorldListing(com.shamelessabyss.vesperwake.core.WorldSlot.ONE,"classic/-42","Cairn",false,101)
+        try {
+            val chart=NightChart()
+            chart.observe(7,14,0.0,0.0,1,-8,-8,16,16,IntArray(256),null,null,null,null,
+                emptyList(),null,null,Biome.LANTERNFEN,12f,10f)
+            val card=checkNotNull(chart.card)
+            check(!card.store(root,item,8,30) && !card.store(root,item,7,13))
+            check(card.store(root,item,7,14))
+            check(TrailCard.load(root,item.copy(name="New name"))?.ink==card.ink)
+            check(TrailCard.load(root,item.copy(saved=102))==null)
+            check(TrailCard.load(root,item.copy(binding="classic/-41"))==null)
+            val file=checkNotNull(root.listFiles()).single()
+            file.writeText(file.readText().dropLast(1))
+            check(TrailCard.load(root,item)==null)
+            check(file.delete())
+            println("TRAIL_CARD_PASS session, tick, rename, restore, identity, fog, truncated cache")
+        } finally { root.delete() }
     }
 
     fun verify() {

@@ -166,7 +166,158 @@ internal object NightWaypointChecks {
         println("NIGHT_GUIDE_PASS Camp and Market reports, spoken bearings, pin and trail isolation, stale targets, scaled flags, no revealed tiles")
     }
 
+    /** The two extremes are from the independent Titanic holdout. The map
+     * can follow a real report beyond the old cutoff without filling fog. */
+    private fun leadsAndDeepTravel() {
+        val chart=NightChart()
+        val page=SitePage()
+        val cells=IntArray(27*17)
+        val river=IntArray(28).apply {
+            this[0]=RootsPanel.QUERY; this[9]=2; this[21]= -14297; this[15]=32818
+        }
+        val report=RootsPanel(1,IntArray(28),IntArray(0),IntArray(0),river)
+        val packet=IntArray(28).apply {this[27]=0x54524c31;this[10]=5}
+        val empty=SiteSurvey(0,null,emptyList())
+        fun see(t:Long,x:Int,y:Int,sites:SiteSurvey=empty,sid:Long=3,source:Long=sid) {
+            chart.observe(sid,t,x+.25,y+.25,1,x-13,y-8,27,17,cells,null,null,null,null,emptyList(),
+                null,WaterRoad(packet,source,scenery=report,sites=sites),Biome.LANTERNFEN,24f,16f)
+        }
+        see(1,-14288,0)
+        check(chart.notes===empty && chart.sites.isEmpty())
+        check(SiteClue.entries.map { it.code }.toSet()==('1'..'9').toSet())
+        val initial=chart.fit(96,64)
+        val terrain=chart.pixels(96,64,initial)
+        for(clue in SiteClue.entries) {
+            check(chart.followClue(empty,clue) && chart.clue==clue && chart.guidance==null)
+            check(chart.clueText(clue).none { it.isDigit() })
+            check(chart.fit(96,64)==initial && terrain.contentEquals(chart.pixels(96,64,initial)))
+        }
+        check("west" in chart.clueText(SiteClue.SEAM) && "east" in chart.clueText(SiteClue.WHEEL))
+        check(chart.followClue(empty,SiteClue.SEAM))
+        see(2,-14297,0)
+        check("this column" in chart.clueText(SiteClue.SEAM))
+        see(3,-14298,0)
+        check("points east" in chart.clueText(SiteClue.SEAM))
+        val discovered=checkNotNull(page.sample(3,4) {
+            it[0]=SitePage.MAGIC; it[1]=128; it[2]=8
+            it[17]= -14297; it[18]=2; true
+        })
+        see(4,-14297,1,discovered)
+        val site=discovered.places.single()
+        check(chart.clue==null && !chart.followClue(empty,SiteClue.WHEEL))
+        check(!chart.followClue(discovered,SiteClue.SEAM) && chart.guideToSite(site))
+        check(chart.compass(site)=="8 HERE" && chart.spoken(site)=="First Light Below, here.")
+        check(chart.followClue(discovered,SiteClue.WHEEL) && chart.guidance==null)
+        val outside=SiteSurvey(128,null,discovered.places)
+        see(5,-14297,-1260,outside)
+        check(chart.y== -1260 && chart.pin(0,-14297,-1260)!=null && chart.clue==null)
+        see(6,-14297,2457,outside)
+        check(chart.y==2457 && chart.pin(1,-14297,2457)!=null)
+        check(chart.cell(-14297,-1260)==NightChart.TRACK && chart.cell(-14297,2457)==NightChart.TRACK)
+        check(chart.compass(checkNotNull(chart.waypoint(0)).heading)=="A N 3717")
+        check(NightHeading.location(NightStores.Location("Pack",-14297,2457))!=null)
+        check(NightHeading.location(NightStores.Location("Pack",0,4096))==null)
+        check(NightHeading.location(NightStores.Location("Home",0,-4097))==null)
+        see(7,-14297,4096,outside)
+        check(chart.y==2457)
+        see(1,2,1,sid=4,source=3)
+        check(chart.clue==null && chart.notes==null && chart.guidance==null)
+        check("River guide" !in chart.clueText(SiteClue.WHEEL))
+        check(!chart.followClue(outside,SiteClue.SEAM))
+        println("FIELD_LEADS_PASS nine terrain clues, redacted map, River directions, arrival, stale reports, upper shelves and furnace")
+    }
+
+    /** Observe only the classified face at walking distance. A sign
+     * doesn't mint a site, a hit target or an underground tile. */
+    private fun publicSigns() {
+        val chart=NightChart()
+        val empty=SiteSurvey(0,null,emptyList())
+        val cells=IntArray(17*13)
+        val geology=ByteArray(cells.size)
+        val c=2218 // observed on the Titanic holdout
+        val y=-26
+        var time=0L
+        fun see(x:Int,sid:Long,sites:SiteSurvey=empty,edit:Boolean=false,
+                buried:Boolean=false,dx:Int?=null,upper:Boolean=false,source:Long=sid) {
+            cells.fill(0)
+            geology.fill(0)
+            for(i in 0..16) {
+                val wx=x-8+i
+                val idx=7*17+i
+                val tag=when {
+                    edit && wx==c -> 3 // player-placed rock
+                    wx in c-3..c+3 -> 35
+                    else -> 58
+                }
+                geology[idx]=tag.toByte()
+                cells[idx]=tag and 7
+                if(buried) cells[idx-17]=3
+            }
+            val packet=IntArray(28).apply {
+                this[27]=0x54524c31; this[10]=5; this[16]=y
+                if(dx!=null) {
+                    this[0]=60; this[2]=1; this[8]=dx
+                    this[9]=if(buried)40 else 0
+                    this[20]=if(upper)0x534b03 else 0x534b01
+                }
+            }
+            time+=30
+            chart.observe(sid,time,x+.25,y-(if(buried) 1.75 else .75),1,x-8,y-7,17,13,
+                cells,geology,null,null,null,emptyList(),null,WaterRoad(packet,source,sites=sites),
+                Biome.VITRIAL_STEPPE,14f,10f)
+        }
+        see(c+7,1)
+        check(chart.followClue(empty,SiteClue.VAULT))
+        for(x in c+6 downTo c-6) see(x,1,edit=true)
+        check(chart.clueBearing=="Scout E")
+        for(x in c-6..c+6) see(x,1,buried=true)
+        check(chart.clueBearing=="Scout E")
+        for(x in c-6..c+6) see(x,1,source=2)
+        check(chart.clueBearing=="Scout E")
+        for(x in c+6 downTo c-6) see(x,1)
+        check(chart.clueBearing=="Flint E" && "east" in chart.clueText(SiteClue.VAULT))
+        see(49149,1)
+        check(chart.clueBearing=="Flint W" && "west" in chart.clueText(SiteClue.VAULT))
+        see(c,1)
+        check(chart.clueBearing=="Dig down" && chart.sites.isEmpty() && chart.guidance==null)
+        val hits=NightHits(96,64)
+        chart.pixels(96,64,NightChart.Viewport(c,517,.25f),hits)
+        check(chart.cell(c,517)==0 && hits.cells.all { it==Long.MIN_VALUE })
+        see(c-7,2)
+        check(chart.clueBearing==null && chart.followClue(empty,SiteClue.VAULT))
+        check(chart.clueBearing=="Scout E")
+        for(x in c-6..c+6) see(x,2)
+        check(chart.clueBearing=="Flint W")
+        time=0
+        see(-20,2)
+        check(chart.followClue(empty,SiteClue.VAULT) && chart.clueBearing=="Scout W")
+        val shore=NightHeading("Auroral Net",'5',-49149,8,0)
+        val west=SiteSurvey(16,shore,listOf(shore))
+        see(-49149,2,west)
+        check(chart.clueBearing=="Scout E")
+        val glass=NightHeading("Vitrial Road",'9',-27230,-11,0)
+        val road=SiteSurvey(256,null,listOf(glass))
+        see(-27500,3,road)
+        check(chart.followClue(road,SiteClue.MARSH) && chart.clueBearing=="Verge E")
+        see(glass.x,3,road)
+        check(chart.clueBearing=="Pool W")
+        check(chart.followClue(road,SiteClue.WIND))
+        see(-8,3,road,dx=2,upper=true)
+        check(chart.clueBearing=="Scout W")
+        see(-8,3,road,dx=2,buried=true)
+        check(chart.clueBearing=="Scout W")
+        see(-8,3,road,dx=2)
+        check(chart.clueBearing=="Vane E")
+        see(-6,3,road)
+        check(chart.clueBearing=="Vane HERE")
+        see(100,3,road)
+        check(chart.clueBearing=="Vane W")
+        println("NIGHT_SIGNS_PASS observed natural cap both ways, no edit, occlusion or fog leak, coasts, pool, ground vane, rewind")
+    }
+
     fun verify() {
+        publicSigns()
+        leadsAndDeepTravel()
         discoveries()
         destinations()
         val chart=NightChart()
