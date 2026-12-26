@@ -126,10 +126,11 @@ internal class ExpeditionLibrary(
                 if(current==null)"start Classic world" else "Classic · default seed"
             } else if(current==null)"empty · create world" else "empty"
             SlotState.READY -> "seed ${row.seed}"
-            SlotState.READ_ONLY -> "seed ${row.seed}, read-only"
-            SlotState.DAMAGED -> "damaged, preserved"
-            SlotState.INTERRUPTED -> "interrupted, preserved"
+            SlotState.READ_ONLY -> if(current==null)"read-only · kept" else "seed ${row.seed}, read-only"
+            SlotState.DAMAGED -> if(current==null)"damaged · kept" else "damaged, preserved"
+            SlotState.INTERRUPTED -> if(current==null)"interrupted · kept" else "interrupted, preserved"
         }
+        if(current==null)return "${row.displayName}${row.terrain}${row.discoveries} · $state"
         val here=if(current==row.slot)" · active" else ""
         return "${row.displayName}${row.terrain} · $state$here${row.discoveries}"
     }
@@ -186,6 +187,11 @@ internal class ExpeditionLibrary(
             override fun getView(position:Int,convertView:View?,parent:ViewGroup):View {
                 val text=super.getView(position,convertView,parent) as TextView
                 FieldworkSkin.listRow(text,isEnabled(position))
+                // simple_list_item_1 normally has a fixed one-line height.
+                // Keep the seed, active marker and discoveries readable on a folded screen.
+                text.layoutParams.height=ViewGroup.LayoutParams.WRAP_CONTENT
+                text.textSize=15f
+                text.setPadding(dp(12),dp(6),dp(12),dp(6))
                 text.importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_YES
                 text.setCompoundDrawablesRelative(if(position<rows.size) MenuSeal(1).apply {
                     setBounds(0,0,dp(22),dp(22))

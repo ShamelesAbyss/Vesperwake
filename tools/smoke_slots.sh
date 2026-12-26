@@ -24,3 +24,5 @@ if ! timeout 210s adb -s "$ANDROID_SERIAL" shell am instrument -w -r -e scenario
 fi
 adb -s "$ANDROID_SERIAL" exec-out run-as "$pkg" cat files/genesis-world-slots.png > evidence/world-slot.png
 file evidence/world-slot.png | grep -q 'PNG image'
+adb -s "$ANDROID_SERIAL" exec-out run-as "$pkg" cat files/genesis-world-library.png > evidence/world-library.png
+file evidence/world-library.png | grep -q 'PNG image'

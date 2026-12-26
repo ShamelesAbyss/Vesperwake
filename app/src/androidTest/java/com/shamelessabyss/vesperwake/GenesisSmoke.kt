@@ -509,7 +509,9 @@ class GenesisSmoke : Instrumentation() {
             var count=0
             while(nodes.isNotEmpty() && count++<384) {
                 val node=nodes.removeFirst()
-                if(node.isVisibleToUser && node.className?.toString()==android.widget.ScrollView::class.java.name &&
+                val scrollable=node.className?.toString()==android.widget.ScrollView::class.java.name ||
+                    node.className?.toString()==android.widget.ListView::class.java.name
+                if(node.isVisibleToUser && scrollable &&
                     node.actionList.any { it.id==AccessibilityNodeInfo.ACTION_SCROLL_FORWARD }) {
                     check(node.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD))
                     break
@@ -562,7 +564,8 @@ class GenesisSmoke : Instrumentation() {
         return report
     }
 
-    private fun enterSignedSeed(seed:Long) {
+    private fun enterSignedSeed(seed:Long)=enterEditor("World seed, signed 64-bit integer",seed.toString())
+    private fun enterEditor(description:String,value:String) {
         repeat(60) {
             val nodes=ArrayDeque<AccessibilityNodeInfo>()
             val root=uiAutomation.rootInActiveWindow
@@ -570,17 +573,16 @@ class GenesisSmoke : Instrumentation() {
             var visited=0
             while(nodes.isNotEmpty() && visited++<256) {
                 val n=nodes.removeFirst()
-                if(n.isVisibleToUser && n.isEditable &&
-                    n.contentDescription?.toString()=="World seed, signed 64-bit integer") {
-                    val args=Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE,seed.toString()) }
-                    check(n.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT,args)) { "Signed seed editor rejected the value" }
+                if(n.isVisibleToUser && n.isEditable && n.contentDescription?.toString()==description) {
+                    val args=Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE,value) }
+                    check(n.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT,args)) { "$description rejected the value" }
                     return
                 }
                 for(i in 0 until n.childCount.coerceAtMost(40)) n.getChild(i)?.let { nodes.add(it) }
             }
             SystemClock.sleep(150)
         }
-        error("No visible signed seed editor")
+        error("No visible editor: $description")
     }
     private fun switchObserved(previous:Activity,flag:String) {
         val preferences=targetContext.getSharedPreferences("vesper_worlds_v1",Context.MODE_PRIVATE)
@@ -1102,6 +1104,16 @@ class GenesisSmoke : Instrumentation() {
         }
     }
 
+    // The current test APK also drives Preview 08 before adb install -r. Its
+    // enum has no WorldSlot.Companion. Check the storage contract directly
+    // instead of linking the cross-version route against either app's API.
+    private class DriverSlot(val name:String,n:Int) {
+        val basename=if(n==0)"vesperwake-world-v1.bin" else "vesperwake-world-slot-$n.bin"
+        val displayName=if(n==0)"Original world" else "World $n"
+    }
+    private fun riverSlots()=listOf("LEGACY","ONE","TWO","THREE","FOUR","FIVE","SIX")
+        .mapIndexed { n,name -> DriverSlot(name,n) }
+
     private fun startAtTitle(label:String,seed:Long) {
         check(BuildConfig.RIVER_REPORT && resumed==null)
         val intent=checkNotNull(targetContext.packageManager.getLaunchIntentForPackage(targetContext.packageName))
@@ -1136,7 +1148,7 @@ class GenesisSmoke : Instrumentation() {
         while(resumed==null && SystemClock.uptimeMillis()<stop) SystemClock.sleep(50)
         check(resumed!=null)
         waitForVulkanInputWitness()
-        val slots=com.shamelessabyss.vesperwake.core.WorldSlot.entries
+        val slots=riverSlots()
         check(!File(targetContext.filesDir,slots[0].basename).exists())
         val header=java.nio.ByteBuffer.wrap(File(targetContext.filesDir,slots[1].basename).readBytes())
         check(header.int==0x56504331 && header.getShort(6).toInt()==4 && header.getLong(24)==seed &&
@@ -1152,7 +1164,7 @@ class GenesisSmoke : Instrumentation() {
         val selector=if(overdrive)"Overdrive" else "Watershed"
         check(targetContext.packageName=="com.shamelessabyss.vesperwake.qa.river" ||
             (watershed && targetContext.packageName=="com.shamelessabyss.vesperwake.qa.horizon"))
-        val slots=com.shamelessabyss.vesperwake.core.WorldSlot.entries
+        val slots=riverSlots()
         check(slots.drop(1).none { File(targetContext.filesDir,it.basename).exists() })
         val storage=targetContext.getSharedPreferences("vesper_worlds_v1", Context.MODE_PRIVATE)
         val title=overdrive && !watershed
@@ -1335,6 +1347,108 @@ class GenesisSmoke : Instrumentation() {
         check(decoded(original)?.world?.seed==parked.world.seed && decoded(original)?.world?.x==parked.world.x)
         capture("genesis-world-slots.png")
         checkpoint("slot-switch-back-both-saves-verified")
+        verifyWorldLibrary(retained)
+    }
+
+    /** Continue from the actually moved, parked World 1. All edits and copies
+     * go through visible menu actions. Only read the save files for evidence. */
+    private fun verifyWorldLibrary(source:SavedSlot) {
+        val seed=source.world.seed
+        val name="Copper Dawn"
+        fun row(n:Int)="World $n · seed $seed"
+        fun sameBytes(n:Int) {
+            check(decoded("vesperwake-world-slot-$n.bin")?.bytes?.contentEquals(source.bytes)==true) {
+                "World $n differs from the parked save"
+            }
+        }
+        fun confirm(label:String) {
+            // The prompt title contains the same verb as its positive button.
+            val item=checkNotNull(find(label,true) ?: find(label.uppercase(),true))
+            check(item.isEnabled && item.isClickable && item.performAction(AccessibilityNodeInfo.ACTION_CLICK))
+        }
+        fun search(query:String) {
+            dialogAction("Search")
+            target("Find a world")
+            if(query.isEmpty())dialogAction("Clear")
+            else {
+                enterEditor("Search worlds by name, number or seed",query)
+                dialogAction("Apply")
+            }
+        }
+        for(n in 2..7) {
+            dialogAction("Manage")
+            target("Done")
+            dialogAction(row(n-1))
+            scrollDialogTo("Duplicate saved Classic world")
+            dialogAction("Duplicate saved Classic world")
+            target("Copy the last saved Classic world, seed $seed, into World $n?")
+            confirm("Duplicate")
+            target(row(n))
+            sameBytes(n)
+        }
+        search(seed.toString())
+        target(row(1))
+        check(find("Original world")==null)
+        search("")
+        target("Original world")
+        scrollDialogTo("Next page · 2 of 2")
+        dialogAction("Next page · 2 of 2")
+        target(row(7))
+        target("Previous page · 1 of 2")
+        checkpoint("library-signed-seed-search-and-second-page")
+        dialogAction("Manage")
+        target("Done")
+        dialogAction(row(7))
+        dialogAction("Rename")
+        enterEditor("World name",name)
+        dialogAction("Save")
+        val renamed="World 7 · $name · seed $seed"
+        dialogAction(renamed)
+        dialogAction("Copy seed")
+        target("Rename")
+        runOnMainSync {
+            val clipboard=targetContext.getSystemService(android.content.ClipboardManager::class.java)
+            check(clipboard?.primaryClip?.getItemAt(0)?.text?.toString()==seed.toString())
+        }
+        scrollDialogTo("Move to Recently deleted")
+        dialogAction("Move to Recently deleted")
+        target("World 7 · $name\nSeed $seed")
+        confirm("Move")
+        target("World 8 · empty")
+        check(find("World 7 ·")==null)
+        sameBytes(7)
+        checkpoint("library-renamed-copied-seed-and-removed-without-slot-reuse")
+        dismissDialog("Manage worlds","Jump")
+        launch()
+        worlds()
+        dialogAction("Manage")
+        dialogAction("Recently deleted")
+        dialogAction(renamed)
+        dialogAction("Restore to worlds")
+        target("Manage worlds")
+        target(row(1))
+        search(name)
+        target(renamed)
+        check(find(row(1))==null)
+        dialogAction("Done")
+        target("Expeditions")
+        val old=checkNotNull(resumed)
+        sameBytes(7)
+        dialogAction(renamed)
+        switchObserved(old,"SLOT_7")
+        waitForVulkanInputWitness()
+        SystemClock.sleep(750)
+        parkAndFenceSlotWorld()
+        awaitSlot("vesperwake-world-slot-7.bin","restored world pose") {
+            it.seed==seed && it.x==source.world.x && it.clockTicks>source.world.clockTicks
+        }
+        launch()
+        worlds()
+        search(name)
+        check(!target("$renamed · active").isEnabled)
+        for(n in 1..6)sameBytes(n)
+        capture("genesis-world-library.png")
+        checkpoint("library-restored-reopened-slot-7-pose-and-six-identical-siblings")
     }
     private fun verifyRecoveryCopyMenu() {
         check(BuildConfig.DEBUG)
@@ -3995,7 +4109,7 @@ class GenesisSmoke : Instrumentation() {
             if(overdrive || scenario=="watershed" || scenario=="watershedCold" || scenario=="reedBanks" || scenario=="reedCold") {
                 if(scenario!="watershedCold" && scenario!="reedCold" && scenario!="cosmoCold" && scenario!="basinCold") createRiverSiblings(0L,true,scenario=="reedBanks",overdrive,pool)
                 else {
-                    val slot=com.shamelessabyss.vesperwake.core.WorldSlot.ONE
+                    val slot=riverSlots()[1]
                     val bytes=File(targetContext.filesDir,slot.basename).readBytes()
                     val b=java.nio.ByteBuffer.wrap(bytes)
                     val reedCold=scenario=="reedCold"
@@ -4095,7 +4209,7 @@ class GenesisSmoke : Instrumentation() {
             }
             if(scenario=="riverSlots" || scenario=="riverSoak" || scenario=="riverControl" || scenario=="riverReference" || scenario=="riverCabin" || scenario=="riverBack") {
                 val storage=targetContext.getSharedPreferences("vesper_worlds_v1", Context.MODE_PRIVATE)
-                val slots=com.shamelessabyss.vesperwake.core.WorldSlot.entries
+                val slots=riverSlots()
                 fun current()=storage.getString("active",null)
                 fun saved(n:Int)=File(targetContext.filesDir,slots[n].basename).readBytes()
                 check(current()==(if(scenario=="riverBack") "TWO" else "ONE"))
