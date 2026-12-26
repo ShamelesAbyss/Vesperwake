@@ -16,6 +16,7 @@ internal object NightPackChecks {
         NightHuntChecks.verify()
         SmartGroveChecks.verify()
         verifyMeasuredButtons()
+        verifyCounter()
         for(width in listOf(200,240,258,292,308,344,390,480,560,620,740,980))
         for(height in listOf(200,230,256,320,400,670))
         for(font in listOf(1f,1.3f,1.6f,2f,2.5f)) {
@@ -120,6 +121,31 @@ internal object NightPackChecks {
         check(NightBatch.from(craft(lumen=Sandbox.MAX_EDITS).formula("kindle-lumen"))==null)
         check(NightBatch.from(craft(lumen=Sandbox.MAX_EDITS-1).formula("kindle-lumen"))?.max==1)
         check(book==craft())
+    }
+
+    private fun verifyCounter() {
+        for(n in 0..6) {
+            val p=IntArray(28).apply {
+                this[0]=RootsPanel.QUERY
+                this[7]=42
+                this[8]=12
+                this[11]=275
+                this[27]=129 or (n shl 22)
+                intArrayOf(163,164,165,172).copyInto(this,3)
+            }
+            val native=RootsPanel(3,p,IntArray(0),IntArray(0))
+            val counter=checkNotNull(NightStores.from(p,null,null,null).stall)
+            check(counter.boards==n && counter.coins==275L)
+            check(counter.offers.map { it.label }==(6..9).map(native::label))
+            check(counter.offers.mapNotNull { it.trader }.toSet()==
+                NightStores.Trader.entries.filter { it.boards<=n }.toSet())
+            p[27]=0
+            val distant=checkNotNull(NightStores.from(p,null,null,null).stall)
+            check(distant.boards==null && distant.offers.none { it.trader!=null })
+            p[7]=0
+            check(NightStores.from(p,null,null,null).stall?.offers?.isEmpty()==true)
+            check(counter.boards==n && counter.offers.size==4)
+        }
     }
 
     private fun verifyMeasuredButtons() {

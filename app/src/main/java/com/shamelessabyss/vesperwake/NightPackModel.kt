@@ -41,6 +41,61 @@ internal enum class NightGearFilter(val label:String) {
     }
 }
 
+/** A shelf is a filter over the current selection, never a second inventory.
+ * Pattern groups derive from the existing fitting slots. */
+internal enum class PackShelf(val caption:String,val badge:Int) {
+    ALL("Everything",0),WEAPONS("Weapons",13),AMMO("Ammunition",5),
+    ARMOR("Armor",8),TRINKETS("Charms & wings",11),TOOLS("Tools & stations",12),
+    MATERIALS("Materials",-3);
+
+    companion object {
+        fun kit(id:Int)=when(WornSlot.entries.firstOrNull { id in it.patterns }) {
+            WornSlot.HAND -> WEAPONS
+            WornSlot.AMMO -> AMMO
+            WornSlot.HEAD,WornSlot.BODY,WornSlot.LEGS,WornSlot.FEET,WornSlot.SHIELD -> ARMOR
+            WornSlot.CHARM,WornSlot.BACK -> TRINKETS
+            null -> if(id==18 || id==19) MATERIALS else TOOLS
+        }
+    }
+}
+
+/** Use precisely the preview the player inspected, including displaced items.
+ * Missing arrows, an empty set and unowned items keep their normal Kit route. */
+internal fun NightEquipment.quickFit(row:KitListing):Int? {
+    val fit=compare(row)?.takeIf { it.owned } ?: return null
+    val mask=fit.preview.art
+    val fits=NightLoadouts(this)
+    return mask.takeIf { fits.intact(it) && it!=fits.worn && fits.needed(it)==null }
+}
+
+/** Hunt field notes matching kit.rs cast_kind and hunt/flight.rs cost. These
+ * are navigation targets only. The live skill button owns timing and focus. */
+internal enum class PackArt(val caption:String,val focus:Int,val kit:IntArray,val hint:String) {
+    AXE("Throw axe",60,intArrayOf(1,13,15,16),"Aim at the moving mark during a warning."),
+    BLADE("Throw blade",45,intArrayOf(14,27),"Twin knives or the Fen sickle leave more focus for a return."),
+    EMBER("Ember arrow",60,intArrayOf(3),"Load wood arrows in a bow or crossbow."),
+    FROST("Frost arrow",60,intArrayOf(4),"Load stone arrows. Hit the mark to split the shell."),
+    STORM("Storm arrow",60,intArrayOf(5),"Load iron arrows in a bow or crossbow."),
+    BELL("Bell pulse",90,intArrayOf(28),"Use the Bell staff to split the shell at the mark.");
+
+    // Match the glyph that replaces Hook on the field during the warning.
+    val glyph get()=when(this) {
+        AXE -> "Hunt axe"
+        BLADE -> "Hunt blade"
+        EMBER,FROST,STORM -> caption.substringBefore(' ')
+        BELL -> caption
+    }
+
+    fun active(book:NightEquipment):Boolean {
+        val hand=book.worn(WornSlot.HAND)
+        return when(this) {
+            EMBER,FROST,STORM -> book.isBow(hand) && (book.worn(WornSlot.AMMO)?.id ?: 0) in kit
+            AXE -> hand==null || hand.id in kit
+            else -> hand!=null && hand.id in kit
+        }
+    }
+}
+
 /** A shortcut to the existing Press stone recipe, capped by both the goal's
  * missing ingredient and the Workshop's current batch limit. No automatic
  * follow-up craft. Completing the selection still requires Review and Make. */
