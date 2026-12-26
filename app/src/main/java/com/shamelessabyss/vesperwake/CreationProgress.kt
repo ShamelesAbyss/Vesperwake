@@ -24,6 +24,11 @@ internal enum class CreationStep(val cue:String) {
 internal class CreationProgress(activity:Activity,slot:WorldSlot,plan:ExpeditionPlan) {
     private val density=activity.resources.displayMetrics.density
     private fun dp(value:Int)=(value*density+.5f).toInt()
+    private val sequence=TextView(activity).apply {
+        setTextColor(FieldworkSkin.seaGlass)
+        textSize=14f
+        setPadding(0,0,0,dp(8))
+    }
     private val phase=TextView(activity).apply {
         setTextColor(FieldworkSkin.title)
         textSize=17f
@@ -41,6 +46,7 @@ internal class CreationProgress(activity:Activity,slot:WorldSlot,plan:Expedition
     private val panel=LinearLayout(activity).apply {
         orientation=LinearLayout.VERTICAL
         setPadding(dp(22),dp(12),dp(22),dp(24))
+        addView(sequence)
         addView(phase)
         addView(indicator,LinearLayout.LayoutParams(-1,dp(24)))
         addView(TextView(activity).apply {
@@ -48,7 +54,7 @@ internal class CreationProgress(activity:Activity,slot:WorldSlot,plan:Expedition
             setTextColor(FieldworkSkin.dim)
         })
     }
-    val dialog: AlertDialog = AlertDialog.Builder(activity,R.style.VesperFieldworkDialog)
+    val dialog: AlertDialog = FieldworkSkin.builder(activity)
         .setTitle("Creating "+plan.name.ifBlank { slot.displayName })
         .setView(ScrollView(activity).apply { addView(panel) })
         .setCancelable(false).create()
@@ -56,6 +62,7 @@ internal class CreationProgress(activity:Activity,slot:WorldSlot,plan:Expedition
     init { showStep(CreationStep.CHECK) }
 
     fun showStep(step:CreationStep) {
+        sequence.text=sequence.resources.getString(R.string.forge_stage,step.ordinal+1,CreationStep.entries.size)
         indicator.progress=step.ordinal
         phase.text=step.cue
     }

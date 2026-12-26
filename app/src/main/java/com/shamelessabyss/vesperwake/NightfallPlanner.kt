@@ -40,7 +40,7 @@ internal fun planNightfall(activity:Activity,slot:WorldSlot,replace:(AlertDialog
     fun options(title:String,values:Array<String>,index:Int)=Spinner(activity).apply {
         contentDescription=title
         minimumHeight=dp(48)
-        adapter=ArrayAdapter(activity,android.R.layout.simple_spinner_dropdown_item,values)
+        FieldworkSkin.options(this,values)
         setSelection(index)
     }
     fun toggle(title:String)=CheckBox(activity).apply {
@@ -49,7 +49,7 @@ internal fun planNightfall(activity:Activity,slot:WorldSlot,replace:(AlertDialog
         setTextColor(FieldworkSkin.body)
     }
     val name=entry("World name, optional",slot.displayName,32)
-    val seed=entry("World seed, signed 64-bit integer","Blank for a random seed",20).apply {
+    val seed=entry("World seed, signed 64-bit integer","Blank for random",20).apply {
         inputType=InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_SIGNED
     }
     val size=options("World size",arrayOf("Tiny","Small","Medium","Large","Vast","Colossal","Titanic"),2)
@@ -111,19 +111,18 @@ internal fun planNightfall(activity:Activity,slot:WorldSlot,replace:(AlertDialog
         // Keep both editors together at the top, even with the IME open.
         addView(label("World name",true)); addView(name)
         addView(label("Seed",true)); addView(seed)
-        addView(heroPicker)
+        addView(label("Expedition Hero",true)); addView(heroPicker)
         addView(settings);addView(advanced);addView(extra)
     }
     val scroll=ScrollView(activity).apply { addView(pane) }
     classic.setOnClickListener { scroll.post { scroll.scrollTo(0,0) } }
-    val dialog=AlertDialog.Builder(activity,R.style.VesperFieldworkDialog).setTitle("Start "+slot.displayName)
+    val dialog=FieldworkSkin.builder(activity).setTitle("Start "+slot.displayName)
         .setView(scroll)
         .setPositiveButton("Create World",null).setNegativeButton("Cancel",null)
         .setNeutralButton("Random seed",null).create()
     fun randomize(){seed.setText(java.security.SecureRandom().nextLong().toString())}
     replace(dialog)
     if(!owns(dialog))return
-    FieldworkSkin.decorateShown(dialog)
     qaRoutes?.setOnClickListener { if(owns(dialog))fixtures() }
     dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener { if(owns(dialog))randomize() }
     dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
@@ -148,7 +147,7 @@ internal fun planNightfall(activity:Activity,slot:WorldSlot,replace:(AlertDialog
         val plan=ExpeditionPlan(value,size.selectedItemPosition.takeIf { unified },difficulty.selectedItemPosition,
             oath=bound,watershed=false,overdrive=unified,unified=unified,name=caption,selection=ExpeditionHero(selected))
         if(bound==null)create(plan) else {
-            replace(AlertDialog.Builder(activity,R.style.VesperFieldworkDialog)
+            replace(FieldworkSkin.builder(activity)
                 .setTitle("Permanent Death for "+bound.name+"?")
                 .setMessage("This Hero belongs to this world alone. Other worlds using this look return to the Surveyor. At zero Life this Hero retires forever, even on Easy. The world, gear and recovery pack remain.")
                 .setNegativeButton("Cancel"){origin,_->if(owns(origin))replace(dialog)}

@@ -61,6 +61,10 @@ fun main() {
                 val pixels=source.copyOf()
                 HeroPixels.tailor(pixels,frame,choice)
                 check(!pixels.contentEquals(source))
+                val dye=HeroPixels.swatch(i,n)
+                if(i==2 || i==4 || i==6 || i==7) {
+                    check(dye!=null && dye in pixels) { "Picker color missing from frame $frame, feature $i, choice $n" }
+                } else check(dye==null)
                 check(pixels.sliceArray(41*32 until 48*32).contentEquals(source.sliceArray(41*32 until 48*32)))
                 variants.add(pixels.contentHashCode())
                 tested++

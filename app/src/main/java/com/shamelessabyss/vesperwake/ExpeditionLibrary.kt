@@ -7,10 +7,14 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.DialogInterface
 import android.content.Intent
+import android.graphics.Typeface
 import android.os.Handler
 import android.os.Looper
 import android.text.InputFilter
+import android.text.SpannableString
 import android.text.format.Formatter
+import android.text.style.ForegroundColorSpan
+import android.text.style.StyleSpan
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -53,7 +57,7 @@ internal class ExpeditionLibrary(
         current==null -> "Choose expedition"
         else -> "Expeditions"
     }
-    private fun builder()=AlertDialog.Builder(activity,R.style.VesperFieldworkDialog)
+    private fun builder()=FieldworkSkin.builder(activity)
     private fun dp(n:Int)=(n*activity.resources.displayMetrics.density+.5f).toInt()
     private fun active()=current ?: runCatching {
         WorldSlot.remembered(expeditionPreferences(activity).getString("active",null))
@@ -141,26 +145,30 @@ internal class ExpeditionLibrary(
     }
 
     private fun header(stillVisible:()->Boolean):View {
+        val stacked=activity.resources.configuration.run { screenWidthDp<300*fontScale }
         val line=LinearLayout(activity).apply {
+            orientation=if(stacked)LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
             gravity=Gravity.CENTER_VERTICAL
             setPadding(dp(12),dp(6),dp(8),0)
         }
         line.addView(TextView(activity).apply {
             text=title
-            setTextColor(FieldworkSkin.title)
+            FieldworkSkin.heading(this)
             textSize=17f
-        },LinearLayout.LayoutParams(0,ViewGroup.LayoutParams.WRAP_CONTENT,1f))
+        },if(stacked)LinearLayout.LayoutParams(-1,-2) else LinearLayout.LayoutParams(0,-2,1f))
+        val actions=LinearLayout(activity)
+        line.addView(actions,LinearLayout.LayoutParams(if(stacked)-1 else -2,-2))
         fun action(caption:String,block:()->Unit) {
-            line.addView(Button(activity).apply {
+            actions.addView(Button(activity).apply {
                 text=caption
                 isAllCaps=false
                 textSize=14f
                 minWidth=0
                 minimumWidth=0
-                setPadding(dp(9),0,dp(9),0)
                 FieldworkSkin.craftButton(this)
+                setPadding(dp(9),dp(6),dp(9),dp(6))
                 setOnClickListener { if(stillVisible())block() }
-            })
+            },if(stacked)LinearLayout.LayoutParams(0,-2,1f) else LinearLayout.LayoutParams(-2,-2))
         }
         action("Search",::search)
         action(if(removed || managing)"Done" else "Manage") {
@@ -192,14 +200,24 @@ internal class ExpeditionLibrary(
             }
             override fun getView(position:Int,convertView:View?,parent:ViewGroup):View {
                 val text=super.getView(position,convertView,parent) as TextView
+                val row=rows.getOrNull(position)
+                val active=row!=null && row.slot==current
+                FieldworkSkin.page(text,active)
                 FieldworkSkin.listRow(text,isEnabled(position))
+                text.text=SpannableString(labels[position]).apply {
+                    val end=row?.displayName?.length ?: length
+                    val color=if(active)FieldworkSkin.seaGlass else if(isEnabled(position))FieldworkSkin.amber else FieldworkSkin.dim
+                    setSpan(StyleSpan(Typeface.BOLD),0,end,0)
+                    setSpan(ForegroundColorSpan(color),0,end,0)
+                }
                 // simple_list_item_1 normally has a fixed one-line height.
                 // Keep the seed, active marker and discoveries readable on a folded screen.
                 text.layoutParams.height=ViewGroup.LayoutParams.WRAP_CONTENT
                 text.textSize=15f
-                text.setPadding(dp(12),dp(6),dp(12),dp(6))
+                text.setPadding(dp(14),dp(12),dp(14),dp(12))
                 text.importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_YES
-                text.setCompoundDrawablesRelative(if(position<rows.size) badges[position] ?: MenuSeal(1).apply {
+                text.setCompoundDrawablesRelative(if(position<rows.size) badges[position] ?:
+                    MenuSeal(if(row?.state==SlotState.VACANT && row.slot!=WorldSlot.LEGACY)4 else 1).apply {
                     setBounds(0,0,dp(22),dp(22))
                 } else null,null,null,null)
                 return text
@@ -238,8 +256,8 @@ internal class ExpeditionLibrary(
         }
         val order=Spinner(activity).apply {
             contentDescription="Sort worlds"
-            adapter=ArrayAdapter(activity,android.R.layout.simple_spinner_dropdown_item,
-                listOf("World number","Name","Last saved","Last played","Newest","Playtime"))
+            FieldworkSkin.options(this,
+                arrayOf("World number","Name","Last saved","Last played","Newest","Playtime"))
             setSelection(sort)
         }
         val form=LinearLayout(activity).apply {

@@ -44,7 +44,7 @@ internal class StartupExpeditions(
 
     private fun create(directory: SlotDirectory, slot: WorldSlot, plan: ExpeditionPlan) {
         val progress=if(plan.continentalSize!=null)CreationProgress(activity,slot,plan) else null
-        val saving = progress?.dialog ?: AlertDialog.Builder(activity,R.style.VesperFieldworkDialog).setTitle("Creating ${slot.displayName}")
+        val saving = progress?.dialog ?: FieldworkSkin.builder(activity).setTitle("Creating ${slot.displayName}")
             .setMessage("Verifying a new save in this empty slot…").setCancelable(false).create()
         show(saving)
         WorldLane.worker.execute {
@@ -54,7 +54,7 @@ internal class StartupExpeditions(
             main.post {
                 if (!owns(saving)) return@post
                 val success = made?.status == WorldCreationStatus.CREATED
-                val result = AlertDialog.Builder(activity,R.style.VesperFieldworkDialog)
+                val result = FieldworkSkin.builder(activity)
                     .setTitle(if (success) "${slot.displayName} is ready" else "Couldn’t create expedition")
                     .setMessage(if (success) "Seed ${plan.seed}${made?.opening?.terrainLabel()}. Other worlds are unchanged."
                         else "The save could not be confirmed. Existing worlds were not replaced.")

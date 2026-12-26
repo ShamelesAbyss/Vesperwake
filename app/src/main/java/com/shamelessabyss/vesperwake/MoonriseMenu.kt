@@ -67,12 +67,13 @@ internal class MoonriseMenu @JvmOverloads constructor(
     }
 }
 
-/** Compass, folded map and sun dial, decorative only. Native buttons carry the names. */
+/** Enamel badges are decorative. The native buttons carry the names. */
 internal class MenuSeal(private val kind:Int):Drawable() {
     private val p=Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color=FieldworkSkin.amber; style=Paint.Style.STROKE; strokeWidth=1.6f
         strokeJoin=Paint.Join.ROUND; strokeCap=Paint.Cap.ROUND
     }
+    private val enamel=Paint(Paint.ANTI_ALIAS_FLAG).apply { color=FieldworkSkin.seaGlass }
     private val path=Path()
     override fun draw(c:Canvas) {
         val save=c.save()
@@ -82,22 +83,45 @@ internal class MenuSeal(private val kind:Int):Drawable() {
         when(kind) {
             0 -> {
                 c.drawCircle(12f,12f,9f,p)
+                c.drawCircle(12f,12f,3f,enamel)
                 path.moveTo(17f,6f); path.lineTo(14f,14f); path.lineTo(7f,18f); path.lineTo(10f,10f); path.close()
             }
             1 -> {
                 path.moveTo(2f,6f); path.lineTo(8f,3f); path.lineTo(16f,6f); path.lineTo(22f,3f)
                 path.lineTo(22f,18f); path.lineTo(16f,21f); path.lineTo(8f,18f); path.lineTo(2f,21f); path.close()
                 c.drawLine(8f,3f,8f,18f,p); c.drawLine(16f,6f,16f,21f,p)
+                c.drawCircle(5f,15f,1.6f,enamel)
+                c.drawCircle(12f,12f,1.6f,enamel)
+                c.drawCircle(19f,8f,1.6f,enamel)
+            }
+            3 -> {
+                // Crested Surveyor helm.
+                c.drawRect(6f,5f,14f,7f,enamel)
+                c.drawRect(9f,3f,16f,5f,enamel)
+                c.drawRect(15f,4f,19f,6f,enamel)
+                c.drawRect(18f,5f,21f,8f,enamel)
+                path.moveTo(4f,19f); path.lineTo(4f,12f); path.lineTo(7f,8f)
+                path.lineTo(16f,8f); path.lineTo(19f,12f); path.lineTo(10f,12f)
+                path.lineTo(10f,15f); path.lineTo(18f,15f); path.lineTo(18f,20f)
+                path.lineTo(9f,20f); path.lineTo(9f,17f); path.lineTo(4f,19f)
+            }
+            4 -> {
+                // A route out of the mountains, marked by the evening star.
+                path.moveTo(2f,19f); path.lineTo(8f,7f); path.lineTo(15f,19f); path.close()
+                path.moveTo(12f,14f); path.lineTo(16f,10f); path.lineTo(22f,19f); path.lineTo(15f,19f)
+                c.drawRect(15f,1f,17f,8f,enamel)
+                c.drawRect(12.5f,3.5f,19.5f,5.5f,enamel)
             }
             else -> {
                 c.drawCircle(12f,12f,5f,p)
+                c.drawCircle(12f,12f,2.2f,enamel)
                 repeat(8) { c.drawLine(12f,2f,12f,4f,p); c.rotate(45f,12f,12f) }
             }
         }
         c.drawPath(path,p)
         c.restoreToCount(save)
     }
-    override fun setAlpha(alpha:Int) { p.alpha=alpha }
-    override fun setColorFilter(filter:ColorFilter?) { p.colorFilter=filter }
+    override fun setAlpha(alpha:Int) { p.alpha=alpha; enamel.alpha=alpha }
+    override fun setColorFilter(filter:ColorFilter?) { p.colorFilter=filter; enamel.colorFilter=filter }
     @Deprecated("Drawable opacity") override fun getOpacity()=PixelFormat.TRANSLUCENT
 }

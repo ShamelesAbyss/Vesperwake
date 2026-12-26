@@ -274,7 +274,7 @@ class MainActivity : Activity(), MenuSaveOwner {
             "Playable profiles:\n" +
             "• Classic — Water Road, Three Waterworks & Chime Spire\n" +
             "• Continental — WorldForge, Ruin Trails & Mineral Progression"
-        AlertDialog.Builder(this)
+        FieldworkSkin.builder(this)
             .setTitle("About")
             .setMessage(if(BuildConfig.NIGHTFALL)
                 msg+"\n\nThe optional $reportName includes timing and live engine counters"+
@@ -284,7 +284,7 @@ class MainActivity : Activity(), MenuSaveOwner {
                 if(BuildConfig.NIGHTFALL) setNeutralButton("Save $reportName") { _,_-> requestRiverReport() }
             }
             .setPositiveButton("Close", null)
-            .show()
+            .show().also { FieldworkSkin.decorateShown(it) }
     }
     private fun showPanel(next: Panel,workshopPlan:BackpackCatalog.Plan?=null,
                           suggestSwitchbackQuantity:Boolean=false) {
@@ -298,9 +298,7 @@ class MainActivity : Activity(), MenuSaveOwner {
         val old=dialog
         old?.setOnDismissListener(null)
         old?.dismiss()
-        val themed=next==Panel.PAUSE || next==Panel.BACKPACK || next==Panel.WORKSHOP || next==Panel.BLUEPRINT
-        val builder=if(themed) AlertDialog.Builder(this,R.style.VesperFieldworkDialog)
-            else AlertDialog.Builder(this)
+        val builder=FieldworkSkin.builder(this)
         var pauseSource:AlertDialog?=null
         var packSource:AlertDialog?=null
         var workshopSource:AlertDialog?=null
@@ -314,7 +312,7 @@ class MainActivity : Activity(), MenuSaveOwner {
                 sheet.primary { pauseSource?.dismiss() }
                 panelOwner.ending()?.let { finale ->
                     sheet.row(finale.title) {
-                        replaceDialog(AlertDialog.Builder(this,R.style.VesperFieldworkDialog)
+                        replaceDialog(FieldworkSkin.builder(this)
                             .setTitle(finale.title).setMessage(finale.story).setPositiveButton("Keep exploring",null).create())
                     }
                 }
@@ -467,6 +465,8 @@ class MainActivity : Activity(), MenuSaveOwner {
                         if(tier<1) {
                             addView(Button(builder.context).apply {
                                 text="Craft Flint Knife (2 Flint + 1 Stone)"
+                                isAllCaps=false
+                                FieldworkSkin.craftButton(this)
                                 isEnabled=flint>=2 && stock.stone>=1
                                 setOnClickListener {
                                     val source=workshopSource
@@ -480,6 +480,8 @@ class MainActivity : Activity(), MenuSaveOwner {
                         if(tier<2) {
                             addView(Button(builder.context).apply {
                                 text="Craft Copper Pick (3 Copper + 2 Stone)"
+                                isAllCaps=false
+                                FieldworkSkin.craftButton(this)
                                 isEnabled=copper>=3 && stock.stone>=2
                                 setOnClickListener {
                                     val source=workshopSource
@@ -561,6 +563,7 @@ class MainActivity : Activity(), MenuSaveOwner {
                     }
                     val copy=Button(this@MainActivity).apply {
                         text="Copy diagnostics"
+                        FieldworkSkin.craftButton(this)
                         isAllCaps=false
                         setOnClickListener {
                             val manager=getSystemService(android.content.ClipboardManager::class.java)
@@ -575,6 +578,7 @@ class MainActivity : Activity(), MenuSaveOwner {
                     }
                     val exportJson=Button(this@MainActivity).apply {
                         text="Export EIDOLITH Diagnostics"
+                        FieldworkSkin.craftButton(this)
                         isAllCaps=false
                         setOnClickListener {
                             if(nextSaveDocumentRequest>32000) {
@@ -675,7 +679,6 @@ class MainActivity : Activity(), MenuSaveOwner {
         if(next==Panel.BACKPACK) packSource=window
         if(next==Panel.WORKSHOP) workshopSource=window
         presentModal(window,next)
-        if(themed && dialog===window && window.isShowing) FieldworkSkin.decorateShown(window)
         if(next==Panel.WORKSHOP && workshopPlan!=null) workshopBody?.let { body ->
             requestWorkshopRecipeReveal(body,workshopPlan) { panelOwner===field && ownsModal(window) }
         }
@@ -703,7 +706,7 @@ class MainActivity : Activity(), MenuSaveOwner {
                     window.dismiss()
                 }
             }
-            window=AlertDialog.Builder(this,R.style.VesperFieldworkDialog)
+            window=FieldworkSkin.builder(this)
                 .setTitle("Equipment patterns").setView(browser)
                 .setNegativeButton("Close",null)
                 .setPositiveButton("Pack") { source,_ ->
@@ -712,7 +715,6 @@ class MainActivity : Activity(), MenuSaveOwner {
             origin.setOnDismissListener(null)
             origin.dismiss()
             presentModal(window,Panel.BACKPACK)
-            if(ownsModal(window)) FieldworkSkin.decorateShown(window)
         }
     }
 
@@ -724,7 +726,6 @@ class MainActivity : Activity(), MenuSaveOwner {
         // Index and details share this exact owner. Recreate returns to the Field Pack.
         dialog?.setOnDismissListener(null); dialog?.dismiss()
         presentModal(inspector,Panel.BACKPACK)
-        if(ownsModal(inspector)) FieldworkSkin.decorateShown(inspector)
     }
 
     private fun showMaterialRecipeTracking(owner:Field,tile:Tile) {
@@ -746,7 +747,6 @@ class MainActivity : Activity(), MenuSaveOwner {
         dialog?.setOnDismissListener(null); dialog?.dismiss()
         presentModal(chooser,Panel.BACKPACK)
         chooser.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled=false
-        if(ownsModal(chooser)) FieldworkSkin.decorateShown(chooser)
     }
 
     private fun showRecipeTracking() {
@@ -798,7 +798,7 @@ class MainActivity : Activity(), MenuSaveOwner {
 
     private fun showTrailmarks(action:TrailMenuAction?=null) {
         val owner=field
-        val loading=AlertDialog.Builder(this).setTitle("Session trailmarks")
+        val loading=FieldworkSkin.builder(this).setTitle("Session trailmarks")
             .setMessage("Reading current trailmarks…").setNegativeButton("Close",null)
             .setNeutralButton("Worlds") { origin,_->if(ownsModal(origin)) worldMenu() }.create()
         replaceTrailmarkDialog(loading)
@@ -806,7 +806,7 @@ class MainActivity : Activity(), MenuSaveOwner {
         trailMenuLease=lease
         owner.readTrailmarks(lease,action) { view,notice ->
             if(!lease.get() || owner!==field || !ownsModal(loading)) return@readTrailmarks
-            val menu=AlertDialog.Builder(this).setTitle("Session trailmarks").setNegativeButton("Close",null)
+            val menu=FieldworkSkin.builder(this).setTitle("Session trailmarks").setNegativeButton("Close",null)
                 .setNeutralButton("Worlds") { origin,_->if(ownsModal(origin)) worldMenu() }
                 .setPositiveButton("Survey") { origin,_->if(ownsModal(origin)) showPanel(Panel.SURVEY) }
             if(view.pins.isEmpty()) menu.setMessage("No trailmarks. Mark a spot with solid footing.")
@@ -829,7 +829,7 @@ class MainActivity : Activity(), MenuSaveOwner {
     }
 
     private fun trailmarkActions(owner:Field,pin:Trailmark) {
-        val target=AlertDialog.Builder(this).setTitle("Trailmark ${pin.id}")
+        val target=FieldworkSkin.builder(this).setTitle("Trailmark ${pin.id}")
             .setMessage("Map tile ${pin.x}, ${pin.y}. Guidance checks flat footing only.")
             .setNegativeButton("Back") { origin,_->if(owner===field && ownsModal(origin)) showTrailmarks() }
             .setPositiveButton("Follow") { origin,_->if(owner===field && ownsModal(origin)) showTrailmarks(TrailMenuAction.Follow(pin.id)) }
@@ -855,6 +855,7 @@ class MainActivity : Activity(), MenuSaveOwner {
         }
         try {
             window.show()
+            FieldworkSkin.decorateShown(window)
             // A fresh dialog owns focus. Retain the field's immersive mode
             // so Android does not slide the controls when switching sheets.
             if(BuildConfig.NIGHTFALL && android.os.Build.VERSION.SDK_INT>=30 &&
@@ -885,7 +886,7 @@ class MainActivity : Activity(), MenuSaveOwner {
     }
 
     private fun showExportSources() {
-        val waiting=AlertDialog.Builder(this).setTitle("Export save copy")
+        val waiting=FieldworkSkin.builder(this).setTitle("Export save copy")
             .setMessage("Checking saved expeditions…")
             .setNegativeButton("Back") { origin,_->if(ownsModal(origin)) worldMenu() }.create()
         replaceDialog(waiting)
@@ -901,7 +902,7 @@ class MainActivity : Activity(), MenuSaveOwner {
                     return@post
                 }
                 val labels=available.map { it.label }.toTypedArray()
-                replaceDialog(AlertDialog.Builder(this).setTitle("Choose an expedition")
+                replaceDialog(FieldworkSkin.builder(this).setTitle("Choose an expedition")
                     .setItems(labels) { origin,i->
                         if(ownsModal(origin)) reviewSaveExport(available[i])
                     }
@@ -912,7 +913,7 @@ class MainActivity : Activity(), MenuSaveOwner {
 
     private fun reviewSaveExport(choice:ExpeditionExport) {
         if(!choice.archiveOnly)return confirmSaveExport(choice)
-        val waiting=AlertDialog.Builder(this).setTitle("Continental archive")
+        val waiting=FieldworkSkin.builder(this).setTitle("Continental archive")
             .setMessage("Checking the last committed save and its Hero history…")
             .setNegativeButton("Cancel",null).create()
         replaceDialog(waiting)
@@ -936,7 +937,7 @@ class MainActivity : Activity(), MenuSaveOwner {
         } ?: ("Copy the last committed save for seed ${preview.seed}. Current unsaved changes are not included. " +
                 "Create a new file on this device for an offline copy. Do not choose Replace. " +
                 "The picker pauses play, ending active Bell trials and temporary Wisps.")
-        replaceDialog(AlertDialog.Builder(this).setTitle("Export ${preview.source.displayName}")
+        replaceDialog(FieldworkSkin.builder(this).setTitle("Export ${preview.source.displayName}")
             .setMessage(text)
             .setNegativeButton("Cancel") { origin,_->if(ownsModal(origin)) worldMenu() }
             .setPositiveButton("Choose file") { origin,_->if(ownsModal(origin)) prepareSaveDocument(preview) }
@@ -955,7 +956,7 @@ class MainActivity : Activity(), MenuSaveOwner {
             return
         }
         val owner=field
-        val waiting=AlertDialog.Builder(this).setTitle("Export save copy")
+        val waiting=FieldworkSkin.builder(this).setTitle("Export save copy")
             .setMessage("Choose where to create the copy. Export does not overwrite world saves.")
             .setNegativeButton("Stop export",null).setCancelable(false).create()
         replaceDialog(waiting)
@@ -1097,7 +1098,7 @@ class MainActivity : Activity(), MenuSaveOwner {
     }
 
     private fun saveExportResult(message:String) {
-        replaceDialog(AlertDialog.Builder(this).setTitle("Export save copy").setMessage(message)
+        replaceDialog(FieldworkSkin.builder(this).setTitle("Export save copy").setMessage(message)
             .setPositiveButton("Back to worlds") { origin,_->if(ownsModal(origin)) worldMenu() }.create())
     }
 
@@ -1113,7 +1114,7 @@ class MainActivity : Activity(), MenuSaveOwner {
             return
         }
         val owner=field
-        val waiting=AlertDialog.Builder(this).setTitle("Restore save copy")
+        val waiting=FieldworkSkin.builder(this).setTitle("Restore save copy")
             .setMessage("Choose a .vwse copy to inspect. The picker pauses play, ending active Bell trials and temporary Wisps. Nothing is imported until you confirm an empty slot.")
             .setNegativeButton("Stop restore",null).setCancelable(false).create()
         replaceDialog(waiting)
@@ -1187,7 +1188,7 @@ class MainActivity : Activity(), MenuSaveOwner {
                     saveImportResult("Seed ${verified.seed} verified, but there is no empty slot. No expedition was changed.")
                     return@post
                 }
-                replaceDialog(AlertDialog.Builder(this).setTitle("Restore seed ${verified.seed}")
+                replaceDialog(FieldworkSkin.builder(this).setTitle("Restore seed ${verified.seed}")
                     .setItems(targets.map { "${it.displayName} · empty" }.toTypedArray()) { origin,i ->
                         if(ownsModal(origin)) targets.getOrNull(i)?.let { confirmSaveImport(owner,it,verified) }
                     }
@@ -1198,7 +1199,7 @@ class MainActivity : Activity(), MenuSaveOwner {
 
     private fun confirmSaveImport(owner:Field,slot:WorldSlot,verified:PortableWorldSave.Verified) {
         if(owner!==field || slot==currentSlot || slot==WorldSlot.LEGACY) return
-        replaceDialog(AlertDialog.Builder(this).setTitle("Restore to ${slot.displayName}?")
+        replaceDialog(FieldworkSkin.builder(this).setTitle("Restore to ${slot.displayName}?")
             .setMessage("Verified seed ${verified.seed}, save format ${verified.saveVersion}. This copies it into an empty slot. It does not replace or open another expedition.")
             .setNegativeButton("Cancel") { origin,_->if(ownsModal(origin)) worldMenu() }
             .setPositiveButton("Restore copy") { origin,_->if(ownsModal(origin)) commitSaveImport(owner,slot,verified) }
@@ -1207,7 +1208,7 @@ class MainActivity : Activity(), MenuSaveOwner {
 
     private fun commitSaveImport(owner:Field,slot:WorldSlot,verified:PortableWorldSave.Verified) {
         if(owner!==field || slot==currentSlot || slot==WorldSlot.LEGACY) return
-        val waiting=AlertDialog.Builder(this).setTitle("Restoring ${slot.displayName}")
+        val waiting=FieldworkSkin.builder(this).setTitle("Restoring ${slot.displayName}")
             .setMessage("Copying into the empty slot and verifying the saved bytes…").setCancelable(false).create()
         replaceDialog(waiting)
         val live=AtomicBoolean(true)
@@ -1229,7 +1230,7 @@ class MainActivity : Activity(), MenuSaveOwner {
     }
 
     private fun saveImportResult(message:String) {
-        replaceDialog(AlertDialog.Builder(this).setTitle("Restore save copy").setMessage(message)
+        replaceDialog(FieldworkSkin.builder(this).setTitle("Restore save copy").setMessage(message)
             .setPositiveButton("Back to worlds") { origin,_->if(ownsModal(origin)) worldMenu() }.create())
     }
 
@@ -1238,7 +1239,7 @@ class MainActivity : Activity(), MenuSaveOwner {
 
     private fun selectWorld(entry:SlotSummary) {
         if(BuildConfig.DEBUG && entry.state==SlotState.READ_ONLY) {
-            val options=AlertDialog.Builder(this).setTitle(entry.slot.displayName)
+            val options=FieldworkSkin.builder(this).setTitle(entry.slot.displayName)
                 .setMessage(entry.notice ?: "This world is read-only. The original files are kept.")
                 .setNegativeButton("Back to worlds") { origin,_->if(ownsModal(origin)) worldMenu() }
                 .setNeutralButton("Copy to empty slot") { origin,_->if(ownsModal(origin)) chooseRecoveryTarget(entry.slot) }
@@ -1248,7 +1249,7 @@ class MainActivity : Activity(), MenuSaveOwner {
         }
         if(entry.slot==currentSlot) return
         if(entry.state==SlotState.DAMAGED || entry.state==SlotState.INTERRUPTED) {
-            replaceDialog(AlertDialog.Builder(this).setTitle(entry.slot.displayName)
+            replaceDialog(FieldworkSkin.builder(this).setTitle(entry.slot.displayName)
                 .setMessage(entry.notice ?: "The original files are preserved.")
                 .setPositiveButton("Back to worlds") { _,_ -> worldMenu() }.create())
             return
@@ -1261,7 +1262,7 @@ class MainActivity : Activity(), MenuSaveOwner {
     }
     private fun chooseRecoveryTarget(source:WorldSlot) {
         if(!BuildConfig.DEBUG) return
-        val loading=AlertDialog.Builder(this).setTitle("Make a playable copy")
+        val loading=FieldworkSkin.builder(this).setTitle("Make a playable copy")
             .setMessage("Checking the committed save and empty slots…")
             .setNegativeButton("Cancel") { origin,_->if(ownsModal(origin)) worldMenu() }.create()
         replaceDialog(loading)
@@ -1273,12 +1274,12 @@ class MainActivity : Activity(), MenuSaveOwner {
                 if(preview==null || empty.isEmpty()) {
                     val message=if(preview==null) "There is no committed read-only save to copy."
                         else "No empty slot is available. No world was changed."
-                    replaceDialog(AlertDialog.Builder(this).setTitle("Copy unavailable").setMessage(message)
+                    replaceDialog(FieldworkSkin.builder(this).setTitle("Copy unavailable").setMessage(message)
                         .setPositiveButton("Back to worlds") { origin,_->if(ownsModal(origin)) worldMenu() }.create())
                     return@post
                 }
                 val titles=empty.map { it.displayName }.toTypedArray()
-                replaceDialog(AlertDialog.Builder(this).setTitle("Choose an empty slot")
+                replaceDialog(FieldworkSkin.builder(this).setTitle("Choose an empty slot")
                     .setItems(titles) { origin,i-> if(ownsModal(origin)) confirmRecoveryCopy(source,empty[i],preview) }
                     .setNegativeButton("Cancel") { origin,_->if(ownsModal(origin)) worldMenu() }.create())
             }
@@ -1291,7 +1292,7 @@ class MainActivity : Activity(), MenuSaveOwner {
             RecoveryCopyOrigin.COMMITTED_PRIMARY->"committed primary"
             RecoveryCopyOrigin.COMMITTED_BACKUP->"committed backup"
         }
-        replaceDialog(AlertDialog.Builder(this).setTitle("Confirm playable copy")
+        replaceDialog(FieldworkSkin.builder(this).setTitle("Confirm playable copy")
             .setMessage("Copy the $origin for ${source.displayName} (seed ${preview.seed}) into ${target.displayName}? The original files will not change.")
             .setNegativeButton("Cancel") { origin,_->if(ownsModal(origin)) worldMenu() }
             .setPositiveButton("Make copy") { origin,_->if(ownsModal(origin)) commitRecoveryCopy(source,target,preview) }.create())
@@ -1299,7 +1300,7 @@ class MainActivity : Activity(), MenuSaveOwner {
 
     private fun commitRecoveryCopy(source:WorldSlot,target:WorldSlot,preview:RecoveryCopyPreview) {
         if(!BuildConfig.DEBUG) return
-        val waiting=AlertDialog.Builder(this).setTitle("Making playable copy")
+        val waiting=FieldworkSkin.builder(this).setTitle("Making playable copy")
             .setMessage("Writing only to the confirmed empty slot…").setCancelable(false).create()
         replaceDialog(waiting)
         WorldLane.worker.execute {
@@ -1313,7 +1314,7 @@ class MainActivity : Activity(), MenuSaveOwner {
                         "The source changed. Review it again before copying."
                     RecoveredSlotCopy.NOT_PUBLISHED->"The copy could not be completed. The original files are kept."
                 }
-                val report=AlertDialog.Builder(this).setTitle(if(result==RecoveredSlotCopy.COPIED)
+                val report=FieldworkSkin.builder(this).setTitle(if(result==RecoveredSlotCopy.COPIED)
                     "Playable copy created" else "Copy not completed").setMessage(message)
                     .setNegativeButton("Back to worlds") { origin,_->if(ownsModal(origin)) worldMenu() }
                 if(result==RecoveredSlotCopy.COPIED) report.setPositiveButton("Open copy") { origin,_->if(ownsModal(origin)) activate(target,null) }
@@ -1324,9 +1325,8 @@ class MainActivity : Activity(), MenuSaveOwner {
 
     private fun activate(slot:WorldSlot,plan:ExpeditionPlan?) {
         val progress=if(plan?.continentalSize!=null)CreationProgress(this,slot,plan) else null
-        val loading=progress?.dialog ?: AlertDialog.Builder(this).setTitle(slot.displayName).setMessage("Opening the local expedition…").create()
+        val loading=progress?.dialog ?: FieldworkSkin.builder(this).setTitle(slot.displayName).setMessage("Opening the local expedition…").create()
         replaceDialog(loading)
-        if(progress!=null && ownsModal(loading))FieldworkSkin.decorateShown(loading)
         WorldLane.worker.execute {
             val creation=plan?.commit(this,slotDirectory,slot) { stage ->
                 if(progress!=null)handler.post { if(ownsModal(loading))progress.showStep(stage) }
@@ -1355,7 +1355,7 @@ class MainActivity : Activity(), MenuSaveOwner {
                         finish()
                         startActivity(next)
                     } else recreate()
-                } else replaceDialog(AlertDialog.Builder(this).setTitle(slot.displayName)
+                } else replaceDialog(FieldworkSkin.builder(this).setTitle(slot.displayName)
                     .setMessage(denial)
                     .setPositiveButton("Back to worlds") { origin,_ -> if(ownsModal(origin)) worldMenu() }.create())
             }
@@ -1366,7 +1366,7 @@ class MainActivity : Activity(), MenuSaveOwner {
         val owner=field
         if(!owner.hasFirstLightScaffold) return
         val lease=AtomicBoolean(true)
-        val note=AlertDialog.Builder(this).setTitle(SCAFFOLD_TITLE)
+        val note=FieldworkSkin.builder(this).setTitle(SCAFFOLD_TITLE)
             .setMessage("Measuring one local support step…")
             .setNegativeButton("Close") { _,_-> lease.set(false) }
             .setPositiveButton("Return to journal") { origin,_->
@@ -1392,7 +1392,7 @@ class MainActivity : Activity(), MenuSaveOwner {
             FirstShiftGuide.Destination.NONE->null
         }
         fun canNavigate(origin:android.content.DialogInterface)=owner===field && ownsModal(origin)
-        val builder=AlertDialog.Builder(this).setTitle(page.title)
+        val builder=FieldworkSkin.builder(this).setTitle(page.title)
             .setMessage(page.observed+"\n\n"+page.actionHint).setNegativeButton("Close",null)
         if(route==null) {
             builder.setPositiveButton("Return to journal") { origin,_-> if(canNavigate(origin)) showPanel(Panel.JOURNAL) }
@@ -1408,7 +1408,7 @@ class MainActivity : Activity(), MenuSaveOwner {
     private fun showJournalNote(page:JournalPage) {
         field.setMenuOpen(true)
         dialog?.setOnDismissListener(null); dialog?.dismiss()
-        val note=AlertDialog.Builder(this).setTitle(page.title)
+        val note=FieldworkSkin.builder(this).setTitle(page.title)
             .setMessage(page.observed+"\n\n"+page.actionHint)
             .setPositiveButton("Return to journal") { origin,_ -> if(ownsModal(origin)) showPanel(Panel.JOURNAL) }.setNegativeButton("Close",null).create()
         presentModal(note,Panel.JOURNAL)
@@ -1541,7 +1541,7 @@ class MainActivity : Activity(), MenuSaveOwner {
             onWorldLoadFailed = { failed ->
                 runOnUiThread {
                     if (isDestroyed || isFinishing) return@runOnUiThread
-                    val b = AlertDialog.Builder(this@MainActivity, R.style.VesperFieldworkDialog)
+                    val b = FieldworkSkin.builder(this@MainActivity)
                         .setTitle("World could not be opened")
                         .setMessage("${failed.notice}\n\nSlot: ${failed.slot.displayName}")
                         .setPositiveButton("Retry") { _, _ -> field.requestWorldReload(WorldLoadProvenance.RETRY) }
