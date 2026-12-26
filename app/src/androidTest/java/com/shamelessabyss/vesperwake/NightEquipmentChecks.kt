@@ -77,6 +77,11 @@ internal object NightEquipmentChecks {
         check(NightSound.accepted(88,(1 shl 22) or 16)==22)
         check(NightSound.accepted(88,(1 shl 25) or 16)==22)
         check(NightSound.accepted(80,0)==null && NightSound.accepted(89,0)==null)
+        check((1..6).map { NightSound.launch(it) }==listOf(26,21,22,22,22,9))
+        for(icon in listOf("Hunt axe","Hunt blade","Ember","Frost","Storm","Bell pulse")){
+            val art=checkNotNull(nightButtonPixels(icon))
+            check(art.size==256 && art.count { it!=0 }>22)
+        }
         val ear=NightSound.Listener()
         val p=IntArray(28).apply { this[0]=0x574c4431; this[1]=16; this[2]=-24; this[3]=32 }
         fun listen(sid:Long,t:Long,prior:IntArray?=null)=ear.observe(sid,t,0.0,1.0,prior,p)
@@ -92,6 +97,9 @@ internal object NightEquipmentChecks {
         val prior=p.copyOf()
         p[16]=1
         check(listen(2,2501,prior)?.id==27 && listen(2,2502,p)==null)
+        val block=p.copyOf()
+        p[5]=(1 shl 24) or (15 shl 27)
+        check(listen(2,2503,block)?.id==23 && listen(2,2504,p)==null)
     }
 
     fun verifyMap() {

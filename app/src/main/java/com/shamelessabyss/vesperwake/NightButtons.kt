@@ -60,11 +60,30 @@ internal fun nightButtonPixels(label:String):IntArray? {
                 bar(7+i,y+i,2,2,if(y==2)cream else mint)
             }
         }
-        "Spellflight" -> {
-            for(i in 0..6)bar(2+i,12-i,2,2,brass)
-            bar(5,4,8,7,jade);bar(6,3,6,9,mint)
-            bar(7,4,4,7,ice);bar(4,6,10,2,cream);bar(8,1,2,12,cream)
-            bar(2,3,2,2,gold);bar(12,12,2,2,gold)
+        "Hunt axe" -> {
+            for(i in 0..9)bar(2+i,12-i,2,2,brass)
+            bar(5,2,6,2,gold);bar(7,3,6,3,mint)
+            bar(9,4,5,4,ice);bar(11,7,3,3,cream);bar(2,12,3,2,gold)
+        }
+        "Hunt blade" -> {
+            for(i in 0..9)bar(3+i,12-i,2,2,if(i<3)brass else mint)
+            for(i in 0..6)bar(6+i,8-i,2,2,ice)
+            bar(3,8,3,2,gold);bar(6,11,2,2,gold)
+        }
+        "Ember","Frost","Storm" -> {
+            val core=when(label){"Ember"->0xffff7944.toInt();"Frost"->mint;else->0xffd491ff.toInt()}
+            for(i in 0..9)bar(2+i,12-i,2,2,if(i%3==0)cream else gold)
+            bar(1,10,2,4,core);bar(2,13,4,2,core)
+            for(i in 0..5)bar(8+i,2,1,6-i,core)
+            bar(12,2,2,7,core);bar(10,3,3,2,cream)
+            bar(3,4,2,1,core);bar(10,11,1,2,core)
+        }
+        "Bell pulse" -> {
+            bar(7,1,2,2,gold);bar(5,3,6,1,cream);bar(4,4,8,6,brass)
+            bar(5,4,5,6,gold);bar(6,4,2,5,cream)
+            bar(3,9,10,2,gold);bar(6,12,4,2,ice)
+            bar(1,5,1,4,mint);bar(14,5,1,4,mint)
+            bar(2,12,2,1,ice);bar(12,12,2,1,ice)
         }
         "Hook" -> {
             for(i in 0..7)bar(4+i,10-i,2,2,ice)
@@ -165,8 +184,9 @@ internal fun styleNightButton(button:Button,label:String) {
         }
     } else if(label=="Hook"){
         LevelListDrawable().apply {
-            for(i in 0..1){
-                val pixels=checkNotNull(nightButtonPixels(if(i==0)"Hook" else "Spellflight"))
+            val skills=arrayOf("Hook","Hunt axe","Hunt blade","Ember","Frost","Storm","Bell pulse","Ember")
+            for(i in skills.indices){
+                val pixels=checkNotNull(nightButtonPixels(skills[i]))
                 val art=BitmapDrawable(resources,Bitmap.createBitmap(pixels,16,16,Bitmap.Config.ARGB_8888))
                 art.setFilterBitmap(false)
                 addLevel(i,i,art)

@@ -48,7 +48,7 @@ internal class NightDeck(context:Context,private val portrait:HeroPreview,privat
             hook.contentDescription=label
             hook.tooltipText=label
         }
-        hook.background.level=if(casting)1 else 0
+        hook.background.level=if(casting)state?.skillKind?.takeIf{it in 1..6} ?: 7 else 0
         hook.isActivated=if(casting)state?.skillReady==true else state?.hooked==true
         hook.alpha=opacity/100f*(if(casting && !hook.isActivated).58f else 1f)
         mount.isActivated=state?.riding==true

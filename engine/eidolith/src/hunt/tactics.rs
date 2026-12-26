@@ -14,6 +14,9 @@ pub(super) struct Tactics {
     arcane: bool,
     dealt: i32,
     pub(super) flash: i32,
+    // Three-bit outcome and four-bit age are transient WLD1 duel metadata.
+    pub(super) defense: i32,
+    pub(super) defense_ticks: i32,
 }
 
 impl Hunt {
@@ -132,7 +135,9 @@ impl Hunt {
             | (i32::from(self.tactics.critical) << 5)
             | (self.tactics.flash << 6)
             | (self.tactics.dealt << 11)
-            | (i32::from(self.tactics.arcane) << 23);
+            | (i32::from(self.tactics.arcane) << 23)
+            | (self.tactics.defense << 24)
+            | (self.tactics.defense_ticks << 27);
         p[6] = self.tactics.span;
         p[7] = self.tactics.flank;
     }

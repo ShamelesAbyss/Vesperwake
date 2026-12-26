@@ -39,6 +39,7 @@ fn cost(kind: i32) -> i32 {
     }
 }
 impl VesperWorld {
+    // The same gate drives the lit skill on the Android deck and admission.
     pub(crate) fn flight_report(&self, out: &mut [i32; 28]) {
         let Some(a) = self.wild.hunt.as_ref().filter(|a| matches!(a.state, 1..=3)) else {
             return;
@@ -57,7 +58,13 @@ impl VesperWorld {
         if let Some(s) = a.cast.shot {
             out[25] = (s.x * 64.).round() as i32;
             out[26] = (s.y * 64.).round() as i32;
-            out[27] = s.kind | (s.time << 4) | (s.burst << 12);
+            // Quantize vel only for drawing. Gameplay retains the live trajectory.
+            let signed = |v: f64| ((v * 128.).round() as i32).clamp(-127, 127) & 255;
+            out[27] = s.kind
+                | (s.time << 4)
+                | (s.burst << 12)
+                | (signed(s.vx) << 16)
+                | (signed(s.vy) << 24);
         }
     }
 
@@ -100,11 +107,50 @@ impl VesperWorld {
     }
 
     fn clear_segment(&self, x: f64, y: f64, dx: f64, dy: f64) -> bool {
-        let steps = (dx.abs().max(dy.abs()) * 8.).ceil().max(1.) as i32;
-        (1..=steps).all(|i| {
-            let t = f64::from(i) / f64::from(steps);
-            self.tile((x + t * dx).floor() as i32, (y + t * dy).floor() as i32) == TILE_AIR
-        })
+        // Traverse tile boundaries exactly. Neither fast bolts nor a spell's
+        // blast can squeeze through a solid corner between samples.
+        let (mut col, mut row) = (x.floor() as i32, y.floor() as i32);
+        let end = ((x + dx).floor() as i32, (y + dy).floor() as i32);
+        let (sx, sy) = (dx.signum() as i32, dy.signum() as i32);
+        let edge = |pos: f64, v: f64, cell: i32| {
+            if v == 0.0 {
+                f64::INFINITY
+            } else {
+                (f64::from(cell + i32::from(v > 0.0)) - pos) / v
+            }
+        };
+        // The longest blast radius is 1.4 tiles. No segment needs more
+        // than four boundary crossings.
+        for _ in 0..=4 {
+            if self.tile(col, row) != TILE_AIR {
+                return false;
+            }
+            if (col, row) == end {
+                return true;
+            }
+            let tx = if col == end.0 {
+                f64::INFINITY
+            } else {
+                edge(x, dx, col)
+            };
+            let ty = if row == end.1 {
+                f64::INFINITY
+            } else {
+                edge(y, dy, row)
+            };
+            if (tx - ty).abs() < 1e-9
+                && (self.tile(col + sx, row) != TILE_AIR || self.tile(col, row + sy) != TILE_AIR)
+            {
+                return false;
+            }
+            if tx <= ty {
+                col += sx;
+            }
+            if ty <= tx {
+                row += sy;
+            }
+        }
+        false
     }
 
     pub(super) fn flight_step(&mut self) {
@@ -149,10 +195,21 @@ impl VesperWorld {
             _ => 0.58,
         };
         let hit = open && distance <= radius * radius && self.clear_segment(s.x, s.y, dx, dy);
+        // The Bell pulse also guards a caster who stays within its blast.
+        // Resolve the coverage at impact so the hero can run into or out of it.
+        let (hx, hy) = (self.x - s.x, self.y - s.y);
+        let echo = hit
+            && s.kind == 6
+            && hx * hx + hy * hy <= radius * radius
+            && self.clear_segment(s.x, s.y, hx, hy);
         let Some(a) = self.wild.hunt.as_mut() else {
             return;
         };
         if hit {
+            if echo {
+                // A pulse shields briefly. It cannot manufacture a perfect parry.
+                self.wild.action.guard = self.wild.action.guard.max(12);
+            }
             a.spell_hit(s.kind, middle && distance < 0.16);
             self.wild.serial = (self.wild.serial + 1) % 100000;
             s.burst = 12;

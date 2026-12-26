@@ -335,10 +335,16 @@ fn a_wall_stops_aimed_attacks_and_survives_the_windup() {
             let aim = (90 << 16) | (-60 & 65535);
             assert!(!game.road_use(sid, p[10] as u32, 258, aim));
             assert_eq!(game.vesper().wild_frame(), p);
+            // The throw leaves the hand but cannot fly through a built wall.
+            assert!(game.road_use(sid, p[10] as u32, 263, aim));
+            assert_eq!(game.presentation_page(96)[27] & 15, 1);
             for _ in 0..p[15] {
                 game.vesper_step_tick(0., false);
             }
             assert_eq!(game.vesper().wild_frame()[16], 2);
+            assert_eq!(game.vesper().wild_frame()[12], p[12]);
+            assert_eq!(game.presentation_page(96)[27], 0);
+            assert_eq!((game.vesper().wild_frame()[5] >> 24) & 7, 3);
             for y in [floor - 1, floor - 2] {
                 assert_eq!(game.vesper().tile(x, y), TILE_EARTH);
             }
@@ -435,7 +441,7 @@ fn spellflight_at_the_intake() {
                 game.vesper_step_tick(0., false);
                 let now = game.presentation_page(96);
                 moved |= now[25] != start[25] || now[26] != start[26];
-                if now[27] >> 12 != 0 {
+                if (now[27] >> 12) & 15 != 0 {
                     break;
                 }
             }
@@ -523,7 +529,7 @@ fn spellflight_ward_at_the_bell() {
         assert_eq!(game.presentation_page(96)[24] & 255, 30);
         for _ in 0..20 {
             game.vesper_step_tick(0., false);
-            if game.presentation_page(96)[27] >> 12 != 0 {
+            if (game.presentation_page(96)[27] >> 12) & 15 != 0 {
                 break;
             }
         }
@@ -535,4 +541,62 @@ fn spellflight_ward_at_the_bell() {
         return;
     }
     panic!("No opening");
+}
+
+#[test]
+fn starter_throw_parry_and_relic_from_played_world() {
+    use eidolith::runtime::EidolithRuntime;
+    for seed in [40101, 40202, 40303] {
+        let mut game = EidolithRuntime::new(Default::default()).unwrap();
+        let sid = game.vesper_decode(&home(seed, 81).encode_save()).unwrap();
+        let mut actions = 0;
+        let mut parries = 0;
+        let mut threw = false;
+        let mut claimed = false;
+        let mut last_hp = 180;
+        assert!(game.road_use(sid, game.vesper().wild_frame()[10] as u32, 85, 0));
+        for _ in 0..1800 {
+            game.vesper_step_tick(0., false);
+            let w = game.vesper().wild_frame();
+            let rev = w[10] as u32;
+            assert_eq!(w[16], 3);
+            match w[14] {
+                1 if w[15] == 6 => {
+                    assert!(game.road_use(sid, rev, 262, 0));
+                }
+                1 if !threw && w[5] & 1 != 0 && w[15] * 2 <= w[6] => {
+                    let x = f64::from(w[2]) / 16. - game.vesper().x;
+                    let y = f64::from(w[3]) / 16. - game.vesper().y;
+                    let aim = (((x * 100. / x.hypot(y)).round() as i32) << 16)
+                        | ((y * 100. / x.hypot(y)).round() as i32 & 65535);
+                    assert!(game.road_use(sid, rev, 263, aim));
+                    assert!(!game.road_use(sid, rev, 263, aim));
+                    assert_eq!(game.vesper().wild_frame()[12], w[12]);
+                    threw = true;
+                }
+                3 if w[8] == 88 => {
+                    assert_eq!((w[5] >> 24) & 7, 1);
+                    parries += 1;
+                    if actions == 0 {
+                        assert!(w[12] < last_hp && w[5] & 16 != 0);
+                    }
+                    assert!(game.road_use(sid, rev, 258, 65536 - 100));
+                    last_hp = game.vesper().wild_frame()[12];
+                    actions += 1;
+                }
+                4 => {
+                    assert!(game.road_use(sid, rev, 89, 0));
+                    claimed = true;
+                    break;
+                }
+                _ => {}
+            }
+        }
+        assert!(claimed && threw && actions > 0 && parries == actions);
+        let mut after = EidolithRuntime::new(Default::default()).unwrap();
+        after.vesper_decode(&game.vesper_encode()).unwrap();
+        assert_eq!(after.vesper().wild_frame()[12] & 1, 1);
+        assert_eq!(after.presentation_page(96)[23], 1);
+        assert_eq!(&after.presentation_page(96)[24..], &[0; 4]);
+    }
 }

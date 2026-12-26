@@ -32,6 +32,10 @@ internal class AureliaHud {
     private var effect=-1
     private var bossId=-1
     private var contact=0
+    private var focus=-1
+    private var ready=false
+    private var ability=0
+    private var windup=0
 
     fun update(road:WaterRoad?,resolve:Int):Boolean {
         val w=road?.wild?.takeIf { road.duel }
@@ -44,7 +48,13 @@ internal class AureliaHud {
         val attack=w?.get(19) ?: 0
         val flags=w?.get(5) ?: 0
         val damage=if((flags ushr 6 and 31)>0)flags ushr 11 and 4095 else 0
-        val feedback=(damage shl 3) or (flags ushr 3 and 6) or (flags and 1)
+        val feedback=(damage shl 4) or (flags ushr 2 and 12) or (flags and 1) or (flags ushr 2 and 2)
+        val skill=road?.scenery
+        val focusStep=if(next in 1..3)((skill?.focusWord ?: 0) and 255)/4 else -1
+        val remaining=if(next==1 && w!=null && w[6]>0)(60*w[15]/w[6]).coerceIn(0,60) else 0
+        val redraw=windup!=remaining || focus!=focusStep
+        windup=remaining
+        focus=focusStep
         val slots=when {
             w!=null -> maxOf(5,n,if(bossId==id)hearts else 0)
             field!=null -> 5
@@ -52,8 +62,11 @@ internal class AureliaHud {
         }
         val lit=if(field!=null)(n+19)/20 else n
         val label=if(w!=null || field!=null)"Life " else "Resolve "
-        if(contact==feedback && phase==next && bossId==id && hp==current && max==total && effect==attack &&
-            life==lit && hearts==slots && value.startsWith(label) && value.endsWith(" $n"))return false
+        val canCast=w!=null && skill?.skillReady==true
+        val kind=if(w==null)0 else skill?.skillKind ?: 0
+        if(ready==canCast && ability==kind && contact==feedback && phase==next && bossId==id && hp==current && max==total && effect==attack &&
+            life==lit && hearts==slots && value.startsWith(label) && value.endsWith(" $n"))return redraw
+        ready=canCast;ability=kind
         bossId=id;phase=next;hp=current;max=total;effect=attack
         life=lit;hearts=slots;value=label+n
         name=if(w!=null)road.boss() else ""
@@ -64,7 +77,14 @@ internal class AureliaHud {
             else -> "$hp / $max"
         }
         cue=when(next) {
-            1 -> (if(attack==2 && id==1)"Thorn Lash" else road?.attack().orEmpty())+"   |   Block or evade"
+            1 -> {
+                val threat=if(attack==2 && id==1)"Thorn Lash" else road?.attack().orEmpty()
+                when {
+                    flags and 8!=0 -> "Shell cracked   /   Block or dodge"
+                    canCast && flags and 1!=0 -> "$threat   /   "+skill?.skillName.orEmpty()
+                    else -> "$threat   /   Block or evade"
+                }
+            }
             2 -> "Guard raised   |   Hold position"
             3 -> when {
                 flags and 16!=0 && flags and 1!=0 -> "Stagger   |   Strike now"
@@ -133,6 +153,17 @@ internal class AureliaHud {
         }
         plaque(c,a.x+2*d,a.y+2*d,a.w-4*d,a.h-4*d,d)
         if(phase<=0)return
+        if(focus>=0){
+            val skill=deck.boxes[8]
+            val cx=skill.x+skill.w*.5f
+            val cy=skill.y+skill.h*.5f
+            val radius=minOf(skill.w,skill.h)*.474f
+            paint.style=Paint.Style.STROKE
+            paint.strokeWidth=2.3f*d
+            paint.color=if(ready)0xff99ffe7.toInt() else 0xffb387f4.toInt()
+            c.drawArc(cx-radius,cy-radius,cx+radius,cy+radius,-90f,focus*12f,false,paint)
+            paint.style=Paint.Style.FILL
+        }
         val x=if(a.y<u)start+left+4*d else 4*d
         val span=minOf(end-x-3*d,7.8f*u)
         val center=(deck.width*.5f).coerceAtLeast(x+span/2).coerceAtMost(end-span/2-2*d)
@@ -162,7 +193,15 @@ internal class AureliaHud {
         val line=NightBox(((deck.width-width)/2).toInt(),top.toInt(),width.toInt(),(u*.68f).toInt())
         if(deck.boxes.none { it.overlaps(line) }){
             plaque(c,line.x.toFloat(),top,width,u*.65f,d)
-            text(c,cue,deck.width*.5f,top+u*.325f,width-16*d,u*.36f,gold)
+            text(c,cue,deck.width*.5f,top+u*.295f,width-16*d,u*.34f,gold)
+            if(phase==1 && windup>0){
+                val edge=line.x+9*d
+                val bar=width-18*d
+                paint.color=0xff54405d.toInt()
+                c.drawRect(edge,top+.537f*u,edge+bar,top+.578f*u,paint)
+                paint.color=if(windup<=8)ruby else if(ready)0xff83ebcc.toInt() else gold
+                c.drawRect(edge,top+.537f*u,edge+bar*windup/60f,top+.578f*u,paint)
+            }
         }
     }
 }

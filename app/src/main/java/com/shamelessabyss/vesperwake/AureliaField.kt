@@ -41,12 +41,15 @@ internal fun aureliaField(b:LumenQuadBatch,road:WaterRoad,input:MobileIntent,x:F
                 dot(px+cos(a)*radius,py+sin(a)*radius,u*.068f,if(i%3==0)pearl else hue)
             }
         }else if(kind<=2){
-            val a=age*.46f
+            val a=age*.46f*if(s.castWord shl 8 shr 24<0)-1 else 1
             for(i in -3..3)dot(px+cos(a)*u*.11f*i,py+sin(a)*u*.11f*i,u*.07f,if(i>0)pearl else gold)
             if(kind==1)for(j in -2..2){
                 dot(px+(.28f*cos(a)-j*.08f*sin(a))*u,py+(.28f*sin(a)+j*.08f*cos(a))*u,u*.09f,hue)
             }
         }else{
+            val dx=(s.castWord shl 8 shr 24)/128f
+            val dy=(s.castWord shr 24)/128f
+            for(i in 1..6)dot(px-dx*u*.52f*i,py-dy*u*.52f*i,u*(.108f-i*.013f),hue)
             dot(px,py,.23f*u,hue);dot(px,py,.125f*u,pearl)
             for(i in 0..5){
                 val a=age*.24f+i*1.0472f
@@ -97,7 +100,10 @@ internal fun aureliaField(b:LumenQuadBatch,road:WaterRoad,input:MobileIntent,x:F
     val ax=input.aimX.toFloat()
     val ay=input.aimY.toFloat()
     if(!road.duel)return
-    val phase=(tick%18)/18f
+    // Brief contact pose on a confirmed hit. Walking, parrying and reticle
+    // updates continue on the live clock, even during the hold.
+    val flash=road.wild?.get(5)?.let { it ushr 6 and 31 } ?: 0
+    val phase=if(flash in 22..24).56f else (tick%18)/18f
     val angle=atan2(ay,ax)
     val kit=s.worn
     val bow=kit.hasKit(2) || kit.hasKit(23) || kit.hasKit(26)

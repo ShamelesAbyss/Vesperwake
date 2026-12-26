@@ -320,7 +320,8 @@ class MainActivity : Activity(), MenuSaveOwner {
                 }
                 sheet.section("Settings")
                 deck?.let { layer -> sheet.row("Edit HUD layout") { replaceDialog(layer.editor(this)) } }
-                if(BuildConfig.NIGHTFALL)sheet.row("Targeting profile") { replaceDialog(field.cursor.settings(this)) }
+                if(BuildConfig.NIGHTFALL)sheet.row("Targeting profile",{ replaceDialog(field.cursor.settings(this)) },
+                    "Combat effects",{ replaceDialog(field.huntFeedback.settings(this)) })
                 sheet.row("Controls",{ showPanel(Panel.CONTROLS) },"Audio",{ showPanel(Panel.AUDIO) })
                 sheet.section("Expedition")
                 sheet.row("Pack",{ showPanel(Panel.BACKPACK) },"Workshop",{ showPanel(Panel.WORKSHOP) })
@@ -2537,6 +2538,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     @Volatile private var hardwareUse=false
     @Volatile private var buttonUse=false
     val cursor=AureliaCursor(context)
+    val huntFeedback=HuntFeedback(context)
     private val attackTap=AtomicReference<MobileIntent?>(null)
     private var presentedBuild:BuildPreview?=null
     private var weaponLatched=false
@@ -3611,7 +3613,14 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                         changed=true
                         g.syncFromNativeSnapshot()
                         if(cmd.verb==261 || cmd.verb==263 && latest?.road?.scenery?.skillKind in 3..5) save()
-                        post { chime(if(cmd.verb==262)GlassCue.GUARD else GlassCue.STEP) }
+                        val launched=if(cmd.verb==263) w[14]==1 else false
+                        val sound=if(launched)NightSound.launch(latest?.road?.scenery?.skillKind ?: 0) else null
+                        post {
+                            if(active && !menuGate.open && nativeWorldSessionId==cmd.sid){
+                                if(sound!=null && isNativeAudioActive())onNativeSound(sound,6,.62f,0f,0f)
+                                else chime(when(cmd.verb){262->GlassCue.GUARD;263->GlassCue.HIT;else->GlassCue.STEP})
+                            }
+                        }
                     } else if(cmd.verb!=262) post {
                         Toast.makeText(context,when(cmd.verb){
                             263->if(latest?.road?.scenery?.skillKind==0)"Equip arrows in the Kit."
@@ -4694,7 +4703,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         val t = blend(p)
         var shownBuild:BuildPreview?=null
         val playerX=p.x0+(p.x-p.x0)*t; val playerY=p.y0+(p.y-p.y0)*t
-        val cx=playerX+p.look.x; val cy=playerY+p.look.y
+        val shake=huntFeedback.recoil(p.road,controlProfile.reduceWeatherMotion || menuGate.open)
+        val cx=playerX+p.look.x+shake; val cy=playerY+p.look.y-shake*.45
         val u=p.area.unit; val mx=width/2f; val my=height/2f
         val originX=mx+(p.left-cx).toFloat()*u
         val originY=my+(p.top-cy).toFloat()*u
@@ -5160,6 +5170,9 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 if(BuildConfig.NIGHTFALL && p.road!=null)
                     aureliaField(vkFgBatch,p.road,resolvedControls(),mx+(playerX-cx).toFloat()*u,
                         my+(playerY-cy).toFloat()*u,u,playerX,playerY,p.clockTicks,controls.mineRequested)
+                if(BuildConfig.NIGHTFALL && p.road?.duel==true)
+                    huntFeedback.draw(vkFgBatch,gAtlas,p.road,mx+(playerX-cx).toFloat()*u,
+                        my+(playerY-cy).toFloat()*u,u,playerX,playerY)
                 if(hud.touchesReady) hud.drawLumen(vkFgBatch,mobile)
                 else if(gAtlas!=null) vkFgBatch.text(gAtlas,"Unfold or enlarge for thumb controls",10f*scale,120f*scale,13f*scale,0xffe4d9f2.toInt(),LumenQuadBatch.FLAG_CRITICAL)
                 lumenOverlay.encode(vkFgBatch,gAtlas,width,height,scale)

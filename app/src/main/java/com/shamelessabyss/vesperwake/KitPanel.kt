@@ -8,9 +8,9 @@ private val patterns = arrayOf(
     Pattern("Empty", "", ""),
     Pattern("Reed spear", "1 wood 1 stone", "Reach 5 / +25%"),
     Pattern("Yew bow", "2 wood 1 moss", "Reach 8 / two hands"),
-    Pattern("Wood arrows", "1 wood", "6 shots / +15%"),
-    Pattern("Stone arrows", "1 wood 1 stone", "6 shots / +40%"),
-    Pattern("Iron arrows", "1 wood 1 iron", "6 shots / +65%"),
+    Pattern("Wood arrows", "1 wood", "6 shots / +15% / Ember"),
+    Pattern("Stone arrows", "1 wood 1 stone", "6 shots / +40% / Frost"),
+    Pattern("Iron arrows", "1 wood 1 iron", "6 shots / +65% / Storm"),
     Pattern("Buckler", "2 wood 1 stone", "+1 life / faster guard"),
     Pattern("Moss hood", "1 wood 1 moss", "Head / +1 hunt life"),
     Pattern("Bark coat", "2 wood 2 stone", "Chest / +1 hunt life"),
@@ -143,7 +143,7 @@ internal fun RootsPanel.kitStatus(): String {
     }
     if (n == 6) return "Pairs with spear, sword or sickle"
     if (n == 27) return "Follow up quickly   /   Buckler fits"
-    if (n == 28) return "Ward fuels stagger   /   Less push"
+    if (n == 28) return "Bell pulse guards you at close range"
     if (n == 20) return "Forge ready   /   Prospect at 17"
     if (p[6] == 214) return "Hunt life +" + p[26] + "   /   " +
         if (p[23] == 4) "Full set +10% damage" else "Full armor grants +10% damage"
