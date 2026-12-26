@@ -335,11 +335,13 @@ impl VesperWorld {
             .is_some_and(|a| y==surface && a.orchard(x));
         let shade = if orchard { 0 } else { (roll >> 40) % 4096 };
         let slope = self.surface(x - 1).abs_diff(self.surface(x + 1));
+        let canopy = self.world_plan().and_then(|p| p.watershed.as_ref())
+            .map_or(0, |land| land.config.canopy_bias());
         if y == surface
             && (slope > 3
                 || ((self.watershed_rules()
                     || x.abs_diff(self.world_plan().map_or(0, |plan| plan.spawn_x)) > 16)
-                    && (shade > 3000 + u64::from(column.moisture) / 4
+                    && (shade as i32 > 3000 + i32::from(column.moisture) / 4 + canopy
                         || (column.heat < 720 && slope > 1))))
         {
             return None;
