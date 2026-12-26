@@ -10,8 +10,10 @@ import android.text.InputType
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.view.accessibility.AccessibilityNodeInfo
 import android.view.inputmethod.EditorInfo
 import android.widget.*
+import androidx.core.view.ViewCompat
 
 internal open class ForgeControls(val host:Activity) {
     protected val density=host.resources.displayMetrics.density
@@ -42,7 +44,7 @@ internal open class ForgeControls(val host:Activity) {
         setLineSpacing(0f,1.04f)
     }
     protected fun heading(title:String)=words(title,19,gold,true).apply {
-        if(android.os.Build.VERSION.SDK_INT>=28)isAccessibilityHeading=true
+        ViewCompat.setAccessibilityHeading(this,true)
     }
     protected fun edit(label:String,hintText:String,length:Int,numeric:Boolean=false)=EditText(host).apply {
         contentDescription=label
@@ -117,6 +119,12 @@ internal open class ForgeControls(val host:Activity) {
             }
             addView(marker)
             setOnClickListener { press() }
+            accessibilityDelegate=object:View.AccessibilityDelegate() {
+                override fun onInitializeAccessibilityNodeInfo(host:View,info:AccessibilityNodeInfo) {
+                    super.onInitializeAccessibilityNodeInfo(host,info)
+                    info.className=Button::class.java.name
+                }
+            }
         }
         importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_YES
         contentDescription=title+if(detail.isBlank())"" else ". "+detail
@@ -125,40 +133,89 @@ internal open class ForgeControls(val host:Activity) {
         val title=ForgeSpec.names[index]
         background=ForgeFrame(density)
         setPadding(dp(11),dp(8),dp(11),dp(1))
-        val value=words("",14,mint)
+        val value=words("",14,mint).apply {
+            gravity=Gravity.END
+            minimumWidth=paint.measureText("Standard").toInt()+dp(2)
+        }
+        val panel=this
         val control=SeekBar(host).apply {
-            max=6
-            progress=settings[index]+3
+            // Accessibility SET_PROGRESS and D-pad navigation use the same
+            // signed steps as VWF1, including on API 26–29.
+            min=-3
+            max=3
+            keyProgressIncrement=1
+            progress=settings[index]
             contentDescription=title
-            minimumHeight=dp(48)
+            isFocusable=true
+            setOnFocusChangeListener { _,focused -> panel.isSelected=focused }
             splitTrack=false
             progressTintList=ColorStateList.valueOf(mint)
             progressBackgroundTintList=ColorStateList.valueOf(0xff675281.toInt())
             thumbTintList=ColorStateList.valueOf(gold)
         }
+        fun step(delta:Int)=action(if(delta<0)"−" else "+") {
+            control.progress=(control.progress+delta).coerceIn(control.min,control.max)
+        }.apply {
+            contentDescription=if(delta<0)"Decrease $title" else "Increase $title"
+            setPadding(0,0,0,0)
+            textSize=18f
+        }
+        val less=step(-1)
+        val more=step(1)
         fun sync() {
             val v=settings[index]
-            val text=when { v==0->"Standard"; v>0->"+"+v; else->v.toString() }
-            value.text=text
-            if(android.os.Build.VERSION.SDK_INT>=30)control.stateDescription=text
+            value.text=when { v==0->"Standard"; v>0->"+$v"; else->"−${-v}" }
+            val spoken=when { v==0->"Standard, zero"; v>0->"Plus $v"; else->"Minus ${-v}" }
+            ViewCompat.setStateDescription(control,spoken)
+            ViewCompat.setStateDescription(less,spoken)
+            ViewCompat.setStateDescription(more,spoken)
+            // Don't let keyboard focus jump out of the group when the
+            // selected step button disables at the end of the range.
+            if((v==control.min && less.hasFocus()) || (v==control.max && more.hasFocus()))
+                control.requestFocus()
+            less.isEnabled=v>control.min
+            more.isEnabled=v<control.max
         }
         sync()
         control.setOnSeekBarChangeListener(object:SeekBar.OnSeekBarChangeListener {
             override fun onStartTrackingTouch(bar:SeekBar)=Unit
             override fun onStopTrackingTouch(bar:SeekBar)=Unit
             override fun onProgressChanged(bar:SeekBar,n:Int,user:Boolean) {
-                if(user && settings[index]!=n-3){
-                    settings[index]=n-3
+                if(settings[index]!=n){
+                    settings[index]=n
                     sync()
                     change()
                 }
             }
         })
-        full(row().apply {
-            importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
-            part(words(title,15,ivory))
-            addView(value)
+        val name=words(title,15,ivory)
+        // Reserve the widest value even away from zero. Avoid moving the
+        // track out from under a finger when crossing Standard.
+        full(object:LinearLayout(host) {
+            init {
+                importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+                gravity=Gravity.CENTER_VERTICAL
+                addView(name,LayoutParams(0,wrap,1f))
+                addView(value)
+            }
+            override fun onMeasure(widthMeasureSpec:Int,heightMeasureSpec:Int) {
+                val needed=name.paint.measureText(title)+value.minimumWidth+dp(10)
+                val stacked=needed>MeasureSpec.getSize(widthMeasureSpec)
+                val mode=if(stacked)VERTICAL else HORIZONTAL
+                if(orientation!=mode) {
+                    orientation=mode
+                    val lp=name.layoutParams as LayoutParams
+                    lp.width=if(stacked)match else 0
+                    lp.weight=if(stacked)0f else 1f
+                }
+                super.onMeasure(widthMeasureSpec,heightMeasureSpec)
+            }
         })
-        full(control)
+        full(row().apply {
+            val target=dp(48)
+            addView(less,target,target)
+            addView(control,LinearLayout.LayoutParams(0,target,1f))
+            addView(more,target,target)
+        },3)
     }
 }

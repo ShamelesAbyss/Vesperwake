@@ -32,6 +32,14 @@ internal object ForgeJourney {
                 val raw=checkNotNull(rt.forgePreview(142,2,settings))
                 val vista=checkNotNull(ForgeReader.decode(142,raw))
                 check(pages.add(raw.toList()))
+                val points=ForgeSurvey.from(ForgeSpec.presets[index].name,vista)
+                val expected=when(index) {
+                    0 -> listOf(8,41,136,153)
+                    3 -> listOf(9,56,118,152)
+                    4 -> listOf(8,41,128,173)
+                    else -> listOf(8,41,136,557)
+                }
+                check(points.values.take(4)==expected) { "Seed 142 style $index measured ${points.values}" }
                 check(vista.width==4096 && vista.height==1024)
                 val oath=hero.takeIf { index==3 }
                 val encoded=checkNotNull(rt.forgeCreate(142,world,2,2,oath,settings))

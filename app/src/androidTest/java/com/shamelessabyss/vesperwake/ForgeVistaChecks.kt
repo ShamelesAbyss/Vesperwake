@@ -14,6 +14,11 @@ internal object ForgeVistaChecks {
     fun verify() {
         val closed=sample(0)
         val open=sample(0xffff)
+        val base=ForgeSurvey.from("Continental",closed)
+        val changed=ForgeSurvey.from("Deep",sample(0xffff,36))
+        check(base.seed==19L && base.values==listOf(4,40,240,0,0,95))
+        check(changed.values==listOf(4,40,240,640,40,95))
+        check(base.values[3]==0 && base.title=="Continental")
         val habitats=ForgePreview(142L,4096,1024,320,
             List(160){ ForgeColumn(305,305,it/8,0,-1,0,0,0) })
         val atlas=ForgeVistaArt(habitats,VistaLayer.BIOMES,480,176)

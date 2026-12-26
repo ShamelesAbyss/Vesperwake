@@ -36,6 +36,7 @@ private class WorldForge(activity:Activity,private val slot:WorldSlot,
     private val reader=ForgeReader()
     private val store=host.getSharedPreferences("vesper_forge_v1",0)
     private val vista=ForgeVista(host)
+    private val comparison=ForgeComparison(host)
     private val frame=FrameLayout(host)
     private val shell=column()
     private val columns=row()
@@ -106,6 +107,7 @@ private class WorldForge(activity:Activity,private val slot:WorldSlot,
         aside.full(vista)
         scaleLabel.setPadding(dp(8),dp(3),dp(8),dp(6))
         aside.full(scaleLabel)
+        aside.full(comparison.view)
         inline.full(aside)
         frame.addOnLayoutChangeListener { _,l,_,r,_,_,_,_,_ ->
             val wide=r-l>=dp(660)
@@ -169,8 +171,10 @@ private class WorldForge(activity:Activity,private val slot:WorldSlot,
         val wanted=revision
         reader.request(value,draft.size,draft.values.copyOf()){ result ->
             if(live() && wanted==revision) {
-                if(result!=null && result.seed==value)vista.show(result,motion)
-                else vista.unavailable()
+                if(result!=null && result.seed==value) {
+                    vista.show(result,motion)
+                    comparison.update(ForgeSurvey.from(previewHeader.text.toString(),result))
+                } else vista.unavailable()
             }
         }
     }
@@ -182,6 +186,7 @@ private class WorldForge(activity:Activity,private val slot:WorldSlot,
         previewHeader.text=title.substringBefore(" · ")+"   /   "+ForgeChoice.scales[draft.size]
         scaleLabel.text=ForgeSpec.sizes[draft.size]+" tiles"
         arrange()
+        comparison.update(null)
         if(draft.classic)return
         if(draft.seed(seed.text.toString())==null)vista.unavailable()
         else {
