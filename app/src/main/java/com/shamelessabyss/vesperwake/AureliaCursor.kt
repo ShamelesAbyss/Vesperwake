@@ -22,7 +22,9 @@ internal class AureliaCursor(private val context:Context) {
     @Volatile var smart=true;private set
     @Volatile var fire=true;private set
     @Volatile var movement=true;private set
-    @Volatile var locked=false;private set
+    private val fieldLock=java.util.concurrent.atomic.AtomicReference<PatrolLock?>()
+    val patrol get()=fieldLock.get()
+    val locked get()=boss!=0 || patrol!=null
     @Volatile var grid=0;private set
     @Volatile var opacity=28;private set
     @Volatile var sensitivity=100;private set
@@ -87,12 +89,32 @@ internal class AureliaCursor(private val context:Context) {
         prefs.edit().putBoolean(key+"fire",fire).apply()
         message(if(fire)"Aim and Use" else "Aim Only")
     }
-    fun lock(road:WaterRoad?) {
+    private fun unlock(){boss=0;fieldLock.set(null)}
+    fun dropPatrol(){fieldLock.set(null)}
+    fun follow(previous:PatrolLock,next:PatrolLock?) {
+        // Only the matching press may retire a lock. Never carry a held
+        // attack into an empty direction or an encounter transition.
+        if(fieldLock.compareAndSet(previous,next) && next==null)held=false
+    }
+    fun lock(road:WaterRoad?,enemy:PatrolLock?,armed:Boolean) {
+        if(locked){unlock();release();message("Lock released");return}
+        if(direct || dragging || held){message("Release aim to lock");return}
         val w=road?.wild
-        if(locked){locked=false;message("Lock released");return}
-        if(w==null || w[14] !in 1..3){message("No hostile hunt target in view");return}
-        boss=w[11];locked=true;memory.clear();pinned=false
-        message("Tracking "+road.boss())
+        when {
+            w!=null && w[14] in 1..3 && w[11] in 1..10 -> {
+                boss=w[11]
+                message("Tracking "+road.boss())
+            }
+            enemy!=null && armed -> {
+                fieldLock.set(enemy)
+                message("Tracking patrol   /   "+enemy.hp+" HP")
+            }
+            else -> {
+                message(if(armed)"No hostile patrol in sight" else "Draw a weapon in Kit to track a patrol")
+                return
+            }
+        }
+        memory.clear();pinned=false
     }
     fun settings(owner:Activity):AlertDialog {
         val form=LinearLayout(owner).apply {orientation=LinearLayout.VERTICAL;setPadding(20,8,20,8)}
@@ -150,11 +172,11 @@ internal class AureliaCursor(private val context:Context) {
         val changed=x!=cameraX || y!=cameraY || midX!=mx || midY!=my || size!=unit
         cameraX=x;cameraY=y;mx=midX;my=midY;unit=size
         if(changed && direct)sample(SystemClock.uptimeMillis())
-        if(locked && (road?.wild?.get(11)!=boss || road?.wild?.get(14) !in 1..3))locked=false
+        if(boss!=0 && (road?.wild?.get(11)!=boss || road?.wild?.get(14) !in 1..3))boss=0
     }
     fun cancel(){
         contact.cancel();direct=false;held=false;dragging=false;memory.clear()
-        locked=false;unit=0f;centered=false;pinned=false
+        unlock();unit=0f;centered=false;pinned=false
     }
     fun shortPress()=SystemClock.uptimeMillis()-pressed<125
     fun press(){
@@ -178,7 +200,7 @@ internal class AureliaCursor(private val context:Context) {
         contact.cancel();direct=false
         val distance=(mag*sensitivity/100f).coerceIn(.06f,1f)*ToolRay.MAX_RANGE
         val ray=WorldPoint((x/mag*distance).toDouble(),(y/mag*distance).toDouble())
-        locked=false
+        unlock()
         pinned=false
         lastTouch=SystemClock.uptimeMillis()
         memory.steer(ray,lastTouch)
@@ -205,7 +227,7 @@ internal class AureliaCursor(private val context:Context) {
                 if(!contact.down(id,e.getX(i),e.getY(i),now,steady && !inDuel,allowUse=fire && !held)){
                     direct=false;memory.clear();pinned=false;return null
                 }
-                locked=false
+                unlock()
                 touchOffset=if(lift==0){if(offset)1 else 0}else lift-1
                 direct=true
                 sample(now)
@@ -236,12 +258,13 @@ internal class AureliaCursor(private val context:Context) {
         }
         return null
     }
-    /** Direction and magnitude are independent from walking. A lock can
-     * track a live WLD1 boss only. Rust evaluates timing, ammo, reach and walls. */
+    /** A lock supplies direction only. Rust evaluates timing, ammo, reach and walls. */
     fun resolve(base:MobileIntent,x:Double,y:Double,road:WaterRoad?,trigger:Boolean=false,cast:Boolean=false):MobileIntent {
         val w=road?.wild
-        val tracking=locked && !direct && !dragging && !base.aimActive && w!=null && w[11]==boss && w[14] in 1..3
+        val tracking=boss!=0 && !direct && !dragging && !base.aimActive && w!=null && w[11]==boss && w[14] in 1..3
         val now=SystemClock.uptimeMillis()
+        val button=held && !centered && fire && (dragging || now-pressed>=125)
+        patrol?.aim(road,base,x,y,direct || dragging || cast,trigger || button)?.let { return it }
         val walking=movement && !direct && !dragging && !base.aimActive && !tracking &&
             (abs(base.moveAxis)>.1 || abs(base.moveVerticalAxis)>.1)
         val saved=memory.target(x,y,walking && !held,now)
@@ -261,7 +284,7 @@ internal class AureliaCursor(private val context:Context) {
         if(!active)return base
         val ax=if(length>.0001)dx/length else 1.0
         val ay=if(length>.0001)dy/length else 0.0
-        val use=trigger || (held && !centered && fire && (dragging || now-pressed>=125)) ||
+        val use=trigger || button ||
             (direct && fire && contact.holdingUse(now)) || (!manual && fire && base.mineRequested)
         val cursor=target ?: WorldPoint(x+ax*ToolRay.MAX_RANGE,y+ay*ToolRay.MAX_RANGE)
         return base.copy(aimX=ax,aimY=ay,aimActive=true,mineRequested=use,point=cursor,

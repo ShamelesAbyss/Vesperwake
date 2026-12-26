@@ -2,6 +2,7 @@
 package com.shamelessabyss.vesperwake
 
 import com.shamelessabyss.vesperwake.core.BackpackCatalog
+import com.shamelessabyss.vesperwake.core.MobileIntent
 import com.shamelessabyss.vesperwake.core.Tile
 import com.shamelessabyss.vesperwake.core.WorldPoint
 
@@ -174,7 +175,69 @@ internal object NightHuntChecks {
         println("HUNT_READOUT_PASS $cases close-range states, complete glyphs, no collisions, peak $peak/70 outside HUD reserve")
     }
 
+    private fun verifyPatrolLock() {
+        val wild=IntArray(28).apply { this[0]=0x574c4431 }
+        val duel=wild.copyOf().apply { this[11]=4;this[14]=2 }
+        fun road(sid:Long=1,life:Int=100,w:IntArray=wild,verb:Int=0)=WaterRoad(
+            IntArray(28).apply { this[0]=verb;this[27]=0x54524c31 },sid,w,
+            RootsPanel(0,IntArray(28).apply { this[7]=life },IntArray(0),IntArray(0)))
+        // Ordinary Tiny v2 seeds 50501 and 1963716225. Thirty neutral ticks,
+        // reopen, first strike 258 (95,0). Exact LEV1 pair at ticks +1 and +2.
+        val first=intArrayOf(393235,286,474,40,393235,-222,474,40)
+        val next=intArrayOf(393235,285,474,40,393235,-221,474,40)
+        fun scene(pair:IntArray=first,w:IntArray=wild,shots:Int=0,links:Int=0):LeviathanScene? {
+            val wire=intArrayOf(0x4c455631,shots,links,pair.size/4,0,0,0,0)+IntArray(6*shots+3*links)+pair
+            return LeviathanScene.decode(wire,wire.size,w)
+        }
+        val live=road()
+        val stride=MobileIntent(moveAxis=.5,moveVerticalAxis=.2)
+        val left=stride.copy(aimActive=true,aimX=-1.0)
+        fun pick(frame:LeviathanScene?=scene(),prior:PatrolLock?=null,steer:MobileIntent?=null,
+                 tick:Long=31,halfWidth:Double=9.0,world:WaterRoad=live,
+                 open:(Int,Int)->Boolean={_,row->row<8})=
+            PatrolLock.select(world,frame,tick,.5,7.279,halfWidth,7.0,prior,steer,open)
+        val east=checkNotNull(pick())
+        check(east.point==WorldPoint(286/64.0,474/64.0))
+        val west=checkNotNull(pick(steer=left))
+        check(west.point==WorldPoint(-222/64.0,474/64.0))
+        val held=checkNotNull(pick(scene(next,shots=2,links=3),west,tick=32))
+        check(held.point==WorldPoint(-221/64.0,474/64.0))
+        check(west.admits(held,32) && !west.admits(east,32) && !west.admits(held,42))
+        val idle=checkNotNull(held.aim(live,stride,.5,7.279,false,false))
+        check(idle.locked && idle.aimActive && !idle.mineRequested && idle.aimX<0 && idle.moveAxis==.5)
+        check(held.aim(live,stride,.5,7.279,false,true)?.mineRequested==true)
+        check(held.aim(live,stride,.5,7.279,true,true)==null)
+        check(held.aim(live,left,.5,7.279,false,true)==null)
+        check(held.aim(road(w=duel),stride,.5,7.279,false,true)==null)
+        check(held.aim(road(2),stride,.5,7.279,false,true)==null)
+        check(pick(null)==null && pick(scene(first,duel))==null)
+        check(pick(halfWidth=3.0)==null && pick(halfWidth=4.0)!=null)
+        check(pick(prior=west,tick=30)==null && pick(prior=west,tick=90)==null)
+        check(pick(prior=west,world=road(sid=2))==null && pick(world=road(life=0))==null)
+        check(pick(world=road(w=duel))==null && pick(world=road(verb=11))==null)
+        check(pick(scene(first.copyOf(4)),east)==null) // pair compacted
+        check(pick(scene(next.copyOf().apply { this[5]=284 }),east)==null) // ambiguous
+        check(pick(scene(next.copyOf().apply { this[1]= -222 }),east)==null)
+        check(pick(scene(next.copyOf().apply { this[0]=393237 }),east)==null)
+        val injured=checkNotNull(pick(scene(next.copyOf().apply { this[3]=24 }),east,tick=32))
+        check(pick(scene(next),injured,tick=33)==null)
+        check(pick(prior=west){x,_->x!= -2}==null) // no silent switch
+        check(pick(steer=left){x,_->x!= -2}?.point==east.point)
+        check(pick { x,_->x==0 }==null)
+        val diagonal=scene(intArrayOf(393235,160,352,40))
+        check(PatrolLock.select(live,diagonal,1,.5,7.5,4.0,4.0,null,null){_,_->true}!=null)
+        check(PatrolLock.select(live,diagonal,1,.5,7.5,4.0,4.0,null,null){x,y->x!=1 || y!=7}==null)
+        check(PatrolLock.select(live,diagonal,1,.5,7.5,4.0,4.0,null,null){x,y->x!=0 || y!=6}==null)
+        for(state in 0..12)check((pick(scene(intArrayOf((state shl 16) or 19,286,474,40)))!=null)==(state in 4..9))
+        for(id in 0..44)check((pick(scene(intArrayOf((7 shl 16) or id,286,474,40)))!=null)==
+            (id in 5..43 && id%2==1 && id !in listOf(15,17)))
+        for(hp in listOf(-1,0,41))check(pick(scene(intArrayOf(393235,286,474,hp)))==null)
+        check(pick(scene(first+next))==null)
+        println("PATROL_LOCK_PASS Tiny v2 LEV1 pair, held direction, explicit override, walls, corners, HP, ambiguity, session and hunt handoff")
+    }
+
     fun verify() {
+        verifyPatrolLock()
         verifyReadout()
         verifyPlate()
         verifyInputs()

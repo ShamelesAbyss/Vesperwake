@@ -2515,12 +2515,31 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     @Volatile private var buttonUse=false
     val cursor=AureliaCursor(context)
     val huntFeedback=HuntFeedback(context)
-    private data class AimTap(val intent:MobileIntent,val grove:SmartGrove?)
+    private data class AimTap(val intent:MobileIntent,val grove:SmartGrove?,val patrol:PatrolLock?)
     private val attackTap=AtomicReference<AimTap?>(null)
     private val groveGrip=GroveGrip()
     private var presentedBuild:BuildPreview?=null
     private var weaponLatched=false
-    fun targetLock()=cursor.lock(latest?.road)
+    private fun Frame.trackPatrol(prior:PatrolLock?,steer:MobileIntent?=null):PatrolLock? {
+        if(!fieldArmed || mode!=Tile.AIR || !gameplayAllowed || !atPlayerCamera() || exhausted ||
+            armedCamp!=null || bell?.site!=null || stepLease.blocksOrdinary(aimRise) ||
+            road==null || road.session!=nativeWorldSessionId || wildlifeViewport!=viewportGate.revision ||
+            wildlifeMenu!=menuGate.revision || wildlifeLifecycle!=this@Field.wildlifeLifecycle)return null
+        val below=y-road.surfaceRow>=4.0
+        // The raster has two padding tiles on each side. Keep the actor's
+        // center and reticle inside the playable pane, including on folds.
+        return PatrolLock.select(road,leviathan,clockTicks,x,y,area.cols*.5-3,area.rows*.5-3,prior,steer){ tx,ty ->
+            val col=tx-left
+            val row=ty-top
+            val index=row*area.cols+col
+            col in 0 until area.cols && row in 0 until area.rows && cells[index]==Tile.AIR.ordinal &&
+                (!below || visibility?.isLit(index)==true)
+        }
+    }
+    fun targetLock(){
+        val frame=latest ?: return
+        cursor.lock(frame.road,if(cursor.locked)null else frame.trackPatrol(null,resolvedControls()),fieldArmed)
+    }
     fun autoTool():Tile? {
         val frame=latest ?: return null
         val point=resolvedControls().point
@@ -2572,7 +2591,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         val intent=if(released==null)resolvedControls() else mobile.directTap(released,p.x,p.y) ?: return
         if(!intent.aimActive)return
         if(mode==Tile.AIR) {
-            attackTap.set(AimTap(intent.copy(mineRequested=true),groveAim(p,intent)))
+            attackTap.set(AimTap(intent.copy(mineRequested=true),groveAim(p,intent),cursor.patrol))
         } else {
             val shown=presentedBuild ?: return
             if(shown.generation!=controlsGeneration || shown.material!=mode || shown.status!=PlacementStatus.READY ||
@@ -3133,12 +3152,14 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     @Volatile var fieldArmed=false
         private set
     fun setWeaponDrawn(draw:Boolean) {
+        cursor.dropPatrol()
         fieldArmed=draw
         buildModeRevision++
         attackTap.set(null)
         cursor.release()
     }
     fun selectMode(newMode:Tile) {
+        cursor.dropPatrol()
         fieldArmed=false
         cursor.release();attackTap.set(null);presentedBuild=null
         clearSwitchback()
@@ -3698,6 +3719,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             val mineModeRevision=buildModeRevision
             val tapUse=attackTap.getAndSet(null)
             val gesture=tapUse?.intent?.copy(moveAxis=mobile.moveAxis,moveVerticalAxis=mobile.moveVerticalAxis) ?: resolvedControls()
+            val aimedPatrol=if(tapUse!=null)tapUse.patrol else cursor.patrol
             val grove=groveGrip.poll(gesture.aimActive && gesture.mineRequested,tapUse!=null,tapUse?.grove,
                 if(gesture.mineRequested)groveAim(latest,gesture) else null,g.clockTicks,controlProfile.autoSwing)
             // A real strip tap always wins. Smart chops use the very same Rust
@@ -4162,7 +4184,9 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     it.session==nativeWorldSessionId && rustBellSite==null
             }?.wild
             val fight=duel?.takeIf { it[14] in 1..3 } ?: patrol
-            if(!groveGrip.blocks && fight!=null && (tapUse!=null || !travelling && g.clockTicks%3==0L) && (controlProfile.autoSwing || !weaponLatched) &&
+            val lockValid=!gesture.locked || if(duel!=null)aimedPatrol==null else
+                aimedPatrol?.admits(cursor.patrol,g.clockTicks)==true && latest?.rasterEpoch==g.terrainEpoch
+            if(lockValid && !groveGrip.blocks && fight!=null && (tapUse!=null || !travelling && g.clockTicks%3==0L) && (controlProfile.autoSwing || !weaponLatched) &&
                 camp==null && !treatedStep && armedCamp==null && !stepLease.blocksOrdinary(aimRise) &&
                 gesture.aimActive && gesture.mineRequested && mode==Tile.AIR && atPlayerCamera() &&
                 active && viewportGate===viewport && menuGate===gate && !gate.open &&
@@ -4444,6 +4468,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         latest = Frame(g.seed,g.groundElevation(Lanternfen.spill(g.seed)),a,left,top,rasterEpoch,terrainRaster,layers,raster,classicOverride,geology,rasterIndex,oreAppearance,wetLampTiles,x0,y0,g.x,g.y,strideBefore,strideAfter,surveyorFlight.pose,surveyorFlight.landingAge,time,stock.earth,stock.lumen,stock.moss,stock.stone,saveNotice,g.clockTicks,phase,weather,rainWindow,shelterSurvey.statusAt(g,sx,sy),animals,animalMotion,gate.revision,viewport.revision,motionLifecycle,reach,g.ownsMossboundPick,dig,building,buildCommitNotice,
             miningFraction,lit,RegionClimate.at(floor(g.x).toInt()),encounter.warning,encounter.resolve,encounter.isExhausted,reaction,g.currentSurveyStep(),selected,trailSnapshot,refreshTrailSurvey(g).route,surveyLine,camps,echoMark,camera,landmark,moths,strata,twoLights.page,mineNotice,mineReceipt,miningChips,mineFocus,seamFace,activeBellView,wisps.list(),holdPreview,stepPreview,lastStepCommit,campFootprint,g.isGrounded,visibility,road,wildScene,
             coastReceipt?.takeIf { g.clockTicks<coastUntil && road?.roots?.page==receiptPage && !road.roots.dead },grapple,leviathan)
+        cursor.patrol?.let { prior -> cursor.follow(prior,latest?.trackPatrol(prior)) }
         // Publish the requested pose before doing any speculative work.
         // On a spare simulation pulse, warm a bounded part of the leading
         // edge. No unbounded jobs, JNI from the UI, or prefetch during saves.
