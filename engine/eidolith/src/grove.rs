@@ -217,7 +217,7 @@ impl VesperWorld {
     // order. On Deep Country an open approach outranks a reserved column:
     // the protected plateau or descent cannot win and suppress all its
     // neighbours. Trunks stay in the rear plane. V1 retains its exact rank.
-    fn root_owner(&self, x: i32) -> bool {
+    pub(crate) fn root_owner(&self, x: i32) -> bool {
         let plan = self.world_plan();
         let rank = |i| {
             let approach = plan.is_some_and(|p| {
@@ -262,7 +262,7 @@ impl VesperWorld {
     // TRL1 owns the opening, both shoulders, the valve socket and the
     // vertical bore to its ledge. Reserve against the immutable site, even
     // after demolition. Existing persistent records are never discarded.
-    fn ruin_reserved(&self, (x, y): Root) -> bool {
+    pub(crate) fn ruin_reserved(&self, (x, y): Root) -> bool {
         if let Some(plan) = self.world_plan() {
             if plan.reservation_at(x, y + plan.y_offset).is_some() {
                 return true;

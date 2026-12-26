@@ -8,6 +8,7 @@ pub struct Roots {
     pub kit: crate::kit::Kit,
     pub grove: Grove,
     pub hearth: Hearth,
+    pub(crate) watch: crate::hearth::wayfire::Watch,
     pub drift: Drift,
     pub timber: i32,
     pub leat: Option<crate::leat::Leat>,
@@ -71,6 +72,7 @@ impl Roots {
             serial,
             grove,
             hearth,
+            watch: Default::default(),
             drift,
         })
     }
@@ -136,6 +138,7 @@ impl VesperWorld {
             98 => return self.waypoints(),
             99 => return self.cord_page(),
             100 => return self.blight_page(),
+            101 => return self.watch_frame(),
             128..=191 => return self.grove_view_page((page - 160) * 4),
             _ => return p,
         }
