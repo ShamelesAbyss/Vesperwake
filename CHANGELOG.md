@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.0.19 · [Drystone](release/v0.0.19.md)
+
+- Follow lit cairns to sealed vaults. Mine through the seals and craft with flint, copper or iron.
+- Vary a hunt escape before the next flank marks the familiar landing lane.
+- Watch individual grazers choose food and Cloudpine owls reseed cleared ground around a restored Moon fir.
+- Check live feeding choices, thermal status and recent play intervals. Steady held Smart Pick and prevent inherited use across fingers and modes.
+
 ## v0.0.18 · [Starweave](release/v0.0.18.md)
 
 - Upgrade to [EIDOLITH 0.5.0 NOOSPHERE](docs/noosphere.md). Read the ground before planting, watch deer graze, and inspect terrain work and wildlife through Pack → Field report.
