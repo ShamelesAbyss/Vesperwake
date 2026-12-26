@@ -8,6 +8,7 @@ fun checkMobileInput() {
     checkPinnedDrag()
     checkAureliaAim()
     checkSteadyTouch()
+    checkSmartPick()
     val input=MobileInput()
     input.configure(400.0,300.0,50.0)
     check(input.down(1,1.0,1.0) && input.down(3,399.0,1.0))

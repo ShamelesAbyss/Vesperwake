@@ -10,7 +10,9 @@ use crate::combat::{
     apply_strike_to_combatant, CombatEventBuffer, CombatLocomotion, Combatant, CriticalContext,
     Element, MeleeAttackSpec, WeaponClass,
 };
-use crate::ecosystem::{EcoEntityDesc, EcosystemWorld2D, LocomotionKind, SpeciesRole};
+use crate::ecosystem::{
+    EcoEntityDesc, EcologyState, EcosystemWorld2D, LocomotionKind, SpeciesRole,
+};
 use crate::kinetics_v2::{TerrainQuery2D, TileSurface2D};
 use crate::living_terrain::LivingTerrainWorld2D;
 use crate::lumen_v2::{LumenLightGrid2D, LumenParticleSystem2D, LumenQualityPreset};
@@ -25,6 +27,16 @@ pub const LEVIATHAN_FRAME_MAGIC: i32 = 0x4C45_5631; // "LEV1"
 pub const LEVIATHAN_FRAME_MAX_PROJS: usize = 64;
 pub const LEVIATHAN_FRAME_MAX_SEGS: usize = 16;
 pub const LEVIATHAN_FRAME_MAX_ECO: usize = 32;
+
+const RIPOSTE_TICKS: u16 = 90;
+const RECOIL_TICKS: u8 = 10;
+
+#[derive(Clone, Copy, Default)]
+struct Recoil {
+    speed: f32,
+    ticks: u8,
+    pull: bool,
+}
 
 /// Wrapper holding transient session state; `Clone` resets to `None` so `VesperWorld::clone()`
 /// remains instant and never duplicates transient projectiles/particles into test forks.
@@ -84,6 +96,7 @@ pub struct LeviathanSession {
     focus: u8,
     hit_grace: u8,
     patrol_origin: Option<(f64, f64)>,
+    recoil: [Recoil; LEVIATHAN_FRAME_MAX_ECO],
     target_scratch: Vec<ProjectileTarget2D>,
 }
 
@@ -108,6 +121,7 @@ impl LeviathanSession {
             focus: 120,
             hit_grace: 0,
             patrol_origin: None,
+            recoil: [Recoil::default(); LEVIATHAN_FRAME_MAX_ECO],
             target_scratch: Vec::with_capacity(64),
         }
     }
@@ -331,6 +345,45 @@ impl LeviathanSession {
         ok
     }
 
+    // Ecology rewrites steering velocity each tick. Resolve a separate, brief
+    // impulse on the same live body after steering. No second actor or path.
+    fn step_recoil(&mut self, terrain: &WorldTerrainQuery<'_>) {
+        let e = &mut self.ecosystem;
+        for (i, kick) in self.recoil.iter_mut().take(e.entity_count()).enumerate() {
+            if kick.ticks == 0 || !e.alive[i] {
+                continue;
+            }
+            let x = e.x[i];
+            let y = e.y[i];
+            let mut dx = kick.speed * f32::from(kick.ticks) / (60. * f32::from(RECOIL_TICKS));
+            kick.ticks -= 1;
+            if kick.pull {
+                // Never drag the target through the hero, even if the hero
+                // steps across the line during the pull.
+                let room = (terrain.0.x as f32 - x) * dx.signum() - 1.;
+                if room <= 0. {
+                    kick.ticks = 0;
+                    continue;
+                }
+                dx = dx.signum() * dx.abs().min(room);
+            }
+            let nx = x + dx;
+            // At most 11/60 of a tile per tick, so the leading face cannot
+            // skip a column. Habitat spawns stand 0.6 tile above their floor.
+            // Keep a 0.02 tile margin for f32 rounding in distant regions.
+            let col = (nx + dx.signum() * 0.499).floor() as i32;
+            let top = (y - 0.7).floor() as i32;
+            let bottom = (y + 0.58).floor() as i32;
+            let unsupported = e.locomotion[i] == LocomotionKind::Ground
+                && terrain.0.tile(nx.floor() as i32, bottom + 1) == TILE_AIR;
+            if unsupported || (top..=bottom).any(|row| terrain.0.tile(col, row) != TILE_AIR) {
+                kick.ticks = 0;
+                continue;
+            }
+            e.x[i] = nx;
+        }
+    }
+
     /// Perform an open-world swept melee strike against nearby ecosystem creatures.
     fn open_world_melee(
         &mut self,
@@ -341,7 +394,12 @@ impl LeviathanSession {
     ) -> u32 {
         let (x, y) = (terrain.0.x as f32, terrain.0.y as f32);
         let spec = MeleeAttackSpec::preset(weapon);
-        let mut hits = 0u32;
+        // Scope events to the latest swing, reusing the bounded engine buffer.
+        self.combat_events.clear();
+        let mut hits = 0usize;
+        let mut contacts = [(0usize, 0f32, 0f32); LEVIATHAN_FRAME_MAX_ECO];
+        let mut best = (f32::INFINITY, f32::INFINITY);
+        let mut riposte = None;
         self.particles.emit_weapon_trail(
             x + aim_rad.cos() * 1.1,
             y + aim_rad.sin() * 1.1,
@@ -349,7 +407,7 @@ impl LeviathanSession {
             aim_rad.sin(),
             [1.0, 0.95, 0.82, 0.95],
         );
-        for i in 0..self.ecosystem.entity_count() {
+        for i in 0..self.ecosystem.entity_count().min(LEVIATHAN_FRAME_MAX_ECO) {
             if !self.ecosystem.alive[i] {
                 continue;
             }
@@ -367,65 +425,98 @@ impl LeviathanSession {
             {
                 continue;
             }
-            let ang = dy.atan2(dx);
-            if crate::combat::angle_diff(ang, aim_rad).abs()
-                <= spec.sweep_span_rad * 0.5 + spec.half_arc_rad
-            {
-                let mut foe = Combatant::new(
-                    self.ecosystem.id[i],
-                    1,
-                    self.ecosystem.x[i],
-                    self.ecosystem.y[i],
-                    self.ecosystem.max_hp[i],
-                );
-                foe.hp = self.ecosystem.hp[i];
-                let _ = apply_strike_to_combatant(
-                    1,
-                    spec.base_damage,
-                    spec.poise_damage,
-                    spec.element,
-                    spec.is_heavy,
-                    spec.crit_chance,
-                    spec.crit_mult,
-                    spec.knockback,
-                    (-dy).atan2(-dx),
-                    spec.status_apply,
-                    CriticalContext {
-                        seed: tick ^ 0xA5A5,
-                        tick,
-                        weak_point: false,
-                        backstab: false,
-                        counter_attack: self.player_combat.guard.counter_ready_ticks > 0,
-                        airborne_or_mounted: matches!(
-                            self.player_combat.locomotion,
-                            CombatLocomotion::Jumping
-                                | CombatLocomotion::Falling
-                                | CombatLocomotion::Flight
-                                | CombatLocomotion::Mounted
-                        ),
-                    },
-                    &mut foe,
-                    &mut self.combat_events,
-                    tick,
-                );
-                self.ecosystem.hp[i] = foe.hp;
-                self.ecosystem
-                    .record_damage_threat(i, 1, x, y, spec.base_damage);
-                if !foe.alive {
-                    self.ecosystem.alive[i] = false;
+            let error = crate::combat::angle_diff(dy.atan2(dx), aim_rad).abs();
+            if error <= spec.sweep_span_rad * 0.5 + spec.half_arc_rad {
+                // One counter per reflection window. Favor the intended
+                // direction, then the nearer target, then stable slot order.
+                let rank = (error, dist);
+                if self.player_combat.guard.counter_ready_ticks > 0 && rank < best {
+                    best = rank;
+                    riposte = Some(i);
                 }
-                self.particles.emit_impact_sparks(
-                    self.ecosystem.x[i],
-                    self.ecosystem.y[i],
-                    10,
-                    [1.0, 0.78, 0.35, 1.0],
-                    true,
-                );
+                contacts[hits] = (i, dx, dy);
                 hits += 1;
             }
         }
-        self.last_combat_hits = self.last_combat_hits.saturating_add(hits);
-        hits
+        for &(i, dx, dy) in &contacts[..hits] {
+            let counter = riposte == Some(i);
+            let mut foe = Combatant::new(
+                self.ecosystem.id[i],
+                1,
+                self.ecosystem.x[i],
+                self.ecosystem.y[i],
+                self.ecosystem.max_hp[i],
+            );
+            foe.hp = self.ecosystem.hp[i];
+            let _ = apply_strike_to_combatant(
+                1,
+                spec.base_damage,
+                spec.poise_damage,
+                spec.element,
+                spec.is_heavy,
+                spec.crit_chance,
+                spec.crit_mult,
+                spec.knockback,
+                (-dy).atan2(-dx),
+                spec.status_apply,
+                CriticalContext {
+                    seed: tick ^ 0xA5A5,
+                    tick,
+                    weak_point: false,
+                    backstab: false,
+                    counter_attack: counter,
+                    airborne_or_mounted: matches!(
+                        self.player_combat.locomotion,
+                        CombatLocomotion::Jumping
+                            | CombatLocomotion::Falling
+                            | CombatLocomotion::Flight
+                            | CombatLocomotion::Mounted
+                    ),
+                },
+                &mut foe,
+                &mut self.combat_events,
+                tick,
+            );
+            let damage = self.ecosystem.hp[i] - foe.hp;
+            self.ecosystem.hp[i] = foe.hp;
+            self.ecosystem.record_damage_threat(i, 1, x, y, damage);
+            if counter {
+                self.player_combat.guard.counter_ready_ticks = 0;
+            }
+            if !foe.alive {
+                self.ecosystem.alive[i] = false;
+            } else {
+                let speed = spec.knockback * dx / dx.hypot(dy).max(0.001);
+                self.recoil[i] = Recoil {
+                    speed,
+                    ticks: if speed.abs() > 0.01 { RECOIL_TICKS } else { 0 },
+                    pull: spec.knockback < 0.,
+                };
+                // Catch a winding-up hunter with a hook or a heavy blow.
+                // Committed bolts remain in flight and light hits cannot
+                // continuously reset the recovery clock.
+                if (counter || spec.is_heavy || weapon == WeaponClass::HookWhip)
+                    && self.ecosystem.state[i] == EcologyState::Telegraph
+                {
+                    self.ecosystem.state[i] = EcologyState::Recover;
+                    self.ecosystem.state_ticks[i] = 20;
+                    self.ecosystem.attack_cooldown[i] = 55;
+                }
+            }
+            self.particles.emit_impact_sparks(
+                self.ecosystem.x[i],
+                self.ecosystem.y[i],
+                10,
+                if counter {
+                    [0.58, 0.98, 0.86, 1.0]
+                } else {
+                    [1.0, 0.78, 0.35, 1.0]
+                },
+                true,
+            );
+        }
+        self.last_combat_hits = self.last_combat_hits.saturating_add(hits as u32);
+        hits as u32
     }
 
     /// Write a single-lock packed frame snapshot for `nativeReadLeviathanFrame`.
@@ -535,6 +626,8 @@ impl VesperWorld {
             if (x - self.x).abs().max((y - self.y).abs()) >= 36. {
                 s.ecosystem = EcosystemWorld2D::new(LEVIATHAN_FRAME_MAX_ECO, 16);
                 s.patrol_origin = None;
+                s.recoil.fill(Recoil::default());
+                s.player_combat.guard.counter_ready_ticks = 0;
             }
         }
         if s.ecosystem.entity_count() != 0 {
@@ -679,14 +772,15 @@ impl VesperWorld {
             s.player_combat.x = px;
             s.player_combat.y = py;
             s.player_combat.locomotion = loco;
+            let crouched = on_trail && self.wild.action.crouched;
             s.target_scratch.clear();
             s.target_scratch.push(ProjectileTarget2D {
                 id: 1,
                 faction: 0,
                 x: px,
-                y: py + if on_trail && self.wild.action.crouched { 0.22 } else { 0. },
+                y: py + if crouched { 0.22 } else { 0. },
                 half_w: 0.4,
-                half_h: if on_trail && self.wild.action.crouched { 0.50 } else { 0.72 },
+                half_h: if crouched { 0.50 } else { 0.72 },
                 shield_active: guard_ticks > 0,
                 parry_active: guard_ticks > 12,
                 shield_dir_x: 1.0,
@@ -717,10 +811,14 @@ impl VesperWorld {
             }
 
             let dt = 1.0 / 60.0;
+            let mut reflected = false;
             s.projectiles.step(dt, &q, &s.target_scratch);
             for ev in &s.projectiles.events {
                 match *ev {
-                    ProjectileEvent::ParryReflected { x, y, .. } => {
+                    ProjectileEvent::ParryReflected {
+                        x, y, new_owner_id, ..
+                    } => {
+                        reflected |= new_owner_id == 1;
                         s.last_parries = s.last_parries.saturating_add(1);
                         s.particles
                             .emit_impact_sparks(x, y, 14, [0.58, 0.98, 0.86, 1.0], true);
@@ -784,6 +882,10 @@ impl VesperWorld {
                         }
                     }
                 }
+                s.step_recoil(&q);
+            } else {
+                // A suspended patrol must not resume an old shove after a hunt.
+                s.recoil.fill(Recoil::default());
             }
             if let Some(boss) = s.boss_rig.as_mut() {
                 boss.step(dt, px, py, guard_ticks > 12);
@@ -794,6 +896,13 @@ impl VesperWorld {
             let _ = s.living_terrain.step();
             s.particles.step(dt);
             s.player_combat.tick(&mut s.combat_events, tick);
+            // Begin after the tick so the entire 90-tick window is playable.
+            // Ordinary late blocks never grant or refresh a counter.
+            if !on_trail || self.roots.hearth.hp <= 0 || !s.ecosystem.alive.iter().any(|&a| a) {
+                s.player_combat.guard.counter_ready_ticks = 0;
+            } else if reflected {
+                s.player_combat.guard.counter_ready_ticks = RIPOSTE_TICKS;
+            }
         }
         self.leviathan = cell;
         if wounded && self.wild.action.ward == 0 {
@@ -809,7 +918,22 @@ impl VesperWorld {
     /// Public helper exposing batched Leviathan runtime telemetry & entities for JNI/HUD.
     pub fn read_leviathan_frame(&self, out: &mut [i32]) -> usize {
         match self.leviathan.get() {
-            Some(s) if self.wild.hunt.is_none() => s.pack_frame(out),
+            Some(s) if self.wild.hunt.is_none() => {
+                let used = s.pack_frame(out);
+                if used >= 8
+                    && self.bell.view.site.is_none()
+                    && !self.road.down()
+                    && self.roots.hearth.hp > 0
+                {
+                    // LEV1[5] low byte remains the quality preset. The two
+                    // spare bytes are field-only parry and strike clocks.
+                    let tick = self.clock_ticks.max(0) as u64;
+                    let recovery = s.next_strike.saturating_sub(tick).min(20);
+                    let counter = s.player_combat.guard.counter_ready_ticks.min(RIPOSTE_TICKS);
+                    out[5] |= (i32::from(counter) << 8) | ((recovery as i32) << 16);
+                }
+                used
+            }
             Some(s) => {
                 let used = s.pack_frame(out);
                 if used < 8 {

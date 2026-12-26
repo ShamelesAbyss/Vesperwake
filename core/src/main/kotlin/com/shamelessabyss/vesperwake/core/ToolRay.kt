@@ -23,23 +23,50 @@ object ToolRay {
         return candidate?.takeIf { it.x==gx && it.y==gy }
     }
 
-    /** Excavation follows the leading face, clearing head and foot space
-     * before advancing into the next column. Obstructions still win. */
+    enum class MiningPath { FREE, SINGLE, WALK }
+
+    /** Pick only. Snap the bearing, never the hit: an empty lane stays
+     * empty and a wall or bedrock still stops the normal ordered ray.
+     * Keeping this stateless gives the worker and its preview the same
+     * answer, including on the first frame after a turn or a tool swap. */
+    fun smartMine(x:Double,y:Double,ax:Double,ay:Double,strength:Double,path:MiningPath,
+                  tile:(Int,Int)->Tile):Cell? {
+        if(path==MiningPath.FREE)return trace(x,y,ax,ay,strength,tile).mine
+        if(!ax.isFinite() || !ay.isFinite())return null
+        // A narrow seven-degree cone absorbs lateral thumb tremor. Use
+        // the component ratio so the angle is independent of stick reach.
+        if(abs(ax)<=abs(ay)*.125)return trace(x,y,0.0,ay,strength,tile).mine
+        if(path==MiningPath.WALK)return passage(x,y,ax,ay,strength,tile)
+        if(abs(ay)<=abs(ax)*.125)return trace(x,y,ax,0.0,strength,tile).mine
+        return trace(x,y,ax,ay,strength,tile).mine
+    }
+
+    /** A walking tunnel clears the nearest body-height face, top first.
+     * Crossing the horizontal axis by a pixel must not reset mining work. */
     fun passage(x:Double,y:Double,ax:Double,ay:Double,strength:Double,tile:(Int,Int)->Tile):Cell? {
-        if(abs(ay)>.24 || abs(ax)<.8)return trace(x,y,ax,ay,strength,tile).mine
+        if(!x.isFinite() || !y.isFinite() || abs(x)>1_000_000.0 || abs(y)>1_000_000.0 ||
+            !ax.isFinite() || !ay.isFinite() || !strength.isFinite())return null
+        if(abs(ax)<=1e-12 || abs(ay)>abs(ax)*.20)return trace(x,y,ax,ay,strength,tile).mine
         val sign=if(ax<0)-1 else 1
         val base=floor(x).toInt()
-        val top=floor(y-.68).toInt();val bottom=floor(y+.68).toInt()
+        // Match VesperWorld.blocked, including its exclusive floor edge.
+        val top=floor(y-.72).toInt();val bottom=floor(y+.719999).toInt()
         val limit=MIN_RANGE+(MAX_RANGE-MIN_RANGE)*strength.coerceIn(0.0,1.0)
         for(i in 1..5){
             val tx=base+sign*i
             if(abs(tx+.5-x)>limit+.5)break
-            for(row in top..bottom) {
-                val ty=if(ay>0)bottom-(row-top) else row
-                if(tile(tx,ty)==Tile.AIR)continue
-                val result=exact(x,y,WorldPoint(tx+.5,ty+.5),true,tile)
-                if(result!=null)return result
+            var blocked=false
+            for(ty in top..bottom) {
+                val material=tile(tx,ty)
+                if(material==Tile.AIR)continue
+                blocked=true
+                if(material==Tile.BEDROCK)continue
+                // Centre the bearing on this row, but never borrow extra
+                // distance from a direct world tap at the edge of reach.
+                val hit=trace(x,y,tx+.5-x,ty+.5-y,strength,tile).mine
+                if(hit!=null && hit.x==tx && hit.y==ty)return hit
             }
+            if(blocked)break
         }
         return null
     }

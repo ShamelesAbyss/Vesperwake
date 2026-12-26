@@ -1,4 +1,4 @@
-"""Black-box v3 -> v4 or v4 -> v5 or v5 -> v6 or v6 -> v7 or v7 -> v8 or v8 -> v9 or v9 -> v10 or v10 -> v11 or v11 -> v12 or v12 -> v13 or v13 -> v14. Only entered from smoke_official_apk on a clean verified emulator."""
+"""Black-box v3 -> v4 or v4 -> v5 or v5 -> v6 or v6 -> v7 or v7 -> v8 or v8 -> v9 or v9 -> v10 or v10 -> v11 or v11 -> v12 or v12 -> v13 or v13 -> v14 or v14 -> v15. Only entered from smoke_official_apk on a clean verified emulator."""
 import hashlib
 import json
 import re
@@ -7,7 +7,7 @@ import time
 import xml.etree.ElementTree as ET
 from smoke_official_apk import PKG, enter_hero_name, need, stage, verified_discovery_row, xy
 
-from verify_nightfall_upgrade import CONVERGENCE as BASELINE, OVERDRIVE, WAYFARER, RAINLINE, HEARTSTRIKE, AURELIA, PARALLAX, SPELLFLIGHT, AFTERCURRENT, RAINFORGE, MOONREACH
+from verify_nightfall_upgrade import CONVERGENCE as BASELINE, OVERDRIVE, WAYFARER, RAINLINE, HEARTSTRIKE, AURELIA, PARALLAX, SPELLFLIGHT, AFTERCURRENT, RAINFORGE, MOONREACH, SKYSTEP
 
 
 def digest(path):
@@ -19,7 +19,7 @@ def mine_behind(baseline, adb, wait, stock, radial=False):
     # Mine a block behind the planned eastward walk. Empty hotbars cannot
     # establish whether inventory was preserved or reset to its defaults.
     l,t,r,b = xy(wait("Vesperwake world",prefix=True))
-    _,dock,_,_ = xy(wait("Jump" if baseline in (OVERDRIVE,WAYFARER,RAINLINE,HEARTSTRIKE,AURELIA,PARALLAX,SPELLFLIGHT,AFTERCURRENT,RAINFORGE,MOONREACH) else "Vesperwake inventory hotbar"))
+    _,dock,_,_ = xy(wait("Jump" if baseline in (OVERDRIVE,WAYFARER,RAINLINE,HEARTSTRIKE,AURELIA,PARALLAX,SPELLFLIGHT,AFTERCURRENT,RAINFORGE,MOONREACH,SKYSTEP) else "Vesperwake inventory hotbar"))
     width,height = r-l, min(dock,b)-t
     initial = sum(stock().values())
     if radial:
@@ -43,8 +43,8 @@ def mine_behind(baseline, adb, wait, stock, radial=False):
 def exercise(args, adb, wait, tap, tap_id, nodes, position, stock, png, tap_setting):
     old = args.previous or args.apk
     baseline=digest(old)
-    first = {BASELINE:3, OVERDRIVE:4, WAYFARER:5, RAINLINE:6, HEARTSTRIKE:7, AURELIA:8, PARALLAX:9, SPELLFLIGHT:10, AFTERCURRENT:11, RAINFORGE:12, MOONREACH:13}.get(baseline)
-    need(baseline in (BASELINE,OVERDRIVE,WAYFARER,RAINLINE,HEARTSTRIKE,AURELIA,PARALLAX,SPELLFLIGHT,AFTERCURRENT,RAINFORGE,MOONREACH), "Unexpected official baseline artifact")
+    first = {BASELINE:3, OVERDRIVE:4, WAYFARER:5, RAINLINE:6, HEARTSTRIKE:7, AURELIA:8, PARALLAX:9, SPELLFLIGHT:10, AFTERCURRENT:11, RAINFORGE:12, MOONREACH:13, SKYSTEP:14}.get(baseline)
+    need(baseline in (BASELINE,OVERDRIVE,WAYFARER,RAINLINE,HEARTSTRIKE,AURELIA,PARALLAX,SPELLFLIGHT,AFTERCURRENT,RAINFORGE,MOONREACH,SKYSTEP), "Unexpected official baseline artifact")
     if args.previous and baseline == BASELINE:
         need(digest(args.apk) == OVERDRIVE, "Expected the exact published Overdrive update")
     abi = adb("shell", "getprop", "ro.product.cpu.abilist").strip()
@@ -85,7 +85,7 @@ def exercise(args, adb, wait, tap, tap_id, nodes, position, stock, png, tap_sett
 
     def move(number, before):
         left,top,right,bottom = xy(wait("Vesperwake world",prefix=True))
-        _,dock,_,_ = xy(wait("Jump" if baseline in (OVERDRIVE,WAYFARER,RAINLINE,HEARTSTRIKE,AURELIA,PARALLAX,SPELLFLIGHT,AFTERCURRENT,RAINFORGE,MOONREACH) or "candidate" in report else "Vesperwake inventory hotbar"))
+        _,dock,_,_ = xy(wait("Jump" if baseline in (OVERDRIVE,WAYFARER,RAINLINE,HEARTSTRIKE,AURELIA,PARALLAX,SPELLFLIGHT,AFTERCURRENT,RAINFORGE,MOONREACH,SKYSTEP) or "candidate" in report else "Vesperwake inventory hotbar"))
         y = top + int((min(bottom,dock)-top)*.76)
         adb("shell","input","touchscreen","swipe",left+int((right-left)*.16),y,
             left+int((right-left)*.35),y,1150,limit=20)
@@ -96,7 +96,7 @@ def exercise(args, adb, wait, tap, tap_id, nodes, position, stock, png, tap_sett
             # Seed 142 has a ledge east of spawn. A player straddling its
             # edge has no markable footing. Take one more real step and
             # require the same missing mark, never infer a coordinate.
-            if baseline not in (OVERDRIVE,WAYFARER,RAINLINE,HEARTSTRIKE,AURELIA,PARALLAX,SPELLFLIGHT,AFTERCURRENT,RAINFORGE,MOONREACH) or str(error)!=f"Fresh world never reported trailmark {number}":
+            if baseline not in (OVERDRIVE,WAYFARER,RAINLINE,HEARTSTRIKE,AURELIA,PARALLAX,SPELLFLIGHT,AFTERCURRENT,RAINFORGE,MOONREACH,SKYSTEP) or str(error)!=f"Fresh world never reported trailmark {number}":
                 raise
             png(f"v{first}-step.png")
             adb("shell","input","touchscreen","swipe",left+int((right-left)*.16),y,
@@ -251,6 +251,20 @@ def exercise(args, adb, wait, tap, tap_id, nodes, position, stock, png, tap_sett
             resized=xy(wait("Use"))
             need(resized[2]-resized[0]<old_box[2]-old_box[0],"Attack control did not shrink")
             before_aim=stock()
+            if first>=14:
+                def change_stance(armed):
+                    key=wait("Target lock")
+                    need(key.get("long-clickable")=="true","Weapon switch unavailable")
+                    l,t,r,b=xy(key)
+                    x,y=(l+r)//2,(t+b)//2
+                    adb("shell","input","touchscreen","swipe",x,y,x,y,950,limit=20)
+                    settle()
+                    expected="true" if armed else "false"
+                    need(wait("Target lock").get("selected")==expected,"Wrong weapon stance")
+                    need(stock()==before_aim,"Weapon switch changed stock")
+                change_stance(True)
+                checkpoint(f"v{first+1}-drawn",armed=True,inventory=before_aim)
+                change_stance(False)
             tap("Aim mode")
             x0,y0,x1,y1=xy(wait("Use"))
             cx,cy=(x0+x1)//2,(y0+y1)//2
@@ -298,7 +312,7 @@ def exercise(args, adb, wait, tap, tap_id, nodes, position, stock, png, tap_sett
         wait("Equipment · Lark")
         need((position(1),stock())==(saved,more),"Binding Wren affected Starfall")
         checkpoint(f"v{first+1}-original-return",hero="Lark",position=saved,inventory=more)
-        stage("SIGNED_SKYSTEP_UPGRADE_PASS" if first==13 else "SIGNED_MOONREACH_UPGRADE_PASS" if first==12 else "SIGNED_RAINFORGE_UPGRADE_PASS" if first==11 else "SIGNED_AFTERCURRENT_UPGRADE_PASS" if first==10 else "SIGNED_SPELLFLIGHT_UPGRADE_PASS" if first==9 else "SIGNED_PARALLAX_UPGRADE_PASS" if first==8 else "SIGNED_AURELIA_UPGRADE_PASS" if first==7 else "SIGNED_HEARTSTRIKE_UPGRADE_PASS" if first==6 else "SIGNED_RAINLINE_UPGRADE_PASS")
+        stage("SIGNED_COUNTERLIGHT_UPGRADE_PASS" if first==14 else "SIGNED_SKYSTEP_UPGRADE_PASS" if first==13 else "SIGNED_MOONREACH_UPGRADE_PASS" if first==12 else "SIGNED_RAINFORGE_UPGRADE_PASS" if first==11 else "SIGNED_AFTERCURRENT_UPGRADE_PASS" if first==10 else "SIGNED_SPELLFLIGHT_UPGRADE_PASS" if first==9 else "SIGNED_PARALLAX_UPGRADE_PASS" if first==8 else "SIGNED_AURELIA_UPGRADE_PASS" if first==7 else "SIGNED_HEARTSTRIKE_UPGRADE_PASS" if first==6 else "SIGNED_RAINLINE_UPGRADE_PASS")
 
     def upgrade_overdrive():
         uid=install(old,4)
@@ -350,7 +364,7 @@ def exercise(args, adb, wait, tap, tap_id, nodes, position, stock, png, tap_sett
 
     adb("shell","input","keyevent","KEYCODE_WAKEUP")
     adb("shell","wm","dismiss-keyguard")
-    if baseline in (WAYFARER,RAINLINE,HEARTSTRIKE,AURELIA,PARALLAX,SPELLFLIGHT,AFTERCURRENT,RAINFORGE,MOONREACH):
+    if baseline in (WAYFARER,RAINLINE,HEARTSTRIKE,AURELIA,PARALLAX,SPELLFLIGHT,AFTERCURRENT,RAINFORGE,MOONREACH,SKYSTEP):
         return upgrade_nightfall()
     if baseline==OVERDRIVE:
         return upgrade_overdrive()
