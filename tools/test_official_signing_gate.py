@@ -57,7 +57,7 @@ elif tool=="apksigner":
 elif tool=="aapt":
     assert args[0]=="dump" and args[1] in ("badging","xmltree")
     if args[1]=="badging":
-        version="0.0.13" if case=="wrong_version" else "0.0.1"
+        version="0.0.14" if case=="wrong_version" else "0.0.1"
         code="2" if case=="wrong_code" else "1"
         print(f"package: name='com.shamelessabyss.vesperwake' versionCode='{code}' versionName='{version}'")
     else:

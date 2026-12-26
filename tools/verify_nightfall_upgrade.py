@@ -13,6 +13,7 @@ import sys
 from verify_apk import PKG, NATIVE_RELEASE_MEMBER, enforce, run
 
 OWNER_CERT = "4a7206a2417cbe0369b512351d5523f12bd4766003e2646587770a4438b3b47f"
+RAINFORGE = "b6b07d228114918a2ce396b739dad1739fe9e3b54cc30d12051c1c484d813ac3"
 AFTERCURRENT = "943dc8eae61548d37e6414ac2cca09c24033b74b315be68ad6129fb12c92403b"
 SPELLFLIGHT = "2142b832f4a6beaf7a134fc7aada5aec0960bb47e5e82ef9a90b3e0cc2c4d61f"
 PARALLAX = "5ba347eeacab559d7db5724315ed8198df048676d36251de556defd28a20071d"
@@ -41,6 +42,10 @@ def compare(previous, current):
     if previous["sha256"] == CONVERGENCE:
         first = 3
         enforce(current["sha256"] == OVERDRIVE, "Expected the published v0.0.4 APK")
+    elif previous["sha256"] == RAINFORGE:
+        first = 12
+        enforce(current["sha256"] not in (CONVERGENCE, OVERDRIVE, WAYFARER, RAINLINE, HEARTSTRIKE, AURELIA, PARALLAX, SPELLFLIGHT, AFTERCURRENT, RAINFORGE),
+                "Expected a new Moonreach candidate")
     elif previous["sha256"] == AFTERCURRENT:
         first = 11
         enforce(current["sha256"] not in (CONVERGENCE, OVERDRIVE, WAYFARER, RAINLINE, HEARTSTRIKE, AURELIA, PARALLAX, SPELLFLIGHT, AFTERCURRENT),
