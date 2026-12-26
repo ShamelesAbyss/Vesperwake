@@ -67,8 +67,8 @@ fn case_a_b_c_classic_vspr_v1_through_v5() {
 
 #[test]
 fn case_d_and_e_continental_vpc1_wraps_v3_and_v5_roundtrip() {
-    // Maximum across all profiles includes the 8-byte WAY1 tail for Nightfall only.
-    assert_eq!(MAX_NATIVE_SAVE_LENGTH, MAX_SAVE_LENGTH + 38 + 4 + 50 + 40 + 262144 + 512 + 628 + 8);
+    // Maximum across all profiles includes the 8-byte WAY1 and optional 28-byte VWF1 descriptor.
+    assert_eq!(MAX_NATIVE_SAVE_LENGTH, MAX_SAVE_LENGTH + 38 + 4 + 50 + 40 + 262144 + 512 + 628 + 8 + 28);
     let key = test_key(0xA5, 82, Size::Medium);
 
     // Case D: clean Continental VPC1 wrapping inner v3.

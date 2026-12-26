@@ -64,6 +64,7 @@ pub const CAMP_STONE_COST: i32 = 1;
 pub const WEATHER_TICKS: i64 = 1_800;
 pub const MAX_SAVE_LENGTH: usize = 104 + 9 * MAX_EDITS;
 mod continental_save;
+pub mod forge_preview;
 pub use continental_save::MAX_NATIVE_SAVE_LENGTH;
 pub const BELL_LANE_REACH: i32 = 7;
 const BELL_BREAK: i64 = 48;
@@ -175,8 +176,12 @@ struct ContinentalTerrain {
     height: i32,
 }
 
+use crate::worldforge::watershed::ForgeConfig;
 impl ContinentalTerrain {
-    fn new_versioned(key: WorldKey, terrain_version: u16) -> Option<Self> {
+    fn new_versioned(key: WorldKey, terrain_version: u16, forge: ForgeConfig) -> Option<Self> {
+        if !forge.valid() || terrain_version != crate::worldforge::watershed::UNIFIED && forge != ForgeConfig::default() {
+            return None;
+        }
         if key.id == [0; 16] {
             return None;
         }
@@ -191,7 +196,7 @@ impl ContinentalTerrain {
         let plan = if terrain_version == crate::worldforge::watershed::VERSION {
             Some(crate::worldforge::watershed::Watershed::build(key)?)
         } else if terrain_version == crate::worldforge::watershed::UNIFIED {
-            Some(crate::worldforge::watershed::Watershed::unified(key)?)
+            Some(crate::worldforge::watershed::Watershed::configured(key,forge)?)
         } else if terrain_version == crate::worldforge::watershed::COSMO_RIVER {
             Some(crate::worldforge::watershed::Watershed::overdrive(key)?)
         } else if terrain_version == TERRAIN_PROFILE_VERSION_DEEP_COUNTRY {
@@ -363,7 +368,11 @@ impl VesperWorld {
         terrain_version: u16,
         session_id: u64,
     ) -> Option<Self> {
-        let continental = ContinentalTerrain::new_versioned(key, terrain_version)?;
+        Self::new_forged(key, terrain_version, session_id, ForgeConfig::default())
+    }
+
+    fn new_forged(key: WorldKey, terrain_version: u16, session_id: u64, forge: ForgeConfig) -> Option<Self> {
+        let continental = ContinentalTerrain::new_versioned(key, terrain_version, forge)?;
         let mut world = Self::new(key.seed, session_id);
         world.continental = Some(continental);
         world.y = f64::from(world.surface(0)) - 1.0;
@@ -375,7 +384,15 @@ impl VesperWorld {
         terrain_version: u16,
         session_id: u64,
     ) -> Option<Self> {
-        let mut world = Self::new_continental_versioned(key, terrain_version, session_id)?;
+        Self::start_forged(key, terrain_version, session_id, ForgeConfig::default())
+    }
+
+    pub fn begin_forged(key: WorldKey, session_id: u64, forge: ForgeConfig) -> Option<Self> {
+        Self::start_forged(key, crate::worldforge::watershed::UNIFIED, session_id, forge)
+    }
+
+    fn start_forged(key: WorldKey, terrain_version: u16, session_id: u64, forge: ForgeConfig) -> Option<Self> {
+        let mut world = Self::new_forged(key, terrain_version, session_id, forge)?;
         if let Some(plan) = world.continental.as_ref().and_then(|c| c.plan.as_ref()) {
             world.x = f64::from(plan.spawn_x) + 0.5;
             world.y = f64::from(plan.spawn_y - plan.y_offset) - 1.0;
@@ -466,7 +483,12 @@ impl VesperWorld {
 
     #[inline]
     fn hash(&self, x: i32, y: i32, salt: i32) -> i32 {
-        let mut v = (self.seed as u64)
+        Self::seed_hash(self.seed, x, y, salt)
+    }
+
+    #[inline]
+    fn seed_hash(seed: i64, x: i32, y: i32, salt: i32) -> i32 {
+        let mut v = (seed as u64)
             ^ ((x as i64 as u64).wrapping_mul(MIX_A))
             ^ ((y as i64 as u64).wrapping_mul(MIX_B))
             ^ (salt as i64 as u64);
@@ -530,61 +552,85 @@ impl VesperWorld {
     pub(crate) fn natural_classified(&self, x: i32, y: i32, material: &mut u8) -> u8 {
         *material = 0;
         if let Some(ref terrain) = self.continental {
-            // Dynamic Reed Regent / aqueduct sluice: when restored, break the 2-tile
-            // stone seal at the top of `SluiceChamber` so a new shortcut route opens.
-            if let Some(ref plan) = terrain.plan {
-                if self.aqueduct_sluice_open() {
-                    if let Some(wy) = y.checked_add(terrain.y_offset) {
-                        if let Some(sc) = plan.reservation(ReservationKind::SluiceChamber) {
-                            let dy = wy - if plan.watershed.is_some() { sc.top - 2 } else { plan.spawn_y };
-                            if (2..=3).contains(&dy) && (x == sc.anchor_x || x == sc.anchor_x + 1) {
-                                return TILE_AIR;
-                            }
-                        }
-                    }
-                }
-            }
-            let mut source = None;
-            let cell = if terrain.terrain_version >= crate::worldforge::watershed::COSMO_RIVER {
-                terrain.plan.as_ref().and_then(|plan| {
-                    plan.watershed.as_ref()?.classified_cell(plan, x, y.checked_add(terrain.y_offset)?, &mut source)
-                })
-            } else {
-                terrain.cell(x, y)
-            };
-            let Some(cell) = cell else {
-                return TILE_BEDROCK;
-            };
-            if terrain.terrain_version >= crate::worldforge::watershed::COSMO_RIVER {
-                // The first eleven Genesis materials have the same discriminants
-                // in both enums. Neither is a game Tile or an inventory index.
-                *material = source.map_or(cell.matter as u8, |m| m as u8);
-            }
-            // v0.0.3's inventory and renderer both use the same six-value
-            // vocabulary. Project ocean water to air and lava to an immutable
-            // barrier rather than presenting unsupported tags as mineable.
-            return match cell.matter {
-                Matter::Air | Matter::Water => TILE_AIR,
-                Matter::Bedrock | Matter::Lava => TILE_BEDROCK,
-                Matter::Soil if terrain.surface(x) == Some(y) => TILE_MOSS,
-                Matter::Soil | Matter::Sand => TILE_EARTH,
-                // A Lumen fleck must not consume either of the two guaranteed
-                // starter knife charges. Keep legacy profiles and edits intact.
-                Matter::Stone if terrain.plan.as_ref().is_some_and(|p|
-                    p.watershed.as_ref().map_or_else(||p.reservation(ReservationKind::EarlyDiscovery).is_some_and(|ed|
-                      ed.anchor_x==x && (p.spawn_y..=p.spawn_y+1).contains(&(y+terrain.y_offset))),|w|w.flint(x,y+terrain.y_offset)
-                        || w.atlas.as_deref().is_some_and(|a|a.ore(x,y+terrain.y_offset).is_some()))) => TILE_STONE,
-                Matter::Stone if {
-                    let threshold = if cell.habitat == Habitat::CrystalVault { 12 } else { 3 };
-                    self.hash(x, y, 41) % 57 < threshold
-                } => TILE_LUMEN,
-                _ => TILE_STONE,
-            };
+            return Self::classify_land(terrain, self.seed, self.aqueduct_sluice_open(), x, y, material);
         }
         if !self.editable(x, y) {
             TILE_BEDROCK
         } else {
             self.natural_at_datum(x, y, self.surface(x))
+        }
+    }
+
+    /// Give HYPERION only the immutable generator metadata (the watershed
+    /// itself is Arc-backed). No game state, edits or cache lock on workers.
+    pub(crate) fn land_reader(&self) -> Option<impl Fn(i32, i32) -> u8 + Send + Sync + 'static> {
+        let terrain = self.continental.clone()?;
+        let seed = self.seed;
+        let sluice = self.aqueduct_sluice_open();
+        Some(move |x, y| {
+            let mut material = 0;
+            let tile = Self::classify_land(&terrain, seed, sluice, x, y, &mut material);
+            tile | (material << 3)
+        })
+    }
+
+    fn classify_land(
+        terrain: &ContinentalTerrain,
+        seed: i64,
+        sluice: bool,
+        x: i32,
+        y: i32,
+        material: &mut u8,
+    ) -> u8 {
+        // Dynamic Reed Regent / aqueduct sluice: when restored, break the 2-tile
+        // stone seal at the top of `SluiceChamber` so a new shortcut route opens.
+        if let Some(ref plan) = terrain.plan {
+            if sluice {
+                if let Some(wy) = y.checked_add(terrain.y_offset) {
+                    if let Some(sc) = plan.reservation(ReservationKind::SluiceChamber) {
+                        let dy = wy - if plan.watershed.is_some() { sc.top - 2 } else { plan.spawn_y };
+                        if (2..=3).contains(&dy) && (x == sc.anchor_x || x == sc.anchor_x + 1) {
+                            return TILE_AIR;
+                        }
+                    }
+                }
+            }
+        }
+        let mut source = None;
+        let cell = if terrain.terrain_version >= crate::worldforge::watershed::COSMO_RIVER {
+            terrain.plan.as_ref().and_then(|plan| {
+                plan.watershed.as_ref()?.classified_cell(plan, x, y.checked_add(terrain.y_offset)?, &mut source)
+            })
+        } else {
+            terrain.cell(x, y)
+        };
+        let Some(cell) = cell else {
+            return TILE_BEDROCK;
+        };
+        if terrain.terrain_version >= crate::worldforge::watershed::COSMO_RIVER {
+            // The first eleven Genesis materials have the same discriminants
+            // in both enums. Neither is a game Tile or an inventory index.
+            *material = source.map_or(cell.matter as u8, |m| m as u8);
+        }
+        // v0.0.3's inventory and renderer both use the same six-value
+        // vocabulary. Project ocean water to air and lava to an immutable
+        // barrier rather than presenting unsupported tags as mineable.
+        match cell.matter {
+            Matter::Air | Matter::Water => TILE_AIR,
+            Matter::Bedrock | Matter::Lava => TILE_BEDROCK,
+            Matter::Soil if terrain.surface(x) == Some(y) => TILE_MOSS,
+            Matter::Soil | Matter::Sand => TILE_EARTH,
+            // A Lumen fleck must not consume either of the two guaranteed
+            // starter knife charges. Keep legacy profiles and edits intact.
+            Matter::Stone if terrain.plan.as_ref().is_some_and(|p|
+                p.watershed.as_ref().map_or_else(||p.reservation(ReservationKind::EarlyDiscovery).is_some_and(|ed|
+                  ed.anchor_x==x && (p.spawn_y..=p.spawn_y+1).contains(&(y+terrain.y_offset))),|w|w.flint(x,y+terrain.y_offset)
+                    || w.atlas.as_deref().is_some_and(|a|a.ore(x,y+terrain.y_offset).is_some()))) => TILE_STONE,
+            Matter::Stone if {
+                let threshold = if cell.habitat == Habitat::CrystalVault { 12 } else { 3 };
+                Self::seed_hash(seed, x, y, 41) % 57 < threshold
+            } => TILE_LUMEN,
+            _ => TILE_STONE,
         }
     }
 
@@ -1451,7 +1497,7 @@ impl VesperWorld {
         let body = self.encode_vspr();
         match self.continental.as_ref() {
             Some(c) => continental_save::wrap(c.key, c.terrain_version,
-                c.plan.as_ref().and_then(|p|p.watershed.as_ref()).is_some_and(|w|w.infinitum), &body, &self.wild, &self.roots),
+                c.plan.as_ref().and_then(|p|p.watershed.as_deref()), &body, &self.wild, &self.roots),
             None => body,
         }
     }
@@ -1512,8 +1558,8 @@ impl VesperWorld {
     /// Validate and restore the generator before interpreting the edit records or pose (`VPC1` or `VSPR` v1–v5).
     pub fn decode_save(bytes: &[u8], session_id: u64) -> Result<Self, &'static str> {
         if continental_save::matches(bytes) {
-            let (key, terrain_version, body, wild, roots) = continental_save::unwrap(bytes)?;
-            let mut world = Self::decode_vspr(body, session_id, Some((key, terrain_version, bytes[33])))?;
+            let (key, terrain_version, body, wild, roots, forge) = continental_save::unwrap(bytes)?;
+            let mut world = Self::decode_vspr(body, session_id, Some((key, terrain_version, bytes[33], forge)))?;
             world.wild = wild;
             world.roots=roots;
             world.reconnect_beds()?;
@@ -1530,7 +1576,7 @@ impl VesperWorld {
     fn decode_vspr(
         bytes: &[u8],
         session_id: u64,
-        continental_info: Option<(crate::worldforge::WorldKey, u16, u8)>,
+        continental_info: Option<(crate::worldforge::WorldKey, u16, u8, ForgeConfig)>,
     ) -> Result<Self, &'static str> {
         if !(65..=MAX_SAVE_LENGTH).contains(&bytes.len()) {
             return Err("invalid save length");
@@ -1572,14 +1618,14 @@ impl VesperWorld {
         }
         let seed = read_i64(&mut cur)?;
         let mut w = match continental_info {
-            Some((key, terrain_version, _)) => {
-                Self::new_continental_versioned(key, terrain_version, session_id)
+            Some((key, terrain_version, _, forge)) => {
+                Self::new_forged(key, terrain_version, session_id, forge)
                     .ok_or("invalid Continental world key or terrain version")?
             }
             None => Self::new(seed, session_id),
         };
         // Select the old ceiling before resolving a single edit or pose.
-        if let Some((_, crate::worldforge::watershed::UNIFIED, b'U')) = continental_info {
+        if let Some((_, crate::worldforge::watershed::UNIFIED, b'U', _)) = continental_info {
             let land = w.continental.as_mut().and_then(|c| c.plan.as_mut())
                 .and_then(|p|p.watershed.as_mut()).and_then(std::sync::Arc::get_mut)
                 .ok_or("missing original Nightfall generator")?;

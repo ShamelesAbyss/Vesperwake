@@ -3,167 +3,494 @@ package com.shamelessabyss.vesperwake
 
 import android.app.Activity
 import android.app.AlertDialog
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.DialogInterface
-import android.graphics.Typeface
-import android.text.InputFilter
-import android.text.InputType
-import android.view.View
+import android.content.Intent
+import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
+import android.os.Build
+import android.os.Bundle
+import android.text.Editable
+import android.text.TextWatcher
+import android.view.*
+import android.view.inputmethod.InputMethodManager
 import android.widget.*
 import com.shamelessabyss.vesperwake.core.WorldSlot
-import com.shamelessabyss.vesperwake.core.WorldSlots
+import java.security.SecureRandom
 
-/** One ordinary world. The legacy choice is explicit and never rewrites existing slots. */
 internal fun planNightfall(activity:Activity,slot:WorldSlot,replace:(AlertDialog)->Unit,
-    owns:(DialogInterface)->Boolean,create:(ExpeditionPlan)->Unit,fixtures:()->Unit) {
-    val wardrobe=HeroWardrobe(activity)
-    val heroes=listOf<HeroIdentity?>(null)+wardrobe.list().filter(wardrobe::eligible)
-    var hero=wardrobe.chosen
-    fun dp(value:Int)=(activity.resources.displayMetrics.density*value+.5f).toInt()
-    fun label(value:String,heading:Boolean=false)=TextView(activity).apply {
-        text=value
-        setTextColor(if(heading) FieldworkSkin.amber else FieldworkSkin.body)
-        setPadding(dp(4),dp(9),dp(4),dp(3))
-        if(heading)typeface=Typeface.create("serif",Typeface.BOLD)
-        textSize=if(heading)17f else 14f
+    owns:(DialogInterface)->Boolean,create:(ExpeditionPlan)->Unit,fixtures:()->Unit) =
+    WorldForge(activity,slot,owns,create,fixtures).open(replace)
+
+/** A full-screen game surface, retaining the expedition library's modal
+ * owner. No slot is touched before Create or the explicit oath confirmation. */
+private class WorldForge(activity:Activity,private val slot:WorldSlot,
+    private val owns:(DialogInterface)->Boolean,private val create:(ExpeditionPlan)->Unit,
+    private val fixtures:()->Unit):ForgeControls(activity) {
+    private enum class Page { WORLD, STYLE, SIZE, HERO, RULES, CHIME, ADVANCED, ARCHIVE, BIND }
+    private var page=Page.WORLD
+    private val wardrobe=HeroWardrobe(host)
+    private val random=SecureRandom()
+    private val draft=ForgeChoice(random.nextLong(),wardrobe.chosen)
+    private val reader=ForgeReader()
+    private val store=host.getSharedPreferences("vesper_forge_v1",0)
+    private val vista=ForgeVista(host)
+    private val comparison=ForgeComparison(host)
+    private val frame=FrameLayout(host)
+    private val shell=column()
+    private val columns=row()
+    private val pageBody=column()
+    private val scroll=ScrollView(host).apply {
+        isFillViewport=true
+        addView(pageBody)
     }
-    fun entry(title:String,hintText:String,limit:Int)=EditText(activity).apply {
-        contentDescription=title
-        hint=hintText
-        inputType=android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
-        imeOptions=imeOptions or android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
-        setSingleLine()
-        filters=arrayOf(InputFilter.LengthFilter(limit))
-        minHeight=dp(48)
-        setHintTextColor(FieldworkSkin.dim)
-        setTextColor(FieldworkSkin.title)
-    }
-    fun options(title:String,values:Array<String>,index:Int)=Spinner(activity).apply {
-        contentDescription=title
-        minimumHeight=dp(48)
-        FieldworkSkin.options(this,values)
-        setSelection(index)
-    }
-    fun toggle(title:String)=CheckBox(activity).apply {
-        text=title
-        minHeight=dp(48)
-        setTextColor(FieldworkSkin.body)
-    }
-    val name=entry("World name, optional",slot.displayName,32)
-    val seed=entry("World seed, signed 64-bit integer","Blank for random",20).apply {
-        inputType=InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_SIGNED
-    }
-    val size=options("World size",arrayOf("Tiny","Small","Medium","Large","Vast","Colossal","Titanic"),2)
-    val difficulty=options("Combat difficulty",arrayOf("Easy · longer warnings","Medium · standard","Hard · one less life"),1)
-    val heroPicker=options("Expedition Hero",heroes.map { it?.let { person -> "Hero · "+person.name } ?: "Surveyor" }.toTypedArray(),
-        heroes.indexOf(hero).coerceAtLeast(0))
-    fun oathTitle()=hero?.let { "Permanent Death for "+it.name } ?: "Permanent Death · choose a Hero first"
-    val oath=toggle(oathTitle()).apply {
-        isEnabled=hero!=null
-    }
-    val advanced=toggle("Advanced settings")
-    val classic=toggle("Legacy Classic terrain")
-    heroPicker.onItemSelectedListener=object:AdapterView.OnItemSelectedListener {
-        override fun onNothingSelected(parent:AdapterView<*>?)=Unit
-        override fun onItemSelected(parent:AdapterView<*>?,view:View?,position:Int,id:Long) {
-            val selected=heroes.getOrNull(position)
-            if(selected!=hero)oath.isChecked=false
-            hero=selected
-            oath.text=oathTitle()
-            oath.isEnabled=hero!=null && !classic.isChecked
+    private val aside=column()
+    private val detailScroll=ScrollView(host)
+    private val inline=column()
+    private val style=words(draft.title,14,mint,true)
+    private val previewHeader=words("",15,gold,true)
+    private val scaleLabel=words("",13,FieldworkSkin.body)
+    private val name=edit("World name, optional",slot.displayName,32)
+    private val seed=edit("World seed, signed 64-bit integer",draft.rolled.toString(),24,true)
+    private val codeField=edit("World code","Paste a VWF1 code",100)
+    private val footer=row()
+    private var split=false
+    private var closed=false
+    private var revision=0L
+    private var section=""
+    private var quiet=false
+    private var pending:ExpeditionPlan?=null
+
+    private val modal=object:AlertDialog(host,android.R.style.Theme_Material_NoActionBar) {
+        override fun onCreate(savedInstanceState:Bundle?) {
+            super.onCreate(savedInstanceState)
+            setContentView(frame)
+            window?.clearFlags(WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM)
+        }
+        @Suppress("DEPRECATION")
+        override fun onBackPressed() {
+            if(page==Page.WORLD)super.onBackPressed() else navigate(Page.WORLD)
         }
     }
-    val legacyNote=label("For older journeys. Classic uses its original rules and geography.")
-    val settings=LinearLayout(activity).apply {
-        orientation=LinearLayout.VERTICAL
-        addView(label("World size",true)); addView(size)
-        addView(label("Difficulty",true)); addView(difficulty)
-        addView(label("Corruption",true))
-        addView(label("Choose Nullbloom or Gilded Rot at the Chime during your journey."))
+    private fun live()=!closed && owns(modal)
+
+    @Suppress("DEPRECATION") // ADJUST_RESIZE remains the compatible IME path on API 26–29.
+    fun open(replace:(AlertDialog)->Unit) {
+        frame.addView(ForgeFirmament(host,motion),FrameLayout.LayoutParams(match,match))
+        frame.addView(shell,FrameLayout.LayoutParams(match,match))
+        shell.setPadding(dp(11),dp(4),dp(11),dp(5))
+        val mast=row().apply {
+            gravity=Gravity.CENTER_VERTICAL
+            setPadding(dp(3),dp(3),dp(3),dp(6))
+            addView(ImageView(host).apply { setImageDrawable(MenuSeal(0)) },dp(33),dp(33))
+            part(column().apply {
+                full(words("World Forge",21,gold,true))
+                full(words("Start "+slot.displayName,13,ivory))
+            },1.15f,6)
+            style.gravity=Gravity.END
+            style.accessibilityLiveRegion=View.ACCESSIBILITY_LIVE_REGION_POLITE
+            part(style,1f,4)
+        }
+        shell.full(mast)
+        shell.addView(columns,LinearLayout.LayoutParams(match,0,1f))
+        columns.addView(scroll,LinearLayout.LayoutParams(0,match,1f))
+        columns.addView(detailScroll,LinearLayout.LayoutParams(0,match,1f).apply { marginStart=dp(12) })
+        detailScroll.visibility=View.GONE
+        shell.full(footer,5)
+        aside.setPadding(dp(4),dp(4),dp(4),dp(4))
+        aside.background=ForgeFrame(density)
+        aside.full(row().apply {
+            setPadding(dp(8),dp(6),dp(8),dp(4))
+            part(previewHeader)
+        })
+        aside.full(vista)
+        scaleLabel.setPadding(dp(8),dp(3),dp(8),dp(6))
+        aside.full(scaleLabel)
+        aside.full(comparison.view)
+        inline.full(aside)
+        frame.addOnLayoutChangeListener { _,l,_,r,_,_,_,_,_ ->
+            val wide=r-l>=dp(660)
+            if(wide!=split) {
+                split=wide
+                (aside.parent as? ViewGroup)?.removeView(aside)
+                if(wide)detailScroll.addView(aside) else inline.full(aside)
+                arrange()
+            }
+        }
+        frame.addOnAttachStateChangeListener(object:View.OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(v:View)=Unit
+            override fun onViewDetachedFromWindow(v:View) {
+                closed=true
+                revision++
+                frame.removeCallbacks(sample)
+                reader.close()
+            }
+        })
+        name.imeOptions=android.view.inputmethod.EditorInfo.IME_ACTION_NEXT or
+            android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
+        seed.addTextChangedListener(object:TextWatcher {
+            override fun afterTextChanged(s:Editable?) { if(!quiet)refresh() }
+            override fun beforeTextChanged(s:CharSequence?,start:Int,count:Int,after:Int)=Unit
+            override fun onTextChanged(s:CharSequence?,start:Int,before:Int,count:Int)=Unit
+        })
+        navigate(Page.WORLD)
+        modal.window?.let { window ->
+            window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE or
+                WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN)
+            if(Build.VERSION.SDK_INT>=30) {
+                val lp=window.attributes
+                lp.setFitInsetsTypes(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
+                lp.setFitInsetsIgnoringVisibility(true)
+                window.attributes=lp
+            }
+        }
+        replace(modal)
+        if(!live())return
+        modal.window?.let {
+            it.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+            it.setLayout(match,match)
+        }
+        // The common modal owner has now run its default field decoration.
+        for(box in listOf(name,seed)){
+            box.background=ForgeFrame(density)
+            box.setPadding(dp(11),dp(4),dp(10),dp(4))
+        }
+        refresh()
     }
-    val extra=LinearLayout(activity).apply {
-        orientation=LinearLayout.VERTICAL
-        visibility=View.GONE
-        addView(oath);addView(classic);addView(legacyNote)
+
+    private fun arrange() {
+        val show=!draft.classic && page!=Page.BIND
+        detailScroll.visibility=if(show && split)View.VISIBLE else View.GONE
+        inline.visibility=if(show && !split)View.VISIBLE else View.GONE
     }
-    val title=label("Continental · Nightfall",true).apply {
-        accessibilityLiveRegion=View.ACCESSIBILITY_LIVE_REGION_POLITE
-        val icon=MenuSeal(1).apply { setBounds(0,0,dp(23),dp(23)) }
-        setCompoundDrawablesRelative(icon,null,null,null)
-        compoundDrawablePadding=dp(10)
-    }
-    advanced.setOnCheckedChangeListener { _,on-> extra.visibility=if(on)View.VISIBLE else View.GONE }
-    classic.setOnCheckedChangeListener { _,on->
-        settings.visibility=if(on)View.GONE else View.VISIBLE
-        if(on)oath.isChecked=false
-        oath.isEnabled=!on && hero!=null
-        title.text=if(on)"Classic · original terrain" else "Continental · Nightfall"
-    }
-    val qaRoutes=if(BuildConfig.RIVER_REPORT)Button(activity).apply {
-        text="QA route fixtures"
-        isAllCaps=false
-        FieldworkSkin.craftButton(this)
-    } else null
-    val pane=LinearLayout(activity).apply {
-        orientation=LinearLayout.VERTICAL
-        setPadding(dp(18),0,dp(18),dp(10))
-        addView(title)
-        if(qaRoutes!=null)addView(qaRoutes)
-        // Keep both editors together at the top, even with the IME open.
-        addView(label("World name",true)); addView(name)
-        addView(label("Seed",true)); addView(seed)
-        addView(label("Expedition Hero",true)); addView(heroPicker)
-        addView(settings);addView(advanced);addView(extra)
-    }
-    val scroll=ScrollView(activity).apply { addView(pane) }
-    classic.setOnClickListener { scroll.post { scroll.scrollTo(0,0) } }
-    val dialog=FieldworkSkin.builder(activity).setTitle("Start "+slot.displayName)
-        .setView(scroll)
-        .setPositiveButton("Create World",null).setNegativeButton("Cancel",null)
-        .setNeutralButton("Random seed",null).create()
-    // Expanding Advanced can bring the footer to the bottom edge. Reserve
-    // navigation and cutout space even while the field hides system bars.
-    // Otherwise dismissing the IME can put Create World under Recents.
-    if(android.os.Build.VERSION.SDK_INT>=30) {
-        dialog.window?.let { window ->
-            val lp=window.attributes
-            lp.setFitInsetsTypes(android.view.WindowInsets.Type.systemBars() or
-                android.view.WindowInsets.Type.displayCutout())
-            lp.setFitInsetsIgnoringVisibility(true)
-            window.attributes=lp
+
+    private val sample=Runnable {
+        if(!live() || draft.classic)return@Runnable
+        val value=draft.seed(seed.text.toString()) ?: return@Runnable
+        val wanted=revision
+        reader.request(value,draft.size,draft.values.copyOf()){ result ->
+            if(live() && wanted==revision) {
+                if(result!=null && result.seed==value) {
+                    vista.show(result,motion)
+                    comparison.update(ForgeSurvey.from(previewHeader.text.toString(),result))
+                } else vista.unavailable()
+            }
         }
     }
-    fun randomize(){seed.setText(java.security.SecureRandom().nextLong().toString())}
-    replace(dialog)
-    if(!owns(dialog))return
-    qaRoutes?.setOnClickListener { if(owns(dialog))fixtures() }
-    dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener { if(owns(dialog))randomize() }
-    dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-        if(!owns(dialog))return@setOnClickListener
-        val caption=name.text.toString().trim()
-        if(caption.isNotEmpty() && !HeroIdentity.validName(caption)) {
-            name.error="Use a name without control characters or vertical bars"
-            name.requestFocus()
-            return@setOnClickListener
+    private fun refresh() {
+        val title = draft.title
+        revision += 1
+        frame.removeCallbacks(sample)
+        if(style.text!=title)style.text=title
+        previewHeader.text=title.substringBefore(" · ")+"   /   "+ForgeChoice.scales[draft.size]
+        scaleLabel.text=ForgeSpec.sizes[draft.size]+" tiles"
+        arrange()
+        comparison.update(null)
+        if(draft.classic)return
+        if(draft.seed(seed.text.toString())==null)vista.unavailable()
+        else {
+            vista.loading()
+            // ForgeReader coalesces edits and bounds native work.
+            frame.post(sample)
         }
-        if(seed.text.isBlank()) randomize()
-        val value=seed.text.toString()
-        if(WorldSlots.parseSeed(value)==null){
-            seed.error="Enter a signed 64-bit whole number"
-            seed.requestFocus()
-            return@setOnClickListener
+    }
+    private fun hideKeyboard() {
+        frame.findFocus()?.clearFocus()
+        host.getSystemService(InputMethodManager::class.java)?.hideSoftInputFromWindow(frame.windowToken,0)
+    }
+    private fun navigate(next:Page) {
+        if(closed)return
+        if(frame.isAttachedToWindow)hideKeyboard()
+        page=next
+        if(next!=Page.BIND)pending=null
+        (inline.parent as? ViewGroup)?.removeView(inline)
+        (name.parent as? ViewGroup)?.removeView(name)
+        (seed.parent as? ViewGroup)?.removeView(seed)
+        (codeField.parent as? ViewGroup)?.removeView(codeField)
+        pageBody.removeAllViews()
+        footer.removeAllViews()
+        val home=page==Page.WORLD
+        val bind=page==Page.BIND
+        when(next) {
+            Page.WORLD->world()
+            Page.STYLE->styles()
+            Page.SIZE->sizes()
+            Page.RULES->rules()
+            Page.CHIME->chime()
+            Page.HERO->heroes()
+            Page.ADVANCED->advanced()
+            Page.ARCHIVE->archive()
+            Page.BIND->confirm(checkNotNull(pending))
         }
-        val unified=!classic.isChecked
-        val selected=heroes.getOrNull(heroPicker.selectedItemPosition)
-        if(selected!=hero)return@setOnClickListener
-        val bound=selected?.takeIf { unified && oath.isChecked }
-        val plan=ExpeditionPlan(value,size.selectedItemPosition.takeIf { unified },difficulty.selectedItemPosition,
-            oath=bound,watershed=false,overdrive=unified,unified=unified,name=caption,selection=ExpeditionHero(selected))
-        if(bound==null)create(plan) else {
-            replace(FieldworkSkin.builder(activity)
-                .setTitle("Permanent Death for "+bound.name+"?")
-                .setMessage("This Hero belongs to this world alone. Other worlds using this look return to the Surveyor. At zero Life this Hero retires forever, even on Easy. The world, gear and recovery pack remain.")
-                .setNegativeButton("Cancel"){origin,_->if(owns(origin))replace(dialog)}
-                .setPositiveButton("Bind one life"){origin,_->if(owns(origin))create(plan)}.create())
+        footer.part(action(if(home || bind)"Cancel" else "Back"){
+            if(home)modal.dismiss() else navigate(Page.WORLD)
+        },.8f)
+        footer.part(action(if(bind)"Bind one life" else "Create World",true){
+            if(live())commit()
+        },1.6f,8)
+        arrange()
+        scroll.scrollTo(0,0)
+        if(motion && frame.isAttachedToWindow){
+            pageBody.animate().cancel()
+            pageBody.alpha=.58f
+            pageBody.animate().alpha(1f).setDuration(145L).start()
+        }
+    }
+    private fun message(text:String)=Toast.makeText(host,text,Toast.LENGTH_SHORT).show()
+
+    private fun invalid(box:EditText,reason:String) {
+        if(page!=Page.WORLD)navigate(Page.WORLD)
+        box.error=reason
+        box.requestFocus()
+    }
+    private fun commit() {
+        if(page==Page.ARCHIVE && codeField.text.isNotBlank()) {
+            codeField.error="Load the code or clear it before creating"
+            codeField.requestFocus()
+            return
+        }
+        val plan=pending ?: draft.plan(name.text.toString(),seed.text.toString())
+        if(plan==null) {
+            if(draft.seed(seed.text.toString())==null)invalid(seed,"Enter a signed 64-bit whole number")
+            else invalid(name,"Use a name without control characters or vertical bars")
+            return
+        }
+        if(plan.selection?.hero?.let { !wardrobe.eligible(it) }==true) {
+            draft.hero=null
+            navigate(Page.HERO)
+            message("That Hero is no longer available. Choose another traveler.")
+            return
+        }
+        if(plan.oath!=null && pending==null) {
+            pending=plan
+            navigate(Page.BIND)
+        } else create(plan)
+    }
+
+    private fun confirm(plan:ExpeditionPlan) {
+        val hero=checkNotNull(plan.oath)
+        pageBody.full(heading("Permanent Death for "+hero.name+"?"))
+        pageBody.full(card(hero.name,plan.name.ifEmpty { slot.displayName }+" · "+draft.title,portrait(hero)),9)
+        pageBody.full(card("One life","This Hero belongs to this world alone. Other worlds using this look return to the Surveyor. At zero Life this Hero retires forever, even on Easy. The world, gear and recovery pack remain."),9)
+    }
+
+    private fun world() {
+        val modern=!draft.classic
+        if(BuildConfig.RIVER_REPORT)pageBody.full(action("QA route fixtures"){ if(live())fixtures() })
+        pageBody.full(words("World name",14,gold,true))
+        pageBody.full(name,3)
+        pageBody.full(words("Seed",14,gold,true),6)
+        pageBody.full(row().apply {
+            part(seed)
+            fun key(label:String,roll:Boolean,tap:()->Unit) {
+                addView(ImageButton(host).apply {
+                    contentDescription=label
+                    tooltipText=label
+                    setImageDrawable(ForgeSeedMark(roll))
+                    scaleType=ImageView.ScaleType.FIT_CENTER
+                    background=ForgeFrame(density)
+                    setPadding(dp(10),dp(10),dp(10),dp(10))
+                    setOnClickListener { tap() }
+                },LinearLayout.LayoutParams(dp(48),dp(48)).apply { marginStart=dp(5) })
+            }
+            key("Random seed",true) {
+                seed.setText(random.nextLong().toString())
+                seed.setSelection(seed.length())
+            }
+            key("Copy seed",false) {
+                val value=draft.seed(seed.text.toString())
+                if(value==null)invalid(seed,"Enter a signed 64-bit whole number")
+                else copy("World seed",value.toString())
+            }
+        },3)
+        pageBody.full(row().apply {
+            part(action("Advanced settings"){ navigate(Page.ADVANCED) },1.5f)
+            if(modern)part(action("World codes"){navigate(Page.ARCHIVE)},1f,6)
+        },6)
+        pageBody.full(inline,9)
+        if(modern) {
+            val current=draft.style
+            val profile=ForgeSpec.presets.getOrNull(current)
+            pageBody.full(card("Style · "+(profile?.name ?: "Custom"),
+                profile?.detail ?: "A personal mix of terrain, habitats and discoveries.",
+                scene(current.coerceAtLeast(0))){navigate(Page.STYLE)},9)
+            pageBody.full(card("World size · "+ForgeChoice.scales[draft.size],
+                ForgeSpec.sizes[draft.size]+" tiles. "+ForgeChoice.travel[draft.size],
+                scene(if(draft.size<3)1 else 4)){navigate(Page.SIZE)},6)
+        } else pageBody.full(card("Legacy Classic terrain","Original rules and geography. Return to Advanced settings for modern worlds.",scene(0)),8)
+        pageBody.full(card("Hero · "+(draft.hero?.name ?: "Surveyor"),when {
+            draft.oath -> "Permanent Death selected"
+            draft.hero!=null -> clothing(draft.hero)
+            else -> "Standard traveler. Choose a saved Hero here."
+        },portrait(draft.hero)){navigate(Page.HERO)},6)
+        if(modern) {
+            pageBody.full(card("Difficulty · "+ForgeChoice.levels[draft.difficulty],
+                ForgeChoice.rules[draft.difficulty]){navigate(Page.RULES)},6)
+            pageBody.full(card("Corruption","Choose Nullbloom or Gilded Rot at the Chime during your journey.",scene(13)){
+                navigate(Page.CHIME)
+            },6)
+        }
+    }
+    private fun styles() {
+        pageBody.full(heading("World style"))
+        pageBody.full(words("Choose a starting landscape. Fine-tune it in Advanced settings."),4)
+        val active=draft.style
+        ForgeSpec.presets.forEachIndexed { i,entry ->
+            pageBody.full(card(entry.name,entry.detail,scene(i),active==i) {
+                entry.values.copyInto(draft.values)
+                refresh()
+                navigate(Page.WORLD)
+            },6)
+        }
+    }
+    private fun sizes() {
+        pageBody.full(heading("World size"))
+        for((i,label) in ForgeChoice.scales.withIndex()) {
+            val scale=ImageView(host).apply {
+                setImageDrawable(ForgeScale(i))
+                setPadding(dp(2),dp(2),dp(2),dp(2))
+            }
+            pageBody.full(card(label,ForgeSpec.sizes[i]+" tiles. "+ForgeChoice.travel[i],scale,i==draft.size){
+                draft.size=i
+                refresh()
+                navigate(Page.WORLD)
+            },7)
+        }
+    }
+    private fun rules() {
+        pageBody.full(heading("Difficulty"))
+        for((i,label) in ForgeChoice.levels.withIndex()){
+            pageBody.full(card(label,ForgeChoice.rules[i],scene(when(i){0->1;1->0;else->2}),i==draft.difficulty) {
+                draft.difficulty=i
+                navigate(Page.WORLD)
+            },7)
+        }
+        pageBody.full(words("Permanent Death is a separate oath in Advanced settings. Even an Easy hunt can end a sworn Hero’s journey."),10)
+    }
+    private fun chime() {
+        pageBody.full(heading("At the Chime"))
+        pageBody.full(words("You choose during play. Listen for the two chimes below the surface and bring three stone."),6)
+        pageBody.full(card("Nullbloom","Violet orchids and black prisms mark a trail to the Hollow Choir.",scene(13)),10)
+        pageBody.full(card("Gilded Rot","Amber vines and living geodes herald the Saint of Wax.",scene(14)),7)
+    }
+    private fun clothing(person:HeroIdentity?):String {
+        if(person==null)return "The original Surveyor. No permanent oath."
+        fun part(i:Int)=HeroIdentity.choices[i][person.look[i]]
+        return part(0)+" · "+part(6)+" "+part(5).lowercase()+" · "+part(7)+" lantern"
+    }
+    private fun heroes() {
+        pageBody.full(heading("Expedition Hero"))
+        pageBody.full(words("Appearance travels with your Hero. Gear and progress belong to each world."),5)
+        val roster=listOf<HeroIdentity?>(null)+wardrobe.list().filter(wardrobe::eligible)
+        for(hero in roster) {
+            val note=if(hero!=null && !draft.classic)"\nEligible for Permanent Death" else ""
+            pageBody.full(card(hero?.name ?: "Surveyor",clothing(hero)+note,portrait(hero),hero==draft.hero) {
+                draft.hero=hero
+                navigate(Page.WORLD)
+            },7)
+        }
+        if(roster.size==1)pageBody.full(words("Create a Hero in Heroes before choosing a permanent oath."),9)
+    }
+
+    private fun advanced() {
+        pageBody.full(heading("Advanced settings"))
+        val person=draft.hero
+        val title=person?.let { "Permanent Death for "+it.name } ?: "Permanent Death · choose a Hero first"
+        pageBody.full(toggle(title,person!=null && !draft.classic,draft.oath) { draft.oath=it },7)
+        pageBody.full(toggle("Legacy Classic terrain",true,draft.classic) {
+            draft.classic=it
+            refresh()
+            navigate(Page.WORLD)
+        },6)
+        if(draft.classic) {
+            pageBody.full(words("Turn off Legacy Classic to shape a modern expedition."),7)
+            return
+        }
+        pageBody.full(inline,7)
+        pageBody.full(words("Shift each setting up or down by three steps. Zero restores the standard landscape."),9)
+        val controls=column()
+        val tabs=mutableMapOf<String,Button>()
+        fun show(group:String) {
+            section=group
+            controls.removeAllViews()
+            tabs.forEach { (key,button) -> button.isSelected=key==group }
+            for(i in ForgeSpec.names.indices)if(ForgeSpec.sections[i]==group)
+                controls.full(slider(i,draft.values,::refresh),6)
+            controls.full(action("Reset "+group.lowercase()){
+                for(i in draft.values.indices)if(ForgeSpec.sections[i]==group)draft.values[i]=0
+                show(group)
+                refresh()
+            },8)
+        }
+        for(group in ForgeSpec.sections.distinct())tabs[group]=action(group){ show(group) }
+        for(pair in tabs.values.chunked(2))pageBody.full(row().apply {
+            for((i,item) in pair.withIndex())part(item,gap=6*i)
+        },6)
+        pageBody.full(controls)
+        show(section.takeIf { it in tabs } ?: tabs.keys.first())
+    }
+
+    private fun copy(label:String,text:String) {
+        host.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText(label,text))
+        if(Build.VERSION.SDK_INT<33)message(label+" copied")
+    }
+    private fun exportCode(run:(String)->Unit) {
+        val code=draft.share(seed.text.toString())
+        if(code==null)invalid(seed,"Enter a signed 64-bit whole number") else run(code)
+    }
+    private fun recall(code:String) {
+        val value=draft.recall(code)
+        if(value==null) {
+            codeField.error="Check the complete VWF1 world code"
+            codeField.requestFocus()
+            return
+        }
+        quiet=true
+        seed.setText(value)
+        quiet=false
+        codeField.setText("")
+        refresh()
+        navigate(Page.WORLD)
+    }
+    private fun archive() {
+        pageBody.full(heading("World codes"))
+        pageBody.full(words("Share the seed, size, difficulty and landscape together. Your name, Hero and saves stay private. Loading a code clears Permanent Death."),4)
+        pageBody.full(row().apply {
+            part(action("Copy code"){ exportCode { copy("Vesperwake world",it) } })
+            part(action("Share"){ exportCode { code ->
+                val send=Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT,code)
+                try { host.startActivity(Intent.createChooser(send,"Share world code")) }
+                catch(_:android.content.ActivityNotFoundException){ copy("Vesperwake world",code) }
+            } },gap=6)
+        },7)
+        pageBody.full(codeField,8)
+        pageBody.full(action("Load world code"){ recall(codeField.text.toString()) },5)
+        val entries=ForgeChoice.saved(store.getString("codes","").orEmpty())
+        fun save(codes:List<String>) {
+            store.edit().putString("codes",codes.joinToString("\n")).apply()
+            navigate(Page.ARCHIVE)
+        }
+        pageBody.full(heading("Favorites   "+entries.size+" / "+ForgeChoice.FAVORITES),12)
+        pageBody.full(action("Save this configuration"){
+            exportCode { code ->
+                when {
+                    code in entries -> message("Already saved")
+                    entries.size==ForgeChoice.FAVORITES -> message("Remove a favorite to make room")
+                    else -> save(listOf(code)+entries)
+                }
+            }
+        },6)
+        for(raw in entries) {
+            val code=ForgeSpec.parse(raw) ?: continue
+            val style=ForgeSpec.presets.firstOrNull { it.values.contentEquals(code.settings) }?.name ?: "Custom"
+            pageBody.full(row().apply {
+                part(card(style+" · "+ForgeChoice.scales[code.size],
+                    ForgeChoice.levels[code.difficulty]+" · "+code.seed){ recall(raw) })
+                addView(action("Remove"){save(entries-raw)}.apply {
+                    contentDescription="Remove "+style+" seed "+code.seed
+                },LinearLayout.LayoutParams(wrap,wrap).apply { marginStart=dp(5) })
+            },6)
         }
     }
 }

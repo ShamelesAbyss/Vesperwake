@@ -335,11 +335,13 @@ impl VesperWorld {
             .is_some_and(|a| y==surface && a.orchard(x));
         let shade = if orchard { 0 } else { (roll >> 40) % 4096 };
         let slope = self.surface(x - 1).abs_diff(self.surface(x + 1));
+        let canopy = self.world_plan().and_then(|p| p.watershed.as_ref())
+            .map_or(0, |land| land.config.canopy_bias());
         if y == surface
             && (slope > 3
                 || ((self.watershed_rules()
                     || x.abs_diff(self.world_plan().map_or(0, |plan| plan.spawn_x)) > 16)
-                    && (shade > 3000 + u64::from(column.moisture) / 4
+                    && (shade as i32 > 3000 + i32::from(column.moisture) / 4 + canopy
                         || (column.heat < 720 && slope > 1))))
         {
             return None;
@@ -368,6 +370,9 @@ impl VesperWorld {
     #[cfg(test)]
     pub(crate) fn test_grove_tree(&self,x:i32,y:i32)->bool {
         self.proposed_stem(x,y).is_some()
+    }
+    pub(crate) fn forge_tree(&self,x:i32)->bool {
+        self.proposed_stem(x,self.surface(x)).is_some()
     }
     fn stem_at(&self, x: i32) -> Option<(Root, Stem)> {
         self.stem_near(x, self.grove_foot().1)
@@ -841,7 +846,7 @@ impl VesperWorld {
                     stem.stage = STAIR;
                     self.roots.timber -= 2;
                 } else {
-                    stem.due = self.clock_ticks.saturating_add(stem.grain().seconds * HZ);
+                    stem.due = self.sapling_due(at, stem);
                     self.roots.grove.seeds -= 1;
                 }
                 self.roots.grove.stems.insert(at, stem);
@@ -1014,6 +1019,18 @@ impl VesperWorld {
         );
         test.advance_to(now).births == 1
     }
+    // One deadline per legitimate planting or natural regrowth. GRV1
+    // retains that deadline unchanged when leaving the site or reloading.
+    fn sapling_due(&self, p: Root, t: Stem) -> i64 {
+        let cycle = t.grain().seconds * HZ;
+        let delay = if self.fresh_cutting(p) {
+            cycle * 3 / 4
+        } else {
+            cycle
+        };
+        self.clock_ticks.saturating_add(delay)
+    }
+
     pub fn grove_tick(&mut self) {
         if self.roots.grove.stems.is_empty() {
             return;
@@ -1069,7 +1086,7 @@ impl VesperWorld {
                 }
                 STUMP => {
                     t.stage = SAPLING;
-                    t.due = now.saturating_add(t.grain().seconds * HZ);
+                    t.due = self.sapling_due(p, t);
                     self.roots.grove.stems.insert(p, t);
                 }
                 _ => {
@@ -1486,6 +1503,79 @@ mod tests {
         assert_eq!(again.inventory, kit);
         assert_eq!(again.roots.timber, 0);
     }
+    #[test]
+    fn meadow_plant_and_stump_keep_one_deadline_across_reopening() {
+        let key = WorldKey {
+            id: [31; 16],
+            seed: 101,
+            size: Size::Tiny,
+        };
+        let mut w = VesperWorld::begin_forged(key, 1, Default::default()).unwrap();
+        let wait = |w: &mut VesperWorld, n| {
+            for _ in 0..n {
+                w.step_tick(0., false);
+            }
+        };
+        wait(&mut w, 30);
+        for verb in 120..=123 {
+            use_verb(&mut w, verb);
+        }
+        let p = w.roots_frame(1);
+        let root = (p[15], p[16]);
+        assert_eq!(root, (45, -15));
+        for _ in 0..p[19] {
+            use_verb(&mut w, 124);
+            wait(&mut w, 15);
+        }
+        wait(&mut w, 30);
+        use_verb(&mut w, 125);
+        let stump = w.roots.grove.stems[&root];
+        assert_eq!(stump.stage, STUMP);
+        assert_eq!(stump.due, w.clock_ticks + 20 * 60 * HZ);
+        assert_eq!(w.wood_site(true), Some(root));
+        assert!(w.fresh_cutting(root));
+        let mut land = reopen(&w);
+        let timber = w.roots.timber;
+        use_verb(&mut w, 126);
+        let tree = w.roots.grove.stems[&root];
+        let cycle = tree.grain().seconds * HZ;
+        assert_eq!(tree.stage, SAPLING);
+        assert_eq!(tree.due, w.clock_ticks + cycle * 3 / 4);
+        assert_eq!(w.roots.grove.seeds, 0);
+        let mut reopened = reopen(&w);
+        wait(&mut reopened, 90);
+        assert_eq!(reopened.roots.grove.stems[&root], tree);
+        assert_eq!(reopened.roots.timber, timber);
+
+        // Skip the uninteresting wait, resume just before the first legal
+        // check. Replay the same old stump with and without headroom.
+        let first = (stump.due + 29) / 30 * 30;
+        land.clock_ticks = first - 1;
+        let mut covered = reopen(&land);
+        assert!(covered.change_tile(root.0, root.1 - 3, TILE_MOSS));
+        covered.step_tick(0., false);
+        assert_eq!(covered.roots.grove.stems[&root], stump);
+        assert!(!covered.fresh_cutting(root));
+        let mut resumed = reopen(&land);
+        for world in [&mut land, &mut resumed] {
+            world.step_tick(0., false);
+            let natural = world.roots.grove.stems[&root];
+            assert_eq!(natural.stage, SAPLING);
+            // A different weather episode. This site's newly dry soil
+            // no longer yields a growth pulse at the deadline.
+            assert!(!world.fresh_cutting(root));
+            assert_eq!(natural.due, first + cycle);
+            assert_eq!(world.roots.timber, timber);
+            assert_eq!(world.roots.grove.seeds, 1);
+        }
+        assert_eq!(land.encode_save(), resumed.encode_save());
+        println!(
+            "MEADOW tree seed=101 pos={root:?} cycle={cycle} planted={} natural={} ticks",
+            tree.due - w.clock_ticks,
+            land.roots.grove.stems[&root].due - first
+        );
+    }
+
     #[test]
     fn growth_waits_for_clearance() {
         let mut w = begin(8);

@@ -8,12 +8,14 @@ use crate::{
     },
 };
 
+use crate::worldforge::watershed::{ForgeConfig, Watershed};
+const FORGE_BYTES: usize = 28;
 const MAGIC: &[u8; 4] = b"VPC1";
 const ENVELOPE_VERSION: u16 = 1;
 const HEADER: usize = 38;
 const TAIL: usize = 4;
 pub const MAX_NATIVE_SAVE_LENGTH: usize =
-    MAX_SAVE_LENGTH + HEADER + TAIL + 50 + 40 + 262144 + crate::leat::MAX_LEAT + MAX_BELT + 8;
+    MAX_SAVE_LENGTH + HEADER + TAIL + 50 + 40 + 262144 + crate::leat::MAX_LEAT + MAX_BELT + 8 + FORGE_BYTES;
 const MAX_BELT: usize = 628;
 
 pub(super) fn matches(bytes: &[u8]) -> bool {
@@ -23,7 +25,7 @@ pub(super) fn matches(bytes: &[u8]) -> bool {
 pub(super) fn wrap(
     key: WorldKey,
     terrain_version: u16,
-    infinitum: bool,
+    land: Option<&Watershed>,
     body: &[u8],
     wild: &crate::wild::Wild,
     roots: &crate::roots::Roots,
@@ -51,7 +53,9 @@ pub(super) fn wrap(
     out.push(key.size as u8);
     // The profile marker distinguishes Watershed from a damaged V2 tag.
     // I and U are distinct geological revisions of the Nightfall profile.
-    out.push(if infinitum { b'I' } else { crate::worldforge::watershed::marker(terrain_version) });
+    let config = land.map(|w| w.config).unwrap_or_default();
+    let custom = config != ForgeConfig::default();
+    out.push(if custom { b'F' } else if land.is_some_and(|w| w.infinitum) { b'I' } else { crate::worldforge::watershed::marker(terrain_version) });
     out.extend_from_slice(&(body.len() as u32).to_be_bytes());
     out.extend_from_slice(body);
     wild.append(&mut out);
@@ -66,6 +70,10 @@ pub(super) fn wrap(
     }
     roots.append(&mut out, key.id);
     if terrain_version == crate::worldforge::watershed::UNIFIED {
+        if custom {
+            out.extend_from_slice(b"VWF1");
+            out.extend(config.0.map(|v| v as u8));
+        }
         out.extend_from_slice(b"WAY1");
         out.extend_from_slice(&roots.discoveries.to_be_bytes());
     }
@@ -73,9 +81,8 @@ pub(super) fn wrap(
     out
 }
 
-pub(super) fn unwrap(
-    bytes: &[u8],
-) -> Result<(WorldKey, u16, &[u8], crate::wild::Wild, crate::roots::Roots), &'static str> {
+type Snapshot<'a> = (WorldKey, u16, &'a [u8], crate::wild::Wild, crate::roots::Roots, ForgeConfig);
+pub(super) fn unwrap(bytes: &[u8]) -> Result<Snapshot<'_>, &'static str> {
     if !(HEADER + TAIL + 74..=MAX_NATIVE_SAVE_LENGTH).contains(&bytes.len()) {
         return Err("invalid Continental save length");
     }
@@ -91,7 +98,7 @@ pub(super) fn unwrap(
             TERRAIN_PROFILE_VERSION | TERRAIN_PROFILE_VERSION_DEEP_COUNTRY | crate::worldforge::watershed::VERSION | crate::worldforge::watershed::COSMO_RIVER | crate::worldforge::watershed::UNIFIED
         )
         || (bytes[33] != crate::worldforge::watershed::marker(terrain_version)
-            && !(terrain_version == crate::worldforge::watershed::UNIFIED && bytes[33] == b'I'))
+            && !(terrain_version == crate::worldforge::watershed::UNIFIED && matches!(bytes[33],b'I' | b'F')))
     {
         return Err("unsupported Continental envelope or terrain revision");
     }
@@ -131,6 +138,16 @@ pub(super) fn unwrap(
     } else {
         (extra, 0)
     };
+    // Only F selects the extra 28 bytes. I and U retain their exact lengths.
+    // Decode this before the VSPR pose, edits, anchors or discovery addresses.
+    let (extra, config) = if bytes[33] == b'F' {
+        let (pages, desc) = extra.split_at(extra.len().checked_sub(FORGE_BYTES).ok_or("missing forge descriptor")?);
+        let config = ForgeConfig(std::array::from_fn(|i|desc[4+i] as i8));
+        if &desc[..4]!=b"VWF1" || !config.valid() || config==ForgeConfig::default() {
+            return Err("invalid forge descriptor");
+        }
+        (pages,config)
+    } else { (extra,ForgeConfig::default()) };
     let n = match bytes[5] {
         1 if extra.is_empty() => 0,
         2 if extra.len() == 50 => 50,
@@ -176,7 +193,7 @@ pub(super) fn unwrap(
         // Watershed alone admits noncentral landings. The HRT bytes and
         // caps are unchanged. Check the natural height again on admission.
         let half=matches!(terrain_version,3..=5).then(||key.size.dimensions().0/2);
-        let mut roots = crate::roots::Roots::read_for(pages, id,half)?;
+        let mut roots = crate::roots::Roots::read_for(pages, id,half,crate::hearth::wayfire::spacing(config.0[23]))?;
         roots.kit = kit;
         roots.leat = channel;
         roots
@@ -190,5 +207,6 @@ pub(super) fn unwrap(
         body,
         crate::wild::Wild::read(key, &extra[..n])?,
         roots,
+        config,
     ))
 }

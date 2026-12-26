@@ -48,11 +48,16 @@ internal class StartupExpeditions(
             .setMessage("Verifying a new save in this empty slot…").setCancelable(false).create()
         show(saving)
         WorldLane.worker.execute {
-            val made = runCatching { plan.commit(activity,directory,slot) { stage ->
+            val made = runCatching { plan.commit(activity,directory,slot,progress?.permit ?: CreationPermit()) { stage ->
                 if(progress!=null)main.post { if(owns(saving))progress.showStep(stage) }
             } }.getOrNull()
             main.post {
                 if (!owns(saving)) return@post
+                if(progress?.permit?.cancelled==true) {
+                    close()
+                    show()
+                    return@post
+                }
                 val success = made?.status == WorldCreationStatus.CREATED
                 val result = FieldworkSkin.builder(activity)
                     .setTitle(if (success) "${slot.displayName} is ready" else "Couldn’t create expedition")
