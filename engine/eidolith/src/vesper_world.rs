@@ -1562,6 +1562,7 @@ impl VesperWorld {
             let mut world = Self::decode_vspr(body, session_id, Some((key, terrain_version, bytes[33], forge)))?;
             world.wild = wild;
             world.roots=roots;
+            if !world.valid_family() {return Err("invalid nursery binding");}
             world.reconnect_beds()?;
             if !world.roots.kit.valid_for(&world) { return Err("kit provenance"); }
             if !world.valid_leat(){return Err("inconsistent waterworks");}

@@ -144,6 +144,7 @@ impl VesperWorld {
             102 => return self.kiln_frame(),
             103 => return self.ember_page(),
             104 => return self.vault_frame(),
+            106 => return self.family_frame(),
             128..=191 => return self.grove_view_page((page - 160) * 4),
             _ => return p,
         }
@@ -195,6 +196,7 @@ impl VesperWorld {
             return false;
         }
         let page = match v {
+            273 if rune == 0 => 106,
             272 if rune == 0 => 104,
             268..=271 if rune == 0 && self.watershed_rules() => 102,
             132..=135 if self.terrain_version() >= crate::worldforge::watershed::COSMO_RIVER => 8,
@@ -208,7 +210,9 @@ impl VesperWorld {
             _ => return false,
         };
         let p = self.roots_frame(page);
-        let offered = if v == crate::kit::LOADOUT {
+        let offered = if page == 106 {
+            p[3] == v
+        } else if v == crate::kit::LOADOUT {
             // The full kit must match the observed index before validating fit.
             (1..=0x0fff_ffff).contains(&rune)
         } else if page == 7 {
@@ -233,6 +237,7 @@ impl VesperWorld {
             8 => self.loft_use(&p, v),
             102 => self.kiln_use(&p, v),
             104 => self.take_vault(&p),
+            106 => self.raise_young(&p),
             _ => self.hearth_use(v),
         };
         if ok {
