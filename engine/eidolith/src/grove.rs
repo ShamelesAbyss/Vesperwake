@@ -369,6 +369,9 @@ impl VesperWorld {
     pub(crate) fn test_grove_tree(&self,x:i32,y:i32)->bool {
         self.proposed_stem(x,y).is_some()
     }
+    pub(crate) fn forge_tree(&self,x:i32)->bool {
+        self.proposed_stem(x,self.surface(x)).is_some()
+    }
     fn stem_at(&self, x: i32) -> Option<(Root, Stem)> {
         self.stem_near(x, self.grove_foot().1)
     }
