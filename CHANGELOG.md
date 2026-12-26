@@ -2,6 +2,8 @@
 
 ## v0.0.10 · [Spellflight](release/v0.0.10.md)
 
+[Stable ARM64 release](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.10) · [Signed upgrade from Parallax](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/51923374099)
+
 - Time axe and knife throws, Ember, Frost and Storm ammunition and the Bell staff’s protective pulse against moving hunt openings. Spend focus and real ammunition on launch.
 - Traverse solid tile boundaries during flight and on impact. Prevent shots through corners and through walls separating a caster from the pulse.
 - Show damage, perfect parries and timed defense feedback. Offer three recoil strengths, respect reduced motion and separate launch sounds from impacts.
