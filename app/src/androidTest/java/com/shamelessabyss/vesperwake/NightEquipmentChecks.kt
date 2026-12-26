@@ -55,6 +55,87 @@ internal object NightEquipmentChecks {
             }
         }
         check(stowed.size==ids.size)
+        verifyArsenal()
+    }
+
+    private fun verifyArsenal() {
+        val b=LumenQuadBatch(64,64)
+        val seen=mutableSetOf<Int>()
+        val a=ArsenalFrames.poses
+        check(a.size==96*7 && ArsenalFrames.forItem(2)==null)
+        for(i in 0 until 96) {
+            val j=i*7
+            val l=a[j]
+            val t=a[j+1]
+            val w=a[j+2]
+            val h=a[j+3]
+            check(w>0 && h>0 && l>=512 && l+w<=1792 && t>=0 && t+h<=512)
+            check((l-512)/80==i%16 && (l+w-513)/80==i%16 && t/80==i/16 && (t+h-1)/80==i/16)
+            check(a[j+6]>0)
+        }
+        for(id in listOf(1,6,13,15,28)) {
+            val worn=1 shl (id-1)
+            val clip=checkNotNull(ArsenalFrames.forItem(id))
+            val badge=clip.badge()
+            check(badge.size==1024 && badge.count { it!=0 }>18 && seen.add(badge.contentHashCode()))
+            val pixels=IntArray(NightPortrait.WIDTH*NightPortrait.HEIGHT)
+            ArsenalArt.paintPortrait(pixels,worn)
+            check(pixels.count { it!=0 }>30)
+            val w=IntArray(28)
+            w[0]=0x574c4431
+            w[14]=1
+            val poses=mutableSetOf<Int>()
+            for(tick in 0..23) {
+                w[5]=((24-tick) shl 6) or (37 shl 11)
+                val s=RootsPanel(0,IntArray(28),IntArray(0),IntArray(0),worn=worn,
+                    guarding=if(id==6) 24-tick else 0)
+                var rightX=0f
+                var rightU=0f
+                for(left in listOf(false,true)) {
+                    b.clear()
+                    check(s.outfit(b,0f,0f,32f,left,0,false,w)==(id!=6))
+                    check(b.dropped==0 && b.count in 1..4)
+                    val last=b.count-1
+                    check(b.flags[last]==(LumenQuadBatch.TEX_SCENE or LumenQuadBatch.FLAG_CRITICAL))
+                    val j=last*16
+                    val u0=b.floats[j+4]*512
+                    val u1=b.floats[j+6]*512
+                    val v=b.floats[j+5]*512
+                    check(u0 in 512f..1792f && u1 in 512f..1792f && v in 0f..512f && (u1<u0)==left)
+                    if(left) check(b.floats[j]==-rightX && u1==rightU)
+                    else { rightX=b.floats[j+2]; rightU=u0 }
+                    val frame=v.toInt()/80*16+(minOf(u0,u1).toInt()-512)/80
+                    check(frame in clip.first until clip.first+clip.count)
+                    poses.add(frame)
+                    b.clear()
+                    s.outfit(b,0f,0f,32f,false,0,false,w,false)
+                    val at=(b.count-1)*16
+                    check(b.floats[at+4]*512==a[clip.first*7].toFloat())
+                    check(b.floats[at+5]*512==a[clip.first*7+1].toFloat())
+                }
+            }
+            check(poses.size>=10 && clip.first+clip.contact in poses)
+            if(id==28) {
+                w[5]=0
+                val staff=RootsPanel(0,IntArray(28),IntArray(0),IntArray(0),worn=worn,castWord=6 or (12 shl 12))
+                b.clear()
+                staff.outfit(b,0f,0f,32f,false,0,false,w)
+                val pos=(b.count-1)*16
+                val contact=(clip.first+clip.contact)*7
+                check(b.floats[pos+4]*512==a[contact].toFloat() && b.floats[pos+5]*512==a[contact+1].toFloat())
+                w[14]=0
+                b.clear()
+                staff.outfit(b,0f,0f,32f,false,0,false,w)
+                check(b.floats[pos+4]*512==a[clip.first*7].toFloat())
+            }
+            b.artReady=false
+            b.clear()
+            val panel=RootsPanel(0,IntArray(28),IntArray(0),IntArray(0),worn=worn)
+            check(panel.outfit(b,0f,0f,32f,false,0,false,w)==(id!=6))
+            check(b.count>0 && (0 until b.count).all { b.flags[it]==LumenQuadBatch.FLAG_CRITICAL })
+            b.artReady=true
+        }
+        println("ARSENAL_PASS 96 UV cells, five clips, badges, mirrored hits, guard, reduced motion and fallback")
     }
 
     fun verifySound() {

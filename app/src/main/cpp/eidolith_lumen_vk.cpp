@@ -21,6 +21,7 @@ asm(".pushsection .rodata.vesperwake,\"a\",%progbits\n"
     ".hidden vesper_body_end\nvesper_body_end:\n.popsection\n");
 extern "C" const uint8_t vesper_body_page[], vesper_body_end[];
 
+#include "eidolith_arsenal.hpp"
 #include "eidolith_lumen_budget.hpp"
 #include "eidolith_lumen_present.hpp"
 #include "eidolith_display_intervals.hpp"
@@ -1150,6 +1151,7 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
             std::memset(dest,0,header);
             for (size_t row=0;row<512;++row)
                 std::memcpy(dest+row*foundry::width*4,src.rgba.data()+row*512*4,512*4);
+            arsenal::upload<foundry::width,foundry::height>(dest);
             uLongf decoded=size_bytes-header;
             if (uintptr_t(vesper_body_end)-uintptr_t(vesper_body_page)!=foundry::bytes ||
                 uncompress(dest+header,&decoded,vesper_body_page,foundry::bytes)!=Z_OK ||

@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "eidolith_wild.hpp"
+#include "eidolith_arsenal.hpp"
+#include <vector>
 #include <cassert>
 #include <cstdint>
 #include <iterator>
@@ -13,6 +15,27 @@ struct Q {
 
 int main() {
     using namespace foundry;
+    static_assert(width==1792 && height==2048);
+    std::vector<uint8_t> page(width * height * 4u, 0xa5);
+    arsenal::upload<width,height>(page.data());
+    size_t written=0;
+    for (unsigned y=0; y<height; ++y) for (unsigned x=0; x<width; ++x) {
+        const auto* p=page.data()+(y*width+x)*4u;
+        const bool inside=y<512 && x>=512;
+        if (inside && written<std::size(arsenal::ink) &&
+            (arsenal::ink[written]>>12)==y*arsenal::shelf+(x-512)) {
+            const auto v=arsenal::ink[written++];
+            assert(p[0]==((v>>8)&15)*17 && p[1]==((v>>4)&15)*17 &&
+                   p[2]==(v&15)*17 && p[3]==255);
+        } else {
+            assert(p[0]==0xa5 && p[1]==0xa5 && p[2]==0xa5 && p[3]==0xa5);
+        }
+    }
+    assert(written==std::size(arsenal::ink) && written>20000);
+    Q equipment{0,0,1,1,3.5f,0,1,1,1,1,1,1,1,1,1,1,4};
+    const auto mirrored=scene(equipment);
+    assert(mirrored.u0==1 && mirrored.u1*width==512 && mirrored.v1*height==512);
+    std::printf("ARSENAL_PAGE_PASS %zu texels in %ux%u, scene and bodies untouched\n",written,width,height);
     static_assert(std::size(bodies)==40);
     Q sceneQuad{0,0,1,1,.25f,.125f,.5f,1,1,1,1,1,1,1,1,1,4};
     auto mapped=scene(sceneQuad);
