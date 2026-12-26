@@ -4200,6 +4200,7 @@ class GenesisSmoke : Instrumentation() {
                 DrystoneChecks.verify()
                 ForgeJourney.verify(this)
                 verifyKilnJourney()
+                verifyDrystoneJourney()
                 nightThumbs()
                 result.putString("stream","\nNIGHT_THUMBS_PASS\n")
                 finish(Activity.RESULT_OK,result); return

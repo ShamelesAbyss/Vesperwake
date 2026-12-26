@@ -4,6 +4,14 @@
 
 **Current checkpoint** · [Kilnfall 0.0.17](../release/v0.0.17.md) is in qualification. [Wayfire 0.0.16](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.16) is the stable baseline. Its signed [source](https://github.com/ShamelesAbyss/Vesperwake/commit/7a38374de6a13728bf23b790fbed9e99be1f7e1d) passed [in-place upgrade from Counterlight](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/51990701553). The signed package and public download both hash to `819c99e5d1d1af3ee48e0fdb717e07f0dbf255f9822f82327a346c5e193fbdb1`.
 
+### Drystone · follow-up gameplay branch
+
+- Continue from `astra/apotheosis-drystone19` after Starweave. Keep the .18 release work and shared controls when merging forward. The previous releases stay independently installable. No production signing or device playthrough claimed for this branch.
+- A lit cairn directs excavation. Mine through real terrain and both seals, stand on dry ground, then use Interact to collect flint, copper or iron. The existing workshop can turn the haul into tools. A VLT1 read on page 104 and revision-checked command 272 use the same authoritative Rust simulation. Check wrong-tool, unfinished, inventory, replay, succession and old save cases with `cargo test --release --manifest-path engine/eidolith/Cargo.toml vault` from the repository root.
+- Tiny 101, column 25 gives two flint after 19 shaft cuts and two seals. Reopen midway and after the claim. Craft a first knife with one stone. Also exercise 142 east at 111 for copper and −716092311 at −41 for iron. The Android instrumentation targets the first case through the native API. It does not automate finger movement.
+- Smart Pick holds a stable lane. Use samples a final flick and releases at neutral without a second action. Mode changes, pinch and other fingers cannot inherit automatic use. Recheck a custom compact profile, jump while mining and simultaneous 360-degree aim after updating.
+- Local integrated Rust passed 467 standard, eight extended, 18 FFI and strict Clippy checks on the first Drystone revision. The host renderer covered 3,840 frames and ten host input tests passed. Repeat after integration. Physical Fold testing remains open.
+
 ### World Forge · Starweave integration
 
 - Work from `astra/apotheosis-forge18`. The generator and app are integrated through `179a4d42`, with Kilnfall ancestry carried forward. Pin remains EIDOLITH LEVIATHAN 0.4.0. `tools/worldforge_pin.py` verifies the 60 files.
