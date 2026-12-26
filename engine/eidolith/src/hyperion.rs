@@ -224,24 +224,24 @@ impl HyperionExecutor {
             }),
             Condvar::new(),
         ));
-        let mut handles = Vec::with_capacity(if workers > 1 { workers } else { 0 });
+        let mut pool = Self {
+            workers,
+            state,
+            handles: Vec::with_capacity(if workers > 1 { workers } else { 0 }),
+            submitted_jobs: 0,
+            rejected_jobs: 0,
+        };
         if workers > 1 {
             for idx in 0..workers {
-                let st = Arc::clone(&state);
+                let st = Arc::clone(&pool.state);
                 let h = thread::Builder::new()
                     .name(format!("hyperion-w{idx}"))
                     .spawn(move || worker_loop(st))
                     .map_err(|_| HyperionError::InvalidWorkerCount)?;
-                handles.push(h);
+                pool.handles.push(h);
             }
         }
-        Ok(Self {
-            workers,
-            state,
-            handles,
-            submitted_jobs: 0,
-            rejected_jobs: 0,
-        })
+        Ok(pool)
     }
 
     /// Recover from a prior worker panic by draining all existing worker threads
@@ -266,16 +266,18 @@ impl HyperionExecutor {
             s.cancelled = false;
             s.queue.clear();
         }
-        let mut fresh = Vec::with_capacity(self.workers);
+        self.handles.reserve(self.workers);
         for i in 0..self.workers {
             let st = Arc::clone(&self.state);
             let h = thread::Builder::new()
                 .name(format!("hyperion-r{i}"))
                 .spawn(move || worker_loop(st))
-                .map_err(|_| HyperionError::InvalidWorkerCount)?;
-            fresh.push(h);
+                .map_err(|_| {
+                    self.stop_inner();
+                    HyperionError::InvalidWorkerCount
+                })?;
+            self.handles.push(h);
         }
-        self.handles = fresh;
         Ok(())
     }
 

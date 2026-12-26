@@ -134,6 +134,42 @@ def adaptations(files):
         changed.setdefault(path, sha256(files[path]).hexdigest())
         check(files[path].count(old.encode())==1, "review adaptation in "+path)
         files[path]=files[path].replace(old.encode(), new.encode())
+    # A partially constructed thread pool must not strand a waiting
+    # worker if Android refuses a later spawn. Use the existing Drop path,
+    # with no changes to dispatch, queue semantics or successful results.
+    path = BASE + "src/hyperion.rs"
+    changed[path] = sha256(files[path]).hexdigest()
+    for old, new in [
+        ("let mut handles = Vec::with_capacity(if workers > 1 { workers } else { 0 });",
+         """let mut pool = Self {
+            workers,
+            state,
+            handles: Vec::with_capacity(if workers > 1 { workers } else { 0 }),
+            submitted_jobs: 0,
+            rejected_jobs: 0,
+        };"""),
+        ("let st = Arc::clone(&state);", "let st = Arc::clone(&pool.state);"),
+        ("handles.push(h);", "pool.handles.push(h);"),
+        ("""Ok(Self {
+            workers,
+            state,
+            handles,
+            submitted_jobs: 0,
+            rejected_jobs: 0,
+        })""", "Ok(pool)"),
+        ("let mut fresh = Vec::with_capacity(self.workers);", "self.handles.reserve(self.workers);"),
+        ("""                .map_err(|_| HyperionError::InvalidWorkerCount)?;
+            fresh.push(h);
+        }
+        self.handles = fresh;""", """                .map_err(|_| {
+                    self.stop_inner();
+                    HyperionError::InvalidWorkerCount
+                })?;
+            self.handles.push(h);
+        }"""),
+    ]:
+        check(files[path].count(old.encode()) == 1, "review worker ownership in " + path)
+        files[path] = files[path].replace(old.encode(), new.encode())
     return [dict(path=p, source_sha256=h) for p,h in changed.items()]
 
 
