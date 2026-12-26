@@ -92,6 +92,24 @@ internal object ForgeJourney {
         val pasture=page(soil,FieldReading.PAGE)
         check(pasture[9]==11 && pasture[10]==11) { "Soil survey ${pasture.toList()}" }
         check(checkNotNull(FieldReading.read(pasture)).pasture!=null)
+        val example=pasture.clone().also { intArrayOf(2,26,5,1,60,1,4,1,940).copyInto(it,19) }
+        val track=checkNotNull(FieldReading.read(example)?.forage)
+        check("Banner deer" in track.title && "west" in track.trail && "0.940" in track.trace)
+        check(FieldReading.read(example.clone().also { it[24]=0 })==null)
+        check(FieldReading.read(example.clone().also { it[20]=73 })==null)
+        check(FieldReading.read(example.clone().also { it[19]=0 })==null)
+        check(FieldReading.read(example.clone().also { it[22]=3 })==null)
+        val firstChoice=page(soil,FieldReading.PAGE)
+        for(i in 1..180){
+            if(firstChoice[19]>0)break
+            tick()
+            page(soil,FieldReading.PAGE).copyInto(firstChoice)
+        }
+        checkNotNull(FieldReading.read(firstChoice)?.forage)
+        val kept=checkNotNull(rt.worldEncode())
+        val reset=rt.worldDecode(kept)
+        check(reset>0 && kept.contentEquals(rt.worldEncode()))
+        check(page(reset,FieldReading.PAGE).all { it==0 })
         check(FieldReading.read(pasture.clone().also { it[10]=12 })==null)
         check(FieldReading.read(pasture.clone().also { it[14]=-1 })==null)
         val cave=start(101)

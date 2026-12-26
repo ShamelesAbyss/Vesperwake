@@ -249,6 +249,27 @@ internal class NightMap(private val owner:Activity, private val chart:NightChart
                 } else image.announceForAccessibility("Destination changed. Reopen Guide.")
             }
         }
+        chart.cairn?.let { mark ->
+            val title=when(mark.family) { 1->"Flint cairn"; 2->"Copper cairn"; else->"Iron cairn" }
+            val pick=chart.cairnSlot(mark)
+            val label=when {
+                pick==null -> "$title  ·  Session pins full"
+                chart.waypoint(pick)!=null -> "Follow $title"
+                else -> "Pin $title  ·  This session"
+            }
+            option(label) {
+                val point=chart.pinCairn(mark)
+                if(point!=null) {
+                    overview=true
+                    placed(point)
+                } else {
+                    val message=if(chart.cairn===mark)"Clear a pin first" else "Cairn out of sight"
+                    info.text=message
+                    info.contentDescription=message
+                    image.announceForAccessibility(message)
+                }
+            }
+        }
         chart.notes?.let { survey ->
             option("Field notes  ·  "+survey.places.size+" of "+SitePage.count+" mapped") {
                 if(chart.notes===survey) openNotes(survey)
@@ -476,7 +497,7 @@ internal class NightMap(private val owner:Activity, private val chart:NightChart
         raster.setPixels(chart.pixels(w,h,frame,hits,flagScale),0,w,0,0,w,h)
         image.invalidate()
         val active=chart.guidance
-        val available=chart.ready && (!chart.fires?.bearings.isNullOrEmpty() || chart.tracksSites || chart.destinations.isNotEmpty() ||
+        val available=chart.ready && (chart.cairn!=null || !chart.fires?.bearings.isNullOrEmpty() || chart.tracksSites || chart.destinations.isNotEmpty() ||
             slots.indices.any { chart.waypoint(it)!=null })
         guide.visibility=if(available) View.VISIBLE else View.GONE
         guide.setTextColor(active?.color ?: FieldworkSkin.amber)

@@ -2,7 +2,26 @@
 
 ## APOTHEOSIS progress ledger
 
-**Current checkpoint** · [Starweave 0.0.18](../release/v0.0.18.md) is in qualification. [Kilnfall 0.0.17](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.17) is the stable baseline. Its [source](https://github.com/ShamelesAbyss/Vesperwake/commit/d7d98b27598af3c1bb2bcfa30ade0d3b5df7c4a3) passed [signing](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/51997137637) and the [in-place update from Wayfire](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/51997874649). The production package and public download have SHA-256 `06edda6ee639d34a900d3b62a9728207165ad578ce442e7094fb361471354411`.
+**Current checkpoint** · [Drystone 0.0.19](../release/v0.0.19.md) is in qualification. [Starweave 0.0.18](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.18) is the stable baseline. Its [source](https://github.com/ShamelesAbyss/Vesperwake/commit/1469158b64a56b7555dcb536be1a060e771471b1) passed [signing](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52010483218) and the [in-place update from Kilnfall](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52011172518). Both local and public copies have SHA-256 `17a2d79ce7f822b634adebfdcf99c867ba20250ba0b39a5e936e513f0aa56219`.
+
+### NOOSPHERE follow-up · Drystone
+
+Includes the full Starweave release. The integrated Drystone gameplay tree passed 550 Rust tests, 13 extended tests, 18 FFI tests, strict Clippy, 92 legacy save comparisons and 110 Gradle tasks before version promotion. Repeat on release source.
+
+- `f5e28bac` reconstructs a Cloudpine tuft owl’s two nearest eligible stump memories from GRV1. In Tiny Unified 83, walk east to 328, fell and replant the Moon fir at 329. Let it mature. Reopen, walk to 331 and harvest the fir at 332. Give the owl ten seconds and a clear flight. Keep your seeds and check that one sapling survives another reopen. A blocked route or damaged roost cancels the offer. A player can replant first.
+- `fef7ba1d` gives a reachable daytime sprig to a single shared 4 → 3 → 3 CORTEX evaluator. HEREDITAS varies gait by founder, habitat and home. Only Unified gets this behavior. Collision, threat, feeding deadlines and directional choices still belong to the Rust animal. The genome is derived, no offspring or training is claimed. Seven paired routes had 299 differing nearby poses on four routes and 28 unchanged save checkpoints. One host replay measured p95 22.4 → 22.8 µs. Repeat on device.
+- `1fcf8917` and `b6cc0243` expose the last successful choice and selected output via SYNAPSE on demand. The output is a score, never a probability. On Tiny 142 the banner deer chose a sprig two tiles east at tick 6. In the pack, inspect its drive and direction. Reopen to clear the report. Test an absent, stale and malformed report as well as real ticks.
+- `f107328a` covers all ten River and Unified hunts. Two unguarded on-foot escapes from the same side can move the next warned flank. It stays fixed for the full warning with a safe gap. Zoom, controls, damage rules and save format are unchanged. Verify `tests/nightfall/reactions.rs` with the Scribe at column 80, seed 1963716225. Guard or vary the exit. The response expires after use and on cold reopen.
+- The next creature work includes true inherited offspring, longer relationships, companion assistance and migration between actual habitats. The existing perches and ancestry are intentionally bounded. Also verify geothermal and water budgets and physical compact/unfolded frame data before increasing population or worker counts.
+
+### Drystone · follow-up gameplay branch
+
+- Continue from `astra/apotheosis-drystone19` after Starweave. Keep the .18 release work and shared controls when merging forward. The previous releases stay independently installable. No production signing or device playthrough claimed for this branch.
+- A lit cairn directs excavation. Mine through real terrain and both seals, stand on dry ground, then use Interact to collect flint, copper or iron. The existing workshop can turn the haul into tools. A VLT1 read on page 104 and revision-checked command 272 use the same authoritative Rust simulation. Check wrong-tool, unfinished, inventory, replay, succession and old save cases with `cargo test --release --manifest-path engine/eidolith/Cargo.toml vault` from the repository root.
+- Guide can pin a visible, already charted cairn for the current session. A hidden seam supplies no coordinates. Full pin slots stay intact, stale choices are rejected, and existing matching pins are reused. The waypoint suite, stale and fog cases, and 3,840 Drystone frames passed on the host. The integrated build before the map shortcut passed 110 Gradle tasks.
+- Tiny 101, column 25 gives two flint after 19 shaft cuts and two seals. Reopen midway and after the claim. Craft a first knife with one stone. Also exercise 142 east at 111 for copper and −716092311 at −41 for iron. The Android instrumentation targets the first case through the native API. It does not automate finger movement.
+- Smart Pick holds a stable lane. Use samples a final flick and releases at neutral without a second action. Mode changes, pinch and other fingers cannot inherit automatic use. Recheck a custom compact profile, jump while mining and simultaneous 360-degree aim after updating.
+- Local integrated Rust passed 467 standard, eight extended, 18 FFI and strict Clippy checks on the first Drystone revision. The host renderer covered 3,840 frames and ten host input tests passed. Repeat after integration. Physical Fold testing remains open.
 
 ### World Forge · Starweave integration
 
@@ -20,13 +39,12 @@
 - Public traversal coverage in 24ad5c3b now exercises the same timed mining command players use. All 24 host walks followed public signs to all nine destinations. Both underground reopens passed in each case. Includes all seven sizes, two Titanic routes, all nine presets and a negative seed Overdrive cave approach. Repeat the opt-in sweep after touching generation or movement. The earlier 18 internal routes are separate coverage.
 - Next systems include additional biome, waterfall, wildlife, structure and survival controls. Keep them off the screen until Rust implements them. Drystone and the input revisions are isolated on `astra/apotheosis-drystone19` with vault page 104 and command 272.
 
-### Resume from Kilnfall
+### Kilnfall qualification history
 
 - [Launch regression](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/51993325077) reproduced a cold score at 257 ms against a 700 ms picture. Start muted, sample after start and cap corrections. Keep the 350 ms Android check for both opening and resumed playback.
 
 * Use Small Nightfall 42, west to −365. Run `tests/wayfire.rs` for combat, kiln payment, stone placement and reopening. Android `KilnJourney` uses a detached JNI session. Page 102 is KIL1. Verbs 268–271 spend a matching quote. Page 103 is EMB1 and shares the hunt revision. Test ten moving wounds with `tests/nightfall/ember.rs`.
 * Production still requires the official SHA, signed baseline, release gate and cold reopening. Keep game mechanics, host renders, emulator evidence and physical Fold observations distinct.
-* **World Forge is active on a separate branch.** Follow `astra/apotheosis-forge18` for the nine presets, 24 controls, four preview layers, VWF1 versioned configuration, favorite codes, oath identity and cancellation. Re-run the final generator and CI on integration. One long Highlands route exhausted 8,192 edits before a slope repair. Keep Titanic and earlier fingerprints in the suite.
 * Still open for the additional directive are richer habitat, waterfall, optional structure and survival settings, verification on the physical Fold and broad progression coverage. Keep Chime choice in-world. Do not expose unsupported toggles. Follow-up work includes hidden vault encounters and touch precision.
 
 | Stream and directive sections | Last working path | Next implementation or missing proof |

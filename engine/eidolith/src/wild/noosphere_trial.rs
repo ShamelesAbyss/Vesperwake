@@ -2,10 +2,7 @@
 //! parallel world, new resident, gameplay command, renderer or save extension.
 use super::*;
 use crate::{
-    cortex::{
-        ActivationKind::Relu, AgentHandle, ControllerMode, CortexRuntime, NetworkDescriptor,
-        TemplateHandle,
-    },
+    cortex::{AgentHandle, ControllerMode, CortexRuntime, TemplateHandle},
     genesis::{Habitat, Size},
     hereditas::{
         express_phenotype, DominanceRule, GeneSpec, Genome, GenomeSchema, LineageId,
@@ -61,24 +58,7 @@ struct Observer {
 impl Observer {
     fn new(world: &VesperWorld) -> Self {
         let mut cortex = CortexRuntime::new(world.world_session_id, 11);
-        // Three visible food signals (here, left, right) and rain. Reward
-        // proximity and mildly favour waiting when it rains. Frozen weights,
-        // no recurrence and no policy learned from the game's chosen goal.
-        let mut net =
-            NetworkDescriptor::dense_seeded(1, 4, 3, 3, false, Relu, Relu, 0, 0.).unwrap();
-        for edge in &mut net.ih_edges {
-            edge.weight = match (edge.src, edge.dst) {
-                (3, 0) => 0.1,
-                (s, d) if s == d => 1.,
-                _ => 0.,
-            };
-        }
-        net.hidden_bias[0] = 0.05;
-        for edge in &mut net.ho_edges {
-            if edge.src == edge.dst {
-                edge.weight = 1.;
-            }
-        }
+        let net = grazing::feeding_template().unwrap();
         let template = cortex.register_template(&net).unwrap();
         let schema = GenomeSchema {
             version: HEREDITAS_V2_VERSION,

@@ -11,7 +11,7 @@ import com.shamelessabyss.vesperwake.core.*
 import kotlin.math.*
 
 /** Owns input intent only. Edits are submitted through the gameplay lane. */
-internal class AureliaCursor(private val context:Context) {
+internal class AureliaCursor(private val context:Context,private val beforeChange:()->Unit={}) {
     private val prefs=context.getSharedPreferences("night_hud",0)
     private val names=listOf("Exploration","Combat","Building","Mining","Custom")
     private val grids=listOf("Off","Local","All","Building","Mining")
@@ -39,6 +39,7 @@ internal class AureliaCursor(private val context:Context) {
     private val contact=WorldContact()
     @Volatile private var pinned=false
     @Volatile private var centered=false
+    @Volatile private var finishing=false
     @Volatile var direct=false;private set
     @Volatile var held=false;private set
     @Volatile var dragging=false;private set
@@ -60,8 +61,8 @@ internal class AureliaCursor(private val context:Context) {
         profile=prefs.getInt("current_$display",0).coerceIn(0,4)
         load()
     }
-    private fun load() {
-        cancel()
+    private fun load(samePane:Boolean=false) {
+        cancel(samePane)
         lift=prefs.getInt(key+"lift",0).coerceIn(0,4)
         steady=prefs.getBoolean(key+"steady",profile!=1)
         nudge=prefs.getBoolean(key+"nudge",profile!=1)
@@ -81,9 +82,10 @@ internal class AureliaCursor(private val context:Context) {
         sensitivity=prefs.getInt(key+"gain",100).coerceIn(50,175)
     }
     fun cycle() {
+        beforeChange()
         profile=(profile+1)%names.size
         prefs.edit().putInt("current_$display",profile).apply()
-        load()
+        load(samePane=true)
         message(names[profile])
     }
     private var notice:Toast?=null
@@ -92,12 +94,16 @@ internal class AureliaCursor(private val context:Context) {
         notice=Toast.makeText(context,label,Toast.LENGTH_SHORT).apply { show() }
     }
     fun toggleSmart(){
+        beforeChange()
+        stroke?.cancel()
         release()
         smart=!smart
         prefs.edit().putBoolean(key+"smart",smart).apply()
         message(if(smart)"Smart Cursor" else "Manual Cursor")
     }
     fun toggleFire(){
+        beforeChange()
+        stroke?.cancel()
         release()
         fire=!fire
         prefs.edit().putBoolean(key+"fire",fire).apply()
@@ -242,13 +248,14 @@ internal class AureliaCursor(private val context:Context) {
         if(changed && direct)sample(SystemClock.uptimeMillis())
         if(boss!=0 && (road?.wild?.get(11)!=boss || road?.wild?.get(14) !in 1..3))boss=0
     }
-    fun cancel(){
+    fun cancel(samePane:Boolean=false){
         stroke?.cancel()
         stroke=null
-        contact.cancel();direct=false;held=false;dragging=false;memory.clear()
-        unlock();unit=0f;centered=false;pinned=false
+        if(samePane)contact.retire() else {contact.cancel();unit=0f}
+        direct=false;held=false;dragging=false;memory.clear()
+        unlock();centered=false;pinned=false
     }
-    fun shortPress()=SystemClock.uptimeMillis()-pressed<125
+    private fun shortPress()=SystemClock.uptimeMillis()-pressed<125
     // One identity per physical contact, including a flick entirely between two ticks.
     @Volatile var stroke:StrikePress?=null
         private set
@@ -257,7 +264,7 @@ internal class AureliaCursor(private val context:Context) {
         contact.disarm()
         pressed=SystemClock.uptimeMillis()
         floating.begin(if(nudge && !smart && pinned && !inDuel)memory.target(0.0,0.0,false,pressed) else null)
-        held=true;dragging=false;lastTouch=pressed
+        finishing=false;dragging=false;lastTouch=pressed;held=true
     }
     fun release(){
         stroke=null
@@ -265,7 +272,17 @@ internal class AureliaCursor(private val context:Context) {
         if(dragging)memory.release(SystemClock.uptimeMillis())
         held=false;dragging=false;centered=false
     }
-    val canCommit get()=!centered
+    /** Consume the owner's final sample before deciding to commit.
+     * A single quick release may carry the entire gesture. An already
+     * working pick must never get another tap when its owner lifts. */
+    fun finish(dx:Float,dy:Float,air:Boolean):Boolean {
+        if(!held || finishing)return false
+        finishing=true
+        val wasDragging=dragging
+        drag(dx,dy)
+        if(centered || dragging && !fire || !dragging && stroke?.onDown==true)return false
+        return !air || (!wasDragging || stroke!=null) && (!fire || shortPress())
+    }
     fun drag(x:Float,y:Float) {
         if(!held)return
         val ray=floating.steer(x,y,dead,sensitivity,!smart)
@@ -273,12 +290,13 @@ internal class AureliaCursor(private val context:Context) {
             centered=dragging
             return
         }
+        val continuing=dragging && !centered
         centered=false
-        contact.cancel();direct=false
+        contact.retire();direct=false
         unlock()
         pinned=floating.absolute
         lastTouch=SystemClock.uptimeMillis()
-        if(pinned)memory.pin(ray,lastTouch) else memory.steer(ray,lastTouch)
+        if(pinned)memory.pin(ray,lastTouch) else memory.steer(ray,lastTouch,continuing)
         dragging=true
     }
     private fun sample(now:Long):WorldPoint? {
@@ -298,7 +316,11 @@ internal class AureliaCursor(private val context:Context) {
         when(e.actionMasked){
             MotionEvent.ACTION_DOWN,MotionEvent.ACTION_POINTER_DOWN -> {
                 if(e.actionMasked==MotionEvent.ACTION_DOWN){contact.cancel();direct=false}
-                if(e.getY(i)>=top || unit<=0f || dragging)return null
+                if(e.getY(i)>=top)return null
+                if(unit<=0f || dragging){
+                    contact.reserve(id)
+                    return null
+                }
                 if(!contact.down(id,e.getX(i),e.getY(i),now,steady && !inDuel,allowUse=fire && !held)){
                     direct=false;memory.clear();pinned=false;return null
                 }
@@ -338,7 +360,8 @@ internal class AureliaCursor(private val context:Context) {
         val w=road?.wild
         val tracking=boss!=0 && !direct && !dragging && !base.aimActive && w!=null && w[11]==boss && w[14] in 1..3
         val now=SystemClock.uptimeMillis()
-        val button=held && !centered && fire && (dragging || now-pressed>=125)
+        // Final UP steers a release packet, never a new held action.
+        val button=held && !finishing && !centered && fire && (dragging || now-pressed>=125)
         patrol?.aim(road,base,x,y,direct || dragging || cast,trigger || button)?.let { return it }
         val walking=movement && !direct && !dragging && !base.aimActive && !tracking &&
             (abs(base.moveAxis)>.1 || abs(base.moveVerticalAxis)>.1)
@@ -364,7 +387,12 @@ internal class AureliaCursor(private val context:Context) {
             (direct && fire && contact.holdingUse(now)) || (!manual && fire && base.mineRequested)
         val cursor=target ?: WorldPoint(x+ax*ToolRay.MAX_RANGE,y+ay*ToolRay.MAX_RANGE)
         return base.copy(aimX=ax,aimY=ay,aimActive=true,mineRequested=use,point=cursor,
-            smart=smart && !(pinned && target!=null && !tracking),locked=tracking,aimStick=FloatingAim.activeStick(base,manual))
+            smart=smart && !(pinned && target!=null && !tracking),locked=tracking,aimStick=FloatingAim.activeStick(base,manual),
+            pickLane=when {
+                !smart || tracking || direct -> ToolRay.PickLane.NONE
+                target!=null -> memory.pickLane
+                else -> base.pickLane
+            })
     }
 }
 

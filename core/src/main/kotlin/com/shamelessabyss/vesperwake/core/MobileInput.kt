@@ -8,7 +8,8 @@ data class MobileIntent(val moveAxis:Double=0.0,val aimX:Double=0.0,val aimY:Dou
     val moveStick:StickPose?=null,val aimStick:StickPose?=null,
     /** Normalized touch movement: negative is up, unaffected by movement sensitivity. */
     val moveVerticalAxis:Double=0.0,val moveHeld:Boolean=false,val aimHeld:Boolean=false,
-    val point:WorldPoint?=null,val smart:Boolean=true,val locked:Boolean=false)
+    val point:WorldPoint?=null,val smart:Boolean=true,val locked:Boolean=false,
+    val pickLane:ToolRay.PickLane=ToolRay.PickLane.NONE)
 
 /** Keep sub-tile precision across camera motion. Quantize at the edit boundary only. */
 data class WorldPoint(val x:Double,val y:Double) {
@@ -32,7 +33,7 @@ class MobileInput {
     }
     private enum class Role { MOVE, AIM, SPARE }
     private data class Contact(val role:Role,var ox:Double,var oy:Double,var x:Double,var y:Double,
-        var engaged:Boolean=false,var sliding:Boolean=false)
+        var engaged:Boolean=false,var sliding:Boolean=false,var lane:ToolRay.PickLane=ToolRay.PickLane.NONE)
     private val contacts=LinkedHashMap<Int,Contact>(MAX_POINTERS)
     private var width=0.0; private var height=0.0; private var reach=1.0; private var mirror=false
     private var thumbTop=.58; private var thumbSide=.42
@@ -67,7 +68,10 @@ class MobileInput {
             automaticReady=contacts.values.none { it.role==Role.AIM && hypot(it.x-it.ox,it.y-it.oy)>reach*dead }
         }
         armed=enabled; automaticMining=nextAutomatic
-        if(!enabled) mineHeld=false
+        if(!enabled) {
+            mineHeld=false
+            for(c in contacts.values)if(c.role==Role.AIM)c.lane=ToolRay.PickLane.NONE
+        }
     }
     fun setMineHeld(held:Boolean) { mineHeld=held && armed }
     fun down(id:Int,x:Double,y:Double):Boolean {
@@ -125,7 +129,10 @@ class MobileInput {
         } else c.sliding=false
         // Hysteresis never moves the character inside the configured dead zone.
         c.engaged=distance>dead+if(fixed && !c.engaged) .02 else .0
-        if(c.role==Role.AIM && distance<=dead) automaticReady=true
+        if(c.role==Role.AIM) {
+            if(distance<=dead)automaticReady=true
+            c.lane=if(c.engaged)c.lane.follow(c.x-c.ox,c.y-c.oy) else ToolRay.PickLane.NONE
+        }
         if(c.role==Role.SPARE && pinchBase<=1.0) pinchBase=spareDistance()
         return true
     }
@@ -147,6 +154,7 @@ class MobileInput {
     }
     fun snapshot():MobileIntent {
         var move=0.0; var vertical=0.0; var ax=0.0; var ay=0.0; var active=false; var autoMine=false
+        var lane=ToolRay.PickLane.NONE
         var motion:StickPose?=if(fixed && width>0) anchor(!mirror) else null
         var aim:StickPose?=if(fixed && width>0) anchor(mirror) else null
         for(c in contacts.values) {
@@ -172,12 +180,12 @@ class MobileInput {
                 val gestureAmplitude=((len/reach-dead)/(1-dead)).coerceIn(0.0,1.0)
                 vertical=dy/len*gestureAmplitude
             } else {
-                ax=dx/len; ay=dy/len; active=true
+                ax=dx/len; ay=dy/len; active=true; lane=c.lane
                 autoMine=len*gain/reach>=AUTO_MINE_THRESHOLD
             }
         }
         val pinch=if(pinchBase>1.0) (spareDistance()/pinchBase).coerceIn(.7,1.6) else 1.0
         return MobileIntent(move,ax,ay,active,active&&armed&&(mineHeld || (automaticMining && automaticReady && autoMine)),
-            pinch,motion,aim,vertical,contacts.values.any{it.role==Role.MOVE},contacts.values.any{it.role==Role.AIM})
+            pinch,motion,aim,vertical,contacts.values.any{it.role==Role.MOVE},contacts.values.any{it.role==Role.AIM},pickLane=lane)
         }
 }

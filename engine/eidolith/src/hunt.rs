@@ -843,6 +843,7 @@ impl VesperWorld {
         }
         let (x, y) = self.foot();
         let deep = self.world_plan().is_some();
+        let reads_exits = self.terrain_version() >= crate::worldforge::watershed::COSMO_RIVER;
         if let Some(a) = self.wild.hunt.as_ref() {
             a.sync_rig(&mut self.leviathan);
         } else if let Some(s) = self.leviathan.get_mut() {
@@ -918,7 +919,7 @@ impl VesperWorld {
                 a.answer = 0;
                 a.hit = false;
                 a.follow_up = false;
-                a.begin_windup(deep);
+                a.begin_windup(deep, reads_exits, x, y);
                 a.sync_rig(&mut self.leviathan);
             }
             Step::Impact(_) => {
@@ -993,6 +994,11 @@ impl VesperWorld {
                     }
                 }
                 let a = self.wild.hunt.as_mut().unwrap();
+                a.observe_exit(
+                    x,
+                    y,
+                    avoided && self.wild.action.guard == 0 && self.wild.action.ward == 0,
+                );
                 a.tactics.defense = if parry {
                     1 // precise shield timing
                 } else if dodge {

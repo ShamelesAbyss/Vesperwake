@@ -80,6 +80,7 @@ impl FieldRecorder {
             (latest.state_hash >> 32) as i32,
         ]);
         out[14..19].copy_from_slice(&world.strip_counts());
+        out[19..28].copy_from_slice(&world.grazing_reading());
         out
     }
 }
@@ -105,6 +106,7 @@ mod tests {
         rt.vesper_decode(&control.encode_save()).unwrap();
         assert_eq!(rt.presentation_page(PAGE), [0; 28]);
         let mut peak = 0;
+        let mut evaluated = false;
         for tick in 0..1140 {
             let jump = tick % 80 == 0;
             let axis = if tick < 570 { 0.8 } else { -0.8 };
@@ -118,14 +120,17 @@ mod tests {
             assert!(p[11] <= 1024 && p[11] > 0);
             assert_eq!(p[8], tick % 30);
             assert_eq!(p[14..19], control.strip_counts());
+            assert_eq!(p[19..28], control.grazing_reading());
             if let Some((sites, fresh)) = control.pasture_reading() {
                 assert_eq!(p[9..11], [sites, fresh]);
             } else {
                 assert_eq!(p[9..11], [-1, -1]);
             }
             assert_eq!(rt.presentation_page(PAGE), p);
+            evaluated |= p[19] > 0;
             peak = p[7];
         }
+        assert!(evaluated);
         assert_eq!(control.encode_save(), rt.vesper_encode());
         let save = rt.vesper_encode();
         rt.vesper_decode(&save).unwrap();

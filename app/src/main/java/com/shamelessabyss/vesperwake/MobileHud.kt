@@ -63,6 +63,12 @@ internal class MobileHud(private val zoomChanged:(Float)->Unit,private val lookC
         reducer.setMineHeld(false)
         publish()
     }
+    /** A held stick keeps its direction across a targeting change. Automatic
+     * use needs a new stroke even if both profiles support automatic use. */
+    fun rearmAim():MobileIntent {
+        mining(inMineMode)
+        return intent
+    }
     fun holdUse(held:Boolean) {
         reducer.setMineHeld(held && intent.aimActive)
         publish()
@@ -87,11 +93,19 @@ internal class MobileHud(private val zoomChanged:(Float)->Unit,private val lookC
     val touchesReady get()=width>=2f && height>=2f
     /** The strip owns the first pointer. A later pointer can still take a grip. */
     fun beginStripStream() { cancel(); touchStreamOpen=true }
+    fun accepts(event:MotionEvent)=touchStreamOpen || event.actionMasked==MotionEvent.ACTION_DOWN ||
+        event.actionMasked==MotionEvent.ACTION_CANCEL
     fun handle(event:MotionEvent):Boolean {
         if(width<2 || height<2) return false
         // A View can still receive pointer packets after an external layout or focus reset.
         // Consume that old stream but only a new local ACTION_DOWN can own a stick again.
-        if(event.actionMasked!=MotionEvent.ACTION_DOWN && !touchStreamOpen) return true
+        if(!accepts(event)) return true
+        // A pointer edge carries the latest coordinates of the other owners.
+        // A stick can return to neutral on that packet with no following MOVE.
+        if(event.actionMasked==MotionEvent.ACTION_POINTER_UP || event.actionMasked==MotionEvent.ACTION_POINTER_DOWN) {
+            for(i in 0 until event.pointerCount)if(i!=event.actionIndex)
+                reducer.move(event.getPointerId(i),event.getX(i).toDouble(),event.getY(i).toDouble())
+        }
         when(event.actionMasked) {
             MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> {
                 if(event.actionMasked==MotionEvent.ACTION_DOWN) cancel()

@@ -315,7 +315,37 @@ internal object NightWaypointChecks {
         println("NIGHT_SIGNS_PASS observed natural cap both ways, no edit, occlusion or fog leak, coasts, pool, ground vane, rewind")
     }
 
+    private fun cairnPins() {
+        val chart=NightChart()
+        val cells=IntArray(27*17)
+        val packet=IntArray(28).apply {this[27]=0x54524c31;this[10]=5}
+        val near=Drystone(1,1,1,1)
+        fun see(t:Long,mark:Drystone?,source:Long=3,session:Long=3) {
+            chart.observe(session,t,.25,.25,1,-13,-8,27,17,cells,null,null,null,null,emptyList(),
+                null,WaterRoad(packet,source),Biome.LANTERNFEN,24f,16f,stone=mark)
+        }
+        see(1,near,source=4)
+        check(chart.cairn==null)
+        see(2,near)
+        check(chart.cairn===near && chart.cairnSlot(near)==0)
+        val first=checkNotNull(chart.pinCairn(near))
+        check(chart.pinCairn(near)===first && chart.following===first)
+        for(i in 1 until NightWaypoint.COUNT) checkNotNull(chart.pin(i,-i,0))
+        val next=Drystone(2,0,2,1)
+        see(3,next)
+        check(chart.pinCairn(near)==null && chart.pinCairn(next)==null)
+        check(chart.waypoint(0)===first)
+        chart.erase(1)
+        check(chart.pinCairn(next)?.slot==1)
+        see(4,Drystone(2,0,2,6))
+        check(chart.cairn==null && chart.pinCairn(next)==null)
+        see(5,Drystone(99,0,2,1))
+        check(chart.cairn==null && chart.waypoint(0)===first)
+        see(6,null,4,4)
+        check(chart.waypoint(0)==null && chart.cairnSlot(next)==null)
+    }
     fun verify() {
+        cairnPins()
         WaylightChecks.verify()
         BlightChecks.verify()
         publicSigns()

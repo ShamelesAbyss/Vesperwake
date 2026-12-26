@@ -25,19 +25,41 @@ object ToolRay {
 
     enum class MiningPath { FREE, SINGLE, WALK }
 
-    /** Pick only. Snap the bearing, never the hit: an empty lane stays
-     * empty and a wall or bedrock still stops the normal ordered ray.
-     * Keeping this stateless gives the worker and its preview the same
-     * answer, including on the first frame after a turn or a tool swap. */
+    /** Direction history only. Enter through the original narrow cone.
+     * Keep that lane through a small thumb tremor until a deliberate turn.
+     * Reversing direction, re-gripping or returning to neutral starts fresh. */
+    enum class PickLane {
+        NONE, UP, DOWN, LEFT, RIGHT, WALK_LEFT, WALK_RIGHT;
+
+        fun follow(dx:Double,dy:Double):PickLane {
+            val x=abs(dx);val y=abs(dy)
+            if(!x.isFinite() || !y.isFinite() || maxOf(x,y)<=1e-12)return NONE
+            val shaft=if(dy<0)UP else DOWN
+            if(x<=y*(if(this==shaft).16 else .125))return shaft
+            val row=if(dx<0)LEFT else RIGHT
+            if(y<=x*(if(this==row).16 else .125))return row
+            val walk=if(dx<0)WALK_LEFT else WALK_RIGHT
+            if(y<=x*(if(this==row || this==walk).24 else .20))return walk
+            return NONE
+        }
+    }
+
     fun smartMine(x:Double,y:Double,ax:Double,ay:Double,strength:Double,path:MiningPath,
-                  tile:(Int,Int)->Tile):Cell? {
-        if(path==MiningPath.FREE)return trace(x,y,ax,ay,strength,tile).mine
-        if(!ax.isFinite() || !ay.isFinite())return null
-        // A narrow seven-degree cone absorbs lateral thumb tremor. Use
-        // the component ratio so the angle is independent of stick reach.
-        if(abs(ax)<=abs(ay)*.125)return trace(x,y,0.0,ay,strength,tile).mine
-        if(path==MiningPath.WALK)return passage(x,y,ax,ay,strength,tile)
-        if(abs(ay)<=abs(ax)*.125)return trace(x,y,ax,0.0,strength,tile).mine
+                  tile:(Int,Int)->Tile):Cell? = smartMine(x,y,ax,ay,strength,path,PickLane.NONE,tile)
+
+    /** The intent carries a lane, never a hit. Revalidate every ray against
+     * the current geometry and actual reach on both preview and worker.
+     * Snapping a pick must not move a grapple, weapon or placement ray. */
+    fun smartMine(x:Double,y:Double,ax:Double,ay:Double,strength:Double,path:MiningPath,
+                  lane:PickLane,tile:(Int,Int)->Tile):Cell? {
+        if(path!=MiningPath.FREE)when(lane.follow(ax,ay)){
+            PickLane.UP,PickLane.DOWN -> return trace(x,y,0.0,ay,strength,tile).mine
+            PickLane.LEFT,PickLane.RIGHT -> return if(path==MiningPath.WALK)
+                passage(x,y,ax,0.0,strength,tile) else trace(x,y,ax,0.0,strength,tile).mine
+            PickLane.WALK_LEFT,PickLane.WALK_RIGHT -> if(path==MiningPath.WALK)
+                return passage(x,y,ax,0.0,strength,tile)
+            PickLane.NONE -> Unit
+        }
         return trace(x,y,ax,ay,strength,tile).mine
     }
 

@@ -8,6 +8,10 @@ pub(super) struct Tactics {
     pub rearm: i32,
     pub dodge: bool,
     flank: i32,
+    // This encounter alone remembers lateral escapes, never raw input.
+    exit: i32,
+    repeated: bool,
+    watching: bool,
     pub(super) pierced: bool,
     pub stagger: bool,
     critical: bool,
@@ -21,13 +25,31 @@ pub(super) struct Tactics {
 }
 
 impl Hunt {
-    pub(super) fn begin_windup(&mut self, deep: bool) {
+    pub(super) fn observe_exit(&mut self, x: i32, y: i32, unguarded_escape: bool) {
+        let lane = x - self.center;
+        let t = &mut self.tactics;
+        // A guard, high jump or change of side breaks the pattern.
+        // A response itself never charges another one.
+        if !t.watching
+            || !unguarded_escape
+            || self.answer != 0
+            || y < self.floor - 1
+            || lane.abs() <= self.radius
+        {
+            t.exit = 0;
+            return;
+        }
+        t.repeated = lane.signum() == t.exit.signum();
+        t.exit = lane;
+    }
+
+    pub(super) fn begin_windup(&mut self, deep: bool, reads_exits: bool, x: i32, y: i32) {
         use Boss::*;
         // A second, single-tile strike leaves at least one clear tile
         // between the two warnings. Both positions freeze together.
         let phase = self.fight.phase();
         let side = if self.cycle % 2 == 1 { 1 } else { -1 };
-        let flank = if deep && phase >= 2 {
+        let mut flank = if deep && phase >= 2 {
             match self.boss {
                 FenCrown | BellEater if phase == 2 => 0,
                 PearlWidow => -self.x.signum() * (self.radius + 2),
@@ -39,7 +61,26 @@ impl Hunt {
         } else {
             0
         };
+        // Only count an actual escape from the main mark. A revisited
+        // lightning/meteor mark already behind the hero teaches nothing.
+        let inside = reads_exits
+            && self.timer >= 80
+            && y >= self.floor - 1
+            && (x - self.center).abs() <= self.radius;
+        let watching = inside && !self.tactics.repeated;
+        if inside && self.tactics.repeated {
+            // Replace at most one flank, fixed on the first warning frame.
+            // Keep one clear tile and stay inside even Easy's pursuit range.
+            let lane = self.tactics.exit;
+            let predicted = lane.signum() * lane.abs().clamp(self.radius + 2, self.radius + 3);
+            let landing = self.center + predicted;
+            if (landing - self.x).abs() <= 8 && (landing - x).abs() <= 8 {
+                flank = predicted;
+            }
+        }
         self.tactics = Tactics {
+            watching,
+            exit: if watching { self.tactics.exit } else { 0 },
             span: self.timer,
             last_danger: i32::MAX,
             flank,

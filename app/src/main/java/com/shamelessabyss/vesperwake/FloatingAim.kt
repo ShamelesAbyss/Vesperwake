@@ -78,6 +78,14 @@ internal class UseContact {
         dy=(py-y)*2/height
         return true
     }
+    /** A fast flick may have no MOVE. Only the owning UP has authority to
+     * finish this drag. A null result leaves the actual owner untouched. */
+    fun finish(id:Int,px:Float,py:Float,width:Int,height:Int):Boolean? {
+        if(owner<0 || id!=owner)return null
+        val valid=move(id,px,py,width,height)
+        release(id)
+        return valid
+    }
     fun release(id:Int):Boolean {
         if(owner<0 || id!=owner)return false
         owner=-1

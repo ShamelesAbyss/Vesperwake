@@ -149,6 +149,11 @@ impl VesperWorld {
             None
         })
     }
+    pub(super) fn wayfire_footprint(&self, x: i32) -> bool {
+        self.watch_site(x.div_euclid(self.watch_span()))
+            .is_some_and(|s| s.x.abs_diff(x) <= 2)
+    }
+
     fn lit(&self, site: Site) -> bool {
         self.roots
             .hearth

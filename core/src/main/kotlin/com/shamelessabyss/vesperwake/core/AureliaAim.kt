@@ -26,11 +26,16 @@ data class GrapplePreview(val query:Int,val column:Int,val row:Int,val generatio
  * relative to the moving player. Retire old selections once walking
  * actually takes over, so they cannot snap back when the player stops. */
 class WorldAimMemory {
-    private data class Aim(val point:WorldPoint,val relative:Boolean,val at:Long)
+    private data class Aim(val point:WorldPoint,val relative:Boolean,val at:Long,
+                           val lane:ToolRay.PickLane=ToolRay.PickLane.NONE)
     private val selected=AtomicReference<Aim?>(null)
     fun clear(){selected.set(null)}
     fun pin(point:WorldPoint,now:Long){selected.set(Aim(point,false,now))}
-    fun steer(point:WorldPoint,now:Long){selected.set(Aim(point,true,now))}
+    val pickLane get()=selected.get()?.lane ?: ToolRay.PickLane.NONE
+    fun steer(point:WorldPoint,now:Long,continuing:Boolean=false){
+        val previous=if(continuing)pickLane else ToolRay.PickLane.NONE
+        selected.set(Aim(point,true,now,previous.follow(point.x,point.y)))
+    }
     fun release(now:Long){
         val old=selected.get() ?: return
         selected.compareAndSet(old,old.copy(at=now))
@@ -50,7 +55,7 @@ fun MobileIntent.directTap(point:WorldPoint,x:Double,y:Double):MobileIntent? {
     val length=hypot(dx,dy)
     if(!length.isFinite())return null
     return copy(aimX=if(length>.0001)dx/length else 1.0,aimY=if(length>.0001)dy/length else 0.0,
-        aimActive=true,mineRequested=true,aimStick=null,point=point,smart=false,locked=false)
+        aimActive=true,mineRequested=true,aimStick=null,point=point,smart=false,locked=false,pickLane=ToolRay.PickLane.NONE)
 }
 
 /** UI-lane ownership of direct world taps. A second upper contact
@@ -77,7 +82,14 @@ class WorldContact {
     // or changing the tool or fire mode retires it without losing the aim.
     fun disarm(){armed=false}
     fun holdingUse(now:Long)=armed && now-since>=HOLD_MS
-    fun cancel(){disarm();owner=-1;upper=0;anchor=null}
+    // Transferring aim to Use or switching profile does not lift any
+    // fingers. A replacement upper finger is still part of this pinch.
+    fun retire() { disarm();owner=-1;anchor=null }
+    fun reserve(id:Int) {
+        if(id in 0..31)upper=upper or (1 shl id)
+        retire()
+    }
+    fun cancel(){retire();upper=0}
     fun down(id:Int,px:Float,py:Float,now:Long,steady:Boolean=false,allowUse:Boolean=true):Boolean {
         if(id !in 0..31 || !px.isFinite() || !py.isFinite())return false
         val mask=1 shl id
@@ -122,7 +134,7 @@ class WorldContact {
         if(!mx.isFinite() || !my.isFinite() || !unit.isFinite() || unit<=0f ||
             !cx.isFinite() || !cy.isFinite() ||
             scale!=0f && (midX!=mx || midY!=my || scale!=unit)){
-            cancel()
+            retire()
             return null
         }
         anchor?.let { return it }

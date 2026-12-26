@@ -9,6 +9,7 @@ pub struct Roots {
     pub grove: Grove,
     pub hearth: Hearth,
     pub(crate) watch: crate::hearth::wayfire::Watch,
+    pub(crate) vaults: crate::hearth::vault::Survey,
     pub drift: Drift,
     pub timber: i32,
     pub leat: Option<crate::leat::Leat>,
@@ -73,6 +74,7 @@ impl Roots {
             grove,
             hearth,
             watch: Default::default(),
+            vaults: Default::default(),
             drift,
         })
     }
@@ -141,6 +143,7 @@ impl VesperWorld {
             101 => return self.watch_frame(),
             102 => return self.kiln_frame(),
             103 => return self.ember_page(),
+            104 => return self.vault_frame(),
             128..=191 => return self.grove_view_page((page - 160) * 4),
             _ => return p,
         }
@@ -192,6 +195,7 @@ impl VesperWorld {
             return false;
         }
         let page = match v {
+            272 if rune == 0 => 104,
             268..=271 if rune == 0 && self.watershed_rules() => 102,
             132..=135 if self.terrain_version() >= crate::worldforge::watershed::COSMO_RIVER => 8,
             120..=143 => 1,
@@ -228,6 +232,7 @@ impl VesperWorld {
             6 => self.camp_use(v),
             8 => self.loft_use(&p, v),
             102 => self.kiln_use(&p, v),
+            104 => self.take_vault(&p),
             _ => self.hearth_use(v),
         };
         if ok {

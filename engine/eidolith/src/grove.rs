@@ -8,7 +8,10 @@ use crate::{
 };
 use std::collections::BTreeMap;
 
+mod owl;
+
 type Root = (i32, i32);
+const STUMP_WAIT: i64 = 20 * 60 * HZ;
 const CAP: usize = 1024;
 const FALL: i64 = 20;
 const SAPLING: u8 = 1;
@@ -820,7 +823,7 @@ impl VesperWorld {
                 self.roots.timber += n;
                 if t.yield_left == 0 {
                     t.stage = STUMP;
-                    t.due = self.clock_ticks.saturating_add(20 * 60 * HZ);
+                    t.due = self.clock_ticks.saturating_add(STUMP_WAIT);
                     g.seeds = (g.seeds + 1).min(99);
                 }
             }
@@ -897,8 +900,11 @@ impl VesperWorld {
     }
 
     // A persisted cut is also a perch. GRV1 is the sole seed receipt.
-    // A swift or finch can return over the same root after a cold load.
+    // Sky swifts and finches retain priority over a new woodland flight.
     pub(crate) fn wind_perch(&self) -> Option<(Root, i32)> {
+        self.wind_carrier().map(|(at, kind, _)| (at, kind))
+    }
+    fn wind_carrier(&self) -> Option<(Root, i32, u64)> {
         use crate::worldforge::watershed::COSMO_RIVER;
         if self.terrain_version() < COSMO_RIVER || !self.roots.active {
             return None;
@@ -917,20 +923,24 @@ impl VesperWorld {
                     && self.bare(p, 4)
                     && (1..=4).all(|j| !self.flowing(x, y - j))
                     && !self.ruin_reserved(p))
-                .then_some((p, kind))
+                .then_some((p, kind, id(self.seed, p)))
             })
+            .or_else(|| self.owl_delivery((cx, cy)))
     }
     pub(crate) fn wind_sow(&mut self, p: Root, kind: i32) -> bool {
         use crate::worldforge::{
             cosmogenesis::CosmoMatter,
             overdrive::{AiActor, AiGoal, AiSpeciesKind, LocomotionClass},
         };
-        if self.wind_perch() != Some((p, kind)) || self.wild.hunt.is_some() {
+        let Some((at, expected, owner)) = self.wind_carrier() else {
+            return false;
+        };
+        if (at, expected) != (p, kind) || self.wild.hunt.is_some() {
             return false;
         }
         let (x, y) = p;
         let mut carrier = AiActor::new(
-            id(self.seed, p),
+            owner,
             AiSpeciesKind::SeedCarrier,
             LocomotionClass::Fly,
             x,
@@ -1503,6 +1513,169 @@ mod tests {
         assert_eq!(again.inventory, kit);
         assert_eq!(again.roots.timber, 0);
     }
+    #[test]
+    fn owl_delivery_reopens_on_a_real_forest_route() {
+        let key = WorldKey {
+            id: [25; 16],
+            seed: 83,
+            size: Size::Tiny,
+        };
+        let mut world = VesperWorld::begin_forged(key, 1, Default::default()).unwrap();
+        let wait = |w: &mut VesperWorld, n| {
+            for _ in 0..n {
+                w.step_tick(0., false);
+            }
+        };
+        let walk_to = |w: &mut VesperWorld, col| {
+            for _ in 0..360 {
+                let diff = (col as f64 + 0.5) - w.x;
+                if diff.abs() < 0.06 {
+                    break;
+                }
+                w.step_tick(diff.signum(), false);
+            }
+            wait(w, 12);
+            assert_eq!(w.grove_foot().0, col);
+            assert!(w.is_grounded());
+        };
+        let fell = |w: &mut VesperWorld, root| {
+            let p = w.roots_frame(1);
+            assert_eq!((p[15], p[16]), root);
+            assert_eq!(p[18], 13);
+            for _ in 0..p[19] {
+                use_verb(w, 124);
+                wait(w, 15);
+            }
+            wait(w, 30);
+            use_verb(w, 125);
+            assert_eq!(w.roots.grove.stems[&root].stage, STUMP);
+        };
+        wait(&mut world, 30);
+        for verb in 120..=123 {
+            use_verb(&mut world, verb);
+        }
+        let home = (329, 4);
+        let target = (332, 4);
+        walk_to(&mut world, 328);
+        fell(&mut world, home);
+        assert_eq!(world.wood_site(true), Some(home));
+        use_verb(&mut world, 126);
+        let due = world.roots.grove.stems[&home].due;
+        let elapsed = due - world.clock_ticks;
+        wait(&mut world, elapsed + 30);
+        assert_eq!(world.roots.grove.stems[&home].stage, MATURE);
+        let mut w = reopen(&world);
+        walk_to(&mut w, 331);
+        fell(&mut w, target);
+        assert_eq!(w.wind_perch(), None);
+        let stock = (w.inventory, w.roots.timber, w.roots.grove.seeds);
+        wait(&mut w, 599);
+        assert_eq!(w.wind_perch(), None);
+        w.step_tick(0., false);
+        let mut w = reopen(&w);
+        let delivery = (target, 28, id(w.seed, home));
+        assert_eq!(w.wind_carrier(), Some(delivery));
+        assert!(!w.wind_sow(target, 10));
+        let mut arrived = false;
+        let mut flying = false;
+        let mut last_y = i32::MIN;
+        let mut blocked = None;
+        for _ in 0..120 {
+            w.step_tick(0., false);
+            let a = w.wildlife_page(1);
+            if a[1] == 28 && a[2] == target.0 * 16 + 8 {
+                assert!((last_y..=target.1 * 16 - 8).contains(&a[3]));
+                last_y = a[3];
+                flying |= a[5] == 1;
+                if a[5] == 11 {
+                    assert_eq!(a[3], target.1 * 16 - 8);
+                    if !arrived {
+                        let mut wall = w.clone();
+                        assert!(wall.change_tile(330, 0, 3));
+                        assert!(!wall.wind_sow(target, 28));
+                        blocked = Some(wall);
+                    }
+                    arrived = true;
+                }
+            }
+        }
+        assert!(flying && arrived);
+        assert_eq!(w.roots.grove.stems[&target].stage, SAPLING);
+        assert_eq!(w.trees_frame(1)[2], i32::from(SAPLING));
+        let mut again = reopen(&w);
+        assert!(!again.wind_sow(target, 28));
+        wait(&mut again, 120);
+        assert_eq!(
+            again.roots.grove.stems[&target],
+            w.roots.grove.stems[&target]
+        );
+        assert_eq!(
+            (again.inventory, again.roots.timber, again.roots.grove.seeds),
+            stock
+        );
+        let mut wall = blocked.unwrap();
+        wait(&mut wall, 120);
+        assert_eq!(wall.roots.grove.stems[&target].stage, STUMP);
+        assert_eq!(wall.wind_carrier(), None);
+        assert!(wall.change_tile(330, 0, TILE_AIR));
+        assert_eq!(reopen(&wall).wind_carrier(), Some(delivery));
+        println!(
+            "OWL seed=83 home={home:?} stump={target:?} recovered once, timber={} seeds={}",
+            stock.1, stock.2
+        );
+    }
+
+    #[test]
+    fn owl_remembers_two_cuts_and_requires_an_intact_roost() {
+        // A controlled GRV1 neighbourhood on the same real ledge as
+        // the full walk, to exercise eviction and competing deliveries.
+        let key = WorldKey {
+            id: [25; 16],
+            seed: 83,
+            size: Size::Tiny,
+        };
+        let mut w = VesperWorld::begin_forged(key, 1, Default::default()).unwrap();
+        w.x = 329.5;
+        w.y = 3.28;
+        w.roots.active = true;
+        w.roots.grove.axe = 1;
+        w.clock_ticks = 1020;
+        let (home, left, right, far) = ((329, 4), (327, 5), (331, 4), (334, 3));
+        for (p, collected) in [(left, 120), (right, 330), (far, 360)] {
+            assert_eq!(w.grove_species(p), Some(13));
+            w.roots.grove.stems.insert(
+                p,
+                Stem {
+                    species: 13,
+                    stage: STUMP,
+                    hp: 0,
+                    lean: 1,
+                    yield_left: 0,
+                    due: collected + STUMP_WAIT,
+                },
+            );
+        }
+        // A normal, generated tree is insufficient, even if intact.
+        assert_eq!(w.wind_perch(), None);
+        w.roots.grove.stems.insert(home, Stem::mature(13, false, 1));
+        let mut w = reopen(&w);
+        // Shortest route first, latest cut on ties. The newer, farther
+        // site cannot evict either short flight. Block the routes in turn.
+        assert_eq!(w.wind_perch(), Some((right, 28)));
+        assert!(w.change_tile(330, 0, 3));
+        assert_eq!(w.wind_perch(), Some((left, 28)));
+        assert!(w.change_tile(328, 0, 3));
+        assert_eq!(w.wind_perch(), None);
+        // The western stump reaches its natural deadline, releasing
+        // a slot for the still-open higher flight to the eastern stump.
+        w.clock_ticks = 120 + STUMP_WAIT;
+        assert_eq!(w.wind_perch(), Some((far, 28)));
+        w.roots.grove.stems.get_mut(&home).unwrap().hp -= 1;
+        assert_eq!(w.wind_perch(), None);
+        assert!(!w.wind_sow(far, 28));
+        assert_eq!(w.roots.grove.stems[&far].stage, STUMP);
+    }
+
     #[test]
     fn meadow_plant_and_stump_keep_one_deadline_across_reopening() {
         let key = WorldKey {
