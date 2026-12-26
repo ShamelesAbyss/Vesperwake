@@ -6,6 +6,8 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.Typeface
 import com.shamelessabyss.vesperwake.core.NightLayout
+import com.shamelessabyss.vesperwake.core.DuelPlates
+import com.shamelessabyss.vesperwake.core.duelPlates
 import com.shamelessabyss.vesperwake.core.NightBox
 import com.shamelessabyss.vesperwake.core.overlaps
 
@@ -36,6 +38,9 @@ internal class AureliaHud {
     private var ready=false
     private var ability=0
     private var windup=0
+    private var guardBeat=0
+    private var previousDeck:NightLayout?=null
+    private lateinit var bands:DuelPlates
 
     fun update(road:WaterRoad?,resolve:Int):Boolean {
         val w=road?.wild?.takeIf { road.duel }
@@ -52,7 +57,11 @@ internal class AureliaHud {
         val skill=road?.scenery
         val focusStep=if(next in 1..3)((skill?.focusWord ?: 0) and 255)/4 else -1
         val remaining=if(next==1 && w!=null && w[6]>0)(60*w[15]/w[6]).coerceIn(0,60) else 0
-        val redraw=windup!=remaining || focus!=focusStep
+        // The last eleven ticks are the perfect guard window. This ring
+        // only cues timing. The authoritative impact still tests position.
+        val beat=if(next==1 && skill?.guardRest==0 && w!=null && w[15] in 1..24)w[15] else 0
+        val redraw=windup!=remaining || focus!=focusStep || beat!=guardBeat
+        guardBeat=beat
         windup=remaining
         focus=focusStep
         val slots=when {
@@ -134,15 +143,21 @@ internal class AureliaHud {
         val a=deck.boxes[0]
         val u=deck.unit.toFloat()
         val d=u/48f
+        if(deck!==previousDeck){
+            bands=deck.duelPlates()
+            previousDeck=deck
+        }
         val start=(a.x+a.w).toFloat()
-        val end=deck.boxes.drop(1).filter { it.x>=start && it.y<u && it.y+it.h>0 }
-            .minOfOrNull { it.x }?.toFloat() ?: deck.width.toFloat()
-        val space=(end-start-6*d).coerceAtLeast(0f)
-        val left=minOf(space*(if(phase>0).38f else 1f),3.65f*u)
         val y=a.y+.5f*a.h
         val h=.67f*a.h
-        val tag=NightBox(start.toInt(),(y-h/2).toInt(),left.toInt(),h.toInt())
-        if(left>u*.55f && deck.boxes.drop(1).none {it.overlaps(tag)}) {
+        val left=if(phase>0)bands.life?.w?.toFloat() ?: 0f else {
+            val end=deck.boxes.drop(1).filter {it.x>=start && it.y<y+h/2 && it.y+it.h>y-h/2}
+                .minOfOrNull {it.x} ?: deck.width
+            minOf(end-start-6*d,3.65f*u)
+        }
+        if(left>u*.55f && (phase>0 || deck.boxes.drop(1).none {
+                it.overlaps(NightBox(start.toInt(),(y-h/2).toInt(),left.toInt(),h.toInt()))
+            })) {
             plaque(c,start,y-h/2,left,h,d)
             val width=if(left>1.9f*u)left*.54f else 0f
             if(width>0) {
@@ -165,43 +180,58 @@ internal class AureliaHud {
             c.drawArc(cx-radius,cy-radius,cx+radius,cy+radius,-90f,focus*12f,false,paint)
             paint.style=Paint.Style.FILL
         }
-        val x=if(a.y<u)start+left+4*d else 4*d
-        val span=minOf(end-x-3*d,7.8f*u)
-        val center=(deck.width*.5f).coerceAtLeast(x+span/2).coerceAtMost(end-span/2-2*d)
-        if(span>=u*1.3f) {
-            val l=center-span/2
-            plaque(c,l,3*d,span,u,d)
-            text(c,name,center,u*.30f,span*.88f,u*.34f,pearl)
+        if(guardBeat>0){
+            val guard=deck.boxes[7]
+            val gx=guard.x+guard.w*.5f
+            val gy=guard.y+guard.h*.5f
+            val r=minOf(guard.w,guard.h)*.46f
+            paint.style=Paint.Style.STROKE
+            paint.strokeWidth=if(guardBeat<=11)4f*d else 2f*d
+            paint.color=if(guardBeat<=11)0xff88ffe1.toInt() else gold
+            c.drawArc(gx-r,gy-r,gx+r,gy+r,-90f,if(guardBeat<=11)360f else (25-guardBeat)*25f,false,paint)
+            paint.style=Paint.Style.FILL
+        }
+        bands.boss?.let { plate ->
+            val height=plate.h.toFloat()
+            val span=plate.w.toFloat()
+            val center=plate.x+span/2
+            val l=plate.x.toFloat()
+            val saved=c.save()
+            c.translate(0f,plate.y-3*d)
+            plaque(c,l,3*d,span,height,d)
+            text(c,name,center,height*.30f,span*.88f,height*.34f,pearl)
             val seg=(span-14*d)/12
             val ratio=(hp.toFloat()/max.coerceAtLeast(1)).coerceIn(0f,1f)
             for(i in 0..11) {
                 val s=l+7*d+i*seg
                 val w=(seg-d).coerceAtLeast(1f)
-                paint.color=0xff4b273f.toInt();c.drawRect(s,u*.52f,s+w,u*.77f,paint)
+                paint.color=0xff4b273f.toInt();c.drawRect(s,height*.52f,s+w,height*.77f,paint)
                 val len=w*(ratio*12-i).coerceIn(0f,1f)
-                paint.color=ruby;c.drawRect(s,u*.52f,s+len,u*.77f,paint)
-                paint.color=0xffff8683.toInt();c.drawRect(s,u*.52f,s+len,u*.57f,paint)
+                paint.color=ruby;c.drawRect(s,height*.52f,s+len,height*.77f,paint)
+                paint.color=0xffff8683.toInt();c.drawRect(s,height*.52f,s+len,height*.57f,paint)
             }
-            text(c,count,center,u*.9f,span*.85f,u*.225f,pearl)
-            if(span>4*u)for(side in intArrayOf(-1,1))for(i in 0..2){
+            text(c,count,center,height*.9f,span*.85f,height*.225f,pearl)
+            if(span>4*height)for(side in intArrayOf(-1,1))for(i in 0..2){
                 val leaf=l+span*.5f+side*(span*.45f-i*5*d)
                 paint.color=if(i==1)gold else 0xff63cabc.toInt()
                 c.drawOval(leaf-1.7f*d,6*d+i%2*4*d,leaf+1.7f*d,12*d+i%2*4*d,paint)
             }
+            c.restoreToCount(saved)
         }
-        val width=minOf(7*u,deck.width-10*d)
-        val top=if(deck.upper)u*2+11*d else u+9*d
-        val line=NightBox(((deck.width-width)/2).toInt(),top.toInt(),width.toInt(),(u*.68f).toInt())
-        if(deck.boxes.none { it.overlaps(line) }){
-            plaque(c,line.x.toFloat(),top,width,u*.65f,d)
-            text(c,cue,deck.width*.5f,top+u*.295f,width-16*d,u*.34f,gold)
+        bands.cue?.let { line ->
+            val height=line.h*1.5f
+            val top=line.y.toFloat()
+            val width=line.w.toFloat()
+            plaque(c,line.x.toFloat(),top,width,height*.65f,d)
+            text(c,if(guardBeat in 1..11)"Parry now" else cue,line.x+width*.5f,top+height*.295f,width-16*d,height*.34f,
+                if(guardBeat in 1..11)0xff88ffe1.toInt() else gold)
             if(phase==1 && windup>0){
                 val edge=line.x+9*d
                 val bar=width-18*d
                 paint.color=0xff54405d.toInt()
-                c.drawRect(edge,top+.537f*u,edge+bar,top+.578f*u,paint)
+                c.drawRect(edge,top+.537f*height,edge+bar,top+.578f*height,paint)
                 paint.color=if(windup<=8)ruby else if(ready)0xff83ebcc.toInt() else gold
-                c.drawRect(edge,top+.537f*u,edge+bar*windup/60f,top+.578f*u,paint)
+                c.drawRect(edge,top+.537f*height,edge+bar*windup/60f,top+.578f*height,paint)
             }
         }
     }
