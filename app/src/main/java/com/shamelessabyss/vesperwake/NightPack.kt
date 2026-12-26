@@ -47,7 +47,7 @@ internal class NightPack(
 
     private enum class Tab { PACK, GEAR, CRAFT, STORAGE, HUNTS }
     private enum class Leaf(val title:String) {
-        MORE("Destinations"),SHELVES("Categories"),SPELLS("Hunt skills"),SHOP("Market"),KILN("Wayfire kiln")
+        MORE("Destinations"),SHELVES("Categories"),SPELLS("Hunt skills"),SHOP("Market"),KILN("Wayfire kiln"),PULSE("Field report")
     }
     private var leaf:Leaf?=null
     private var leafScroll=0
@@ -307,6 +307,38 @@ internal class NightPack(
         if(leaf==Leaf.KILN)rebuild()
     }
 
+    var onFieldReport:(()->Unit)?=null
+    private var fieldReading:FieldReading?=null
+    private var waitingForReport=false
+    fun showFieldReport(snapshot:FieldReading?) {
+        if(!window.isShowing || leaf!=Leaf.PULSE)return
+        fieldReading=snapshot
+        waitingForReport=false
+        rebuild()
+    }
+
+    private fun drawReport() {
+        val observation=fieldReading
+        if(observation==null){
+            content.full(text(if(waitingForReport)"Reading the trail…" else "Take a step and open the report again."))
+            return
+        }
+        fun entry(label:String,body:String) {
+            content.full(stack().apply {
+                setPadding(dp(8),dp(5),dp(8),dp(9))
+                background=VesperSurface(owner,VesperSurface.Kind.PAGE)
+                full(heading(label))
+                full(text(body,white,15f))
+            })
+        }
+        entry("Wildlife nearby",observation.wildlife)
+        entry("Sky and shelter",observation.weather)
+        observation.pasture?.let { entry("Ground in growth",it) }
+        entry("HYPERION  ·  Terrain",observation.terrain)
+        entry("SYNAPSE  ·  World simulation",observation.cost+"\n"+observation.age)
+        content.full(text("Samples one Rust world step every 30 ticks. Timing excludes rendering. The record clears when the world reopens.",teal,14f))
+    }
+
     private fun drawKiln() {
         val q=kiln
         if(q==null){content.full(text("No hearth in reach. Check the trail for a wayfire."));return}
@@ -372,6 +404,7 @@ internal class NightPack(
             Leaf.SPELLS -> drawArts()
             Leaf.SHOP -> drawMarket()
             Leaf.KILN -> drawKiln()
+            Leaf.PULSE -> drawReport()
         }
         body.scrollTo(0,0)
     }
@@ -915,6 +948,14 @@ internal class NightPack(
         }
         if(tab==Tab.PACK) {
             addView(button("Hunt guide"){ showHuntPage() })
+            onFieldReport?.let { request ->
+                addView(button("Field report"){
+                    waitingForReport=true
+                    fieldReading=null
+                    openLeaf(Leaf.PULSE)
+                    request()
+                })
+            }
             addView(button("Sort · "+listOf("Type","Name","Count","Custom")[order]) {
                 swapping=null
                 order=(order+1)%4

@@ -171,6 +171,9 @@ int32_t eidolith_runtime_set_gpu_duration_us_v2(
 uint64_t eidolith_world_begin_v2(EidolithRuntime* handle, int64_t seed);
 int32_t eidolith_world_create_continental_save_v2(int64_t, uint64_t, uint64_t, uint32_t, uint32_t, uint8_t*, size_t);
 int32_t eidolith_world_create_overdrive_v1(int64_t, uint64_t, uint64_t, uint32_t, uint32_t, uint32_t, uint64_t, uint64_t, uint8_t*, size_t);
+int32_t eidolith_forge_preview_v1(int64_t, uint32_t, const int32_t*, size_t, int32_t*, size_t);
+int32_t eidolith_forge_create_v1(int64_t, uint64_t, uint64_t, uint32_t, uint32_t, uint32_t,
+    uint64_t, uint64_t, const int32_t*, size_t, uint8_t*, size_t);
 int32_t eidolith_world_create_unified_v1(int64_t, uint64_t, uint64_t, uint32_t, uint32_t, uint32_t, uint64_t, uint64_t, uint8_t*, size_t);
 int32_t eidolith_world_create_watershed_v1(int64_t, uint64_t, uint64_t, uint32_t, uint32_t, uint32_t, uint64_t, uint64_t, uint8_t*, size_t);
 int32_t eidolith_world_create_oath_v1(int64_t, uint64_t, uint64_t, uint32_t, uint32_t, uint64_t, uint64_t, uint8_t*, size_t);
@@ -947,6 +950,38 @@ Java_com_shamelessabyss_vesperwake_EidolithNativeRuntime_nativeCreateWatershed(
     return result;
 }
 
+// Detached work. Never pin a managed array during a generator pass.
+extern "C" JNIEXPORT jintArray JNICALL
+Java_com_shamelessabyss_vesperwake_EidolithNativeRuntime_nativeForgePreview(
+    JNIEnv* env, jclass, jlong seed, jint size, jintArray config) {
+    if (!config || env->GetArrayLength(config) != 24 || size < 0 || size > 6) return nullptr;
+    jint values[24], words[1284];
+    env->GetIntArrayRegion(config, 0, 24, values);
+    if (env->ExceptionCheck() || eidolith_forge_preview_v1(seed, size, values, 24, words, 1284) != 1284)
+        return nullptr;
+    jintArray result = env->NewIntArray(1284);
+    if (result) env->SetIntArrayRegion(result, 0, 1284, words);
+    return result;
+}
+
+extern "C" JNIEXPORT jbyteArray JNICALL
+Java_com_shamelessabyss_vesperwake_EidolithNativeRuntime_nativeForgeCreate(
+    JNIEnv* env, jclass, jlong seed, jlong high, jlong low, jint size, jint difficulty,
+    jboolean sworn, jlong heroHigh, jlong heroLow, jintArray config) {
+    if (!config || env->GetArrayLength(config) != 24 || size < 0 || size > 6 ||
+        difficulty < 0 || difficulty > 2) return nullptr;
+    jint values[24];
+    env->GetIntArrayRegion(config, 0, 24, values);
+    if (env->ExceptionCheck()) return nullptr;
+    std::vector<uint8_t> bytes(8192);
+    const int32_t len = eidolith_forge_create_v1(seed, high, low, size, difficulty, sworn ? 1u : 0u,
+        heroHigh, heroLow, values, 24, bytes.data(), bytes.size());
+    if (len <= 0 || static_cast<size_t>(len) > bytes.size()) return nullptr;
+    jbyteArray result = env->NewByteArray(len);
+    if (result) env->SetByteArrayRegion(result, 0, len, reinterpret_cast<const jbyte*>(bytes.data()));
+    return result;
+}
+
 extern "C" JNIEXPORT jbyteArray JNICALL
 Java_com_shamelessabyss_vesperwake_EidolithNativeRuntime_nativeCreateOathSave(
     JNIEnv* env, jclass, jlong seed, jlong high, jlong low, jint size, jint difficulty, jlong heroHigh, jlong heroLow) {
@@ -981,7 +1016,7 @@ Java_com_shamelessabyss_vesperwake_EidolithNativeRuntime_nativeWorldTerrainQuery
 
 // VSPR + VPC1 + WLD1 + RRT1 directory, bounded pages and LET1.
 // Mirror ContinentalSlotSave.MAX_BYTES and Rust MAX_NATIVE_SAVE_LENGTH.
-static constexpr jsize kMaxNativeSlot = 104 + 9 * 8192 + 38 + 4 + 50 + 40 + 262144 + 512 + 628 + 8;
+static constexpr jsize kMaxNativeSlot = 104 + 9 * 8192 + 38 + 4 + 50 + 40 + 262144 + 512 + 628 + 8 + 28;
 extern "C" JNIEXPORT jboolean JNICALL
 Java_com_shamelessabyss_vesperwake_EidolithNativeRuntime_nativeArchiveAllowed(
     JNIEnv* env, jclass, jbyteArray bytes, jlong high, jlong low) {

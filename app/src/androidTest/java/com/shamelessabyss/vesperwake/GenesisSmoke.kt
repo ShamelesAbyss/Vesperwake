@@ -935,6 +935,9 @@ class GenesisSmoke : Instrumentation() {
         runOnMainSync { verifyJumpContact(checkNotNull(resumed)) }
         waitForVulkanInputWitness()
         waitForStableDock()
+        runOnMainSync { ForgeControlChecks.verify(checkNotNull(resumed)) }
+        ForgeJourney.cancellation(checkNotNull(resumed),this,::capture)
+        waitForStableDock()
         val field=descriptiveView("Vesperwake world")
         val box=Rect()
         runOnMainSync { check(field.getGlobalVisibleRect(box)) }
@@ -4194,6 +4197,7 @@ class GenesisSmoke : Instrumentation() {
                 runOnMainSync { GripChecks.verify() }
                 NightEquipmentChecks.verify()
                 NightPackChecks.verify()
+                ForgeJourney.verify(this)
                 verifyKilnJourney()
                 nightThumbs()
                 result.putString("stream","\nNIGHT_THUMBS_PASS\n")

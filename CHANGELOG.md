@@ -1,6 +1,17 @@
 # Changelog
 
+## v0.0.18 · [Starweave](release/v0.0.18.md)
+
+- Upgrade to [EIDOLITH 0.5.0 NOOSPHERE](docs/noosphere.md). Read the ground before planting, watch deer graze, and inspect terrain work and wildlife through Pack → Field report.
+- Use a bounded HYPERION worker pool on eligible deep terrain, with local fallback and cleanup on startup failure.
+- Forge a modern expedition from nine styles, seven sizes and 24 geographical, biome, geology and discovery controls.
+- Inspect four live chart layers. Pin a reference and compare sampled shores, ground, trees, biomes, caves and sky islands.
+- Keep six local favorites or copy a world code. Modern defaults retain their original save format. A custom landscape uses a checked VWF1 extension.
+- Cancel during generation before publication. Existing worlds and one-life Hero assignments stay separate.
+
 ## v0.0.17 · [Kilnfall](release/v0.0.17.md)
+
+[Official release](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.17) · [Signed upgrade](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/51997874649) · [Source](https://github.com/ShamelesAbyss/Vesperwake/commit/d7d98b27598af3c1bb2bcfa30ade0d3b5df7c4a3)
 
 - Check opening film sync after starting the audio device so a cold route can catch up before the music becomes audible.
 - Return to lit watches to make balm, masonry, Frost ammunition and Lightglass with local half-price recipes.

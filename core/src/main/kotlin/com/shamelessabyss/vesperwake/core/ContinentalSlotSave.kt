@@ -15,13 +15,26 @@ internal object ContinentalSlotSave {
     private const val UNIFIED = 5
     private const val WAY_MAGIC = 0x57415931 // WAY1
     private const val WAY_BYTES = 8
+    private const val FORGE_MAGIC = 0x56574631 // VWF1
+    private const val FORGE_BYTES = 28
     private const val VALID_WAYS = 0x1ff
-    const val MAX_BYTES = HEADER + Sandbox.MAX_SAVE_LENGTH + FOOTER + 50 + 40 + 262144 + 512 + 628 + WAY_BYTES
+    const val MAX_BYTES = HEADER + Sandbox.MAX_SAVE_LENGTH + FOOTER + 50 + 40 + 262144 + 512 + 628 + WAY_BYTES + FORGE_BYTES
 
     fun matches(bytes: ByteArray): Boolean = bytes.size >= 4 && ByteBuffer.wrap(bytes).int == MAGIC
 
     /** For a snapshot that passed innerSnapshot and the VSPR decoder. */
     fun verifiedProfile(bytes:ByteArray):Int = ByteBuffer.wrap(bytes).getShort(6).toInt()
+
+    /** Configuration only. Never use this mirror to reconstruct live geography. */
+    fun verifiedForge(bytes:ByteArray):List<Int>? {
+        if(verifiedProfile(bytes)!=UNIFIED)return null
+        // Modern default worlds omit the Forge extension. Older 'U' worlds
+        // use different geometry and cannot be recreated by an all-zero code.
+        if(bytes[33].toInt()=='I'.code)return List(24) { 0 }
+        if(bytes[33].toInt()!='F'.code)return null
+        val start=bytes.size-FOOTER-WAY_BYTES-FORGE_BYTES+4
+        return List(24) { bytes[start+it].toInt() }
+    }
 
     /** Count only. Rust owns which sites were actually reached. */
     fun verifiedDiscoveryCount(bytes: ByteArray): Int? =
@@ -49,7 +62,10 @@ internal object ContinentalSlotSave {
 
     /** Call only after both envelopes have independently passed structural checks. */
     fun sameVerifiedWorld(first:ByteArray, second:ByteArray):Boolean =
-        (6..32).all { first[it] == second[it] }
+        (6..33).all { first[it] == second[it] } &&
+            (first[33].toInt() != 'F'.code || (1..FORGE_BYTES).all {
+                first[first.size-FOOTER-WAY_BYTES-it] == second[second.size-FOOTER-WAY_BYTES-it]
+            })
     fun innerSnapshot(bytes: ByteArray): ByteArray {
         require(bytes.size in (HEADER + 74 + FOOTER)..MAX_BYTES)
         val b = ByteBuffer.wrap(bytes)
@@ -66,17 +82,23 @@ internal object ContinentalSlotSave {
         require(when (profile) {
             3 -> marker == 'W'.code
             4 -> marker == 'C'.code
-            UNIFIED -> marker == 'U'.code || marker == 'I'.code
+            UNIFIED -> marker == 'U'.code || marker == 'I'.code || marker == 'F'.code
             else -> marker == 0
         })
         val inner = b.int
         require(inner in 74..Sandbox.MAX_SAVE_LENGTH && inner<=bytes.size-HEADER-FOOTER)
         val dataEnd = bytes.size - FOOTER
         // Keep the trailer outside every existing page's length budget.
-        val tail = if (profile == UNIFIED) dataEnd - WAY_BYTES else dataEnd
+        var tail = if (profile == UNIFIED) dataEnd - WAY_BYTES else dataEnd
         if (profile == UNIFIED) {
             require(HEADER + inner <= tail && b.getInt(tail) == WAY_MAGIC)
             require(b.getInt(tail + 4) in 0..VALID_WAYS)
+            if (marker == 'F'.code) {
+                tail -= FORGE_BYTES
+                require(HEADER + inner <= tail && b.getInt(tail) == FORGE_MAGIC)
+                val settings = (tail + 4) until (tail + FORGE_BYTES)
+                require(settings.all { bytes[it].toInt() in -3..3 } && settings.any { bytes[it].toInt()!=0 })
+            }
         }
         var page=HEADER+inner
         if(version==2 || version>=3 && page+4<=tail && b.getInt(page)==0x574c4431){

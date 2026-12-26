@@ -1,5 +1,8 @@
 //! WLD1 is an opt-in extension to VPC1. No changes to Classic or TRL1.
+mod meadow;
 mod neighbours;
+#[cfg(test)]
+mod noosphere_trial;
 mod aurelia;
 mod cord;
 use crate::{
@@ -25,6 +28,7 @@ pub struct Wild {
     // presentation slot when no landmark animal is nearby. No save page.
     visitor: Option<Visitor>,
     neighbours: neighbours::Neighbours,
+    meadow: meadow::Meadow,
     pub(crate) roost: Option<crate::marsh::Roost>,
     pub history: Option<History>,
     pub tools: u32,
@@ -39,6 +43,24 @@ pub fn identity(k: WorldKey) -> Identity {
     }
 }
 impl Wild {
+    // Read the live actors once. The focused visitor is removed from the
+    // resident array by the encounter lane. Never scan undiscovered terrain.
+    pub(crate) fn local_reading(&self, now:i64) -> (u32,u32,u64) {
+        let mut count=0;
+        let mut alert=0;
+        let mut digest=0u64;
+        for a in self.animals.iter().chain(self.visitor.iter().map(|v|&v.actor))
+            .chain(self.neighbours.slots.iter().flatten().map(|v|&v.actor))
+            .filter(|a|a.awake)
+        {
+            count+=1;
+            alert+=u32::from(a.alarm>now);
+            digest=digest.rotate_left(11) ^ ((a.x as u32 as u64)<<32) ^ a.y as u32 as u64;
+            digest=digest.wrapping_mul(31).wrapping_add(a.intent as u64);
+        }
+        (count,alert,digest)
+    }
+
     pub(crate) fn append(&self, out: &mut Vec<u8>) {
         if let Some(h) = &self.history {
             out.extend(b"WLD1");
@@ -758,6 +780,7 @@ impl VesperWorld {
                     && mode == Travel::Foot
                     && !(flee && self.terrain_version() >= COSMO_RIVER)
                 {
+                    let mut sprig = false;
                     'search: for sign in [side, -side] {
                         for step in 0..=4 {
                             let u = x + sign * step;
@@ -765,12 +788,24 @@ impl VesperWorld {
                                 break;
                             }
                             if self.sprig_at(u, y + 1).is_some() {
+                                sprig = true;
                                 a.goal = (center(u), center(y));
                                 if step == 0 {
                                     a.intent = FEED;
                                 }
                                 break 'search;
                             }
+                        }
+                    }
+                    if !sprig
+                        && creature.behavior == Behavior::Graze
+                        && !(8700..=13200).contains(&now.rem_euclid(14400))
+                        && !matches!(weather, Weather::Rain)
+                    {
+                        if let Some((pose, goal)) = self.meadow_goal(previous) {
+                            a.intent = pose;
+                            a.goal = goal;
+                            a.next = now.saturating_add(30);
                         }
                     }
                 }
@@ -951,6 +986,7 @@ impl VesperWorld {
         if self.continental_key().is_none() || self.clock_ticks % 3 != 0 {
             return;
         }
+        self.meadow_beat();
         self.advance_seam();
         let sites = self.ruins().unwrap().0;
         for s in sites.into_iter().flatten() {

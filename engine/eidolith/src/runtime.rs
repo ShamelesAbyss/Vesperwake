@@ -138,6 +138,7 @@ pub struct EidolithRuntime {
     vesper_authoritative: bool,
     sky: crate::regional_sky::RegionalSky,
     vesper: VesperWorld,
+    field_recorder: crate::field_recorder::FieldRecorder,
     audio_events_sent: u64,
     /// Optional GPU pass duration fed back from the previous completed fence slot.
     last_gpu_us: Option<u64>,
@@ -195,6 +196,7 @@ impl EidolithRuntime {
             vesper_authoritative: false,
             sky: Default::default(),
             vesper: VesperWorld::begin(config.seed as i64, 1),
+            field_recorder: Default::default(),
             audio_events_sent: 0,
             last_gpu_us: None,
             lifecycle_state: LifecycleState::ActivePlay,
@@ -327,6 +329,7 @@ impl EidolithRuntime {
         self.last_edit_event_id = 0;
         self.vesper_authoritative = true;
         self.vesper = VesperWorld::begin(seed, next_sid);
+        self.field_recorder=Default::default();
         self.audio_channel.stop_all();
         self.sky=Default::default();
         self.publish_acoustics();
@@ -344,6 +347,7 @@ impl EidolithRuntime {
         self.last_edit_event_id = 0;
         self.vesper_authoritative = true;
         self.vesper = world;
+        self.field_recorder=Default::default();
         self.audio_channel.stop_all();
         self.sky=Default::default();
         self.publish_acoustics();
@@ -361,6 +365,7 @@ impl EidolithRuntime {
         self.last_edit_event_id = 0;
         self.vesper_authoritative = true;
         self.vesper = decoded;
+        self.field_recorder=Default::default();
         self.audio_channel.stop_all();
         self.sky=Default::default();
         self.publish_acoustics();
@@ -419,6 +424,9 @@ impl EidolithRuntime {
             }
             return out;
         }
+        if page==crate::field_recorder::PAGE {
+            return self.field_recorder.page(&self.vesper);
+        }
         let mut words=self.vesper.roots_frame(page);
         if page==96 && self.vesper.continental_key().is_some(){self.sky.report(&mut words);self.vesper.action_report(&mut words);}
         words
@@ -443,7 +451,9 @@ impl EidolithRuntime {
     /// Advance the authoritative VesperWorld tick (movement, collision, gravity, clock, rain regrowth).
     pub fn vesper_step_tick(&mut self, move_axis: f64, jump_pressed: bool) -> (f64, f64, f64, i64, i64, i32) {
         let previous=self.vesper.roots.leat.as_ref().map(|l|(l.water.tick,l.water.active_flow_rate,l.water.marl_available));
+        let stopwatch=self.field_recorder.start(&self.vesper);
         self.vesper.step_tick(move_axis, jump_pressed);
+        if let Some(start)=stopwatch { self.field_recorder.finish(&self.vesper,start); }
         if self.vesper.clock_ticks % 6 == 1 { self.publish_acoustics(); }
         if let (Some((tick,flow,marl)),Some(l))=(previous,&self.vesper.roots.leat){
             if tick!=l.water.tick {

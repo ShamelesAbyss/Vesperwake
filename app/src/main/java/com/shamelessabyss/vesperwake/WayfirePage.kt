@@ -20,7 +20,7 @@ internal class WayfirePage private constructor(
     companion object {
         const val PAGE=101
         fun decode(p:IntArray):WayfirePage? {
-            if(p.size!=28 || p[0]!=0x46495231 || p[1] !in 0..2048 ||
+            if(p.size!=28 || p[0]!=0x46495231 || p[1] !in 0..3276 ||
                 p[2] !in 0..999 || p[2]>0 && p[1]==0 || p[3] !in 0..3) return null
             val sites=ArrayList<Wayfire>(p[3])
             val bearings=ArrayList<NightHeading>(p[3])
@@ -32,7 +32,7 @@ internal class WayfirePage private constructor(
                 val x=p[n];val floor=p[n+1];val kind=p[n+2];val stage=p[n+3]
                 if(x !in -65536..65535 || floor !in -4095..4096 || kind !in 0..2 || stage !in 0..2 ||
                     p[n+4] !in 1..999 || p[n+5] !in -1..1 ||
-                    i>0 && x-sites.last().x<32 || stage==2 && p[1]==0) return null
+                    i>0 && x-sites.last().x<20 || stage==2 && p[1]==0) return null
                 sites+=Wayfire(x,floor,kind,stage)
                 if(stage!=2) {
                     val place=when(kind){1->"Waterside";2->"Clifftop";else->"Stone gate"}

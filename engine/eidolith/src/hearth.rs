@@ -127,16 +127,16 @@ impl Hearth {
     }
 
     pub fn decode(b: &[u8]) -> Result<Self, &'static str> {
-        Self::decode_for(b,None)
+        Self::decode_for(b,None,64)
     }
-    pub(crate) fn decode_for(mut b: &[u8],half_width:Option<i32>) -> Result<Self, &'static str> {
+    pub(crate) fn decode_for(mut b: &[u8],half_width:Option<i32>,spacing:i32) -> Result<Self, &'static str> {
         const BAD: &str = "invalid hearth";
         if b.is_empty() {
             return Ok(Self::default());
         }
         // Fixed-width records. Check every length before allocation or indexing.
         if b.len() > 79 + 44 * MAX_PACKS + wayfire::Lights::MAX { return Err(BAD) }
-        let lights = wayfire::Lights::read(&mut b,half_width)?;
+        let lights = wayfire::Lights::read(&mut b,half_width.map(|x|x/spacing))?;
         if b.len() < 59 || b.len() > 79 + 44 * MAX_PACKS {
             return Err(BAD);
         }
@@ -250,11 +250,19 @@ impl VesperWorld {
         {
             return None;
         }
-        let mut w = Self::begin_continental_versioned(key,profile,sid)?;
+        let w = Self::begin_continental_versioned(key,profile,sid)?;
+        w.bind_initial_oath(hero)
+    }
+    pub fn begin_forged_oath(key:crate::worldforge::WorldKey,hero:[u8;16],sid:u64,config:crate::worldforge::watershed::ForgeConfig)->Option<Self>{
+        if hero==[0;16] || hero==key.id || sid==0{return None}
+        Self::begin_forged(key,sid,config)?.bind_initial_oath(hero)
+    }
+    fn bind_initial_oath(mut self, hero:[u8;16])->Option<Self>{
+        let w=&mut self;
         w.hearth_anchor();
         w.roots.hearth.oath = Some(hero);
         w.roots.active = true;
-        Some(w)
+        Some(self)
     }
     pub(crate) fn oath_frame(&self) -> [i32; 28] {
         let mut p = [0; 28];

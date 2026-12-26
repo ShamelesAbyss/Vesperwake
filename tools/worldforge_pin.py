@@ -58,6 +58,18 @@ NAMES.update(BASE + n for n in [
     "tests/worldforge_scheduling.rs",
     "tests/worldforge_terrain.rs"
 ])
+NOOSPHERE = (
+    "agent_budget", "biosphere_v2", "cortex", "hereditas", "hyperion",
+    "mnemosyne", "noosphere_checkpoint", "noosphere_learning",
+    "noosphere_neural", "noosphere_telemetry", "synapse",
+)
+NAMES.update(BASE + "src/" + name + ".rs" for name in NOOSPHERE)
+NAMES.update(BASE + name for name in (
+    "src/cataclysm/frontier/resident.rs",
+    "tests/noosphere_integrated.rs",
+    "tests/noosphere_learning_replay.rs",
+    "tests/noosphere_slice.rs",
+))
 LICENSE = BASE + "WORLD_FORGE_LICENSE"
 PATH = re.compile(BASE + r"src/worldforge/(?:cosmogenesis|overdrive)/[a-z_]+\.rs")
 
@@ -122,6 +134,42 @@ def adaptations(files):
         changed.setdefault(path, sha256(files[path]).hexdigest())
         check(files[path].count(old.encode())==1, "review adaptation in "+path)
         files[path]=files[path].replace(old.encode(), new.encode())
+    # A partially constructed thread pool must not strand a waiting
+    # worker if Android refuses a later spawn. Use the existing Drop path,
+    # with no changes to dispatch, queue semantics or successful results.
+    path = BASE + "src/hyperion.rs"
+    changed[path] = sha256(files[path]).hexdigest()
+    for old, new in [
+        ("let mut handles = Vec::with_capacity(if workers > 1 { workers } else { 0 });",
+         """let mut pool = Self {
+            workers,
+            state,
+            handles: Vec::with_capacity(if workers > 1 { workers } else { 0 }),
+            submitted_jobs: 0,
+            rejected_jobs: 0,
+        };"""),
+        ("let st = Arc::clone(&state);", "let st = Arc::clone(&pool.state);"),
+        ("handles.push(h);", "pool.handles.push(h);"),
+        ("""Ok(Self {
+            workers,
+            state,
+            handles,
+            submitted_jobs: 0,
+            rejected_jobs: 0,
+        })""", "Ok(pool)"),
+        ("let mut fresh = Vec::with_capacity(self.workers);", "self.handles.reserve(self.workers);"),
+        ("""                .map_err(|_| HyperionError::InvalidWorkerCount)?;
+            fresh.push(h);
+        }
+        self.handles = fresh;""", """                .map_err(|_| {
+                    self.stop_inner();
+                    HyperionError::InvalidWorkerCount
+                })?;
+            self.handles.push(h);
+        }"""),
+    ]:
+        check(files[path].count(old.encode()) == 1, "review worker ownership in " + path)
+        files[path] = files[path].replace(old.encode(), new.encode())
     return [dict(path=p, source_sha256=h) for p,h in changed.items()]
 
 
@@ -131,6 +179,7 @@ def stage(source, pin, old):
         return subprocess.check_output(["git", "-c", "safe.directory=" + source.as_posix(),
                                         "-C", str(source), *args])
     git("merge-base", "--is-ancestor", "16680599fc2a2ba5d548c7d02d236edd7c7c2aae", pin)
+    git("merge-base", "--is-ancestor", "8be5e885e94770352b965be508c9e097e6425de0", pin)
     paths = set(git("ls-tree", "-r", "--name-only", pin).decode().splitlines())
     names = NAMES | {p for p in paths if PATH.fullmatch(p)} | {LICENSE}
     check(not set(old) - names, "review upstream removals manually")
@@ -152,6 +201,8 @@ def stage(source, pin, old):
                       "living_terrain",
                       "lumen_v2",
                       "parallel",
+                      *NOOSPHERE,
+                      "cataclysm::frontier::resident",
                   ],
                   files={n: sha256(b).hexdigest() for n, b in files.items()})
     for name, data in files.items():

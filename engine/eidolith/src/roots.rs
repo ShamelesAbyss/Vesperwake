@@ -35,9 +35,9 @@ impl Roots {
         }
     }
     pub fn read(bytes: &[u8], id: [u8; 16]) -> Result<Self, &'static str> {
-        Self::read_for(bytes,id,None)
+        Self::read_for(bytes,id,None,64)
     }
-    pub(crate) fn read_for(mut bytes: &[u8], id: [u8; 16], half_width:Option<i32>) -> Result<Self, &'static str> {
+    pub(crate) fn read_for(mut bytes: &[u8], id: [u8; 16], half_width:Option<i32>,spacing:i32) -> Result<Self, &'static str> {
         if bytes.len() < 40 || &bytes[..4] != b"RRT1" || bytes[4..20] != id {
             return Err("wrong Roots world");
         }
@@ -58,7 +58,7 @@ impl Roots {
             Ok(page)
         }
         let grove = Grove::decode(take(&mut bytes, 65536)?)?;
-        let hearth = Hearth::decode_for(take(&mut bytes, 65536)?, half_width)?;
+        let hearth = Hearth::decode_for(take(&mut bytes, 65536)?, half_width,spacing)?;
         let drift = Drift::decode(take(&mut bytes, 131072)?)?;
         if !bytes.is_empty() {
             return Err("unknown Roots extension");
