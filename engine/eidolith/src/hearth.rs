@@ -20,6 +20,9 @@ const LIGHT: i32 = 164;
 const SOIL: i32 = 165;
 const BULK: i32 = 166;
 const RESCUE: i32 = 167;
+const WICK: i32 = 176;
+// Below the minimum buy price (2 x 25C), even with a stocked household.
+const WICK_ORDER: i64 = 44;
 type Point = (i32, i32);
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -605,6 +608,20 @@ impl VesperWorld {
                 offer(RESCUE)
             }
         }
+        // Wick takes pairs for the bank. A single log sale stays available
+        // when the optional bulk shortcut gives way to the glass order.
+        if stall.wick()
+            && self.inventory[TILE_LUMEN as usize] >= 2
+            && h.coins <= MAX_COINS - WICK_ORDER
+        {
+            if let Some(i) = choices
+                .iter()
+                .position(|&v| v == 0)
+                .or_else(|| choices.iter().position(|&v| v == BULK))
+            {
+                choices[i] = WICK;
+            }
+        }
         p[3..7].copy_from_slice(&choices);
     }
     // The outer Roots request already checks the session and published revision.
@@ -658,6 +675,12 @@ impl VesperWorld {
                 let n = if v == SELL { 1 } else { self.roots.timber };
                 self.roots.timber -= n;
                 self.roots.hearth.coins += i64::from(n) * stall.log();
+            }
+            WICK => {
+                self.inventory[TILE_LUMEN as usize] -= 2;
+                let h = &mut self.roots.hearth;
+                h.coins += WICK_ORDER;
+                h.lamps = (h.lamps + 2).min(STOCK);
             }
             RESCUE => {
                 self.roots.hearth.coins -= 150;

@@ -7,6 +7,7 @@ use crate::{
     worldforge::world_plan::{BackgroundId, DeepMaterialId, ReservationKind, UndergroundBiomeId},
 };
 use std::collections::{BTreeMap, BTreeSet};
+mod delve;
 mod loft;
 type Pos = (i32, i32);
 const WALL: u8 = 1;
@@ -972,6 +973,12 @@ impl VesperWorld {
                 offer(152)
             }
         }
+        // Never displace an escape, support, lighting or digging action.
+        if floor && !buried && !near && active.is_none() && choices[3] == 0 {
+            if let Some(v) = self.glasswick(p, x, y) {
+                choices[i] = v;
+            }
+        }
         p[3..7].copy_from_slice(&choices);
     }
     pub fn drift_use(&mut self, v: i32) -> bool {
@@ -994,6 +1001,7 @@ impl VesperWorld {
                 }
                 self.x = x as f64 + 0.5;
             }
+            delve::WEST | delve::EAST => return self.fire_glass(x, y, p[9]),
             145 => return self.cut_drift(a, b + 1),
             146 => return self.cut_drift(a, b),
             147 | 148 | 150 | 151 => {
