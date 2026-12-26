@@ -55,7 +55,8 @@ impl LeviathanCell {
     }
 
     pub fn ensure_mut(&mut self) -> &mut LeviathanSession {
-        self.0.get_or_insert_with(|| Box::new(LeviathanSession::new()))
+        self.0
+            .get_or_insert_with(|| Box::new(LeviathanSession::new()))
     }
 
     pub fn clear(&mut self) {
@@ -78,16 +79,21 @@ pub struct LeviathanSession {
     pub grapple_vel: (f64, f64),
     pub last_combat_hits: u32,
     pub last_parries: u32,
+    next_strike: u64,
+    next_cast: u64,
+    focus: u8,
+    hit_grace: u8,
+    patrol_origin: Option<(f64, f64)>,
     target_scratch: Vec<ProjectileTarget2D>,
 }
 
 impl LeviathanSession {
     pub fn new() -> Self {
         Self {
-            projectiles: ProjectileWorld2D::new(1024),
+            projectiles: ProjectileWorld2D::new(LEVIATHAN_FRAME_MAX_PROJS),
             player_combat: Combatant::new(1, 0, 0.0, 0.0, 100.0),
             combat_events: CombatEventBuffer::new(128),
-            ecosystem: EcosystemWorld2D::new(256, 128),
+            ecosystem: EcosystemWorld2D::new(LEVIATHAN_FRAME_MAX_ECO, 16),
             boss_rig: None,
             boss_kind: None,
             living_terrain: LivingTerrainWorld2D::new(8),
@@ -97,6 +103,11 @@ impl LeviathanSession {
             grapple_vel: (0.0, 0.0),
             last_combat_hits: 0,
             last_parries: 0,
+            next_strike: 0,
+            next_cast: 0,
+            focus: 120,
+            hit_grace: 0,
+            patrol_origin: None,
             target_scratch: Vec::with_capacity(64),
         }
     }
@@ -105,7 +116,9 @@ impl LeviathanSession {
     pub fn ensure_boss_rig(&mut self, boss: Boss, x: f32, y: f32, max_hp: f32) -> &mut BossActor2D {
         if self.boss_kind != Some(boss) || self.boss_rig.is_none() {
             let rig_kind = match boss {
-                Boss::StormKite | Boss::HoneySaint | Boss::StarWarden => BossRigKind::FlightManeuver,
+                Boss::StormKite | Boss::HoneySaint | Boss::StarWarden => {
+                    BossRigKind::FlightManeuver
+                }
                 Boss::BellEater | Boss::TideFather | Boss::PearlWidow => {
                     BossRigKind::SubterraneanSpline
                 }
@@ -175,7 +188,8 @@ impl LeviathanSession {
                     arena_hazard_code: 1,
                 },
             ];
-            let mut actor = BossActor2D::new(boss as u32 + 900, rig_kind, x, y, max_hp, phases, attacks);
+            let mut actor =
+                BossActor2D::new(boss as u32 + 900, rig_kind, x, y, max_hp, phases, attacks);
             actor.add_part(BossPart {
                 id: 1,
                 kind: BossPartKind::ArmorPlate,
@@ -289,15 +303,43 @@ impl LeviathanSession {
             _ => (ProjectileKind::Arrow, 18.0),
         };
         let spec = ProjectileSpec::preset(pkind, 1, 0, x, y, ux * speed, uy * speed);
-        let ok = self.projectiles.spawn(spec).is_some();
+        // Keep every admitted volley visible and leave room for the patrol response.
+        let count = if kind_code == 6 { 3 } else { 1 };
+        if self.projectiles.active_count() + count > LEVIATHAN_FRAME_MAX_PROJS - 8 {
+            return false;
+        }
+        let ok = if kind_code == 6 {
+            crate::projectiles::spawn_formation(
+                &mut self.projectiles,
+                ProjectileFormation::AimedFan {
+                    count: 3,
+                    spread_rad: 0.32,
+                    speed,
+                    aim_rad: dy.atan2(dx),
+                },
+                spec,
+                x,
+                y,
+            ) == 3
+        } else {
+            self.projectiles.spawn(spec).is_some()
+        };
         if ok {
-            self.particles.emit_weapon_trail(x, y, ux, uy, [1.0, 0.85, 0.45, 0.9]);
+            self.particles
+                .emit_weapon_trail(x, y, ux, uy, [1.0, 0.85, 0.45, 0.9]);
         }
         ok
     }
 
     /// Perform an open-world swept melee strike against nearby ecosystem creatures.
-    pub fn open_world_melee(&mut self, x: f32, y: f32, aim_rad: f32, weapon: WeaponClass, tick: u64) -> u32 {
+    fn open_world_melee(
+        &mut self,
+        aim_rad: f32,
+        weapon: WeaponClass,
+        tick: u64,
+        terrain: &WorldTerrainQuery<'_>,
+    ) -> u32 {
+        let (x, y) = (terrain.0.x as f32, terrain.0.y as f32);
         let spec = MeleeAttackSpec::preset(weapon);
         let mut hits = 0u32;
         self.particles.emit_weapon_trail(
@@ -314,11 +356,21 @@ impl LeviathanSession {
             let dx = self.ecosystem.x[i] - x;
             let dy = self.ecosystem.y[i] - y;
             let dist = (dx * dx + dy * dy).sqrt();
-            if dist > spec.outer_reach + 0.6 {
+            if dist > spec.outer_reach + 0.6
+                || !crate::combat::has_terrain_los(
+                    x,
+                    y,
+                    self.ecosystem.x[i],
+                    self.ecosystem.y[i],
+                    terrain,
+                )
+            {
                 continue;
             }
             let ang = dy.atan2(dx);
-            if crate::combat::angle_diff(ang, aim_rad).abs() <= spec.sweep_span_rad * 0.5 + spec.half_arc_rad {
+            if crate::combat::angle_diff(ang, aim_rad).abs()
+                <= spec.sweep_span_rad * 0.5 + spec.half_arc_rad
+            {
                 let mut foe = Combatant::new(
                     self.ecosystem.id[i],
                     1,
@@ -357,7 +409,8 @@ impl LeviathanSession {
                     tick,
                 );
                 self.ecosystem.hp[i] = foe.hp;
-                self.ecosystem.record_damage_threat(i, 1, x, y, spec.base_damage);
+                self.ecosystem
+                    .record_damage_threat(i, 1, x, y, spec.base_damage);
                 if !foe.alive {
                     self.ecosystem.alive[i] = false;
                 }
@@ -381,9 +434,12 @@ impl LeviathanSession {
             return 0;
         }
         out.fill(0);
-        let mut snaps = Vec::with_capacity(LEVIATHAN_FRAME_MAX_PROJS);
-        self.projectiles
-            .write_snapshots(&mut snaps, LEVIATHAN_FRAME_MAX_PROJS);
+        let mut snaps = Vec::new();
+        if self.projectiles.active_count() != 0 {
+            snaps.reserve_exact(self.projectiles.active_count());
+            self.projectiles
+                .write_snapshots(&mut snaps, LEVIATHAN_FRAME_MAX_PROJS);
+        }
         let seg_count = self
             .boss_rig
             .as_ref()
@@ -432,8 +488,8 @@ impl LeviathanSession {
             if cursor + 4 > out.len() || eco_written >= LEVIATHAN_FRAME_MAX_ECO {
                 break;
             }
-            out[cursor] = (self.ecosystem.species_id[i] as i32)
-                | ((self.ecosystem.state[i] as i32) << 16);
+            out[cursor] =
+                (self.ecosystem.species_id[i] as i32) | ((self.ecosystem.state[i] as i32) << 16);
             out[cursor + 1] = (self.ecosystem.x[i] * 64.0).round() as i32;
             out[cursor + 2] = (self.ecosystem.y[i] * 64.0).round() as i32;
             out[cursor + 3] = self.ecosystem.hp[i].round() as i32;
@@ -472,6 +528,124 @@ impl<'a> TerrainQuery2D for WorldTerrainQuery<'a> {
 }
 
 impl VesperWorld {
+    /// An intentional attack wakes a small patrol in reachable local habitat.
+    /// The simulation sleeps until the player draws a weapon and strikes.
+    fn wake_patrol(&self, s: &mut LeviathanSession) {
+        if let Some((x, y)) = s.patrol_origin {
+            if (x - self.x).abs().max((y - self.y).abs()) >= 36. {
+                s.ecosystem = EcosystemWorld2D::new(LEVIATHAN_FRAME_MAX_ECO, 16);
+                s.patrol_origin = None;
+            }
+        }
+        if s.ecosystem.entity_count() != 0 {
+            return;
+        }
+        let (ox, oy) = (self.x.floor() as i32, self.y.floor() as i32);
+        for (i, side) in [1, -1].into_iter().enumerate() {
+            let Some((x, y)) = (4..=9).find_map(|d| {
+                let x = ox + d * side;
+                (-3..=3).find_map(|h| {
+                    let y = oy + h;
+                    (self.tile(x, y) == TILE_AIR
+                        && self.tile(x, y - 1) == TILE_AIR
+                        && self.tile(x, y + 1) != TILE_AIR)
+                        .then_some((x, y))
+                })
+            }) else {
+                continue;
+            };
+            let Some(h) = self.height_climate(x, y) else {
+                continue;
+            };
+            let Some(row) = crate::genesis::ecology::COMMUNITIES
+                .iter()
+                .position(|v| v.habitat == h)
+            else {
+                continue;
+            };
+            // Aquatic communities are handled by the existing river simulation.
+            if matches!(row, 5 | 6) {
+                continue;
+            }
+            let flight = row < 5;
+            s.patrol_origin = Some((self.x, self.y));
+            s.ecosystem.spawn(EcoEntityDesc {
+                id: 500 + i as u32,
+                species_id: 5 + 2 * row as u16,
+                faction: 1,
+                pack_id: 1,
+                role: SpeciesRole::PackHunter,
+                locomotion: if flight {
+                    LocomotionKind::Flight
+                } else {
+                    LocomotionKind::Ground
+                },
+                x: x as f32 + 0.5,
+                y: y as f32 + 0.4,
+                hp: 40.,
+                max_hp: 40.,
+                move_speed: 2.2,
+                vision_range: 13.,
+                vision_half_arc_cos: -1.,
+                hearing_range: 9.,
+                attack_range: 3.6,
+                territory_radius: 16.,
+            });
+        }
+    }
+
+    pub(crate) fn field_attack(&mut self, dx: i32, dy: i32, cast: bool) -> bool {
+        if self.road.down() || self.bell.view.site.is_some() || self.roots.hearth.hp <= 0 {
+            return false;
+        }
+        let tick = self.clock_ticks.max(0) as u64;
+        let kit = &self.roots.kit;
+        let kind = kit.cast_kind();
+        if cast && kind == 0 {
+            return false;
+        }
+        let ranged = cast || (3..=6).contains(&kind);
+        let price = if !ranged || (3..=5).contains(&kind) {
+            0
+        } else if kind == 6 {
+            60
+        } else {
+            40
+        };
+        let mut cell = std::mem::take(&mut self.leviathan);
+        let s = cell.ensure_mut();
+        if tick < (if cast { s.next_cast } else { s.next_strike }) || s.focus < price {
+            self.leviathan = cell;
+            return false;
+        }
+        let ok = if ranged {
+            s.spawn_player_projectile(self.x as f32, self.y as f32, dx as f32, dy as f32, kind)
+        } else {
+            true
+        };
+        if ok {
+            self.wake_patrol(s);
+            if ranged {
+                s.focus -= price;
+                s.next_cast = tick + 1;
+            } else {
+                s.open_world_melee(
+                    (dy as f32).atan2(dx as f32),
+                    kit.field_weapon(),
+                    tick,
+                    &WorldTerrainQuery(self),
+                );
+            }
+            s.next_strike = tick + kit.handling().1 as u64;
+            if ranged {
+                self.roots.kit.loose_special();
+            }
+            self.wild.serial = (self.wild.serial + 1) % 100000;
+        }
+        self.leviathan = cell;
+        ok
+    }
+
     /// Step active transient Leviathan systems on the same fixed tick as `VesperWorld`.
     pub(crate) fn step_leviathan(&mut self) {
         if self.leviathan.get().is_none() {
@@ -496,7 +670,12 @@ impl VesperWorld {
         // Take session temporarily so we can borrow `&self` as `TerrainQuery2D` cleanly.
         let mut cell = std::mem::take(&mut self.leviathan);
         let q = WorldTerrainQuery(self);
+        let mut wounded = false;
+        let on_trail =
+            self.wild.hunt.is_none() && self.bell.view.site.is_none() && !self.road.down();
         if let Some(s) = cell.get_mut() {
+            s.focus = s.focus.saturating_add(1).min(120);
+            s.hit_grace = s.hit_grace.saturating_sub(1);
             s.player_combat.x = px;
             s.player_combat.y = py;
             s.player_combat.locomotion = loco;
@@ -557,7 +736,10 @@ impl VesperWorld {
                         y,
                         ..
                     } => {
-                        if let Some(ei) = (0..s.ecosystem.entity_count())
+                        if target_id == 1 && on_trail && s.hit_grace == 0 && guard_ticks == 0 {
+                            wounded = true;
+                            s.hit_grace = 90;
+                        } else if let Some(ei) = (0..s.ecosystem.entity_count())
                             .find(|&k| s.ecosystem.alive[k] && s.ecosystem.id[k] == target_id)
                         {
                             s.ecosystem.hp[ei] = (s.ecosystem.hp[ei] - damage).max(0.0);
@@ -577,7 +759,32 @@ impl VesperWorld {
                     _ => {}
                 }
             }
-            s.ecosystem.step(dt, px, py, 1, 0, &[], &q);
+            if on_trail {
+                s.ecosystem.step(dt, px, py, 1, 0, &[], &q);
+                for event in &s.ecosystem.events {
+                    if let crate::ecosystem::EcosystemEvent::AttackTriggered {
+                        attacker_id,
+                        target_id: 1,
+                        x,
+                        y,
+                        aim_rad,
+                    } = *event
+                    {
+                        if crate::combat::has_terrain_los(x, y, px, py, &q) {
+                            let bolt = ProjectileSpec::preset(
+                                ProjectileKind::EnemyProjectile,
+                                attacker_id,
+                                1,
+                                x,
+                                y,
+                                aim_rad.cos() * 6.,
+                                aim_rad.sin() * 6.,
+                            );
+                            s.projectiles.spawn(bolt);
+                        }
+                    }
+                }
+            }
             if let Some(boss) = s.boss_rig.as_mut() {
                 boss.step(dt, px, py, guard_ticks > 12);
             }
@@ -586,6 +793,14 @@ impl VesperWorld {
             s.player_combat.tick(&mut s.combat_events, tick);
         }
         self.leviathan = cell;
+        if wounded && self.wild.action.ward == 0 {
+            let damage = if self.roots.kit.armor_count() > 0 {
+                1
+            } else {
+                2
+            };
+            self.hearth_damage(damage);
+        }
     }
 
     /// Public helper exposing batched Leviathan runtime telemetry & entities for JNI/HUD.
@@ -594,15 +809,18 @@ impl VesperWorld {
             Some(s) if self.wild.hunt.is_none() => s.pack_frame(out),
             Some(s) => {
                 let used = s.pack_frame(out);
-                if used < 8 { return 0; }
+                if used < 8 {
+                    return 0;
+                }
                 let start = 8 + out[1] as usize * 6;
-                let slots = (LEVIATHAN_FRAME_MAX_PROJS - out[1] as usize).min((out.len() - used) / 6);
+                let slots =
+                    (LEVIATHAN_FRAME_MAX_PROJS - out[1] as usize).min((out.len() - used) / 6);
                 let mut extra = [0; 16 * 6];
-                let count = self.pack_hunt_shots(&mut extra[..slots.min(16)*6]);
+                let count = self.pack_hunt_shots(&mut extra[..slots.min(16) * 6]);
                 out.copy_within(start..used, start + count * 6);
-                out[start..start + count*6].copy_from_slice(&extra[..count*6]);
+                out[start..start + count * 6].copy_from_slice(&extra[..count * 6]);
                 out[1] += count as i32;
-                used + count*6
+                used + count * 6
             }
             None => {
                 if out.len() >= 8 {

@@ -56,7 +56,7 @@ void main() {
         float d = length(centered);
 
         if ((fx & FX_PARTICLE) != 0u && tex_sel == 0u) {
-            float mask = smoothstep(0.52, 0.22, d);
+            float mask = 1.0 - smoothstep(0.22, 0.52, d);
             col.a *= mask;
         }
         if ((fx & FX_WEAPON_TRAIL) != 0u) {
@@ -73,7 +73,7 @@ void main() {
         }
         if ((fx & FX_VOLUMETRIC_FOG) != 0u && quality >= 1.0) {
             float drift = 0.85 + 0.15 * sin(in_local_uv.x * 6.283 + time_s * 0.9);
-            float edge = smoothstep(0.52, 0.14, d);
+            float edge = 1.0 - smoothstep(0.14, 0.52, d);
             col.a *= edge * drift;
         }
         if ((fx & FX_EMISSIVE_GLOW) != 0u) {

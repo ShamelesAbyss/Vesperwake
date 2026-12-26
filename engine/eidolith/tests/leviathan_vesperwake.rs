@@ -39,7 +39,10 @@ fn multi_projectiles_wall_blocking_and_parry_reflection() {
         game.vesper_step_tick(0.0, false);
     }
     let (active, _, _, _, _) = game.vesper().leviathan_stats();
-    assert!(active >= 3, "expected >=3 concurrent open-world projectiles, got {active}");
+    assert!(
+        active >= 3,
+        "expected >=3 concurrent open-world projectiles, got {active}"
+    );
 
     // Spawn an incoming enemy projectile toward player while precision parry guard (verb 262) is raised.
     let rev = game.vesper().wild_frame()[10] as u32;
@@ -55,7 +58,12 @@ fn multi_projectiles_wall_blocking_and_parry_reflection() {
         -24.0,
         0.0,
     );
-    game.vesper_mut().leviathan.ensure_mut().projectiles.spawn(hostile).unwrap();
+    game.vesper_mut()
+        .leviathan
+        .ensure_mut()
+        .projectiles
+        .spawn(hostile)
+        .unwrap();
     for _ in 0..10 {
         game.vesper_step_tick(0.0, false);
     }
@@ -67,7 +75,11 @@ fn multi_projectiles_wall_blocking_and_parry_reflection() {
     let wall_x = game.vesper().x.floor() as i32 + 2;
     let wall_y = game.vesper().y.floor() as i32;
     let tick = game.vesper().clock_ticks as u64 + 1;
-    assert_eq!(game.vesper_mut().place(sid, tick, wall_x, wall_y, TILE_EARTH), PLACE_READY);
+    assert_eq!(
+        game.vesper_mut()
+            .place(sid, tick, wall_x, wall_y, TILE_EARTH),
+        PLACE_READY
+    );
     let mut fast_arrow = ProjectileSpec::arrow(
         1,
         0,
@@ -77,9 +89,22 @@ fn multi_projectiles_wall_blocking_and_parry_reflection() {
         0.0,
     );
     fast_arrow.ay = 0.0;
-    let h = game.vesper_mut().leviathan.ensure_mut().projectiles.spawn(fast_arrow).unwrap();
+    let h = game
+        .vesper_mut()
+        .leviathan
+        .ensure_mut()
+        .projectiles
+        .spawn(fast_arrow)
+        .unwrap();
     game.vesper_step_tick(0.0, false);
-    if let Some(sn) = game.vesper().leviathan.get().unwrap().projectiles.snapshot(h) {
+    if let Some(sn) = game
+        .vesper()
+        .leviathan
+        .get()
+        .unwrap()
+        .projectiles
+        .snapshot(h)
+    {
         assert!(sn.x < wall_x as f32, "arrow tunneled wall: {}", sn.x);
     }
 
@@ -87,7 +112,10 @@ fn multi_projectiles_wall_blocking_and_parry_reflection() {
     let mut fresh = VesperWorld::decode_save(&base_save, 77).unwrap();
     assert_eq!(fresh.encode_save(), base_save);
     assert_eq!(fresh.leviathan_stats().0, 0);
-    fresh.leviathan.ensure_mut().seed_wild_habitat(fresh.x as f32, fresh.y as f32);
+    fresh
+        .leviathan
+        .ensure_mut()
+        .seed_wild_habitat(fresh.x as f32, fresh.y as f32);
     assert_eq!(fresh.encode_save(), base_save);
 }
 
@@ -111,7 +139,10 @@ fn open_world_airborne_combat_and_batch_frame_snapshot() {
     let written = game.vesper().read_leviathan_frame(&mut buf);
     assert!(written >= 8);
     assert_eq!(buf[0], LEVIATHAN_FRAME_MAGIC);
-    assert!(game.vesper().leviathan_stats().3 >= 1, "expected airborne melee hit on ecosystem creature");
+    assert!(
+        game.vesper().leviathan_stats().3 >= 1,
+        "expected airborne melee hit on ecosystem creature"
+    );
 }
 
 #[test]
@@ -151,4 +182,72 @@ fn grapple_pendulum_and_all_ten_boss_rigs() {
     let dec = FluidGrid::decode(&enc, solid).unwrap();
     assert_eq!(dec.total_mass(FluidKind::Water), mass_before);
     assert_eq!(dec.encode(), enc);
+}
+
+#[test]
+fn patrol_uses_live_habitat_and_guarded_hero_without_injected_targets() {
+    let mut attacked = 0;
+    for seed in [50501, 50502, 50503, 40101, 139801, 142, 1963716225] {
+        let w = test_world(seed);
+        let mut game = EidolithRuntime::new(Default::default()).unwrap();
+        let sid = game.vesper_decode(&w.encode_save()).unwrap();
+        let revision = game.vesper().wild_frame()[10] as u32;
+        assert!(!game.road_use(sid + 1, revision, 258, pack_aim(95, 0)));
+        assert!(game.road_use(sid, revision, 258, pack_aim(95, 0)));
+        let fresh = game.vesper().wild_frame()[10] as u32;
+        assert!(
+            !game.road_use(sid, fresh, 258, pack_aim(95, 0)),
+            "bypassed melee recovery"
+        );
+        let life = game.vesper().roots_frame(3)[7];
+        let mut seen_threat = false;
+        let mut seen_bolt = false;
+        let mut frame = [0; 640];
+        for _ in 0..480 {
+            game.vesper_step_tick(0.0, false);
+            let w = game.vesper();
+            let n = w.read_leviathan_frame(&mut frame);
+            assert_eq!(n, (8 + 6 * frame[1] + 3 * frame[2] + 4 * frame[3]) as usize);
+            let start = (8 + 6 * frame[1] + 3 * frame[2]) as usize;
+            assert!(frame[3] <= 2);
+            seen_threat |= frame[start..n].chunks_exact(4).any(|v| v[0] >> 16 == 7);
+            seen_bolt |= frame[8..start]
+                .chunks_exact(6)
+                .any(|v| v[0] >> 16 & 255 == 1);
+            if w.roots_frame(3)[7] < life && seen_bolt {
+                assert!(seen_threat);
+                let save = w.encode_save();
+                let reopened = VesperWorld::decode_save(&save, 123).unwrap();
+                assert_eq!(reopened.roots_frame(3)[7], w.roots_frame(3)[7]);
+                assert_eq!(reopened.leviathan_stats().0, 0);
+                attacked += 1;
+                break;
+            }
+        }
+        println!(
+            "patrol seed={seed} tell={seen_threat} bolt={seen_bolt} life={}",
+            game.vesper().roots_frame(3)[7]
+        );
+    }
+    assert!(
+        attacked >= 3,
+        "need three real enemy attacks, got {attacked}"
+    );
+}
+
+#[test]
+fn bell_staff_uses_one_three_way_leviathan_fan_and_reserves_the_rest() {
+    let mut s = eidolith::leviathan_bridge::LeviathanSession::new();
+    let mut frame = [0; 640];
+    assert!(s.spawn_player_projectile(0., 0., 1., 0., 6));
+    assert_eq!(s.pack_frame(&mut frame), 26);
+    assert_eq!(frame[1], 3);
+    let mut vy = [frame[12], frame[18], frame[24]];
+    vy.sort();
+    assert!(vy[0] < 0 && vy[1] == 0 && vy[2] > 0);
+    for _ in 1..18 {
+        assert!(s.spawn_player_projectile(0., 0., 1., 0., 6));
+    }
+    assert!(!s.spawn_player_projectile(0., 0., 1., 0., 6));
+    assert_eq!(s.projectiles.active_count(), 54);
 }

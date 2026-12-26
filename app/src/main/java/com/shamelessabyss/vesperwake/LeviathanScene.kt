@@ -1,0 +1,195 @@
+// SPDX-License-Identifier: Apache-2.0
+package com.shamelessabyss.vesperwake
+
+import kotlin.math.hypot
+
+/** WorldLane owns the JNI scratch. Only the written prefix crosses to the render thread. */
+internal class LeviathanReader {
+    private val scratch = IntArray(640)
+
+    fun read(rt: EidolithNativeRuntime?, sid: Long, road: WaterRoad?): LeviathanScene? {
+        if (rt == null || sid <= 0 || road == null || sid != road.session || !road.expedition) return null
+        val wild = road.wild ?: return null
+        return LeviathanScene.decode(scratch, rt.readLeviathanFrame(scratch), wild)
+    }
+}
+
+/** One LEV1 sample. Everything moves, collides, attacks and expires on Rust ticks only. */
+internal class LeviathanScene private constructor(private val words: IntArray, private val boss: Int) {
+    companion object {
+        private const val HEADER = 8
+        private const val SHOT = 6
+        private const val LINK = 3
+        private const val ACTOR = 4
+        private const val STUCK = 1 shl 24
+        private const val HUNT = 1 shl 25
+        private const val PEARL = 0xfffff4d7.toInt()
+        private const val GOLD = 0xffffcd77.toInt()
+        private const val GREEN = 0xff93f9dd.toInt()
+        private const val FIRE = 0xffff8143.toInt()
+        private const val ICE = 0xff79e5ff.toInt()
+        private const val VIOLET = 0xffd993ff.toInt()
+        private const val HOSTILE = 0xffff664e.toInt()
+        // Rust changes faction on a parry, retaining the original kind. A
+        // returned enemy bolt or boss orb is jade once it is player-owned.
+        private val fieldColors = intArrayOf(GOLD, PEARL, GREEN, VIOLET, FIRE, ICE, GOLD, GREEN,
+            GREEN, GREEN, FIRE, GOLD, HOSTILE)
+        private val huntColors = intArrayOf(0, GREEN, GREEN, FIRE, ICE, GOLD, VIOLET, GREEN, PEARL,
+            GOLD, 0xff75bcff.toInt(), 0xffff815d.toInt())
+
+        fun decode(src: IntArray, used: Int, wild: IntArray): LeviathanScene? {
+            if (wild.size != 28 || wild[0] != 0x574c4431 ||
+                used <= HEADER || used > src.size || src[0] != 0x4c455631 ||
+                src[1] !in 0..64 || src[2] !in 0..16 || src[3] !in 0..32 ||
+                used != HEADER + src[1]*SHOT + src[2]*LINK + src[3]*ACTOR) return null
+            val boss = when {
+                wild[14] == 0 -> 0
+                wild[14] in 1..3 && wild[11] in 1..10 -> wild[11]
+                else -> return null
+            }
+            return LeviathanScene(src.copyOf(used), boss)
+        }
+    }
+
+    private val links = HEADER + words[1]*SHOT
+    private val actors = links + words[2]*LINK
+
+    fun background(b: LumenQuadBatch, mx: Float, my: Float, cx: Double, cy: Double, u: Float,
+                   heroX: Double, tick: Long, animate: Boolean) {
+        if (u !in 1f..2048f) return
+        if (boss != 0) {
+            chain(b, mx, my, cx, cy, u, animate)
+            return
+        }
+        // WLD1 has priority. Keep at least eleven of the sixteen native visitor
+        // slots for the other WLF1 residents, even on a crowded field page.
+        var shown = 0
+        for (j in actors until words.size step ACTOR) {
+            val id = words[j] and 65535
+            val state = words[j] ushr 16
+            val hp = words[j+3]
+            if (id !in 4..43 || state > 11 || hp <= 0) continue
+            val x = mx + ((words[j+1]/64.0 - cx)*u).toFloat()
+            val y = my + ((words[j+2]/64.0 - cy)*u).toFloat()
+            if (x !in -2*u..2*mx+2*u || y !in -2*u..2*my+2*u) continue
+            if (shown == 4 || !b.canFitScene(1)) return
+            shown++
+            // Native bestiary command 8, atlas revision 3. LEV1 carries no
+            // home cell. Keep mark zero instead of synthesizing a WLF1 ID.
+            val dir = if (words[j+1]/64.0 <= heroX) 1 else -1
+            val i = b.count*16
+            b.rect(x, y, u, if (animate) Math.floorMod(tick, 240L).toFloat() else 0f, 0, 8)
+            b.floats[i+4] = id.toFloat()
+            b.floats[i+5] = dir.toFloat()
+            b.floats[i+6] = when (state) {
+                1 -> 11f
+                4,5,6 -> 5f
+                7 -> 8f
+                8 -> 9f
+                11 -> 7f
+                else -> 0f
+            }
+            b.floats[i+7] = if (state == 0 || state == 9 || state == 11) 1f else 0f
+            b.floats[i+8] = if (animate) 1f else 0f
+            b.floats[i+9] = Math.floorMod((words[j+1] shr 2)*dir, 16).toFloat()
+            b.floats[i+15] = 3f
+            if (state == 7 && b.canFitScene(12)) {
+                // The amber ring persists for exactly the native wind-up.
+                for (s in -1..1 step 2) {
+                    val dx = x+s*u
+                    val dy = y+s*u
+                    b.rect(dx-.06f*u, y-.45f*u, dx+.06f*u, y+.45f*u, GOLD)
+                    b.rect(x-.45f*u, dy-.06f*u, x+.45f*u, dy+.06f*u, GOLD)
+                    for (t in -1..1 step 2) {
+                        dot(b, x+s*.85f*u, y+t*.56f*u, .095f*u, FIRE)
+                        dot(b, x+s*.56f*u, y+t*.85f*u, .095f*u, FIRE)
+                    }
+                }
+            } else if (state == 8 && b.canFitScene(3)) {
+                val muzzle = x+dir*.72f*u
+                dot(b, muzzle, y, .28f*u, 0x99ff633a.toInt())
+                b.rect(muzzle-.46f*u,y-.06f*u,muzzle+.46f*u,y+.06f*u,PEARL)
+                b.rect(muzzle-.06f*u,y-.36f*u,muzzle+.06f*u,y+.36f*u,PEARL)
+            }
+            // Field pair max HP is 40. Leave full-health actors unobstructed.
+            if (hp in 1..39 && b.canFitScene(2)) {
+                b.rect(x-.69f*u,y-1.45f*u,x+.69f*u,y-1.25f*u,0xff271936.toInt())
+                b.rect(x-.64f*u,y-1.4f*u,x+(.032f*hp-.64f)*u,y-1.3f*u,HOSTILE)
+            }
+        }
+    }
+
+    private fun chain(b: LumenQuadBatch, mx: Float, my: Float, cx: Double, cy: Double, u: Float,
+                      animate: Boolean) {
+        val rim = when (boss) {
+            2 -> GOLD
+            3 -> 0xfff7c5ec.toInt()
+            6 -> ICE
+            else -> return
+        }
+        // Segment zero belongs to the existing boss head. Draw the plated
+        // tail behind it and behind terrain. Never create extra hit markers.
+        for (n in words[2]-1 downTo 1) {
+            val j = links+n*LINK
+            if (words[j+2] != n || words[j-1] != n-1) continue
+            val x = mx + ((words[j]/64.0 - cx)*u).toFloat()
+            val y = my + ((words[j+1]/64.0 - cy)*u).toFloat()
+            if (x !in -2*u..2*mx+2*u || y !in -2*u..2*my+2*u) continue
+            val dx = (words[j-3].toLong()-words[j])/64f
+            val dy = (words[j-2].toLong()-words[j+1])/64f
+            if (dx*dx + dy*dy > 4f) continue
+            if (!b.canFitScene(6)) return
+            val r = u*(.84f - .41f*n/words[2])
+            dot(b, x+dx*u*.5f, y+dy*u*.5f, r*.74f, 0xff392841.toInt())
+            b.gradient(x-r,y-.63f*r,x+r,y+.63f*r,0xff554066.toInt(),0xff231831.toInt())
+            b.gradient(x-.68f*r,y-r,x+.68f*r,y+r,rim,0xff33213f.toInt())
+            dot(b, x, y, .64f*r, 0xff442f56.toInt())
+            dot(b, x, y, .33f*r, rim, if (animate) LumenQuadBatch.FX_EMISSIVE_GLOW else 0)
+            dot(b, x-.12f*r, y-.12f*r, .12f*r, PEARL)
+        }
+    }
+
+    fun shots(b: LumenQuadBatch, mx: Float, my: Float, cx: Double, cy: Double, u: Float,
+              latest: RootsPanel?, animate: Boolean) {
+        if (u !in 1f..2048f) return
+        // Aurelia retains the newest spell and its full burst. Coincident
+        // projectiles must not suppress one another or a separate field shot.
+        var skip = if (latest != null && (latest.castWord ushr 12 and 15) == 0) latest.castWord and 15 else 0
+        // Spend scarce space on hostile silhouettes before friendly tracers.
+        for (pass in 0..1) for (j in HEADER until links step SHOT) {
+            val info = words[j]
+            val hunt = info and HUNT != 0
+            val kind = info and 255
+            val enemy = !hunt && (info ushr 16 and 255) != 0
+            if (enemy != (pass == 0)) continue
+            if (hunt) {
+                if (boss == 0 || kind !in 1..11) continue
+                if (kind == skip && latest != null && words[j+1] == latest.castX && words[j+2] == latest.castY) {
+                    skip = 0
+                    continue
+                }
+            } else if (kind !in fieldColors.indices) continue
+            val x = mx + ((words[j+1]/64.0 - cx)*u).toFloat()
+            val y = my + ((words[j+2]/64.0 - cy)*u).toFloat()
+            if (x !in -2*u..2*mx+2*u || y !in -2*u..2*my+2*u) continue
+            if (!b.canFitScene(2)) return
+            val tint = if (enemy) HOSTILE else if (hunt) huntColors[kind] else fieldColors[kind]
+            val r = (words[j+5]/64f).coerceIn(if (enemy) .21f else .13f, .38f)*u
+            val vx = words[j+3].toFloat()
+            val vy = words[j+4].toFloat()
+            val speed = hypot(vx, vy)
+            if (speed > 0 && info and STUCK == 0 && b.canFitScene(6)) {
+                val dx = vx/speed*u*.18f
+                val dy = vy/speed*u*.18f
+                val trail = if (animate) LumenQuadBatch.FX_WEAPON_TRAIL else 0
+                for (s in 4 downTo 1)
+                    dot(b, x-dx*s, y-dy*s, r*(.88f-s*.12f), if (enemy && s == 4) GOLD else tint, trail)
+            }
+            dot(b, x, y, r, tint, if (animate) LumenQuadBatch.FX_EMISSIVE_GLOW else 0)
+            dot(b, x, y, r*.52f, PEARL)
+        }
+    }
+
+    private fun dot(b: LumenQuadBatch, x: Float, y: Float, r: Float, color: Int, flags: Int = 0) =
+        b.rect(x-r, y-r, x+r, y+r, color, flags)
+}

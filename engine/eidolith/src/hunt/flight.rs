@@ -154,18 +154,7 @@ impl VesperWorld {
         }
         // Open-world multi-projectile launch when outside a hunt.
         if self.wild.hunt.is_none() {
-            let kind = self.roots.kit.cast_kind().max(1);
-            let ok = self.leviathan.ensure_mut().spawn_player_projectile(
-                self.x as f32,
-                self.y as f32,
-                dx as f32,
-                dy as f32,
-                kind,
-            );
-            if ok {
-                self.wild.serial = (self.wild.serial + 1) % 100000;
-            }
-            return ok;
+            return self.field_attack(dx, dy, true);
         }
         let now_tick = self.clock_ticks;
         let kind = self.roots.kit.cast_kind();

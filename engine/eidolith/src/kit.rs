@@ -288,7 +288,18 @@ impl Kit {
     pub(crate) fn paired(&self) -> bool {
         self.wearing(14) || self.wearing(SICKLE)
     }
-    fn armor_count(&self) -> i32 {
+    pub(crate) fn field_weapon(&self) -> crate::combat::WeaponClass {
+        use crate::combat::WeaponClass;
+        match self.active(HAND) {
+            1 => WeaponClass::Spear,
+            14 | SICKLE => WeaponClass::Dagger,
+            15 => WeaponClass::HookWhip,
+            16 => WeaponClass::Hammer,
+            STAFF => WeaponClass::Staff,
+            _ => WeaponClass::Blade,
+        }
+    }
+    pub(crate) fn armor_count(&self) -> i32 {
         (self.worn & ARMOR).count_ones() as i32
     }
     // All three bows draw from this one stack.

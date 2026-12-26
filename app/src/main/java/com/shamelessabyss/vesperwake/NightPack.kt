@@ -38,6 +38,8 @@ internal class NightPack(
     private val hasBook:Boolean
 ) {
     enum class Action { PACK, MAP, JOURNAL, CRAFT }
+    var fieldArmed=false
+    var onFieldWeapon:()->Unit={}
     var onAction:(Action)->Unit={}
     var onEquip:(Tile)->Unit={}
     var onRecipe:(BackpackCatalog.Plan)->Unit={}
@@ -731,6 +733,9 @@ internal class NightPack(
             })
             addView(button("Workshop") { onAction(Action.CRAFT) })
         } else {
+            if(hasBook && road?.expedition==true && !road.duel && road.roots?.dead==false) {
+                addView(button(if(fieldArmed) "Sheathe" else "Draw weapon",fieldArmed) { onFieldWeapon() })
+            }
             if(hasBook) addView(button("Loadouts",true) {
                 val source=book
                 if(source!=null && outfitKey.isNotEmpty()) {

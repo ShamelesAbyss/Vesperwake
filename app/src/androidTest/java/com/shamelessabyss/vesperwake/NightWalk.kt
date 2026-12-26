@@ -50,7 +50,9 @@ internal class NightWalk(
     private var batch = 0
     private var cleared = 0
     private val scratch = IntArray(28)
-    private data class Frame(val name: String, val tick: Long, val receipt: String, val phase: Int)
+    private data class Frame(val name: String, val tick: Long, val receipt: String, val phase: Int,
+                             val bolt: Bolt? = null)
+    private data class Bolt(val x64: Int, val y64: Int, val hostile: Boolean)
     @Volatile private var pending: Frame? = null
     @Volatile private var done = false
     @Volatile private var failure: Throwable? = null
@@ -349,6 +351,79 @@ internal class NightWalk(
         }
     }.iterator()
 
+    // Only after the original cold reopen and verified save. The touch strike
+    // must have awakened the real local patrol before this driver starts.
+    private fun patrol() = sequence<Unit> {
+        command = "read live field strike"
+        val lev = IntArray(640)
+        val kit = root(5)
+        check(kit[7] > 0 && kit[21] == 15 && kit[23] == 4)
+        var warned = false
+        var fired = false
+        var guarded = false
+        var reflected = false
+        var hits = 0
+        repeat(155) {
+            step()
+            val used = rt.readLeviathanFrame(lev)
+            val w = wild()
+            check(w[14] == 0 && NightfallEnding.read(w) == ending && column == 238)
+            check(LeviathanScene.decode(lev, used, w) != null && lev[2] == 0 && lev[3] in 1..2) {
+                "Missing live patrol, LEV1 used=$used header=${lev.take(8)}"
+            }
+            val start = 8 + lev[1]*6
+            val actors = start until used step 4
+            check(actors.all { (lev[it] and 65535) in 4..43 && lev[it+3] in 1..40 })
+            if (hits == 0) {
+                hits = lev[6]
+                check(hits > 0 && (lev[3] == 1 || actors.any { lev[it+3] < 40 })) {
+                    "Aimed Use failed to damage the nearby patrol"
+                }
+            }
+            val bolts = 8 until start step 6
+            val incoming = bolts.firstOrNull { (lev[it] and 255) == 7 && (lev[it] ushr 16 and 255) == 1 }
+            val returned = bolts.firstOrNull { (lev[it] and 255) == 7 && (lev[it] ushr 16 and 255) == 0 }
+            var bolt: Bolt? = null
+            val label = when {
+                !warned && actors.any { lev[it] ushr 16 == 7 } -> {
+                    warned = true
+                    "windup"
+                }
+                !fired && incoming != null && abs(lev[incoming+1]/64.0 - pose[0]) < 2.6 -> {
+                    fired = true
+                    bolt = Bolt(lev[incoming+1], lev[incoming+2], true)
+                    "incoming"
+                }
+                !reflected && returned != null && lev[7] > 0 && abs(lev[returned+1]/64.0 - pose[0]) > 1.5 -> {
+                    reflected = true
+                    bolt = Bolt(lev[returned+1], lev[returned+2], false)
+                    "returned"
+                }
+                reflected && lev[6] > hits -> "counterhit"
+                else -> null
+            }
+            if (label != null) {
+                val current = root(5)
+                check(current[7] == kit[7] && current[11] == kit[11] && current[17] == kit[17])
+                val receipt = "LEV1 $label hp=${kit[7]} weapon=${kit[21]} hits=${lev[6]} parries=${lev[7]} " +
+                    "actors=${lev.slice(start until used)} projectiles=${lev.slice(8 until start)}"
+                pending = Frame("patrol-$label", meta[0], receipt, 0, bolt)
+                yield(Unit)
+                if (label == "counterhit") {
+                    check(warned && fired && guarded && reflected)
+                    return@sequence
+                }
+            }
+            if (!guarded && bolts.any { (lev[it] ushr 16 and 255) == 1 && abs(lev[it+1]/64.0 - pose[0]) < 1.3 }) {
+                // Existing player guard command. No projectile, actor, pose or health injection.
+                command = "guard incoming patrol shot"
+                check(rt.waterRoad(sid, w[10], 262, 0, scratch) == 1)
+                guarded = true
+            }
+        }
+        error("Incomplete patrol: windup=$warned incoming=$fired guard=$guarded reflected=$reflected")
+    }.iterator()
+
     // Instrumentation thread only below. No save manipulation or activity reset.
     private fun now() = SystemClock.uptimeMillis()
     private fun log(message: String) {
@@ -366,13 +441,48 @@ internal class NightWalk(
         }
         error("Timeout waiting for $label during $command. Rendered tick ${drawn.get()?.tick}")
     }
-    private fun shot(name: String) {
+    private fun verifyBolt(image: Bitmap, bolt: Bolt) {
+        val p = checkNotNull(drawn.get())
+        val pos = IntArray(2)
+        var x = 0
+        var y = 0
+        var radius = 0
+        test.runOnMainSync {
+            val input = field.tag as DoubleArray
+            check(input[4].toLong() == p.tick)
+            val scale = input[0]
+            field.getLocationOnScreen(pos)
+            x = pos[0] + field.width/2 + ((bolt.x64/64.0-p.x-input[1])*scale).roundToInt()
+            y = pos[1] + field.height/2 + ((bolt.y64/64.0-p.y-input[2])*scale).roundToInt()
+            radius = (scale*.32).roundToInt().coerceAtLeast(4)
+        }
+        // Inspect actual display pixels at Rust coordinates. Allow for FX
+        // pulse, surface quantisation and sRGB conversion on the emulator.
+        var rim = 0
+        var core = 0
+        for (xx in x-radius..x+radius) for (yy in y-radius..y+radius) {
+            val pixel = image.getPixel(xx, yy)
+            val r = pixel ushr 16 and 255
+            val g = pixel ushr 8 and 255
+            val b = pixel and 255
+            if (r >= 230 && g >= 223 && b >= 190) core++
+            if (if (bolt.hostile) r > 185 && r-g > 65 && g > b else g > 185 && g-r > 35 && b > 150) rim++
+        }
+        log("Vulkan bolt $bolt screen=$x,$y radius=$radius rim=$rim core=$core")
+        check(core >= 1 && rim >= 3) { "No projected projectile pixels at $x,$y" }
+    }
+    private fun shot(name: String, bolt: Bolt? = null) {
         SystemClock.sleep(200)
         val bitmap = checkNotNull(ui.takeScreenshot())
         try {
             val file = File(folder, "$stamp-nightfall-$name.png")
             file.outputStream().use { check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) }
             log("image ${file.name}")
+            if (bolt != null) {
+                val pixels = if (bitmap.config == Bitmap.Config.HARDWARE)
+                    checkNotNull(bitmap.copy(Bitmap.Config.ARGB_8888, false)) else bitmap
+                try { verifyBolt(pixels, bolt) } finally { if (pixels !== bitmap) pixels.recycle() }
+            }
         } finally {
             bitmap.recycle()
         }
@@ -436,6 +546,83 @@ internal class NightWalk(
         check(p.profile == 0 && p.nativeSeed == 1963716225L)
         log("native + VPC1 verified seed=${p.nativeSeed} size=${p.profile} terrain=4")
     }
+    private fun runPath(path: Iterator<Unit>, timeout: Long) {
+        done = false
+        val drive: (EidolithNativeRuntime, Long) -> Unit = { runtime, session ->
+            if (!done && pending == null) {
+                try {
+                    if (sid == 0L) { rt = runtime; sid = session }
+                    check(session > 0 && sid == session && runtime === rt)
+                    if (path.hasNext()) path.next() else done = true
+                } catch (t: Throwable) {
+                    failure = IllegalStateException("During $command at tick ${meta[0]} ${pose.contentToString()}", t)
+                    done = true
+                }
+            }
+        }
+        test.runOnMainSync { activity.driveForDebug(drive) }
+        try {
+            until("journey", timeout) {
+                pending?.let { frame ->
+                    until("render ${frame.name} tick ${frame.tick}", 15000) {
+                        val p = drawn.get()
+                        p?.tick == frame.tick && p.wildlife?.get(14) == frame.phase
+                    }
+                    log(frame.receipt)
+                    shot(frame.name, frame.bolt)
+                    pending = null
+                }
+                done
+            }
+            failure?.let { throw it }
+        } finally {
+            test.runOnMainSync { activity.driveForDebug(null) }
+        }
+    }
+
+    private fun fieldCombat() {
+        command = "draw weapon in Gear"
+        tap("Pack")
+        tap("Gear")
+        tap("Draw weapon")
+        val area = Rect()
+        val resume = checkNotNull(drawn.get()).tick
+        until("drawn weapon and resumed field") {
+            val p = drawn.get()
+            button("Use")?.getBoundsInScreen(area)
+            p != null && p.tick >= resume + 3 && p.mineMode && !area.isEmpty
+        }
+        val before = checkNotNull(drawn.get())
+        log("drag Use $area from home tick=${before.tick}")
+        val revision = checkNotNull(before.wildlife)[10]
+        val down = now()
+        fun send(action: Int, dx: Float, dy: Float) {
+            val event = MotionEvent.obtain(down, now(), action,
+                area.exactCenterX()+area.width()*dx, area.exactCenterY()+area.height()*dy, 0)
+            event.source = InputDevice.SOURCE_TOUCHSCREEN
+            try { check(ui.injectInputEvent(event, false)) } finally { event.recycle() }
+        }
+        command = "aim field polearm at east patrol"
+        send(MotionEvent.ACTION_DOWN, 0f, 0f)
+        try {
+            send(MotionEvent.ACTION_MOVE, .38f, -.12f)
+            until("touch strike acknowledgement", 5000) {
+                val p = drawn.get()
+                p != null && p.tick > before.tick && p.wildlife?.get(10)?.let { it != revision } == true
+            }
+        } finally { send(MotionEvent.ACTION_UP, .38f, -.12f) }
+        runPath(patrol(), 60000)
+        val after = checkNotNull(drawn.get())
+        check(after.moss == before.moss && after.earth == before.earth &&
+            after.stone == before.stone && after.lumen == before.lumen)
+        tap("Pack")
+        tap("Gear")
+        tap("Sheathe")
+        until("sheathed on field") { button("Pause") != null }
+        validateSlot()
+        log("field combat complete using equipped polearm, inventory unchanged")
+    }
+
     private fun play(reopened: Boolean) {
         check(BuildConfig.DEBUG && BuildConfig.RIVER_REPORT &&
             test.targetContext.packageName == "com.shamelessabyss.vesperwake.qa.river")
@@ -446,41 +633,12 @@ internal class NightWalk(
             until("live continental frame", 30000) { (drawn.get()?.profile ?: -1) >= 0 }
             validateSlot()
             log("start ending=$ending reopened=$reopened accelerated JNI commands, touch save")
-            val path = journey(reopened)
-            val drive: (EidolithNativeRuntime, Long) -> Unit = { runtime, session ->
-                if (!done && pending == null) {
-                    try {
-                        if (sid == 0L) { rt = runtime; sid = session }
-                        check(session > 0 && sid == session && runtime === rt)
-                        if (path.hasNext()) path.next() else done = true
-                    } catch (t: Throwable) {
-                        failure = IllegalStateException("During $command at tick ${meta[0]} ${pose.contentToString()}", t)
-                        done = true
-                    }
-                }
-            }
-            test.runOnMainSync { activity.driveForDebug(drive) }
-            try {
-                until("journey", 360000) {
-                    pending?.let { frame ->
-                        until("render ${frame.name} tick ${frame.tick}", 15000) {
-                            val p = drawn.get()
-                            p?.tick == frame.tick && p.wildlife?.get(14) == frame.phase
-                        }
-                        log(frame.receipt)
-                        shot(frame.name)
-                        pending = null
-                    }
-                    done
-                }
-                failure?.let { throw it }
-            } finally {
-                test.runOnMainSync { activity.driveForDebug(null) }
-            }
+            runPath(journey(reopened), 360000)
             val tick = checkNotNull(drawn.get()).tick
             until("normal gameplay") { (drawn.get()?.tick ?: 0) >= tick + 2 }
             check(NightfallEnding.read(drawn.get()?.wildlife) == ending)
             saveAndRead()
+            if (reopened && !rot) fieldCombat()
             log("complete ending=$ending reopened=$reopened")
         } catch (t: Throwable) {
             log("failed $command $t cause=${t.cause}")

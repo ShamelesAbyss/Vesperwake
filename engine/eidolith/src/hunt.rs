@@ -834,11 +834,11 @@ impl VesperWorld {
             .wild
             .hunt
             .as_ref()
-            .map(|a| (a.boss, a.x as f32, a.y as f32, a.fight.max_health() as f32));
-        if let Some((boss, bx, by, max_hp)) = active_boss {
+            .map(|a| (a.boss, a.x as f32, a.y as f32, a.fight.max_health() as f32, a.fight.health() as f32));
+        if let Some((boss, bx, by, max_hp, hp)) = active_boss {
             self.leviathan
                 .ensure_mut()
-                .ensure_boss_rig(boss, bx, by, max_hp);
+                .ensure_boss_rig(boss, bx, by, max_hp).hp = hp;
         } else if let Some(s) = self.leviathan.get_mut() {
             s.boss_rig = None;
             s.boss_kind = None;

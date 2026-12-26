@@ -1291,6 +1291,7 @@ Java_com_shamelessabyss_vesperwake_EidolithNativeRuntime_nativeReadLeviathanFram
         written = eidolith_world_read_leviathan_frame_v2(
             host->runtime, reinterpret_cast<int32_t*>(stackBuf), static_cast<size_t>(cap));
     }
+    if (written > cap) return -1;
     if (written > 0) {
         env->SetIntArrayRegion(outInts, 0, written, stackBuf);
     }
