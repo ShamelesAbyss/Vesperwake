@@ -6,6 +6,7 @@ import kotlin.math.hypot
 fun checkMobileInput() {
     checkPinnedDrag()
     checkAureliaAim()
+    checkSteadyTouch()
     val input=MobileInput()
     input.configure(400.0,300.0,50.0)
     check(input.down(1,1.0,1.0) && input.down(3,399.0,1.0))
@@ -153,4 +154,99 @@ private fun checkAureliaAim(){
     check(finger.project(3,50f,20f,0.0,0.0,20f)==WorldPoint(0.0,-.75))
     finger.cancel()
     check(!finger.up(0,1112))
+}
+
+/** Match the field's view-local coordinates after insets, including a
+ * compact landscape pane and both portrait and rotated fold-sized panes. */
+private fun checkSteadyTouch() {
+    val views=listOf(Triple(320,520,20f),Triple(640,320,20f),Triple(1040,850,27f),
+        Triple(1080,2424,67.2f),Triple(2424,1080,81f),
+        Triple(2076,2152,81f),Triple(2152,2076,81f))
+    for((width,height,u) in views){
+        val mx=width/2f
+        val my=height/2f
+        val touch=WorldContact()
+        val game=Sandbox.begin(17)
+        repeat(40){game.tick()}
+        val col=kotlin.math.floor(game.x).toInt()-1
+        val floor=(0..20).first{game.tile(col,it)==Tile.MOSS}
+        fun start(tx:Int,ty:Int,now:Long):WorldPoint {
+            val px=mx+(tx+.5-game.x).toFloat()*u
+            val py=my+(ty+.5-game.y).toFloat()*u
+            check(px in 0f..width.toFloat() && py in 0f..height*.61f)
+            check(touch.down(17,px,py,now,steady=true))
+            return checkNotNull(touch.project(0,mx,my,game.x,game.y,u)).also {
+                check(it.column==tx && it.row==ty)
+            }
+        }
+        val point=start(col,floor,100)
+        val px=touch.x
+        val py=touch.y
+        repeat(6){tick->
+            game.tick(Input(move=-1))
+            // MOVE packets repeat the world finger while the other thumb walks.
+            check(!touch.move(2,0f,0f,u))
+            check(touch.move(17,px+if(tick%2==0)u*.06f else 0f,py-.03f*u,u))
+            check(touch.project(0,mx,my,game.x,game.y,u)===point)
+        }
+        check(WorldPoint.project(px,py,mx,my,game.x,game.y,u)?.column==col-1)
+        // A visible pin confers neither extra reach nor wall penetration.
+        check(ToolRay.exact(game.x+8,game.y,point,true,game::tile)==null)
+        check(ToolRay.exact(point.x+3,point.y,point,true){x,_->if(x==col+1 || x==col)Tile.STONE else Tile.AIR}==null)
+        val cut=checkNotNull(ToolRay.exact(game.x,game.y,point,true,game::tile))
+        check(cut==ToolRay.Cell(col,floor))
+        check(game.workMine(cut.x,cut.y)==MineResult.MINED)
+        check(!touch.up(17,350))
+        check(game.count(Tile.MOSS)==1 && game.tile(col-1,floor)==Tile.MOSS)
+        val build=start(col,floor-2,400)
+        repeat(8){
+            game.tick(Input(move=1))
+            check(touch.project(0,mx,my,game.x,game.y,u)===build)
+        }
+        val target=checkNotNull(ToolRay.exact(game.x,game.y,build,false,game::tile))
+        val memory=WorldAimMemory()
+        memory.pin(build,400)
+        check(touch.up(17,1500,placeOnRelease=true))
+        memory.release(1500)
+        check(memory.target(game.x,game.y,true,1501)===build)
+        check(memory.target(game.x,game.y,true,2150)==null)
+        check(game.place(target.x,target.y,Tile.MOSS))
+        check(target==ToolRay.Cell(col,floor-2) && game.count(Tile.MOSS)==0)
+        check(Sandbox.decode(game.encode()).tile(col,floor-2)==Tile.MOSS)
+
+        for(offset in 0..3){
+            check(touch.down(6,mx,my,100,steady=true))
+            val held=checkNotNull(touch.project(offset,mx,my,-5.25,2.25,u))
+            check(held.column== -6 && held.row==2-offset)
+            check(touch.move(6,mx+u*.1f,my,u))
+            check(touch.project(offset,mx,my,-4.0,1.25,u)===held)
+            // A drag tracks the latest camera immediately, including small
+            // subsequent movement. It can never become an extra tap on UP.
+            for(step in listOf(.25f,.28f,1.5f)){
+                val sx=mx+step*u
+                check(touch.move(6,sx,my,u))
+                val next=touch.project(offset,mx,my,-4.0,1.25,u)
+                check(next==WorldPoint.project(sx,my-offset*u,mx,my,-4.0,1.25,u))
+                check(touch.project(offset,mx,my,-3.0,1.25,u)===next)
+            }
+            check(!touch.up(6,154,true))
+        }
+        for(change in 0..2){
+            check(touch.down(9,mx,my,200,steady=true))
+            check(touch.project(0,mx,my,1.0,2.0,u)!=null)
+            check(touch.project(0,if(change==0)mx+1 else mx,if(change==1)my+1 else my,
+                1.0,2.0,if(change==2)u*1.2f else u)==null)
+            check(!touch.anchored && !touch.up(9,215,true))
+        }
+        check(touch.down(9,mx,my,300,steady=true))
+        check(touch.project(0,mx,my,1.0,2.0,u)!=null)
+        check(!touch.down(22,mx+u,my,350))
+        check(!touch.anchored && !touch.up(9,360,true) && !touch.up(22,361))
+        check(touch.down(12,mx,my,365,steady=false))
+        check(touch.project(0,mx,my,1.0,2.0,u)==WorldPoint(1.0,2.0))
+        check(touch.project(0,mx,my,2.0,1.0,u)==WorldPoint(2.0,1.0))
+        touch.cancel()
+        check(!touch.up(12,375,true))
+    }
+    println("STEADY_TOUCH_PASS 7 layouts, walking mine, earned placement and reopen, 4 offsets, drag, pinch and viewport reset")
 }

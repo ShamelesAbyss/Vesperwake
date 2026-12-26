@@ -28,6 +28,8 @@ internal class AureliaCursor(private val context:Context) {
     @Volatile var sensitivity=100;private set
     @Volatile var dead=15;private set
     @Volatile private var lift=0
+    private var steady=true
+    private var inDuel=false
     private val memory=WorldAimMemory()
     private val contact=WorldContact()
     @Volatile private var pinned=false
@@ -54,6 +56,7 @@ internal class AureliaCursor(private val context:Context) {
     private fun load() {
         cancel()
         lift=prefs.getInt(key+"lift",0).coerceIn(0,4)
+        steady=prefs.getBoolean(key+"steady",profile!=1)
         showHook=prefs.getBoolean(key+"hook",true)
         smart=prefs.getBoolean(key+"smart",profile!=2)
         fire=prefs.getBoolean(key+"fire",profile!=2)
@@ -95,6 +98,14 @@ internal class AureliaCursor(private val context:Context) {
         val form=LinearLayout(owner).apply {orientation=LinearLayout.VERTICAL;setPadding(20,8,20,8)}
         val move=CheckBox(owner).apply { text="Movement Stick Aim";isChecked=movement;form.addView(this) }
         val hook=CheckBox(owner).apply { text="Preview grapple anchor";isChecked=showHook;form.addView(this) }
+        val holdTile=CheckBox(owner).apply {
+            text="Keep touched tile while walking outside hunts"
+            isChecked=steady
+            form.addView(this)
+        }
+        form.addView(TextView(owner).apply {
+            text="Hold still to keep the tile. Drag to retarget. Turn off to aim under your finger as the world moves."
+        })
         val contact=Spinner(owner).apply {
             adapter=ArrayAdapter(owner,android.R.layout.simple_spinner_dropdown_item,listOf(
                 "Touch aim · use global offset","Touch aim · under finger",
@@ -128,12 +139,14 @@ internal class AureliaCursor(private val context:Context) {
             .setView(ScrollView(owner).apply {addView(form)})
             .setNegativeButton("Cancel",null).setPositiveButton("Save"){_,_->
                 prefs.edit().putBoolean(id+"hook",hook.isChecked).putInt(id+"lift",contact.selectedItemPosition).putBoolean(id+"move",move.isChecked).putInt(id+"grid",gridChoice.selectedItemPosition)
+                    .putBoolean(id+"steady",holdTile.isChecked)
                     .putInt(id+"alpha",alpha.progress+5).putInt(id+"gain",gain.progress+50)
                     .putInt(id+"dead",zone.progress+5).apply()
                 if(id==key)load()
             }.create()
     }
     fun camera(x:Double,y:Double,midX:Float,midY:Float,size:Float,road:WaterRoad?) {
+        inDuel=road?.duel==true
         val changed=x!=cameraX || y!=cameraY || midX!=mx || midY!=my || size!=unit
         cameraX=x;cameraY=y;mx=midX;my=midY;unit=size
         if(changed && direct)sample(SystemClock.uptimeMillis())
@@ -168,8 +181,10 @@ internal class AureliaCursor(private val context:Context) {
         dragging=true
     }
     private fun sample(now:Long) {
+        val anchored=contact.anchored
         val aim=contact.project(touchOffset,mx,my,cameraX,cameraY,unit)
         if(aim==null){direct=false;memory.clear();pinned=false;return}
+        if(anchored && pinned)return
         pinned=true
         memory.pin(aim,now)
         lastTouch=now
@@ -182,7 +197,7 @@ internal class AureliaCursor(private val context:Context) {
             MotionEvent.ACTION_DOWN,MotionEvent.ACTION_POINTER_DOWN -> {
                 if(e.actionMasked==MotionEvent.ACTION_DOWN)contact.cancel()
                 if(e.getY(i)>=top || unit<=0f || dragging)return false
-                if(!contact.down(id,e.getX(i),e.getY(i),now)){
+                if(!contact.down(id,e.getX(i),e.getY(i),now,steady && !inDuel)){
                     direct=false;memory.clear();pinned=false;return false
                 }
                 locked=false;since=now
@@ -200,7 +215,11 @@ internal class AureliaCursor(private val context:Context) {
             MotionEvent.ACTION_UP,MotionEvent.ACTION_POINTER_UP -> {
                 if(id==contact.owner){
                     contact.move(id,e.getX(i),e.getY(i),unit)
-                    sample(now);direct=false
+                    sample(now)
+                    // Start the movement-aim grace period at release, even
+                    // after a stationary hold lasting several seconds.
+                    if(pinned){memory.release(now);lastTouch=now}
+                    direct=false
                 }
                 return contact.up(id,now,placing) && fire && pinned
             }
