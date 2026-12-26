@@ -59,7 +59,7 @@ internal class AureliaHud {
         val remaining=if(next==1 && w!=null && w[6]>0)(60*w[15]/w[6]).coerceIn(0,60) else 0
         // The last eleven ticks are the perfect guard window. This ring
         // only cues timing. The authoritative impact still tests position.
-        val beat=if(next==1 && skill?.guardRest==0 && w!=null && w[15] in 1..24)w[15] else 0
+        val beat=guardCue(next,w?.get(15) ?: 0,skill?.guardRest ?: -1)
         val redraw=windup!=remaining || focus!=focusStep || beat!=guardBeat
         guardBeat=beat
         windup=remaining

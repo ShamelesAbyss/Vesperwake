@@ -10,6 +10,15 @@ internal class NightLoadouts(private val book:NightEquipment) {
         const val MAX=0x0fffffff
         val names=listOf("Vanguard","Volley","Ward")
         fun bit(id:Int)=if(id in 1..KIT_LAST) 1 shl (id-1) else 0
+
+        // OAT1 retires the original hero permanently. Only the current field
+        // page describes whether the Surveyor is alive, including after 168.
+        fun available(panel:RootsPanel?,duel:Boolean)=
+            panel!=null && !duel && !panel.dead && panel.tabCount==6
+        fun key(slot:String,seed:Long?,hero:HeroIdentity?,oath:HeroOath?):String {
+            val owner=if(oath?.retired==true) "surveyor_${oath.world}" else hero?.id.toString()
+            return "fit_${slot}_${seed}_$owner"
+        }
     }
 
     private val slots=WornSlot.entries

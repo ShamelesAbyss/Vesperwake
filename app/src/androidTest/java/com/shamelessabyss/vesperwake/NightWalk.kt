@@ -229,6 +229,12 @@ internal class NightWalk(
                 val damage=counter[12]-result[12]
                 check((result[5] ushr 11 and 4095)==damage && result[5] and (1 shl 23)!=0)
                 check((flight()[27] ushr 12 and 15)>0 && result[8]!=88)
+                // On the impact tick the 12-tick blossom is only 1/13 open.
+                // Let real gameplay expand it while the damage is still visible.
+                idle(6)
+                val bloom=flight()[27]
+                check(bloom and 15==7 && (bloom ushr 12 and 15) in 1..7)
+                check((wild()[5] ushr 6 and 31)>0)
                 photo("briar-return")
                 return
             }

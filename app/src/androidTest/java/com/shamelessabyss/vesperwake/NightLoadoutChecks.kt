@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 package com.shamelessabyss.vesperwake
 
-/** Host checks for the Gear editor. tests/kit.rs covers the live expedition. */
+/** Host checks for the Gear editor. kit.rs and deep_country_drift.rs replay live expeditions. */
 internal object NightLoadoutChecks {
     @JvmStatic fun main(args:Array<String>) {
         verify()
-        println("LOADOUT_PASS starter prompts, hand conflicts, quiver counts, remapped slots, stale and invalid reports")
+        println("LOADOUT_PASS starter prompts, hand conflicts, quiver counts, remapped slots, Surveyor succession, stale and invalid reports")
     }
 
     fun verify() {
+        surveyorFavorites()
         fun bits(vararg ids:Int)=ids.fold(0){mask,id -> mask or NightLoadouts.bit(id)}
         fun source(owned:Set<Int>,worn:Set<Int> = emptySet()):NightLoadouts {
             val page=IntArray(28)
@@ -64,5 +65,29 @@ internal object NightLoadoutChecks {
             }
         }
         check(full.worn==bits(1,6,7))
+    }
+
+    private fun surveyorFavorites() {
+        fun market(hp:Int,profile:Int=2)=RootsPanel(3,IntArray(28).apply { this[7]=hp },
+            IntArray(0),IntArray(0),IntArray(28).apply { this[9]=profile })
+        fun oath(state:Int)=checkNotNull(HeroOath.read(IntArray(28).apply {
+            this[0]=0x4f415431
+            this[1]=state
+            for(i in 2..5) this[i]=0x51515151
+            for(i in 6..9) this[i]=0x36363636
+        }))
+        val original=HeroIdentity.newHero().copy(id=oath(1).hero)
+        val before=NightLoadouts.key("A",40101L,original,oath(1))
+        check(before=="fit_A_40101_${original.id}")
+        check(!NightLoadouts.available(market(0),false))
+        // Immediately after New scout the wardrobe can still cache the
+        // retired hero and state 2. A reload returns state 3 and no hero.
+        val live=market(100)
+        check(NightLoadouts.available(live,false))
+        val successor=NightLoadouts.key("A",40101L,original,oath(2))
+        check(successor!=before && successor==NightLoadouts.key("A",40101L,null,oath(3)))
+        check(successor!=NightLoadouts.key("A",40101L,null,null))
+        check(!NightLoadouts.available(live,true))
+        check(!NightLoadouts.available(market(100,0),false))
     }
 }

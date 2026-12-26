@@ -2559,8 +2559,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         if(frame.moss>0)return Tile.MOSS
         return Tile.AIR
     }
-    private val ability=java.util.concurrent.atomic.AtomicReference<Skill?>()
-    private data class Skill(val verb:Int,val vector:Int,val generation:Long,val sid:Long)
+    private val ability=SkillQueue()
     var onCombatHud:((WaterRoad?,Int)->Unit)?=null
     private fun encodeAim(x:Double,y:Double):Int {
         val n=hypot(x,y)
@@ -2598,18 +2597,20 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     }
     fun skill(verb:Int) {
         if(!gameplayAllowed || !atPlayerCamera())return
-        if(verb==262 && latest?.road?.duel!=true){guard.set(1);return}
-        val road=latest?.road ?: return
-        val input=resolvedControls()
-        val v=if(input.aimActive)encodeAim(input.aimX,input.aimY)
-              else encodeAim(input.moveAxis,if(input.moveVerticalAxis< -.12)input.moveVerticalAxis else -1.0)
+        val hero=latest
+        if(verb==262 && hero?.road?.duel!=true){guard.set(1);return}
+        val road=hero?.road ?: return
         val action=if(verb==259 && road.duel)263 else verb
-        val vector=if(action==263 && !input.aimActive){
-            val target=road.wild ?: return
-            val hero=latest ?: return
-            encodeAim(target[2]/16.0-hero.x,target[3]/16.0-hero.y)
-        }else v
-        ability.compareAndSet(null,Skill(action,vector,controlsGeneration.toLong(),road.session))
+        val input=resolvedControls(if(action==263) hero else null)
+        val vector=when {
+            input.aimActive -> encodeAim(input.aimX,input.aimY)
+            action==263 -> {
+                val target=road.wild ?: return
+                encodeAim(target[2]/16.0-hero.x,target[3]/16.0-hero.y)
+            }
+            else -> encodeAim(input.moveAxis,if(input.moveVerticalAxis< -.12)input.moveVerticalAxis else -1.0)
+        }
+        ability.offer(SkillTap(action,vector,controlsGeneration.toLong(),road))
     }
     fun interact(){
         val target=currentRoad()
@@ -2920,8 +2921,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
 
     fun hasPatternBook():Boolean {
         val road=latest?.road ?: return false
-        val panel=road.roots ?: return false
-        return !road.duel && !panel.dead && panel.tabCount==6
+        return NightLoadouts.available(road.roots,road.duel)
     }
     fun readPatternBook(deliver:(Long,IntArray)->Unit) {
         val sid=nativeWorldSessionId
@@ -2934,7 +2934,9 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 post { if(live()) deliver(sid,page) }
         }
     }
-    fun outfitKey(hero:HeroIdentity?)="fit_${slot.name}_${latest?.seed}_${hero?.id}"
+    fun outfitKey(hero:HeroIdentity?)=NightLoadouts.key(slot.name,latest?.seed,hero,oath)
+    private fun canFitOutfit()=allowSave && !encounter.isExhausted && atPlayerCamera() &&
+        rustBellSite==null && hasPatternBook()
     fun previewOutfit(session:Long,mask:Int,deliver:(IntArray)->Unit) {
         val opened=menuGate
         fun live()=active && opened.open && menuGate===opened && session>0 && session==nativeWorldSessionId
@@ -2942,8 +2944,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         WorldLane.worker.execute {
             if(!live()) return@execute
             val page=IntArray(28)
-            if(allowSave && !encounter.isExhausted && atPlayerCamera() && rustBellSite==null &&
-                oath?.retired!=true && hasPatternBook()) {
+            if(canFitOutfit()) {
                 nativeWorldRuntime?.waterRoad(session,NightLoadouts.PREVIEW or mask,0,RootsPanel.QUERY,page)
             }
             post { if(live()) deliver(page) }
@@ -3627,9 +3628,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             // own modal. Never route a kit mask through a tile or hunt tap.
             outfit.getAndSet(null)?.let { fit ->
                 val accepted=fit.session==nativeWorldSessionId && fit.resume==gate.revision &&
-                    active && menuGate===gate && !gate.open && viewportGate===viewport && allowSave &&
-                    !encounter.isExhausted && atPlayerCamera() && rustBellSite==null &&
-                    oath?.retired!=true && hasPatternBook() &&
+                    active && menuGate===gate && !gate.open && viewportGate===viewport && canFitOutfit() &&
                     nativeWorldRuntime?.waterRoad(fit.session,fit.revision,NightLoadouts.EQUIP,fit.mask,roadBuffer)==1
                 val label=if(accepted) {
                     changed=true
@@ -3650,18 +3649,20 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     if(!pick.selected) save()
                 } else post { if(active) Toast.makeText(context,"Open the pack again to refresh patterns.",Toast.LENGTH_SHORT).show() }
             }
-            ability.getAndSet(null)?.let { cmd ->
-                val w=latest?.road?.wild
+            ability.drain { cmd ->
+                val current=latest?.road
+                val w=current?.wild
                 if(w!=null && cmd.sid==nativeWorldSessionId && cmd.generation==controlsGeneration.toLong() &&
                     atPlayerCamera() && !encounter.isExhausted && rustBellSite==null && allowSave &&
                     active && menuGate===gate && !gate.open && viewportGate===viewport) {
-                    val ok=nativeWorldRuntime?.waterRoad(cmd.sid,w[10],cmd.verb,cmd.vector,roadBuffer)==1
+                    val ok=cmd.matches(current) &&
+                        nativeWorldRuntime?.waterRoad(cmd.sid,w[10],cmd.verb,cmd.vector,roadBuffer)==1
                     if(ok) {
                         changed=true
                         g.syncFromNativeSnapshot()
-                        if(cmd.verb==261 || cmd.verb==263 && latest?.road?.scenery?.skillKind in 3..5) save()
+                        if(cmd.verb==261 || cmd.verb==263 && cmd.kind in 3..5) save()
                         val launched=cmd.verb==263 && (w[14]==1 || w[14]==3)
-                        val sound=if(launched)NightSound.launch(latest?.road?.scenery?.skillKind ?: 0) else null
+                        val sound=if(launched)NightSound.launch(cmd.kind) else null
                         post {
                             if(active && !menuGate.open && nativeWorldSessionId==cmd.sid){
                                 if(sound!=null && isNativeAudioActive())onNativeSound(sound,6,.62f,0f,0f)
@@ -3671,7 +3672,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     } else if(cmd.verb!=262) post {
                         Toast.makeText(context,when(cmd.verb){
                             263->if(w[14]==3)"Parry or evade at the last moment, then return the attack."
-                                else if(latest?.road?.scenery?.skillKind==0)"Equip arrows in the Kit."
+                                else if(cmd.kind==0)"Equip arrows in the Kit."
                                 else "Launch during the windup when the skill lights up."
                             259->"Aim up at a solid ledge within ten tiles outside a hunt."
                             260->"Claim the Reed Regent’s relic, then ride outside a hunt."
@@ -4439,7 +4440,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.VIRTUAL_KEY)
     }
     fun resetControl() {
-        cursor.cancel();attackTap.set(null);presentedBuild=null;ability.set(null)
+        cursor.cancel();attackTap.set(null);presentedBuild=null;ability.clear()
         overlayPointer=-1
         roadDown=null; roadTarget=null; roadPointer=-1; roadTap.set(null)
         clearSwitchback()
@@ -4478,7 +4479,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         val targets=ToolRay.trace(x,y,input.aimX,input.aimY,range,tile)
         return (if(mine) targets.mine else targets.build)?.let { Dig(it.x,it.y) }
     }
-    private fun resolvedControls():MobileIntent {
+    private fun resolvedControls(castFrame:Frame?=null):MobileIntent {
         val touch=mobile
         val remote=hardware
         val aiming=touch.aimActive||remote.aiming
@@ -4489,10 +4490,10 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             // Controllers retain explicit trigger/Use admission; touch auto-mine belongs only to its reducer.
             mineRequested=aiming && (touch.mineRequested || hardwareUse || (buttonUse && remote.aiming)),
             aimStick=if(touch.aimActive) touch.aimStick else null)
-        val f=latest
+        val f=castFrame ?: latest
         if(!BuildConfig.NIGHTFALL || f==null || remote.aiming || armedCamp!=null ||
             stepLease.blocksOrdinary(aimRise))return base
-        return cursor.resolve(base,f.x,f.y,f.road)
+        return cursor.resolve(base,f.x,f.y,f.road,cast=castFrame!=null)
     }
     fun hardwareAxes(next:ExternalAxes) {
         if(next.aiming && !hardware.aiming) newBuildAim()

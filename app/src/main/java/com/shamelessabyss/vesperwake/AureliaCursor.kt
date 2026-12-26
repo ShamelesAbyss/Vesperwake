@@ -213,7 +213,7 @@ internal class AureliaCursor(private val context:Context) {
     }
     /** Direction and magnitude are independent from walking. A lock can
      * track a live WLD1 boss only. Rust evaluates timing, ammo, reach and walls. */
-    fun resolve(base:MobileIntent,x:Double,y:Double,road:WaterRoad?,trigger:Boolean=false):MobileIntent {
+    fun resolve(base:MobileIntent,x:Double,y:Double,road:WaterRoad?,trigger:Boolean=false,cast:Boolean=false):MobileIntent {
         val w=road?.wild
         val tracking=locked && !direct && !dragging && !base.aimActive && w!=null && w[11]==boss && w[14] in 1..3
         val now=SystemClock.uptimeMillis()
@@ -222,12 +222,13 @@ internal class AureliaCursor(private val context:Context) {
         val saved=memory.target(x,y,walking && !held,now)
         val follow=walking && saved==null
         val manual=direct || dragging
-        val target=when {
+        val selected=when {
             tracking -> WorldPoint(w!![2]/16.0,w[3]/16.0)
             manual -> saved
             base.aimActive || follow -> null
             else -> saved
         }
+        val target=if(cast) huntCastPoint(w,base.aimActive,selected) else selected
         val dx=target?.let { it.x-x } ?: if(follow)base.moveAxis else base.aimX
         val dy=target?.let { it.y-y } ?: if(follow)base.moveVerticalAxis else base.aimY
         val length=hypot(dx,dy)
