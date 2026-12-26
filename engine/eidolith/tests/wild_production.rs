@@ -562,6 +562,11 @@ fn starter_throw_parry_and_relic_from_played_world() {
             assert_eq!(w[16], 3);
             match w[14] {
                 1 if w[15] == 6 => {
+                    let rig = game.vesper().leviathan.get().unwrap().boss_rig.as_ref().unwrap();
+                    assert_eq!(rig.parts[0].broken, actions == 0);
+                    if actions > 0 {
+                        assert_eq!(rig.parts[0].hp, rig.parts[0].max_hp);
+                    }
                     assert!(game.road_use(sid, rev, 262, 0));
                 }
                 1 if !threw && w[5] & 1 != 0 && w[15] * 2 <= w[6] => {
@@ -582,6 +587,15 @@ fn starter_throw_parry_and_relic_from_played_world() {
                     }
                     assert!(game.road_use(sid, rev, 258, 65536 - 100));
                     last_hp = game.vesper().wild_frame()[12];
+                    if actions == 0 {
+                        // The starter axe opened the actual plate. A perfect
+                        // defense earns 90 damage, the exposed core takes 126.
+                        assert_eq!(w[12] - last_hp, 126);
+                        let rig = game.vesper().leviathan.get().unwrap().boss_rig.as_ref().unwrap();
+                        assert_eq!(rig.hp, last_hp as f32);
+                        assert!(rig.parts[0].broken && rig.parts[0].hp == 0.);
+                        assert_eq!(rig.parts[1].hp, rig.hp);
+                    }
                     actions += 1;
                 }
                 4 => {
@@ -652,5 +666,64 @@ fn a_late_parry_turns_the_regents_attack_into_a_living_bloom() {
             wounded && launched && resolved,
             "failed to reverse on {seed}"
         );
+    }
+}
+
+#[test]
+fn split_plate_still_requires_defense_and_rewards_a_real_bloom_hit() {
+    use eidolith::runtime::EidolithRuntime;
+    for (split, defend) in [(true, false), (false, true), (true, true)] {
+        let mut game = EidolithRuntime::new(Default::default()).unwrap();
+        let sid = game.vesper_decode(&home(40101, 81).encode_save()).unwrap();
+        assert!(game.road_use(sid, game.vesper().wild_frame()[10] as u32, 85, 0));
+        let mut threw = false;
+        let mut casting_from = None;
+        let mut resolved = false;
+        for _ in 0..500 {
+            game.vesper_step_tick(0., false);
+            let w = game.vesper().wild_frame();
+            let rev = w[10] as u32;
+            let aim = {
+                let x = f64::from(w[2]) / 16. - game.vesper().x;
+                let y = f64::from(w[3]) / 16. - game.vesper().y;
+                (((x * 100. / x.hypot(y)).round() as i32) << 16)
+                    | ((y * 100. / x.hypot(y)).round() as i32 & 65535)
+            };
+            if w[14] == 1 && split && !threw && w[5] & 1 != 0 && w[15] * 2 <= w[6] {
+                assert!(game.road_use(sid, rev, 263, aim));
+                threw = true;
+            } else if w[14] == 1 && w[15] == 6 {
+                assert_eq!(w[5] & 24 == 24, split);
+                if defend {
+                    assert!(game.road_use(sid, rev, 262, 0));
+                }
+            } else if w[14] == 3 {
+                if !defend {
+                    assert_eq!(w[16], 2);
+                    assert_eq!(w[5] & 25, 24);
+                    assert!(!game.road_use(sid, rev, 258, aim));
+                    assert!(!game.road_use(sid, rev, 263, aim));
+                    resolved = true;
+                    break;
+                }
+                if let Some(before) = casting_from {
+                    if before != w[12] {
+                        // The same aimed Briar bloom has the exposed bonus
+                        // only after the starter axe split this cycle's plate.
+                        assert_eq!(before - w[12], if split { 112 } else { 80 });
+                        assert_eq!(w[5] & 1, 0);
+                        let rig = game.vesper().leviathan.get().unwrap().boss_rig.as_ref().unwrap();
+                        assert_eq!(rig.hp, w[12] as f32);
+                        resolved = true;
+                        break;
+                    }
+                } else {
+                    assert_eq!(game.presentation_page(96)[24] >> 8 & 31, 16 + 7);
+                    assert!(game.road_use(sid, rev, 263, aim));
+                    casting_from = Some(w[12]);
+                }
+            }
+        }
+        assert!(resolved && threw == split);
     }
 }

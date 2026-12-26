@@ -97,7 +97,13 @@ impl Hunt {
         )
     }
 
-    fn reverse_hit(&mut self, kind: i32, hollow: bool, precise: bool) {
+    fn reverse_hit(
+        &mut self,
+        cell: &mut crate::leviathan_bridge::LeviathanCell,
+        kind: i32,
+        hollow: bool,
+        precise: bool,
+    ) {
         let before = self.fight.health();
         let rate = match kind {
             7 => 36,
@@ -115,7 +121,7 @@ impl Hunt {
             self.cast.bloom_used = true;
         }
         // The Unstruck Bell's double counter or resonator rule also applies here.
-        self.fight.hit(if hollow { (force + 3) / 4 } else { force });
+        self.strike_part_core(cell, force, hollow);
         self.echo = hollow;
         self.hit = true;
         self.follow_up = true;
@@ -351,9 +357,9 @@ impl VesperWorld {
                     // to the edge of the hit radius, which differs between spells.
                     let cross = dx * s.vy - dy * s.vx;
                     let precise = cross * cross <= 0.04 * (s.vx * s.vx + s.vy * s.vy);
-                    a.reverse_hit(s.kind, hollow, precise);
+                    a.reverse_hit(&mut self.leviathan, s.kind, hollow, precise);
                 } else {
-                    a.spell_hit(s.kind, middle && distance < 0.16);
+                    a.spell_hit(&mut self.leviathan, s.kind, middle && distance < 0.16);
                 }
                 self.wild.serial = (self.wild.serial + 1) % 100000;
                 s.burst = 12;

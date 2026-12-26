@@ -552,6 +552,7 @@ internal class NightPack(
                 note("Answer on Trail","During the warning choose Deflect for Snare, Quake, Undertow, Gust, Fracture or Meteor. Choose Ground for Thorns, Silence, Lightning, Ember or Spores. The correct answer protects you. A return takes tighter timing.")
                 note("Perfect defense","Tap the shield just before contact while still inside the mark, or leave danger in the last third of a second in Deep Country or River. The Star Mantle widens the dodge window to half a second. A perfect defense restores 40 focus.")
                 note("Two openings","Aim for the moving gold target to crack the shell. That hit cannot finish a hunt. Defend the impact and wait for the core to open. Twin knives and the Fen sickle can strike twice. A perfect defense adds 50% to a normal counter.")
+                note("Split the plate","Land a heavy strike, Throw axe, Frost arrow or Bell pulse on the moving mark. Watch for the split shell, then defend. When the halves spread, your counters and returned spells hit 40% harder until the next warning.")
                 note("Claim at the core","Come within three tiles of the original call site. Clear walls and bring the full offering. Tap Take relic to spend it. Stay within ten tiles across and nine up or down during the fight or the hunt ends.")
             }
             2 -> {

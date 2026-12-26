@@ -65,7 +65,52 @@ internal object NightHuntChecks {
         println("HUNT_INPUT_PASS socket and manual aim, live guard, stale returns, simultaneous guard and cast")
     }
 
+    private fun verifyPlate() {
+        val w=IntArray(28)
+        w[0]=0x574c4431
+        w[2]=-40
+        w[3]=76
+        w[4]=180
+        val split=8 or 16
+        check(HuntPlate.cue(1,split,null)?.contains("Block or dodge")==true)
+        check(HuntPlate.cue(3,split,null)==null)
+        check(HuntPlate.cue(3,split or 1,null)?.contains("Strike now")==true)
+        check(HuntPlate.cue(3,split or 1,"Briar bloom")?.contains("Briar bloom +40%")==true)
+        for(flags in listOf(0,1,8,9,17))check(HuntPlate.cue(3,flags,"Nova")==null)
+        val b=LumenQuadBatch(82,reserveForHud=12)
+        for(id in 1..10) for(phase in 0..5) for(flags in listOf(0,8,16,24,25,25 or (24 shl 6))) {
+            w[5]=flags
+            w[11]=id
+            w[14]=phase
+            b.clear()
+            HuntPlate.draw(b,w,80f,60f,32f,-3.5,4.25,reserve=54)
+            val visible=flags and split==split && (phase in 1..2 || phase==3 && flags and 1!=0)
+            check(b.count==(if(visible)16 else 0) && b.dropped==0 && b.canFitScene(54))
+            for(i in 0 until b.count){
+                val o=i*16
+                val x=b.floats[o]
+                val y=b.floats[o+1]
+                val x1=b.floats[o+2]
+                val y1=b.floats[o+3]
+                check(x<x1 && y<y1 && y>=60f && y1<=92f)
+                // Aim projects to (112,76). The mark is .36 tiles wide on either side.
+                check(x1<=100f || x>=124f)
+            }
+        }
+        w[14]=3
+        w[5]=split or 1
+        b.clear()
+        b.rect(0f,0f,1f,1f,-1)
+        HuntPlate.draw(b,w,80f,60f,32f,-3.5,4.25,reserve=54)
+        check(b.count==1 && b.attempted==1)
+        b.clear()
+        w[0]=0
+        HuntPlate.draw(b,w,80f,60f,32f,-3.5,4.25)
+        check(b.count==0)
+    }
+
     fun verify() {
+        verifyPlate()
         verifyInputs()
         val routes=HuntNotes.routes
         val arts=HuntNotes.returns

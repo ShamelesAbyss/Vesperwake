@@ -8,7 +8,7 @@ pub(super) struct Tactics {
     pub rearm: i32,
     pub dodge: bool,
     flank: i32,
-    pierced: bool,
+    pub(super) pierced: bool,
     pub stagger: bool,
     critical: bool,
     pub(super) arcane: bool,
@@ -95,7 +95,12 @@ impl Hunt {
         self.tactics.pierced || self.fight.health() <= 1
     }
 
-    pub(super) fn spell_hit(&mut self, kind: i32, precise: bool) {
+    pub(super) fn spell_hit(
+        &mut self,
+        cell: &mut crate::leviathan_bridge::LeviathanCell,
+        kind: i32,
+        precise: bool,
+    ) {
         let before = self.fight.health();
         let base = self.boss.profile().health / 12;
         let rate = match kind {
@@ -108,10 +113,8 @@ impl Hunt {
         };
         let force = base * rate / 100;
         let damage = if precise { force + force / 2 } else { force };
-        self.fight.hit(damage.min(before.saturating_sub(1)));
+        self.strike_plate(cell, damage, matches!(kind, 1 | 4 | 6));
         self.tactics.arcane = kind >= 3;
-        self.tactics.stagger = matches!(kind, 1 | 4 | 6);
-        self.tactics.pierced = true;
         self.impact(before, precise, 10);
     }
 
@@ -224,11 +227,7 @@ impl VesperWorld {
                 damage += damage / 3;
             }
             a.tactics.arcane = arcane;
-            a.fight.hit(damage.min(a.fight.health() - 1));
-            a.tactics.pierced = true;
-            // Stagger extends the exposed core after a successful defense.
-            // Never silently cancel or move an already warned strike.
-            a.tactics.stagger = heavy || arcane;
+            a.strike_plate(&mut self.leviathan, damage, heavy || arcane);
             a.impact(before, critical, recovery);
         }
         self.wild.serial = (self.wild.serial + 1) % 100000;
@@ -255,7 +254,7 @@ impl VesperWorld {
         if a.tactics.dodge {
             force += force / 2;
         }
-        a.fight.hit(if hollow { (force + 3) / 4 } else { force });
+        a.strike_part_core(&mut self.leviathan, force, hollow);
         a.echo = hollow;
         a.hit = a.follow_up || !self.roots.kit.paired();
         a.follow_up = true;
