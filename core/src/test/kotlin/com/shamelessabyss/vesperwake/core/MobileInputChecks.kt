@@ -109,6 +109,7 @@ private fun checkPinnedDrag() {
 fun main()=checkMobileInput()
 
 private fun checkAureliaAim(){
+    checkDirectUseOwnership()
     val query=GrapplePreview.page((-40 shl 16) or (-90 and 65535))
     check(query==0x484bd8a6)
     check(GrapplePreview.page(100 shl 16)==0)
