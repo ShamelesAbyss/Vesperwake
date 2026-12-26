@@ -4,6 +4,7 @@ use crate::genesis::Matter;
 use crate::vesper_world::{VesperWorld, MAX_EDITS, TILE_AIR, TILE_BEDROCK, TILE_EARTH, TILE_LUMEN};
 
 mod kiln;
+pub(crate) mod vault;
 mod shore;
 pub(crate) mod wayfire;
 mod stall;
@@ -57,6 +58,7 @@ pub struct Hearth {
     earth: i32,
     packs: Vec<Pack>,
     lights: wayfire::Lights,
+    vaults: vault::Ledger,
     line: Option<shore::Line>,
 }
 
@@ -74,6 +76,7 @@ impl Default for Hearth {
             earth: STOCK,
             packs: Vec::new(),
             lights: Default::default(),
+            vaults: Default::default(),
             line: None,
         }
     }
@@ -95,6 +98,7 @@ impl Hearth {
         }
         let mut b = Vec::with_capacity(64 + self.packs.len() * 44);
         self.lights.write(&mut b);
+        self.vaults.write(&mut b);
         b.extend(if self.oath.is_some() {
             b"HRT2"
         } else {
@@ -135,8 +139,9 @@ impl Hearth {
             return Ok(Self::default());
         }
         // Fixed-width records. Check every length before allocation or indexing.
-        if b.len() > 79 + 44 * MAX_PACKS + wayfire::Lights::MAX { return Err(BAD) }
+        if b.len() > 79 + 44 * MAX_PACKS + wayfire::Lights::MAX + vault::Ledger::MAX { return Err(BAD) }
         let lights = wayfire::Lights::read(&mut b,half_width.map(|x|x/spacing))?;
+        let vaults = vault::Ledger::read(&mut b, half_width)?;
         if b.len() < 59 || b.len() > 79 + 44 * MAX_PACKS {
             return Err(BAD);
         }
@@ -193,7 +198,9 @@ impl Hearth {
         {
             return Err(BAD);
         }
-        if lights != wayfire::Lights::default() && home.is_none() { return Err(BAD) }
+        if home.is_none() && (lights != wayfire::Lights::default() || vaults != vault::Ledger::default()) {
+            return Err(BAD);
+        }
         let mut packs = Vec::with_capacity(n);
         let mut prev = 0;
         for _ in 0..n {
@@ -230,6 +237,7 @@ impl Hearth {
             earth,
             packs,
             lights,
+            vaults,
             line: None,
         })
     }
@@ -326,6 +334,11 @@ impl VesperWorld {
     }
     pub fn hearth_valid(&self) -> bool {
         let h = &self.roots.hearth;
+        if h.vaults != vault::Ledger::default()
+            && self.world_plan().and_then(|p| p.watershed.as_ref()?.atlas.as_ref()).is_none()
+        {
+            return false;
+        }
         if h.oath.is_some()
             && (self.terrain_version() < 2 || !self.roots.active || h.home.is_none())
         {

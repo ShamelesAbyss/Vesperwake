@@ -741,3 +741,5 @@ fn forged_cliff_extreme() {
     let w = VesperWorld::begin_forged(key, 1, ForgeConfig([3; 24])).unwrap();
     hike(w, seed, size, false);
 }
+
+mod vault;
