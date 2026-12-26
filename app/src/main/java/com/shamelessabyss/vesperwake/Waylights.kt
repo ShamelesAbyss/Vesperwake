@@ -12,13 +12,14 @@ import kotlin.math.floor
 internal class Waylights {
     companion object {
         // At most five flint faces (6 each) or four and one bank vignette
-        // (up to 38). Reserve a complete drawing ahead of the shadow pass.
+        // (up to 38). Live blight signs spend from this same limit first.
         const val LIMIT=64
         private const val WATER=1 shl 3
         private const val MOSS=(3 shl 3) or 1
     }
     private var raster:IntArray?=null
     private var tags:ByteArray?=null
+    private var colony:IntArray?=null
     private var x=0
     private var y=0
     private var left=0
@@ -29,6 +30,12 @@ internal class Waylights {
     fun clear() {
         raster=null
         tags=null
+        colony=null
+    }
+
+    /** Only attach the immutable observation after this frame's soil. */
+    fun blight(page:IntArray?) {
+        colony=if(raster!=null) page else null
     }
 
     fun stage(tiles:IntArray,natural:ByteArray?,cols:Int,rows:Int,ox:Int,oy:Int,
@@ -67,6 +74,7 @@ internal class Waylights {
     fun draw(b:LumenQuadBatch,tiles:IntArray,cols:Int,baseX:Int,baseY:Int,light:LightField?,
              surface:StrataSlice?,ox:Float,oy:Float,u:Float,width:Int,height:Int) {
         val field=tags
+        val page=colony
         val matching=raster===tiles
         clear()
         if(!matching || field==null || light==null || surface==null ||
@@ -75,6 +83,8 @@ internal class Waylights {
             !u.isFinite() || u<12f || !ox.isFinite() || !oy.isFinite() || width<1 || height<1 ||
             light.at(x+left,y+top)<=0 || !b.canFitScene(LIMIT) || b.count+LIMIT>b.maxQuads/3) return
 
+        val stop=b.count+LIMIT
+        val blooms=BlightFlora.paint(b,page,tiles,field,light,x,y,ox,oy,u,width,height,tick)
         var nearest=3
         var bank=0
         var shore=0
@@ -92,14 +102,16 @@ internal class Waylights {
             val sx=ox+c*u
             val sy=oy+r*u
             if(sx<0f || sy<u || sx+u>width || sy+u>height) continue
+            if(BlightFlora.occupied(page,blooms,c+left,r+top)) continue
             if(material==FieldSigns.STONE) {
-                flint(b,sx,sy,u,c+left)
+                if(b.count+6<=stop) flint(b,sx,sy,u,c+left)
                 continue
             }
             if((material!=FieldSigns.SAND && material!=MOSS) || abs(c-x)>=nearest) continue
             for(dir in -1..1 step 2) {
                 val other=c+dir
                 if(!visible(tiles,field,light,other,r) || sx+dir*u<0f || sx+(dir+1)*u>width) continue
+                if(BlightFlora.occupied(page,blooms,other+left,r+top)) continue
                 val adjacent=field[index+dir].toInt() and 255
                 if((adjacent and 7)!=tiles[index+dir]) continue
                 if(adjacent==FieldSigns.STONE && material==FieldSigns.SAND) {
@@ -118,7 +130,7 @@ internal class Waylights {
                 break
             }
         }
-        if(side==0) return
+        if(side==0 || b.count+38>stop) return
         val sx=ox+(bank+.5f)*u
         val sy=oy+shore*u
         val phase=((tick/10+(bank+left).toLong()) and 7L).toInt()

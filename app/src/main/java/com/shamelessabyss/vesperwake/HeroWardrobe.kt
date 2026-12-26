@@ -221,15 +221,21 @@ internal object HeroAtlas {
         }?.takeIf { it.width==PrismaAtlas.SURVEYOR_WIDTH && it.height==PrismaAtlas.SURVEYOR_HEIGHT }
     }.getOrNull()
     fun dress(base:Bitmap,hero:HeroIdentity?,portraitOnly:Boolean=false):Bitmap {
-        if(hero==null) return base
+        if(hero==null && portraitOnly) return base
         val px=IntArray(32*48)
-        if(portraitOnly) {
+        if(portraitOnly && hero!=null) {
             val r=PrismaAtlas.surveyor(0)
             base.getPixels(px,0,32,r.left,r.top,32,48)
             HeroPixels.tailor(px,0,hero)
             return Bitmap.createBitmap(px,32,48,Bitmap.Config.ARGB_8888)
         }
         val sheet=base.copy(Bitmap.Config.ARGB_8888,true) ?: return base
+        if(sheet.width==PrismaAtlas.SURVEYOR_WIDTH && sheet.height==PrismaAtlas.SURVEYOR_HEIGHT &&
+            PrismaAtlas.SURVEYOR_COUNT==24) {
+            sheet.setPixels(BlightSheet.pixels,0,BlightSheet.WIDTH,BlightSheet.X,BlightSheet.Y,
+                BlightSheet.WIDTH,BlightSheet.HEIGHT)
+        }
+        if(hero==null) return sheet
         for(frame in 0 until PrismaAtlas.SURVEYOR_COUNT) {
             val r=PrismaAtlas.surveyor(frame)
             base.getPixels(px,0,32,r.left,r.top,32,48)
