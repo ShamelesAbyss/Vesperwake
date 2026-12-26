@@ -2,16 +2,26 @@
 #![forbid(unsafe_code)]
 
 pub mod aegis;
+// Keep the external signatures and implementation byte-for-byte at
+// NOOSPHERE 8be5e885. Style exceptions apply only to the modules checked
+// by tools/worldforge_pin.py. Game code remains under the regular lints.
 pub mod agent_budget;
 pub mod biosphere_v2;
+#[allow(clippy::manual_clamp, clippy::too_many_arguments, clippy::type_complexity, clippy::unnecessary_map_or)]
 pub mod cortex;
+#[allow(clippy::too_many_arguments)]
 pub mod hereditas;
+#[allow(clippy::for_kv_map, clippy::type_complexity)]
 pub mod hyperion;
+#[allow(clippy::too_many_arguments)]
 pub mod mnemosyne;
+#[allow(clippy::unnecessary_map_or)]
 pub mod noosphere_checkpoint;
+#[allow(clippy::unnecessary_map_or)]
 pub mod noosphere_learning;
 pub mod noosphere_neural;
 pub mod noosphere_telemetry;
+#[allow(clippy::too_many_arguments)]
 pub mod synapse;
 pub mod boss_engine;
 pub mod cataclysm;

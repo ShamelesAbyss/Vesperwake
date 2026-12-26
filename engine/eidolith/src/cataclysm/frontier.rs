@@ -1,6 +1,8 @@
 //! Synchronous propagation: read one immutable epoch including cardinal halos,
 //! publish the next only after all admitted chunks finish. Never writes terrain.
 use super::*;
+// Upstream resident.rs is hash-pinned.
+#[allow(clippy::unnecessary_map_or)]
 mod resident;
 pub use resident::{EpochProgress, FrontierError, ResidentFrontier};
 use crate::{
