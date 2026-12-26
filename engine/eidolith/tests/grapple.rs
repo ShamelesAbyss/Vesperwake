@@ -1,0 +1,96 @@
+// SPDX-License-Identifier: Apache-2.0
+use eidolith::{
+    genesis::Size,
+    runtime::EidolithRuntime,
+    vesper_world::*,
+    worldforge::{world_plan::ReservationKind, WorldKey},
+};
+
+fn page(dx: i32, dy: i32) -> i32 {
+    0x484b_0000 | ((dx & 255) << 8) | (dy & 255)
+}
+
+fn mine(rt: &mut EidolithRuntime, sid: u64, x: i32, y: i32) {
+    for _ in 0..160 {
+        let tick = rt.vesper_step_tick(0., false).3;
+        match rt.vesper_work_mine(sid, tick as u64, x, y) {
+            MINE_MINED => return,
+            MINE_WORKING => (),
+            code => panic!("mining {x},{y} failed {code}"),
+        }
+    }
+    panic!("did not finish mining");
+}
+
+#[test]
+fn player_dug_shaft_uses_the_same_hook_for_preview_latch_and_removal() {
+    for seed in [40101, 40202, 40303] {
+        let key = WorldKey {
+            seed,
+            size: Size::Tiny,
+            id: [6; 16],
+        };
+        let fresh = VesperWorld::begin_continental_versioned(key, 2, 1).unwrap();
+        let plan = fresh.world_plan().unwrap();
+        let x = plan
+            .reservation(ReservationKind::EarlyDiscovery)
+            .unwrap()
+            .anchor_x;
+        let y = plan.spawn_y - plan.y_offset;
+        let mut rt = EidolithRuntime::new(Default::default()).unwrap();
+        let sid = rt.vesper_decode(&fresh.encode_save()).unwrap();
+        for _ in 0..600 {
+            let dx = f64::from(x) + 0.5 - rt.vesper().x;
+            if dx.abs() < 0.05 && rt.vesper().is_grounded() {
+                break;
+            }
+            rt.vesper_step_tick((dx / 0.11).clamp(-1., 1.), false);
+        }
+        for row in y..=y + 5 {
+            mine(&mut rt, sid, x, row);
+            for _ in 0..180 {
+                rt.vesper_step_tick(0., false);
+                if rt.vesper().is_grounded() {
+                    break;
+                }
+            }
+        }
+        // Open sky above the shaft is not a valid anchor.
+        let up = page(0, -100);
+        assert_eq!(rt.presentation_page(up), [0; 28]);
+        let event = rt.vesper_step_tick(0., false).3 as u64;
+        assert_eq!(
+            rt.vesper_place(sid, event, x, y + 2, TILE_EARTH),
+            PLACE_READY
+        );
+        let previous = rt.vesper_encode();
+        let revision = rt.vesper().wild_frame()[10] as u32;
+        assert_eq!(&rt.presentation_page(up)[..3], &[up, x, y + 2]);
+        for (dx, dy) in [(0, 0), (0, 100), (101, -100), (-101, -100), (0, -101)] {
+            assert_eq!(rt.presentation_page(page(dx, dy)), [0; 28]);
+        }
+        // Rays grazing the shaft walls must accept or reject in lockstep.
+        let mut accepted = 0;
+        for dx in (-100..=100).step_by(5) {
+            let query = page(dx, -100);
+            let preview = rt.presentation_page(query);
+            let aim = (dx << 16) | (-100 & 65535);
+            assert_eq!(rt.road_use(sid, revision, 259, aim), preview[0] == query);
+            if preview[0] == query {
+                accepted += 1;
+                assert_eq!(&rt.presentation_page(96)[21..23], &preview[1..3]);
+                assert_eq!(rt.presentation_page(query), [0; 28]);
+                assert!(rt.road_use(sid, revision, 259, aim));
+            }
+        }
+        assert!(accepted > 0 && accepted < 41);
+        assert_eq!(rt.vesper_encode(), previous);
+        assert!(!rt.road_use(sid + 1, revision, 259, -100 & 65535));
+        assert!(rt.road_use(sid, revision, 259, -100 & 65535));
+        rt.vesper_step_tick(0., false);
+        assert_eq!(rt.presentation_page(96)[20], 1);
+        assert!(rt.road_use(sid, rt.vesper().wild_frame()[10] as u32, 259, 0));
+        mine(&mut rt, sid, x, y + 2);
+        assert_eq!(rt.presentation_page(up), [0; 28]);
+    }
+}

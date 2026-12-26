@@ -18,6 +18,7 @@ internal class AureliaCursor(private val context:Context) {
     private var display=""
     private val key get()="aim_${display}_$profile"
     @Volatile var profile=0;private set
+    @Volatile var showHook=true;private set
     @Volatile var smart=true;private set
     @Volatile var fire=true;private set
     @Volatile var movement=true;private set
@@ -27,24 +28,22 @@ internal class AureliaCursor(private val context:Context) {
     @Volatile var sensitivity=100;private set
     @Volatile var dead=15;private set
     @Volatile private var lift=0
-    @Volatile var point:WorldPoint?=null;private set
+    private val memory=WorldAimMemory()
+    private val contact=WorldContact()
     @Volatile private var pinned=false
-    @Volatile private var vector:WorldPoint?=null
+    @Volatile private var centered=false
     @Volatile var direct=false;private set
     @Volatile var held=false;private set
     @Volatile var dragging=false;private set
     @Volatile private var since=0L
     @Volatile private var pressed=0L
     @Volatile private var boss=0
-    private var finger=-1
+    private var touchOffset=0
     private var cameraX=0.0
     private var cameraY=0.0
     private var mx=0f
     private var my=0f
     private var unit=0f
-    private var startX=0f
-    private var startY=0f
-    private var moved=false
     @Volatile var lastTouch=0L;private set
     fun pane(suffix:String) {
         if(display==suffix)return
@@ -55,6 +54,7 @@ internal class AureliaCursor(private val context:Context) {
     private fun load() {
         cancel()
         lift=prefs.getInt(key+"lift",0).coerceIn(0,4)
+        showHook=prefs.getBoolean(key+"hook",true)
         smart=prefs.getBoolean(key+"smart",profile!=2)
         fire=prefs.getBoolean(key+"fire",profile!=2)
         movement=prefs.getBoolean(key+"move",profile==0)
@@ -88,12 +88,13 @@ internal class AureliaCursor(private val context:Context) {
         val w=road?.wild
         if(locked){locked=false;message("Lock released");return}
         if(w==null || w[14] !in 1..3){message("No hostile hunt target in view");return}
-        boss=w[11];locked=true;point=null
+        boss=w[11];locked=true;memory.clear();pinned=false
         message("Tracking "+road.boss())
     }
     fun settings(owner:Activity):AlertDialog {
         val form=LinearLayout(owner).apply {orientation=LinearLayout.VERTICAL;setPadding(20,8,20,8)}
         val move=CheckBox(owner).apply { text="Movement Stick Aim";isChecked=movement;form.addView(this) }
+        val hook=CheckBox(owner).apply { text="Preview grapple anchor";isChecked=showHook;form.addView(this) }
         val contact=Spinner(owner).apply {
             adapter=ArrayAdapter(owner,android.R.layout.simple_spinner_dropdown_item,listOf(
                 "Touch aim · use global offset","Touch aim · under finger",
@@ -126,65 +127,87 @@ internal class AureliaCursor(private val context:Context) {
         return AlertDialog.Builder(owner).setTitle(names[profile]+" · targeting")
             .setView(ScrollView(owner).apply {addView(form)})
             .setNegativeButton("Cancel",null).setPositiveButton("Save"){_,_->
-                prefs.edit().putInt(id+"lift",contact.selectedItemPosition).putBoolean(id+"move",move.isChecked).putInt(id+"grid",gridChoice.selectedItemPosition)
+                prefs.edit().putBoolean(id+"hook",hook.isChecked).putInt(id+"lift",contact.selectedItemPosition).putBoolean(id+"move",move.isChecked).putInt(id+"grid",gridChoice.selectedItemPosition)
                     .putInt(id+"alpha",alpha.progress+5).putInt(id+"gain",gain.progress+50)
                     .putInt(id+"dead",zone.progress+5).apply()
                 if(id==key)load()
             }.create()
     }
     fun camera(x:Double,y:Double,midX:Float,midY:Float,size:Float,road:WaterRoad?) {
+        val changed=x!=cameraX || y!=cameraY || midX!=mx || midY!=my || size!=unit
         cameraX=x;cameraY=y;mx=midX;my=midY;unit=size
+        if(changed && direct)sample(SystemClock.uptimeMillis())
         if(locked && (road?.wild?.get(11)!=boss || road?.wild?.get(14) !in 1..3))locked=false
     }
     fun cancel(){
-        finger=-1;direct=false;held=false;dragging=false;point=null;locked=false;unit=0f;vector=null;pinned=false
+        contact.cancel();direct=false;held=false;dragging=false;memory.clear()
+        locked=false;unit=0f;centered=false;pinned=false
     }
     fun shortPress()=SystemClock.uptimeMillis()-pressed<125
     fun press(){pressed=SystemClock.uptimeMillis();held=true;dragging=false;lastTouch=pressed}
-    fun release(){held=false;dragging=false}
-    fun drag(x:Float,y:Float,heroX:Double,heroY:Double) {
+    fun release(){
+        if(dragging)memory.release(SystemClock.uptimeMillis())
+        held=false;dragging=false;centered=false
+    }
+    val canCommit get()=!centered
+    fun drag(x:Float,y:Float) {
         if(!held)return
         val mag=hypot(x,y)
-        if(mag<dead/100f)return
+        if(!mag.isFinite() || mag<dead/100f){
+            centered=dragging
+            return
+        }
+        centered=false
+        contact.cancel();direct=false
         val distance=(mag*sensitivity/100f).coerceIn(.06f,1f)*ToolRay.MAX_RANGE
         val ray=WorldPoint((x/mag*distance).toDouble(),(y/mag*distance).toDouble())
         locked=false
-        vector=ray
         pinned=false
-        point=WorldPoint(heroX+ray.x,heroY+ray.y)
-        dragging=true
         lastTouch=SystemClock.uptimeMillis()
+        memory.steer(ray,lastTouch)
+        dragging=true
     }
-    /** The upper surface remains a two-finger camera. A second camera
-     * contact revokes use before either contact can complete a placement. */
-    fun touch(e:MotionEvent,top:Float,offset:Boolean):Boolean {
+    private fun sample(now:Long) {
+        val aim=contact.project(touchOffset,mx,my,cameraX,cameraY,unit)
+        if(aim==null){direct=false;memory.clear();pinned=false;return}
+        pinned=true
+        memory.pin(aim,now)
+        lastTouch=now
+    }
+    fun touch(e:MotionEvent,top:Float,offset:Boolean,placing:Boolean):Boolean {
         val i=e.actionIndex
         val id=e.getPointerId(i)
-        fun sample(x:Float,y:Float) {
-            pinned=true
-            val tiles=if(lift==0){if(offset)1 else 0}else lift-1
-            val py=if(tiles==0)y else (y-unit*tiles).coerceAtLeast(minOf(y,.5f*unit))
-            point=WorldPoint.project(x,py,mx,my,cameraX,cameraY,unit)
-            lastTouch=SystemClock.uptimeMillis()
-            moved=moved || hypot(x-startX,y-startY)>.2f*unit
-        }
+        val now=SystemClock.uptimeMillis()
         when(e.actionMasked){
-            MotionEvent.ACTION_DOWN,MotionEvent.ACTION_POINTER_DOWN -> if(e.getY(i)<top && unit>0f){
-                if(finger>=0){finger=-1;direct=false;point=null;return false}
-                locked=false
-                finger=id;since=SystemClock.uptimeMillis()
-                startX=e.getX(i);startY=e.getY(i);moved=false
-                sample(startX,startY);direct=true
+            MotionEvent.ACTION_DOWN,MotionEvent.ACTION_POINTER_DOWN -> {
+                if(e.actionMasked==MotionEvent.ACTION_DOWN)contact.cancel()
+                if(e.getY(i)>=top || unit<=0f || dragging)return false
+                if(!contact.down(id,e.getX(i),e.getY(i),now)){
+                    direct=false;memory.clear();pinned=false;return false
+                }
+                locked=false;since=now
+                touchOffset=if(lift==0){if(offset)1 else 0}else lift-1
+                direct=true
+                sample(now)
             }
-            MotionEvent.ACTION_MOVE -> {
-                val p=e.findPointerIndex(finger)
-                if(p>=0)sample(e.getX(p),e.getY(p))
+            MotionEvent.ACTION_MOVE -> if(contact.owner>=0){
+                val p=e.findPointerIndex(contact.owner)
+                if(p>=0){
+                    contact.move(contact.owner,e.getX(p),e.getY(p),unit)
+                    sample(now)
+                }
             }
-            MotionEvent.ACTION_UP,MotionEvent.ACTION_POINTER_UP -> if(id==finger){
-                sample(e.getX(i),e.getY(i));finger=-1;direct=false
-                return fire && !moved
+            MotionEvent.ACTION_UP,MotionEvent.ACTION_POINTER_UP -> {
+                if(id==contact.owner){
+                    contact.move(id,e.getX(i),e.getY(i),unit)
+                    sample(now);direct=false
+                }
+                return contact.up(id,now,placing) && fire && pinned
             }
-            MotionEvent.ACTION_CANCEL -> {finger=-1;direct=false;point=null}
+            MotionEvent.ACTION_CANCEL -> {
+                contact.cancel()
+                if(direct){memory.clear();pinned=false;direct=false}
+            }
         }
         return false
     }
@@ -193,11 +216,11 @@ internal class AureliaCursor(private val context:Context) {
     fun resolve(base:MobileIntent,x:Double,y:Double,road:WaterRoad?,trigger:Boolean=false):MobileIntent {
         val w=road?.wild
         val tracking=locked && !direct && !dragging && !base.aimActive && w!=null && w[11]==boss && w[14] in 1..3
-        val ray=vector
-        val saved=if(dragging && ray!=null)WorldPoint(x+ray.x,y+ray.y) else point
-        val follow=movement && !direct && !dragging && !base.aimActive && !tracking &&
-            (abs(base.moveAxis)>.1 || abs(base.moveVerticalAxis)>.1) &&
-            (saved==null || (!held && SystemClock.uptimeMillis()-lastTouch>=650))
+        val now=SystemClock.uptimeMillis()
+        val walking=movement && !direct && !dragging && !base.aimActive && !tracking &&
+            (abs(base.moveAxis)>.1 || abs(base.moveVerticalAxis)>.1)
+        val saved=memory.target(x,y,walking && !held,now)
+        val follow=walking && saved==null
         val manual=direct || dragging
         val target=when {
             tracking -> WorldPoint(w!![2]/16.0,w[3]/16.0)
@@ -212,9 +235,8 @@ internal class AureliaCursor(private val context:Context) {
         if(!active)return base
         val ax=if(length>.0001)dx/length else 1.0
         val ay=if(length>.0001)dy/length else 0.0
-        val now=SystemClock.uptimeMillis()
-        val use=trigger || (held && fire && (dragging || now-pressed>=125)) ||
-            (direct && fire && now-since>=160) || (!manual && fire && base.mineRequested)
+        val use=trigger || (held && !centered && fire && (dragging || now-pressed>=125)) ||
+            (direct && fire && now-since>=WorldContact.HOLD_MS) || (!manual && fire && base.mineRequested)
         val cursor=target ?: WorldPoint(x+ax*ToolRay.MAX_RANGE,y+ay*ToolRay.MAX_RANGE)
         return base.copy(aimX=ax,aimY=ay,aimActive=true,mineRequested=use,point=cursor,
             smart=smart && !(pinned && target!=null && !tracking),locked=tracking,aimStick=if(manual)null else base.aimStick)
@@ -271,4 +293,25 @@ internal fun AureliaCursor.draw(b:LumenQuadBatch,input:MobileIntent,cx:Double,cy
         val a=sx+u*i*.09f;val d=sy-u*i*.09f
         b.rect(a-q,d-q,a+q,d+q,0xffed817b.toInt())
     }
+}
+
+/** A hollow mint ring and a broken line distinguish a possible latch from
+ * the bright solid chain of an attached grapple. Scene budget <= 23 quads. */
+internal fun GrapplePreview.drawGrapple(b:LumenQuadBatch,cx:Double,cy:Double,
+    mx:Float,my:Float,u:Float,heroX:Double,heroY:Double) {
+    if(u<=0f || !b.canFitScene(23))return
+    val x=mx+(column+.5-cx).toFloat()*u
+    val y=my+(row+.5-cy).toFloat()*u
+    val dx=(heroX-column-.5).toFloat()*u
+    val dy=(heroY-row-.5).toFloat()*u
+    val n=(hypot(dx,dy)/u*1.5f).roundToInt().coerceIn(2,16)
+    val dot=maxOf(1f,u*.047f)
+    for(i in 1 until n){
+        val px=x+dx*i/n
+        val py=y+dy*i/n
+        b.rect(px-dot,py-dot,px+dot,py+dot,0xac86fbe4.toInt())
+    }
+    val h=u*.25f
+    b.strokeRect(x-h-dot,y-h-dot,x+h+dot,y+h+dot,2f*dot,0xdc241939.toInt())
+    b.strokeRect(x-h,y-h,x+h,y+h,dot,0xff92ffe3.toInt())
 }
