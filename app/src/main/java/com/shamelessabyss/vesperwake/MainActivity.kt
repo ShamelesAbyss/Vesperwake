@@ -166,7 +166,7 @@ class MainActivity : Activity(), MenuSaveOwner {
     private var trailMenuLease:AtomicBoolean?=null
     private var beaconMenuLease:SurveyNoticeLease?=null
     private var nextSaveDocumentRequest=7400
-    private data class PendingSaveDocument(val request:Int,val owner:Field,val dialog:AlertDialog,val envelope:ByteArray)
+    private data class PendingSaveDocument(val request:Int,val owner:Field,val dialog:AlertDialog,val envelope:ByteArray,val archive:Boolean)
     private var pendingSaveDocument:PendingSaveDocument?=null
     private var saveDocumentSignal:PortableExpeditionDocument.Stop?=null
     private data class PendingImportDocument(val request:Int,val owner:Field,val dialog:AlertDialog)
@@ -886,45 +886,65 @@ class MainActivity : Activity(), MenuSaveOwner {
 
     private fun showExportSources() {
         val waiting=AlertDialog.Builder(this).setTitle("Export save copy")
-            .setMessage("Checking which last-saved Classic expeditions can be copied…")
+            .setMessage("Checking saved expeditions…")
             .setNegativeButton("Back") { origin,_->if(ownsModal(origin)) worldMenu() }.create()
         replaceDialog(waiting)
         WorldLane.worker.execute {
             val wardrobe=HeroWardrobe(this)
             val available=runCatching { slotDirectory.slots() }.getOrDefault(emptyList()).mapNotNull { slot ->
-                runCatching {
-                    if(wardrobe.listing(slot).deleted)null else slotDirectory.previewPortableExport(slot)
-                }.getOrNull()
-                    ?.takeIf { it.origin==RecoveryCopyOrigin.COMMITTED_PRIMARY }
+                runCatching { ExpeditionExport.candidate(slotDirectory,wardrobe.listing(slot)) }.getOrNull()
             }
             handler.post {
                 if(!ownsModal(waiting)) return@post
                 if(available.isEmpty()) {
-                    saveExportResult("No committed Classic save is available for portable export. Nothing was copied.")
+                    saveExportResult("No saved expedition is available to export. Nothing was copied.")
                     return@post
                 }
-                val labels=available.map { "${it.source.displayName} · seed ${it.seed}" }.toTypedArray()
+                val labels=available.map { it.label }.toTypedArray()
                 replaceDialog(AlertDialog.Builder(this).setTitle("Choose an expedition")
                     .setItems(labels) { origin,i->
-                        if(ownsModal(origin)) confirmSaveExport(available[i])
+                        if(ownsModal(origin)) reviewSaveExport(available[i])
                     }
                     .setNegativeButton("Back") { origin,_->if(ownsModal(origin)) worldMenu() }.create())
             }
         }
     }
 
-    private fun confirmSaveExport(preview:PortableExportPreview) {
-        replaceDialog(AlertDialog.Builder(this).setTitle("Export ${preview.source.displayName}")
-            .setMessage("Copy the last committed save for seed ${preview.seed}. Current unsaved changes are not included. " +
-                "Create a new file on this device for an offline copy; do not choose Replace. " +
+    private fun reviewSaveExport(choice:ExpeditionExport) {
+        if(!choice.archiveOnly)return confirmSaveExport(choice)
+        val waiting=AlertDialog.Builder(this).setTitle("Continental archive")
+            .setMessage("Checking the last committed save and its Hero history…")
+            .setNegativeButton("Cancel",null).create()
+        replaceDialog(waiting)
+        WorldLane.worker.execute {
+            val review=runCatching { choice.review(slotDirectory,HeroWardrobe(this)) }.getOrNull()
+            handler.post {
+                if(!ownsModal(waiting))return@post
+                if(review!=null)confirmSaveExport(review)
+                else saveExportResult("This world cannot be archived. Permanent Death histories, unreadable saves and interrupted writes are excluded. No file was created.")
+            }
+        }
+    }
+
+    private fun confirmSaveExport(preview:ExpeditionExport) {
+        val text=preview.archive?.let { archive ->
+            "Archive only · ${preview.item.caption}\nSeed ${archive.seed} · Profile ${archive.profile}\n" +
+                "World ID ${archive.id}\n${archive.saveBytes} bytes · ${archive.ticks} ticks\n\n" +
+                "This ZIP preserves the last saved expedition and its checksum. It cannot be restored into a playable slot. " +
+                "Unsaved changes and the Hero roster are excluded.\n\n" +
+                "Choose a new local file. You can move it off-device afterward. Opening the picker ends active Bell trials and temporary Wisps."
+        } ?: ("Copy the last committed save for seed ${preview.seed}. Current unsaved changes are not included. " +
+                "Create a new file on this device for an offline copy. Do not choose Replace. " +
                 "The picker pauses play, ending active Bell trials and temporary Wisps.")
+        replaceDialog(AlertDialog.Builder(this).setTitle("Export ${preview.source.displayName}")
+            .setMessage(text)
             .setNegativeButton("Cancel") { origin,_->if(ownsModal(origin)) worldMenu() }
             .setPositiveButton("Choose file") { origin,_->if(ownsModal(origin)) prepareSaveDocument(preview) }
             .create())
     }
 
     @Suppress("DEPRECATION")
-    private fun prepareSaveDocument(preview:PortableExportPreview) {
+    private fun prepareSaveDocument(preview:ExpeditionExport) {
         if(PortableExpeditionDocument.busy()) {
             saveExportResult("The previous document provider is still closing. Your worlds are safe.")
             return
@@ -944,18 +964,17 @@ class MainActivity : Activity(), MenuSaveOwner {
         }
         WorldLane.worker.execute {
             // Pin before the system picker pauses this Activity and may cause a later autosave.
-            val saved=runCatching { slotDirectory.exportPortable(preview.source,preview) }.getOrNull()
+            val saved=runCatching { preview.document(slotDirectory,HeroWardrobe(this)) }.getOrNull()
             handler.post {
                 if(owner!==field || !ownsModal(waiting)) return@post
-                if(saved !is PortableExportResult.Exported) {
+                if(saved==null) {
                     saveExportResult("The save no longer matches the reviewed snapshot. Reopen Expeditions and try again.")
                     return@post
                 }
                 val request=nextSaveDocumentRequest++
-                pendingSaveDocument=PendingSaveDocument(request,owner,waiting,saved.envelopeBytes())
-                val name="Vesperwake-${preview.source.name.lowercase()}-${preview.seed}.vwse"
+                pendingSaveDocument=PendingSaveDocument(request,owner,waiting,saved,preview.archiveOnly)
                 try {
-                    startActivityForResult(PortableExpeditionDocument.createIntent(name),request)
+                    startActivityForResult(PortableExpeditionDocument.createIntent(preview.filename,preview.archiveOnly),request)
                 } catch(_:android.content.ActivityNotFoundException) {
                     pendingSaveDocument=null
                     saveExportResult("No system file picker is available. No copy was written.")
@@ -1044,14 +1063,16 @@ class MainActivity : Activity(), MenuSaveOwner {
             }
         }
         val started=PortableExpeditionDocument.begin {
-            val outcome=runCatching { PortableExpeditionDocument.writeAndVerify(resolver,uri,copy.envelope,signal) }.getOrNull()
+            val outcome=runCatching { PortableExpeditionDocument.writeAndVerify(resolver,uri,copy.envelope,signal,copy.archive) }.getOrNull()
             handler.post {
                 handler.removeCallbacks(timeout)
                 if(saveDocumentSignal!==signal) return@post
                 saveDocumentSignal=null
                 if(copy.owner===field && ownsModal(copy.dialog)) {
                     saveExportResult(when(outcome) {
-                        PortableExpeditionDocument.Outcome.VERIFIED -> "Save copy exported and verified. Export did not replace any world save."
+                        PortableExpeditionDocument.Outcome.VERIFIED -> if(copy.archive)
+                            "Continental archive verified byte for byte. Keep the ZIP for offline safekeeping. It cannot be imported as a playable world."
+                            else "Save copy exported and verified. Export did not replace any world save."
                         PortableExpeditionDocument.Outcome.NONEMPTY_DESTINATION -> "The chosen document already contains data. No Vesperwake bytes were written."
                         PortableExpeditionDocument.Outcome.UNKNOWN_DESTINATION_LENGTH -> "The provider could not show that the chosen document was empty. No Vesperwake bytes were written."
                         else -> "The copy could not be verified. Export did not replace any world save. The chosen location may contain an incomplete or unverified copy."

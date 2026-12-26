@@ -178,6 +178,7 @@ fun main() {
     checkPortableSlotImport()
     checkPortableImportPreservesLateOccupant()
     checkPortableSlotExport()
+    checkContinentalArchive()
     checkPortableWorldSaveInput()
     checkPortableWorldSaveOutput()
     checkPortableDonorRecipientRoundTrip()
