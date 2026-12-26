@@ -157,6 +157,26 @@ impl VesperWorld {
         {
             return false;
         }
+        if self.wild.hunt.is_none() {
+            // Open-world directional attack: bow/crossbow fires swept projectile; melee sweeps arc.
+            let aim_rad = f64::from(dy).atan2(f64::from(dx)) as f32;
+            let tick = self.clock_ticks.max(0) as u64;
+            let (px, py) = (self.x as f32, self.y as f32);
+            let kit = &self.roots.kit;
+            let ranged = kit.cast_kind();
+            let s = self.leviathan.ensure_mut();
+            s.seed_wild_habitat(px, py);
+            if matches!(ranged, 3..=6) {
+                let ok = s.spawn_player_projectile(px, py, dx as f32, dy as f32, ranged);
+                if ok {
+                    self.wild.serial = (self.wild.serial + 1) % 100000;
+                }
+                return ok;
+            }
+            s.open_world_melee(px, py, aim_rad, crate::combat::WeaponClass::Blade, tick);
+            self.wild.serial = (self.wild.serial + 1) % 100000;
+            return true;
+        }
         let Some(a) = &self.wild.hunt else {
             return false;
         };

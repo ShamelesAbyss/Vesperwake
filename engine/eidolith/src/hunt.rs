@@ -830,6 +830,19 @@ impl VesperWorld {
         }
         let (x, y) = self.foot();
         let deep = self.world_plan().is_some();
+        let active_boss = self
+            .wild
+            .hunt
+            .as_ref()
+            .map(|a| (a.boss, a.x as f32, a.y as f32, a.fight.max_health() as f32));
+        if let Some((boss, bx, by, max_hp)) = active_boss {
+            self.leviathan
+                .ensure_mut()
+                .ensure_boss_rig(boss, bx, by, max_hp);
+        } else if let Some(s) = self.leviathan.get_mut() {
+            s.boss_rig = None;
+            s.boss_kind = None;
+        }
         let Some(a) = &mut self.wild.hunt else { return };
         if (x - a.x).abs() > 10 || (y - a.y).abs() > 9 {
             self.wild.hunt = None;

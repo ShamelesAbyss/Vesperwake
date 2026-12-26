@@ -13,7 +13,7 @@ internal fun aureliaField(b:LumenQuadBatch,road:WaterRoad,input:MobileIntent,x:F
     val pearl=0xfffff4d7.toInt()
     val green=0xff93f9dd.toInt()
     val violet=0xffd993ff.toInt()
-    fun dot(px:Float,py:Float,r:Float,color:Int)=b.rect(px-r,py-r,px+r,py+r,color)
+    fun dot(px:Float,py:Float,r:Float,color:Int,extra:Int=0)=b.rect(px-r,py-r,px+r,py+r,color,extra)
     if(road.duel && s.focusWord!=0){
         val focus=(s.focusWord and 255).coerceAtMost(120)/120f
         val left=x-.8f*u
@@ -140,6 +140,6 @@ internal fun aureliaField(b:LumenQuadBatch,road:WaterRoad,input:MobileIntent,x:F
             i<4->pearl
             else->gold
         }
-        dot(x+cos(turn)*r,y+sin(turn)*r,u*if(kit.hasKit(16)).09f else .055f,hue)
+        dot(x+cos(turn)*r,y+sin(turn)*r,u*if(kit.hasKit(16)).09f else .055f,hue,LumenQuadBatch.FX_WEAPON_TRAIL or LumenQuadBatch.FX_EMISSIVE_GLOW)
     }
 }

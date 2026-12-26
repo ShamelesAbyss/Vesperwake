@@ -313,12 +313,17 @@ internal class LumenQuadBatch(val maxQuads: Int = MAX_QUADS, private val reserve
     private fun sample(h: Int): Float = ((h ushr 8) and 65535) / 65536f
 
     companion object {
-        const val MAX_QUADS = 2048
+        const val MAX_QUADS = 4096
         const val TEX_SOLID = 0
         const val TEX_TERRAIN = 1
         const val TEX_SURVEYOR = 2
         const val TEX_UI = 3
         const val TEX_SCENE = 4
         const val FLAG_CRITICAL = 1 shl 8
+        const val FX_EMISSIVE_GLOW = 1 shl 9
+        const val FX_WATER_REFRACT = 1 shl 10
+        const val FX_VOLUMETRIC_FOG = 1 shl 11
+        const val FX_WEAPON_TRAIL = 1 shl 12
+        const val FX_PARTICLE = 1 shl 13
     }
 }

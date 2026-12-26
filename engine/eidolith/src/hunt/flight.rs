@@ -1,11 +1,16 @@
-//! A single transient projectile per hunt. All motion, collision, focus
-//! and damage advance on the same unpaused tick as the boss.
+//! Bounded multi-projectile flight system expanding Astra's Spellflight.
+//! Preserves exact `flight_report` word layout `out[24..28]` mirroring the newest
+//! active projectile for UI/HUD and existing regression tests while allowing
+//! concurrent projectiles across hunts and the open world.
 use super::*;
+
+pub(super) const MAX_HUNT_SHOTS: usize = 16;
 
 #[derive(Clone, Debug)]
 pub(super) struct Cast {
     focus: i32,
-    shot: Option<Shot>,
+    shots: Vec<Shot>,
+    last_launch_tick: i64,
     // A reversal spends the current perfect defense, never a stored item.
     returned_on: Option<i32>,
     bloom_used: bool,
@@ -15,7 +20,8 @@ impl Default for Cast {
     fn default() -> Self {
         Self {
             focus: 120,
-            shot: None,
+            shots: Vec::new(),
+            last_launch_tick: -1,
             returned_on: None,
             bloom_used: false,
             starting_life: 0,
@@ -61,8 +67,10 @@ fn reversal(effect: i32) -> i32 {
 }
 
 impl Hunt {
-    fn skill(&self, weapon: i32) -> (i32, bool) {
-        let clear = self.cast.shot.is_none() && self.tactics.rearm == 0;
+    fn skill(&self, weapon: i32, tick: i64) -> (i32, bool) {
+        let clear = self.cast.shots.len() < MAX_HUNT_SHOTS
+            && self.cast.last_launch_tick != tick
+            && self.tactics.rearm == 0;
         if self.state == 3
             && self.tactics.dodge
             && !self.follow_up
@@ -125,9 +133,9 @@ impl VesperWorld {
         let Some(a) = self.wild.hunt.as_ref().filter(|a| matches!(a.state, 1..=3)) else {
             return;
         };
-        let (kind, ready) = a.skill(self.roots.kit.cast_kind());
+        let (kind, ready) = a.skill(self.roots.kit.cast_kind(), self.clock_ticks);
         out[24] = a.cast.focus | (kind << 8) | (i32::from(ready) << 12);
-        if let Some(s) = a.cast.shot {
+        if let Some(s) = a.cast.shots.last().copied() {
             out[25] = (s.x * 64.).round() as i32;
             out[26] = (s.y * 64.).round() as i32;
             // Quantize vel only for drawing. Gameplay retains the live trajectory.
@@ -144,10 +152,28 @@ impl VesperWorld {
         if (dx == 0 && dy == 0) || dx.unsigned_abs() > 100 || dy.unsigned_abs() > 100 {
             return false;
         }
+        // Open-world multi-projectile launch when outside a hunt.
+        if self.wild.hunt.is_none() {
+            let kind = self.roots.kit.cast_kind().max(1);
+            let ok = self.leviathan.ensure_mut().spawn_player_projectile(
+                self.x as f32,
+                self.y as f32,
+                dx as f32,
+                dy as f32,
+                kind,
+            );
+            if ok {
+                self.wild.serial = (self.wild.serial + 1) % 100000;
+            }
+            return ok;
+        }
+        let now_tick = self.clock_ticks;
+        let kind = self.roots.kit.cast_kind();
+        let (sx, sy) = (self.x, self.y);
         let Some(a) = self.wild.hunt.as_mut() else {
             return false;
         };
-        let (kind, ready) = a.skill(self.roots.kit.cast_kind());
+        let (kind, ready) = a.skill(kind, now_tick);
         if !ready {
             return false;
         }
@@ -163,21 +189,46 @@ impl VesperWorld {
             _ => 0.32,
         };
         let step = speed / f64::from(dx * dx + dy * dy).sqrt();
-        a.cast.shot = Some(Shot {
-            x: self.x,
-            y: self.y,
+        a.cast.shots.push(Shot {
+            x: sx,
+            y: sy,
             vx: f64::from(dx) * step,
             vy: f64::from(dy) * step,
             kind,
             time: 0,
             burst: 0,
         });
+        a.cast.last_launch_tick = now_tick;
         a.cast.focus -= cost(kind);
         if kind < 7 {
             self.roots.kit.loose_special();
         }
         self.wild.serial = (self.wild.serial + 1) % 100000;
         true
+    }
+
+    // LEV1 presents the same shots resolved by the hunt. Re-simulating
+    // mirrors in the field would produce extra hits on unrelated residents.
+    pub(crate) fn pack_hunt_shots(&self, out: &mut [i32]) -> usize {
+        let Some(hunt) = self.wild.hunt.as_ref().filter(|h| matches!(h.state, 1..=3)) else {
+            return 0;
+        };
+        let mut count = 0;
+        for (dst, shot) in out
+            .chunks_exact_mut(6)
+            .zip(hunt.cast.shots.iter().filter(|s| s.burst == 0))
+        {
+            dst.copy_from_slice(&[
+                (1 << 25) | shot.kind,
+                (shot.x * 64.).round() as i32,
+                (shot.y * 64.).round() as i32,
+                (shot.vx * 60. * 64.).round() as i32,
+                (shot.vy * 60. * 64.).round() as i32,
+                8,
+            ]);
+            count += 1;
+        }
+        count
     }
 
     fn clear_segment(&self, x: f64, y: f64, dx: f64, dy: f64) -> bool {
@@ -228,86 +279,102 @@ impl VesperWorld {
     }
 
     pub(super) fn flight_step(&mut self) {
-        let Some(a) = self.wild.hunt.as_mut() else {
+        let Some(mut pending) = self.wild.hunt.as_mut().map(|a| {
+            if a.cast.starting_life == 0 {
+                a.cast.starting_life = a.life;
+            }
+            a.cast.focus = (a.cast.focus + 1).min(120);
+            std::mem::take(&mut a.cast.shots)
+        }) else {
             return;
         };
-        if a.cast.starting_life == 0 {
-            a.cast.starting_life = a.life;
+        if pending.is_empty() {
+            return;
         }
-        a.cast.focus = (a.cast.focus + 1).min(120);
-        let Some(mut s) = a.cast.shot.take() else {
-            return;
-        };
-        if s.burst > 0 {
-            s.burst -= 1;
+        // Compact in place. Keep the reserved slots even as bolts dissipate.
+        let mut kept = 0;
+        for i in 0..pending.len() {
+            let mut s = pending[i];
             if s.burst > 0 {
-                a.cast.shot = Some(s);
+                s.burst -= 1;
+                if s.burst > 0 {
+                    pending[kept] = s;
+                    kept += 1;
+                }
+                continue;
             }
-            return;
-        }
-        // A primary hit, guard answer or end of windup cancels an unresolved cast.
-        let returning = s.kind >= 7;
-        let expired = if returning {
-            a.state != 3 || a.hit || a.follow_up || a.timer <= 0
-        } else {
-            a.state != 1 || a.shell_broken()
-        };
-        if expired || s.time >= 32 {
-            return;
-        }
-        let (tx, ty, open) = a.target();
-        let middle = (2 * a.timer - a.tactics.span).abs() * 5 <= a.tactics.span;
-        s.time += 1;
-        if !self.clear_segment(s.x, s.y, s.vx, s.vy) {
-            return;
-        }
-        s.x += s.vx;
-        s.y += s.vy;
-        s.vy += match s.kind {
-            1 => 0.006,
-            2 => 0.002,
-            3..=5 => 0.003,
-            _ => 0.,
-        };
-        let dx = f64::from(tx) / 16. - s.x;
-        let dy = f64::from(ty) / 16. - s.y;
-        let distance = dx * dx + dy * dy;
-        let radius = match s.kind {
-            6 => 1.4,
-            5 => 0.9,
-            9 => 1.05,
-            11 => 0.45,
-            _ => 0.58,
-        };
-        let hit = open && distance <= radius * radius && self.clear_segment(s.x, s.y, dx, dy);
-        // The Bell pulse also guards a caster who stays within its blast.
-        // Resolve the coverage at impact so the hero can run into or out of it.
-        let (hx, hy) = (self.x - s.x, self.y - s.y);
-        let echo = hit
-            && s.kind == 6
-            && hx * hx + hy * hy <= radius * radius
-            && self.clear_segment(s.x, s.y, hx, hy);
-        let hollow = returning && hit && self.hollow_counter();
-        let Some(a) = self.wild.hunt.as_mut() else {
-            return;
-        };
-        if hit {
-            if echo {
-                // A pulse shields briefly. It cannot manufacture a perfect parry.
-                self.wild.action.guard = self.wild.action.guard.max(12);
-            }
-            if returning {
-                // Precision checks lateral aim rather than the remaining distance
-                // to the edge of the hit radius, which differs between spells.
-                let cross = dx * s.vy - dy * s.vx;
-                let precise = cross * cross <= 0.04 * (s.vx * s.vx + s.vy * s.vy);
-                a.reverse_hit(s.kind, hollow, precise);
+            let Some(a) = self.wild.hunt.as_ref() else {
+                break;
+            };
+            // A primary hit, guard answer or end of windup cancels an unresolved cast.
+            let returning = s.kind >= 7;
+            let expired = if returning {
+                a.state != 3 || a.hit || a.follow_up || a.timer <= 0
             } else {
-                a.spell_hit(s.kind, middle && distance < 0.16);
+                a.state != 1 || a.shell_broken()
+            };
+            if expired || s.time >= 32 {
+                continue;
             }
-            self.wild.serial = (self.wild.serial + 1) % 100000;
-            s.burst = 12;
+            let (tx, ty, open) = a.target();
+            let middle = (2 * a.timer - a.tactics.span).abs() * 5 <= a.tactics.span;
+            s.time += 1;
+            if !self.clear_segment(s.x, s.y, s.vx, s.vy) {
+                continue;
+            }
+            s.x += s.vx;
+            s.y += s.vy;
+            s.vy += match s.kind {
+                1 => 0.006,
+                2 => 0.002,
+                3..=5 => 0.003,
+                _ => 0.,
+            };
+            let dx = f64::from(tx) / 16. - s.x;
+            let dy = f64::from(ty) / 16. - s.y;
+            let distance = dx * dx + dy * dy;
+            let radius = match s.kind {
+                6 => 1.4,
+                5 => 0.9,
+                9 => 1.05,
+                11 => 0.45,
+                _ => 0.58,
+            };
+            let hit = open && distance <= radius * radius && self.clear_segment(s.x, s.y, dx, dy);
+            // The Bell pulse also guards a caster who stays within its blast.
+            // Resolve the coverage at impact so the hero can run into or out of it.
+            let (hx, hy) = (self.x - s.x, self.y - s.y);
+            let echo = hit
+                && s.kind == 6
+                && hx * hx + hy * hy <= radius * radius
+                && self.clear_segment(s.x, s.y, hx, hy);
+            let hollow = returning && hit && self.hollow_counter();
+            let Some(a) = self.wild.hunt.as_mut() else {
+                continue;
+            };
+            if hit {
+                if echo {
+                    // A pulse shields briefly. It cannot manufacture a perfect parry.
+                    self.wild.action.guard = self.wild.action.guard.max(12);
+                }
+                if returning {
+                    // Precision checks lateral aim rather than the remaining distance
+                    // to the edge of the hit radius, which differs between spells.
+                    let cross = dx * s.vy - dy * s.vx;
+                    let precise = cross * cross <= 0.04 * (s.vx * s.vx + s.vy * s.vy);
+                    a.reverse_hit(s.kind, hollow, precise);
+                } else {
+                    a.spell_hit(s.kind, middle && distance < 0.16);
+                }
+                self.wild.serial = (self.wild.serial + 1) % 100000;
+                s.burst = 12;
+            }
+            pending[kept] = s;
+            kept += 1;
         }
-        a.cast.shot = Some(s);
+        if let Some(a) = self.wild.hunt.as_mut() {
+            pending.truncate(kept);
+            a.cast.shots = pending;
+        }
     }
 }
