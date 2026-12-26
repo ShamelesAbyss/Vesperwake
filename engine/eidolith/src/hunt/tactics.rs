@@ -12,7 +12,8 @@ pub(super) struct Tactics {
     pub stagger: bool,
     critical: bool,
     pub(super) arcane: bool,
-    dealt: i32,
+    pub(super) dealt: i32,
+    pub(super) ember: Option<super::ember::Ember>,
     pub(super) flash: i32,
     // Three-bit outcome and four-bit age are transient WLD1 duel metadata.
     pub(super) defense: i32,
@@ -56,6 +57,9 @@ impl Hunt {
     pub(super) fn target(&self) -> (i32, i32, bool) {
         use Boss::*;
         let base = (16 * self.x + 8, 16 * self.y);
+        if let Some(target) = self.ember_target() {
+            return target;
+        }
         if !matches!(self.state, 1 | 2) {
             let open = self.state == 3 && self.timer > 0 && self.surface_in == 0 && !self.hit;
             return (base.0, base.1 - if self.state == 4 { 8 } else { 24 }, open);
@@ -147,6 +151,25 @@ impl Hunt {
 }
 
 impl VesperWorld {
+    pub(super) fn clear_hunt_arc(&self, x: f64, y: f64, distance: f64) -> bool {
+        // Linear gravity in flight. Reject obstructed arcs before spending
+        // ammunition. Checking both paths prevents a shot through a wall.
+        let loft = self.roots.kit.loft(distance);
+        let steps = (4. * (x.abs().max(y.abs()) + 4. * loft)).ceil() as i32;
+        for i in 1..=steps {
+            let t = f64::from(i) / f64::from(steps);
+            let col = (self.x + t * x).floor() as i32;
+            let line = self.y + t * y;
+            let arc_y = line - 4. * loft * t * (1. - t);
+            if self.tile(col, line.floor() as i32) != TILE_AIR
+                || (loft > 0. && self.tile(col, arc_y.floor() as i32) != TILE_AIR)
+            {
+                return false;
+            }
+        }
+        true
+    }
+
     /// A successful windup shot cracks the shell but never skips the
     /// defensive beat or kills through it. Recovery uses the same strike as
     /// the accessibility button. All rejected attempts preserve ammo.
@@ -180,20 +203,8 @@ impl VesperWorld {
         if dot <= 0. || dot * dot < arc * norm || distance > f64::from(reach * reach) {
             return false;
         }
-        // Linear gravity in flight. Reject obstructed arcs before spending
-        // ammunition. Checking both paths prevents a shot through a wall.
-        let loft = self.roots.kit.loft(distance);
-        let steps = (4. * (x.abs().max(y.abs()) + 4. * loft)).ceil() as i32;
-        for i in 1..=steps {
-            let t = f64::from(i) / f64::from(steps);
-            let col = (self.x + t * x).floor() as i32;
-            let line = self.y + t * y;
-            let arc_y = line - 4. * loft * t * (1. - t);
-            if self.tile(col, line.floor() as i32) != TILE_AIR
-                || (loft > 0. && self.tile(col, arc_y.floor() as i32) != TILE_AIR)
-            {
-                return false;
-            }
+        if !self.clear_hunt_arc(x, y, distance) {
+            return false;
         }
         if a.state == 3 {
             if !self.core_in_reach(a, reach) {
@@ -246,6 +257,10 @@ impl VesperWorld {
     }
 
     pub(super) fn strike_open_core(&mut self) {
+        if self.wild.hunt.as_ref().is_some_and(Hunt::ember_open) {
+            self.strike_ember();
+            return;
+        }
         let hollow = self.hollow_counter();
         let a = self.wild.hunt.as_mut().unwrap();
         let before = a.fight.health();

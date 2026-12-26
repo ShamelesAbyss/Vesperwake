@@ -2,6 +2,9 @@
 // Public API C4 walker. No map, direct state writes, grants or position hooks.
 use eidolith::{genesis::Size, vesper_world::VesperWorld, worldforge::WorldKey};
 
+#[path = "nightfall/ember.rs"]
+mod ember;
+
 fn act(w: &mut VesperWorld, page: i32, v: i32) -> bool {
     let p = w.roots_frame(page);
     if !p[3..7].contains(&v) {
@@ -325,6 +328,9 @@ fn claim(w: &mut VesperWorld, id: i32, prepare: bool) {
     let prior = p[12];
     let repeat = prior & (1 << (id - 1)) != 0;
     assert_eq!(p[22] & 16, 0);
+    if prepare && !repeat {
+        ember::verify(w, id);
+    }
     if id == 1 && !repeat {
         return_briar(w);
     }

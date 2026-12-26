@@ -140,6 +140,7 @@ impl VesperWorld {
             100 => return self.blight_page(),
             101 => return self.watch_frame(),
             102 => return self.kiln_frame(),
+            103 => return self.ember_page(),
             128..=191 => return self.grove_view_page((page - 160) * 4),
             _ => return p,
         }
