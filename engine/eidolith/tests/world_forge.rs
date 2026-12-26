@@ -14,6 +14,8 @@ fn settings(edits: &[(usize, i8)]) -> ForgeConfig {
 
 #[test]
 fn forge_transect_matches_reopened_geography_and_ignores_identity() {
+    use eidolith::genesis::{Layer, Matter};
+    let mut islands = 0;
     let styles: &[&[(usize, i8)]] = &[
         &[],
         &[(0, -1), (6, 3), (9, 2), (19, 3), (7, 1)],
@@ -62,6 +64,21 @@ fn forge_transect_matches_reopened_geography_and_ignores_identity() {
             for (j, col) in preview[4..].chunks_exact(8).enumerate() {
                 let x = (j as i32 * 2 + 1) * width / 320 - width / 2;
                 assert_eq!(col[0], opened.surface(x) + plan.y_offset);
+                if col[4] >= 0 {
+                    let sky = plan
+                        .watershed
+                        .as_ref()
+                        .unwrap()
+                        .cell(plan, x, col[4])
+                        .unwrap();
+                    assert!(col[4] < col[0]);
+                    assert!(matches!(
+                        sky.layer,
+                        Layer::AstralFrontier | Layer::EmpyreanReach
+                    ));
+                    assert_eq!(sky.matter, Matter::Aetherstone);
+                    islands += 1;
+                }
                 assert_eq!(
                     col[1],
                     plan.watershed
@@ -80,6 +97,7 @@ fn forge_transect_matches_reopened_geography_and_ignores_identity() {
             }
         }
     }
+    assert!(islands > 0, "no genuine sky island reported");
 }
 
 #[test]
@@ -170,4 +188,25 @@ fn watch_density_changes_actual_sites_without_rewriting_the_landscape() {
         total.windows(2).all(|counts| counts[1] > counts[0]),
         "{total:?}"
     );
+}
+
+#[test]
+fn crystal_vault_below_a_high_ridge_is_not_a_sky_island() {
+    use eidolith::genesis::{Habitat, Layer, Matter};
+    let key = WorldKey {
+        id: [1; 16],
+        seed: -83,
+        size: Size::Tiny,
+    };
+    let config = settings(&[(0, 3), (1, 3), (2, 3), (14, -3), (16, 3), (17, 3)]);
+    let w = VesperWorld::begin_forged(key, 1, config).unwrap();
+    let p = w.world_plan().unwrap();
+    let cell = p.watershed.as_ref().unwrap().cell(p, 227, 123).unwrap();
+    assert_eq!(cell.layer, Layer::HollowDeeps);
+    assert_eq!(cell.habitat, Habitat::CrystalVault);
+    assert_eq!(cell.matter, Matter::Aetherstone);
+    let page = w.forge_preview().unwrap();
+    let col = &page[4 + 115 * 8..];
+    assert_eq!(col[0], 85);
+    assert_eq!(col[4], -1);
 }

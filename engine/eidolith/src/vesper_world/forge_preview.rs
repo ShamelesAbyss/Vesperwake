@@ -1,7 +1,7 @@
 //! Detached low-resolution survey of a real Unified world. No discovery
 //! commands or coordinates of hidden features cross this interface.
 use super::VesperWorld;
-use crate::genesis::Matter;
+use crate::genesis::{Layer, Matter};
 
 pub const COLUMNS: usize = 160;
 pub const WORDS: usize = 4 + 8 * COLUMNS;
@@ -22,9 +22,14 @@ impl VesperWorld {
             let trees = (x - 2..=x + 2).filter(|&tx| self.forge_tree(tx)).count() as i32;
             let sky = (0..64)
                 .map(|j| 7 + (height / 4 - 8) * j / 64)
+                // A high summit can rise into this scan. Crystal hosts and
+                // resin share Aetherstone's contact material underground.
+                .take_while(|&y| y < surface)
                 .find(|&y| {
-                    land.cell(plan, x, y)
-                        .is_some_and(|c| c.matter == Matter::Aetherstone)
+                    land.cell(plan, x, y).is_some_and(|c| {
+                        c.matter == Matter::Aetherstone
+                            && matches!(c.layer, Layer::AstralFrontier | Layer::EmpyreanReach)
+                    })
                 })
                 .unwrap_or(-1);
             let mut caves = 0;
