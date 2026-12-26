@@ -40,6 +40,11 @@ def mine_behind(baseline, adb, wait, stock, radial=False):
     raise RuntimeError("No stock mined on the official baseline")
 
 
+def survey_summary(wait):
+    node = wait("Surface preview.",prefix=True,seconds=45)
+    return node.get("content-desc", "")
+
+
 def read_field(nodes, adb, label, prefix=False):
     """Seek a report row without tapping a neighbouring action."""
     deadline = time.monotonic() + 45
@@ -185,14 +190,14 @@ def exercise(args, adb, wait, tap, tap_id, nodes, position, stock, png, tap_sett
                 wait("Permanent Death for "+sworn)
                 tap("Back")
                 wait("World Forge")
-                survey=wait("Surface preview.",prefix=True,seconds=45)["content-desc"]
+                survey=survey_summary(wait)
                 need("25% water" in survey and "8 biomes" in survey, "Unexpected Continental geography "+survey)
                 checkpoint(f"v{first+1}-forge-continental",seed=142,style="Continental",summary=survey)
                 tap_setting("Style · Continental. A balanced Nightfall journey from shore to summit.")
                 wait("World style")
                 tap_setting("Archipelago. Longer sea crossings and scattered island landings.")
                 wait("Archipelago · Nightfall")
-                islands=wait("Surface preview.",prefix=True,seconds=45)["content-desc"]
+                islands=survey_summary(wait)
                 need("35% water" in islands and "9 biomes" in islands, "Unexpected Archipelago geography "+islands)
                 wait("142")
                 checkpoint(f"v{first+1}-forge-islands",seed=142,style="Archipelago",summary=islands)
@@ -363,7 +368,7 @@ def exercise(args, adb, wait, tap, tap_id, nodes, position, stock, png, tap_sett
             tap_setting("Field report")
             wait("Wildlife nearby")
             wait("Sky and shelter")
-            terrain=read_field(nodes,adb,"Rebuilds",prefix=True)["text"]
+            terrain=read_field(nodes,adb,"Rebuilds",prefix=True).get("text","")
             need("parallel" in terrain and "Pans" in terrain,"Missing terrain reading "+terrain)
             checkpoint(f"v{first+1}-field-report",terrain=terrain)
             if first >= 18:
