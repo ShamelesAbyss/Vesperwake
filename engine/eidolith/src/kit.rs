@@ -309,6 +309,26 @@ impl Kit {
         };
         (distance * factor).min(1.)
     }
+    /// Hunt skill selected by the actual equipped slot and ammunition.
+    pub(crate) fn cast_kind(&self) -> i32 {
+        match self.active(HAND) {
+            2 | 23 | WINDLASS => match self.active(ARROWS) {
+                3 => 3, // ember
+                4 => 4, // frost
+                5 => 5, // storm
+                _ => 0,
+            },
+            STAFF => 6,
+            14 | SICKLE => 2,
+            _ => 1,
+        }
+    }
+    pub(crate) fn loose_special(&mut self) {
+        let n = self.active(ARROWS);
+        if (3..=5).contains(&self.cast_kind()) {
+            self.spend_arrows(n, 1);
+        }
+    }
     pub(crate) fn channeling(&self) -> bool {
         self.wearing(STAFF)
     }

@@ -8,6 +8,7 @@ use crate::{
     wild::identity,
     worldforge::world_plan::ReservationKind,
 };
+mod flight;
 mod oracle;
 mod sanctuary;
 mod tactics;
@@ -32,6 +33,7 @@ pub struct Hunt {
     cycle: i32,
     divisor: i32,
     tactics: tactics::Tactics,
+    cast: flight::Cast,
 }
 
 impl Hunt {
@@ -688,6 +690,7 @@ impl VesperWorld {
                     echo: false,
                     cycle: 0,
                     tactics: tactics::Tactics::default(),
+                    cast: flight::Cast::default(),
                     divisor: match self.wild.history.as_ref().map(History::difficulty) {
                         Some(Difficulty::Easy) => 6,
                         _ => 5,
@@ -820,6 +823,7 @@ impl VesperWorld {
         }
     }
     pub(crate) fn battle_tick(&mut self) {
+        self.flight_step();
         self.wild.pulse = self.wild.pulse.saturating_sub(1);
         if self.wild.pulse <= 60 {
             self.wild.sundering = None;
@@ -967,6 +971,9 @@ impl VesperWorld {
                 let a = self.wild.hunt.as_mut().unwrap();
                 if !avoided && self.wild.action.guard == 0 { self.wild.action.ward = 0; }
                 a.tactics.dodge = dodge;
+                if dodge {
+                    a.cast.refund();
+                }
                 if !safe {
                     a.life -= 1;
                     a.echo = false;
