@@ -108,9 +108,10 @@ internal fun planNightfall(activity:Activity,slot:WorldSlot,replace:(AlertDialog
         setPadding(dp(18),0,dp(18),dp(10))
         addView(title)
         if(qaRoutes!=null)addView(qaRoutes)
-        addView(label("Hero",true));addView(heroPicker)
+        // Keep both editors together at the top, even with the IME open.
         addView(label("World name",true)); addView(name)
         addView(label("Seed",true)); addView(seed)
+        addView(heroPicker)
         addView(settings);addView(advanced);addView(extra)
     }
     val scroll=ScrollView(activity).apply { addView(pane) }
