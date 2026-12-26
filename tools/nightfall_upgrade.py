@@ -151,6 +151,22 @@ def exercise(args, adb, wait, tap, tap_id, nodes, position, stock, png, tap_sett
         wait("142")
         wait(name)
         if sworn:
+            if first >= 17:
+                # Leave the keyboard through the app. Back via adb could
+                # accidentally dismiss the entire planner on a hardware IME.
+                tap_setting("Advanced settings")
+                wait("Permanent Death for "+sworn)
+                tap("Back")
+                wait("World Forge")
+                wait("Surface preview.",prefix=True,seconds=45)
+                checkpoint(f"v{first+1}-forge-continental",seed=142,style="Continental")
+                tap_setting("Style · Continental. A balanced Nightfall journey from shore to summit.")
+                wait("World style")
+                tap_setting("Archipelago. Longer sea crossings and scattered island landings.")
+                wait("Archipelago · Nightfall")
+                wait("Surface preview.",prefix=True,seconds=45)
+                wait("142")
+                checkpoint(f"v{first+1}-forge-islands",seed=142,style="Archipelago")
             tap_setting("Advanced settings")
             tap_setting("Permanent Death for "+sworn)
             need(wait("Permanent Death for "+sworn).get("checked")=="true","Oath checkbox was not set")
@@ -304,7 +320,8 @@ def exercise(args, adb, wait, tap, tap_id, nodes, position, stock, png, tap_sett
         wait("Equipment · Wren")
         checkpoint(f"v{first+1}-oath-reopened",hero="Wren",position=oath_start[0],inventory=oath_start[1])
         list_worlds()
-        verified_discovery_row(wait,"World 2 · Stillwater · Continental · Nightfall · seed 142 · active")
+        world_style="Archipelago" if first>=17 else "Continental"
+        verified_discovery_row(wait,f"World 2 · Stillwater · {world_style} · Nightfall · seed 142 · active")
         original="World 1 · Starfall · Continental · Nightfall · seed 142"
         wait(original,prefix=True)
         tap(original,prefix=True)

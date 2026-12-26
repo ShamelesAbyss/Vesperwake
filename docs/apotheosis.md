@@ -4,6 +4,16 @@
 
 **Current checkpoint** · [Kilnfall 0.0.17](../release/v0.0.17.md) is in qualification. [Wayfire 0.0.16](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.16) is the stable baseline. Its signed [source](https://github.com/ShamelesAbyss/Vesperwake/commit/7a38374de6a13728bf23b790fbed9e99be1f7e1d) passed [in-place upgrade from Counterlight](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/51990701553). The signed package and public download both hash to `819c99e5d1d1af3ee48e0fdb717e07f0dbf255f9822f82327a346c5e193fbdb1`.
 
+### World Forge · Starweave integration
+
+- Work from `astra/apotheosis-forge18`. The generator and app are integrated through `179a4d42`, with Kilnfall ancestry carried forward. Pin remains EIDOLITH LEVIATHAN 0.4.0. `tools/worldforge_pin.py` verifies the 60 files.
+- Choose **New expedition**. The Rust preview and new world use the same Unified factory. Nine styles, seven sizes, 24 bounded options, up to six local favorites, name, signed seed, Hero and the existing three difficulty levels are wired to creation. The Chime still decides corruption. The share code omits slot, identity and oath. A code sets the initial landscape, never later edits.
+- VPC1 profile 5 keeps U and I untouched. F marks a non-default VWF1 descriptor immediately before WAY1. Default creation still uses the existing writer. The world library displays the decoded profile and copies its code. The storage maximum is 337,284 bytes. This is an envelope limit, not a storage estimate. No earlier release should open an F world.
+- Preview work is detached. At most one request runs per reader with a coalesced successor. Three cached samples feed the four artwork layers. The pipeline reports actual check, generation, validation, publication, reopen and Hero binding. The final cancellation race closes before oath reservation.
+- Repeat `engine/eidolith/tests/world_forge.rs` and the eight opt-in Rust tests including `forged_cliff_highlands`. The final terrain passed 63 style/size comparisons, 21 extreme combinations, 21 earlier fingerprints, and 18 native routes with 162 destination visits and reopen checks. These are sampled cases. The largest measured holdout needed 7,046 terrain edits of 8,192. Verify further extreme combinations, progression and Ascension separately.
+- Local Android compilation, release assembly, lint and core checks passed. 945 host plans, 168 dial positions and live draft resizing were exercised. [View host images and sampled terrain](world-forge.md). Pending Android evidence includes ForgeJourney, cancellation capture, signed preview comparison, the upgrade and physical Fold timing.
+- Next systems include additional biome, waterfall, wildlife, structure and survival controls. Keep them off the screen until Rust implements them. Drystone and the input revisions are isolated on `astra/apotheosis-drystone19` with vault page 104 and command 272.
+
 ### Resume from Kilnfall
 
 * Use Small Nightfall 42, west to −365. Run `tests/wayfire.rs` for combat, kiln payment, stone placement and reopening. Android `KilnJourney` uses a detached JNI session. Page 102 is KIL1. Verbs 268–271 spend a matching quote. Page 103 is EMB1 and shares the hunt revision. Test ten moving wounds with `tests/nightfall/ember.rs`.
