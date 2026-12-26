@@ -290,6 +290,7 @@ impl VesperWorld {
             a.goal = (a.x, target);
             // Falling interrupts even a committed lunge. Hunters take the
             // existing full recovery interval before any new warning.
+            v.grazing.approaching = false;
             let predator = v.kind % 2 != 0;
             a.intent = if predator { RETREAT } else { 3 };
             a.next = self
@@ -599,6 +600,7 @@ mod tests {
             root: (x, y + 1),
             variant: -1,
             climb: None,
+            grazing: Default::default(),
             actor: Animal {
                 x: center(x),
                 y: center(y),

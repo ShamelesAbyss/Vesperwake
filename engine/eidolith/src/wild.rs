@@ -1,5 +1,6 @@
 //! WLD1 is an opt-in extension to VPC1. No changes to Classic or TRL1.
 mod meadow;
+mod grazing;
 mod neighbours;
 #[cfg(test)]
 mod noosphere_trial;
@@ -29,6 +30,7 @@ pub struct Wild {
     visitor: Option<Visitor>,
     neighbours: neighbours::Neighbours,
     meadow: meadow::Meadow,
+    forage: grazing::Forage,
     pub(crate) roost: Option<crate::marsh::Roost>,
     pub history: Option<History>,
     pub tools: u32,
@@ -184,6 +186,7 @@ struct Visitor {
     variant: i32,
     actor: Animal,
     climb: Option<Climb>,
+    grazing: grazing::Gait,
 }
 // WorldForge chooses a direction. The Vesperwake visitor still owns its
 // pose, lifetime and movement. One call per decision, never a second tick.
@@ -365,6 +368,7 @@ impl VesperWorld {
                 root: (x, y),
                 variant: -2,
                 climb: None,
+                grazing: Default::default(),
                 actor: Animal {
                     x: center(x),
                     y: center(y - 4),
@@ -410,6 +414,7 @@ impl VesperWorld {
                     root: (x, y),
                     variant: t[6],
                     climb: None,
+                    grazing: Default::default(),
                     actor: Animal {
                         x: center(col),
                         y: center(row),
@@ -473,6 +478,7 @@ impl VesperWorld {
             root: (x, y),
             variant,
             climb: None,
+            grazing: Default::default(),
             actor: Animal {
                 x: center(col),
                 y: center(row),
@@ -665,6 +671,7 @@ impl VesperWorld {
             a.next = now;
         }
         if now >= a.next {
+            v.grazing.approaching = false;
             let weather = if self.weather_is_rain(x) {
                 Weather::Rain
             } else {
@@ -780,27 +787,11 @@ impl VesperWorld {
                     && mode == Travel::Foot
                     && !(flee && self.terrain_version() >= COSMO_RIVER)
                 {
-                    let mut sprig = false;
-                    'search: for sign in [side, -side] {
-                        for step in 0..=4 {
-                            let u = x + sign * step;
-                            if !self.visitor_cell(v.kind, u, y) {
-                                break;
-                            }
-                            if self.sprig_at(u, y + 1).is_some() {
-                                sprig = true;
-                                a.goal = (center(u), center(y));
-                                if step == 0 {
-                                    a.intent = FEED;
-                                }
-                                break 'search;
-                            }
-                        }
-                    }
-                    if !sprig
+                    let rain = matches!(weather, Weather::Rain);
+                    if !self.follow_sprig(previous, a, &mut v.grazing, side, rain)
                         && creature.behavior == Behavior::Graze
                         && !(8700..=13200).contains(&now.rem_euclid(14400))
-                        && !matches!(weather, Weather::Rain)
+                        && !rain
                     {
                         if let Some((pose, goal)) = self.meadow_goal(previous) {
                             a.intent = pose;
@@ -819,6 +810,7 @@ impl VesperWorld {
             neighbours::STALK => 3,
             LUNGE => 8,
             3 | WARD => 4,
+            1 if v.grazing.approaching => v.grazing.pace(now),
             _ => match creature.behavior {
                 Behavior::Graze => {
                     if now % 24 < 9 {
@@ -1267,6 +1259,7 @@ mod grove_visitors {
                 root: (x, y + 1),
                 variant: -1,
                 climb: None,
+                grazing: Default::default(),
                 actor: Animal {
                     x: center(x),
                     y: center(y),
@@ -1323,6 +1316,7 @@ mod grove_visitors {
             root: (x + 2, y + 1),
             variant: -1,
             climb: None,
+            grazing: Default::default(),
             actor: Animal {
                 x: center(x + 2),
                 y: center(y),
