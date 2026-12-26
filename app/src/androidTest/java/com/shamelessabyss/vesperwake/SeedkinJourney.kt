@@ -126,6 +126,8 @@ internal object SeedkinJourney {
     }
 
     private fun verifyActors(rt: EidolithNativeRuntime, sid: Long, family: IntArray) {
+        val reading = checkNotNull(FieldFamily.read(family))
+        check(reading.ready == (family[2] == 4))
         var children = 0
         val homes = mutableSetOf<Pair<Int, Int>>()
         val page = IntArray(28)
@@ -133,10 +135,29 @@ internal object SeedkinJourney {
             check(rt.waterRoad(sid, it, 0, WLF1, page) == 0 && page[0] == WLF1)
             for (j in 1 until page.size step 9) {
                 val home = page[j + 7] to page[j + 8]
-                if (page[j + 5] and YOUNG != 0) {
+                if (page[j] >= 4 && page[j+4] in 0..12 && page[j + 5] and YOUNG != 0) {
                     check(page[j + 5] in YOUNG..(YOUNG + 1))
                     check(page[j] == family[6] && home == (family[10] to family[11]))
                     check(page[j + 1] == family[16] && page[j + 2] == family[17])
+                    // Project the same live row once as a secondary animal and
+                    // once as focus. Both must keep its feet at the same height.
+                    val cx = page[j+1] / 16.0
+                    val cy = page[j+2] / 16.0
+                    val focus = IntArray(28).apply { this[0] = 0x574c4431 }
+                    val extra = checkNotNull(WildScene.read(rt, sid, focus))
+                    val batch = LumenQuadBatch(18)
+                    extra.draw(batch, 400f, 400f, cx, cy, 40f, true)
+                    val off = (0 until batch.count).single { batch.floats[it*16+2] == 28f } * 16
+                    check(batch.floats[off+1] == 406f && batch.floats[off+7] in 0f..1f)
+                    val expected = batch.floats.copyOfRange(off, off+16)
+                    page.copyInto(focus, 1, j, j+7)
+                    focus[6] = focus[6] and 1
+                    val scene = checkNotNull(WildScene.read(rt, sid, focus))
+                    check(scene.focusYoung)
+                    batch.clear()
+                    WaterRoad(IntArray(28), sid, focus).animal(batch, 400f, 400f, cx, cy, 40f,
+                        true, true, scene.focusMark, scene.focusYoung)
+                    check(batch.count == 1 && expected.contentEquals(batch.floats.copyOf(16)))
                     children++
                 } else if (page[j] == family[6]) homes.add(home)
             }

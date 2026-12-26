@@ -3883,8 +3883,6 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     Toast.makeText(context, label, Toast.LENGTH_SHORT).show()
                 }
             }
-            // One explicit Gear action, only on the first return from its
-            // own modal. Never route a kit mask through a tile or hunt tap.
             // One confirmed nest offer, before movement advances. The
             // simulation rechecks the parents, site, price and revision.
             nestRequest.getAndSet(null)?.let { nest ->
@@ -3898,11 +3896,13 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     if(save())"A new family   ·   Two moss left at the nest" else "Nest settled   ·   Save unconfirmed"
                 } else "No moss spent   ·   Check the nesting ground again"
                 post { if(active && !menuGate.open && nest.session==nativeWorldSessionId) {
-                    if(accepted){ chime(GlassCue.CRAFT); tactile() }
+                    if(accepted){ if(!isNativeAudioActive()) chime(GlassCue.CRAFT); tactile() }
                     announceForAccessibility(line)
                     Toast.makeText(context,line,Toast.LENGTH_SHORT).show()
                 } }
             }
+            // One explicit Gear action, only on the first return from its
+            // own modal. Never route a kit mask through a tile or hunt tap.
             firing.getAndSet(null)?.let { order ->
                 val accepted=order.session==nativeWorldSessionId && order.resume==gate.revision &&
                     active && menuGate===gate && !gate.open && viewportGate===viewport && allowSave &&

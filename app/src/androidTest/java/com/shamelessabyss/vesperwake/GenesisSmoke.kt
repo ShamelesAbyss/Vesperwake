@@ -4202,6 +4202,8 @@ class GenesisSmoke : Instrumentation() {
                 SeedkinChecks.verify()
                 ForgeJourney.verify(this)
                 OwlJourney.verify(this)
+                IrrigationJourney.verify(this)
+                SeedkinJourney.verify(this)
                 verifyKilnJourney()
                 verifyDrystoneJourney()
                 nightThumbs()
