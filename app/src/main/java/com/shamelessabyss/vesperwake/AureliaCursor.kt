@@ -50,8 +50,11 @@ internal class AureliaCursor(private val context:Context) {
     private var my=0f
     private var unit=0f
     @Volatile var lastTouch=0L;private set
+    private var presetRevision=-1
     fun pane(suffix:String) {
-        if(display==suffix)return
+        val revision=ControlPresets.revision
+        if(display==suffix && revision==presetRevision)return
+        presetRevision=revision
         display=suffix
         profile=prefs.getInt("current_$display",0).coerceIn(0,4)
         load()

@@ -1,6 +1,8 @@
 package com.shamelessabyss.vesperwake
 
 import android.content.Context
+import android.content.SharedPreferences
+import android.content.res.ColorStateList
 import android.view.View
 import android.view.MotionEvent
 import android.widget.Button
@@ -16,11 +18,12 @@ import com.shamelessabyss.vesperwake.core.MobileInput
 import com.shamelessabyss.vesperwake.core.highVisibilityControls
 
 /** UI preferences, never mixed with or allowed to overwrite a world save. */
-internal class ControlStore(context:Context) {
-    private val data=context.getSharedPreferences("vesper_controls_v1",Context.MODE_PRIVATE)
-    fun read():ControlProfile = try {
+internal class ControlStore(private val data:SharedPreferences) {
+    constructor(context:Context):this(context.getSharedPreferences("vesper_controls_v1",Context.MODE_PRIVATE))
+    fun read():ControlProfile = try { decode() } catch(_:ClassCastException) { ControlProfile() }
+    private fun decode():ControlProfile {
         val defaults=ControlProfile()
-        ControlProfile(
+        return ControlProfile(
             sizeDp=data.getInt("size",defaults.sizeDp),opacity=data.getInt("opacity",defaults.opacity),
             deadZonePercent=data.getInt("dead_zone",15),sensitivity=data.getInt("sensitivity",100),
             activationStart=data.getInt("activation_start",61),activationWidth=data.getInt("activation_width",42),
@@ -40,10 +43,11 @@ internal class ControlStore(context:Context) {
             holdBuildAim=data.getBoolean("hold_build_aim",false),
             reduceWeatherMotion=data.getBoolean("reduce_weather_motion",false)
         ).normalized()
-    } catch(_:ClassCastException) { ControlProfile() }
-    fun write(value:ControlProfile) {
+    }
+    fun write(value:ControlProfile)=prepare(value).apply()
+    fun prepare(value:ControlProfile):SharedPreferences.Editor {
         val v=value.normalized()
-        data.edit().putInt("size",v.sizeDp).putInt("opacity",v.opacity)
+        return data.edit().putInt("size",v.sizeDp).putInt("opacity",v.opacity)
             .putInt("dead_zone",v.deadZonePercent).putInt("sensitivity",v.sensitivity)
             .putInt("activation_start",v.activationStart).putInt("activation_width",v.activationWidth)
             .putBoolean("fixed",v.fixed).putBoolean("mirrored",v.mirrored)
@@ -58,24 +62,76 @@ internal class ControlStore(context:Context) {
             .putInt("jump_threshold",v.jumpThreshold).putBoolean("auto_swing",v.autoSwing)
             .putBoolean("cursor_offset",v.offsetCursor).putBoolean("stick_jump",v.stickJump)
             .putBoolean("hold_build_aim",v.holdBuildAim)
-            .putBoolean("reduce_weather_motion",v.reduceWeatherMotion).apply()
+            .putBoolean("reduce_weather_motion",v.reduceWeatherMotion)
+    }
+    /** A partial named preset must never silently manufacture legacy defaults. */
+    fun preset():ControlProfile? {
+        if(!fields.all(data::contains))return null
+        return try { decode() } catch(_:ClassCastException) { null }
+    }
+    private companion object {
+        val fields=listOf("size","opacity","dead_zone","sensitivity","activation_start","activation_width",
+            "fixed","mirrored","drag_anywhere","aim_gain","smooth_move","follow_thumb","resting_guide",
+            "wide_start","wide_width","pinch","auto_mine","haptics","auto_hop","immersive","landscape",
+            "camera_peek","stick_down","down_threshold","jump_threshold","auto_swing","cursor_offset",
+            "stick_jump","hold_build_aim","reduce_weather_motion")
     }
 }
 
 internal class ControlsEditor(context:Context,start:ControlProfile) {
     private var profile=start.normalized()
     private var refreshPreview:(()->Unit)?=null
+    private var presets:ControlPresets?=null
+    private var selectedRole=ControlRole.EXPLORE
+    private var feedback=""
+    private var suffix="cover"
+    private var nextZoom=100
+    private var nextScale=100
+    private var nextLower=false
+    private val night=context.getSharedPreferences("night_hud",0)
+    private val density=context.resources.displayMetrics.density
+    private fun dp(n:Int)=(n*density+.5f).toInt()
     private val group=LinearLayout(context).apply {
         orientation=LinearLayout.VERTICAL
-        val pad=(18*resources.displayMetrics.density).toInt()
-        setPadding(pad,pad/2,pad,pad/2)
+        setPadding(dp(10),dp(6),dp(10),dp(12))
     }
-    val scroll=ScrollView(context).apply { addView(group) }
-    init {
+    private val viewport=ScrollView(context).apply { addView(group) }
+    val scroll:ScrollView get() {
+        if(group.childCount==0)populate()
+        return viewport
+    }
+
+    private fun heading(title:String)=TextView(group.context).apply {
+        text=title
+        FieldworkSkin.heading(this)
+        setPadding(dp(4),dp(12),dp(4),dp(6))
+        group.addView(this)
+    }
+    private fun snapshot()=ControlSnapshot(result(),nextZoom,nextScale,nextLower)
+    private fun populate() {
+        refreshPreview=null
+        group.removeAllViews()
+        val context=group.context
+        val sections=linkedMapOf<String,View>()
+        presets?.let { book ->
+            val panel=ControlPresetPanel(context,book,selectedRole,suffix=="wide",feedback,::snapshot,
+                { selectedRole=it },
+                { slot,value ->
+                    profile=value.profile
+                    nextZoom=value.zoom
+                    nextScale=value.scale
+                    nextLower=value.lower
+                    feedback="${slot.title} loaded. Apply to use these controls."
+                    populate()
+                    scroll.scrollTo(0,0)
+                },{ section -> sections[section]?.let { scroll.scrollTo(0,it.top) } })
+            group.addView(panel)
+        }
+        sections["Grips"]=heading("Movement & aim")
         val visibilityPreset=Button(group.context).apply {
             text="Load visibility preset"
             isAllCaps=false
-            minHeight=(48*resources.displayMetrics.density).toInt()
+            FieldworkSkin.craftButton(this)
         }
         group.addView(visibilityPreset)
         group.addView(TextView(group.context).apply {
@@ -95,8 +151,9 @@ internal class ControlsEditor(context:Context,start:ControlProfile) {
         val travel=check("Follow movement thumb on long drags",profile.followThumb) { profile=profile.copy(followThumb=it) }
         val extended=check("Full-side drags",profile.dragAnywhere) { profile=profile.copy(dragAnywhere=it) }
         check("Left-handed layout",profile.mirrored) { profile=profile.copy(mirrored=it) }
-        var wide=false
-        val expanded=check("Edit wide layout (600 dp or wider)",false) {}
+        sections["Layout"]=heading("Stick placement")
+        var wide=suffix=="wide"
+        val expanded=check("Edit wide layout (600 dp or wider)",wide) {}
         val top=slider("Fixed-stick top area",42,82,profile.activationStart,"% down"," percent from the top, in fixed mode") {
             profile=if(wide) profile.copy(wideStart=it) else profile.copy(activationStart=it)
         }
@@ -104,10 +161,9 @@ internal class ControlsEditor(context:Context,start:ControlProfile) {
             profile=if(wide) profile.copy(wideWidth=it) else profile.copy(activationWidth=it)
         }
         val diagram=FrameLayout(context).apply {
-            setBackgroundColor(0xff201831.toInt())
+            background=VesperSurface(context,VesperSurface.Kind.PORTRAIT)
             importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
         }
-        val density=context.resources.displayMetrics.density
         fun ring(label:String,tint:Int)=TextView(context).apply {
             text=label
             textSize=11f
@@ -128,6 +184,7 @@ internal class ControlsEditor(context:Context,start:ControlProfile) {
         var undo:Pair<Int,Int>?=null
         val back=Button(context).apply {
             text="Undo drag"; isAllCaps=false; isEnabled=false
+            FieldworkSkin.craftButton(this)
             group.addView(this)
         }
         refreshPreview={
@@ -205,12 +262,15 @@ internal class ControlsEditor(context:Context,start:ControlProfile) {
         group.addView(Button(context).apply {
             text="Reset stick position"
             isAllCaps=false
+            FieldworkSkin.craftButton(this)
             setOnClickListener {
+                undo=null
                 profile=if(wide)profile.copy(wideStart=0,wideWidth=0)
                     else profile.copy(activationStart=61,activationWidth=42)
                 reflect()
             }
         })
+        sections["Actions"]=heading("Travel & combat")
         check("Pinch to zoom",profile.pinch) { profile=profile.copy(pinch=it) }
         check("Upper screen camera peek",profile.cameraPeek) { profile=profile.copy(cameraPeek=it) }
         check("Auto-mine with aim stick (off: aim only; hold Use to mine)",profile.autoMine) { profile=profile.copy(autoMine=it) }
@@ -224,6 +284,7 @@ internal class ControlsEditor(context:Context,start:ControlProfile) {
         check("Aim one tile above finger",profile.offsetCursor) { profile=profile.copy(offsetCursor=it) }
         check("Hold Tool to keep Earth or Stone aim for one Use",profile.holdBuildAim) { profile=profile.copy(holdBuildAim=it) }
         check("Single-step jump assist",profile.autoHop) { profile=profile.copy(autoHop=it) }
+        sections["Display"]=heading("Comfort & display")
         check("Tactile feedback",profile.haptics) { profile=profile.copy(haptics=it) }
         val weatherMotion=check("Reduce weather motion",profile.reduceWeatherMotion) {
             if(profile.reduceWeatherMotion!=it) profile=profile.copy(reduceWeatherMotion=it)
@@ -241,6 +302,25 @@ internal class ControlsEditor(context:Context,start:ControlProfile) {
             opacity.progress=profile.opacity
             weatherMotion.isChecked=profile.reduceWeatherMotion
         }
+        if(presets!=null) {
+            heading(if(suffix=="wide")"Wide display · camera and belt" else "Cover display · camera and belt")
+            slider("Camera zoom",78,160,nextZoom,"%"," percent") { nextZoom=it }
+            slider("Button size",100,135,nextScale,"%"," percent") { nextScale=it }
+            check("Dock the belt below",nextLower) {nextLower=it}
+            group.addView(Button(context).apply {
+                text="Back to presets"
+                isAllCaps=false
+                FieldworkSkin.craftButton(this)
+                setOnClickListener { scroll.scrollTo(0,0) }
+            })
+        }
+        for(i in 0 until group.childCount) {
+            val note=group.getChildAt(i) as? TextView ?: continue
+            if(note is Button || note.currentTextColor==FieldworkSkin.amber)continue
+            note.setTextColor(if(note.importantForAccessibility==View.IMPORTANT_FOR_ACCESSIBILITY_NO)
+                FieldworkSkin.seaGlass else FieldworkSkin.body)
+            note.setPadding(dp(4),dp(4),dp(4),dp(4))
+        }
     }
     private fun slider(label:String,low:Int,high:Int,value:Int,unit:String,spokenUnit:String,select:(Int)->Unit):SeekBar {
         val caption=TextView(group.context).apply {
@@ -250,6 +330,8 @@ internal class ControlsEditor(context:Context,start:ControlProfile) {
             id=View.generateViewId(); min=low; max=high; progress=value
             minimumHeight=(48*resources.displayMetrics.density).toInt()
             contentDescription=label
+            progressTintList=ColorStateList.valueOf(FieldworkSkin.seaGlass)
+            thumbTintList=ColorStateList.valueOf(FieldworkSkin.amber)
         }
         fun update(next:Int) {
             caption.text="$label: $next$unit"
@@ -270,35 +352,36 @@ internal class ControlsEditor(context:Context,start:ControlProfile) {
     private fun check(label:String,initial:Boolean,select:(Boolean)->Unit):CheckBox {
         val row=CheckBox(group.context).apply {
             text=label; isChecked=initial
+            setSingleLine(false)
+            ellipsize=null
+            val states=arrayOf(intArrayOf(-android.R.attr.state_enabled),intArrayOf(android.R.attr.state_checked),intArrayOf())
+            buttonTintList=ColorStateList(states,intArrayOf(FieldworkSkin.dim,FieldworkSkin.seaGlass,FieldworkSkin.amber))
+            setTextColor(ColorStateList(states,intArrayOf(FieldworkSkin.dim,FieldworkSkin.body,FieldworkSkin.body)))
+            setPadding(dp(6),dp(5),dp(4),dp(5))
             minHeight=(48*resources.displayMetrics.density).toInt()
             setOnCheckedChangeListener { _,checked -> select(checked); refreshPreview?.invoke() }
         }
         group.addView(row)
         return row
     }
-    private val night=context.getSharedPreferences("night_hud",0)
-    private var suffix="cover"
-    private var nextZoom=100
-    private var nextScale=100
-    private var nextLower=false
     fun addNightOptions(current:Float,wide:Boolean) {
         suffix=if(wide)"wide" else "cover"
-        nextZoom=(current*100+.5f).toInt()
-        nextScale=night.getInt("scale_$suffix",100)
+        nextZoom=(current*100+.5f).toInt().coerceIn(78,160)
+        nextScale=night.getInt("scale_$suffix",100).coerceIn(100,135)
         nextLower=night.getBoolean("lower_$suffix",false)
-        group.addView(TextView(group.context).apply {
-            text=if(wide)"Wide display · camera and belt" else "Cover display · camera and belt"
-        })
-        slider("Camera zoom",78,160,nextZoom,"%"," percent") { nextZoom=it }
-        slider("Button size",100,135,nextScale,"%"," percent") { nextScale=it }
-        check("Dock the belt below",nextLower) {nextLower=it}
+        val book=ControlPresets(group.context,suffix)
+        presets=book
+        selectedRole=ControlRole.entries.find { it.slot==book.original } ?: ControlRole.EXPLORE
+        if(group.childCount>0)populate()
     }
     fun applyNightOptions():Float {
-        night.edit().putInt("scale_$suffix",nextScale).putBoolean("lower_$suffix",nextLower)
-            .putFloat("zoom_$suffix",nextZoom/100f).apply()
+        val edit=night.edit().putInt("scale_$suffix",nextScale).putBoolean("lower_$suffix",nextLower)
+            .putFloat("zoom_$suffix",nextZoom/100f)
+        presets?.apply(edit) ?: edit.apply()
         return nextZoom/100f
     }
     fun resetNightOptions():Float {
+        presets=null
         nextScale=100
         nextLower=false
         nextZoom=if(suffix=="wide")135 else 112

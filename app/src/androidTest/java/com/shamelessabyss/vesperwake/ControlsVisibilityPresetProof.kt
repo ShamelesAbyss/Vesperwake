@@ -90,6 +90,7 @@ internal fun verifyControlsVisibilityPreset(context:Activity) = withAttachedAcce
     check(preset.performClick() && editor.result()==expected.copy(sizeDp=76,opacity=100))
     assertVisible(size,76,"Stick size: 76 dp","76 density-independent pixels")
     assertVisible(opacity,100,"Stick opacity: 100%","100 percent")
+    verifyControlPresets(context)
 }
 
 
