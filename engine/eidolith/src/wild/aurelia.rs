@@ -8,6 +8,8 @@ pub(crate) struct Action {
     pub riding: bool,
     pub crouched: bool,
     down_tick: Option<i64>,
+    down_held: bool,
+    pub(crate) drop_row: Option<i32>,
     pub guard: u8,
     pub ward: u16,
     rest: u8,
@@ -162,11 +164,20 @@ impl VesperWorld {
         let down = self.wild.action.down_tick.take() == Some(self.clock_ticks)
             && !jump && !self.wild.action.riding && self.lift_ticks == 0
             && self.bell.view.site.is_none() && !self.sky_duel();
+        // A downward edge spends just the current foothold. Holding down
+        // through a landing never cascades through the next floor.
+        let fresh = down && !self.wild.action.down_held;
+        self.wild.action.down_held = down;
+        self.wild.action.drop_row = None;
         self.wild.action.crouched = down && self.is_grounded();
         if down {
             if let Some(line) = self.wild.action.line.as_mut() {
                 line.pay_out();
                 return false;
+            }
+            if fresh && self.wild.action.crouched && !self.blocked(self.x, self.y + 0.04) {
+                self.wild.action.drop_row = self.deck_crossing(0.04);
+                self.wild.action.crouched = self.wild.action.drop_row.is_none();
             }
         }
         down && !self.wild.action.crouched

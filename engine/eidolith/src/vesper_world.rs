@@ -69,7 +69,7 @@ pub const BELL_LANE_REACH: i32 = 7;
 const BELL_BREAK: i64 = 48;
 
 const LIMIT: i32 = 1_000_000;
-const BODY_RIGHT_EDGE: f64 = 0.279_999;
+pub(crate) const BODY_RIGHT_EDGE: f64 = 0.279_999;
 const VSPR_MAGIC: u32 = 0x5653_5052;
 
 const MIX_A: u64 = (-7_046_029_254_386_353_131i64) as u64;
@@ -862,7 +862,7 @@ impl VesperWorld {
     #[inline]
     pub fn is_grounded(&self) -> bool {
 
-        self.vy >= 0.0 && self.blocked(self.x, self.y + 0.04)
+        self.vy >= 0.0 && (self.blocked(self.x, self.y + 0.04) || self.deck_crossing(0.04).is_some())
     }
 
     // Save readers select the generator before validating position or edits.
@@ -906,7 +906,7 @@ impl VesperWorld {
                 self.vy = 0.0;
             }
         }
-        if jump && !self.jump_held && self.blocked(self.x, self.y + 0.04) {
+        if jump && !self.jump_held && self.is_grounded() {
             self.vy = if riding { -0.37 } else { -0.30 };
         }
         self.jump_held = jump;
@@ -927,6 +927,12 @@ impl VesperWorld {
         for _ in 0..4 {
             let step = self.vy / 4.0;
             if !self.blocked(self.x, self.y + step) {
+                if let Some(row) = self.deck_crossing(step) {
+                    self.y = f64::from(row) - 0.72;
+                    self.grounded_last_tick = true;
+                    self.vy = 0.0;
+                    break;
+                }
                 self.y += step;
             } else {
                 if step > 0.0 {

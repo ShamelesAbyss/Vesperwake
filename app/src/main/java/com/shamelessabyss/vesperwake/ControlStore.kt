@@ -213,7 +213,7 @@ internal class ControlsEditor(context:Context,start:ControlProfile) {
         check("Upward move-stick jump (off: manual Jump button)",profile.stickJump) { profile=profile.copy(stickJump=it) }
         slider("Upward jump threshold",40,90,profile.jumpThreshold,"%"," percent") { profile=profile.copy(jumpThreshold=it) }
         if(BuildConfig.NIGHTFALL) {
-            check("Down to crouch, descend or lower the hook",profile.stickDown) { profile=profile.copy(stickDown=it) }
+            check("Down to crouch, drop through spans or lower the hook",profile.stickDown) { profile=profile.copy(stickDown=it) }
             slider("Downward threshold",40,90,profile.downThreshold,"%"," percent") { profile=profile.copy(downThreshold=it) }
         }
         check("Repeat attacks while held",profile.autoSwing) { profile=profile.copy(autoSwing=it) }
