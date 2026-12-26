@@ -6,18 +6,21 @@ use crate::{
 };
 use std::sync::OnceLock;
 
-const SPAN: i32 = 64;
-const MAX_SITES: usize = 131072 / SPAN as usize;
+const MAX_SITES: usize = 131072 / 40;
+pub(crate) fn spacing(v: i8) -> i32 {
+    [128, 112, 96, 64, 56, 48, 40][(v + 3) as usize]
+}
 const TAG: i32 = 0x46495231; // FIR1
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Site {
+    sector: i16,
     x: i32,
     floor: i32,
     kind: i32,
 }
 impl Site {
     fn key(self) -> i16 {
-        self.x.div_euclid(SPAN) as i16
+        self.sector
     }
     fn bounty(self) -> i64 {
         [35, 55, 45][self.kind as usize]
@@ -61,7 +64,7 @@ impl Lights {
             return Ok(Self::default());
         }
         const BAD: &str = "invalid wayfire ledger";
-        let half = half.ok_or(BAD)? / SPAN;
+        let half = half.ok_or(BAD)?;
         let n = u16::from_be_bytes(b.get(4..6).ok_or(BAD)?.try_into().unwrap()) as usize;
         if n == 0 || n > MAX_SITES || n > 2 * half as usize || b.len() < 6 + n * 2 + 59 {
             return Err(BAD);
@@ -81,9 +84,15 @@ impl Lights {
 }
 
 impl VesperWorld {
+    fn watch_span(&self) -> i32 {
+        self.world_plan()
+            .and_then(|plan| plan.watershed.as_ref())
+            .map_or(64, |w| spacing(w.config.0[23]))
+    }
     fn watch_site(&self, key: i32) -> Option<Site> {
         let land = self.world_plan()?.watershed.as_ref()?;
-        let half = self.continental_key()?.size.dimensions().0 / 2 / SPAN;
+        let span = self.watch_span();
+        let half = self.continental_key()?.size.dimensions().0 / 2 / span;
         if !(-half..half).contains(&key) {
             return None;
         }
@@ -93,12 +102,14 @@ impl VesperWorld {
             .sectors
             .get_or_init(|| (0..half * 2).map(|_| OnceLock::new()).collect());
         *sectors[(key + half) as usize].get_or_init(|| {
-            let center = key * SPAN + SPAN / 2;
-            // Visit the full 33-column band without replacement. First suitable
+            let center = key * span + span / 2;
+            // Visit the full candidate band without replacement. First suitable
             // terrace wins. Distinct domains keep placement independent of loot.
-            let start = (land.priority(0x46495231, center, 0) % 33) as i32;
-            for i in 0..33 {
-                let x = center + (start + 13 * i) % 33 - 16;
+            let radius = (span / 4).min(16);
+            let band = 2 * radius + 1;
+            let start = (land.priority(0x46495231, center, 0) % band as u64) as i32;
+            for i in 0..band {
+                let x = center + (start + 13 * i) % band - radius;
                 let floor = self.surface(x);
                 if self.world_plan()?.spawn_x.abs_diff(x) < 14
                     || !(x - 1..=x + 1).all(|tx| {
@@ -128,7 +139,12 @@ impl VesperWorld {
                         kind = 2
                     }
                 }
-                return Some(Site { x, floor, kind });
+                return Some(Site {
+                    x,
+                    floor,
+                    kind,
+                    sector: key as i16,
+                });
             }
             None
         })
@@ -142,7 +158,7 @@ impl VesperWorld {
             .is_ok()
     }
     pub(super) fn kiln_site(&self) -> Option<(i32, i32, i32, i32)> {
-        let site = self.watch_site((self.x.floor() as i32).div_euclid(SPAN))?;
+        let site = self.watch_site((self.x.floor() as i32).div_euclid(self.watch_span()))?;
         if !site.near(self, 5.) || !site.intact(self) {
             return None;
         }
@@ -157,7 +173,7 @@ impl VesperWorld {
     }
 
     pub(crate) fn challenge(&self) -> Option<Site> {
-        let site = self.watch_site((self.x.floor() as i32).div_euclid(SPAN))?;
+        let site = self.watch_site((self.x.floor() as i32).div_euclid(self.watch_span()))?;
         (site.near(self, 5.)
             && !self.lit(site)
             && site.intact(self)
@@ -214,7 +230,7 @@ impl VesperWorld {
                 p[2] = site.bounty() as i32
             }
         }
-        let center = (self.x.floor() as i32).div_euclid(SPAN);
+        let center = (self.x.floor() as i32).div_euclid(self.watch_span());
         for key in center - 1..=center + 1 {
             let Some(site) = self.watch_site(key) else {
                 continue;
@@ -269,16 +285,16 @@ mod tests {
         let mut bytes = prefix.clone();
         bytes.extend(payload);
         let mut src = bytes.as_slice();
-        assert_eq!(Lights::read(&mut src, Some(512)).unwrap().0, [-8, 0, 7]);
+        assert_eq!(Lights::read(&mut src, Some(8)).unwrap().0, [-8, 0, 7]);
         assert_eq!(src, payload);
         for n in 4..bytes.len() {
-            assert!(Lights::read(&mut &bytes[..n], Some(512)).is_err())
+            assert!(Lights::read(&mut &bytes[..n], Some(8)).is_err())
         }
         for keys in [vec![1, 1], vec![4, 3], vec![8], vec![-9]] {
             let mut b = vec![];
             Lights(keys).write(&mut b);
             b.extend(payload);
-            assert!(Lights::read(&mut b.as_slice(), Some(512)).is_err());
+            assert!(Lights::read(&mut b.as_slice(), Some(8)).is_err());
         }
     }
     #[test]

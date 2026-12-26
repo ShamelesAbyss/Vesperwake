@@ -1327,8 +1327,19 @@ class MainActivity : Activity(), MenuSaveOwner {
         val loading=progress?.dialog ?: FieldworkSkin.builder(this).setTitle(slot.displayName).setMessage("Opening the local expedition…").create()
         replaceDialog(loading)
         WorldLane.worker.execute {
-            val creation=plan?.commit(this,slotDirectory,slot) { stage ->
+            val creation=runCatching { plan?.commit(this,slotDirectory,slot,progress?.permit ?: CreationPermit()) { stage ->
                 if(progress!=null)handler.post { if(ownsModal(loading))progress.showStep(stage) }
+            } }.getOrNull()
+            if(progress?.permit?.cancelled==true || plan!=null && creation==null) {
+                handler.post {
+                    if(ownsModal(loading)) {
+                        if(progress?.permit?.cancelled==true)worldMenu()
+                        else replaceDialog(FieldworkSkin.builder(this).setTitle("Creation interrupted")
+                            .setMessage("Check the worlds list before trying again.")
+                            .setPositiveButton("Back to worlds") { origin,_ -> if(ownsModal(origin)) worldMenu() }.create())
+                    }
+                }
+                return@execute
             }
             val result=creation?.opening ?: slotDirectory.open(slot)
             val ready=if(creation!=null) creation.status==WorldCreationStatus.CREATED

@@ -25,7 +25,7 @@ import java.util.Date
 
 internal data class SlotSummary(val item:WorldListing,val state:SlotState,val seed:Long?,val notice:String?,
                                 val terrain:String,val discoveries:String,val bytes:Long,val ticks:Long?,
-                                val card:TrailCard?=null,val hunts:Pair<Int,Int>?=null) {
+                                val card:TrailCard?=null,val hunts:Pair<Int,Int>?=null,val forge:List<Int>?=null) {
     val slot get()=item.slot
     val displayName get()=if(state==SlotState.READY)item.caption else slot.displayName
 }
@@ -110,7 +110,7 @@ internal class ExpeditionLibrary(
         if(x.state==SlotState.VACANT)wardrobe.releaseVacant(item.slot)
         return SlotSummary(item,x.state,x.seed,x.notice,x.terrainLabel(),x.discoveryLabel(),
             directory.storageBytes(item.slot),x.world?.clockTicks,
-            if(x.state==SlotState.READY)TrailCard.load(activity.cacheDir,item) else null,x.world?.savedHunts)
+            if(x.state==SlotState.READY)TrailCard.load(activity.cacheDir,item) else null,x.world?.savedHunts,x.world?.savedForge)
     }
 
     private fun load() {
@@ -303,15 +303,26 @@ internal class ExpeditionLibrary(
         if(removed)actions["Restore to worlds"]={revise(row,deleted=false)}
         else {
             actions["Rename"]={rename(row)}
+            val scale=identity.getOrNull(4)?.toIntOrNull()
+            val difficulty=row.hunts?.first
+            val code=if(row.forge!=null && row.seed!=null && scale!=null && difficulty!=null)
+                ForgeSpec.share(row.seed,scale,difficulty,row.forge.toIntArray()) else null
+            if(row.forge!=null)details.add("Recreating this terrain requires its Forge code as well as the seed.")
+            if(code!=null)actions["Copy Forge code"]={
+                activity.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(
+                    ClipData.newPlainText("Vesperwake Forge code",code))
+                message("Copied seed, landscape, size and difficulty")
+                manage(row)
+            }
             actions["Copy seed"]={
                 activity.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(
                     ClipData.newPlainText("Vesperwake seed",row.seed.toString()))
                 manage(row)
             }
-            actions["Share seed"]={
+            actions[if(code==null)"Share seed" else "Share Forge code"]={
                 val send=Intent(Intent.ACTION_SEND).setType("text/plain")
-                    .putExtra(Intent.EXTRA_TEXT,row.seed.toString())
-                try { activity.startActivity(Intent.createChooser(send,"Share Vesperwake seed")) }
+                    .putExtra(Intent.EXTRA_TEXT,code ?: row.seed.toString())
+                try { activity.startActivity(Intent.createChooser(send,if(code==null)"Share Vesperwake seed" else "Share Forge code")) }
                 catch(_:android.content.ActivityNotFoundException){message("No sharing app available.")}
                 manage(row)
             }

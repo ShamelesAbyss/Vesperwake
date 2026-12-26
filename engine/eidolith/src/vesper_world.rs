@@ -64,6 +64,7 @@ pub const CAMP_STONE_COST: i32 = 1;
 pub const WEATHER_TICKS: i64 = 1_800;
 pub const MAX_SAVE_LENGTH: usize = 104 + 9 * MAX_EDITS;
 mod continental_save;
+pub mod forge_preview;
 pub use continental_save::MAX_NATIVE_SAVE_LENGTH;
 pub const BELL_LANE_REACH: i32 = 7;
 const BELL_BREAK: i64 = 48;
@@ -175,8 +176,12 @@ struct ContinentalTerrain {
     height: i32,
 }
 
+use crate::worldforge::watershed::ForgeConfig;
 impl ContinentalTerrain {
-    fn new_versioned(key: WorldKey, terrain_version: u16) -> Option<Self> {
+    fn new_versioned(key: WorldKey, terrain_version: u16, forge: ForgeConfig) -> Option<Self> {
+        if !forge.valid() || terrain_version != crate::worldforge::watershed::UNIFIED && forge != ForgeConfig::default() {
+            return None;
+        }
         if key.id == [0; 16] {
             return None;
         }
@@ -191,7 +196,7 @@ impl ContinentalTerrain {
         let plan = if terrain_version == crate::worldforge::watershed::VERSION {
             Some(crate::worldforge::watershed::Watershed::build(key)?)
         } else if terrain_version == crate::worldforge::watershed::UNIFIED {
-            Some(crate::worldforge::watershed::Watershed::unified(key)?)
+            Some(crate::worldforge::watershed::Watershed::configured(key,forge)?)
         } else if terrain_version == crate::worldforge::watershed::COSMO_RIVER {
             Some(crate::worldforge::watershed::Watershed::overdrive(key)?)
         } else if terrain_version == TERRAIN_PROFILE_VERSION_DEEP_COUNTRY {
@@ -363,7 +368,11 @@ impl VesperWorld {
         terrain_version: u16,
         session_id: u64,
     ) -> Option<Self> {
-        let continental = ContinentalTerrain::new_versioned(key, terrain_version)?;
+        Self::new_forged(key, terrain_version, session_id, ForgeConfig::default())
+    }
+
+    fn new_forged(key: WorldKey, terrain_version: u16, session_id: u64, forge: ForgeConfig) -> Option<Self> {
+        let continental = ContinentalTerrain::new_versioned(key, terrain_version, forge)?;
         let mut world = Self::new(key.seed, session_id);
         world.continental = Some(continental);
         world.y = f64::from(world.surface(0)) - 1.0;
@@ -375,7 +384,15 @@ impl VesperWorld {
         terrain_version: u16,
         session_id: u64,
     ) -> Option<Self> {
-        let mut world = Self::new_continental_versioned(key, terrain_version, session_id)?;
+        Self::start_forged(key, terrain_version, session_id, ForgeConfig::default())
+    }
+
+    pub fn begin_forged(key: WorldKey, session_id: u64, forge: ForgeConfig) -> Option<Self> {
+        Self::start_forged(key, crate::worldforge::watershed::UNIFIED, session_id, forge)
+    }
+
+    fn start_forged(key: WorldKey, terrain_version: u16, session_id: u64, forge: ForgeConfig) -> Option<Self> {
+        let mut world = Self::new_forged(key, terrain_version, session_id, forge)?;
         if let Some(plan) = world.continental.as_ref().and_then(|c| c.plan.as_ref()) {
             world.x = f64::from(plan.spawn_x) + 0.5;
             world.y = f64::from(plan.spawn_y - plan.y_offset) - 1.0;
@@ -1451,7 +1468,7 @@ impl VesperWorld {
         let body = self.encode_vspr();
         match self.continental.as_ref() {
             Some(c) => continental_save::wrap(c.key, c.terrain_version,
-                c.plan.as_ref().and_then(|p|p.watershed.as_ref()).is_some_and(|w|w.infinitum), &body, &self.wild, &self.roots),
+                c.plan.as_ref().and_then(|p|p.watershed.as_deref()), &body, &self.wild, &self.roots),
             None => body,
         }
     }
@@ -1512,8 +1529,8 @@ impl VesperWorld {
     /// Validate and restore the generator before interpreting the edit records or pose (`VPC1` or `VSPR` v1–v5).
     pub fn decode_save(bytes: &[u8], session_id: u64) -> Result<Self, &'static str> {
         if continental_save::matches(bytes) {
-            let (key, terrain_version, body, wild, roots) = continental_save::unwrap(bytes)?;
-            let mut world = Self::decode_vspr(body, session_id, Some((key, terrain_version, bytes[33])))?;
+            let (key, terrain_version, body, wild, roots, forge) = continental_save::unwrap(bytes)?;
+            let mut world = Self::decode_vspr(body, session_id, Some((key, terrain_version, bytes[33], forge)))?;
             world.wild = wild;
             world.roots=roots;
             world.reconnect_beds()?;
@@ -1530,7 +1547,7 @@ impl VesperWorld {
     fn decode_vspr(
         bytes: &[u8],
         session_id: u64,
-        continental_info: Option<(crate::worldforge::WorldKey, u16, u8)>,
+        continental_info: Option<(crate::worldforge::WorldKey, u16, u8, ForgeConfig)>,
     ) -> Result<Self, &'static str> {
         if !(65..=MAX_SAVE_LENGTH).contains(&bytes.len()) {
             return Err("invalid save length");
@@ -1572,14 +1589,14 @@ impl VesperWorld {
         }
         let seed = read_i64(&mut cur)?;
         let mut w = match continental_info {
-            Some((key, terrain_version, _)) => {
-                Self::new_continental_versioned(key, terrain_version, session_id)
+            Some((key, terrain_version, _, forge)) => {
+                Self::new_forged(key, terrain_version, session_id, forge)
                     .ok_or("invalid Continental world key or terrain version")?
             }
             None => Self::new(seed, session_id),
         };
         // Select the old ceiling before resolving a single edit or pose.
-        if let Some((_, crate::worldforge::watershed::UNIFIED, b'U')) = continental_info {
+        if let Some((_, crate::worldforge::watershed::UNIFIED, b'U', _)) = continental_info {
             let land = w.continental.as_mut().and_then(|c| c.plan.as_mut())
                 .and_then(|p|p.watershed.as_mut()).and_then(std::sync::Arc::get_mut)
                 .ok_or("missing original Nightfall generator")?;

@@ -615,3 +615,5 @@ mod tests {
 
 #[cfg(test)]
 mod footpaths;
+#[cfg(test)]
+mod forge_checks;

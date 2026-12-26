@@ -10,7 +10,10 @@ import android.widget.*
 import com.shamelessabyss.vesperwake.core.*
 
 internal fun SlotOpening.terrainLabel():String=when(world?.savedTerrainProfile) {
-    5 -> " · Continental · Nightfall"
+    5 -> world?.savedForge?.let { settings ->
+        val style=ForgeSpec.presets.firstOrNull { it.values.contentEquals(settings.toIntArray()) }?.name ?: "Custom"
+        " · $style · Nightfall"
+    } ?: " · Continental · Nightfall"
     4 -> " · Continental · Overdrive"
     3 -> " · Continental · Watershed"
     2 -> " · Continental · Deep Country"
@@ -25,8 +28,13 @@ internal fun SlotOpening.discoveryLabel():String =
 /** A plan has no side effects until Create. Commit on WorldLane only. */
 internal data class ExpeditionPlan(val seed:String,val continentalSize:Int?,val difficulty:Int,
     val oath:HeroIdentity?,val watershed:Boolean,val overdrive:Boolean,val unified:Boolean=false,val name:String="",
-    val selection:ExpeditionHero?=null) {
-    fun commit(activity:Activity,slotDirectory:SlotDirectory,slot:WorldSlot,progress:(CreationStep)->Unit={}):WorldCreation {
+    val selection:ExpeditionHero?=null,val forge:IntArray=IntArray(ForgeSpec.COUNT)) {
+    fun commit(activity:Activity,slotDirectory:SlotDirectory,slot:WorldSlot,permit:CreationPermit=CreationPermit(),progress:(CreationStep)->Unit={}):WorldCreation {
+        val config=forge.copyOf()
+        val custom=config.any { it!=0 }
+        fun declined()=WorldCreation(WorldCreationStatus.NOT_CREATED,slotDirectory.open(slot))
+        if(!permit.available || !ForgeSpec.valid(config) ||
+            custom && (!unified || continentalSize==null || !(overdrive || watershed)))return declined()
         val wardrobe=HeroWardrobe(activity)
         val eidolithRuntime=EidolithNativeRuntime() // detached encoder, never started
         progress(CreationStep.CHECK)
@@ -35,18 +43,29 @@ internal data class ExpeditionPlan(val seed:String,val continentalSize:Int?,val 
             return WorldCreation(WorldCreationStatus.NOT_CREATED,slotDirectory.open(slot))
         }
         val creation=seed.let { raw ->
-            if(continentalSize==null) slotDirectory.createWithReceipt(slot,raw) else {
+            if(continentalSize==null) {
+                if(!permit.claim())return declined()
+                slotDirectory.createWithReceipt(slot,raw)
+            } else {
                 // Pure native world creation: no active runtime, surfaces or audio are touched.
                 val parsed=WorldSlots.parseSeed(raw)
                 val bytes=if(parsed!=null && slot!=WorldSlot.LEGACY && slotDirectory.files(slot).vacant) {
                     val id=java.util.UUID.randomUUID()
                     progress(CreationStep.FORGE)
-                    if(watershed || overdrive) eidolithRuntime.createWatershed(parsed,id,continentalSize,difficulty,oath?.id,overdrive,unified=unified)?.takeIf {
-                        oath==null || wardrobe.reserve(slot,oath,id,selection)
-                    } else if(oath==null) eidolithRuntime.createContinentalSave(parsed,id.mostSignificantBits,id.leastSignificantBits,continentalSize,difficulty)
-                    else eidolithRuntime.createOathSave(parsed,id,continentalSize,difficulty,oath.id)?.takeIf {
-                        wardrobe.reserve(slot,oath,id,selection)
+                    if(!permit.available)return declined()
+                    val encoded=when {
+                        custom -> eidolithRuntime.forgeCreate(parsed,id,continentalSize,difficulty,oath?.id,config)
+                        watershed || overdrive -> eidolithRuntime.createWatershed(parsed,id,continentalSize,difficulty,
+                            oath?.id,overdrive,unified=unified)
+                        oath==null -> eidolithRuntime.createContinentalSave(parsed,id.mostSignificantBits,id.leastSignificantBits,continentalSize,difficulty)
+                        else -> eidolithRuntime.createOathSave(parsed,id,continentalSize,difficulty,oath.id)
                     }
+                    if(encoded==null)return declined()
+                    // Last cancel point after the detached operation. Once claimed,
+                    // oath reservation and durable publication must complete together.
+                    progress(CreationStep.VALIDATE)
+                    if(!permit.claim())return declined()
+                    encoded.takeIf { oath==null || wardrobe.reserve(slot,oath,id,selection) }
                 } else null
                 if(bytes!=null) {
                     val expected=when {
@@ -57,7 +76,7 @@ internal data class ExpeditionPlan(val seed:String,val continentalSize:Int?,val 
                     }
                     slotDirectory.createContinentalWithReceipt(slot,bytes,expected) { actual ->
                         progress(when(actual) {
-                            ContinentalWriteStep.VALIDATE -> CreationStep.VALIDATE
+                            ContinentalWriteStep.VALIDATE -> return@createContinentalWithReceipt
                             ContinentalWriteStep.PUBLISH -> CreationStep.WRITE
                             ContinentalWriteStep.REOPEN -> CreationStep.REOPEN
                         })
