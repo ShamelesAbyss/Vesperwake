@@ -21,6 +21,7 @@ jobs:
           persist-credentials: false
       - run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --component clippy
       - run: cargo test --manifest-path engine/eidolith/Cargo.toml --offline --locked --release
+      - run: python3 tools/worldforge_pin.py
       - run: python3 tools/check_hyperion_cleanup.py
       - run: cargo clippy --manifest-path engine/eidolith/Cargo.toml --offline --locked --all-targets -- -D warnings
       - run: cargo test --manifest-path engine/eidolith-ffi/Cargo.toml --offline --locked --release
