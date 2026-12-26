@@ -146,6 +146,7 @@ internal object Lanternfen {
     // Only decoration is budgeted here. Actor, reticle and HUD slots remain available.
     fun shadow(b:LumenQuadBatch,cells:IntArray,cols:Int,left:Int,top:Int,light:LightField?,
                strata:StrataSlice?,ox:Float,oy:Float,u:Float,width:Int,height:Int) {
+        b.waylights.draw(b,cells,cols,left,top,light,strata,ox,oy,u,width,height)
         val rows=cells.size/cols
         val stop=min(b.maxQuads/3,b.count+480)
         for(row in 0 until rows) {

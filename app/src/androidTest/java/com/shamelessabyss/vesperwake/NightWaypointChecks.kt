@@ -316,6 +316,7 @@ internal object NightWaypointChecks {
     }
 
     fun verify() {
+        WaylightChecks.verify()
         publicSigns()
         leadsAndDeepTravel()
         discoveries()

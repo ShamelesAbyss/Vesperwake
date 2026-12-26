@@ -8,8 +8,8 @@ internal class FieldSigns {
         const val NONE=Int.MIN_VALUE
         // Existing classified field bytes. Natural Stone + stone tile,
         // natural Sand + earth tile. Journal tiles have no source tag.
-        private const val STONE=(4 shl 3) or 3
-        private const val SAND=(7 shl 3) or 2
+        const val STONE=(4 shl 3) or 3
+        const val SAND=(7 shl 3) or 2
     }
     private val columns=IntArray(16){ NONE }
     private val faces=IntArray(16)

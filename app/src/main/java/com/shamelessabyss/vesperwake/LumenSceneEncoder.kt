@@ -16,6 +16,7 @@ import kotlin.math.min
  */
 internal class LumenQuadBatch(val maxQuads: Int = MAX_QUADS, private val reserveForHud:Int=0) {
     init { require(reserveForHud in 0..maxQuads) }
+    internal val waylights=Waylights()
     private var criticalCount=0
     val floats = FloatArray(maxQuads * 16)
     val flags = IntArray(maxQuads)
@@ -51,6 +52,7 @@ internal class LumenQuadBatch(val maxQuads: Int = MAX_QUADS, private val reserve
     fun cull() { attempted++; culled++ }
 
     fun clear() {
+        waylights.clear()
         criticalCount=0
         attempted=0
         dropped=0
