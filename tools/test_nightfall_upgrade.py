@@ -1,13 +1,23 @@
 import unittest
 from unittest.mock import Mock, call, patch
 
-from nightfall_upgrade import mine_behind, read_field
+from nightfall_upgrade import mine_behind, read_field, survey_summary
 from smoke_official_apk import close_keyboard, enter_hero_name, verified_discovery_row
 
 from verify_nightfall_upgrade import compare, CONVERGENCE, OVERDRIVE, WAYFARER, RAINLINE, HEARTSTRIKE, AURELIA, PARALLAX, SPELLFLIGHT, AFTERCURRENT, RAINFORGE, MOONREACH, SKYSTEP, COUNTERLIGHT, WAYFIRE, KILNFALL, PKG, OWNER_CERT, NATIVE_RELEASE_MEMBER
 
 
 class ViewportTests(unittest.TestCase):
+    def test_real_android_xml_attributes(self):
+        from xml.etree import ElementTree as ET
+        summary = "Surface preview. 8 biomes  ·  ≈25% water  ·  Tap to inspect. Select a sample."
+        xml = ET.Element("node", {"content-desc":summary, "text":"", "enabled":"true"})
+        self.assertEqual(survey_summary(Mock(return_value=xml)), summary)
+        row = ET.fromstring('<node enabled="true" text="Rebuilds 2" bounds="[40,50][400,150]" />')
+        adb = Mock()
+        self.assertEqual(read_field(lambda:[row],adb,"Rebuilds",prefix=True).get("text"), "Rebuilds 2")
+        adb.assert_not_called()
+
     @patch("nightfall_upgrade.time.sleep")
     def test_report_only_scrolls_in_the_pane(self, _):
         pane = {"class":"android.widget.ScrollView","scrollable":"true","bounds":"[60,100][340,700]"}
