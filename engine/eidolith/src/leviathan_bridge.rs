@@ -621,9 +621,12 @@ impl<'a> TerrainQuery2D for WorldTerrainQuery<'a> {
 impl VesperWorld {
     /// An intentional attack wakes a small patrol in reachable local habitat.
     /// The simulation sleeps until the player draws a weapon and strikes.
-    fn wake_patrol(&self, s: &mut LeviathanSession) {
+    fn wake_patrol(&mut self, s: &mut LeviathanSession) {
+        let site = if self.roots.watch.fighting.is_none() { self.challenge() } else { None };
         if let Some((x, y)) = s.patrol_origin {
-            if (x - self.x).abs().max((y - self.y).abs()) >= 36. {
+            if (x - self.x).abs().max((y - self.y).abs()) >= 36.
+                || (site.is_some() && !s.ecosystem.alive.iter().any(|&v| v)) {
+                self.roots.watch.fighting = None;
                 s.ecosystem = EcosystemWorld2D::new(LEVIATHAN_FRAME_MAX_ECO, 16);
                 s.patrol_origin = None;
                 s.recoil.fill(Recoil::default());
@@ -631,6 +634,16 @@ impl VesperWorld {
             }
         }
         if s.ecosystem.entity_count() != 0 {
+            // An approaching patrol may defend this watch. Never replace a
+            // living enemy or award credit for a fight that already ended.
+            if let Some(site) = site {
+                if s.patrol_origin.is_some() && (0..s.ecosystem.entity_count()).any(|i| {
+                    s.ecosystem.alive[i] && (s.ecosystem.x[i] - self.x as f32).abs() <= 12.
+                        && (s.ecosystem.y[i] - self.y as f32).abs() <= 7.
+                }) {
+                    self.roots.watch.fighting = Some(site);
+                }
+            }
             return;
         }
         let (ox, oy) = (self.x.floor() as i32, self.y.floor() as i32);
@@ -685,6 +698,9 @@ impl VesperWorld {
                 territory_radius: 16.,
             });
         }
+        if s.ecosystem.entity_count() != 0 {
+            self.roots.watch.fighting = site;
+        }
     }
 
     pub(crate) fn field_attack(&mut self, dx: i32, dy: i32, cast: bool) -> bool {
@@ -718,6 +734,7 @@ impl VesperWorld {
         };
         if ok {
             self.wake_patrol(s);
+            let kit = &self.roots.kit;
             if ranged {
                 s.focus -= price;
                 s.next_cast = tick + 1;
@@ -787,7 +804,9 @@ impl VesperWorld {
                 shield_dir_y: 0.0,
                 shield_half_arc_cos: -1.0, // full guard dome matches existing Aurelia ring
                 melee_deflect_active: false,
-                alive: true,
+                // Skip only this target during the brief field evade. The
+                // bolt still travels, hits terrain and can catch a late exit.
+                alive: !(on_trail && self.wild.action.dodge.evading()),
             });
             for i in 0..s.ecosystem.entity_count() {
                 if !s.ecosystem.alive[i] {
@@ -913,27 +932,13 @@ impl VesperWorld {
             };
             self.hearth_damage(damage);
         }
+        self.settle_watch();
     }
 
     /// Public helper exposing batched Leviathan runtime telemetry & entities for JNI/HUD.
     pub fn read_leviathan_frame(&self, out: &mut [i32]) -> usize {
-        match self.leviathan.get() {
-            Some(s) if self.wild.hunt.is_none() => {
-                let used = s.pack_frame(out);
-                if used >= 8
-                    && self.bell.view.site.is_none()
-                    && !self.road.down()
-                    && self.roots.hearth.hp > 0
-                {
-                    // LEV1[5] low byte remains the quality preset. The two
-                    // spare bytes are field-only parry and strike clocks.
-                    let tick = self.clock_ticks.max(0) as u64;
-                    let recovery = s.next_strike.saturating_sub(tick).min(20);
-                    let counter = s.player_combat.guard.counter_ready_ticks.min(RIPOSTE_TICKS);
-                    out[5] |= (i32::from(counter) << 8) | ((recovery as i32) << 16);
-                }
-                used
-            }
+        let used = match self.leviathan.get() {
+            Some(s) if self.wild.hunt.is_none() => s.pack_frame(out),
             Some(s) => {
                 let used = s.pack_frame(out);
                 if used < 8 {
@@ -962,7 +967,24 @@ impl VesperWorld {
                     0
                 }
             }
+        };
+        if used >= 8
+            && self.wild.hunt.is_none()
+            && self.bell.view.site.is_none()
+            && !self.road.down()
+            && self.roots.hearth.hp > 0
+        {
+            // Preserve the quality low byte, then parry, strike and dodge.
+            // A practice dodge needs no patrol allocation or new JNI calls.
+            if let Some(s) = self.leviathan.get() {
+                let tick = self.clock_ticks.max(0) as u64;
+                let recovery = s.next_strike.saturating_sub(tick).min(20);
+                let counter = s.player_combat.guard.counter_ready_ticks.min(RIPOSTE_TICKS);
+                out[5] |= (i32::from(counter) << 8) | ((recovery as i32) << 16);
+            }
+            out[5] |= self.wild.action.dodge.frame_bits();
         }
+        used
     }
 
     /// Accessor for Leviathan tests & adapters.

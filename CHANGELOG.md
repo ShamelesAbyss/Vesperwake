@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.0.16 · [Wayfire](release/v0.0.16.md)
+
+- Find three terrain-specific wayfires through Map → Guide and clear a patrol for a permanent light and one payment.
+- Flick Mount to dodge left or right on foot, steer the landing and watch the recovery rim. Tap to mount as before.
+- Save each lit sector with the Hearth balance. Worlds without claims retain their prior Hearth encoding.
+- Protect the HUD budget with reduced-detail shrine art and provide static signals with reduced motion.
+
 ## v0.0.15 · [Counterlight](release/v0.0.15.md)
 
 [Stable ARM64 release](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.15) · [Signed upgrade from Skystep](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/51970169151)

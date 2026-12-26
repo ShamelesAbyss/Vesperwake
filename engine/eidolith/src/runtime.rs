@@ -520,6 +520,12 @@ impl EidolithRuntime {
                 let w = &mut self.vesper;
                 sid != 0 && sid == w.world_session_id && !w.qa_force_reject_edits
                     && rune == 1 && revision == w.clock_ticks as u32 && w.queue_down()
+            } else if verb == 267 {
+                // A field dodge has one signed direction, never a packed aim vector.
+                let w = &mut self.vesper;
+                sid != 0 && sid == w.world_session_id && !w.qa_force_reject_edits
+                    && matches!(rune, -1 | 1) && w.wild_frame()[10] as u32 == revision
+                    && w.begin_field_dodge(rune)
             } else if (259..=263).contains(&verb) {
                 let w = &mut self.vesper;
                 sid != 0 && sid == w.world_session_id && !w.qa_force_reject_edits

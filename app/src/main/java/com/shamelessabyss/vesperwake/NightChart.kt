@@ -44,6 +44,7 @@ internal class NightChart(private val announce:(String)->Unit={}) {
     private var destination:NightStores.Location?=null
     var guidance:NightHeading?=null; private set
     private var survey:SiteSurvey?=null
+    var fires:WayfirePage?=null; private set
     private val signs=FieldSigns()
     private var seam=Int.MIN_VALUE
     private var wheel=Int.MIN_VALUE
@@ -117,7 +118,7 @@ internal class NightChart(private val announce:(String)->Unit={}) {
     }
     /** Accept only the exact address from this session's public survey. */
     fun guideToSite(point:NightHeading):Boolean {
-        if(!ready || sites.none { it===point }) return false
+        if(!ready || sites.none { it===point } && fires?.bearings?.any { it===point }!=true) return false
         clue=null
         following=null
         destination=null
@@ -201,7 +202,7 @@ internal class NightChart(private val announce:(String)->Unit={}) {
                 left:Int,top:Int,cols:Int,rows:Int,cells:IntArray,geology:ByteArray?,
                 light:PrismaVisibilityMask?,strata:StrataSlice?,landmark:FieldLandmark?,
                 marks:List<Trailmark>,focused:Int?,road:WaterRoad?,biome:Biome,
-                spanX:Float,spanY:Float) {
+                spanX:Float,spanY:Float,watch:WayfirePage?=null) {
         if(cols !in 1..16384 || rows !in 1..16384 || cols*rows !in 1..16384 ||
             cells.size<cols*rows || !px.isFinite() || !py.isFinite() ||
             px !in -1_000_096.0..1_000_096.0 || py < -NightHeading.VERTICAL || py >= NightHeading.VERTICAL ||
@@ -217,12 +218,22 @@ internal class NightChart(private val announce:(String)->Unit={}) {
             destination=null
             guidance=null
             survey=null
+            fires=null
             clue=null
             seam=Int.MIN_VALUE; wheel=Int.MIN_VALUE
             signs.clear()
             arrival=null
             home=null; pack=null
             session=sid
+        }
+        val nearby=watch?.takeIf { road?.session==sid && road.expedition }
+        if(fires!==nearby){
+            fires=nearby
+            val current=guidance
+            if(current?.code=='F' && nearby?.bearings?.contains(current)!=true) {
+                guidance=null
+                updateLabel()
+            }
         }
         val next=road?.sites?.takeIf { road.session==sid && road.expedition }
         // Direction only. No y position, map ink, marker or hit target

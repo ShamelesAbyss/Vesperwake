@@ -1,5 +1,26 @@
 # Operation Apotheosis
 
+## APOTHEOSIS progress ledger
+
+**Current checkpoint** · [Wayfire 0.0.16](../release/v0.0.16.md) is in qualification. [Counterlight 0.0.15](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.15) is the last verified public build. Record the signed source and upgrade evidence here when publication succeeds.
+
+| Stream and directive sections | Last working path | Next implementation or missing proof |
+| --- | --- | --- |
+| A · Engine and delivery, 1–3 | LEVIATHAN 0.4.0, one Rust world, Vulkan, production continuity through 15 | Keep the 60-file provenance check, prior signed APK identity, Android upgrade and cold starts on every release. |
+| B · Combat, inputs and animation, 14–18 | Patrol guard, reflection, counter, dodge, steering, remapped actions, instant jump and separate stick settings | Extend the ten hunts with deliberate openings. Check moving aim and jump on both physical displays. Expand weapon-specific Hero poses. |
+| C · Geography, map and slots, 4–11, 25, 28, 30–31 | Wayfires, nine discovery addresses, geology, mine cues, local worlds and ordinary-world archive export | Check all nine destinations across sizes and holdouts. Expand vertical discoveries, ore progression, scenery continuity and safe restore. Never revive an oath from an archive. |
+| D · Foundry and presentation, 19, 32–36 | Existing atlas, Vulkan actors, grip preview, dynamic sound and bounded shrine artwork | Improve creature animation and habitat fit, arsenal silhouettes, character customization, menus, quality controls and transitions. Verify the opening audio on hardware. |
+| E · Progression and bosses, 12–15, 21 | Ten hunt routes, return mechanics, oath succession and local blight | Add differentiated counters, multipart damage, persistent regional effects, Ascension consequences and complete endgame playthroughs. |
+| F · Living systems, 20–27, 29 | Grove harvesting, river, spans, camp, markets and a one-time wayfire bounty | Connect crafting to restored landmarks. Expand housing and NPC routines, construction, crops, fishing, cooking, thermal interactions, wildlife and events. |
+| G · Qualification, 37–41 | Per-release ledger and signed upgrade procedure. Emulator evidence is labeled separately. | Exercise balance, long journeys, recovery and accessibility. Physical Fold frame timing, heat, haptics and audio remain unmeasured. |
+
+### Resume from Wayfire
+
+* Reproduce the field loop with `engine/eidolith/tests/wayfire.rs` and `wayfire_dodge.rs`. Small Unified seeds 50501, 106, 107 and holdout 258 reach stone, cliff, shore and cliff respectively. Seed 112 tests the oath. Survey seeds 50501, 42, −1307 and 999999 cover sector seams and ground admission.
+* RRT1 page 101 publishes FIR1. Hearth saves only paid sector IDs. The LEV1 high byte carries the transient dodge clock and side. WLD1 command 267 carries the requested direction. No extra simulation or save mirror owns combat.
+* `NightHuntChecks`, `WayfireChecks` and `LeviathanSceneChecks` cover the cursor, receipt, map, draw limits and gesture guards. Host views, native routes and signed APK gameplay prove different things. Verify any changed path before marking it released.
+* Next work is separate from the 16 release source. Reserve page 102 for restored-watch crafting and 103 for hunt feedback. Review the integrated changes against the released tree before advancing the version. Keep this ledger and the signed release record together.
+
 ## Verified in the engine
 
 [EIDOLITH 0.4.0](https://github.com/ShamelesAbyss/EIDOLITH/releases/tag/v0.4.0) passed host and Android checks. The game pins the 60 files recorded in `engine/worldforge-vii.json` at `9bd6d1765c3be4968a427f5b9e93ee36b2220355`. Engine PR 9 preserves that Rust code and restores Vulkan byte counts in the generated client headers. Run `python tools/worldforge_pin.py` to check the embedded copy. The game uses its own compatible Vulkan effect bits so bit 8 remains reserved for critical UI.

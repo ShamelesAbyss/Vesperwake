@@ -45,8 +45,12 @@ internal class NightDeck(context:Context,private val portrait:HeroPreview,privat
     private var counter=0
     private var recovery=0
     private var recoveryMax=1
+    private var dodgeState=EvadeState.HIDDEN
+    private var dodgeLeft=0
+    private var dodgeSide=0
+    private var evading=false
     fun combat(road:WaterRoad?,resolve:Int,armed:Boolean=false,mode:Tile=Tile.AIR,lumen:Int=0,
-               scene:LeviathanScene?=null) {
+               scene:LeviathanScene?=null,evade:EvadeState=EvadeState.HIDDEN) {
         tools[0].isActivated=cursor.smart
         tools[1].isActivated=cursor.fire
         tools[2].isActivated=cursor.locked
@@ -58,6 +62,15 @@ internal class NightDeck(context:Context,private val portrait:HeroPreview,privat
         val worn=state?.worn ?: 0
         val casting=road?.duel==true
         val field=scene?.takeIf { armed && !casting && road?.roots?.dead==false }
+        val remainingStep=if(evade==EvadeState.REST)field?.evadeRest ?: 0 else 0
+        val stepSide=if(remainingStep>0)field?.evadeDirection ?: 0 else 0
+        if(dodgeState!=evade || dodgeLeft!=remainingStep || dodgeSide!=stepSide) {
+            dodgeState=evade
+            dodgeLeft=remainingStep
+            dodgeSide=stepSide
+            evading=stepSide!=0 && field?.evading==true
+            invalidate()
+        }
         val left=field?.recovery ?: 0
         val answer=field?.riposte ?: 0
         if(recovery!=left || counter!=answer) {
@@ -105,7 +118,8 @@ internal class NightDeck(context:Context,private val portrait:HeroPreview,privat
         mount.isActivated=state?.riding==true
         ward.isActivated=(state?.ward ?: 0)>0
         guard.isActivated=(state?.guarding ?: 0)>0
-        mount.alpha=opacity/100f*(if(state?.hasStag==true && !casting)1f else .56f)
+        mount.alpha=opacity/100f*(if(state?.hasStag==true && !casting ||
+            evade==EvadeState.READY || evade==EvadeState.REST)1f else .56f)
         ward.alpha=opacity/100f*(if(ward.isActivated || lumen>0)1f else .56f)
         guard.alpha=opacity/100f*(if(!guard.isActivated && (state?.guardRest ?: 0)>0).58f else 1f)
     }
@@ -139,13 +153,41 @@ internal class NightDeck(context:Context,private val portrait:HeroPreview,privat
             for(i in 0..3)arc(.481f,i*90f-14f,28f,.03f,0xffffe6a2.toInt())
         }
     }
+    /** Both wings invite a flick. Only Rust can light one direction or
+     * start the recovery arc. Keep the art inside the remapped circle. */
+    private fun saddleWing(c:Canvas,side:Int) {
+        if(dodgeSide!=0 && dodgeSide!=side)return
+        val unit=minOf(mount.width,mount.height).toFloat()
+        if(unit<=0 || mount.visibility!=VISIBLE)return
+        val y=mount.top+mount.height*.5f
+        val x=mount.left+mount.width*.5f+side*.385f*unit
+        val tail=x-side*unit*.083f
+        val h=.095f*unit
+        fun wing(color:Int,width:Float){
+            stroke.color=color
+            stroke.alpha=(stroke.alpha*mount.alpha).toInt()
+            stroke.strokeWidth=maxOf(1f,width*unit)
+            c.drawLine(tail,y-h,x,y,stroke)
+            c.drawLine(tail,y+h,x,y,stroke)
+        }
+        wing(0xff152032.toInt(),.078f)
+        wing(when {
+            evading->0xfffff6d6.toInt()
+            dodgeState==EvadeState.READY->0xff89ffdb.toInt()
+            else->0xffd7a25d.toInt()
+        },.039f)
+    }
     override fun dispatchDraw(canvas:Canvas) {
         deckBounds?.let { health.draw(canvas,it) }
         super.dispatchDraw(canvas)
         rim(canvas,guard,guardTime.toFloat()/guardMax,if(guard.isActivated)0xff8bf8de.toInt() else 0xffffa76c.toInt())
         rim(canvas,ward,lightTime/600f,0xffecadff.toInt())
         rim(canvas,hook,if(spell)focus/120f else if(hook.isActivated)1f else 0f)
-        rim(canvas,mount,if(mount.isActivated)1f else 0f)
+        rim(canvas,mount,if(mount.isActivated)1f else dodgeLeft/48f,
+            if(mount.isActivated || evading)0xff8bf8de.toInt() else 0xffffbe6b.toInt())
+        if(dodgeState==EvadeState.READY || dodgeSide!=0){
+            saddleWing(canvas,-1);saddleWing(canvas,1)
+        }
         rim(canvas,jump)
         // Gold drains to ready, mint drains to the end of a parry opening.
         // Keep recovery visible on the inner rim if both clocks are active.

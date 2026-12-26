@@ -287,7 +287,48 @@ internal object NightHuntChecks {
         println("COUNTERLIGHT_PASS single press, fast release, bounded recovery, stale state rejection, field rim and 11-quads")
     }
 
+    private fun verifyWayfires() {
+        val sample=IntArray(28)
+        intArrayOf(0x46495231,0,0,2,-31,5,1,0,55,1,44,12,2,0,45,0).copyInto(sample)
+        val reader=WayfireReader()
+        var calls=0
+        fun read(sid:Long,tick:Long,edit:Long=0L)=reader.sample(sid,tick,edit) {
+            calls++;sample.copyInto(it);true
+        }
+        val first=checkNotNull(read(6,10))
+        check(first.hint(true)?.contains("55 copper")==true && first.receipt==null)
+        check(read(6,15)===first && calls==1)
+        check(read(6,16)===first && calls==2)
+        sample[7]=1
+        val active=checkNotNull(read(6,17,1))
+        check(active.hint(true)?.contains("patrol")==true && first.sites[0].stage==0)
+        sample[7]=2;sample[1]=1;sample[2]=55
+        val lit=checkNotNull(read(6,18))
+        check(lit.bearings.size==1 && lit.receipt?.contains("+55 copper")==true)
+        val road=WaterRoad(IntArray(28).apply { this[27]=0x54524c31 },6)
+        val chart=NightChart()
+        fun see(sid:Long,time:Long,p:WayfirePage)=chart.observe(sid,time,0.5,0.0,1L,
+            -3,-3,7,7,IntArray(49),null,null,null,null,emptyList(),null,road,
+            com.shamelessabyss.vesperwake.core.Biome.LANTERNFEN,6f,6f,p)
+        see(6,10,first)
+        check(chart.guideToSite(first.bearings[0]))
+        see(6,11,active)
+        check(chart.guidance?.x==-31)
+        see(6,12,lit)
+        check(chart.guidance==null && !chart.guideToSite(first.bearings[0]))
+        check(chart.guideToSite(lit.bearings.single()))
+        see(7,13,lit)
+        check(chart.fires==null && chart.guidance==null)
+        check(read(7,19)!==lit)
+        for((i,v) in listOf(0 to 0,3 to 4,4 to 78900,6 to 3,7 to 5,9 to 2,10 to -30,15 to 1)) {
+            check(WayfirePage.decode(sample.copyOf().apply {this[i]=v})==null)
+        }
+        check(WayfirePage.decode(sample.copyOf(27))==null)
+    }
+
     fun verify() {
+        WayfireChecks.verify()
+        verifyWayfires()
         verifyCounterlight()
         verifyPatrolLock()
         verifyReadout()

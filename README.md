@@ -44,6 +44,8 @@ Play as the **Surveyor** or choose a **Hero**. Cut a staircase into a cliff, bui
 | Nine interconnected destinations, seeded terrain, oceans and sky islands | Ten hunts, three health bands, timed defenses and equipment-specific attacks | Multiple Heroes, persistent worlds, five targeting profiles and editable foldable HUDs |
 | 52 registered Foundry actors · 367 actor–motion pairs | 28 crafting patterns as of Heartstrike · ten distinct hunt scores | Offline play · optional one-life expeditions · signed Android upgrades |
 
+[APOTHEOSIS progress and remaining work](docs/apotheosis.md) · [Wayfire gameplay and upgrade notes](release/v0.0.16.md)
+
 ## Gallery
 
 <p align="center">

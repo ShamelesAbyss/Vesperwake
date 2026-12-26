@@ -4,6 +4,7 @@ use crate::genesis::Matter;
 use crate::vesper_world::{VesperWorld, MAX_EDITS, TILE_AIR, TILE_BEDROCK, TILE_EARTH, TILE_LUMEN};
 
 mod shore;
+pub(crate) mod wayfire;
 mod stall;
 
 const SLOT: i32 = MAX_EDITS as i32;
@@ -54,6 +55,7 @@ pub struct Hearth {
     lamps: i32,
     earth: i32,
     packs: Vec<Pack>,
+    lights: wayfire::Lights,
     line: Option<shore::Line>,
 }
 
@@ -70,6 +72,7 @@ impl Default for Hearth {
             lamps: STOCK,
             earth: STOCK,
             packs: Vec::new(),
+            lights: Default::default(),
             line: None,
         }
     }
@@ -90,6 +93,7 @@ impl Hearth {
             return Vec::new();
         }
         let mut b = Vec::with_capacity(64 + self.packs.len() * 44);
+        self.lights.write(&mut b);
         b.extend(if self.oath.is_some() {
             b"HRT2"
         } else {
@@ -130,6 +134,8 @@ impl Hearth {
             return Ok(Self::default());
         }
         // Fixed-width records. Check every length before allocation or indexing.
+        if b.len() > 79 + 44 * MAX_PACKS + wayfire::Lights::MAX { return Err(BAD) }
+        let lights = wayfire::Lights::read(&mut b,half_width)?;
         if b.len() < 59 || b.len() > 79 + 44 * MAX_PACKS {
             return Err(BAD);
         }
@@ -186,6 +192,7 @@ impl Hearth {
         {
             return Err(BAD);
         }
+        if lights != wayfire::Lights::default() && home.is_none() { return Err(BAD) }
         let mut packs = Vec::with_capacity(n);
         let mut prev = 0;
         for _ in 0..n {
@@ -221,6 +228,7 @@ impl Hearth {
             lamps,
             earth,
             packs,
+            lights,
             line: None,
         })
     }
@@ -504,6 +512,7 @@ impl VesperWorld {
         }
         h.serial = death;
         h.hp = 0;
+        self.wild.action.dodge = Default::default();
         h.coins = 0;
         self.roots.timber = 0;
         self.inventory[1..5].fill(0);

@@ -881,6 +881,11 @@ impl VesperWorld {
         }
     }
 
+    pub(crate) fn wading_at_feet(&self) -> bool {
+        self.pool_depth(self.x.floor() as i32, (self.y+0.65).floor() as i32)
+            .is_some_and(|depth|depth >= 250)
+    }
+
     /// Authoritative fixed-rate tick against Rust's own terrain & edit journal.
     pub fn step_tick(&mut self, raw_axis: f64, jump: bool) {
         if self.road.down() || self.roots.hearth.hp<=0 { return; }
@@ -889,16 +894,23 @@ impl VesperWorld {
         } else {
             0.0
         };
-        let wading = self.pool_depth(self.x.floor() as i32, (self.y+0.65).floor() as i32)
-            .is_some_and(|depth|depth >= 250);
+        let wading = self.wading_at_feet();
         let descending = self.lower_stance(jump);
         let axis = if self.wild.action.crouched { axis * 0.32 } else { axis };
         self.wind_hook(jump);
         let (drift, pull) = self.action_step(axis);
         let riding = self.wild.action.riding;
-        let next_x = self.x + drift + axis * if wading {0.068} else if riding {0.155} else {0.11};
+        let dodge = self.dodge_step(axis, wading);
+        let next_x = if let Some(impulse) = dodge {
+            self.x + impulse
+        } else {
+            self.x + drift + axis * if wading {0.068} else if riding {0.155} else {0.11}
+        };
         if !self.blocked(next_x, self.y) {
             self.x = next_x;
+        } else if dodge.is_some() {
+            // An evasive step cannot climb a riser or push through a wall.
+            self.wild.action.dodge.interrupt();
         } else if !jump && axis != 0.0 {
             if let Some(raised) = self.stride_up(next_x) {
                 self.y = raised;
