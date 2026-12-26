@@ -665,7 +665,20 @@ impl VesperWorld {
             } else {
                 None
             };
-            if let Some((goal, climb)) = escape {
+            // A shoal flees the disturbance itself. Route around a blocked
+            // bank through live water instead of pressing into a shore tile.
+            let scatter = if self.terrain_version() >= COSMO_RIVER
+                && mode == Travel::Water
+                && !predator
+            {
+                noise.map(|cue| self.break_away(previous, cue, a.facing < 0))
+            } else {
+                None
+            };
+            if let Some(goal) = scatter {
+                a.intent = 3;
+                a.goal = goal;
+            } else if let Some((goal, climb)) = escape {
                 a.intent = 3;
                 a.goal = goal;
                 v.climb = climb;
