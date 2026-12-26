@@ -55,8 +55,11 @@ internal class NightEquipment private constructor(private val words:IntArray) {
         return listOf(role,row.effect,row.comparison,conflict,requirement(row)).filter { it.isNotBlank() }.joinToString("\n")
     }
 
+    fun requirementCode(row:KitListing):Int? =
+        if(patterns.any { it===row }) words[row.id+2] and 255 else null
+
     fun requirement(row:KitListing):String =
-        when(words[row.id+2] and 255) {
+        when(requirementCode(row)) {
             1 -> "Wood · fell a tree in Grove."
             2 -> "Stone · dig below soil or press earth."
             3 -> "Moss · harvest green topsoil."

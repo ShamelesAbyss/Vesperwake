@@ -51,6 +51,9 @@ internal object NightComparisonChecks {
                 }
                 check(book.compare(previous.row(row.id))==null)
                 check(book.fitSlot(previous.row(row.id))==null)
+                check(book.quickFit(previous.row(row.id))==null)
+                check(book.requirementCode(previous.row(row.id))==null)
+                check(PackShelf.kit(row.id)!=PackShelf.ALL)
                 if(expected==null) { check(actual==null);continue }
                 previews++
                 check(actual!=null && actual.slot==expected && book.fitSlot(row)==expected)
@@ -59,6 +62,9 @@ internal object NightComparisonChecks {
                 check(actual.stowing==book.equipped(row))
                 check(actual.preview.item==if(actual.stowing)null else row)
                 val ids=book.patterns.filter { actual.preview.art and (1 shl (it.id-1)) !=0 }
+                val complete=ids.isNotEmpty() && ids.all { it.packed } &&
+                    (!ids.any(book::isBow) || ids.any { it.id in WornSlot.AMMO.patterns })
+                check(book.quickFit(row)==if(complete)actual.preview.art else null)
                 for(slot in WornSlot.entries)check(ids.count { it.id in slot.patterns }<=1)
                 if(ids.any(book::takesBothHands))check(ids.none { it.id==6 })
                 check(book.compare(row)==actual)
@@ -76,6 +82,15 @@ internal object NightComparisonChecks {
         check(dressed.fit(8).let { it.stowing && "+10%" in it.now.detail && "3/4" in it.preview.detail })
         check(dressed.fit(22).let { "+2 hunt life" in it.preview.effect && "4/4" in it.preview.detail })
         val bow=checkNotNull(NightEquipment.from(page(2)))
+        check(bow.quickFit(bow.row(2))==null)
+        check(PackArt.entries.none { it.active(bow) })
+        for((kind,ids) in mapOf(PackArt.AXE to intArrayOf(13),PackArt.BLADE to intArrayOf(27),
+            PackArt.EMBER to intArrayOf(2,3),PackArt.FROST to intArrayOf(23,4),
+            PackArt.STORM to intArrayOf(26,5),PackArt.BELL to intArrayOf(28))) {
+            val kit=checkNotNull(NightEquipment.from(page(*ids)))
+            check(PackArt.entries.single { it.active(kit) }==kind)
+            check(nightButtonPixels(kind.glyph)?.size==256)
+        }
         check(bow.fit(6).displaced==listOf("Yew bow"))
         check(bow.fit(2).now.detail=="Hand strikes only")
         check(bow.fit(3).preview.detail.contains("12 shots"))

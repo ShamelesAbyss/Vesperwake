@@ -32,6 +32,57 @@ internal class NightPackIcons(private val resources:Resources) {
         setBounds(0,0,size,size)
     }
 
+    // Portrait seals use their own cache. No portrait number can enter the
+    // item catalogue or a saved link. Match the coats and tools of Lantern House.
+    private val traders=mutableMapOf<NightStores.Trader,Bitmap>()
+    fun portrait(who:NightStores.Trader,size:Int)=BitmapDrawable(resources,
+        traders.getOrPut(who) { paintTrader(who) }).apply {
+            setFilterBitmap(false)
+            setBounds(0,0,size,size)
+        }
+    private fun paintTrader(who:NightStores.Trader):Bitmap {
+        val px=IntArray(20*20)
+        fun block(x:Int,y:Int,w:Int,h:Int,color:Int) {
+            for(j in y until y+h) for(i in x until x+w)px[j*20+i]=color
+        }
+        val ink=0xff21182e.toInt()
+        val coat=when(who) {
+            NightStores.Trader.WICK -> 0xff925482.toInt()
+            NightStores.Trader.IVY -> 0xff338884.toInt()
+            NightStores.Trader.BRAN -> 0xffbd644d.toInt()
+        }
+        val trim=when(who) {
+            NightStores.Trader.WICK -> 0xffef91af.toInt()
+            NightStores.Trader.IVY -> mint
+            NightStores.Trader.BRAN -> gold
+        }
+        block(3,12,12,7,ink);block(1,15,16,4,ink)
+        block(4,12,10,6,coat);block(2,15,14,3,coat)
+        block(4,13,10,1,trim);block(8,14,2,4,shade);block(8,14,2,2,gold)
+        block(3,4,12,9,ink);block(5,6,9,5,0xffefae7c.toInt())
+        block(6,10,7,2,0xffbc704f.toInt());block(7,11,5,1,0xffffcb95.toInt())
+        block(7,7,1,2,ink);block(12,7,1,2,ink)
+        block(4,3,10,3,coat);block(6,1,6,3,trim);block(6,2,5,2,coat)
+        block(2,5,14,1,trim);block(4,6,2,3,coat)
+        when(who) {
+            NightStores.Trader.WICK -> {
+                block(15,10,3,8,brass);block(14,11,5,6,brass)
+                block(15,12,3,4,gold);block(16,13,1,2,silver)
+            }
+            NightStores.Trader.IVY -> {
+                block(14,11,3,3,silver);block(13,13,5,5,mint)
+                block(14,15,3,1,silver);block(15,14,1,3,silver)
+                block(9,2,1,3,silver);block(8,3,3,1,silver)
+            }
+            NightStores.Trader.BRAN -> {
+                block(6,10,8,2,brass);block(8,12,4,1,brass)
+                block(16,9,2,9,brass);block(14,8,6,3,shade);block(14,8,6,1,silver)
+                block(14,9,2,2,silver)
+            }
+        }
+        return Bitmap.createBitmap(px,20,20,Bitmap.Config.ARGB_8888)
+    }
+
     private fun make(id:Int):Bitmap {
         ArsenalFrames.forItem(id)?.let {
             return Bitmap.createBitmap(it.badge(),32,32,Bitmap.Config.ARGB_8888)
