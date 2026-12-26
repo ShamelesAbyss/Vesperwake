@@ -201,6 +201,41 @@ internal class NightWalk(
         if (pattern != 12) use(5, 213)
         idle(6)
     }
+    // Page 96 uses every word for the current scene and skill, with no header.
+    private fun flight() = IntArray(28).also {
+        check(rt.waterRoad(sid, 96, 0, 0x52525431, it) == 0)
+    }
+
+    private suspend fun SequenceScope<Unit>.turnBriar(tell:IntArray) {
+        check(tell[15] > 6)
+        idle(tell[15]-6)
+        check(rt.waterRoad(sid, wild()[10], 262, 0, scratch) == 1)
+        idle(6)
+        val counter=wild()
+        check(counter[14]==3 && (counter[5] ushr 24 and 7)==1)
+        check((flight()[24] ushr 8 and 31)==23)
+        photo("perfect-parry")
+        val dx=counter[2]/16.0-pose[0]
+        val dy=counter[3]/16.0-pose[1]
+        val d=kotlin.math.hypot(dx,dy)
+        check(d>0)
+        val aim=((100*dx/d).roundToInt() shl 16) or ((100*dy/d).roundToInt() and 65535)
+        check(rt.waterRoad(sid,counter[10],263,aim,scratch)==1)
+        check(flight()[27] and 15==7 && wild()[12]==counter[12])
+        repeat(32) {
+            step()
+            val result=wild()
+            if(result[12]<counter[12]) {
+                val damage=counter[12]-result[12]
+                check((result[5] ushr 11 and 4095)==damage && result[5] and (1 shl 23)!=0)
+                check((flight()[27] ushr 12 and 15)>0 && result[8]!=88)
+                photo("briar-return")
+                return
+            }
+        }
+        error("No impact from the Regent reversal")
+    }
+
     private suspend fun SequenceScope<Unit>.duel(id: Int) {
         check(wild()[11] == id)
         if (id == 7 || id == 8) {
@@ -228,8 +263,13 @@ internal class NightWalk(
             when (p[14]) {
                 1 -> {
                     if (++warnings == 1) photo("warning-$id")
-                    idle(16)
-                    act(if (p[19] % 2 == 1) 86 else 87)
+                    if (id==1 && warnings==1 && !rot) {
+                        turnBriar(p)
+                        strikes++
+                    } else {
+                        idle(16)
+                        act(if (p[19] % 2 == 1) 86 else 87)
+                    }
                 }
                 3 -> if (p[8] == 88) {
                     idle(12)

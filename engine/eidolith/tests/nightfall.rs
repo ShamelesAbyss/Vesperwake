@@ -214,6 +214,49 @@ fn sanctuary(mut w: VesperWorld, after: bool) {
     assert_eq!(w.wild_frame()[16], life + 1);
 }
 
+// Exercise the exact first-warning timing used in NightWalk, starting at
+// a reached altar with only the inventory the expedition has earned.
+fn return_briar(w: &VesperWorld) {
+    use eidolith::runtime::EidolithRuntime;
+    let mut game = EidolithRuntime::new(Default::default()).unwrap();
+    let sid = game.vesper_decode(&w.encode_save()).unwrap();
+    let start = game.vesper().wild_frame();
+    assert!(game.road_use(sid, start[10] as u32, 85, 0));
+    for _ in 0..600 {
+        game.vesper_step_tick(0., false);
+        let p = game.vesper().wild_frame();
+        if p[14] == 1 && p[15] == 6 {
+            assert!(game.road_use(sid, p[10] as u32, 262, 0));
+            for _ in 0..6 {
+                game.vesper_step_tick(0., false);
+            }
+            let tell = game.vesper().wild_frame();
+            assert_eq!((tell[14], tell[5] >> 24 & 7), (3, 1));
+            let status = game.presentation_page(96);
+            assert_eq!((status[24] >> 8) & 31, 23);
+            let x = f64::from(tell[2]) / 16. - game.vesper().x;
+            let y = f64::from(tell[3]) / 16. - game.vesper().y;
+            let d = x.hypot(y);
+            let aim = (((x * 100. / d).round() as i32) << 16) |
+                ((y * 100. / d).round() as i32 & 65535);
+            assert!(game.road_use(sid, tell[10] as u32, 263, aim));
+            assert_eq!(game.presentation_page(96)[27] & 15, 7);
+            assert_eq!(game.vesper().wild_frame()[12], tell[12]);
+            for _ in 0..32 {
+                game.vesper_step_tick(0., false);
+                let impact = game.vesper().wild_frame();
+                if impact[12] < tell[12] {
+                    assert_eq!(impact[5] >> 11 & 4095, tell[12] - impact[12]);
+                    assert_ne!(impact[5] & (1 << 23), 0);
+                    return;
+                }
+            }
+            panic!("no return impact at the Regent");
+        }
+    }
+    panic!("no first warning");
+}
+
 fn claim(w: &mut VesperWorld, id: i32, prepare: bool) {
     if matches!(id, 7 | 8) {
         sanctuary(w.clone(), false);
@@ -236,6 +279,9 @@ fn claim(w: &mut VesperWorld, id: i32, prepare: bool) {
     let prior = p[12];
     let repeat = prior & (1 << (id - 1)) != 0;
     assert_eq!(p[22] & 16, 0);
+    if id == 1 && !repeat {
+        return_briar(w);
+    }
     assert!(wild(w, 85));
     let (mut guards, mut strikes) = (0, 0);
     for _ in 0..2300 {
