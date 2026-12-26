@@ -3,9 +3,70 @@ package com.shamelessabyss.vesperwake
 
 import com.shamelessabyss.vesperwake.core.BackpackCatalog
 import com.shamelessabyss.vesperwake.core.Tile
+import com.shamelessabyss.vesperwake.core.WorldPoint
 
 internal object NightHuntChecks {
+    private fun verifyInputs() {
+        val page=IntArray(28)
+        fun hunt(phase:Int=1,kind:Int=3,revision:Int=3601,timer:Int=12,
+                 boss:Int=1,session:Long=4,ready:Boolean=true):WaterRoad {
+            val w=IntArray(28)
+            w[0]=0x574c4431
+            w[2]=-40
+            w[3]=76
+            w[10]=revision
+            w[11]=boss
+            w[14]=phase
+            w[15]=timer
+            val focus=(kind shl 8) or (if(ready) 4096 else 0)
+            return WaterRoad(page,session,w,RootsPanel(0,page,IntArray(0),IntArray(0),focusWord=focus))
+        }
+        val first=hunt()
+        val pin=WorldPoint(10.25,1.75)
+        check(huntCastPoint(first.wild,false,null)==WorldPoint(-2.5,4.75))
+        check(huntCastPoint(first.wild,true,null)==null)
+        check(huntCastPoint(first.wild,false,pin)==pin)
+        check(huntCastPoint(hunt(phase=0).wild,false,null)==null)
+        for(state in 1..2) {
+            for(remaining in 1..24) check(guardCue(state,remaining,0)==remaining)
+            for(remaining in listOf(-1,0,25,220)) check(guardCue(state,remaining,0)==0)
+            check(guardCue(state,8,1)==0)
+        }
+        for(state in listOf(0,3,4,5)) check(guardCue(state,6,0)==0)
+
+        val spell=SkillTap(263,18,5,first)
+        val block=SkillTap(262,0,5,first)
+        val answer=hunt(phase=2,revision=4602,timer=8)
+        val opening=hunt(phase=3,kind=7,revision=4603)
+        val bloom=SkillTap(263,19,5,opening)
+        check(spell.matches(hunt(timer=5)) && !spell.matches(answer))
+        check(!spell.matches(hunt(kind=4)) && !spell.matches(hunt(revision=4601)))
+        check(!spell.matches(hunt(ready=false)) && !spell.matches(hunt(boss=2)))
+        check(!spell.matches(hunt(session=5)) && !spell.matches(opening))
+        check(bloom.matches(opening) && !bloom.matches(first))
+        check(!SkillTap(263,42,5,hunt(ready=false)).matches(first))
+        check(block.matches(first) && block.matches(answer) && !block.matches(opening))
+        check(!block.matches(hunt(timer=100,revision=4698)))
+        val queue=SkillQueue()
+        queue.offer(spell)
+        queue.offer(block)
+        queue.offer(block)
+        val sent=mutableListOf<SkillTap>()
+        queue.drain { sent.add(it) }
+        check(sent==listOf(block,spell))
+        queue.drain { error("replayed input") }
+        queue.offer(spell)
+        queue.offer(bloom)
+        queue.drain { check(it===bloom) }
+        queue.offer(block)
+        queue.offer(bloom)
+        queue.clear()
+        queue.drain { error("input survived cancellation") }
+        println("HUNT_INPUT_PASS socket and manual aim, live guard, stale returns, simultaneous guard and cast")
+    }
+
     fun verify() {
+        verifyInputs()
         val routes=HuntNotes.routes
         val arts=HuntNotes.returns
         check(routes.map { it.id }==(1..10).toList())
