@@ -163,13 +163,19 @@ fn harvest_carve_load_and_hunt_without_fixture_stock() {
     select(&mut swap, 2);
     tap(&mut swap, 213);
     assert_eq!(swap.roots_frame(5)[26], 0);
+    // Fork the player's actual harvest. Never seed gear, ammo or progress.
+    select(&mut swap, 1);
+    tap(&mut swap, 212);
+    check_loadouts(&swap);
     play(&mut w, 81);
     idle(&mut w, 18);
     play(&mut w, 83);
     walk(&mut w, -12);
+    check_hunt_refuses_fitting(&w);
     play(&mut w, 85);
     let p = w.roots_frame(5);
     assert!(!w.roots_use(SID, p[1] as u32, 214));
+    assert_eq!(w.roots_frame(0x3000_0004), [0; 28]);
     let mut shots = 0;
     for _ in 0..3000 {
         idle(&mut w, 1);
@@ -514,4 +520,69 @@ fn pattern_index_is_a_read_only_view_and_selects_only_a_cursor() {
     let mut old = VesperWorld::begin_continental(w.continental_key().unwrap(), SID).unwrap();
     assert_eq!(old.roots_frame(7), [0; 28]);
     assert!(!old.roots_use(SID, 0, 231));
+}
+
+fn check_hunt_refuses_fitting(w: &VesperWorld) {
+    let mut rt = eidolith::runtime::EidolithRuntime::new(Default::default()).unwrap();
+    let sid = rt.vesper_decode(&w.encode_save()).unwrap();
+    assert!(rt.road_use(sid, rt.vesper().wild_frame()[10] as u32, 85, 0));
+    let rev = rt.presentation_page(7)[1] as u32;
+    let save = rt.vesper_encode();
+    assert_eq!(rt.presentation_page(0x3000_0004), [0; 28]);
+    assert!(!rt.road_use(sid, rev, 280, 4));
+    assert_eq!(rt.vesper_encode(), save);
+}
+
+fn check_loadouts(w: &VesperWorld) {
+    use eidolith::runtime::EidolithRuntime;
+    let mut rt = EidolithRuntime::new(Default::default()).unwrap();
+    let sid = rt.vesper_decode(&w.encode_save()).unwrap();
+    const FIT: i32 = 0x3000_0000;
+    const GUARD: i32 = 1 | 32;
+    const ARCHER: i32 = 2 | 4;
+    let before = rt.vesper_encode();
+    let index = rt.presentation_page(7);
+    let rev = index[1] as u32;
+    let guard = rt.presentation_page(FIT | GUARD);
+    assert_eq!(&guard[..4], &[FIT | GUARD, index[1], 5, 10]);
+    assert_eq!((guard[5], guard[10], guard[14]), (1, 1, 125));
+    let archer = rt.presentation_page(FIT | ARCHER);
+    assert_eq!((archer[2], archer[11], archer[14]), (8, 3, 115));
+    assert_eq!(rt.presentation_page(0x484b_0000), [0; 28]);
+    assert_eq!(rt.presentation_page(7), index);
+    for invalid in [0, 2, 8 | 4, 1 | ARCHER, ARCHER | 32, 1 << 27, 1 << 11] {
+        assert_eq!(rt.presentation_page(FIT | invalid), [0; 28]);
+        assert!(!rt.road_use(sid, rev, 280, invalid));
+    }
+    for invalid in [i32::MIN, -1, 1 << 28, FIT | GUARD, i32::MAX] {
+        assert!(!rt.road_use(sid, rev, 280, invalid));
+    }
+    assert!(!rt.road_use(sid + 1, rev, 280, GUARD));
+    assert!(!rt.road_use(sid, rev, 280, ARCHER)); // no-op
+    assert_eq!(rt.vesper_encode(), before);
+    assert!(rt.road_use(sid, rev, 280, GUARD));
+    let outfit = rt.presentation_page(5);
+    assert_eq!(outfit[17], GUARD);
+    assert_eq!(outfit[18], 6);
+    assert_eq!(outfit[26], 1);
+    assert!(!rt.road_use(sid, rev, 280, ARCHER));
+    let mut resumed = EidolithRuntime::new(Default::default()).unwrap();
+    let fresh = resumed.vesper_decode(&rt.vesper_encode()).unwrap();
+    assert_eq!(resumed.presentation_page(5)[17], GUARD);
+    let rev = resumed.presentation_page(7)[1] as u32;
+    assert!(resumed.road_use(fresh, rev, 280, ARCHER));
+    let loaded = resumed.presentation_page(5);
+    assert_eq!(loaded[17], ARCHER);
+    assert_eq!(&loaded[18..23], &[6, 0, 0, 2, 3]);
+    assert_eq!(loaded[16], outfit[16]);
+    assert_eq!(resumed.vesper().inventory, w.inventory);
+    let mut fallen = w.clone();
+    fallen.hearth_damage(100);
+    assert_eq!(fallen.roots.hearth.hp, 0);
+    let sid = resumed.vesper_decode(&fallen.encode_save()).unwrap();
+    let rev = resumed.presentation_page(7)[1] as u32;
+    let dead_save = resumed.vesper_encode();
+    assert_eq!(resumed.presentation_page(FIT | GUARD), [0; 28]);
+    assert!(!resumed.road_use(sid, rev, 280, GUARD));
+    assert_eq!(resumed.vesper_encode(), dead_save);
 }

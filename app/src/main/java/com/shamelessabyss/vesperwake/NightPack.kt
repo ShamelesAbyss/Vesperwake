@@ -24,7 +24,8 @@ import com.shamelessabyss.vesperwake.core.Tile
 import kotlin.math.roundToInt
 
 /** The Activity owns this modal's menu gate. A card never spends or equips on inspection.
- * Pattern activation navigates to the live Kit and still needs an explicit Rust action there. */
+ * Pattern activation navigates to Kit. A loadout requires an explicit
+ * Equip action after a native preview of the complete outfit. */
 internal class NightPack(
     private val owner:Activity,
     private val stock:BackpackCatalog.Snapshot,
@@ -66,6 +67,19 @@ internal class NightPack(
     private val base by lazy(LazyThreadSafetyMode.NONE) { HeroAtlas.base(owner) }
     private var book:NightEquipment?=null
     private var bookRead=false
+    private var outfitKey=""
+    private var fitRevision=0
+    private var previewFit:(Int,(IntArray)->Unit)->Unit={_,_->}
+    private var applyFit:(Int)->Unit={}
+    private var loadout=-1
+    private var draftMask=0
+    private var previewSerial=0
+    fun enableLoadouts(key:String,revision:Int,preview:(Int,(IntArray)->Unit)->Unit,equip:(Int)->Unit) {
+        outfitKey=key
+        fitRevision=revision
+        previewFit=preview
+        applyFit=equip
+    }
     private var choosePattern:(Int)->Unit={}
     private var order=prefs.getInt("sort",0).coerceIn(0,3)
     private var readyOnly=false
@@ -163,7 +177,7 @@ internal class NightPack(
                     tab=item
                     selected=prefs.getString("selected_$tab",null)
                     rebuild()
-                } else if(inspecting) returnToList()
+                } else if(inspecting || loadout>=0) returnToList()
             }
             tabs.add(next)
             nav.add(next)
@@ -421,6 +435,11 @@ internal class NightPack(
         if(menuOnly) content.full(text(tabs[tab.ordinal].text.toString(),teal,15f,true).apply {
             if(android.os.Build.VERSION.SDK_INT>=28) isAccessibilityHeading=true
         })
+        if(loadout>=0 && tab==Tab.GEAR && book!=null) {
+            drawLinks()
+            drawOutfit(NightLoadouts(checkNotNull(book)))
+            return
+        }
         if(inspecting) {
             content.full(detail)
             drawCards()
@@ -468,6 +487,95 @@ internal class NightPack(
         body.scrollTo(0,0)
     }
 
+    private fun showOutfit(fits:NightLoadouts,index:Int) {
+        loadout=index
+        val saved=prefs.getInt("${outfitKey}_$index",0)
+        draftMask=if(fits.intact(saved)) saved else fits.suggest(index)
+        rebuild()
+        body.scrollTo(0,0)
+    }
+
+    /** The scrollable Gear view survives size changes without holding a
+     * second dialog or changing a single item on inspection. */
+    private fun drawOutfit(fits:NightLoadouts) {
+        val serial=++previewSerial
+        val index=loadout
+        val key="${outfitKey}_$index"
+        val saved=prefs.getInt(key,0)
+        val mask=draftMask
+        val favorite=saved==mask && saved!=0
+        val current=mask==fits.worn
+        val need=fits.needed(mask)
+        val title=NightLoadouts.names[index]
+        content.full(wrapActions(line().apply {
+            addView(button("Gear"){ returnToList() })
+            for((i,name) in NightLoadouts.names.withIndex())
+                addView(button(name,index==i){ showOutfit(fits,i) })
+        }))
+        val preview=text(if(need==null) "Checking fit…" else if(mask==0) "Choose gear below or make a Reed spear."
+            else "Missing ${kitItemName(need)} · choose another item or visit Kit.",
+            if(need==null) teal else golden,14f,true).apply {
+            background=style(0xf129223d.toInt(),edge,8)
+            accessibilityLiveRegion=View.ACCESSIBILITY_LIVE_REGION_POLITE
+        }
+        content.full(preview)
+        val changes=fits.changes(mask)
+        if(changes.isNotEmpty()) content.full(text(changes,golden))
+        fun live()=serial==previewSerial && loadout==index && draftMask==mask && window.isShowing
+        val equip=button(if(current) "Equipped" else "Equip set",!current) {
+            if(live()) applyFit(mask)
+        }.apply { isEnabled=false }
+        val remember=button(when { favorite -> "Saved";saved!=0 -> "Replace $title";else -> "Save $title" }) {
+            if(live()) {
+                prefs.edit().putInt(key,mask).apply()
+                root.announceForAccessibility("$title saved on this device")
+                rebuild()
+            }
+        }.apply { isEnabled=false }
+        content.full(wrapActions(line().apply {
+            addView(equip)
+            addView(remember)
+            if(need!=null) addView(button("Kit · "+kitItemName(need),true) { choosePattern(need) })
+            addView(button("Copy worn"){ draftMask=fits.worn; rebuild() })
+            addView(button("Suggest"){ draftMask=fits.suggest(index); rebuild() })
+            if(saved!=0) addView(button("Forget") {
+                prefs.edit().remove(key).apply()
+                showOutfit(fits,index)
+            })
+        }))
+        content.full(text("Tap a slot to cycle your gear. Empty slots stow items. Favorites stay on this device.",lilac,13f))
+        val slots=WornSlot.entries.map { slot ->
+            val id=fits.selected(mask,slot)
+            val choice=fits.next(mask,slot)
+            val target=if(choice==mask) slot.patterns.first() else 0
+            val label=if(target!=0) "Kit · "+kitItemName(target) else fits.name(mask,slot)
+            button("${slot.title}\n$label",id>0) {
+                if(target!=0) choosePattern(target)
+                else {
+                    val position=body.scrollY
+                    draftMask=choice
+                    rebuild()
+                    body.scrollTo(0,position)
+                }
+            }.apply {
+                textSize=13f
+                val badge=icons.badge(if(id!=0) id else slot.patterns.first(),dp(24))
+                if(id==0) badge.alpha=88
+                setCompoundDrawables(null,badge,null,null)
+                contentDescription="${slot.title}, $label. "+if(target!=0) "Find in Kit" else "Cycle slot"
+            }
+        }
+        content.full(grid(slots,slotColumns))
+        if(need==null && fits.intact(mask)) previewFit(mask) { page ->
+            if(live()) {
+                val stats=fits.stats(mask,fitRevision,page)
+                preview.text=stats ?: "Kit changed or unavailable. Reopen Gear."
+                equip.isEnabled=stats!=null && !current
+                remember.isEnabled=stats!=null && !favorite
+            }
+        }
+    }
+
     private fun filters()=wrapActions(line().apply {
         if(tab==Tab.PACK) {
             addView(button("Sort · "+listOf("Type","Name","Count","Custom")[order]) {
@@ -490,6 +598,14 @@ internal class NightPack(
             })
             addView(button("Workshop") { onAction(Action.CRAFT) })
         } else {
+            if(hasBook) addView(button("Loadouts",true) {
+                val source=book
+                if(source!=null && outfitKey.isNotEmpty()) {
+                    returnScroll=body.scrollY
+                    leaveCard()
+                    showOutfit(NightLoadouts(source),0)
+                } else Toast.makeText(owner,"Reading equipment…",Toast.LENGTH_SHORT).show()
+            })
             for(filter in NightGearFilter.entries) {
                 addView(button(filter.label,selectedSlot==null && filter==gearFilter) {
                     selectedSlot=null
@@ -684,6 +800,8 @@ internal class NightPack(
     }
 
     private fun leaveCard() {
+        loadout=-1
+        previewSerial++
         hideKeyboard()
         batch?.cancel()
         batch=null

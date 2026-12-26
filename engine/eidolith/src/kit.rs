@@ -14,6 +14,8 @@ const WINDLASS: u8 = 26;
 const SICKLE: u8 = 27;
 const STAFF: u8 = 28;
 const LAST: u8 = STAFF;
+pub(crate) const LOADOUT: i32 = 280;
+const BOWS: u32 = bit(2) | bit(23) | bit(WINDLASS);
 // The three non-equipment rows have no active sibling. Each lends its
 // high byte to a new hand pattern on RRT1 page 7. See KitPanel.kt.
 const EXTENSION_ROWS: [u8; 3] = [12, 17, 20];
@@ -242,6 +244,26 @@ impl Kit {
             self.worn = (self.worn & !slot) | bit(n);
         }
     }
+    // Replay the ordinary equip rules on a bounded copy. Reject the whole
+    // choice if a second sibling, two-handed conflict or non-wearable pattern
+    // would leave any requested item unworn. Never edit stock or the cursor.
+    fn fitted(&self, mask: i32) -> Option<Self> {
+        let wanted = u32::try_from(mask).ok()?;
+        if wanted == 0 || wanted & !self.owned != 0
+            || wanted & BOWS != 0 && wanted & ARROWS == 0
+        {
+            return None;
+        }
+        let mut trial = self.clone();
+        trial.worn = 0;
+        for id in 1..=LAST {
+            if wanted & bit(id) != 0 {
+                trial.equip(id);
+            }
+        }
+        (trial.worn == wanted).then_some(trial)
+    }
+
     pub(crate) fn life(&self) -> i32 {
         i32::from(self.wearing(6))
             + i32::from(self.wearing(7))
@@ -602,6 +624,40 @@ impl VesperWorld {
         }
         view[1] = (rev & 0x7fff_ffff) as i32;
         view
+    }
+
+    // RRT1 0x3... is a read-only dressing room, outside the HK namespace.
+    // Return the same revision as the paused catalogue, never an edit token
+    // for a different selection. Strike is sampled on the disposable copy.
+    pub(crate) fn kit_preview(&self, page: i32) -> [i32; 28] {
+        let mut out = [0; 28];
+        if self.terrain_version() < 2 || self.wild.hunt.is_some()
+            || self.bell.view.site.is_some() || self.roots.hearth.hp <= 0
+            || self.qa_force_reject_edits
+        {
+            return out;
+        }
+        let Some(mut k) = self.roots.kit.fitted(page & 0x0fff_ffff) else {
+            return out;
+        };
+        let (_, recovery, heavy) = k.handling();
+        out[..15].copy_from_slice(&[
+            page, self.kit_index()[1], k.reach(), recovery, i32::from(heavy),
+            k.life(), k.armor_count(), k.warning(), i32::from(k.lift()),
+            i32::from(k.fireproof()), i32::from(k.buckler()), k.cast_kind(),
+            i32::from(k.paired()), k.push(6), k.strike(100) as i32,
+        ]);
+        out
+    }
+
+    pub(crate) fn kit_fit(&mut self, mask: i32) -> bool {
+        let k = &mut self.roots.kit;
+        let Some(fit) = k.fitted(mask) else { return false };
+        if fit.worn == k.worn {
+            return false;
+        }
+        k.worn = fit.worn;
+        true
     }
 
     pub(crate) fn kit_frame(&self, p: &mut [i32; 28]) {
