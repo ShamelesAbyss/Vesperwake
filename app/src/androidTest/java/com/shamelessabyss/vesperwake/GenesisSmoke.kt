@@ -935,6 +935,7 @@ class GenesisSmoke : Instrumentation() {
         runOnMainSync { verifyJumpContact(checkNotNull(resumed)) }
         waitForVulkanInputWitness()
         waitForStableDock()
+        runOnMainSync { ForgeControlChecks.verify(checkNotNull(resumed)) }
         ForgeJourney.cancellation(checkNotNull(resumed),this,::capture)
         waitForStableDock()
         val field=descriptiveView("Vesperwake world")
