@@ -196,10 +196,9 @@ class MainActivity : Activity(), MenuSaveOwner {
             val bmp=runCatching { HeroAtlas.dress(base,hero) }.getOrDefault(base)
             if(bmp!==base) base.recycle()
             if (bmp.width == PrismaAtlas.SURVEYOR_WIDTH && bmp.height == PrismaAtlas.SURVEYOR_HEIGHT) {
-                val bytes = ByteArray(bmp.width * bmp.height * 4)
-                val buf = java.nio.ByteBuffer.wrap(bytes)
-                bmp.copyPixelsToBuffer(buf)
-                eidolithRuntime.uploadSurveyorAtlas(bmp.width, bmp.height, bytes)
+                val page=IntArray(TrailSheet.WIDTH*TrailSheet.HEIGHT)
+                bmp.getPixels(page,0,TrailSheet.WIDTH,0,0,bmp.width,bmp.height)
+                eidolithRuntime.uploadSurveyorAtlas(TrailSheet.WIDTH,TrailSheet.HEIGHT,TrailSheet.rgba(page))
             }
             bmp.recycle()
         }
@@ -5092,20 +5091,20 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     vkFgBatch.rect(x-u*0.04f,y-u*0.8f,x+u*0.04f,y,0xffcbb8e6.toInt())
                     vkFgBatch.rect(x,y-u*0.8f,x+u*0.38f,y-u*0.48f,if(p.route?.mark==pin) 0xffffd880.toInt() else 0xff9ecae1.toInt())
                 }
-                // SURVEYOR (binding 1: exact PrismaAtlas.surveyor(frame) UVs, feet anchor, facing flip!)
-                val crouch=p.road?.scenery?.crouched==true && p.grounded && p.progress<=0
-                val sFrame=if(crouch) PrismaAtlas.animationFrame(SurveyorPose.LAND,0L) else SurveyorAnimation.frame(
+                // Binding 1 keeps the same 32 × 48 character and feet anchor.
+                val kit=p.road?.scenery
+                val pose=TrailPose.choose(kit,p.grounded,p.progress>0,p.x!=p.x0,p.clockTicks,canAnimateField)
+                val sFrame=SurveyorAnimation.frame(
                     p.clockTicks,p.x!=p.x0,!p.grounded,p.progress>0 && mode==Tile.AIR,
                     canAnimateField,SurveyorAnimation.flightForContext(p.flight,motionContextCurrent),p.landingAge)
                 val sx=mx+(playerX-cx).toFloat()*u
                 val sy=my+(playerY-cy).toFloat()*u
-                vkFgBatch.surveyor(sFrame,sx,sy,u,playerFacesLeft,crouch)
-                val kit=p.road?.scenery
+                vkFgBatch.surveyor(sFrame,sx,sy,u,playerFacesLeft,pose)
                 val holding=kit!=null && kit.worn!=0 && !kit.dead &&
                     kit.outfit(vkFgBatch,sx,sy,u,playerFacesLeft,sFrame,
                         p.progress>0 || (kit.page==1 && p.road?.duel!=true) || p.guideMode!=Tile.AIR,
-                        p.road?.wild,canAnimateField,crouch)
-                if(!holding && p.guideMode==Tile.AIR) Lanternfen.pick(vkFgBatch,sx,if(crouch)sy+u*.185f else sy,u,playerFacesLeft,
+                        p.road?.wild,canAnimateField,pose)
+                if(!holding && !pose.rope && p.guideMode==Tile.AIR) Lanternfen.pick(vkFgBatch,sx,sy+u*pose.chest/32f,u,playerFacesLeft,
                     p.upgraded,p.strideAfter,p.progress,canAnimateField)
             }
 

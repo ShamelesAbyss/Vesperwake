@@ -29,6 +29,7 @@ internal fun verifyPrismaAtlasPainting(assets:AssetManager) = SpriteAtlas(assets
         source.getPixels(before,0,324,0,0,324,156)
         val after=IntArray(before.size)
         page.getPixels(after,0,324,0,0,324,156)
+        TrailPoseChecks.verifySheet(after)
         for(i in before.indices) {
             val x=i%324
             val y=i/324
@@ -42,6 +43,8 @@ internal fun verifyPrismaAtlasPainting(assets:AssetManager) = SpriteAtlas(assets
         val portrait=HeroAtlas.dress(source,hero,true)
         val fitted=HeroAtlas.dress(source,hero)
         try {
+            fitted.getPixels(after,0,324,0,0,324,156)
+            TrailPoseChecks.verifySheet(after)
             val face=IntArray(32*48)
             val pose=IntArray(32*48)
             portrait.getPixels(face,0,32,0,0,32,48)

@@ -120,20 +120,20 @@ internal class LumenQuadBatch(val maxQuads: Int = MAX_QUADS, private val reserve
         count++
     }
 
-    fun surveyor(frame: Int, centerX: Float, centerY: Float, unit: Float, facingLeft: Boolean, crouch:Boolean=false) {
+    fun surveyor(frame: Int, centerX: Float, centerY: Float, unit: Float, facingLeft: Boolean, pose:TrailPose=TrailPose.NORMAL) {
         if (frame !in 0 until PrismaAtlas.SURVEYOR_COUNT || unit <= 0f) return
-        val reg = PrismaAtlas.surveyor(frame)
-        val invW = 1f / PrismaAtlas.SURVEYOR_WIDTH.toFloat()
-        val invH = 1f / PrismaAtlas.SURVEYOR_HEIGHT.toFloat()
-        val uLeft = reg.left.toFloat() * invW
-        val uRight = (reg.left + reg.width).toFloat() * invW
+        val reg=if(pose==TrailPose.NORMAL) PrismaAtlas.surveyor(frame) else null
+        val l=reg?.left ?: TrailSheet.left(pose)
+        val t=reg?.top ?: TrailSheet.top(pose)
+        val uLeft=l*TrailSheet.U
+        val uRight=(l+PrismaAtlas.SURVEYOR_FRAME_WIDTH)*TrailSheet.U
         val u0 = if (facingLeft) uRight else uLeft
         val u1 = if (facingLeft) uLeft else uRight
-        val v0 = reg.top.toFloat() * invH
-        val v1 = (reg.top + reg.height).toFloat() * invH
+        val v0=t*TrailSheet.V
+        val v1=(t+PrismaAtlas.SURVEYOR_FRAME_HEIGHT)*TrailSheet.V
         textured(
             centerX - unit * 0.5f,
-            centerY - unit * (if(crouch) 0.38f else 0.75f),
+            centerY - unit * 0.75f,
             centerX + unit * 0.5f,
             centerY + unit * 0.75f,
             u0, v0, u1, v1,
