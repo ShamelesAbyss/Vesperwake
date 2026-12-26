@@ -11,6 +11,15 @@ object PortableWorldSaveOutput {
 
     fun writeEmpty(channel:FileChannel,reportedSize:Long,bytes:ByteArray,cancelled:()->Boolean={false}):Result {
         require(bytes.isNotEmpty() && bytes.size<=PortableWorldSave.MAX_ENVELOPE_BYTES)
+        return write(channel,reportedSize,bytes,cancelled)
+    }
+
+    fun writeArchive(channel:FileChannel,reportedSize:Long,bytes:ByteArray,cancelled:()->Boolean={false}):Result {
+        require(bytes.size in 4..ContinentalArchive.MAX_BYTES && ByteBuffer.wrap(bytes).int==0x504b0304)
+        return write(channel,reportedSize,bytes,cancelled)
+    }
+
+    private fun write(channel:FileChannel,reportedSize:Long,bytes:ByteArray,cancelled:()->Boolean):Result {
         fun checkRunning() {
             if(Thread.currentThread().isInterrupted || cancelled()) throw CancellationException()
         }

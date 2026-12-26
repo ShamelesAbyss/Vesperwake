@@ -166,7 +166,7 @@ class MainActivity : Activity(), MenuSaveOwner {
     private var trailMenuLease:AtomicBoolean?=null
     private var beaconMenuLease:SurveyNoticeLease?=null
     private var nextSaveDocumentRequest=7400
-    private data class PendingSaveDocument(val request:Int,val owner:Field,val dialog:AlertDialog,val envelope:ByteArray)
+    private data class PendingSaveDocument(val request:Int,val owner:Field,val dialog:AlertDialog,val envelope:ByteArray,val archive:Boolean)
     private var pendingSaveDocument:PendingSaveDocument?=null
     private var saveDocumentSignal:PortableExpeditionDocument.Stop?=null
     private data class PendingImportDocument(val request:Int,val owner:Field,val dialog:AlertDialog)
@@ -274,7 +274,7 @@ class MainActivity : Activity(), MenuSaveOwner {
             "Playable profiles:\n" +
             "• Classic — Water Road, Three Waterworks & Chime Spire\n" +
             "• Continental — WorldForge, Ruin Trails & Mineral Progression"
-        AlertDialog.Builder(this)
+        FieldworkSkin.builder(this)
             .setTitle("About")
             .setMessage(if(BuildConfig.NIGHTFALL)
                 msg+"\n\nThe optional $reportName includes timing and live engine counters"+
@@ -284,7 +284,7 @@ class MainActivity : Activity(), MenuSaveOwner {
                 if(BuildConfig.NIGHTFALL) setNeutralButton("Save $reportName") { _,_-> requestRiverReport() }
             }
             .setPositiveButton("Close", null)
-            .show()
+            .show().also { FieldworkSkin.decorateShown(it) }
     }
     private fun showPanel(next: Panel,workshopPlan:BackpackCatalog.Plan?=null,
                           suggestSwitchbackQuantity:Boolean=false) {
@@ -298,9 +298,7 @@ class MainActivity : Activity(), MenuSaveOwner {
         val old=dialog
         old?.setOnDismissListener(null)
         old?.dismiss()
-        val themed=next==Panel.PAUSE || next==Panel.BACKPACK || next==Panel.WORKSHOP || next==Panel.BLUEPRINT
-        val builder=if(themed) AlertDialog.Builder(this,R.style.VesperFieldworkDialog)
-            else AlertDialog.Builder(this)
+        val builder=FieldworkSkin.builder(this)
         var pauseSource:AlertDialog?=null
         var packSource:AlertDialog?=null
         var workshopSource:AlertDialog?=null
@@ -314,7 +312,7 @@ class MainActivity : Activity(), MenuSaveOwner {
                 sheet.primary { pauseSource?.dismiss() }
                 panelOwner.ending()?.let { finale ->
                     sheet.row(finale.title) {
-                        replaceDialog(AlertDialog.Builder(this,R.style.VesperFieldworkDialog)
+                        replaceDialog(FieldworkSkin.builder(this)
                             .setTitle(finale.title).setMessage(finale.story).setPositiveButton("Keep exploring",null).create())
                     }
                 }
@@ -467,6 +465,8 @@ class MainActivity : Activity(), MenuSaveOwner {
                         if(tier<1) {
                             addView(Button(builder.context).apply {
                                 text="Craft Flint Knife (2 Flint + 1 Stone)"
+                                isAllCaps=false
+                                FieldworkSkin.craftButton(this)
                                 isEnabled=flint>=2 && stock.stone>=1
                                 setOnClickListener {
                                     val source=workshopSource
@@ -480,6 +480,8 @@ class MainActivity : Activity(), MenuSaveOwner {
                         if(tier<2) {
                             addView(Button(builder.context).apply {
                                 text="Craft Copper Pick (3 Copper + 2 Stone)"
+                                isAllCaps=false
+                                FieldworkSkin.craftButton(this)
                                 isEnabled=copper>=3 && stock.stone>=2
                                 setOnClickListener {
                                     val source=workshopSource
@@ -561,6 +563,7 @@ class MainActivity : Activity(), MenuSaveOwner {
                     }
                     val copy=Button(this@MainActivity).apply {
                         text="Copy diagnostics"
+                        FieldworkSkin.craftButton(this)
                         isAllCaps=false
                         setOnClickListener {
                             val manager=getSystemService(android.content.ClipboardManager::class.java)
@@ -575,6 +578,7 @@ class MainActivity : Activity(), MenuSaveOwner {
                     }
                     val exportJson=Button(this@MainActivity).apply {
                         text="Export EIDOLITH Diagnostics"
+                        FieldworkSkin.craftButton(this)
                         isAllCaps=false
                         setOnClickListener {
                             if(nextSaveDocumentRequest>32000) {
@@ -675,7 +679,6 @@ class MainActivity : Activity(), MenuSaveOwner {
         if(next==Panel.BACKPACK) packSource=window
         if(next==Panel.WORKSHOP) workshopSource=window
         presentModal(window,next)
-        if(themed && dialog===window && window.isShowing) FieldworkSkin.decorateShown(window)
         if(next==Panel.WORKSHOP && workshopPlan!=null) workshopBody?.let { body ->
             requestWorkshopRecipeReveal(body,workshopPlan) { panelOwner===field && ownsModal(window) }
         }
@@ -703,7 +706,7 @@ class MainActivity : Activity(), MenuSaveOwner {
                     window.dismiss()
                 }
             }
-            window=AlertDialog.Builder(this,R.style.VesperFieldworkDialog)
+            window=FieldworkSkin.builder(this)
                 .setTitle("Equipment patterns").setView(browser)
                 .setNegativeButton("Close",null)
                 .setPositiveButton("Pack") { source,_ ->
@@ -712,7 +715,6 @@ class MainActivity : Activity(), MenuSaveOwner {
             origin.setOnDismissListener(null)
             origin.dismiss()
             presentModal(window,Panel.BACKPACK)
-            if(ownsModal(window)) FieldworkSkin.decorateShown(window)
         }
     }
 
@@ -724,7 +726,6 @@ class MainActivity : Activity(), MenuSaveOwner {
         // Index and details share this exact owner. Recreate returns to the Field Pack.
         dialog?.setOnDismissListener(null); dialog?.dismiss()
         presentModal(inspector,Panel.BACKPACK)
-        if(ownsModal(inspector)) FieldworkSkin.decorateShown(inspector)
     }
 
     private fun showMaterialRecipeTracking(owner:Field,tile:Tile) {
@@ -746,7 +747,6 @@ class MainActivity : Activity(), MenuSaveOwner {
         dialog?.setOnDismissListener(null); dialog?.dismiss()
         presentModal(chooser,Panel.BACKPACK)
         chooser.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled=false
-        if(ownsModal(chooser)) FieldworkSkin.decorateShown(chooser)
     }
 
     private fun showRecipeTracking() {
@@ -798,7 +798,7 @@ class MainActivity : Activity(), MenuSaveOwner {
 
     private fun showTrailmarks(action:TrailMenuAction?=null) {
         val owner=field
-        val loading=AlertDialog.Builder(this).setTitle("Session trailmarks")
+        val loading=FieldworkSkin.builder(this).setTitle("Session trailmarks")
             .setMessage("Reading current trailmarks…").setNegativeButton("Close",null)
             .setNeutralButton("Worlds") { origin,_->if(ownsModal(origin)) worldMenu() }.create()
         replaceTrailmarkDialog(loading)
@@ -806,7 +806,7 @@ class MainActivity : Activity(), MenuSaveOwner {
         trailMenuLease=lease
         owner.readTrailmarks(lease,action) { view,notice ->
             if(!lease.get() || owner!==field || !ownsModal(loading)) return@readTrailmarks
-            val menu=AlertDialog.Builder(this).setTitle("Session trailmarks").setNegativeButton("Close",null)
+            val menu=FieldworkSkin.builder(this).setTitle("Session trailmarks").setNegativeButton("Close",null)
                 .setNeutralButton("Worlds") { origin,_->if(ownsModal(origin)) worldMenu() }
                 .setPositiveButton("Survey") { origin,_->if(ownsModal(origin)) showPanel(Panel.SURVEY) }
             if(view.pins.isEmpty()) menu.setMessage("No trailmarks. Mark a spot with solid footing.")
@@ -829,7 +829,7 @@ class MainActivity : Activity(), MenuSaveOwner {
     }
 
     private fun trailmarkActions(owner:Field,pin:Trailmark) {
-        val target=AlertDialog.Builder(this).setTitle("Trailmark ${pin.id}")
+        val target=FieldworkSkin.builder(this).setTitle("Trailmark ${pin.id}")
             .setMessage("Map tile ${pin.x}, ${pin.y}. Guidance checks flat footing only.")
             .setNegativeButton("Back") { origin,_->if(owner===field && ownsModal(origin)) showTrailmarks() }
             .setPositiveButton("Follow") { origin,_->if(owner===field && ownsModal(origin)) showTrailmarks(TrailMenuAction.Follow(pin.id)) }
@@ -855,6 +855,7 @@ class MainActivity : Activity(), MenuSaveOwner {
         }
         try {
             window.show()
+            FieldworkSkin.decorateShown(window)
             // A fresh dialog owns focus. Retain the field's immersive mode
             // so Android does not slide the controls when switching sheets.
             if(BuildConfig.NIGHTFALL && android.os.Build.VERSION.SDK_INT>=30 &&
@@ -885,46 +886,66 @@ class MainActivity : Activity(), MenuSaveOwner {
     }
 
     private fun showExportSources() {
-        val waiting=AlertDialog.Builder(this).setTitle("Export save copy")
-            .setMessage("Checking which last-saved Classic expeditions can be copied…")
+        val waiting=FieldworkSkin.builder(this).setTitle("Export save copy")
+            .setMessage("Checking saved expeditions…")
             .setNegativeButton("Back") { origin,_->if(ownsModal(origin)) worldMenu() }.create()
         replaceDialog(waiting)
         WorldLane.worker.execute {
             val wardrobe=HeroWardrobe(this)
             val available=runCatching { slotDirectory.slots() }.getOrDefault(emptyList()).mapNotNull { slot ->
-                runCatching {
-                    if(wardrobe.listing(slot).deleted)null else slotDirectory.previewPortableExport(slot)
-                }.getOrNull()
-                    ?.takeIf { it.origin==RecoveryCopyOrigin.COMMITTED_PRIMARY }
+                runCatching { ExpeditionExport.candidate(slotDirectory,wardrobe.listing(slot)) }.getOrNull()
             }
             handler.post {
                 if(!ownsModal(waiting)) return@post
                 if(available.isEmpty()) {
-                    saveExportResult("No committed Classic save is available for portable export. Nothing was copied.")
+                    saveExportResult("No saved expedition is available to export. Nothing was copied.")
                     return@post
                 }
-                val labels=available.map { "${it.source.displayName} · seed ${it.seed}" }.toTypedArray()
-                replaceDialog(AlertDialog.Builder(this).setTitle("Choose an expedition")
+                val labels=available.map { it.label }.toTypedArray()
+                replaceDialog(FieldworkSkin.builder(this).setTitle("Choose an expedition")
                     .setItems(labels) { origin,i->
-                        if(ownsModal(origin)) confirmSaveExport(available[i])
+                        if(ownsModal(origin)) reviewSaveExport(available[i])
                     }
                     .setNegativeButton("Back") { origin,_->if(ownsModal(origin)) worldMenu() }.create())
             }
         }
     }
 
-    private fun confirmSaveExport(preview:PortableExportPreview) {
-        replaceDialog(AlertDialog.Builder(this).setTitle("Export ${preview.source.displayName}")
-            .setMessage("Copy the last committed save for seed ${preview.seed}. Current unsaved changes are not included. " +
-                "Create a new file on this device for an offline copy; do not choose Replace. " +
+    private fun reviewSaveExport(choice:ExpeditionExport) {
+        if(!choice.archiveOnly)return confirmSaveExport(choice)
+        val waiting=FieldworkSkin.builder(this).setTitle("Continental archive")
+            .setMessage("Checking the last committed save and its Hero history…")
+            .setNegativeButton("Cancel",null).create()
+        replaceDialog(waiting)
+        WorldLane.worker.execute {
+            val review=runCatching { choice.review(slotDirectory,HeroWardrobe(this)) }.getOrNull()
+            handler.post {
+                if(!ownsModal(waiting))return@post
+                if(review!=null)confirmSaveExport(review)
+                else saveExportResult("This world cannot be archived. Permanent Death histories, unreadable saves and interrupted writes are excluded. No file was created.")
+            }
+        }
+    }
+
+    private fun confirmSaveExport(preview:ExpeditionExport) {
+        val text=preview.archive?.let { archive ->
+            "Archive only · ${preview.item.caption}\nSeed ${archive.seed} · Profile ${archive.profile}\n" +
+                "World ID ${archive.id}\n${archive.saveBytes} bytes · ${archive.ticks} ticks\n\n" +
+                "This ZIP preserves the last saved expedition and its checksum. It cannot be restored into a playable slot. " +
+                "Unsaved changes and the Hero roster are excluded.\n\n" +
+                "Choose a new local file. You can move it off-device afterward. Opening the picker ends active Bell trials and temporary Wisps."
+        } ?: ("Copy the last committed save for seed ${preview.seed}. Current unsaved changes are not included. " +
+                "Create a new file on this device for an offline copy. Do not choose Replace. " +
                 "The picker pauses play, ending active Bell trials and temporary Wisps.")
+        replaceDialog(FieldworkSkin.builder(this).setTitle("Export ${preview.source.displayName}")
+            .setMessage(text)
             .setNegativeButton("Cancel") { origin,_->if(ownsModal(origin)) worldMenu() }
             .setPositiveButton("Choose file") { origin,_->if(ownsModal(origin)) prepareSaveDocument(preview) }
             .create())
     }
 
     @Suppress("DEPRECATION")
-    private fun prepareSaveDocument(preview:PortableExportPreview) {
+    private fun prepareSaveDocument(preview:ExpeditionExport) {
         if(PortableExpeditionDocument.busy()) {
             saveExportResult("The previous document provider is still closing. Your worlds are safe.")
             return
@@ -935,7 +956,7 @@ class MainActivity : Activity(), MenuSaveOwner {
             return
         }
         val owner=field
-        val waiting=AlertDialog.Builder(this).setTitle("Export save copy")
+        val waiting=FieldworkSkin.builder(this).setTitle("Export save copy")
             .setMessage("Choose where to create the copy. Export does not overwrite world saves.")
             .setNegativeButton("Stop export",null).setCancelable(false).create()
         replaceDialog(waiting)
@@ -944,18 +965,17 @@ class MainActivity : Activity(), MenuSaveOwner {
         }
         WorldLane.worker.execute {
             // Pin before the system picker pauses this Activity and may cause a later autosave.
-            val saved=runCatching { slotDirectory.exportPortable(preview.source,preview) }.getOrNull()
+            val saved=runCatching { preview.document(slotDirectory,HeroWardrobe(this)) }.getOrNull()
             handler.post {
                 if(owner!==field || !ownsModal(waiting)) return@post
-                if(saved !is PortableExportResult.Exported) {
+                if(saved==null) {
                     saveExportResult("The save no longer matches the reviewed snapshot. Reopen Expeditions and try again.")
                     return@post
                 }
                 val request=nextSaveDocumentRequest++
-                pendingSaveDocument=PendingSaveDocument(request,owner,waiting,saved.envelopeBytes())
-                val name="Vesperwake-${preview.source.name.lowercase()}-${preview.seed}.vwse"
+                pendingSaveDocument=PendingSaveDocument(request,owner,waiting,saved,preview.archiveOnly)
                 try {
-                    startActivityForResult(PortableExpeditionDocument.createIntent(name),request)
+                    startActivityForResult(PortableExpeditionDocument.createIntent(preview.filename,preview.archiveOnly),request)
                 } catch(_:android.content.ActivityNotFoundException) {
                     pendingSaveDocument=null
                     saveExportResult("No system file picker is available. No copy was written.")
@@ -1044,14 +1064,16 @@ class MainActivity : Activity(), MenuSaveOwner {
             }
         }
         val started=PortableExpeditionDocument.begin {
-            val outcome=runCatching { PortableExpeditionDocument.writeAndVerify(resolver,uri,copy.envelope,signal) }.getOrNull()
+            val outcome=runCatching { PortableExpeditionDocument.writeAndVerify(resolver,uri,copy.envelope,signal,copy.archive) }.getOrNull()
             handler.post {
                 handler.removeCallbacks(timeout)
                 if(saveDocumentSignal!==signal) return@post
                 saveDocumentSignal=null
                 if(copy.owner===field && ownsModal(copy.dialog)) {
                     saveExportResult(when(outcome) {
-                        PortableExpeditionDocument.Outcome.VERIFIED -> "Save copy exported and verified. Export did not replace any world save."
+                        PortableExpeditionDocument.Outcome.VERIFIED -> if(copy.archive)
+                            "Continental archive verified byte for byte. Keep the ZIP for offline safekeeping. It cannot be imported as a playable world."
+                            else "Save copy exported and verified. Export did not replace any world save."
                         PortableExpeditionDocument.Outcome.NONEMPTY_DESTINATION -> "The chosen document already contains data. No Vesperwake bytes were written."
                         PortableExpeditionDocument.Outcome.UNKNOWN_DESTINATION_LENGTH -> "The provider could not show that the chosen document was empty. No Vesperwake bytes were written."
                         else -> "The copy could not be verified. Export did not replace any world save. The chosen location may contain an incomplete or unverified copy."
@@ -1076,7 +1098,7 @@ class MainActivity : Activity(), MenuSaveOwner {
     }
 
     private fun saveExportResult(message:String) {
-        replaceDialog(AlertDialog.Builder(this).setTitle("Export save copy").setMessage(message)
+        replaceDialog(FieldworkSkin.builder(this).setTitle("Export save copy").setMessage(message)
             .setPositiveButton("Back to worlds") { origin,_->if(ownsModal(origin)) worldMenu() }.create())
     }
 
@@ -1092,7 +1114,7 @@ class MainActivity : Activity(), MenuSaveOwner {
             return
         }
         val owner=field
-        val waiting=AlertDialog.Builder(this).setTitle("Restore save copy")
+        val waiting=FieldworkSkin.builder(this).setTitle("Restore save copy")
             .setMessage("Choose a .vwse copy to inspect. The picker pauses play, ending active Bell trials and temporary Wisps. Nothing is imported until you confirm an empty slot.")
             .setNegativeButton("Stop restore",null).setCancelable(false).create()
         replaceDialog(waiting)
@@ -1166,7 +1188,7 @@ class MainActivity : Activity(), MenuSaveOwner {
                     saveImportResult("Seed ${verified.seed} verified, but there is no empty slot. No expedition was changed.")
                     return@post
                 }
-                replaceDialog(AlertDialog.Builder(this).setTitle("Restore seed ${verified.seed}")
+                replaceDialog(FieldworkSkin.builder(this).setTitle("Restore seed ${verified.seed}")
                     .setItems(targets.map { "${it.displayName} · empty" }.toTypedArray()) { origin,i ->
                         if(ownsModal(origin)) targets.getOrNull(i)?.let { confirmSaveImport(owner,it,verified) }
                     }
@@ -1177,7 +1199,7 @@ class MainActivity : Activity(), MenuSaveOwner {
 
     private fun confirmSaveImport(owner:Field,slot:WorldSlot,verified:PortableWorldSave.Verified) {
         if(owner!==field || slot==currentSlot || slot==WorldSlot.LEGACY) return
-        replaceDialog(AlertDialog.Builder(this).setTitle("Restore to ${slot.displayName}?")
+        replaceDialog(FieldworkSkin.builder(this).setTitle("Restore to ${slot.displayName}?")
             .setMessage("Verified seed ${verified.seed}, save format ${verified.saveVersion}. This copies it into an empty slot. It does not replace or open another expedition.")
             .setNegativeButton("Cancel") { origin,_->if(ownsModal(origin)) worldMenu() }
             .setPositiveButton("Restore copy") { origin,_->if(ownsModal(origin)) commitSaveImport(owner,slot,verified) }
@@ -1186,7 +1208,7 @@ class MainActivity : Activity(), MenuSaveOwner {
 
     private fun commitSaveImport(owner:Field,slot:WorldSlot,verified:PortableWorldSave.Verified) {
         if(owner!==field || slot==currentSlot || slot==WorldSlot.LEGACY) return
-        val waiting=AlertDialog.Builder(this).setTitle("Restoring ${slot.displayName}")
+        val waiting=FieldworkSkin.builder(this).setTitle("Restoring ${slot.displayName}")
             .setMessage("Copying into the empty slot and verifying the saved bytes…").setCancelable(false).create()
         replaceDialog(waiting)
         val live=AtomicBoolean(true)
@@ -1208,7 +1230,7 @@ class MainActivity : Activity(), MenuSaveOwner {
     }
 
     private fun saveImportResult(message:String) {
-        replaceDialog(AlertDialog.Builder(this).setTitle("Restore save copy").setMessage(message)
+        replaceDialog(FieldworkSkin.builder(this).setTitle("Restore save copy").setMessage(message)
             .setPositiveButton("Back to worlds") { origin,_->if(ownsModal(origin)) worldMenu() }.create())
     }
 
@@ -1217,7 +1239,7 @@ class MainActivity : Activity(), MenuSaveOwner {
 
     private fun selectWorld(entry:SlotSummary) {
         if(BuildConfig.DEBUG && entry.state==SlotState.READ_ONLY) {
-            val options=AlertDialog.Builder(this).setTitle(entry.slot.displayName)
+            val options=FieldworkSkin.builder(this).setTitle(entry.slot.displayName)
                 .setMessage(entry.notice ?: "This world is read-only. The original files are kept.")
                 .setNegativeButton("Back to worlds") { origin,_->if(ownsModal(origin)) worldMenu() }
                 .setNeutralButton("Copy to empty slot") { origin,_->if(ownsModal(origin)) chooseRecoveryTarget(entry.slot) }
@@ -1227,7 +1249,7 @@ class MainActivity : Activity(), MenuSaveOwner {
         }
         if(entry.slot==currentSlot) return
         if(entry.state==SlotState.DAMAGED || entry.state==SlotState.INTERRUPTED) {
-            replaceDialog(AlertDialog.Builder(this).setTitle(entry.slot.displayName)
+            replaceDialog(FieldworkSkin.builder(this).setTitle(entry.slot.displayName)
                 .setMessage(entry.notice ?: "The original files are preserved.")
                 .setPositiveButton("Back to worlds") { _,_ -> worldMenu() }.create())
             return
@@ -1240,7 +1262,7 @@ class MainActivity : Activity(), MenuSaveOwner {
     }
     private fun chooseRecoveryTarget(source:WorldSlot) {
         if(!BuildConfig.DEBUG) return
-        val loading=AlertDialog.Builder(this).setTitle("Make a playable copy")
+        val loading=FieldworkSkin.builder(this).setTitle("Make a playable copy")
             .setMessage("Checking the committed save and empty slots…")
             .setNegativeButton("Cancel") { origin,_->if(ownsModal(origin)) worldMenu() }.create()
         replaceDialog(loading)
@@ -1252,12 +1274,12 @@ class MainActivity : Activity(), MenuSaveOwner {
                 if(preview==null || empty.isEmpty()) {
                     val message=if(preview==null) "There is no committed read-only save to copy."
                         else "No empty slot is available. No world was changed."
-                    replaceDialog(AlertDialog.Builder(this).setTitle("Copy unavailable").setMessage(message)
+                    replaceDialog(FieldworkSkin.builder(this).setTitle("Copy unavailable").setMessage(message)
                         .setPositiveButton("Back to worlds") { origin,_->if(ownsModal(origin)) worldMenu() }.create())
                     return@post
                 }
                 val titles=empty.map { it.displayName }.toTypedArray()
-                replaceDialog(AlertDialog.Builder(this).setTitle("Choose an empty slot")
+                replaceDialog(FieldworkSkin.builder(this).setTitle("Choose an empty slot")
                     .setItems(titles) { origin,i-> if(ownsModal(origin)) confirmRecoveryCopy(source,empty[i],preview) }
                     .setNegativeButton("Cancel") { origin,_->if(ownsModal(origin)) worldMenu() }.create())
             }
@@ -1270,7 +1292,7 @@ class MainActivity : Activity(), MenuSaveOwner {
             RecoveryCopyOrigin.COMMITTED_PRIMARY->"committed primary"
             RecoveryCopyOrigin.COMMITTED_BACKUP->"committed backup"
         }
-        replaceDialog(AlertDialog.Builder(this).setTitle("Confirm playable copy")
+        replaceDialog(FieldworkSkin.builder(this).setTitle("Confirm playable copy")
             .setMessage("Copy the $origin for ${source.displayName} (seed ${preview.seed}) into ${target.displayName}? The original files will not change.")
             .setNegativeButton("Cancel") { origin,_->if(ownsModal(origin)) worldMenu() }
             .setPositiveButton("Make copy") { origin,_->if(ownsModal(origin)) commitRecoveryCopy(source,target,preview) }.create())
@@ -1278,7 +1300,7 @@ class MainActivity : Activity(), MenuSaveOwner {
 
     private fun commitRecoveryCopy(source:WorldSlot,target:WorldSlot,preview:RecoveryCopyPreview) {
         if(!BuildConfig.DEBUG) return
-        val waiting=AlertDialog.Builder(this).setTitle("Making playable copy")
+        val waiting=FieldworkSkin.builder(this).setTitle("Making playable copy")
             .setMessage("Writing only to the confirmed empty slot…").setCancelable(false).create()
         replaceDialog(waiting)
         WorldLane.worker.execute {
@@ -1292,7 +1314,7 @@ class MainActivity : Activity(), MenuSaveOwner {
                         "The source changed. Review it again before copying."
                     RecoveredSlotCopy.NOT_PUBLISHED->"The copy could not be completed. The original files are kept."
                 }
-                val report=AlertDialog.Builder(this).setTitle(if(result==RecoveredSlotCopy.COPIED)
+                val report=FieldworkSkin.builder(this).setTitle(if(result==RecoveredSlotCopy.COPIED)
                     "Playable copy created" else "Copy not completed").setMessage(message)
                     .setNegativeButton("Back to worlds") { origin,_->if(ownsModal(origin)) worldMenu() }
                 if(result==RecoveredSlotCopy.COPIED) report.setPositiveButton("Open copy") { origin,_->if(ownsModal(origin)) activate(target,null) }
@@ -1303,9 +1325,8 @@ class MainActivity : Activity(), MenuSaveOwner {
 
     private fun activate(slot:WorldSlot,plan:ExpeditionPlan?) {
         val progress=if(plan?.continentalSize!=null)CreationProgress(this,slot,plan) else null
-        val loading=progress?.dialog ?: AlertDialog.Builder(this).setTitle(slot.displayName).setMessage("Opening the local expedition…").create()
+        val loading=progress?.dialog ?: FieldworkSkin.builder(this).setTitle(slot.displayName).setMessage("Opening the local expedition…").create()
         replaceDialog(loading)
-        if(progress!=null && ownsModal(loading))FieldworkSkin.decorateShown(loading)
         WorldLane.worker.execute {
             val creation=plan?.commit(this,slotDirectory,slot) { stage ->
                 if(progress!=null)handler.post { if(ownsModal(loading))progress.showStep(stage) }
@@ -1334,7 +1355,7 @@ class MainActivity : Activity(), MenuSaveOwner {
                         finish()
                         startActivity(next)
                     } else recreate()
-                } else replaceDialog(AlertDialog.Builder(this).setTitle(slot.displayName)
+                } else replaceDialog(FieldworkSkin.builder(this).setTitle(slot.displayName)
                     .setMessage(denial)
                     .setPositiveButton("Back to worlds") { origin,_ -> if(ownsModal(origin)) worldMenu() }.create())
             }
@@ -1345,7 +1366,7 @@ class MainActivity : Activity(), MenuSaveOwner {
         val owner=field
         if(!owner.hasFirstLightScaffold) return
         val lease=AtomicBoolean(true)
-        val note=AlertDialog.Builder(this).setTitle(SCAFFOLD_TITLE)
+        val note=FieldworkSkin.builder(this).setTitle(SCAFFOLD_TITLE)
             .setMessage("Measuring one local support step…")
             .setNegativeButton("Close") { _,_-> lease.set(false) }
             .setPositiveButton("Return to journal") { origin,_->
@@ -1371,7 +1392,7 @@ class MainActivity : Activity(), MenuSaveOwner {
             FirstShiftGuide.Destination.NONE->null
         }
         fun canNavigate(origin:android.content.DialogInterface)=owner===field && ownsModal(origin)
-        val builder=AlertDialog.Builder(this).setTitle(page.title)
+        val builder=FieldworkSkin.builder(this).setTitle(page.title)
             .setMessage(page.observed+"\n\n"+page.actionHint).setNegativeButton("Close",null)
         if(route==null) {
             builder.setPositiveButton("Return to journal") { origin,_-> if(canNavigate(origin)) showPanel(Panel.JOURNAL) }
@@ -1387,7 +1408,7 @@ class MainActivity : Activity(), MenuSaveOwner {
     private fun showJournalNote(page:JournalPage) {
         field.setMenuOpen(true)
         dialog?.setOnDismissListener(null); dialog?.dismiss()
-        val note=AlertDialog.Builder(this).setTitle(page.title)
+        val note=FieldworkSkin.builder(this).setTitle(page.title)
             .setMessage(page.observed+"\n\n"+page.actionHint)
             .setPositiveButton("Return to journal") { origin,_ -> if(ownsModal(origin)) showPanel(Panel.JOURNAL) }.setNegativeButton("Close",null).create()
         presentModal(note,Panel.JOURNAL)
@@ -1520,7 +1541,7 @@ class MainActivity : Activity(), MenuSaveOwner {
             onWorldLoadFailed = { failed ->
                 runOnUiThread {
                     if (isDestroyed || isFinishing) return@runOnUiThread
-                    val b = AlertDialog.Builder(this@MainActivity, R.style.VesperFieldworkDialog)
+                    val b = FieldworkSkin.builder(this@MainActivity)
                         .setTitle("World could not be opened")
                         .setMessage("${failed.notice}\n\nSlot: ${failed.slot.displayName}")
                         .setPositiveButton("Retry") { _, _ -> field.requestWorldReload(WorldLoadProvenance.RETRY) }
@@ -1642,7 +1663,8 @@ class MainActivity : Activity(), MenuSaveOwner {
             setOnClickListener { click() }
         }
         val edge=(48*resources.displayMetrics.density).toInt()
-        val jumpButton=nativeControl("Jump","↑") { if(field.gameplayAllowed) field.jump.set(1) }
+        val jumpButton=nativeControl("Jump","↑") {}
+        jumpButton.jumpOnContact({field.gameplayAllowed}) { field.jump.set(1) }
         var touchUse=false
         val use=nativeControl("Use","⊕") { if(!touchUse && field.gameplayAllowed) field.accessibleUse() }
         use.setOnTouchListener { button,event ->
@@ -1766,7 +1788,7 @@ class MainActivity : Activity(), MenuSaveOwner {
                 true
             }
             val aux=listOf(nativeControl("Smart Cursor",""){field.cursor.toggleSmart()},
-                nativeControl("Aim mode",""){field.cursor.toggleFire()},
+                nativeControl("Aim mode",""){field.toggleAimMode()},
                 nativeControl("Target lock",""){field.targetLock()},auto,
                 nativeControl("Cycle profile",""){field.cursor.cycle();deck?.requestLayout()})
             val layer=NightDeck(this,face,hotbar,
@@ -1778,7 +1800,7 @@ class MainActivity : Activity(), MenuSaveOwner {
                 nativeControl("Mount","") { field.skill(260) },
                 nativeControl("Ward","") { field.skill(261) },
                 nativeControl("Interact","") { field.interact() },aux,field.cursor) { field.arrangeDeck(it) }
-            field.onCombatHud=layer::combat
+            field.onCombatHud={ road,resolve,lumen -> layer.combat(road,resolve,field.fieldArmed,field.mode,lumen) }
             deck=layer
             layer.refreshHero(hero)
             field.onPortraitKit={ face.showKit(it,compact=true) }
@@ -2515,10 +2537,31 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     @Volatile private var buttonUse=false
     val cursor=AureliaCursor(context)
     val huntFeedback=HuntFeedback(context)
-    private val attackTap=AtomicReference<MobileIntent?>(null)
+    private data class AimTap(val intent:MobileIntent,val grove:SmartGrove?,val patrol:PatrolLock?)
+    private val attackTap=AtomicReference<AimTap?>(null)
+    private val groveGrip=GroveGrip()
     private var presentedBuild:BuildPreview?=null
     private var weaponLatched=false
-    fun targetLock()=cursor.lock(latest?.road)
+    private fun Frame.trackPatrol(prior:PatrolLock?,steer:MobileIntent?=null):PatrolLock? {
+        if(!fieldArmed || mode!=Tile.AIR || !gameplayAllowed || !atPlayerCamera() || exhausted ||
+            armedCamp!=null || bell?.site!=null || stepLease.blocksOrdinary(aimRise) ||
+            road==null || road.session!=nativeWorldSessionId || wildlifeViewport!=viewportGate.revision ||
+            wildlifeMenu!=menuGate.revision || wildlifeLifecycle!=this@Field.wildlifeLifecycle)return null
+        val below=y-road.surfaceRow>=4.0
+        // The raster has two padding tiles on each side. Keep the actor's
+        // center and reticle inside the playable pane, including on folds.
+        return PatrolLock.select(road,leviathan,clockTicks,x,y,area.cols*.5-3,area.rows*.5-3,prior,steer){ tx,ty ->
+            val col=tx-left
+            val row=ty-top
+            val index=row*area.cols+col
+            col in 0 until area.cols && row in 0 until area.rows && cells[index]==Tile.AIR.ordinal &&
+                (!below || visibility?.isLit(index)==true)
+        }
+    }
+    fun targetLock(){
+        val frame=latest ?: return
+        cursor.lock(frame.road,if(cursor.locked)null else frame.trackPatrol(null,resolvedControls()),fieldArmed)
+    }
     fun autoTool():Tile? {
         val frame=latest ?: return null
         val point=resolvedControls().point
@@ -2532,7 +2575,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         return Tile.AIR
     }
     private val ability=SkillQueue()
-    var onCombatHud:((WaterRoad?,Int)->Unit)?=null
+    var onCombatHud:((WaterRoad?,Int,Int)->Unit)?=null
     private fun encodeAim(x:Double,y:Double):Int {
         val n=hypot(x,y)
         if(n<.12 || !n.isFinite())return 0
@@ -2546,13 +2589,31 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     fun aimAttack(x:Float,y:Float) {
         if(gameplayAllowed && latest!=null)cursor.drag(x,y)
     }
-    private fun requestUse(){
+    private fun groveAim(f:Frame?,input:MobileIntent):SmartGrove? {
+        if(f==null || f.road?.roots?.page!=1 || armedCamp!=null || stepLease.blocksOrdinary(aimRise) ||
+            f.exhausted || f.bell?.site!=null || !atPlayerCamera())return null
+        return SmartGrove.pick(f.road,input,f.x,f.y,cursor.smart,mode,fieldArmed){ x,y ->
+            val col=x-f.left
+            val row=y-f.top
+            if(col in 0 until f.area.cols && row in 0 until f.area.rows)
+                Tile.entries.getOrNull(f.cells[row*f.area.cols+col]) ?: Tile.BEDROCK
+            else Tile.BEDROCK
+        }
+    }
+    fun toggleAimMode() {
+        // Require an already deflected lower stick to recenter before auto-use.
+        hud.mining(mode==Tile.AIR)
+        mobile=hud.intent
+        attackTap.set(null)
+        cursor.toggleFire()
+    }
+    private fun requestUse(released:WorldPoint?=null){
         val p=latest ?: return
         if(!gameplayAllowed || !atPlayerCamera() || armedCamp!=null || stepLease.blocksOrdinary(aimRise))return
-        val intent=resolvedControls()
+        val intent=if(released==null)resolvedControls() else mobile.directTap(released,p.x,p.y) ?: return
         if(!intent.aimActive)return
         if(mode==Tile.AIR) {
-            attackTap.set(intent.copy(mineRequested=true))
+            attackTap.set(AimTap(intent.copy(mineRequested=true),groveAim(p,intent),cursor.patrol))
         } else {
             val shown=presentedBuild ?: return
             if(shown.generation!=controlsGeneration || shown.material!=mode || shown.status!=PlacementStatus.READY ||
@@ -2658,7 +2719,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private var buildCommitNotice:BuildCommitNotice?=null
     private var observedControls=-1L
     private val autoHop=AutoHop()
-    private val gestureJump=GestureJump()
+    private val verticalGrip=VerticalGrip()
     private var world: Sandbox? = null
     @Volatile private var heldBuildWorker:HeldBuildWorker?=null
     @Volatile private var aimRise=0L
@@ -2934,7 +2995,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             pickPattern.set(PatternPick(session,revision,id,selected))
     }
 
-    private data class RoadTap(val target:RoadTarget,val rune:Int)
+    private data class RoadTap(val state:WaterRoad,val generation:Long,val rune:Int)
     private val roadTap=java.util.concurrent.atomic.AtomicReference<RoadTap?>()
     private val roadBuffer=IntArray(28)
     private val leviathanReader=LeviathanReader()
@@ -2971,17 +3032,22 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         }
         if(!read(96))return null
         rootsScratch.copyInto(groveKey,0,0,16)
+        val crouched=rootsScratch[16]==2
         val riding=rootsScratch[16]==1
         val guarding=rootsScratch[17];val ward=rootsScratch[18];val rest=rootsScratch[19]
         val hooked=rootsScratch[20]==1;val anchorX=rootsScratch[21];val anchorY=rootsScratch[22]
         val stag=rootsScratch[23]==1
         val focus=rootsScratch[24];val shotX=rootsScratch[25]
         val shotY=rootsScratch[26];val shot=rootsScratch[27]
+        val cord=if(hooked && read(99) && Mooring.accepts(rootsScratch,anchorX,anchorY))
+            rootsScratch.copyOf() else null
+        val blight=if(wild.getOrNull(24) in 1..2 && read(100) && rootsScratch[0]==0x43524231 &&
+            rootsScratch[3] in 1..7) rootsScratch.copyOf() else null
         val trees=groveWindow.read(sid,left,cols,groveKey) { id,out,offset ->
             if(!read(id))false else { rootsScratch.copyInto(out,offset); true }
         } ?: return null
         return RootsPanel(page,p,trees,if(page==2 || p[2]==1)columns(70,4) else IntArray(0),river,worn,RootsPanel.victoryMask(wild),
-            groveKey[6],groveKey[7],groveKey[8],groveKey[9],groveKey[10],groveKey[11],groveKey[12],groveKey[13],groveKey[14],groveKey[15],riding,guarding,ward,rest,hooked,anchorX,anchorY,stag,focus,shotX,shotY,shot)
+            groveKey[6],groveKey[7],groveKey[8],groveKey[9],groveKey[10],groveKey[11],groveKey[12],groveKey[13],groveKey[14],groveKey[15],riding,guarding,ward,rest,hooked,anchorX,anchorY,stag,focus,shotX,shotY,shot,cord,blight,crouched)
     }
     private var roadTarget:RoadTarget?=null
     private var roadDown:RoadTarget?=null
@@ -3005,7 +3071,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             return true
         }
         if(side in 10..16 || side==18)trailOpenUntil=0L
-        return roadTap.compareAndSet(null,RoadTap(target,side))
+        return roadTap.compareAndSet(null,RoadTap(target.state,target.generation,side))
     }
     override fun getAccessibilityNodeProvider():android.view.accessibility.AccessibilityNodeProvider? =
         roadAccessibility
@@ -3113,12 +3179,14 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     @Volatile var fieldArmed=false
         private set
     fun setWeaponDrawn(draw:Boolean) {
+        cursor.dropPatrol()
         fieldArmed=draw
         buildModeRevision++
         attackTap.set(null)
         cursor.release()
     }
     fun selectMode(newMode:Tile) {
+        cursor.dropPatrol()
         fieldArmed=false
         cursor.release();attackTap.set(null);presentedBuild=null
         clearSwitchback()
@@ -3658,6 +3726,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                         val sound=if(launched)NightSound.launch(cmd.kind) else null
                         post {
                             if(active && !menuGate.open && nativeWorldSessionId==cmd.sid){
+                                tactile()
                                 if(sound!=null && isNativeAudioActive())onNativeSound(sound,6,.62f,0f,0f)
                                 else chime(when(cmd.verb){262->GlassCue.GUARD;263->GlassCue.HIT;else->GlassCue.STEP})
                             }
@@ -3674,10 +3743,23 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     }
                 }
             }
-            roadTap.getAndSet(null)?.let { tap ->
-                val action=tap.target.state
+            val mineInputGeneration=controlsGeneration
+            val mineModeRevision=buildModeRevision
+            val tapUse=attackTap.getAndSet(null)
+            val gesture=tapUse?.intent?.copy(moveAxis=mobile.moveAxis,moveVerticalAxis=mobile.moveVerticalAxis) ?: resolvedControls()
+            val aimedPatrol=if(tapUse!=null)tapUse.patrol else cursor.patrol
+            val grove=groveGrip.poll(gesture.aimActive && gesture.mineRequested,tapUse!=null,tapUse?.grove,
+                if(gesture.mineRequested)groveAim(latest,gesture) else null,g.clockTicks,controlProfile.autoSwing)
+            // A real strip tap always wins. Smart chops use the very same Rust
+            // revision, receipt, feedback and save path as the strip.
+            val requested=roadTap.getAndSet(null) ?: grove?.takeIf {
+                rootsTab==1 && active && menuGate===gate && !gate.open && viewportGate===viewport &&
+                    mineModeRevision==buildModeRevision && cursor.smart && !fieldArmed && mode==Tile.AIR
+            }?.let { RoadTap(it.road,mineInputGeneration,it.side) }
+            requested?.let { tap ->
+                val action=tap.state
                 if(tap.rune in 10..16 || tap.rune==18){
-                    if(action.session==nativeWorldSessionId && tap.target.generation==controlsGeneration &&
+                    if(action.session==nativeWorldSessionId && tap.generation==controlsGeneration &&
                         (tap.rune!=18 || action.roots?.enabled(18)==true)){
                         rootsTab=tap.rune-10
                         changed=true
@@ -3687,11 +3769,11 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 val verb=if(tap.rune>=6)action.roots!!.verb(tap.rune) else if(tap.rune>=3) action.slot(tap.rune) else action.verb
                 val rev=if(tap.rune>=6)action.roots!!.p[1] else if(tap.rune>=3) action.wild!![10] else action.revision
                 if(verb==168 && (action.session!=nativeWorldSessionId ||
-                    tap.target.generation!=controlsGeneration || oath?.retired!=true && (!save() || oath?.retired!=true))) {
+                    tap.generation!=controlsGeneration || oath?.retired!=true && (!save() || oath?.retired!=true))) {
                     post { Toast.makeText(context,"Save failed. Retry before continuing.",Toast.LENGTH_LONG).show() }
                     return@let
                 }
-                if(tap.target.generation==controlsGeneration && action.session==nativeWorldSessionId &&
+                if(tap.generation==controlsGeneration && action.session==nativeWorldSessionId &&
                     !encounter.isExhausted && atPlayerCamera() && rustBellSite==null && allowSave &&
                     nativeWorldRuntime?.waterRoad(action.session,rev,verb,tap.rune,roadBuffer)==1) {
                     changed=true
@@ -3829,21 +3911,17 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             if(viewportGate!==viewport) { time=0L; break }
             val held = walk.get()
             val tap = nudge.getAndSet(0)
-            val mineInputGeneration=controlsGeneration
-            val mineModeRevision=buildModeRevision
-            val tapUse=attackTap.getAndSet(null)
-            val gesture=tapUse?.copy(moveAxis=mobile.moveAxis,moveVerticalAxis=mobile.moveVerticalAxis) ?: resolvedControls()
             if(!gesture.mineRequested)weaponLatched=false
             val digital=if(held!=0) held else tap
             val axis=if(gesture.moveAxis!=0.0) gesture.moveAxis else digital.toDouble()
             val currentGeneration=controlsGeneration
-            if(observedControls!=currentGeneration) { autoHop.reset(); gestureJump.reset(); observedControls=currentGeneration }
+            if(observedControls!=currentGeneration) { autoHop.reset(); observedControls=currentGeneration }
             val directJump=jump.getAndSet(0)!=0
             val manual=gamepadJump.take() || directJump
-            val upward=if(controlProfile.stickJump) gestureJump.request(gesture,g.isGrounded,controlProfile.jumpThreshold)
-                else { gestureJump.reset(); false }
+            val upward=verticalGrip.take(g.isGrounded,controlProfile.stickJump)
+            val lower=BuildConfig.NIGHTFALL && !manual && !upward && VerticalGrip.lowering(mobile,controlProfile)
             usedTool=usedTool || (gesture.aimActive && gesture.mineRequested && mode==Tile.AIR)
-            val assisted=if(manual || upward || !controlProfile.autoHop) { autoHop.reset(); false }
+            val assisted=if(manual || upward || lower || !controlProfile.autoHop) { autoHop.reset(); false }
                 else autoHop.request(g,axis,usedTool)
             val groundedBefore=g.isGrounded
             val oldX=g.x; val oldY=g.y
@@ -3851,6 +3929,9 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             val wantJump=manual||upward||assisted
             val na=g.nativeAuthority
             if(na!=null) {
+                if(lower && nativeWorldSessionId>0L) {
+                    nativeWorldRuntime?.waterRoad(nativeWorldSessionId,g.clockTicks.toInt(),264,1,roadBuffer)
+                }
                 val flags=na.stepTick(axis,wantJump,worldPoseBuf,worldMetaBuf)
                 if(flags>=0) {
                     g.applyAuthoritativeMotion(worldPoseBuf[0],worldPoseBuf[1],worldPoseBuf[2],(flags and 2)!=0,(flags and 1)!=0,worldMetaBuf[0],worldMetaBuf[1])
@@ -3864,6 +3945,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             }
             when {
                 groundedBefore && !g.isGrounded && g.y<oldY -> post {
+                    if(manual || upward)tactile()
                     if(isNativeAudioActive()) onNativeSound(EidolithNativeRuntime.SOUND_JUMP,6,0.65f,0f,0f)
                     else chime(GlassCue.JUMP)
                 }
@@ -3911,7 +3993,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 val patrol=latest?.road?.takeIf { !it.duel && it.expedition && it.session==nativeWorldSessionId }
                 if(patrol?.wild!=null && (fieldArmed || latest?.leviathan!=null) && patrol.verb!=11) {
                     if(nativeWorldRuntime?.waterRoad(patrol.session,patrol.wild[10],262,0,roadBuffer)==1)
-                        post { chime(GlassCue.GUARD) }
+                        post { chime(GlassCue.GUARD); tactile() }
                 }
                 latest?.road?.takeIf { it.verb==11 && it.session==nativeWorldSessionId }?.let {
                     nativeWorldRuntime?.waterRoad(it.session,it.revision,11,0,roadBuffer)
@@ -4134,7 +4216,9 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     it.session==nativeWorldSessionId && rustBellSite==null
             }?.wild
             val fight=duel?.takeIf { it[14] in 1..3 } ?: patrol
-            if(fight!=null && (tapUse!=null || !travelling && g.clockTicks%3==0L) && (controlProfile.autoSwing || !weaponLatched) &&
+            val lockValid=!gesture.locked || if(duel!=null)aimedPatrol==null else
+                aimedPatrol?.admits(cursor.patrol,g.clockTicks)==true && latest?.rasterEpoch==g.terrainEpoch
+            if(lockValid && !groveGrip.blocks && fight!=null && (tapUse!=null || !travelling && g.clockTicks%3==0L) && (controlProfile.autoSwing || !weaponLatched) &&
                 camp==null && !treatedStep && armedCamp==null && !stepLease.blocksOrdinary(aimRise) &&
                 gesture.aimActive && gesture.mineRequested && mode==Tile.AIR && atPlayerCamera() &&
                 active && viewportGate===viewport && menuGate===gate && !gate.open &&
@@ -4155,7 +4239,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     }
                 }
             }
-            val aim=if(duel==null && !fieldArmed && camp==null && !treatedStep && armedCamp==null && !stepLease.blocksOrdinary(aimRise) &&
+            val aim=if(!groveGrip.blocks && duel==null && !fieldArmed && camp==null && !treatedStep && armedCamp==null && !stepLease.blocksOrdinary(aimRise) &&
                 atPlayerCamera() && gesture.aimActive && gesture.mineRequested && mode==Tile.AIR) targeted(gesture,g.x,g.y,true,g::tile) else null
             if(aim==null || encounter.isExhausted) { g.cancelMining(); mineNotice=null; mineFocus=null }
             else {
@@ -4333,7 +4417,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             }
         } else null
         val dig=if(!fieldArmed && latest?.road?.duel!=true && armedCamp==null && !stepBusy && aimed.aimActive && atPlayerCamera() &&
-            (aimed.mineRequested || aimed.point!=null) && selected==Tile.AIR)
+            (aimed.mineRequested || aimed.point!=null) && selected==Tile.AIR && !groveGrip.blocks && groveAim(latest,aimed)==null)
             targeted(aimed,g.x,g.y,true,g::tile) else null
         val holdPreview=if(!stepBusy && controlProfile.holdBuildAim && !encounter.isExhausted) {
             val scope=holdScope()
@@ -4416,6 +4500,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         latest = Frame(g.seed,g.groundElevation(Lanternfen.spill(g.seed)),a,left,top,rasterEpoch,terrainRaster,layers,raster,classicOverride,geology,rasterIndex,oreAppearance,wetLampTiles,x0,y0,g.x,g.y,strideBefore,strideAfter,surveyorFlight.pose,surveyorFlight.landingAge,time,stock.earth,stock.lumen,stock.moss,stock.stone,saveNotice,g.clockTicks,phase,weather,rainWindow,shelterSurvey.statusAt(g,sx,sy),animals,animalMotion,gate.revision,viewport.revision,motionLifecycle,reach,g.ownsMossboundPick,dig,building,buildCommitNotice,
             miningFraction,lit,RegionClimate.at(floor(g.x).toInt()),encounter.warning,encounter.resolve,encounter.isExhausted,reaction,g.currentSurveyStep(),selected,trailSnapshot,refreshTrailSurvey(g).route,surveyLine,camps,echoMark,camera,landmark,moths,strata,twoLights.page,mineNotice,mineReceipt,miningChips,mineFocus,seamFace,activeBellView,wisps.list(),holdPreview,stepPreview,lastStepCommit,campFootprint,g.isGrounded,visibility,road,wildScene,
             coastReceipt?.takeIf { g.clockTicks<coastUntil && road?.roots?.page==receiptPage && !road.roots.dead },grapple,leviathan)
+        cursor.patrol?.let { prior -> cursor.follow(prior,latest?.trackPatrol(prior)) }
         // Publish the requested pose before doing any speculative work.
         // On a spare simulation pulse, warm a bounded part of the leading
         // edge. No unbounded jobs, JNI from the UI, or prefetch during saves.
@@ -4436,6 +4521,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         Tile.LUMEN -> GlassCue.LUMEN; else -> GlassCue.STONE
     }
     fun applyProfile(profile:ControlProfile) {
+        verticalGrip.reset()
         controlProfile=profile.normalized()
         resetControl()
         hud.profile(controlProfile)
@@ -4457,7 +4543,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         if(BuildConfig.DEBUG && (mobile.moveAxis!=0.0 || mobile.aimActive))
             android.util.Log.i("VesperInputProof","reset active controls; " +
                 Throwable().stackTrace.take(4).joinToString(" / ") { it.methodName })
-        hud.cancel(); mobile=hud.intent; holdForAccessibility=false
+        verticalGrip.reset(); hud.cancel(); mobile=hud.intent; holdForAccessibility=false
         hardware=ExternalAxes(); hardwareUse=false; buttonUse=false
         controlsGeneration++
         edits.clear(); campRequests.clear(); armedCamp=null; campBuildArm=null; walk.set(0); nudge.set(0); jump.set(0); gamepadJump.clear(); guard.set(0)
@@ -4854,6 +4940,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             val passHud=(qaPassMask and 8)!=0
             if(passActors)p.road?.scenery?.soil(vkFgBatch,mx,my,cx,cy,u,p.x,p.y,terrainCells,cols,rows,p.left,p.top,
                 if(canAnimateField && !weatherMotionReduced)p.clockTicks else 0L,p.geology)
+            if(passActors) vkFgBatch.waylights.blight(p.road?.scenery?.blight)
             if(passEffects) Lanternfen.shadow(vkFgBatch,terrainCells,cols,p.left,p.top,p.lights,
                 strataRef,originX,originY,u,width,height)
             if(passActors) {
@@ -5006,18 +5093,19 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     vkFgBatch.rect(x,y-u*0.8f,x+u*0.38f,y-u*0.48f,if(p.route?.mark==pin) 0xffffd880.toInt() else 0xff9ecae1.toInt())
                 }
                 // SURVEYOR (binding 1: exact PrismaAtlas.surveyor(frame) UVs, feet anchor, facing flip!)
-                val sFrame=SurveyorAnimation.frame(
+                val crouch=p.road?.scenery?.crouched==true && p.grounded && p.progress<=0
+                val sFrame=if(crouch) PrismaAtlas.animationFrame(SurveyorPose.LAND,0L) else SurveyorAnimation.frame(
                     p.clockTicks,p.x!=p.x0,!p.grounded,p.progress>0 && mode==Tile.AIR,
                     canAnimateField,SurveyorAnimation.flightForContext(p.flight,motionContextCurrent),p.landingAge)
                 val sx=mx+(playerX-cx).toFloat()*u
                 val sy=my+(playerY-cy).toFloat()*u
-                vkFgBatch.surveyor(sFrame,sx,sy,u,playerFacesLeft)
+                vkFgBatch.surveyor(sFrame,sx,sy,u,playerFacesLeft,crouch)
                 val kit=p.road?.scenery
                 val holding=kit!=null && kit.worn!=0 && !kit.dead &&
                     kit.outfit(vkFgBatch,sx,sy,u,playerFacesLeft,sFrame,
                         p.progress>0 || (kit.page==1 && p.road?.duel!=true) || p.guideMode!=Tile.AIR,
-                        p.road?.wild,canAnimateField)
-                if(!holding && p.guideMode==Tile.AIR) Lanternfen.pick(vkFgBatch,sx,sy,u,playerFacesLeft,
+                        p.road?.wild,canAnimateField,crouch)
+                if(!holding && p.guideMode==Tile.AIR) Lanternfen.pick(vkFgBatch,sx,if(crouch)sy+u*.185f else sy,u,playerFacesLeft,
                     p.upgraded,p.strideAfter,p.progress,canAnimateField)
             }
 
@@ -5249,9 +5337,11 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                         anchor.query==GrapplePreview.page(encodeAim(controls.aimX,controls.aimY))) {
                         anchor.drawGrapple(vkFgBatch,cx,cy,mx,my,u,playerX,playerY)
                     }
+                    val tree=groveAim(p,controls)
                     val picked=building?.cell ?: p.target
-                    cursor.draw(vkFgBatch,controls,cx,cy,mx,my,u,drawMode,picked?.x,picked?.y,
-                        building?.status==PlacementStatus.READY || p.target!=null || p.road?.duel==true,p.clockTicks)
+                    cursor.draw(vkFgBatch,controls,cx,cy,mx,my,u,drawMode,tree?.column ?: picked?.x,tree?.row ?: picked?.y,
+                        tree!=null || building?.status==PlacementStatus.READY || p.target!=null || p.road?.duel==true,p.clockTicks)
+                    tree?.draw(vkFgBatch,cx,cy,mx,my,u)
                 }
                 val latestCast=if(p.leviathan!=null && p.road?.duel==true && vkFgBatch.canFitScene(172)) p.road.scenery else null
                 if(BuildConfig.NIGHTFALL && p.road!=null)
@@ -5283,7 +5373,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         if(vulkanPresented) {
             cursor.camera(cx,cy,mx,my,u,p.road)
             onPortraitKit?.invoke(p.road?.scenery)
-            onCombatHud?.invoke(p.road,p.resolve)
+            onCombatHud?.invoke(p.road,p.resolve,p.lumen)
             if(BuildConfig.NIGHTFALL && active && !menuGate.open && viewportPlaying && atPlayerCamera())
                 nightChart.observe(nativeWorldSessionId,p.clockTicks,p.x,p.y,p.rasterEpoch,
                     p.left,p.top,p.area.cols,p.area.rows,terrainCells,p.geology,p.visibility,
@@ -5481,11 +5571,13 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         if(BuildConfig.DEBUG && (event.actionMasked==MotionEvent.ACTION_POINTER_UP || event.actionMasked==MotionEvent.ACTION_CANCEL))
             android.util.Log.i("VesperInputProof","dispatch " + event.actionMasked + " pointers=" + event.pointerCount +
                 " generation=" + controlsGeneration)
-        val directUse=BuildConfig.NIGHTFALL && !controlProfile.cameraPeek && atPlayerCamera() &&
-            cursor.touch(event,hud.cameraBoundary,controlProfile.offsetCursor,mode!=Tile.AIR)
+        val directUse=if(BuildConfig.NIGHTFALL && !controlProfile.cameraPeek && atPlayerCamera())
+            cursor.touch(event,hud.cameraBoundary,controlProfile.offsetCursor,mode!=Tile.AIR) else null
         val used=hud.handle(event)
         mobile=hud.intent
-        if(directUse)requestUse()
+        if(event.actionMasked==MotionEvent.ACTION_CANCEL || !gameplayAllowed)verticalGrip.reset()
+        else verticalGrip.sample(mobile,latest?.grounded==true,controlProfile)
+        if(directUse!=null)requestUse(directUse)
         if(event.actionMasked==MotionEvent.ACTION_CANCEL) {
             clearSwitchback()
             newBuildAim()

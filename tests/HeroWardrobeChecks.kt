@@ -168,7 +168,19 @@ object HeroWardrobeChecks {
                     book().assign(issued,"Wildbank",ExpeditionHero(wanderer))
                     val named=book().listing(continent)
                     check(named.matches("40101") && named.matches("wildbank"))
+                    val archiveId=checkNotNull(book().archiveId(named))
+                    for((key,value) in listOf(
+                        "pending."+continent.name to "unconfirmed",
+                        "oathHero.$archiveId" to wanderer.id.toString(),
+                        "oath."+wanderer.id to archiveId.toString(),
+                        "retired."+wanderer.id to archiveId.toString())) {
+                        check(entries.put(key,value)==null)
+                        check(book().archiveId(named)==null)
+                        entries.remove(key)
+                    }
+                    check(book().archiveId(named)==archiveId)
                     check(book().revise(named,one,deleted=true))
+                    check(book().archiveId(named)==null && book().archiveId(book().listing(continent))==null)
                     check(book().listing(continent).deleted && book().assigned(continent)==wanderer)
                     check(book().revise(book().listing(continent),one,deleted=false))
                     check(book().listing(continent)==named && profile.contentEquals(file.readBytes()))

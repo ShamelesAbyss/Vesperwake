@@ -932,6 +932,7 @@ class GenesisSmoke : Instrumentation() {
     private fun nightThumbs() {
         verifyActionStrip()
         launch()
+        runOnMainSync { verifyJumpContact(checkNotNull(resumed)) }
         waitForVulkanInputWitness()
         waitForStableDock()
         val field=descriptiveView("Vesperwake world")
@@ -4324,6 +4325,10 @@ class GenesisSmoke : Instrumentation() {
                     dialogAction("Worlds")
                     val here=target("World "+origin+" ·")
                     check(here.text.contains("active"))
+                    // The live library sizes its action footer and rows on first
+                    // layout. Resolve the target after the window settles so a
+                    // pre-layout rectangle cannot tap the neighbouring save.
+                    SystemClock.sleep(250)
                     val item=target("World "+n+" ·")
                     val title=item.text.toString()
                     check(title.contains("40101") && title.contains("Continental")== (n!=3))

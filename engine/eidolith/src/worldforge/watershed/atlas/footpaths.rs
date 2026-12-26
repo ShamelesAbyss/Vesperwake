@@ -255,6 +255,26 @@ impl Hike {
         // after digging, crossing and building on this particular route.
         if (3..=5).contains(&i) {
             assert_eq!(self.w.test_fishing_bank(), Some(i as i32 - 3));
+            // Actual two-plane C4 bytes at a legal cast, including the
+            // clear face above the lip. Waylights asks for the same pair.
+            let mut picture = [0u8; 12];
+            let x = self.col();
+            let y = self.floor();
+            assert_eq!(
+                self.w.sample_basin_field(x - 1, y - 1, 3, 2, &mut picture),
+                6
+            );
+            let wet = if picture[3] == 8 { 0 } else { 2 };
+            assert_eq!(
+                picture[4],
+                if i == 3 { 25 } else { 58 },
+                "bank {i} {picture:?}"
+            );
+            assert_eq!(picture[3 + wet], 8, "missing adjacent water {picture:?}");
+            assert_eq!(picture[6 + 3 + wet] & 120, 0, "disturbed pool");
+            assert_eq!((picture[1], picture[wet]), (0, 0), "concealed bank");
+            assert_eq!(self.w.surface(x), y);
+            assert!(self.w.surface(x + wet as i32 - 1) > y);
         }
         match i {
             2 => assert_ne!(self.w.roots_frame(4)[10] & 1, 0, "wheel out of reach"),
@@ -533,6 +553,14 @@ fn public_route(size: Size, seed: i64) {
             );
             let left = 7 * 17 + (center - 4 - (x - 8)) as usize;
             assert_eq!(raster[left..left + 9], CAP);
+            // Both end faces carry exposed sand and stone, viewed
+            // from either direction. Check the Android basin path too.
+            assert_eq!(
+                h.w.sample_basin_field(x - 8, y - 7, 17, 13, &mut raster),
+                17 * 13
+            );
+            assert_eq!(raster[left..left + 9], CAP);
+            assert_eq!(raster[left - 17..left - 17 + 9], [0; 9], "concealed flint");
             assert!(
                 sign.is_none() || sign == Some(center),
                 "ambiguous cap {sign:?} and {center}"

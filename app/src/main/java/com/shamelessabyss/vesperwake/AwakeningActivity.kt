@@ -10,8 +10,6 @@ import android.graphics.Color
 import android.graphics.Rect
 import android.graphics.SurfaceTexture
 import android.graphics.Typeface
-import android.graphics.drawable.GradientDrawable
-import android.graphics.drawable.RippleDrawable
 import android.media.MediaPlayer
 import android.os.Build
 import android.os.Bundle
@@ -311,7 +309,7 @@ class AwakeningActivity : Activity() {
             else -> listOf(fresh,enter,choose,settings)
         }
         for ((index,button) in actions.withIndex()) {
-            val seal=when(button) { choose -> 1; settings -> 2; else -> 0 }
+            val seal=when(button) { choose -> 1; settings -> 2; fresh -> 4; else -> 0 }
             button.setCompoundDrawablesRelative(MenuSeal(seal).apply { setBounds(0,0,dp(24),dp(24)) },null,null,null)
             button.compoundDrawablePadding = dp(12)
             button.gravity = Gravity.START or Gravity.CENTER_VERTICAL
@@ -324,6 +322,11 @@ class AwakeningActivity : Activity() {
             if(button===settings) {
                 FieldworkSkin.craftButton(roster,menuTone=true)
                 roster.minHeight=dp(54)
+                roster.textSize=17f
+                roster.setPadding(dp(15),dp(10),dp(15),dp(10))
+                roster.setCompoundDrawablesRelative(MenuSeal(3).apply { setBounds(0,0,dp(24),dp(24)) },null,null,null)
+                roster.compoundDrawablePadding=dp(8)
+                roster.gravity=Gravity.START or Gravity.CENTER_VERTICAL
                 val stacked = resources.configuration.run { screenWidthDp < 356 * fontScale }
                 val pair=LinearLayout(this).apply {
                     if (stacked) {
@@ -360,10 +363,10 @@ class AwakeningActivity : Activity() {
         setPadding(dp(20), dp(14), dp(20), dp(14))
         addView(TextView(context).apply {
             text = getString(R.string.awakening_title)
-            setTextColor(0xfff4e8fa.toInt())
-            textSize = 29f
+            setTextColor(FieldworkSkin.amber)
+            textSize = 30f
             setShadowLayer(dp(6).toFloat(), 0f, 2f, Color.BLACK)
-            typeface = Typeface.create("serif", Typeface.NORMAL)
+            typeface = Typeface.create("serif", Typeface.BOLD)
             letterSpacing = .055f
             gravity = Gravity.CENTER
             if (Build.VERSION.SDK_INT >= 28) isAccessibilityHeading = true
@@ -404,7 +407,7 @@ class AwakeningActivity : Activity() {
                     preferences?.dismiss()
                     val controls=ControlStore(this@AwakeningActivity)
                     val draft=ControlsEditor(this@AwakeningActivity,controls.read())
-                    presentPreferences(android.app.AlertDialog.Builder(this@AwakeningActivity,R.style.VesperFieldworkDialog)
+                    presentPreferences(FieldworkSkin.builder(this@AwakeningActivity)
                         .setTitle("Mobile controls").setView(draft.scroll)
                         .setPositiveButton("Apply") { _,_ -> controls.write(draft.result()) }
                         .setNegativeButton("Cancel",null)
@@ -425,14 +428,14 @@ class AwakeningActivity : Activity() {
                     preferences?.dismiss()
                     val owner=titleSound()
                     val draft=AudioEditor(this@AwakeningActivity,owner.readSettings(),owner::resumeAudio)
-                    presentPreferences(android.app.AlertDialog.Builder(this@AwakeningActivity,R.style.VesperFieldworkDialog)
+                    presentPreferences(FieldworkSkin.builder(this@AwakeningActivity)
                         .setTitle("Sound and music").setView(draft.scroll)
                         .setPositiveButton("Apply"){ _,_ -> owner.updateSettings(draft.result()) }
                         .setNegativeButton("Cancel",null).create())
                 }
             }
         }, LinearLayout.LayoutParams(-1,-2))
-        val sheet = android.app.AlertDialog.Builder(this, R.style.VesperFieldworkDialog)
+        val sheet = FieldworkSkin.builder(this)
             .setTitle("Settings").setView(ScrollView(this).apply { addView(body) })
             .setNegativeButton("Done", null).create()
         presentPreferences(sheet)
@@ -471,14 +474,7 @@ class AwakeningActivity : Activity() {
         setSingleLine(false)
         minWidth = dp(88)
         minHeight = dp(48)
-        setPadding(dp(16), dp(6), dp(16), dp(6))
-        setTextColor(0xfff9edff.toInt())
-        val shape = GradientDrawable().apply {
-            cornerRadius = dp(16).toFloat()
-            setColor(0xe52d1c40.toInt())
-            setStroke(dp(1).coerceAtLeast(1), 0xff9679ad.toInt())
-        }
-        background = RippleDrawable(android.content.res.ColorStateList.valueOf(0x65d5b6eb), shape, null)
+        FieldworkSkin.craftButton(this)
     }
 
     private fun dp(value: Int) = (value * resources.displayMetrics.density).roundToInt()

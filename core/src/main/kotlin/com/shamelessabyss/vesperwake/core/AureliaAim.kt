@@ -42,6 +42,17 @@ class WorldAimMemory {
     }
 }
 
+/** A released world tap retains its own direction and exact tile. A lower
+ * thumb that is still aiming cannot retarget the pending release. */
+fun MobileIntent.directTap(point:WorldPoint,x:Double,y:Double):MobileIntent? {
+    val dx=point.x-x
+    val dy=point.y-y
+    val length=hypot(dx,dy)
+    if(!length.isFinite())return null
+    return copy(aimX=if(length>.0001)dx/length else 1.0,aimY=if(length>.0001)dy/length else 0.0,
+        aimActive=true,mineRequested=true,aimStick=null,point=point,smart=false,locked=false)
+}
+
 /** UI-lane ownership of direct world taps. A second upper contact
  * belongs to the camera until all such pointers leave, even if a lower
  * thumb is still walking. Never synthesize a tap when a long hold ends. */
@@ -50,42 +61,75 @@ class WorldContact {
     private var startX=0f
     private var startY=0f
     private var moved=false
+    private var steady=false
+    private var anchor:WorldPoint?=null
+    private var midX=0f
+    private var midY=0f
+    private var scale=0f
+    val anchored get()=owner>=0 && anchor!=null
     var owner=-1;private set
     var x=0f;private set
     var y=0f;private set
-    var since=0L;private set
+    @Volatile var since=0L;private set
+    @Volatile private var armed=false
 
-    fun cancel(){owner=-1;upper=0}
-    fun down(id:Int,px:Float,py:Float,now:Long):Boolean {
+    // Use permission belongs to this pointer at DOWN. An explicit Use press
+    // or changing the tool or fire mode retires it without losing the aim.
+    fun disarm(){armed=false}
+    fun holdingUse(now:Long)=armed && now-since>=HOLD_MS
+    fun cancel(){disarm();owner=-1;upper=0;anchor=null}
+    fun down(id:Int,px:Float,py:Float,now:Long,steady:Boolean=false,allowUse:Boolean=true):Boolean {
         if(id !in 0..31 || !px.isFinite() || !py.isFinite())return false
         val mask=1 shl id
         val first=upper==0
         upper=upper or mask
-        if(!first){owner=-1;return false}
+        anchor=null
+        if(!first){disarm();owner=-1;return false}
+        this.steady=steady
+        scale=0f
         owner=id;since=now;startX=px;startY=py;x=px;y=py;moved=false
+        armed=allowUse
         return true
     }
     fun move(id:Int,px:Float,py:Float,unit:Float):Boolean {
         if(id<0 || id!=owner)return false
-        if(!px.isFinite() || !py.isFinite() || !unit.isFinite() || unit<=0f){owner=-1;return false}
+        if(!px.isFinite() || !py.isFinite() || !unit.isFinite() || unit<=0f){disarm();owner=-1;return false}
+        // Android replays the stationary pointer on every movement-stick
+        // packet. Keep its world point through the same slop used for taps.
+        // After a deliberate drag, each actual finger move steers again.
+        moved=moved || hypot(px-startX,py-startY)>.2f*unit
+        if(moved && (px!=x || py!=y))anchor=null
         x=px;y=py
-        moved=moved || hypot(x-startX,y-startY)>.2f*unit
         return true
     }
     fun up(id:Int,now:Long,placeOnRelease:Boolean=false):Boolean {
         if(id !in 0..31)return false
         upper=upper and (1 shl id).inv()
         if(id!=owner)return false
-        owner=-1
+        val permitted=armed
+        disarm()
+        owner=-1;anchor=null
         // A placed block still requires one explicit release over the shown
         // preview, even when the player has examined it for a long time.
-        return !moved && (placeOnRelease || now-since in 0L until HOLD_MS)
+        return permitted && !moved && (placeOnRelease || now-since in 0L until HOLD_MS)
     }
 
     fun project(tiles:Int,mx:Float,my:Float,cx:Double,cy:Double,unit:Float):WorldPoint? {
-        if(owner<0 || !mx.isFinite() || !my.isFinite())return null
+        if(owner<0)return null
+        // A new viewport needs a new pointer. A camera pan, walk or recoil
+        // on the same pane must never turn a hold into another cell edit.
+        if(!mx.isFinite() || !my.isFinite() || !unit.isFinite() || unit<=0f ||
+            !cx.isFinite() || !cy.isFinite() ||
+            scale!=0f && (midX!=mx || midY!=my || scale!=unit)){
+            cancel()
+            return null
+        }
+        anchor?.let { return it }
+        midX=mx;midY=my;scale=unit
         val py=if(tiles<=0)y else (y-unit*tiles).coerceAtLeast(minOf(y,.5f*unit))
-        return WorldPoint.project(x,py,mx,my,cx,cy,unit)
+        val aim=WorldPoint.project(x,py,mx,my,cx,cy,unit)
+        if(steady)anchor=aim
+        return aim
     }
 
     companion object {const val HOLD_MS=160L}

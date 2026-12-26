@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.0.13 · [Moonreach](release/v0.0.13.md)
+
+- Jump from the movement stick or on first contact with Jump. Tune up and down separately. Crouch, descend, lower a hook or ratchet up a shaft.
+- Keep a tapped block steady while moving. Smart Grove targets an eligible tree or fallen logs. A visible patrol can be tracked until sight or identity is lost.
+- Read hand-drawn actions and cooldowns, choose a Hero against a moonlit skyline, and use larger text with compact confirmation buttons.
+- Follow signs at flint, moss and sand. Harvest Void Orchids and Amber Vines, protect a seam with a lamp and watch growth change after the sixth seal.
+- Export eligible Continental saves as archives, with original bytes and digest. Restoration and Permanent Death export remain unavailable.
+
 ## v0.0.12 · [Rainforge](release/v0.0.12.md)
 
 [Stable ARM64 release](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.12) · [Signed upgrade from Aftercurrent](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/51934094072)

@@ -131,6 +131,49 @@ fn stride(w: &mut VesperWorld, col: i32) {
 // blight victory. Nothing from a trial is granted to the main itinerary.
 fn sanctuary(mut w: VesperWorld, after: bool) {
     let open = w.wild_frame();
+    // Fork before any gifts or placement. The real public runtime owns
+    // both the mine transaction and the ward word in the frame report.
+    let mut rt = eidolith::runtime::EidolithRuntime::new(Default::default()).unwrap();
+    rt.vesper_decode(&w.encode_save()).unwrap();
+    let growth = rt.vesper_mut();
+    let x = growth.x.floor() as i32;
+    let mut y = (growth.y + 0.72).round() as i32;
+    if open[24] == 1 {
+        for _ in 0..8 {
+            if growth.tile(x, y) == 3 {
+                break;
+            }
+            assert!(dig(growth, x, y));
+            wait(growth, 50);
+            y = (growth.y + 0.72).round() as i32;
+        }
+    }
+    wait(growth, 660);
+    let bed = growth.roots_frame(100);
+    assert_eq!(&bed[..3], &[0x4352_4231, open[24], 0]);
+    assert!((1..=7).contains(&bed[3]));
+    assert!(bed[4..].chunks_exact(3).any(|t| t[..2] == [x, y] && t[2] >= 8));
+    if open[24] == 2 {
+        assert!(bed[3] > 1);
+    }
+    let saved = growth.encode_save();
+    assert_eq!(growth.roots_frame(100), bed);
+    assert_eq!(growth.encode_save(), saved);
+    let mut cold = growth.clone();
+    reopen(&mut cold);
+    assert_eq!(cold.roots_frame(100), [0; 28]);
+    let tile = growth.tile(x, y) as usize;
+    let count = growth.inventory[tile];
+    assert!(dig(growth, x, y));
+    assert_eq!(growth.inventory[tile], count + 1);
+    assert_eq!(growth.tile(x, y), 0);
+    assert!(growth.roots_frame(100)[4..].chunks_exact(3).all(|t| t[..2] != [x,y]));
+    if open[24] == 1 {
+        assert!((235..=240).contains(&rt.presentation_page(96)[18]));
+    }
+    reopen(rt.vesper_mut());
+    assert_eq!(rt.vesper().inventory[tile], count + 1);
+    assert_eq!(rt.presentation_page(96)[18], 0);
     let brew = if open[11] == 7 { 97 } else { 98 };
     let item = if brew == 97 { 3 } else { 1 };
     let before = w.inventory;
@@ -141,6 +184,9 @@ fn sanctuary(mut w: VesperWorld, after: bool) {
     assert!(!w.wild_use(w.world_session_id, open[10] as u32, 85));
     assert_eq!(w.inventory[4], before[4] - 1);
     let lit = w.wild_frame();
+    let mut contained = w.clone();
+    wait(&mut contained, 720);
+    assert_eq!(contained.roots_frame(100), [0; 28]);
     assert_eq!(
         (lit[19] >> 16, lit[19] & 7, lit[11], lit[26]),
         (0x4257, 3, 0, brew)

@@ -31,8 +31,8 @@ class MobileInput {
         const val AUTO_MINE_THRESHOLD=.35
     }
     private enum class Role { MOVE, AIM, SPARE }
-    private data class Contact(val role:Role,val ox:Double,val oy:Double,var x:Double,var y:Double,
-        var engaged:Boolean=false)
+    private data class Contact(val role:Role,var ox:Double,var oy:Double,var x:Double,var y:Double,
+        var engaged:Boolean=false,var sliding:Boolean=false)
     private val contacts=LinkedHashMap<Int,Contact>(MAX_POINTERS)
     private var width=0.0; private var height=0.0; private var reach=1.0; private var mirror=false
     private var thumbTop=.58; private var thumbSide=.42
@@ -41,18 +41,20 @@ class MobileInput {
     private var automaticReady=true
     private var anywhere=false
     private var aimGain=1.0
+    private var follow=false
     private var smooth=false
 
     fun configure(width:Double,height:Double,radius:Double,mirrored:Boolean=false,
         thumbTopFraction:Double=.58,thumbSideFraction:Double=.42,deadZone:Double=DEAD_ZONE,gain:Double=1.0,fixed:Boolean=false,
-        dragAnywhere:Boolean=false,aimSensitivity:Double=1.0,smoothMovement:Boolean=false) {
+        dragAnywhere:Boolean=false,aimSensitivity:Double=1.0,smoothMovement:Boolean=false,followThumb:Boolean=false) {
         require(width.isFinite() && height.isFinite() && radius.isFinite() && width in 1.0..1_000_000.0 && height in 1.0..1_000_000.0 && radius>0)
         require(thumbTopFraction in 0.0..0.95 && thumbSideFraction in .05.. .49 && deadZone in .02.. .60 && gain in .5..2.0)
         require(aimSensitivity in .5..1.75)
         val next=radius.coerceAtMost(minOf(width*.22,height*.37))
         if(this.width!=width || this.height!=height || reach!=next || mirror!=mirrored ||
             thumbTop!=thumbTopFraction || thumbSide!=thumbSideFraction || dead!=deadZone || sensitivity!=gain || this.fixed!=fixed ||
-            anywhere!=dragAnywhere || aimGain!=aimSensitivity || smooth!=smoothMovement) cancel()
+            anywhere!=dragAnywhere || aimGain!=aimSensitivity || smooth!=smoothMovement || follow!=followThumb) cancel()
+        follow=followThumb
         anywhere=dragAnywhere; aimGain=aimSensitivity; smooth=smoothMovement
         this.width=width; this.height=height; reach=next; mirror=mirrored
         thumbTop=thumbTopFraction; thumbSide=thumbSideFraction; dead=deadZone; sensitivity=gain; this.fixed=fixed
@@ -104,7 +106,23 @@ class MobileInput {
         val c=contacts[id] ?: return false
         if(!finite(x,y)) return false
         c.x=x.coerceIn(-width,2*width); c.y=y.coerceIn(-height,2*height)
-        val distance=hypot(c.x-c.ox,c.y-c.oy)/reach
+        // A long drag should not require crossing the entire glass to
+        // brake. Keep one radius under the thumb, without moving the aim
+        // pivot, stealing another contact or changing fixed-grip profiles.
+        var distance=hypot(c.x-c.ox,c.y-c.oy)/reach
+        if(follow && !fixed && c.role==Role.MOVE && distance>1.0) {
+            // An extrapolated edge sample must not relocate neutral
+            // and swallow a small steering correction on the next frame.
+            // Full speed still applies immediately, including on a flick.
+            // Keep the whole normal thumb square, including diagonal
+            // running jumps, anchored to the same neutral point.
+            if(c.sliding || distance>1.5) {
+                c.sliding=true
+                c.ox=c.x-(c.x-c.ox)/distance
+                c.oy=c.y-(c.y-c.oy)/distance
+                distance=1.0
+            }
+        } else c.sliding=false
         // Hysteresis never moves the character inside the configured dead zone.
         c.engaged=distance>dead+if(fixed && !c.engaged) .02 else .0
         if(c.role==Role.AIM && distance<=dead) automaticReady=true
@@ -143,7 +161,14 @@ class MobileInput {
             if(!c.engaged || len<=reach*dead) continue
             if(c.role==Role.MOVE) {
                 val amplitude=((len/reach-dead)/(1-dead)*sensitivity).coerceIn(0.0,1.0)
-                move=dx/len*(if(smooth) amplitude*amplitude*(3-2*amplitude) else amplitude)
+                // A narrow vertical channel absorbs lateral thumb tremor during
+                // a deliberate upstroke. Continuous outside it, no sample lag.
+                val axis=if(smooth && follow && !fixed) {
+                    val ratio=dx/len
+                    val zero=.075
+                    kotlin.math.sign(ratio)*((kotlin.math.abs(ratio)-zero)/(1.0-zero)).coerceIn(0.0,1.0)
+                } else dx/len
+                move=axis*(if(smooth) amplitude*amplitude*(3-2*amplitude) else amplitude)
                 val gestureAmplitude=((len/reach-dead)/(1-dead)).coerceIn(0.0,1.0)
                 vertical=dy/len*gestureAmplitude
             } else {

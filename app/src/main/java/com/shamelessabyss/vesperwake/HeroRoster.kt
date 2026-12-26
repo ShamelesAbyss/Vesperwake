@@ -45,6 +45,7 @@ internal class HeroRoster(private val owner:Activity) {
         imeOptions=imeOptions or android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
         setHintTextColor(FieldworkSkin.dim)
         setSingleLine(true)
+        FieldworkSkin.input(this)
         minHeight=dp(48)
         filters=arrayOf(InputFilter.LengthFilter(32))
     }
@@ -55,10 +56,27 @@ internal class HeroRoster(private val owner:Activity) {
         FieldworkSkin.craftButton(this,primary)
         minHeight=dp(48)
     }
-    private fun pair(a:View,b:View)=LinearLayout(owner).apply {
-        orientation=LinearLayout.HORIZONTAL
-        addView(a,LinearLayout.LayoutParams(0,-2,1f).apply { marginEnd=dp(6) })
-        addView(b,LinearLayout.LayoutParams(0,-2,1f))
+    private fun pair(a:Button,b:Button)=object:LinearLayout(owner) {
+        init {
+            addView(a,LinearLayout.LayoutParams(0,-2,1f).apply { marginEnd=dp(6) })
+            addView(b,LinearLayout.LayoutParams(0,-2,1f))
+        }
+        override fun onMeasure(widthMeasureSpec:Int,heightMeasureSpec:Int) {
+            fun width(button:Button)=button.paint.measureText(button.text.toString())+
+                button.paddingLeft+button.paddingRight+dp(5)
+            val stack=MeasureSpec.getSize(widthMeasureSpec)<2*maxOf(width(a),width(b))+dp(6)
+            val next=if(stack)VERTICAL else HORIZONTAL
+            if(orientation!=next) {
+                orientation=next
+                for(i in 0..1) {
+                    val lp=getChildAt(i).layoutParams as LinearLayout.LayoutParams
+                    lp.weight=if(stack)0f else 1f
+                    lp.width=if(stack)-1 else 0
+                    lp.marginEnd=if(!stack && i==0)dp(6) else 0
+                }
+            }
+            super.onMeasure(widthMeasureSpec,heightMeasureSpec)
+        }
     }
     fun close() {
         picker?.dismiss()
@@ -106,7 +124,9 @@ internal class HeroRoster(private val owner:Activity) {
                 val bound=book.bound(hero.id)
                 val row=convertView as? LinearLayout ?: LinearLayout(owner).apply {
                     gravity=Gravity.CENTER_VERTICAL
-                    addView(HeroPreview(owner,base,true),LinearLayout.LayoutParams(dp(54),dp(70)))
+                    addView(HeroPreview(owner,base,true).apply {
+                        background=VesperSurface(owner,VesperSurface.Kind.PORTRAIT)
+                    },LinearLayout.LayoutParams(dp(54),dp(70)))
                     addView(button(""){},LinearLayout.LayoutParams(0,-2,1f))
                     addView(button("Edit"){},LinearLayout.LayoutParams(dp(78),-2))
                 }
@@ -154,7 +174,7 @@ internal class HeroRoster(private val owner:Activity) {
                 rows.notifyDataSetChanged()
             }
         })
-        present(AlertDialog.Builder(owner,R.style.VesperFieldworkDialog)
+        present(FieldworkSkin.builder(owner)
             .setTitle("Heroes").setView(list).setNegativeButton("Done",null))
     }
 
@@ -162,7 +182,9 @@ internal class HeroRoster(private val owner:Activity) {
         var draft=existing ?: HeroIdentity.newHero()
         val history=ArrayDeque<HeroIdentity>()
         val body=column()
-        val preview=HeroPreview(owner,base)
+        val preview=HeroPreview(owner,base).apply {
+            background=VesperSurface(owner,VesperSurface.Kind.PORTRAIT)
+        }
         val name=input("Hero name").apply { setText(draft.name) }
         val pose=button("Preview run") {}
         val undo=button("Undo look") {}
@@ -172,8 +194,19 @@ internal class HeroRoster(private val owner:Activity) {
         fun refresh(){
             preview.show(draft)
             undo.isEnabled=history.isNotEmpty()
-            for((i,b) in controls.withIndex()) b.text=HeroIdentity.labels[i]+"   ·   "+
-                HeroIdentity.choices[i][draft.look[i]]
+            for((i,b) in controls.withIndex()) {
+                b.text=HeroIdentity.labels[i]+"   ·   "+HeroIdentity.choices[i][draft.look[i]]
+                HeroPixels.swatch(i,draft.look[i])?.let { pigment ->
+                    val dye=android.graphics.drawable.GradientDrawable().apply {
+                        setColor(pigment)
+                        setStroke(dp(1),FieldworkSkin.amber)
+                        cornerRadius=dp(4).toFloat()
+                        setBounds(0,0,dp(20),dp(20))
+                    }
+                    b.compoundDrawablePadding=dp(8)
+                    b.setCompoundDrawablesRelative(null,null,dye,null)
+                }
+            }
         }
         fun remember(next:HeroIdentity) {
             if(next==draft) return
@@ -190,12 +223,13 @@ internal class HeroRoster(private val owner:Activity) {
             feature.setOnClickListener { select((draft.look[index]+1)%options.size) }
             feature.setOnLongClickListener {
                 picker?.dismiss()
-                picker=AlertDialog.Builder(owner,R.style.VesperFieldworkDialog)
+                picker=FieldworkSkin.builder(owner)
                     .setTitle(HeroIdentity.labels[index])
                     .setSingleChoiceItems(options.toTypedArray(),draft.look[index]) { d,chosen ->
                         if(picker===d && current?.isShowing==true) select(chosen)
                         d.dismiss()
                     }.setNegativeButton("Cancel",null).show().also { dlg ->
+                        FieldworkSkin.decorateShown(dlg,styleList=true)
                         dlg.setOnDismissListener { if(picker===dlg) picker=null }
                     }
                 true
@@ -241,18 +275,20 @@ internal class HeroRoster(private val owner:Activity) {
         root.addOnLayoutChangeListener { _,l,t,r,b,_,_,_,_ ->
             val wide=(r-l)>dp(460) || ((b-t)<dp(330) && (r-l)>dp(320))
             val next=if(wide) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
-            if(root.orientation!=next || scroll.layoutParams.height==ViewGroup.LayoutParams.WRAP_CONTENT) {
+            val height=minOf(dp(152),((b-t)*.31f).roundToInt())
+            if(root.orientation!=next || scroll.layoutParams.height==ViewGroup.LayoutParams.WRAP_CONTENT ||
+                (!wide && preview.layoutParams.height!=height)) {
                 root.orientation=next
                 portrait.layoutParams=if(wide) LinearLayout.LayoutParams(dp(146),-1)
                     else LinearLayout.LayoutParams(-1,-2)
                 preview.layoutParams=if(wide) LinearLayout.LayoutParams(-1,0,1f)
-                    else LinearLayout.LayoutParams(-1,dp(152))
+                    else LinearLayout.LayoutParams(-1,height)
                 scroll.layoutParams=if(wide) LinearLayout.LayoutParams(0,-1,1f)
                     else LinearLayout.LayoutParams(-1,0,1f)
             }
         }
         refresh()
-        val dlg=present(AlertDialog.Builder(owner,R.style.VesperFieldworkDialog)
+        val dlg=present(FieldworkSkin.builder(owner)
             .setTitle(if(existing==null)"Create Hero" else "Edit Hero")
             .setView(root).setNegativeButton("Cancel",null)
             .setPositiveButton("Save Hero",null))

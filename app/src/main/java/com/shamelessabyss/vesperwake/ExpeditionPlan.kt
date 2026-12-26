@@ -202,7 +202,7 @@ private fun planFixture(activity:Activity,slot:WorldSlot,replaceDialog:(AlertDia
         addView(hint,LinearLayout.LayoutParams(-1,-2))
     }
     val scroll=ScrollView(activity).apply { addView(pane) }
-    val prompt=AlertDialog.Builder(activity).setTitle("Start ${slot.displayName}")
+    val prompt=FieldworkSkin.builder(activity).setTitle("Start ${slot.displayName}")
         .setView(scroll).setPositiveButton("Create",null)
         .setNeutralButton("Random seed",null).setNegativeButton("Cancel",null).create()
     fun describe() {
@@ -267,7 +267,7 @@ private fun planFixture(activity:Activity,slot:WorldSlot,replaceDialog:(AlertDia
             else if(continental.isChecked && permanent.isChecked && candidate!=null){
                 val size=sizes.selectedItemPosition
                 val difficulty=combat.selectedItemPosition
-                replaceDialog(AlertDialog.Builder(activity)
+                replaceDialog(FieldworkSkin.builder(activity)
                     .setTitle("Permanent Death for "+candidate.name+"?")
                     .setMessage("This Hero will be bound to this world alone. Other worlds using this look will switch to the original Surveyor. At zero Life this Hero retires forever, even on Easy. The world, gear and recovery pack remain for the Surveyor. Other Heroes stay safe.")
                     .setNegativeButton("Cancel"){origin,_->if(ownsModal(origin)) replaceDialog(prompt)}

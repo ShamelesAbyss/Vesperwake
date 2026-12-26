@@ -6,19 +6,21 @@ use crate::cataclysm::Boss;
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Action {
     pub riding: bool,
+    pub crouched: bool,
+    down_tick: Option<i64>,
     pub guard: u8,
     pub ward: u16,
     rest: u8,
     pub(crate) anchor: Option<(i32, i32)>,
     vx: f64,
-    tether_len: f64,
+    pub(super) line: Option<Box<super::cord::Line>>,
 }
 
 impl VesperWorld {
     pub(crate) fn action_report(&self, out: &mut [i32; 28]) {
         self.flight_report(out);
         let a = &self.wild.action;
-        out[16] = i32::from(a.riding);
+        out[16] = if a.riding { 1 } else if a.crouched { 2 } else { 0 };
         out[17] = i32::from(a.guard);
         out[18] = i32::from(a.ward);
         out[19] = i32::from(a.rest);
@@ -91,7 +93,7 @@ impl VesperWorld {
             263 => self.launch_skill(dx, dy),
             259 => {
                 if self.wild.action.anchor.take().is_some() {
-                    self.wild.action.tether_len = 0.0;
+                    self.wild.action.line = None;
                     if let Some(s) = self.leviathan.get_mut() {
                         s.grapple_vel = (0.0, 0.0);
                     }
@@ -100,9 +102,9 @@ impl VesperWorld {
                 let Some(anchor) = self.grapple_anchor(dx, dy) else {
                     return false;
                 };
-                let length = self.grapple_path(anchor.0, anchor.1).2;
+                let (dx, dy, _, _) = self.grapple_path(anchor.0, anchor.1);
                 self.wild.action.anchor = Some(anchor);
-                self.wild.action.tether_len = length.clamp(1.5, 10.5);
+                self.wild.action.line = Some(Box::new(super::cord::Line::latch(dx, dy)));
                 self.leviathan.ensure_mut().grapple_vel = (self.wild.action.vx, self.vy);
                 self.wild.action.riding = false;
                 true
@@ -119,6 +121,7 @@ impl VesperWorld {
                 let a = &mut self.wild.action;
                 a.riding = !a.riding;
                 a.anchor = None;
+                a.line = None;
                 true
             }
             261 if self.inventory[4] > 0 && self.wild.action.ward == 0 => {
@@ -142,6 +145,33 @@ impl VesperWorld {
         }
     }
 
+    pub(crate) fn queue_down(&mut self) -> bool {
+        if self.roots.hearth.hp <= 0 || self.road.down() || self.wild.action.riding
+            || self.lift_ticks > 0 || self.bell.view.site.is_some() || self.sky_duel()
+            || self.wild.action.down_tick == Some(self.clock_ticks)
+        {
+            return false;
+        }
+        self.wild.action.down_tick = Some(self.clock_ticks);
+        true
+    }
+
+    // Keep the original full standing clearance probe for saves, solids and
+    // ceilings. The compact target is only for incoming field projectiles.
+    pub(crate) fn lower_stance(&mut self, jump: bool) -> bool {
+        let down = self.wild.action.down_tick.take() == Some(self.clock_ticks)
+            && !jump && !self.wild.action.riding && self.lift_ticks == 0
+            && self.bell.view.site.is_none() && !self.sky_duel();
+        self.wild.action.crouched = down && self.is_grounded();
+        if down {
+            if let Some(line) = self.wild.action.line.as_mut() {
+                line.pay_out();
+                return false;
+            }
+        }
+        down && !self.wild.action.crouched
+    }
+
     pub(crate) fn action_step(&mut self, axis: f64) -> (f64, f64) {
         let a = &mut self.wild.action;
         a.guard = a.guard.saturating_sub(1);
@@ -149,6 +179,7 @@ impl VesperWorld {
         a.ward = a.ward.saturating_sub(1);
         if self.lift_ticks > 0 || self.bell.view.site.is_some() {
             a.anchor = None;
+            a.line = None;
             a.vx = 0.;
             a.riding = false;
         }
@@ -163,18 +194,19 @@ impl VesperWorld {
                 let mut vy = self.vy + 0.018;
                 // Remove outward radial velocity when taut to preserve tangential arc speed.
                 let radial_v = vx * nx + vy * ny;
-                if radial_v > 0.0 {
+                if radial_v > 0.0 && a.line.as_ref().is_some_and(|line| line.taut(len)) {
                     vx -= nx * radial_v;
                     vy -= ny * radial_v;
                 }
-                let tension = ((len - a.tether_len.max(1.5)) * 0.024).clamp(0., 0.075);
+                // Let KINETICS distribute the load along the twelve links.
+                let tension = a.line.as_mut().map_or(0., |line| line.reaction(dx, dy)) * 0.30;
                 vx = (vx + (dx / len) * tension).clamp(-0.22, 0.22);
-                let pull = ((dy / len) * tension + (vy - self.vy) * 0.25).clamp(-0.18, 0.08);
+                let pull = ((dy / len) * tension + (vy - (self.vy + 0.018)) * 0.25).clamp(-0.18, 0.08);
                 a.vx = vx;
                 return (vx, pull);
             }
             self.wild.action.anchor = None;
-            self.wild.action.tether_len = 0.0;
+            self.wild.action.line = None;
         }
         let a = &mut self.wild.action;
         if self.grounded_last_tick || a.vx.abs() < 0.001 {

@@ -54,6 +54,15 @@ internal class LeviathanScene private constructor(private val words: IntArray, p
     private val links = HEADER + words[1]*SHOT
     private val actors = links + words[2]*LINK
 
+    /** Read only the live field pair. Never expose mutable JNI words or
+     * interpret a hunt segment, shot or unrelated ecology batch as a foe. */
+    fun patrol(slot:Int):PatrolMember? {
+        if(boss!=0 || words[3] !in 1..2 || slot !in 0 until words[3])return null
+        val j=actors+slot*ACTOR
+        return PatrolMember(slot,words[3],words[j] and 65535,words[j] ushr 16,
+            words[j+1]/64.0,words[j+2]/64.0,words[j+3])
+    }
+
     fun background(b: LumenQuadBatch, mx: Float, my: Float, cx: Double, cy: Double, u: Float,
                    heroX: Double, tick: Long, animate: Boolean) {
         if (u !in 1f..2048f) return

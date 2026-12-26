@@ -97,6 +97,17 @@ internal object HeroPixels {
     private val skin=intArrayOf(0x854b3e,0xb86e48,0xe5a064,0xf2b395,0xffddbf)
     private val cloth=intArrayOf(0xa76c99,0x3a9994,0xca5954,0x586ab0,0xc48b42)
     private val lamp=intArrayOf(0xffbf62,0x58e4bf,0xb796ff)
+    /** Exactly the dye mixed into the live portrait, before shading. */
+    fun swatch(feature:Int,option:Int):Int? {
+        val palette=when(feature) {
+            2 -> skin
+            4 -> hair
+            6 -> cloth
+            7 -> lamp
+            else -> return null
+        }
+        return palette[option] or -0x1000000
+    }
     private fun dark(c:Int)=((c and 0xfefefe) ushr 1)+0x0d0916
     private fun light(c:Int)=((c and 0xfefefe) ushr 1)+0x7f7362
 

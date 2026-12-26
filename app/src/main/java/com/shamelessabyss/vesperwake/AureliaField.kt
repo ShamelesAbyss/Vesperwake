@@ -72,10 +72,12 @@ internal fun aureliaField(b:LumenQuadBatch,road:WaterRoad,input:MobileIntent,x:F
     if(s.hooked){
         val dx=(s.hookX+.5-playerX).toFloat()*u
         val dy=(s.hookY+.5-playerY).toFloat()*u
-        val segments=(hypot(dx,dy)*5/u).roundToInt().coerceIn(1,64)
-        for(i in 1..segments){
-            val t=i.toFloat()/segments
-            dot(x+dx*t,y+dy*t,u*.095f,if(i%3==0)pearl else gold)
+        if(!Mooring.draw(b,s.cord,s.hookX,s.hookY,x,y,dx,dy,u)){
+            val segments=(hypot(dx,dy)*5/u).roundToInt().coerceIn(1,64)
+            for(i in 1..segments){
+                val t=i.toFloat()/segments
+                dot(x+dx*t,y+dy*t,u*.095f,if(i%3==0)pearl else gold)
+            }
         }
         b.strokeRect(x+dx-.2f*u,y+dy-.2f*u,x+dx+.2f*u,y+dy+.2f*u,u*.08f,green)
     } else if(s.riding) {

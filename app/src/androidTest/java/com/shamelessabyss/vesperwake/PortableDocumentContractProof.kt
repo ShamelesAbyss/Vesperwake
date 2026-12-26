@@ -12,6 +12,20 @@ internal fun verifyPortableDocumentContractForSmoke() {
     check(create.categories==setOf(Intent.CATEGORY_OPENABLE))
     check(create.type=="application/octet-stream" && create.getStringExtra(Intent.EXTRA_TITLE)==name)
     check(create.getBooleanExtra(Intent.EXTRA_LOCAL_ONLY,false) && create.flags==0)
+    val archive=PortableExpeditionDocument.createIntent("expedition-archive.zip",archive=true)
+    check(archive.action==Intent.ACTION_CREATE_DOCUMENT && archive.type=="application/zip")
+    check(archive.getBooleanExtra(Intent.EXTRA_LOCAL_ONLY,false) && archive.flags==0)
+    if(BuildConfig.EIDOLITH_NATIVE) {
+        // Detached factories and validation must leave the actual player and its saves alone.
+        val detached=EidolithNativeRuntime()
+        val id=java.util.UUID(1,2)
+        val ordinary=checkNotNull(detached.createWatershed(142,id,0,1,null,unified=true))
+        check(EidolithNativeRuntime.archiveAllowed(ordinary,id))
+        check(!EidolithNativeRuntime.archiveAllowed(ordinary,java.util.UUID(1,3)))
+        check(!EidolithNativeRuntime.archiveAllowed(ordinary.copyOf(50),id))
+        val sworn=checkNotNull(detached.createWatershed(142,id,0,1,java.util.UUID(3,4),unified=true))
+        check(!EidolithNativeRuntime.archiveAllowed(sworn,id) && !detached.isActive)
+    }
     val open=PortableExpeditionDocument.openIntent()
     check(open.action==Intent.ACTION_OPEN_DOCUMENT && open.categories==setOf(Intent.CATEGORY_OPENABLE))
     check(open.type=="*/*" && open.getBooleanExtra(Intent.EXTRA_LOCAL_ONLY,false))

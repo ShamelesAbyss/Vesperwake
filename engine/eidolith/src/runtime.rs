@@ -514,7 +514,13 @@ impl EidolithRuntime {
 
     pub fn road_use(&mut self, sid: u64, revision: u32, verb: i32, rune: i32) -> bool {
         self.vesper_authoritative && if self.vesper.continental_key().is_some() {
-            if (259..=263).contains(&verb) {
+            // One movement sample for this tick only. Never let a delayed
+            // hold cross a generation, jump, menu pause or world switch.
+            if verb == 264 {
+                let w = &mut self.vesper;
+                sid != 0 && sid == w.world_session_id && !w.qa_force_reject_edits
+                    && rune == 1 && revision == w.clock_ticks as u32 && w.queue_down()
+            } else if (259..=263).contains(&verb) {
                 let w = &mut self.vesper;
                 sid != 0 && sid == w.world_session_id && !w.qa_force_reject_edits
                     && w.roots.hearth.hp > 0 && w.wild_frame()[10] as u32 == revision

@@ -14,6 +14,7 @@ internal object NightPackChecks {
         FieldStripChecks.verify()
         NightComparisonChecks.verify()
         NightHuntChecks.verify()
+        SmartGroveChecks.verify()
         verifyMeasuredButtons()
         for(width in listOf(200,240,258,292,308,344,390,480,560,620,740,980))
         for(height in listOf(200,230,256,320,400,670))

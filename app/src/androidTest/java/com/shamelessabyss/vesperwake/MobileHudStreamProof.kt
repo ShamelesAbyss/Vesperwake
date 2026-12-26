@@ -58,3 +58,31 @@ internal fun verifyMobileHudStreamFence() {
     check(hud.intent.moveAxis>0.5 && hud.intent.aimActive)
     send(MotionEvent.ACTION_CANCEL,moved,aimed)
 }
+
+/** Keep the real listener under the Android thumb job. This detached
+ * button tests ordering, the following window test exercises routing. */
+internal fun verifyJumpContact(context:android.content.Context) {
+    var count=0
+    var active=true
+    val jump=android.widget.Button(context)
+    jump.layout(0,0,128,128)
+    jump.jumpOnContact({active}) { count++ }
+    fun send(action:Int) {
+        val time=SystemClock.uptimeMillis()
+        val e=MotionEvent.obtain(time,time,action,64f,64f,0)
+        try { check(jump.dispatchTouchEvent(e)) } finally { e.recycle() }
+    }
+    send(MotionEvent.ACTION_DOWN)
+    check(count==1 && jump.isPressed)
+    send(MotionEvent.ACTION_MOVE)
+    send(MotionEvent.ACTION_UP)
+    check(count==1 && !jump.isPressed)
+    check(jump.performClick() && count==2)
+    send(MotionEvent.ACTION_DOWN)
+    send(MotionEvent.ACTION_CANCEL)
+    check(count==3 && !jump.isPressed)
+    active=false
+    send(MotionEvent.ACTION_DOWN)
+    send(MotionEvent.ACTION_UP)
+    check(count==3)
+}

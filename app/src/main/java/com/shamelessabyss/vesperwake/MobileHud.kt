@@ -44,7 +44,7 @@ internal class MobileHud(private val zoomChanged:(Float)->Unit,private val lookC
             thumbTopFraction=thumbTop,thumbSideFraction=preferences.side(expanded)/100.0,
             deadZone=preferences.deadZonePercent/100.0,gain=preferences.sensitivity/100.0,fixed=preferences.fixed,
             dragAnywhere=preferences.dragAnywhere,aimSensitivity=preferences.aimSensitivity/100.0,
-            smoothMovement=preferences.smoothMovement)
+            smoothMovement=preferences.smoothMovement,followThumb=preferences.followThumb)
         publish()
     }
     fun profile(value:ControlProfile) {

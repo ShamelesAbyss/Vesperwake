@@ -73,6 +73,17 @@ internal class HeroWardrobe(private val files:File,private val store:android.con
         val world=header(slot)?.split('/')?.getOrNull(2) ?: return true
         return !store.contains("oathHero."+world)
     }
+    // Require both directions of the local ledger to be clear. Rust also
+    // checks the actual committed snapshot for living, fallen and inherited oaths.
+    fun archiveId(item:WorldListing):UUID? {
+        val binding=item.binding?.takeIf { it.startsWith("continental/") } ?: return null
+        val world=binding.split('/').getOrNull(2) ?: return null
+        if(item.deleted || listing(item.slot).let { it.deleted || it.binding!=binding || it.name!=item.name } ||
+            store.contains("pending."+item.slot.name) || store.contains("oathHero."+world))return null
+        if(store.all.any { (key,value) -> value==world && (key.startsWith("oath.") ||
+                key.startsWith("retired.") || key.startsWith("pending.")) })return null
+        return UUID.fromString(world)
+    }
     fun record(slot:WorldSlot,oath:HeroOath):Boolean {
         val world=oath.world.toString()
         val id=oath.hero.toString()
@@ -210,15 +221,21 @@ internal object HeroAtlas {
         }?.takeIf { it.width==PrismaAtlas.SURVEYOR_WIDTH && it.height==PrismaAtlas.SURVEYOR_HEIGHT }
     }.getOrNull()
     fun dress(base:Bitmap,hero:HeroIdentity?,portraitOnly:Boolean=false):Bitmap {
-        if(hero==null) return base
+        if(hero==null && portraitOnly) return base
         val px=IntArray(32*48)
-        if(portraitOnly) {
+        if(portraitOnly && hero!=null) {
             val r=PrismaAtlas.surveyor(0)
             base.getPixels(px,0,32,r.left,r.top,32,48)
             HeroPixels.tailor(px,0,hero)
             return Bitmap.createBitmap(px,32,48,Bitmap.Config.ARGB_8888)
         }
         val sheet=base.copy(Bitmap.Config.ARGB_8888,true) ?: return base
+        if(sheet.width==PrismaAtlas.SURVEYOR_WIDTH && sheet.height==PrismaAtlas.SURVEYOR_HEIGHT &&
+            PrismaAtlas.SURVEYOR_COUNT==24) {
+            sheet.setPixels(BlightSheet.pixels,0,BlightSheet.WIDTH,BlightSheet.X,BlightSheet.Y,
+                BlightSheet.WIDTH,BlightSheet.HEIGHT)
+        }
+        if(hero==null) return sheet
         for(frame in 0 until PrismaAtlas.SURVEYOR_COUNT) {
             val r=PrismaAtlas.surveyor(frame)
             base.getPixels(px,0,32,r.left,r.top,32,48)

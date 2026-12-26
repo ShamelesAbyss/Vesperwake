@@ -10,7 +10,8 @@ internal class RootsPanel(val page:Int,val p:IntArray,val forest:IntArray,val ge
     val neighbor:Int=0,val approach:Int=0,val shade:Int=0,val zenith:Int=0,
     val riding:Boolean=false,val guarding:Int=0,val ward:Int=0,val guardRest:Int=0,
     val hooked:Boolean=false,val hookX:Int=0,val hookY:Int=0,val hasStag:Boolean=false,
-    val focusWord:Int=0,val castX:Int=0,val castY:Int=0,val castWord:Int=0){
+    val focusWord:Int=0,val castX:Int=0,val castY:Int=0,val castWord:Int=0,val cord:IntArray?=null,
+    val blight:IntArray?=null,val crouched:Boolean=false){
     val skillKind get()=(focusWord ushr 8) and 15
     val skillReady get()=focusWord and 4096!=0
     val skillName get()=when(skillKind){
@@ -202,6 +203,8 @@ internal class RootsPanel(val page:Int,val p:IntArray,val forest:IntArray,val ge
         page==1 && p[17]==1->"Stand clear while it grows, then prune for bait"
         page==1 && (3..6).any { p[it]==131 }->"Prune for moss and leave a living shoot"
         page==1 && (3..6).any { p[it]==126 }->"Plant a seed, then prune the grown tree for bait"
+        page==1 && (3..6).any { p[it]==124 }->"Chop or aim at the trunk with Smart Cursor"
+        page==1 && (3..6).any { p[it]==125 }->"Take logs or tap the pile with Smart Cursor"
         page==1 && p[17]==5->"Take the wood. The stump will grow back."
         page==1 && p[17]==6->"Try planting nearby or take timber to Market"
         page==1->"Tap Chop near a trunk   /   W means wood"

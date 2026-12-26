@@ -348,8 +348,26 @@ internal object NightEquipmentChecks {
     }
 
     fun verify() {
+        NightActionChecks.verify()
         verifyWarnings()
         NightSkyChecks.verify()
+        val line=IntArray(28)
+        line[0]=0x43524431;line[1]=-63171;line[2]=-1120
+        line[3]=6200;line[4]=5400
+        for(i in 1..11){line[4+i*2]=i*256;line[5+i*2]=i*384}
+        line[17]+=300
+        for(u in listOf(8f,28f,64f)) {
+            val rope=LumenQuadBatch(76,16)
+            check(!Mooring.draw(rope,line,-63172,-1120,0f,0f,0f,0f,u))
+            check(Mooring.draw(rope,line,-63171,-1120,180f,300f,-3*u,-4.5f*u,u))
+            check(rope.count in 12..60 && rope.dropped==0)
+            val last=(rope.count-1)*16
+            check(kotlin.math.abs((rope.floats[last]+rope.floats[last+2])*.5f-180f)<.001f)
+            check(kotlin.math.abs((rope.floats[last+1]+rope.floats[last+3])*.5f-300f)<.001f)
+        }
+        line[6]=Int.MIN_VALUE
+        check(!Mooring.accepts(line,-63171,-1120))
+        println("CORD_PASS signed anchor, fold scales, slack, bad coordinate, endpoint and HUD reserve")
         NightLoadoutChecks.verify()
         val invalid=NightStores.from(IntArray(28),IntArray(2),IntArray(0),IntArray(1))
         check(invalid.home==null && invalid.dropped==null && invalid.supplies.isEmpty())
