@@ -34,6 +34,9 @@ internal object FieldStripChecks {
             1 to intArrayOf(120,121,122),
             1 to intArrayOf(0,0,0,123),
             2 to intArrayOf(144,145,147,154),
+            2 to intArrayOf(144,153,150,155),
+            2 to intArrayOf(144,153,156),
+            3 to intArrayOf(163,164,165,176),
             3 to intArrayOf(),
             3 to intArrayOf(169),
             3 to intArrayOf(170,171,173),
@@ -54,11 +57,14 @@ internal object FieldStripChecks {
                 this[8]=999
                 this[11]=123456
                 this[15]=2
-                this[17]=3
+                this[17]=if (155 in actions || 156 in actions) 0 else 3
+                if(155 in actions)this[9]=-3
+                if(156 in actions)this[9]=2
                 this[18]=2
                 this[27]=when {
                     page==5 -> 25
                     161 in actions -> 2
+                    176 in actions -> 129 or (1 shl 22)
                     163 in actions -> 129
                     170 in actions -> 1024+512+256
                     page==3 -> 256
@@ -148,6 +154,28 @@ internal object FieldStripChecks {
                 val scene=LumenQuadBatch(88,reserve)
                 stall.drawCast(scene,100f,80f,0.0,0.0,20f,.5,-.72,0L)
                 check((scene.count>0)==(n>0 && reserve==0) && scene.dropped==0)
+            }
+        }
+        for(n in listOf(-4,-3,-2,2,3,4)) {
+            val v=if(n<0)155 else 156
+            val p=IntArray(28).apply {
+                this[7]=100
+                this[9]=n
+                this[3]=v
+            }
+            val panel=RootsPanel(2,p,IntArray(0),IntArray(0))
+            check("1 moss" in panel.detail && "Lumen" in panel.detail)
+            check(NightSound.accepted(v,0)==EidolithNativeRuntime.SOUND_CRAFT)
+            for(reserve in 0..1) {
+                val scene=LumenQuadBatch(26,reserve)
+                panel.drawCast(scene,100f,80f,-2.5,0.0,20f,-2.5,-.72,30L)
+                check((scene.count>0)==(reserve==0) && scene.dropped==0)
+                val edge=if(n<0)70f else 110f
+                for(i in 0 until scene.count) {
+                    val q=i*16
+                    val f=scene.floats
+                    check(f[q]>=edge && f[q+2]<=edge+20f && f[q+1]>=60f && f[q+3]<=80f)
+                }
             }
         }
         check(NightSound.accepted(97,0)==NightSound.accepted(98,0) && NightSound.accepted(97,0)!=null)

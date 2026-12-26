@@ -48,7 +48,10 @@ internal class NightStores private constructor(
                 if(trade && p[7]>0 && flags and 128!=0) {
                     val boards=labels.boards
                     market+=if(boards>0)"Lantern House  ·  $boards of 6 boards" else "Home stall"
-                    if(boards>=1)market+="Wick  ·  Lamps for 25 copper"
+                    if(boards>=1) {
+                        market+="Wick  ·  Lamps for 25 copper, buys two Lumen for 44"
+                        market+="Dig  ·  Fire a glass seam with one moss. Look where two layers meet."
+                    }
                     if(boards>=2)market+="Ivy  ·  Restore up to 70 life for 20 copper"
                     if(boards>=4)market+="Bran  ·  Sells two earth for 8 copper and pays 120 per log"
                     market+=LanternHouse.next(boards)
@@ -60,7 +63,7 @@ internal class NightStores private constructor(
                 }
                 val quotes=(6..9).filter {
                     val verb=labels.verb(it)
-                    trade && verb in 163..167 || verb in 169..175
+                    trade && (verb in 163..167 || verb==176) || verb in 169..175
                 }.map { labels.label(it) }.filter { it.isNotBlank() }
                 if(quotes.isNotEmpty()) market+=quotes.joinToString("\n")
                 if(p[13]==0) recovery+="No lost packs."
