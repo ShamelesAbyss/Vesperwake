@@ -20,6 +20,21 @@ internal fun checkFloatingBrake() {
         input.move(7,w-x+s*r*.6,y-r*.8)
         val aim=input.snapshot()
         check(aim.mineRequested)
+        // A resampled fast eastward throw followed by two corrections
+        // at the upper bell. One frame beyond the rim must not eat .405.
+        for(strength in listOf(1.42,1.0,.60,.405)) {
+            input.move(3,x+s*r*strength,y)
+            val p=input.snapshot()
+            check(p.moveAxis*s>.20 && p.moveStick?.originX==x && p.aimStick==aim.aimStick)
+        }
+        input.move(3,x,y)
+        check(input.snapshot().moveAxis==0.0)
+        repeat(5) {
+            input.move(3,x+s*r*.82,y-r)
+            check(input.snapshot().moveVerticalAxis< -.70)
+            input.move(3,x+s*r*.29,y)
+            check(input.snapshot().moveAxis*s>.06 && input.snapshot().moveVerticalAxis==0.0)
+        }
         for(i in 1..60) {
             input.move(3,x+s*i*r*.1,y)
             val p=input.snapshot()
