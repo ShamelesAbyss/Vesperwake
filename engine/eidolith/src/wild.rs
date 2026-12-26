@@ -43,6 +43,24 @@ pub fn identity(k: WorldKey) -> Identity {
     }
 }
 impl Wild {
+    // Read the live actors once. The focused visitor is removed from the
+    // resident array by the encounter lane. Never scan undiscovered terrain.
+    pub(crate) fn local_reading(&self, now:i64) -> (u32,u32,u64) {
+        let mut count=0;
+        let mut alert=0;
+        let mut digest=0u64;
+        for a in self.animals.iter().chain(self.visitor.iter().map(|v|&v.actor))
+            .chain(self.neighbours.slots.iter().flatten().map(|v|&v.actor))
+            .filter(|a|a.awake)
+        {
+            count+=1;
+            alert+=u32::from(a.alarm>now);
+            digest=digest.rotate_left(11) ^ ((a.x as u32 as u64)<<32) ^ a.y as u32 as u64;
+            digest=digest.wrapping_mul(31).wrapping_add(a.intent as u64);
+        }
+        (count,alert,digest)
+    }
+
     pub(crate) fn append(&self, out: &mut Vec<u8>) {
         if let Some(h) = &self.history {
             out.extend(b"WLD1");

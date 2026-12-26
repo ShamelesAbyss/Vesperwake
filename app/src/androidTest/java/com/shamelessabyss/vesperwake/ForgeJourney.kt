@@ -59,8 +59,16 @@ internal object ForgeJourney {
                 val pose=DoubleArray(3)
                 val meta=LongArray(3)
                 repeat(5){ check(rt.worldStepTick(.75,false,pose,meta)>=0) }
+                val beforeReading=checkNotNull(rt.worldEncode())
+                check(rt.waterRoad(sid,FieldReading.PAGE,0,RootsPanel.QUERY,page)==0)
+                checkNotNull(FieldReading.read(page))
+                check(page[1]==1 && page[8] in 0..4)
+                check(beforeReading.contentEquals(rt.worldEncode()))
                 val moved=checkNotNull(rt.worldEncode())
-                check(rt.worldDecode(moved)>0 && moved.contentEquals(rt.worldEncode()))
+                val resumed=rt.worldDecode(moved)
+                check(resumed>0 && moved.contentEquals(rt.worldEncode()))
+                check(rt.waterRoad(resumed,FieldReading.PAGE,0,RootsPanel.QUERY,page)==0)
+                check(page.all { it==0 })
             }
         } finally {
             runner.runOnMainSync { rt.close() }

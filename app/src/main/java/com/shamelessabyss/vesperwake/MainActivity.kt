@@ -1965,6 +1965,9 @@ class MainActivity : Activity(), MenuSaveOwner {
         fun live()=owner===field && ownsModal(win)
         sheet.fieldArmed=owner.fieldArmed
         sheet.kilnAvailable=owner.hasKiln()
+        if(owner.packRoad()?.expedition==true)sheet.onFieldReport={
+            if(live())owner.readFieldReport { if(live())sheet.showFieldReport(it) }
+        }
         sheet.onFire={ quote,offer ->
             if(live() && owner.fireKiln(quote,offer))win.dismiss()
         }
@@ -3071,6 +3074,18 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private data class Firing(val session:Long,val revision:Int,val recipe:WayfireKiln.Offer,val resume:Long)
     private val firing=AtomicReference<Firing?>()
     fun hasKiln()=latest?.fires!=null && packRoad()?.let{ !it.duel && it.roots?.dead==false }==true
+    fun readFieldReport(deliver:(FieldReading?)->Unit) {
+        val sid=nativeWorldSessionId
+        val opened=menuGate
+        fun live()=active && opened.open && menuGate===opened && sid>0 && sid==nativeWorldSessionId
+        WorldLane.worker.execute {
+            if(!live())return@execute
+            val page=IntArray(28)
+            val report=if(nativeWorldRuntime?.waterRoad(sid,FieldReading.PAGE,0,RootsPanel.QUERY,page)==0)
+                FieldReading.read(page) else null
+            post { if(live())deliver(report) }
+        }
+    }
     fun readKiln(deliver:(WayfireKiln)->Unit) {
         val sid=nativeWorldSessionId
         val opened=menuGate

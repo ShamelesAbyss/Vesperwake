@@ -49,6 +49,7 @@ pub mod resonance;
 pub mod river_memory;
 pub mod leat;
 mod regional_sky;
+mod field_recorder;
 pub mod runtime;
 pub mod sentinel;
 pub mod strata;
