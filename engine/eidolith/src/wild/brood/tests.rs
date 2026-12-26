@@ -185,6 +185,29 @@ fn excavating_the_nursery_does_not_break_reopen() {
 }
 
 #[test]
+fn empty_legacy_hearth_gets_its_first_anchor_only_on_payment() {
+    // RRT1 can carry active Roots and an empty Hearth section. Start from
+    // exactly those accepted bytes, without a stored spawn or ownership.
+    let mut legacy = begin(11, ForgeConfig::default());
+    legacy.roots.active = true;
+    legacy.roots.hearth = Default::default();
+    let bytes = legacy.encode_save();
+    let mut w = VesperWorld::decode_save(&bytes, 1).unwrap();
+    assert_eq!(w.encode_save(), bytes);
+    for tick in 1..=225 {
+        route(&mut w, tick);
+    }
+    let page = w.roots_frame(106);
+    assert_eq!(page[3], 273);
+    assert!(w.roots.hearth.encode().is_empty());
+    assert!(w.roots_use(1, page[1] as u32, 273));
+    let paid = w.encode_save();
+    let resumed = VesperWorld::decode_save(&paid, 3).unwrap();
+    assert_eq!(resumed.encode_save(), paid);
+    assert_eq!(resumed.roots_frame(106)[2], 6);
+}
+
+#[test]
 fn optional_record_is_world_bound_and_not_a_legacy_migration() {
     use crate::vesper_world::crc32_ieee;
     let key = WorldKey {

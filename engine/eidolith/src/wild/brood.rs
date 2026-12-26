@@ -278,6 +278,9 @@ impl VesperWorld {
             return false;
         };
         *slot = Some(f.juvenile());
+        // An existing active RRT1 can have a zero-length Hearth. Bind it
+        // here, only after every check, before writing its first nursery.
+        self.hearth_anchor();
         self.inventory[TILE_MOSS as usize] -= COST;
         self.roots.hearth.family = Some(f);
         true
