@@ -56,7 +56,16 @@ fn ceiling(w: &VesperWorld, x: i32, y: i32) -> bool {
 const ENTER: u32 = 54;
 const LEAVE: u32 = 40;
 const RUN: u8 = 4;
-const OFFSETS: [i32; 17] = [
+// The surface uses a contiguous ring of alternate columns. The 61-column
+// footprint fits the original 32-slot cache and costs one new climate read
+// per two tiles at walking speed. Gallery and high-altitude probes are more
+// expensive and deliberately retain the original, tighter 17-sample budget.
+const SURFACE_OFFSETS: [i32; 31] = [
+    -30, -28, -26, -24, -22, -20, -18, -16, -14, -12, -10, -8, -6, -4, -2, 0, 2, 4, 6, 8, 10, 12,
+    14, 16, 18, 20, 22, 24, 26, 28, 30,
+];
+const SURFACE_RUN: u8 = 10;
+const DEPTH_OFFSETS: [i32; 17] = [
     -22, -16, -12, -10, -8, -6, -4, -2, 0, 2, 4, 6, 8, 10, 12, 16, 22,
 ];
 
@@ -72,7 +81,8 @@ pub(crate) struct RegionalSky {
     below: bool,
     observed: Option<(i32, i32, bool, i64)>,
     columns: [Option<(i32, u8)>; 32],
-    samples: [u8; 17],
+    samples: [u8; SURFACE_OFFSETS.len()],
+    last_x: Option<i32>,
     switches: i32,
     reads: i32,
     local: u8,
@@ -150,7 +160,12 @@ impl RegionalSky {
                 ));
             }
             let center = x.div_euclid(2) * 2;
-            for (i, dx) in OFFSETS.into_iter().enumerate() {
+            let offsets: &[i32] = if row == i32::MIN {
+                &SURFACE_OFFSETS
+            } else {
+                &DEPTH_OFFSETS
+            };
+            for (i, &dx) in offsets.iter().enumerate() {
                 let col = center + dx;
                 let id = if row == i32::MIN {
                     let slot = &mut self.columns[col.div_euclid(2).rem_euclid(32) as usize];
@@ -196,6 +211,7 @@ impl RegionalSky {
         }
     }
     fn select(&mut self, x: i32) {
+        let previous = (self.active, self.neighbor, self.share);
         self.neighbor = 0;
         self.share = 0;
         let mut weight = [0u32; 24];
@@ -205,7 +221,27 @@ impl RegionalSky {
         let mut total = 0;
         let mut last = 0;
         let mut run = 0;
-        for (&id, dx) in self.samples.iter().zip(OFFSETS) {
+        let surface = self.observed.map_or(true, |(_, row, _, _)| row == i32::MIN);
+        let offsets: &[i32] = if surface {
+            &SURFACE_OFFSETS
+        } else {
+            &DEPTH_OFFSETS
+        };
+        let center = offsets.len() / 2;
+        let landed = self.last_x.replace(x).is_some_and(|p| p.abs_diff(x) > 30);
+        for (index, (&sample, &dx)) in self.samples.iter().zip(offsets).enumerate() {
+            // Close a one-sample hole in a regional run. Do not change the
+            // original observation, creature family, tile, or local cue.
+            let id = if surface
+                && index > 0
+                && index + 1 < offsets.len()
+                && self.samples[index - 1] == self.samples[index + 1]
+                && self.samples[index - 1] != 0
+            {
+                self.samples[index - 1]
+            } else {
+                sample
+            };
             if id == 0 {
                 last = 0;
                 continue;
@@ -216,46 +252,83 @@ impl RegionalSky {
             if run == 1 {
                 start = dx;
             }
-            // Four adjacent votes must span at least nine real columns.
-            // One narrow oasis must not summon a second landscape.
-            if run >= RUN && dx - start >= 8 {
-                broad[i] = true;
-            }
+            // Require a single coherent stand before any regional sound
+            // or panorama can leak into a surface biome. Caverns and sky
+            // islands have much smaller spans.
+            broad[i] |= if surface {
+                run >= SURFACE_RUN
+            } else {
+                run >= RUN && dx - start >= 8
+            };
             extent[i] = extent[i].max(run);
-            let points = 12 - dx.unsigned_abs() / 2;
+            let points = (if surface { 20 } else { 12 }) - dx.unsigned_abs() / 2;
             weight[i] += points;
             total += points;
         }
         if total == 0 {
             return;
         }
-        if self.local != 0 && self.local != self.samples[8] {
+        if self.local != 0 && self.local != self.samples[center] {
             self.local_changes = self.local_changes.saturating_add(1);
         }
-        self.local = self.samples[8];
+        self.local = self.samples[center];
         let current = self.active as usize;
         let best = (1..weight.len())
             .max_by_key(|&id| (weight[id], id == current))
             .unwrap();
         self.support = (100 * weight[best] / total) as i32;
-        if current == 0 {
+        if current == 0 || landed {
+            // A distant landing invalidates the previous neighborhood.
+            // Select from the destination before publishing its first frame.
+            if current != 0 && current != best {
+                self.switches = self.switches.saturating_add(1);
+            }
             self.active = best as u8;
+            self.votes = 0;
+        } else {
+            self.commit_region(x, &weight, &extent, total, best, surface);
         }
-        self.commit_region(x, &weight, &extent, total, best);
         // Only mix two landscapes, including during reversals. Compute AFTER
         // hysteresis so the two shares complement one another on handoff.
         let primary = self.active as usize;
-        if !broad[primary] {
-            return;
-        }
         if let Some(next) = (1..24)
-            .filter(|&i| i != primary && broad[i])
+            .filter(|&i| broad[primary] && i != primary && broad[i])
             .max_by_key(|&i| weight[i])
         {
             let share = 100 * weight[next] / (weight[next] + weight[primary]);
-            if share >= 7 {
+            // At first contact ten outer samples already carry 25% of
+            // the vote. Remap this to a whisper, reaching 48% at the seam.
+            let mix = if surface {
+                share.saturating_sub(24) * 2
+            } else if share >= 7 {
+                share
+            } else {
+                0
+            };
+            if mix != 0 {
                 self.neighbor = next as u8;
-                self.share = share.min(48) as u8;
+                self.share = mix.min(48) as u8;
+            }
+        }
+        // RESONANCE and the display receive the same six-tick target.
+        // Slew it through brief gaps in a run. Re-express the old pair
+        // relative to the new primary when the listener crosses the line.
+        if surface && !landed && previous.0 != 0 {
+            let (other, old_mix) = if self.active == previous.0 {
+                (previous.1, previous.2)
+            } else if self.active == previous.1 {
+                (previous.0, 100 - previous.2)
+            } else {
+                (0, 0)
+            };
+            const STEP: u8 = 8;
+            if other != self.neighbor && old_mix > 0 {
+                self.share = old_mix.saturating_sub(STEP).min(48);
+                self.neighbor = if self.share == 0 { 0 } else { other };
+            } else {
+                self.share = self
+                    .share
+                    .clamp(old_mix.saturating_sub(STEP).min(48), old_mix + STEP);
             }
         }
     }
@@ -266,11 +339,13 @@ impl RegionalSky {
         extent: &[u8; 24],
         total: u32,
         best: usize,
+        surface: bool,
     ) {
         let current = self.active as usize;
         // An old region with no remaining samples cannot stick indefinitely
         // through a mixed coast. Do not trade one small patch for another.
-        let established = weight[best] * 100 >= ENTER * total && extent[best] >= RUN;
+        let required = if surface { SURFACE_RUN } else { RUN };
+        let established = weight[best] * 100 >= ENTER * total && extent[best] >= required;
         let departed = weight[current] == 0 && extent[best] >= 3 && weight[best] * 3 >= total;
         if current == best || weight[current] * 100 > LEAVE * total || !(established || departed) {
             self.votes = 0;
@@ -299,7 +374,7 @@ mod tests {
     fn traverse(xs: impl IntoIterator<Item = i32>, zone: impl Fn(i32) -> u8) -> RegionalSky {
         let mut sky = RegionalSky::default();
         for x in xs {
-            sky.samples = OFFSETS.map(|dx| zone(x + dx));
+            sky.samples = SURFACE_OFFSETS.map(|dx| zone(x + dx));
             sky.select(x);
         }
         sky
@@ -344,6 +419,88 @@ mod tests {
         assert!(RegionalSky::enclosed(10, true, false));
         assert!(RegionalSky::enclosed(5, true, true));
         assert!(!RegionalSky::enclosed(3, true, true));
+    }
+
+    #[test]
+    fn sunscar_keeps_its_sky_and_score_across_small_cloudpine_pockets() {
+        for width in 1..=18 {
+            for parity in 0..2 {
+                let zone = |x| {
+                    if (parity..parity + width).contains(&x) {
+                        3
+                    } else {
+                        5
+                    }
+                };
+                // Test both a normal mount sweep and stopping in an oasis.
+                for stride in [2, 4, 6] {
+                    let there = (-60..60).step_by(stride);
+                    let route = there.clone().chain(there.rev());
+                    let sky = traverse(route, zone);
+                    assert_eq!((sky.active, sky.switches), (5, 0), "width {width}");
+                }
+                for x in (-38..50).step_by(2) {
+                    let sky = traverse(std::iter::repeat(x).take(6), zone);
+                    assert_eq!(
+                        (sky.active, sky.approach()),
+                        (5, (0, 0, 0)),
+                        "x={x} width={width}"
+                    );
+                    assert_eq!(sky.local, zone(x)); // local habitat remains available
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn approaching_cloudpine_is_monotonic_and_a_distant_landing_resamples() {
+        let edge = |x| if x < 0 { 5 } else { 3 };
+        let mut previous = 0;
+        for x in (-56..=56).step_by(2) {
+            let sky = traverse((-56..=x).step_by(2), edge);
+            let forest = if sky.active == 3 {
+                100 - sky.share
+            } else {
+                sky.share
+            };
+            assert!(
+                forest >= previous && forest - previous <= 8,
+                "forest jumps from {previous} to {forest} at {x}"
+            );
+            previous = forest;
+        }
+        assert_eq!(previous, 100);
+        let landing = traverse([-200, -198, 140], edge);
+        assert_eq!((landing.active, landing.neighbor), (3, 0));
+    }
+
+    #[test]
+    fn surface_ring_advances_one_probe_and_descent_keeps_its_smaller_budget() {
+        use crate::{genesis::Size, worldforge::WorldKey};
+        let key = WorldKey {
+            seed: 371,
+            size: Size::Tiny,
+            id: [4; 16],
+        };
+        let w = VesperWorld::begin_continental_versioned(key, 5, 1).unwrap();
+        let mut sky = RegionalSky::default();
+        let x = (w.x.floor() as i32).div_euclid(2) * 2;
+        sky.observe(&w, x, w.surface(x));
+        assert_eq!(sky.reads, 31);
+        sky.observe(&w, x + 1, w.surface(x + 1));
+        assert_eq!(sky.reads, 31);
+        sky.observe(&w, x + 2, w.surface(x + 2));
+        assert_eq!(sky.reads, 32);
+        for depth in 24..46 {
+            let before = sky.reads;
+            sky.observe(&w, x, w.surface(x) + depth);
+            assert_eq!(sky.reads - before, 17);
+            assert_eq!(sky.shelter, 100);
+        }
+        let before = sky.reads;
+        sky.observe(&w, x, w.surface(x));
+        assert_eq!(sky.reads, before);
+        assert!(!sky.below);
     }
 
     #[test]
