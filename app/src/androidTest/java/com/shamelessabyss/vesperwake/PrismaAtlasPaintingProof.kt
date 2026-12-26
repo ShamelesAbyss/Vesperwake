@@ -20,6 +20,46 @@ internal fun verifyPrismaAtlasPainting(assets:AssetManager) = SpriteAtlas(assets
             inScaled=false; inPreferredConfig=Bitmap.Config.ARGB_8888
         })).apply { density=Bitmap.DENSITY_NONE }
     }
+    // Compare the packaged page and the real upload copy. All original
+    // texels, including portrait borders and frame gutters, must survive.
+    val page=HeroAtlas.dress(source,null)
+    try {
+        check(page.width==324 && page.height==156)
+        val before=IntArray(324*156)
+        source.getPixels(before,0,324,0,0,324,156)
+        val after=IntArray(before.size)
+        page.getPixels(after,0,324,0,0,324,156)
+        for(i in before.indices) {
+            val x=i%324
+            val y=i/324
+            if(x<216 || y<104) check(before[i]==after[i])
+            else {
+                check(before[i]==0)
+                check(after[i]==BlightSheet.pixels[(y-104)*108+x-216])
+            }
+        }
+        val hero=HeroIdentity.newHero()
+        val portrait=HeroAtlas.dress(source,hero,true)
+        val fitted=HeroAtlas.dress(source,hero)
+        try {
+            val face=IntArray(32*48)
+            val pose=IntArray(32*48)
+            portrait.getPixels(face,0,32,0,0,32,48)
+            for(frame in 0 until 24) {
+                val sx=frame%9*36+2
+                val sy=frame/9*52+2
+                val original=IntArray(32*48)
+                source.getPixels(original,0,32,sx,sy,32,48)
+                HeroPixels.tailor(original,frame,hero)
+                fitted.getPixels(pose,0,32,sx,sy,32,48)
+                check(original.contentEquals(pose))
+                if(frame==0) check(face.contentEquals(pose))
+            }
+        } finally {
+            portrait.recycle()
+            if(fitted!==source) fitted.recycle()
+        }
+    } finally { if(page!==source) page.recycle() }
     val actual=Bitmap.createBitmap(64,64,Bitmap.Config.ARGB_8888)
     val expected=Bitmap.createBitmap(64,64,Bitmap.Config.ARGB_8888)
     val art=FieldArt(atlas)

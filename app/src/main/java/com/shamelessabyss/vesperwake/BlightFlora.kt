@@ -1,0 +1,89 @@
+// SPDX-License-Identifier: Apache-2.0
+package com.shamelessabyss.vesperwake
+
+import com.shamelessabyss.vesperwake.core.LightField
+import kotlin.math.abs
+
+/** CRB1 is an observation, including the actual occupied tile. The
+ * renderer cannot start a colony or infer a reward from local geology. */
+internal object BlightFlora {
+    private fun valid(p:IntArray):Boolean {
+        if(p.size!=28 || p[0]!=0x43524231 || p[1] !in 1..2 || p[2] !in 0..1 || p[3] !in 1..8) return false
+        for(i in 0 until p[3]) {
+            val k=4+i*3
+            if(p[k] !in -1_000_096..1_000_096 || p[k+1] !in -65536..65535 || p[k+2] !in 1..15) return false
+            for(j in 0 until i) if(p[4+j*3]==p[k] && p[5+j*3]==p[k+1]) return false
+        }
+        return true
+    }
+
+    fun occupied(p:IntArray?,mask:Int,x:Int,y:Int):Boolean {
+        if(p==null || mask==0) return false
+        for(i in 0 until p[3]) if(mask and (1 shl i)!=0 && p[4+i*3]==x && p[5+i*3]==y) return true
+        return false
+    }
+
+    // The entire flower, right down to its roots, stays inside the lit
+    // air tile. A wall can occlude a lamp behind it even in a lit tunnel.
+    private fun sight(tiles:IntArray,cols:Int,x:Int,y:Int,dx:Int,dy:Int):Boolean {
+        if(abs(dx)>10 || abs(dy)>6) return false
+        val steps=maxOf(abs(dx),abs(dy))
+        for(i in 1 until steps) {
+            val col=x+(dx*i+if(dx<0)-steps/2 else steps/2)/steps
+            val row=y+(dy*i+if(dy<0)-steps/2 else steps/2)/steps
+            if(tiles[row*cols+col]!=0) return false
+        }
+        return true
+    }
+
+    /** Up to eight declared cells, five ordinary quads apiece. Return
+     * exactly the drawn anchors so the soil pass cannot overlap them. */
+    fun paint(b:LumenQuadBatch,p:IntArray?,tiles:IntArray,tags:ByteArray,lit:LightField,
+              x:Int,y:Int,ox:Float,oy:Float,u:Float,width:Int,height:Int,time:Long):Int {
+        if(p==null || !valid(p)) return 0
+        val cols=lit.width
+        val kind=p[1]
+        var mask=0
+        for(i in 0 until p[3]) {
+            val k=4+i*3
+            val col=p[k]-lit.left
+            val row=p[k+1]-lit.top
+            if(col !in 0 until cols || row !in 1 until lit.height) continue
+            val base=row*cols+col
+            val head=base-cols
+            val tile=tiles[base]
+            if((tags[base].toInt() and 7)!=tile || tiles[head]!=0 || tags[head].toInt()!=0) continue
+            if(kind==1 && tile!=3 || kind==2 && tile !in 1..2 && !(p[2]==1 && tile==3)) continue
+            if(lit.at(p[k],p[k+1]-1)<=0 || !sight(tiles,cols,x,y,col-x,row-1-y)) continue
+            val sx=ox+col*u
+            val sy=oy+(row-1)*u
+            if(sx<0f || sy<0f || sx+u>width || sy+u>height) continue
+            mask=mask or (1 shl i)
+            val phase=((time/8+p[k].toLong()*3+p[k+1]) and 7L).toInt()
+            bloom(b,sx,sy,u,kind,p[k+2],phase)
+        }
+        return mask
+    }
+
+    private fun bloom(b:LumenQuadBatch,x:Float,y:Float,u:Float,kind:Int,strength:Int,phase:Int) {
+        val p=u/24
+        val ripe=strength>=8
+        val atlas=BlightSheet
+        val sx=atlas.left(ripe,phase/4)
+        val sy=atlas.top(kind)
+        // Integer texel endpoints match Surveyor's NEAREST quad convention.
+        b.rect(x+3*p,y+22*p,x+21*p,y+u,0x7b231731)
+        b.textured(x,y+2*p,x+u,y+u,sx*BlightSheet.U,sy*BlightSheet.V,
+            (sx+BlightSheet.W)*BlightSheet.U,(sy+BlightSheet.H)*BlightSheet.V,-1,LumenQuadBatch.TEX_SURVEYOR)
+        val sway=abs(phase-4)
+        val dustX=x+p*(if(kind==1) 18+sway else 6-sway)
+        val dustY=y+p*(if(ripe) 8-phase else 13-phase)
+        b.rect(dustX,dustY,dustX+p,dustY+p,if(kind==1)0xff92efd9.toInt() else 0xffffce66.toInt())
+        if(!ripe) return
+        val size=if(phase==1 || phase==2)3f else 2f
+        val cx=x+p*(if(kind==1)14 else 16+phase/4)
+        val cy=y+p*(if(kind==1)8 else 9)
+        b.rect(cx-size*p,cy,cx+(size+1)*p,cy+p,if(kind==1)0xffb8faff.toInt() else 0xffffec99.toInt())
+        b.rect(cx,cy-size*p,cx+p,cy+(size+1)*p,-1)
+    }
+}
