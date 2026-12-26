@@ -74,6 +74,7 @@ private class WorldForge(activity:Activity,private val slot:WorldSlot,
     }
     private fun live()=!closed && owns(modal)
 
+    @Suppress("DEPRECATION") // ADJUST_RESIZE remains the compatible IME path on API 26–29.
     fun open(replace:(AlertDialog)->Unit) {
         frame.addView(ForgeFirmament(host,motion),FrameLayout.LayoutParams(match,match))
         frame.addView(shell,FrameLayout.LayoutParams(match,match))
@@ -174,9 +175,9 @@ private class WorldForge(activity:Activity,private val slot:WorldSlot,
         }
     }
     private fun refresh() {
-        revision++
+        val title = draft.title
+        revision += 1
         frame.removeCallbacks(sample)
-        val title=draft.title
         if(style.text!=title)style.text=title
         previewHeader.text=title.substringBefore(" · ")+"   /   "+ForgeChoice.scales[draft.size]
         scaleLabel.text=ForgeSpec.sizes[draft.size]+" tiles"
