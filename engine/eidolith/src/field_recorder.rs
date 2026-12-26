@@ -59,7 +59,7 @@ impl FieldRecorder {
         }
         let x = world.x.floor() as i32;
         let y = (world.y + 0.72).round() as i32;
-        let (eligible, growing) = (-1, -1);
+        let (eligible, growing) = world.pasture_reading().unwrap_or((-1, -1));
         out[..14].copy_from_slice(&[
             TAG,
             self.samples.len() as i32,
@@ -79,6 +79,7 @@ impl FieldRecorder {
             latest.state_hash as i32,
             (latest.state_hash >> 32) as i32,
         ]);
+        out[14..19].copy_from_slice(&world.strip_counts());
         out
     }
 }
@@ -116,6 +117,12 @@ mod tests {
             assert!(p[7] >= peak && p[7] >= p[6] && p[6] >= 0);
             assert!(p[11] <= 1024 && p[11] > 0);
             assert_eq!(p[8], tick % 30);
+            assert_eq!(p[14..19], control.strip_counts());
+            if let Some((sites, fresh)) = control.pasture_reading() {
+                assert_eq!(p[9..11], [sites, fresh]);
+            } else {
+                assert_eq!(p[9..11], [-1, -1]);
+            }
             assert_eq!(rt.presentation_page(PAGE), p);
             peak = p[7];
         }

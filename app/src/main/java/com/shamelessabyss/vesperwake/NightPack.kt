@@ -334,6 +334,7 @@ internal class NightPack(
         entry("Wildlife nearby",observation.wildlife)
         entry("Sky and shelter",observation.weather)
         observation.pasture?.let { entry("Ground in growth",it) }
+        entry("HYPERION  ·  Terrain",observation.terrain)
         entry("SYNAPSE  ·  World simulation",observation.cost+"\n"+observation.age)
         content.full(text("Samples one Rust world step every 30 ticks. Timing excludes rendering. The record clears when the world reopens.",teal,14f))
     }
