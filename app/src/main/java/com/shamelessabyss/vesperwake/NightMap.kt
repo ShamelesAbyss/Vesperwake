@@ -488,7 +488,7 @@ internal class NightMap(private val owner:Activity, private val chart:NightChart
             else -> "Guide. Choose a known destination."
         }
         val guidance=if(editing) pinStatus()+"  ·  " else ""
-        val bearing=active?.let { chart.directions(it)+"  ·  " } ?: lead?.let { it.sign+"  ·  " }.orEmpty()
+        val bearing=active?.let { chart.directions(it)+"  ·  " } ?: lead?.let { chart.clueBearing+"  ·  "+it.sign+"  ·  " }.orEmpty()
         info.setTextColor(if(editing) NightWaypoint.color(slot) else active?.color ?: 0xffb7e9e4.toInt())
         val span=(if(overview) (if(chart.tracksSites) "Overview" else "Session") else "Center ${frame.x}, ${frame.y}")+
             "  ·  ${(w*frame.step).roundToInt()} tiles across"

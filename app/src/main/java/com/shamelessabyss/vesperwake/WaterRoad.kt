@@ -512,6 +512,10 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
     }
 
     val surfaceRow get() = a[16]
+    // Mirror only the existing nearby TRL1 bell prompt. An island's
+    // relay must never replace the bearing back to the ground vane.
+    val lowVaneOffset get()=if(expedition && a[2]==1 && verb!=0 && a[20] in 0x534b01..0x534b02 &&
+        a[8] in -12..12 && a[9] in -2..1 && !duel && roots?.open!=true) a[8] else Int.MIN_VALUE
     // The shared score and panorama follow Rust's regional observation.
     // TRL1 remains local for scenery, hazards and every interaction.
     private val horizon=if(expedition)scenery?.horizon?.takeIf { it in 1..23 } else null
