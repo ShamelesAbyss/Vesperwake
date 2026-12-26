@@ -3,22 +3,26 @@ package com.shamelessabyss.vesperwake
 
 /** The same 32 by 48 pose coordinates as HeroPixels. Read the native worn
  * mask only. A tool swing takes the hand back for the duration of the edit. */
-internal fun RootsPanel.outfit(b:LumenQuadBatch,x:Float,y:Float,u:Float,left:Boolean,frame:Int,busy:Boolean):Boolean {
+internal fun RootsPanel.outfit(b:LumenQuadBatch,x:Float,y:Float,u:Float,left:Boolean,frame:Int,busy:Boolean,
+    wild:IntArray?=null,animate:Boolean=true):Boolean {
     val scale=u/32f
     val bob=when(frame){5,9,12,13,19->-1;18->-2;21,23->1;22->3;else->0}
     // Reflect around the original sheet pivot instead of swapping item slots.
-    return kitBlocks(worn,busy) { l,t,w,h,c ->
+    val useArt=b.artReady && !busy
+    val holding=kitBlocks(worn,busy,useArt) { l,t,w,h,c ->
         val a=x+scale*(if(left)-l-w else l)
         val d=y+scale*(t+bob)
         b.rect(a,d,a+w*scale,d+h*scale,c,LumenQuadBatch.FLAG_CRITICAL)
     }
+    if(useArt) ArsenalArt.draw(b,this,x,y+bob*scale,scale,left,wild,animate)
+    return holding
 }
 
 internal fun Int.hasKit(id:Int)=this and (1 shl(id-1))!=0
 
 /** The portrait and field share right-facing pixels. Mirror and bob are
  * applied at the final placement, never by mutating equipped slot IDs. */
-internal inline fun kitBlocks(worn:Int,busy:Boolean,block:(Int,Int,Int,Int,Int)->Unit):Boolean {
+internal inline fun kitBlocks(worn:Int,busy:Boolean,foundry:Boolean=false,block:(Int,Int,Int,Int,Int)->Unit):Boolean {
     val brass=0xffefae61.toInt()
     val ink=0xff211934.toInt()
     val silver=0xffaff4df.toInt()
@@ -137,7 +141,7 @@ internal inline fun kitBlocks(worn:Int,busy:Boolean,block:(Int,Int,Int,Int,Int)-
         }
         return false
     }
-    if(worn.hasKit(6)){
+    if(worn.hasKit(6) && !foundry){
         block(-17,-4,12,16,ink)
         block(-16,-3,10,12,brass)
         block(-14,0,6,6,ash)
@@ -153,6 +157,7 @@ internal inline fun kitBlocks(worn:Int,busy:Boolean,block:(Int,Int,Int,Int,Int)-
         block(grip-5,-2,2,4,brass)
         if(worn.hasKit(14)) {block(-13,-2,7,4,ink);block(-12,-1,6,2,brass)}
     }
+    if(foundry && ArsenalArt.hand(worn)!=null) return true
     if(worn.hasKit(26)) {
         block(7,-6,26,5,ink)
         block(8,-5,24,3,ash)

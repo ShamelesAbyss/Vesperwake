@@ -36,15 +36,23 @@ internal class NightStores private constructor(
                 carried+="Timber ${p[8]}/999  ·  $coins copper coins"
                 val flags=p[27]
                 val trade=flags and 1!=0
+                val labels=RootsPanel(3,p,IntArray(0),IntArray(0))
                 market+=when {
                     flags and 8!=0 -> "Stall unavailable"
                     !trade -> "Visit the stall on solid ground to trade."
-                    else -> "In reach  ·  ${p[9]} earth  ·  ${p[26]} lamps"
+                    labels.boards==6 -> "In reach  ·  Deliveries leave the bank stock intact."
+                    else -> "In reach  ·  ${p[9]} earth pairs  ·  ${p[26]} lamps"
                 }
-                val labels=RootsPanel(3,p,IntArray(0),IntArray(0))
                 // Show only services actually offered in this RRT1 snapshot.
                 // Earlier worlds neither set these bits nor offer fishing verbs.
-                if(flags and 128!=0) market+="Home stall"
+                if(trade && p[7]>0 && flags and 128!=0) {
+                    val boards=labels.boards
+                    market+=if(boards>0)"Lantern House  ·  $boards of 6 boards" else "Home stall"
+                    if(boards>=1)market+="Wick  ·  Lamps for 25 copper"
+                    if(boards>=2)market+="Ivy  ·  Restore up to 70 life for 20 copper"
+                    if(boards>=4)market+="Bran  ·  Sells two earth for 8 copper and pays 120 per log"
+                    market+=LanternHouse.next(boards)
+                }
                 when {
                     flags and 1024!=0 -> market+="A bite on your line"
                     flags and 512!=0 -> market+="Line in the water"
@@ -87,6 +95,8 @@ internal class NightStores private constructor(
                 home=at
                 cabin+="$label  ·  ${at.x}, ${at.y}"
                 cabin+=when {
+                    p[17]==1 && validate(hearth)?.let { it[7]>0 && it[27] and 129==129 }==true ->
+                        "At home  ·  Open Market, then Loft, to house workers."
                     p[17]==1 -> "At home"
                     p[27]==1 -> "Cabin ready here"
                     p[22]>=0 && p[23]>=0 -> "Cabin here  ·  ${p[22]} timber + ${p[23]} stone"

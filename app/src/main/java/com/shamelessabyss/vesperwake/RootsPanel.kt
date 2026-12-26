@@ -9,7 +9,19 @@ internal class RootsPanel(val page:Int,val p:IntArray,val forest:IntArray,val ge
     val sampleChanges:Int=0,val regionalShare:Int=0,
     val neighbor:Int=0,val approach:Int=0,val shade:Int=0,val zenith:Int=0,
     val riding:Boolean=false,val guarding:Int=0,val ward:Int=0,val guardRest:Int=0,
-    val hooked:Boolean=false,val hookX:Int=0,val hookY:Int=0,val hasStag:Boolean=false){
+    val hooked:Boolean=false,val hookX:Int=0,val hookY:Int=0,val hasStag:Boolean=false,
+    val focusWord:Int=0,val castX:Int=0,val castY:Int=0,val castWord:Int=0){
+    val skillKind get()=(focusWord ushr 8) and 15
+    val skillReady get()=focusWord and 4096!=0
+    val skillName get()=when(skillKind){
+        1->"Throw axe"
+        2->"Throw blade"
+        3->"Ember arrow"
+        4->"Frost arrow"
+        5->"Storm arrow"
+        6->"Bell pulse"
+        else->"Equip arrows"
+    }
     companion object {
         const val QUERY=0x52525431
         // WLD1 word 12 is boss health throughout a hunt, including the
@@ -44,6 +56,9 @@ internal class RootsPanel(val page:Int,val p:IntArray,val forest:IntArray,val ge
         in 6..9 -> open && verb(side)!=0
         else -> false
     }
+    // Market only. The upper bits of its receipt are the live, usable loft count.
+    internal val boards get()=if(homeMarket)(p[27] ushr 22) and 7 else 0
+    private val logPrice get()=if(boards>=4)120 else 100
     private val copper get()=(p[12].toLong() shl 32) or (p[11].toLong() and 0xffffffffL)
     private fun quote(item:String,delta:Int)=item+" "+(if(delta>0)"+" else "")+delta+"C = "+(copper+delta)
     fun label(side:Int)=if(navigation(side)==16)"Camp" else if(navigation(side)==18)"Loft" else if(side in 10 until 10+tabCount) tabs[side-10] else when(verb(side)){
@@ -58,10 +73,10 @@ internal class RootsPanel(val page:Int,val p:IntArray,val forest:IntArray,val ge
         190->"Open gate";191->"Shut gate";192->"Fit Seal";193->if(p[18]>0)"Lift marl" else "Nodule"
         194->"Forge pick";195->"Set grate";196->"Lift grate";197->"Float lamp"
         198->"Dam outlet";199->"Clear dam";200->"Fix bed";201->"Drain roots";202->"Prime mill";203->"Fit inlet"
-        160->"Respawn";161->"Recover";162->"Coins";163->quote("Sell1",100);164->quote("Lamp",-40)
-        165->quote("Soil2",-10);166->quote("Sell"+p[8],100*p[8]);167->quote("Log",-150);168->"New scout"
+        160->"Respawn";161->"Recover";162->"Coins";163->quote("Sell1",logPrice);164->quote("Lamp",if(boards>0)-25 else -40)
+        165->quote("Soil2",if(boards>=4)-8 else -10);166->quote("Sell"+p[8],logPrice*p[8]);167->quote("Log",-150);168->"New scout"
         169->"Cast line";170->"Reel +1 Lumen"
-        171->"Cook +"+min(60,100-p[7]);172->quote("Heal +"+min(40,100-p[7]),-20)
+        171->"Cook +"+min(60,100-p[7]);172->quote("Heal +"+min(if(boards>=2)70 else 40,100-p[7]),-20)
         173->quote("Cook",125)
         174->"Net +2 Lumen";175->"Haul +1 Cu ore"
         215->"Build "+p[22]+"W "+p[23]+"S";216->"Panel 1W";217->"Lift +"+p[9]+"W"
@@ -132,6 +147,7 @@ internal class RootsPanel(val page:Int,val p:IntArray,val forest:IntArray,val ge
         page==1->"Axe "+p[24]+"   Wood "+p[8]+"   Seeds "+p[25]
         page==2 && p[22]==2->"No gallery found nearby"
         page==3 && OceanLine.present(p[27])->OceanLine.hint(p)
+        homeMarket->LanternHouse.greeting(boards,p[7])
         page==2->"Shaft X "+p[21]+"   Floor "+p[22]+"   Soil "+p[24]
         else->""+p[15]+"G  "+p[16]+"S  "+p[17]+"B  "+p[18]+"C"
     }
@@ -141,10 +157,10 @@ internal class RootsPanel(val page:Int,val p:IntArray,val forest:IntArray,val ge
             p[13]==2->"Return to your home at "+p[15]+", "+p[16]
             p[13]==3->"Repair your cabin in Camp to reach the loft"
             p[13]!=1->"Stand on solid ground inside your home"
-            p[9]==6->"Loft full   /   Take wood to make room"
+            p[9]==6->"Loft full   /   Regular deliveries"
             p[9]==0 && p[8]==0->"Cut a tree in Grove and bring home the logs"
             p[19]==0->"No space for another panel"
-            else->"Stored boards stay here when you fall"
+            else->LanternHouse.next(p[9])
         }
         page==6->when{
             p[14]!=0->"Open Dig and dig free"
@@ -180,6 +196,7 @@ internal class RootsPanel(val page:Int,val p:IntArray,val forest:IntArray,val ge
         page==3 && p[27] and 512!=0->"Wait for the bite   /   Pay 1 moss on the catch"
         page==3 && p[27] and 256!=0 && p[27] and 2048==0->"Bring 1 moss for bait"
         page==3 && (3..6).any { p[it]==169 }->"Catch with 1 moss   /   Rain brings quicker bites"
+        homeMarket->LanternHouse.next(boards)
         page==3 && p[27] and 128!=0->"Loft stores timber   /   Healer charges 20 copper"
         p[13]>0->"Recover "+p[23]+" wood, "+p[25]+" tiles, "+p[24]+" copper"
         p[27] and 1!=0->"100C per log   /   Lamps "+p[26]+"   Soil "+p[9]+" pairs   /   Room "+p[14]+" and "+p[10]
@@ -188,7 +205,17 @@ internal class RootsPanel(val page:Int,val p:IntArray,val forest:IntArray,val ge
     // Market encodes only signed offsets to the live float. The player
     // and water positions use the exact terrain camera, including negatives.
     fun drawCast(b:LumenQuadBatch,mx:Float,my:Float,cx:Double,cy:Double,u:Float,px:Double,py:Double,tick:Long) {
-        if(page!=3 || p[27] and 512==0 || u<=0f || !b.canFitScene(21))return
+        if(u<=0f)return
+        // Both panels retain a world-space anchor from this frame's Rust receipt.
+        val loft=page==8 && p[13]==1
+        val furnished=if(loft)p[9] else boards
+        if(furnished in 1..6 && b.canFitScene(88)){
+            val x=if(loft)p[15] else p[19]
+            val y=if(loft)p[16] else p[20]
+            LanternHouse.draw(b,mx+(x+.5-cx).toFloat()*u,my+(y-cy).toFloat()*u,
+                u,tick,furnished,p[7])
+        }
+        if(page!=3 || p[27] and 512==0 || !b.canFitScene(21))return
         val dx=(p[27] ushr 12 and 7)-2
         val dy=(p[27] ushr 15 and 3)-1
         if(dx==0 || dx !in -2..2 || dy !in -1..1)return

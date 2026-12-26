@@ -5,6 +5,7 @@ import kotlin.math.hypot
 
 fun checkMobileInput() {
     checkPinnedDrag()
+    checkAureliaAim()
     val input=MobileInput()
     input.configure(400.0,300.0,50.0)
     check(input.down(1,1.0,1.0) && input.down(3,399.0,1.0))
@@ -105,3 +106,51 @@ private fun checkPinnedDrag() {
 }
 
 fun main()=checkMobileInput()
+
+private fun checkAureliaAim(){
+    val query=GrapplePreview.page((-40 shl 16) or (-90 and 65535))
+    check(query==0x484bd8a6)
+    check(GrapplePreview.page(100 shl 16)==0)
+    check(GrapplePreview.page((101 shl 16) or 65535)==0)
+    check(GrapplePreview.page(-101 and 65535)==0)
+    val report=IntArray(28)
+    check(GrapplePreview.read(query,report,9L)==null)
+    report[0]=query;report[1]=-6;report[2]=2
+    check(GrapplePreview.read(query,report,9L)==GrapplePreview(query,-6,2,9L))
+    check(GrapplePreview.read(query+1,report,9L)==null)
+    check(GrapplePreview.read(query,report.copyOf(27),9L)==null)
+
+    val aim=WorldAimMemory()
+    aim.pin(WorldPoint(-3.7,2.5),100)
+    check(aim.target(2.5,3.0,false,900)?.column == -4)
+    aim.steer(WorldPoint(2.0,-1.5),1000)
+    check(aim.target(6.5,2.0,true,1600)==WorldPoint(8.5,.5))
+    aim.release(1601)
+    check(aim.target(7.5,2.0,true,2250)==WorldPoint(9.5,.5))
+    check(aim.target(7.5,2.0,true,2251)==null)
+    check(aim.target(7.5,2.0,false,2252)==null)
+
+    val finger=WorldContact()
+    check(finger.down(2,420f,120f,5))
+    check(finger.project(2,400f,200f,-4.5,2.5,20f)==WorldPoint(-3.5,-3.5))
+    check(finger.project(2,400f,200f,-3.5,2.5,20f)==WorldPoint(-2.5,-3.5))
+    check(!finger.move(1,0f,0f,20f))
+    check(!finger.up(1,6))
+    check(finger.up(2,164))
+    check(finger.down(3,11f,16f,200))
+    check(!finger.up(3,360)) // no tap after a hold
+    check(finger.down(3,11f,16f,365))
+    check(finger.up(3,900,placeOnRelease=true))
+    check(finger.down(31,50f,12f,901))
+    check(!finger.down(4,25f,14f,902))
+    check(!finger.up(4,910))
+    check(!finger.down(2,40f,10f,920)) // still a pinch
+    check(!finger.up(2,940) && !finger.up(31,950))
+    check(finger.down(3,11f,16f,1000))
+    check(finger.move(3,45f,16f,20f))
+    check(!finger.up(3,1012)) // never convert a drag to a tap
+    check(finger.down(0,50f,5f,1100))
+    check(finger.project(3,50f,20f,0.0,0.0,20f)==WorldPoint(0.0,-.75))
+    finger.cancel()
+    check(!finger.up(0,1112))
+}

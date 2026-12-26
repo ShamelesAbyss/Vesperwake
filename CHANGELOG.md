@@ -1,6 +1,16 @@
 # Changelog
 
-## v0.0.9 · [Parallax](release/v0.0.9.md) · in qualification
+## v0.0.10 · [Spellflight](release/v0.0.10.md)
+
+- Time axe and knife throws, Ember, Frost and Storm ammunition and the Bell staff’s protective pulse against moving hunt openings. Spend focus and real ammunition on launch.
+- Traverse solid tile boundaries during flight and on impact. Prevent shots through corners and through walls separating a caster from the pulse.
+- Show damage, perfect parries and timed defense feedback. Offer three recoil strengths, respect reduced motion and separate launch sounds from impacts.
+- Furnish registered cabins with stored boards. Wick, Ivy and Bran bring tiered discounts, healing and paid deliveries. Recheck offers when bank stock or cabin condition changes.
+- Show the actual grapple anchor before firing and keep manual aim tied to world coordinates. Ignore stale previews after a change of direction.
+- Use five Chimera Foundry equipment clips across Vulkan gameplay, portrait and inventory. Validate 96 poses, mirrored drawing, reduced motion and texture boundaries.
+- Keep save and native page sizes unchanged. Exercise the published Parallax upgrade and verify combat motion settings across reopening.
+
+## v0.0.9 · [Parallax](release/v0.0.9.md)
 
 - Give each of the ten hunts a distinct third attack, longer warning and moving weak point during its final health band.
 - Reward accurate interrupts and give each weapon a different attack arc or timing. Show actual damage, critical hits and stagger.

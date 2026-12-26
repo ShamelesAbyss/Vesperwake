@@ -49,6 +49,14 @@ internal object NightSound {
         else -> null
     }
 
+    fun launch(kind:Int):Int?=when(kind) {
+        1->AXE
+        2->SWING
+        in 3..5->BOW
+        6->EidolithNativeRuntime.SOUND_BELL
+        else->null
+    }
+
     /** WLD1 uses sixteenths for actors. Subscribe to present animals only. */
     class Listener {
         private var lastSession=0L
@@ -62,8 +70,18 @@ internal object NightSound {
             }
             if(now[14]!=0 || now[26]==90) {
                 if(now[14] in 1..5 && before!=null && before.size==28 && before[0]==now[0] &&
-                    before[14] in 1..5 && before[11]==now[11] && before[16]>now[16])
-                    return Voice(HIT,8,.70f,0f,0f)
+                    before[14] in 1..5 && before[11]==now[11]){
+                    if(before[16]>now[16])return Voice(HIT,8,.70f,0f,0f)
+                    val defense=now[5] ushr 24 and 7
+                    if((before[5] ushr 24 and 7)!=defense && (defense==1 || defense==4))
+                        return Voice(PARRY,9,if(defense==1).87f else .54f,0f,0f)
+                    if(before[12]>now[12]){
+                        val critical=now[5] and 32!=0
+                        val sound=if(now[5] and (1 shl 23)!=0)EidolithNativeRuntime.SOUND_ECHO else HIT
+                        return Voice(sound,7,if(critical).83f else .53f,
+                            (now[2]/16.0-x).toFloat(),(now[3]/16.0-y).toFloat())
+                    }
+                }
                 return null
             }
             if(tick-last<480L || now[1] !in 1..43) return null

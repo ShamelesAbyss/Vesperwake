@@ -1,0 +1,117 @@
+// SPDX-License-Identifier: Apache-2.0
+package com.shamelessabyss.vesperwake
+
+/** Art only. An Arsenal clip borrows the current Rust action's lifetime.
+ * There is no animator, hit prediction or input timer in the renderer. */
+internal class ArsenalClip(val first:Int,val count:Int,val contact:Int,private val pixels:IntArray) {
+    // Map each portion separately so the release key survives short casts.
+    fun frame(tick:Int,release:Int):Int {
+        if(tick !in 1..23) return first
+        val before=tick<release
+        val start=if(before) first else first+contact
+        val end=if(before) first+contact else first+count
+        val elapsed=if(before) tick else tick-release
+        val duration=if(before) release else 24-release
+        val a=ArsenalFrames.poses
+        var total=0
+        for(i in start until end) total+=a[i*7+6]
+        var time=total*elapsed/duration
+        for(i in start until end) {
+            time-=a[i*7+6]
+            if(time<0) return i
+        }
+        return end-1
+    }
+
+    private fun color(v:Int)=0xff000000.toInt() or
+        ((v ushr 8 and 15)*0x110000) or ((v ushr 4 and 15)*0x1100) or ((v and 15)*17)
+
+    fun paint(portrait:IntArray) {
+        val a=ArsenalFrames.poses
+        val j=first*7
+        val w=a[j+2]
+        val base=(NightPortrait.Y+a[j+5])*NightPortrait.WIDTH+NightPortrait.X+a[j+4]
+        for(v in pixels) {
+            val i=v ushr 12
+            portrait[base+(i/w)*NightPortrait.WIDTH+i%w]=color(v)
+        }
+    }
+
+    /** Preserve the silhouette, including narrow diagonal edges when reducing.
+     * Called on the dialog cache miss only. */
+    fun badge():IntArray {
+        val result=IntArray(32*32)
+        val a=ArsenalFrames.poses
+        val w=a[first*7+2]
+        val h=a[first*7+3]
+        val scale=30f/maxOf(w,h)
+        val l=(32f-w*scale)/2
+        val t=(32f-h*scale)/2
+        for(v in pixels) {
+            val i=v ushr 12
+            val x=i%w
+            val y=i/w
+            val x0=(l+x*scale).toInt()
+            val y0=(t+y*scale).toInt()
+            val x1=maxOf(x0+1,(l+(x+1)*scale).toInt())
+            val y1=maxOf(y0+1,(t+(y+1)*scale).toInt())
+            for(py in y0 until y1) for(px in x0 until x1) result[py*32+px]=color(v)
+        }
+        return result
+    }
+}
+
+internal object ArsenalArt {
+    fun hand(worn:Int):ArsenalClip?=when {
+        worn.hasKit(1)->ArsenalFrames.pose1
+        worn.hasKit(13)->ArsenalFrames.pose13
+        worn.hasKit(15)->ArsenalFrames.pose15
+        worn.hasKit(28)->ArsenalFrames.pose28
+        else->null
+    }
+
+    fun paintPortrait(pixels:IntArray,worn:Int) {
+        if(worn.hasKit(6)) ArsenalFrames.pose6.paint(pixels)
+        hand(worn)?.paint(pixels)
+    }
+
+    fun draw(b:LumenQuadBatch,s:RootsPanel,x:Float,y:Float,scale:Float,left:Boolean,
+             wild:IntArray?,animate:Boolean) {
+        if(s.worn.hasKit(6)) {
+            val shield=ArsenalFrames.pose6
+            val raised=s.guarding in 1..24
+            val pose=if(animate && raised) shield.frame(24-s.guarding,7) else shield.first
+            place(b,x,y,scale,left,pose,if(raised) 24 else 0)
+        }
+        val weapon=hand(s.worn) ?: return
+        var pose=weapon.first
+        if(animate && wild!=null && wild.size>=15 && wild[0]==0x574c4431 && wild[14] in 1..4) {
+            val flash=wild[5] ushr 6 and 31
+            val dealt=wild[5] ushr 11 and 4095
+            val burst=s.castWord ushr 12 and 15
+            val age=s.castWord ushr 4 and 255
+            if(s.castWord and 15==6 && s.worn.hasKit(28)) {
+                pose=weapon.frame(if(burst>0) 24-burst else minOf(age,11),12)
+            } else if(flash in 1..24 && dealt>0) {
+                pose=weapon.frame(25-flash,6)
+            }
+        }
+        place(b,x,y,scale,left,pose,0)
+    }
+
+    private fun place(b:LumenQuadBatch,x:Float,y:Float,scale:Float,left:Boolean,pose:Int,shift:Int) {
+        // Vulkan's foundry::scene converts these legacy 512-unit coordinates
+        // to UVs on the combined scene + bodies page after HUD admission.
+        val a=ArsenalFrames.poses
+        val j=pose*7
+        val w=a[j+2]
+        val h=a[j+3]
+        val offset=a[j+4]+shift
+        val x0=x+scale*(if(left) -offset-w else offset)
+        val y0=y+scale*a[j+5]
+        val l=a[j]/512f
+        val r=(a[j]+w)/512f
+        b.textured(x0,y0,x0+scale*w,y0+scale*h,if(left) r else l,a[j+1]/512f,
+            if(left) l else r,(a[j+1]+h)/512f,-1,LumenQuadBatch.TEX_SCENE or LumenQuadBatch.FLAG_CRITICAL)
+    }
+}

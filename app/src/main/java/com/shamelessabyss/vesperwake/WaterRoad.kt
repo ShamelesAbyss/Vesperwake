@@ -352,6 +352,8 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
         if(roots?.open==true)return roots.status
         val p=wild ?: return null
         return when {
+            p[14]==1 && scenery?.skillReady==true && p[5] and 1!=0->
+                scenery.skillName+"   /   Tap the glowing skill"
             p[14]==1 && p[5] and 1!=0->"Right stick at gold   /   Dodge on impact"
             p[14]==1 && p[5] and 8!=0->"Shell cracked   /   Guard or dodge"
             p[14]==1->warning(p)
