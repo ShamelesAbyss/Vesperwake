@@ -10,6 +10,7 @@ use crate::{
 #[derive(Clone, Debug, Default)]
 pub struct Wild {
     pub(crate) action: aurelia::Action,
+    pub(crate) bed: Option<Box<crate::hunt::bed::Bed>>,
     pub(crate) remedy: Option<(i32, i64)>,
     pub(crate) hunt: Option<crate::hunt::Hunt>,
     pub(crate) serial: i32,
@@ -950,6 +951,7 @@ impl VesperWorld {
         if self.continental_key().is_none() || self.clock_ticks % 3 != 0 {
             return;
         }
+        self.advance_seam();
         let sites = self.ruins().unwrap().0;
         for s in sites.into_iter().flatten() {
             let slot = (s.kind - 1) as usize;

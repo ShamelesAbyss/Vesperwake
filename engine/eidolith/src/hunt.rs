@@ -11,6 +11,7 @@ use crate::{
 mod flight;
 mod oracle;
 mod plates;
+pub(crate) mod bed;
 mod sanctuary;
 mod tactics;
 #[derive(Clone, Debug)]

@@ -568,6 +568,7 @@ internal class NightPack(
                 content.full(heading("Hunter’s field guide"))
                 content.full(text(guide.heading(),teal,15f,true))
                 content.full(text("One blight per world. Null opens the Choir and Rot opens the Saint. Collect seven compatible seals and both late relics for the ending.",white))
+                content.full(text("Stay by an open seam and watch for a glint. Mine a ripe stone orchid for a ward or a vine on soil for health. Both grow faster after the sixth seal. A placed Lumen contains the seam within two tiles.",teal))
                 val ordered=HuntNotes.routes.sortedByDescending { it.id==guide.station }
                 val choices=ordered.map { route ->
                     val state=guide.status(route.id)

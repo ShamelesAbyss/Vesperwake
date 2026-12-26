@@ -1,0 +1,195 @@
+// SPDX-License-Identifier: Apache-2.0
+//! One living seam under observation. The native frontier owns germination,
+//! propagation and harvest. Only lamps, excavations and earned health persist.
+//! A reopen or leaving the bed for another expedition starts fresh growth.
+use super::*;
+use crate::{
+    cataclysm::frontier::{Field, Ground, Ward},
+    chunk::Chunk,
+    genesis::Matter,
+    worldforge::watershed::COSMO_RIVER,
+};
+
+const BLOOM: i32 = 0x4352_4231;
+const WIDTH: i32 = 7;
+
+#[derive(Clone, Debug)]
+pub(crate) struct Bed {
+    field: Field,
+    left: i32,
+    y: i32,
+    epoch: i64,
+    page: [i32; 28],
+}
+
+impl VesperWorld {
+    fn bed_ground(&self, x: i32, y: i32, wet: bool) -> Option<Ground> {
+        if !self.editable(x, y)
+            || self.tile(x, y - 1) != TILE_AIR
+            || self.flowing(x, y - 1)
+            || !self.seam(x, y)
+        {
+            return None;
+        }
+        let absolute = self.absolute(y);
+        if self
+            .world_plan()?
+            .reservations
+            .iter()
+            .any(|s| s.contains(x, absolute))
+        {
+            return None;
+        }
+        let material = match self.tile(x, y) {
+            TILE_STONE => Matter::Stone,
+            TILE_MOSS | TILE_EARTH => Matter::Soil,
+            _ => return None,
+        };
+        Some(Ground {
+            material,
+            protected: false,
+            damp: wet || self.pool_depth(x, y - 1).is_some(),
+            ward: Ward::None,
+        })
+    }
+
+    pub(crate) fn advance_seam(&mut self) {
+        if self.clock_ticks % HZ != 0
+            || self.terrain_version() < COSMO_RIVER
+            || self.wild.tools & 1 == 0
+            || self.wild.hunt.is_some()
+            || self.roots.hearth.hp == 0
+        {
+            return;
+        }
+        let Some(history) = self.wild.history.as_ref() else {
+            return;
+        };
+        let (x, y) = self.foot();
+        let mut bed = self
+            .wild
+            .bed
+            .take()
+            .filter(|b| x.abs_diff(b.left + 3) <= 10 && y.abs_diff(b.y) <= 5);
+        if bed.is_none() {
+            if !self.is_grounded() || !self.seam(x, y) {
+                return;
+            }
+            let key = Chunk::from_world(x, self.absolute(y));
+            let Some(field) = Field::empty(history, key) else {
+                return;
+            };
+            bed = Some(Box::new(Bed {
+                field,
+                left: x - 3,
+                y,
+                epoch: self.terrain_epoch,
+                page: [0; 28],
+            }));
+        }
+        let Some(mut b) = bed else { return };
+        let row = self.absolute(b.y);
+        let rain = self.weather_is_rain(b.left + 3);
+        // Cache at most seven terrain queries. Never scan a chunk's terrain
+        // from the frontier loop, never advance dormant or unrelated tiles.
+        let faces: [_; WIDTH as usize] =
+            std::array::from_fn(|i| self.bed_ground(b.left + i as i32, b.y, rain));
+        let face = |cx: i32, cy: i32| {
+            if cy == row {
+                faces.get((cx - b.left) as usize).copied().flatten()
+            } else {
+                None
+            }
+        };
+        if !(b.left..b.left + WIDTH)
+            .any(|cx| b.field.level(cx, row).is_some_and(|v| v > 0) && face(cx, row).is_some())
+        {
+            // A single natural cap starts the colony. Adjacent suitable caps
+            // must be reached by real spread, never batch planted.
+            if !(0..WIDTH)
+                .map(|i| b.left + ((i + 3) % WIDTH))
+                .any(|cx| face(cx, row).is_some_and(|g| b.field.plant(cx, row, g)))
+            {
+                return;
+            }
+        }
+        let east = (self.seed ^ self.clock_ticks.div_euclid(HZ * 30)) & 1 == 0;
+        let Some(next) = b.field.advance(
+            history,
+            east,
+            |cx, cy| {
+                face(cx, cy).or(Some(Ground {
+                    protected: true,
+                    material: Matter::Stone,
+                    damp: false,
+                    ward: Ward::None,
+                }))
+            },
+            |_, _| None,
+        ) else {
+            return;
+        };
+        b.field = next;
+        b.epoch = self.terrain_epoch;
+        b.page = [0; 28];
+        b.page[..3].copy_from_slice(&[
+            BLOOM,
+            history.blight() as i32,
+            i32::from(history.age() == Age::Ascension),
+        ]);
+        for cx in b.left..b.left + WIDTH {
+            let Some(g) = face(cx, row) else { continue };
+            let Some(m) = b.field.manifestation(history, cx, row, g, false) else {
+                continue;
+            };
+            let i = 4 + b.page[3] as usize * 3;
+            b.page[i..i + 3].copy_from_slice(&[cx, b.y, m.strength.into()]);
+            b.page[3] += 1;
+        }
+        if b.page[3] > 0 {
+            self.wild.bed = Some(b);
+        }
+    }
+
+    pub(crate) fn blight_page(&self) -> [i32; 28] {
+        self.wild
+            .bed
+            .as_ref()
+            .filter(|b| {
+                b.epoch == self.terrain_epoch
+                    && self.wild.hunt.is_none()
+                    && self.roots.hearth.hp > 0
+            })
+            .map_or([0; 28], |b| b.page)
+    }
+
+    // Validate against the very same cap as the ordinary tool check. No
+    // extra command, material, unlimited inventory grant or history flag.
+    pub(crate) fn ripe_cap(&self, x: i32, y: i32) -> Option<Ground> {
+        let b = self.wild.bed.as_ref()?;
+        if b.y != y
+            || !self.reachable(x, y)
+            || self.wild.hunt.is_some()
+            || b.field.level(x, self.absolute(y))? < 8
+        {
+            return None;
+        }
+        self.bed_ground(x, y, false)
+    }
+    pub(crate) fn reap_cap(&mut self, x: i32, y: i32, g: Ground) {
+        let row = self.absolute(y);
+        let Some(b) = self.wild.bed.as_mut() else {
+            return;
+        };
+        let late = b.page[2] != 0;
+        match b.field.harvest(x, row, g) {
+            Some(Blight::Nullbloom) => {
+                self.wild.action.ward = self.wild.action.ward.max(if late { 480 } else { 240 })
+            }
+            Some(Blight::GildedRot) if self.roots.hearth.hp > 0 => {
+                self.roots.hearth.hp = (self.roots.hearth.hp + if late { 16 } else { 8 }).min(100)
+            }
+            _ => {}
+        }
+    }
+}

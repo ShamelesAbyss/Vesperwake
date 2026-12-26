@@ -1105,9 +1105,11 @@ impl VesperWorld {
         if !self.mineable_material(x,y) {return false;}
         let t = self.tile(x,y);
         let mat = self.mineral_at(x,y);
+        let ripe = self.ripe_cap(x,y);
         if !self.change_tile(x, y, TILE_AIR) {
             return false;
         }
+        if let Some(g) = ripe { self.reap_cap(x,y,g); }
         self.inventory[usize::from(t)] += 1;
         if matches!(
             mat,
