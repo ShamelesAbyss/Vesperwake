@@ -41,6 +41,7 @@ internal class HuntFeedback(context:Context) {
              unit:Float,heroX:Double,heroY:Double) {
         if(!road.duel || unit<=0f || !b.canFitScene(54))return
         val p=road.wild ?: return
+        HuntPlate.draw(b,p,x,y,unit,heroX,heroY,reserve=54)
         val flags=p[5]
         val event=flags ushr 24 and 7
         val left=flags ushr 27 and 15

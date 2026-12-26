@@ -787,6 +787,9 @@ impl VesperWorld {
             }
             if let Some(boss) = s.boss_rig.as_mut() {
                 boss.step(dt, px, py, guard_ticks > 12);
+                if let Some(hunt) = self.wild.hunt.as_ref() {
+                    hunt.align_parts(boss);
+                }
             }
             let _ = s.living_terrain.step();
             s.particles.step(dt);
@@ -813,6 +816,10 @@ impl VesperWorld {
                     return 0;
                 }
                 let start = 8 + out[1] as usize * 6;
+                if let Some(hunt) = self.wild.hunt.as_ref() {
+                    let links = out[2] as usize;
+                    hunt.align_chain(&mut out[start..start + links * 3]);
+                }
                 let slots =
                     (LEVIATHAN_FRAME_MAX_PROJS - out[1] as usize).min((out.len() - used) / 6);
                 let mut extra = [0; 16 * 6];

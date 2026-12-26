@@ -10,6 +10,7 @@ use crate::{
 };
 mod flight;
 mod oracle;
+mod plates;
 mod sanctuary;
 mod tactics;
 #[derive(Clone, Debug)]
@@ -663,6 +664,12 @@ impl VesperWorld {
                 // A permanent rematch gift. Exactly one can apply, including
                 // after a process restart. Never accumulated on later claims.
                 let ending = self.wild.history.as_ref().and_then(History::ending);
+                // A claimed or abandoned boss can be summoned again before
+                // another tick. A rematch must never inherit its broken plate.
+                if let Some(s) = self.leviathan.get_mut() {
+                    s.boss_rig = None;
+                    s.boss_kind = None;
+                }
                 self.wild.hunt = Some(Hunt {
                     boss: b,
                     fight,
@@ -830,15 +837,8 @@ impl VesperWorld {
         }
         let (x, y) = self.foot();
         let deep = self.world_plan().is_some();
-        let active_boss = self
-            .wild
-            .hunt
-            .as_ref()
-            .map(|a| (a.boss, a.x as f32, a.y as f32, a.fight.max_health() as f32, a.fight.health() as f32));
-        if let Some((boss, bx, by, max_hp, hp)) = active_boss {
-            self.leviathan
-                .ensure_mut()
-                .ensure_boss_rig(boss, bx, by, max_hp).hp = hp;
+        if let Some(a) = self.wild.hunt.as_ref() {
+            a.sync_rig(&mut self.leviathan);
         } else if let Some(s) = self.leviathan.get_mut() {
             s.boss_rig = None;
             s.boss_kind = None;
@@ -913,6 +913,7 @@ impl VesperWorld {
                 a.hit = false;
                 a.follow_up = false;
                 a.begin_windup(deep);
+                a.sync_rig(&mut self.leviathan);
             }
             Step::Impact(_) => {
                 let Some(view) = self.wild.hunt.as_ref() else {

@@ -297,6 +297,32 @@ fn claim(w: &mut VesperWorld, id: i32, prepare: bool) {
                 strikes += 1;
                 wait(w, 12);
                 assert!(wild(w, 88));
+                // Both oath routes cover the ten actual rigs. Check the same
+                // tick as the accepted strike, before another frame can resync.
+                let hit = w.wild_frame();
+                let rig = w.leviathan.get().unwrap().boss_rig.as_ref().unwrap();
+                assert_eq!(rig.id, 899 + id as u32);
+                assert_eq!(rig.hp, hit[12] as f32);
+                assert_eq!(p[12] - hit[12], (hit[5] >> 11) & 4095);
+                for part in &rig.parts {
+                    assert_eq!(part.world_x, p[2] as f32 / 16.);
+                    assert_eq!(part.world_y, p[3] as f32 / 16.);
+                }
+                if let Some(chain) = &rig.chain {
+                    let mut frame = [0; 568];
+                    assert!(w.read_leviathan_frame(&mut frame) >= 11);
+                    let start = 8 + 6 * frame[1] as usize;
+                    assert_eq!(frame[2] as usize, chain.segment_count.min(16));
+                    assert_eq!(frame[start], 4 * hit[2]);
+                    assert_eq!(frame[start + 1], 4 * hit[3]);
+                    // LEV1 preserves each native link relative to the head.
+                    for n in 1..frame[2] as usize {
+                        let dx = frame[start + 3 * n] - frame[start];
+                        let dy = frame[start + 3 * n + 1] - frame[start + 1];
+                        assert!((dx as f32 - 64. * (chain.seg_x[n] - chain.seg_x[0])).abs() <= 1.);
+                        assert!((dy as f32 - 64. * (chain.seg_y[n] - chain.seg_y[0])).abs() <= 1.);
+                    }
+                }
             }
             4 => {
                 assert!(wild(w, 89));
