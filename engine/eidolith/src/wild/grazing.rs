@@ -5,13 +5,14 @@ use super::*;
 use crate::{
     cortex::{
         ActivationKind::Relu, AgentHandle, ControllerMode, CortexError, CortexRuntime,
-        NetworkDescriptor,
+        NetworkDescriptor, TemplateHandle,
     },
     genesis::Habitat,
     hereditas::{
         express_phenotype, DominanceRule, GeneSpec, GeneValue, GenomeSchema, LineageId,
         HEREDITAS_V2_VERSION,
     },
+    synapse::inspect_agent,
     worldforge::watershed::UNIFIED,
 };
 
@@ -35,10 +36,23 @@ pub(super) fn feeding_template() -> Result<NetworkDescriptor, CortexError> {
     Ok(net)
 }
 
+// Only the last successful decision is retained. Evaluation does not set a
+// persistent last_selected_action, so record the actual accepted proposal.
+struct Decision {
+    tick: i64,
+    kind: i32,
+    drive: u8,
+    action: usize,
+    distances: [i32; 2],
+    rain: bool,
+}
+
 struct Scorer {
     cortex: CortexRuntime,
+    template: TemplateHandle,
     scratch: AgentHandle,
     schema: GenomeSchema,
+    last: Option<Decision>,
 }
 
 impl Scorer {
@@ -60,8 +74,10 @@ impl Scorer {
         };
         Ok(Self {
             cortex,
+            template,
             scratch,
             schema,
+            last: None,
         })
     }
 
@@ -117,10 +133,9 @@ impl Scorer {
 #[derive(Default)]
 pub(super) struct Forage {
     scorer: Option<Box<Scorer>>,
+    proposals: usize,
     #[cfg(test)]
     paused: bool,
-    #[cfg(test)]
-    proposals: usize,
     #[cfg(test)]
     pauses: usize,
 }
@@ -165,6 +180,46 @@ impl Gait {
 }
 
 impl VesperWorld {
+    /// Session count, WLF1 species, drive 1..5, pause/left/right 0..2,
+    /// age in ticks, reachable herb distances left/right (0 if absent),
+    /// rain at decision, selected output in thousandths (-1 unavailable).
+    /// The output is an activation, not a probability or a reward.
+    pub fn grazing_reading(&self) -> [i32; 9] {
+        let forage = &self.wild.forage;
+        let Some(scorer) = &forage.scorer else {
+            return [0; 9];
+        };
+        let Some(d) = &scorer.last else { return [0; 9] };
+        // No snapshots during simulation. Only the requested field report
+        // inspects the one 4/3/3 evaluation slot, with zero sampled edges.
+        let score = inspect_agent(
+            &scorer.cortex,
+            scorer.template,
+            scorer.scratch,
+            d.tick as u64,
+            0,
+            None,
+            None,
+        )
+        .ok()
+        .and_then(|s| s.output_scores.get(d.action).copied())
+        .filter(|score| score.is_finite())
+        .map_or(-1, |score| (score * 1000.).round() as i32);
+        [
+            forage.proposals.min(i32::MAX as usize) as i32,
+            d.kind,
+            i32::from(d.drive),
+            d.action as i32,
+            self.clock_ticks
+                .saturating_sub(d.tick)
+                .clamp(0, i64::from(i32::MAX)) as i32,
+            d.distances[0],
+            d.distances[1],
+            i32::from(d.rain),
+            score,
+        ]
+    }
+
     pub(super) fn follow_sprig(
         &mut self,
         v: Visitor,
@@ -238,9 +293,17 @@ impl VesperWorld {
         let Some(choice) = scorer.direction(distances, rain, drive, self.clock_ticks) else {
             return true;
         };
+        scorer.last = Some(Decision {
+            tick: self.clock_ticks,
+            kind: v.kind,
+            drive: gait.drive,
+            action: choice,
+            distances,
+            rain,
+        });
+        forage.proposals = forage.proposals.saturating_add(1);
         #[cfg(test)]
         {
-            forage.proposals += 1;
             forage.pauses += usize::from(choice == 0);
         }
         if choice == 0 {

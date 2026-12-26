@@ -179,6 +179,72 @@ fn mining_noise_interrupts_a_live_food_approach() {
 }
 
 #[test]
+fn field_report_is_the_latest_accepted_evaluation_only() {
+    let mut w = start(142, UNIFIED);
+    let mut unread = w.clone();
+    assert_eq!(w.grazing_reading(), [0; 9]);
+    let mut prior = [0; 9];
+    let mut pauses = 0;
+    for tick in 1..=720 {
+        advance(&mut w, tick);
+        advance(&mut unread, tick);
+        let view = w.grazing_reading();
+        assert_eq!(view, w.grazing_reading());
+        assert_eq!(w.wild.visitor, unread.wild.visitor);
+        assert_eq!(w.wild.neighbours.slots, unread.wild.neighbours.slots);
+        if view[0] == 0 {
+            assert_eq!(view, [0; 9]);
+        } else if view[0] == prior[0] {
+            prior[4] += 1;
+            assert_eq!(view, prior);
+        } else {
+            assert!((1..=11).contains(&(view[0] - prior[0])));
+            assert_eq!(species(view[1]).behavior, Behavior::Graze);
+            assert!((1..=5).contains(&view[2]));
+            assert_eq!(view[4], 0);
+            assert!(view[5..=6].iter().all(|d| (0..=4).contains(d)));
+            assert!(view[5] + view[6] > 0);
+            assert!(matches!(view[7], 0 | 1));
+            match view[3] {
+                0 => {
+                    pauses += 1;
+                    assert_eq!(view[8], 50 + 100 * view[7]);
+                }
+                1 | 2 => {
+                    assert!(view[4 + view[3] as usize] > 0);
+                    assert!(view[8] > 50 + 100 * view[7] && view[8] <= 1000);
+                }
+                _ => panic!("unknown grazer action"),
+            }
+            if prior[0] == 0 {
+                println!("Tiny 142 tick {tick} first decision {view:?}");
+            }
+        }
+        prior = view;
+    }
+    assert!(prior[0] > 0 && pauses > 0);
+    let bytes = w.encode_save();
+    assert_eq!(bytes, unread.encode_save());
+    let reopened = VesperWorld::decode_save(&bytes, 2).unwrap();
+    assert_eq!(reopened.grazing_reading(), [0; 9]);
+    let memory = || {
+        w.wild
+            .forage
+            .scorer
+            .as_ref()
+            .unwrap()
+            .cortex
+            .tracked_memory_bytes()
+    };
+    let before = memory();
+    for _ in 0..2048 {
+        assert_eq!(w.grazing_reading(), prior);
+    }
+    assert_eq!(memory(), before);
+    assert_eq!(w.encode_save(), bytes);
+}
+
+#[test]
 fn waits_only_when_a_fresh_check_can_follow() {
     let mut scorer = Scorer::new(42).unwrap();
     assert_eq!(scorer.direction([4, 0], false, 0.2, 18), Some(0));
