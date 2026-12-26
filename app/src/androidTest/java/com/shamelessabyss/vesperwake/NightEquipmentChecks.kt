@@ -234,6 +234,7 @@ internal object NightEquipmentChecks {
     }
 
     fun verify() {
+        NightLoadoutChecks.verify()
         val invalid=NightStores.from(IntArray(28),IntArray(2),IntArray(0),IntArray(1))
         check(invalid.home==null && invalid.dropped==null && invalid.supplies.isEmpty())
         val market=IntArray(28).apply {

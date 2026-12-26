@@ -1962,7 +1962,11 @@ class MainActivity : Activity(), MenuSaveOwner {
             sheet.place()
             owner.readNightStores { stores -> if(live()) { owner.nightChart.stores(stores); sheet.showStores(stores) } }
             if(owner.hasPatternBook()) owner.readPatternBook { sid,page ->
-                if(live()) sheet.showPatterns(page) { id ->
+                if(!live()) return@readPatternBook
+                sheet.enableLoadouts(owner.outfitKey(hero),page[1],
+                    { mask,ready -> owner.previewOutfit(sid,mask,ready) },
+                    { mask -> if(live() && owner.equipOutfit(sid,page[1],mask)) win.dismiss() })
+                sheet.showPatterns(page) { id ->
                     if(live()) {
                         owner.selectPattern(sid,page[1],id,id==page[2])
                         win.dismiss()
@@ -2721,6 +2725,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private var resumePending=false
     fun setMenuOpen(open:Boolean) {
         if(open) {
+            outfit.set(null)
             revokeWispInput()
             clearSwitchback()
         }
@@ -2885,6 +2890,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     }
     private data class PatternPick(val session:Long,val revision:Int,val id:Int,val selected:Boolean)
     private val pickPattern=AtomicReference<PatternPick?>()
+    private data class Outfit(val session:Long,val revision:Int,val mask:Int,val resume:Long)
+    private val outfit=AtomicReference<Outfit?>()
     fun ending()=NightfallEnding.read(latest?.road?.wild)
     val nightChart=NightChart { announceForAccessibility(it) }
     var onPortraitKit:((RootsPanel?)->Unit)?=null
@@ -2926,6 +2933,28 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 post { if(live()) deliver(sid,page) }
         }
     }
+    fun outfitKey(hero:HeroIdentity?)="fit_${slot.name}_${latest?.seed}_${hero?.id}"
+    fun previewOutfit(session:Long,mask:Int,deliver:(IntArray)->Unit) {
+        val opened=menuGate
+        fun live()=active && opened.open && menuGate===opened && session>0 && session==nativeWorldSessionId
+        if(mask !in 1..NightLoadouts.MAX || !live()) return
+        WorldLane.worker.execute {
+            if(!live()) return@execute
+            val page=IntArray(28)
+            if(allowSave && !encounter.isExhausted && atPlayerCamera() && rustBellSite==null &&
+                oath?.retired!=true && hasPatternBook()) {
+                nativeWorldRuntime?.waterRoad(session,NightLoadouts.PREVIEW or mask,0,RootsPanel.QUERY,page)
+            }
+            post { if(live()) deliver(page) }
+        }
+    }
+    fun equipOutfit(session:Long,revision:Int,mask:Int):Boolean {
+        val opened=menuGate
+        return active && opened.open && session==nativeWorldSessionId && hasPatternBook() &&
+            mask in 1..NightLoadouts.MAX &&
+            outfit.compareAndSet(null,Outfit(session,revision,mask,opened.revision+1))
+    }
+
     fun selectPattern(session:Long,revision:Int,id:Int,selected:Boolean) {
         if(id in 1..28 && session==nativeWorldSessionId && hasPatternBook())
             pickPattern.set(PatternPick(session,revision,id,selected))
@@ -3592,6 +3621,24 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     if (ok) { if(!isNativeAudioActive()) chime(GlassCue.CRAFT); tactile() }
                     Toast.makeText(context, label, Toast.LENGTH_SHORT).show()
                 }
+            }
+            // One explicit Gear action, only on the first return from its
+            // own modal. Never route a kit mask through a tile or hunt tap.
+            outfit.getAndSet(null)?.let { fit ->
+                val accepted=fit.session==nativeWorldSessionId && fit.resume==gate.revision &&
+                    active && menuGate===gate && !gate.open && viewportGate===viewport && allowSave &&
+                    !encounter.isExhausted && atPlayerCamera() && rustBellSite==null &&
+                    oath?.retired!=true && hasPatternBook() &&
+                    nativeWorldRuntime?.waterRoad(fit.session,fit.revision,NightLoadouts.EQUIP,fit.mask,roadBuffer)==1
+                val label=if(accepted) {
+                    changed=true
+                    rootsTab=5
+                    if(save()) "Loadout equipped" else "Equipped · save not confirmed"
+                } else "Loadout unchanged · check Gear again"
+                post { if(active && !menuGate.open && fit.session==nativeWorldSessionId) {
+                    if(accepted) { chime(GlassCue.UI); tactile() }
+                    Toast.makeText(context,label,Toast.LENGTH_SHORT).show()
+                } }
             }
             pickPattern.getAndSet(null)?.let { pick ->
                 if(pick.session==nativeWorldSessionId && allowSave && !encounter.isExhausted &&

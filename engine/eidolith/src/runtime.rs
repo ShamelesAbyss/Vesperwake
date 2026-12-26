@@ -522,7 +522,7 @@ impl EidolithRuntime {
                     && w.roots.hearth.hp > 0 && w.wild.hunt.is_some()
                     && w.wild_frame()[10] as u32 == revision
                     && w.try_hunt_attack(rune >> 16, i32::from(rune as i16))
-            } else if verb>=120 { self.vesper.roots_use(sid,revision,verb) }
+            } else if verb>=120 { self.vesper.roots_command(sid,revision,verb,rune) }
             else if self.vesper.roots.hearth.hp<=0 { false }
             else if verb>=80 { self.vesper.wild_use(sid,revision,verb) } else if self.vesper.wild.hunt.is_some() {false} else {self.vesper.trail_use(sid, revision, verb)}
         } else {
