@@ -1807,7 +1807,7 @@ class MainActivity : Activity(), MenuSaveOwner {
                 field.selectMode(Tile.AIR)
                 field.setWeaponDrawn(draw)
                 hotbar.refresh(stock,Tile.AIR)
-                val notice=if(draw)"Weapon drawn. Tap Target lock to track a patrol." else "Weapon sheathed. Pick ready."
+                val notice=if(draw)"Weapon drawn. Tap Target lock to track. Flick Mount to dodge." else "Weapon sheathed. Pick ready."
                 field.announceForAccessibility(notice)
                 field.cursor.message(notice)
                 return true
@@ -1819,16 +1819,22 @@ class MainActivity : Activity(), MenuSaveOwner {
                 nativeControl("Aim mode",""){field.toggleAimMode()},
                 lock,auto,
                 nativeControl("Cycle profile",""){field.cursor.cycle();deck?.requestLayout()})
+            val mount=nativeControl("Mount","") { field.skill(260) }
+            val saddle=SaddleButton(mount,field::saddlePress,field::requestEvade)
             val layer=NightDeck(this,face,hotbar,
                 nativeControl("Survey","⌖") { showNightMap() },
                 nativeControl("Pack","▣") { showNightPack() },
                 nativeControl("Pause","Ⅱ") { showPanel(Panel.PAUSE) },
                 jumpButton,use,guardButton,
                 nativeControl("Hook","") { field.skill(259) },
-                nativeControl("Mount","") { field.skill(260) },
+                mount,
                 nativeControl("Ward","") { field.skill(261) },
                 nativeControl("Interact","") { field.interact() },aux,field.cursor) { field.arrangeDeck(it) }
-            field.onCombatHud={ road,resolve,lumen,scene -> layer.combat(road,resolve,field.fieldArmed,field.mode,lumen,scene) }
+            field.onCombatHud={ road,resolve,lumen,scene ->
+                val evade=field.evadeDisplay()
+                saddle.update(evade)
+                layer.combat(road,resolve,field.fieldArmed,field.mode,lumen,scene,evade)
+            }
             deck=layer
             layer.refreshHero(hero)
             field.onPortraitKit={ face.showKit(it,compact=true) }
@@ -1953,7 +1959,7 @@ class MainActivity : Activity(), MenuSaveOwner {
                 selectTool(Tile.AIR)
                 owner.setWeaponDrawn(draw)
                 win.dismiss()
-                Toast.makeText(this,if(draw)"Aim and strike to challenge a patrol. Guard the incoming shot."
+                Toast.makeText(this,if(draw)"Strike to challenge a patrol. Guard or flick Mount to dodge."
                     else "Weapon sheathed. Use mines again.", Toast.LENGTH_SHORT).show()
             }
         }
@@ -2578,10 +2584,32 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private val fieldWild=IntArray(28)
     private fun fieldCommand(session:Long,verb:Int,vector:Int):Boolean {
         val rt=nativeWorldRuntime ?: return false
-        if(session<=0 || session!=nativeWorldSessionId || (verb!=258 && verb!=262) ||
+        if(session<=0 || session!=nativeWorldSessionId || (verb!=258 && verb!=262 && verb!=267) ||
+            verb==267 && vector!=1 && vector!= -1 ||
             rt.waterRoad(session,0,0,0x574c4431,fieldWild)!=0 ||
             fieldWild[0]!=0x574c4431 || fieldWild[14]!=0)return false
         return rt.waterRoad(session,fieldWild[10],verb,vector,roadBuffer)==1
+    }
+    private val evadeRequest=AtomicReference<EvadeRequest?>(null)
+    fun evadeDisplay():EvadeState {
+        val f=latest ?: return EvadeState.HIDDEN
+        if(!fieldArmed || mode!=Tile.AIR || !gameplayAllowed || !atPlayerCamera() || f.exhausted ||
+            armedCamp!=null || f.bell?.site!=null || stepLease.blocksOrdinary(aimRise) ||
+            f.road?.session!=nativeWorldSessionId || f.wildlifeViewport!=viewportGate.revision ||
+            f.wildlifeMenu!=menuGate.revision || f.wildlifeLifecycle!=wildlifeLifecycle)return EvadeState.HIDDEN
+        return evadeState(f.road,f.leviathan)
+    }
+    fun saddlePress():SaddlePress? {
+        val state=evadeDisplay()
+        if(state==EvadeState.HIDDEN || !hasWindowFocus())return null
+        return SaddlePress(nativeWorldSessionId,controlsGeneration,buildModeRevision,state==EvadeState.READY)
+    }
+    fun requestEvade(press:SaddlePress,direction:Int):Boolean {
+        val tick=latest?.clockTicks ?: return false
+        val order=EvadeRequest(press,direction,tick)
+        return hasWindowFocus() && evadeDisplay()==EvadeState.READY &&
+            order.valid(tick,nativeWorldSessionId,controlsGeneration,buildModeRevision) &&
+            evadeRequest.compareAndSet(null,order)
     }
     private fun Frame.trackPatrol(prior:PatrolLock?,steer:MobileIntent?=null):PatrolLock? {
         if(!fieldArmed || mode!=Tile.AIR || !gameplayAllowed || !atPlayerCamera() || exhausted ||
@@ -4001,7 +4029,23 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             val incomingVelocity=g.verticalVelocity
             val wantJump=manual||upward||assisted
             val na=g.nativeAuthority
+            // Drain once before the ordinary authoritative step. Guard and
+            // deliberate drop-through have priority. Rejected moves do not
+            // play feedback, touch aim, or become a later buffered dodge.
+            val evade=evadeRequest.getAndSet(null)
             if(na!=null) {
+                if(evade!=null && !lower && guard.get()==0 && allowSave && rustBellSite==null &&
+                    !encounter.isExhausted && viewportGate===viewport && menuGate===gate && !gate.open &&
+                    evade.valid(g.clockTicks,nativeWorldSessionId,controlsGeneration,buildModeRevision) &&
+                    evadeDisplay()==EvadeState.READY && fieldCommand(evade.press.session,267,evade.direction)) {
+                    changed=true
+                    post {
+                        if(gameplayAllowed && evade.press.matches(nativeWorldSessionId,controlsGeneration,buildModeRevision)){
+                            tactile()
+                            chime(GlassCue.STEP)
+                        }
+                    }
+                }
                 if(lower && nativeWorldSessionId>0L) {
                     nativeWorldRuntime?.waterRoad(nativeWorldSessionId,g.clockTicks.toInt(),264,1,roadBuffer)
                 }
@@ -4635,6 +4679,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     }
     fun resetControl() {
         cursor.cancel();attackTap.set(null);presentedBuild=null;ability.clear()
+        evadeRequest.set(null)
         overlayPointer=-1
         roadDown=null; roadTarget=null; roadPointer=-1; roadTap.set(null)
         clearSwitchback()

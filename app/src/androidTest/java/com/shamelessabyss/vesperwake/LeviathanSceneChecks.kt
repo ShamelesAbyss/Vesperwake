@@ -1,6 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 package com.shamelessabyss.vesperwake
 
+import com.shamelessabyss.vesperwake.core.MobileInput
+import com.shamelessabyss.vesperwake.core.nightLayout
+import com.shamelessabyss.vesperwake.core.swapActions
+import com.shamelessabyss.vesperwake.SaddleFlick.Result
+
 /** JVM command checks against the same Vulkan encoder used by the Android frame. */
 object LeviathanSceneChecks {
     private const val HUNT = 1 shl 25
@@ -32,7 +37,106 @@ object LeviathanSceneChecks {
         shots(b, 320f, 180f, 0.0, 0.0, 32f, latest, motion)
     }
 
+    private fun verifySaddle() {
+        // Press the real remappable socket. The two other thumbs stay on
+        // their own grips through UP, cancel and high-speed coalesced input.
+        var swipes=0
+        val panes=listOf(Triple(320,520,1f),Triple(640,320,1f),Triple(1080,2424,2.625f),
+            Triple(2076,2152,2.625f),Triple(2152,2076,2.625f))
+        for((width,height,density) in panes)for(mirror in listOf(false,true))
+            for(lower in listOf(false,true))for(scale in listOf(100,135)){
+                val layout=nightLayout(width,height,density,lower,mirror,scale)
+                val pad=MobileInput()
+                val side=if(mirror).8 else .2
+                val radius=minOf(width,height)/18.0
+                val y=height*.8
+                pad.configure(width.toDouble(),height.toDouble(),radius,mirrored=mirror)
+                pad.armMining(true,automatic=false)
+                check(pad.down(2,width*side,y) && pad.move(2,width*side-radius*.8,y))
+                check(pad.down(6,width*(1-side),y) && pad.move(6,width*(1-side),y-radius*.8))
+                val before=pad.snapshot()
+                check(before.aimActive && before.moveAxis<0 && !before.mineRequested)
+                for(deck in listOf(layout,layout.swapActions(9,6))) {
+                    val box=deck.boxes[9]
+                    val x=box.w*.5f
+                    val h=box.h*.5f
+                    val grip=SaddleFlick()
+                    fun down()=check(grip.begin(11,x,h,1000L,box.w,box.h,density,(8*density).toInt()))
+                    for(sign in listOf(-1,1))for(up in listOf(false,true)){
+                        down()
+                        check(!grip.begin(3,x,h,1000L,box.w,box.h,density,8))
+                        check(grip.sample(3,x+box.w,h,1010L,true)==Result.WAIT)
+                        check(grip.sample(11,x+sign*3*density,h,1014L,false)==Result.WAIT)
+                        val stop=x+sign*box.w*.42f
+                        check(box.x+stop in 0f..width.toFloat())
+                        check(grip.sample(11,stop,h+density*3,1060L,up)==if(sign<0)Result.LEFT else Result.RIGHT)
+                        check(grip.sample(11,x-sign*box.w,h,1100L,true)==Result.WAIT)
+                        check(grip.owner<0 && pad.snapshot()==before)
+                        swipes++
+                    }
+                    down()
+                    check(grip.sample(11,x+3*density,h-density*2,1120L,true)==Result.TAP)
+                    down()
+                    check(grip.sample(11,x+box.w,h,1350L,true)==Result.CANCEL)
+                    down()
+                    check(grip.sample(11,x,h-box.h*.32f,1080L,false)==Result.CANCEL)
+                    check(grip.sample(11,x+box.w,h,1110L,true)==Result.WAIT)
+                    down()
+                    check(grip.sample(11,x+box.w*.4f,h+box.h*.4f,1090L,true)==Result.CANCEL)
+                    down()
+                    grip.cancel()
+                    check(grip.sample(11,x+box.w,h,1090L,true)==Result.WAIT)
+                    down()
+                    check(grip.sample(11,Float.NaN,h,1010L,true)==Result.CANCEL)
+                }
+                check(pad.up(6) && pad.up(2) && !pad.snapshot().mineRequested)
+            }
+        val press=SaddlePress(4,9,2,true)
+        val request=EvadeRequest(press,-1,101)
+        check(request.valid(101,4,9,2) && request.valid(107,4,9,2))
+        check(!request.valid(100,4,9,2) && !request.valid(108,4,9,2))
+        check(!request.valid(102,3,9,2) && !request.valid(102,4,10,2) && !request.valid(102,4,9,3))
+        check(!EvadeRequest(press.copy(ready=false),1,101).valid(101,4,9,2))
+        for(bad in listOf(-2,0,2,260,267))check(!EvadeRequest(press,bad,101).valid(101,4,9,2))
+        println("SADDLE_PASS $swipes flicks, concurrent aim and movement, mirrored and swapped buttons, no tap leakage")
+    }
+
+    private fun verifyEvade() {
+        fun road(ride:Boolean=false,hook:Boolean=false,guard:Int=0,low:Boolean=false,dead:Boolean=false,
+                 hunt:Boolean=false,verb:Int=0):WaterRoad {
+            val panel=RootsPanel(0,IntArray(28).apply { this[7]=if(dead)0 else 4 },
+                intArrayOf(),intArrayOf(),guarding=guard,guardRest=17,riding=ride,hooked=hook,crouched=low)
+            return WaterRoad(IntArray(28).apply{ this[27]=0x54524c31;this[0]=verb },3L,wild(if(hunt)1 else 0),panel)
+        }
+        val live=road()
+        check(evadeState(live,null)==EvadeState.READY)
+        for(other in listOf(null,road(hunt=true),road(dead=true),road(verb=11)))
+            check(evadeState(other,null)==EvadeState.HIDDEN)
+        for(other in listOf(road(guard=1),road(ride=true),road(hook=true),road(low=true)))
+            check(evadeState(other,null)==EvadeState.BLOCKED)
+        for(byte in 0..255) {
+            val word=byte shl 24
+            val rest=byte and 63
+            val side=byte ushr 6
+            val valid=rest<=48 && (side==0 || side in 1..2 && rest>=38)
+            val header=LeviathanScene.decode(frame().apply { this[5]=word },8,wild())
+            check((header!=null)==(valid && rest>0))
+            val combined=frame(animals=1).apply { this[5]=word or (17 shl 16) or (8 shl 8) or 2 }
+            val read=decode(combined)
+            check(read.riposte==8 && read.recovery==17)
+            check(read.evadeRest==if(valid)rest else -1)
+            check(read.evadeDirection==when{!valid || side==0->0;side==1->-1;else->1})
+            check(read.evading==(valid && side!=0 && rest>=42))
+            check(evadeState(live,read)==when{!valid->EvadeState.BLOCKED;rest>0->EvadeState.REST;else->EvadeState.READY})
+            val boss=decode(combined,3)
+            check(boss.evadeRest==0 && boss.evadeDirection==0 && !boss.evading)
+        }
+        println("EVADE_PASS all 256 LEV1 flags, empty field, hunt, mount, guard, crouch, hook and death gates")
+    }
+
     @JvmStatic fun main(args: Array<String>) {
+        verifySaddle()
+        verifyEvade()
         val b = LumenQuadBatch(1536, 320)
         val sample = frame(1, 1, 1)
         fun rejected(src: IntArray, used: Int = src.size, w: IntArray = wild()) =

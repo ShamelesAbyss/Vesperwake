@@ -37,6 +37,14 @@ internal class LeviathanScene private constructor(private val words: IntArray, p
         private val huntColors = intArrayOf(0, GREEN, GREEN, FIRE, ICE, GOLD, VIOLET, GREEN, PEARL,
             GOLD, 0xff75bcff.toInt(), 0xffff815d.toInt())
 
+        // The high byte is the Rust dodge clock and a two-bit direction.
+        // Invalid telemetry never lights an evade or hides valid actors.
+        private fun dodgeTicks(flags:Int):Int {
+            val rest=flags ushr 24 and 63
+            val side=flags ushr 30
+            return if(rest>48 || side==3 || side!=0 && rest<38) -1 else rest
+        }
+
         fun decode(src: IntArray, used: Int, wild: IntArray): LeviathanScene? {
             if (wild.size != 28 || wild[0] != 0x574c4431 ||
                 used < HEADER || used > src.size || src[0] != 0x4c455631 ||
@@ -50,12 +58,15 @@ internal class LeviathanScene private constructor(private val words: IntArray, p
             // A final blow may clear the last actor while a weapon is
             // recovering. Keep only a valid, live field clock in that case.
             if(used==HEADER && (boss!=0 || ((src[5] ushr 16 and 255) !in 1..20 &&
-                    (src[5] ushr 8 and 255) !in 1..90)))return null
+                    (src[5] ushr 8 and 255) !in 1..90 && dodgeTicks(src[5]) !in 1..48)))return null
             return LeviathanScene(src.copyOf(used), boss)
         }
     }
 
-    // Preserve the low byte (LUMEN quality). Both timers are emitted by Rust.
+    // Preserve the low byte (LUMEN quality). All timers are emitted by Rust.
+    val evadeRest=if(boss==0)dodgeTicks(words[5]) else 0
+    val evadeDirection=if(evadeRest<38)0 else when(words[5] ushr 30){1->-1;2->1;else->0}
+    val evading get()=evadeDirection!=0 && evadeRest>=42
     val riposte=if(boss==0) (words[5] ushr 8 and 255).takeIf { it<=90 } ?: 0 else 0
     val recovery=if(boss==0) (words[5] ushr 16 and 255).takeIf { it<=20 } ?: 0 else 0
 
