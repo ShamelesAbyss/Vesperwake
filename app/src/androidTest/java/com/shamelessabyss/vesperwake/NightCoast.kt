@@ -187,7 +187,9 @@ internal class NightCoast(
         }
         finger(MotionEvent.ACTION_DOWN, x, y)
         try {
-            finger(MotionEvent.ACTION_MOVE, x - .83f * radius, y + .62f * radius)
+            // A 40% stroke reaches both moss cells but ends above the earth.
+            // A longer ray can drill through to a third patch if rendering lags.
+            finger(MotionEvent.ACTION_MOVE, x - .32f * radius, y + .24f * radius)
             until("two hand-mined moss", 18000) { frame().moss >= 2 }
         } finally {
             finger(MotionEvent.ACTION_UP)

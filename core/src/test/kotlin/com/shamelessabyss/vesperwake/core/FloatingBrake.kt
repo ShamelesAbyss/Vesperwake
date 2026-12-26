@@ -80,6 +80,23 @@ private fun checkVerticalGrip() {
                 v.sample(s,ground,c)
                 return s
             }
+            // Rust can land on a Camp span in a completely empty terrain cell.
+            // Feed that same landing to the touch producer and simulation consumer.
+            val deck=Sandbox(122L)
+            val beamY=deck.y-4.0
+            check(deck.tile(0,kotlin.math.floor(beamY+.76).toInt())==Tile.AIR)
+            deck.applyAuthoritativeMotion(.5,beamY,0.0,false,true,42L,0L)
+            sample(0.0,-60.0,deck.isGrounded)
+            check(v.take(deck.isGrounded,c.stickJump))
+            sample(0.0,0.0)
+            deck.applyAuthoritativeMotion(.5,beamY,.1,false,false,43L,0L)
+            sample(0.0,-60.0,deck.isGrounded)
+            check(!deck.isGrounded && !v.take(true,true))
+            deck.applyAuthoritativeMotion(.5,beamY,0.0,false,true,44L,0L)
+            deck.tick()
+            check(!deck.isGrounded)
+            v.reset()
+            sample(0.0,0.0)
             sample(48.0,-30.0)
             check(!v.take(true,true))
             sample(0.0,0.0)
