@@ -73,6 +73,19 @@ internal fun checkDirectUseOwnership() {
             check(touch.down(4,px,py,3000) && touch.holdingUse(3200))
             check(!touch.down(5,px,py,3201) && !touch.holdingUse(3202))
             check(!touch.up(5,3203) && !touch.up(4,3204))
+            // Steering Use or cycling profiles retires the original direct touch.
+            // The pinch still owns all upper fingers until the last one lifts.
+            check(touch.down(31,px,py,3300))
+            touch.retire()
+            check(!touch.holdingUse(3600))
+            check(!touch.down(4,px,py,3610))
+            check(!touch.up(31,3620,true))
+            check(!touch.down(31,px,py,3630))
+            check(!touch.up(4,3640) && !touch.up(31,3650))
+            touch.reserve(0)
+            check(!touch.down(1,px,py,3700))
+            check(!touch.up(1,3710) && !touch.up(0,3720))
+            check(touch.down(1,px,py,3730) && touch.up(1,3740))
             // Same rearm sequence MobileHud.mining uses at Aim mode change.
             pad.armMining(false)
             pad.setMineHeld(false)

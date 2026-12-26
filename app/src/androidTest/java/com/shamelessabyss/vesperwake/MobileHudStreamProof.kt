@@ -56,6 +56,13 @@ internal fun verifyMobileHudStreamFence() {
     send(MotionEvent.ACTION_POINTER_DOWN or (1 shl MotionEvent.ACTION_POINTER_INDEX_SHIFT),left,right)
     send(MotionEvent.ACTION_MOVE,moved,aimed)
     check(hud.intent.moveAxis>0.5 && hud.intent.aimActive)
+    // There is no requirement for a separate MOVE before a pointer edge.
+    // Both intent and release ownership must match these new coordinates.
+    val extra=Pointer(17,240f,100f)
+    send(MotionEvent.ACTION_POINTER_DOWN or (2 shl MotionEvent.ACTION_POINTER_INDEX_SHIFT),left,aimed,extra)
+    check(hud.intent.moveAxis==0.0 && hud.intent.mineRequested)
+    send(MotionEvent.ACTION_POINTER_UP or (2 shl MotionEvent.ACTION_POINTER_INDEX_SHIFT),moved,right,extra)
+    check(hud.intent.moveAxis>0.5 && hud.intent.aimHeld && !hud.intent.aimActive && !hud.intent.mineRequested)
     send(MotionEvent.ACTION_CANCEL,moved,aimed)
 }
 

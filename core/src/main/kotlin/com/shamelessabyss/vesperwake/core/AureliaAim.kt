@@ -77,7 +77,14 @@ class WorldContact {
     // or changing the tool or fire mode retires it without losing the aim.
     fun disarm(){armed=false}
     fun holdingUse(now:Long)=armed && now-since>=HOLD_MS
-    fun cancel(){disarm();owner=-1;upper=0;anchor=null}
+    // Transferring aim to Use or switching profile does not lift any
+    // fingers. A replacement upper finger is still part of this pinch.
+    fun retire() { disarm();owner=-1;anchor=null }
+    fun reserve(id:Int) {
+        if(id in 0..31)upper=upper or (1 shl id)
+        retire()
+    }
+    fun cancel(){retire();upper=0}
     fun down(id:Int,px:Float,py:Float,now:Long,steady:Boolean=false,allowUse:Boolean=true):Boolean {
         if(id !in 0..31 || !px.isFinite() || !py.isFinite())return false
         val mask=1 shl id
@@ -122,7 +129,7 @@ class WorldContact {
         if(!mx.isFinite() || !my.isFinite() || !unit.isFinite() || unit<=0f ||
             !cx.isFinite() || !cy.isFinite() ||
             scale!=0f && (midX!=mx || midY!=my || scale!=unit)){
-            cancel()
+            retire()
             return null
         }
         anchor?.let { return it }

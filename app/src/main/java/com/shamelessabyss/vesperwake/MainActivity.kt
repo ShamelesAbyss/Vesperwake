@@ -1827,7 +1827,7 @@ class MainActivity : Activity(), MenuSaveOwner {
             lock.setOnLongClickListener { switchWeapon() }
             ViewCompat.replaceAccessibilityAction(lock,longAction,"Draw or sheathe weapon") { _,_-> switchWeapon() }
             val aux=listOf(nativeControl("Smart Cursor",""){field.cursor.toggleSmart()},
-                nativeControl("Aim mode",""){field.toggleAimMode()},
+                nativeControl("Aim mode",""){field.cursor.toggleFire()},
                 lock,auto,
                 nativeControl("Cycle profile",""){field.cursor.cycle();deck?.requestLayout()})
             val mount=nativeControl("Mount","") { field.skill(260) }
@@ -2585,7 +2585,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     @Volatile private var hardware=ExternalAxes()
     @Volatile private var hardwareUse=false
     @Volatile private var buttonUse=false
-    val cursor=AureliaCursor(context)
+    val cursor=AureliaCursor(context,::disarmTargeting)
     val huntFeedback=HuntFeedback(context)
     private data class AimTap(val intent:MobileIntent,val grove:SmartGrove?,val patrol:PatrolLock?,
         val generation:Long,val tool:Long,val press:StrikePress?,val window:StrikeWindow?)
@@ -2692,12 +2692,11 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             else Tile.BEDROCK
         }
     }
-    fun toggleAimMode() {
-        // Require an already deflected lower stick to recenter before auto-use.
-        hud.mining(mode==Tile.AIR)
-        mobile=hud.intent
+    private fun disarmTargeting() {
+        mobile=hud.rearmAim()
+        holdForAccessibility=false
+        buttonUse=false
         attackTap.set(null)
-        cursor.toggleFire()
     }
     private fun requestUse(released:WorldPoint?=null){
         val p=latest ?: return
@@ -5869,7 +5868,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         if(BuildConfig.DEBUG && (event.actionMasked==MotionEvent.ACTION_POINTER_UP || event.actionMasked==MotionEvent.ACTION_CANCEL))
             android.util.Log.i("VesperInputProof","dispatch " + event.actionMasked + " pointers=" + event.pointerCount +
                 " generation=" + controlsGeneration)
-        val directUse=if(BuildConfig.NIGHTFALL && !controlProfile.cameraPeek && atPlayerCamera())
+        val directUse=if(BuildConfig.NIGHTFALL && hud.accepts(event) && !controlProfile.cameraPeek && atPlayerCamera())
             cursor.touch(event,hud.cameraBoundary,controlProfile.offsetCursor,mode!=Tile.AIR) else null
         val used=hud.handle(event)
         mobile=hud.intent
