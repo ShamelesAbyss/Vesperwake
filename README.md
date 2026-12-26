@@ -4,11 +4,11 @@
 
 <h1 align="center">Vesperwake</h1>
 <p align="center"><em>The moon left memories in the stone.</em></p>
-<p align="center"><strong>Offline survival sandbox for Android &nbsp; ✦ &nbsp; v0.0.11 Aftercurrent &nbsp; ✦ &nbsp; EIDOLITH 0.4.0</strong></p>
+<p align="center"><strong>Offline survival sandbox for Android &nbsp; ✦ &nbsp; v0.0.12 Rainforge &nbsp; ✦ &nbsp; EIDOLITH 0.4.0</strong></p>
 
 <p align="center">
-  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.11/Vesperwake-v0.0.11-android.apk"><strong>Download Aftercurrent · Signed ARM64 APK</strong></a><br>
-  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.11">Release notes</a> &nbsp; · &nbsp; <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.11/SHA256SUMS.txt">Checksums</a> &nbsp; · &nbsp; <a href="soundtrack/runtime/well-of-stars.ogg">Listen to the opening theme</a>
+  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.12/Vesperwake-v0.0.12-android.apk"><strong>Download Rainforge · Signed ARM64 APK</strong></a><br>
+  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.12">Release notes</a> &nbsp; · &nbsp; <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.12/SHA256SUMS.txt">Checksums</a> &nbsp; · &nbsp; <a href="soundtrack/runtime/well-of-stars.ogg">Listen to the opening theme</a>
 </p>
 
 On the road to Dreadtide, you can hear the ocean before you see it. Follow the shoreline until you find the drowned beacon. Leave a lamp at the entrance. When you come back at dusk, a Mirror Moth might have found it first.
@@ -19,9 +19,9 @@ Play as the **Surveyor** or choose a **Hero**. Cut a staircase into a cliff, bui
   <a href="#first-expedition">Start playing</a> &nbsp; · &nbsp; <a href="#gallery">Screenshots</a> &nbsp; · &nbsp; <a href="#the-parallax-chronicle">Combat</a> &nbsp; · &nbsp; <a href="#the-aurelia-deck">Controls</a> &nbsp; · &nbsp; <a href="#the-world-remembers">Nine destinations</a> &nbsp; · &nbsp; <a href="#soundtrack">Music</a> &nbsp; · &nbsp; <a href="#eidolith">Engine</a> &nbsp; · &nbsp; <a href="#build">Build</a> &nbsp; · &nbsp; <a href="#in-memory">In memory</a>
 </p>
 
-**[Rainforge · v0.0.12](release/v0.0.12.md) is in qualification.** Crack boss armor and defend to expose the core. Work a lamp-side kiln in the rain. Find the Honey Saint by watching the sand for a stretch of seven stones. The expedition library now grows as you play.
+**[Rainforge · v0.0.12](release/v0.0.12.md) is available.** Crack boss armor and defend to expose the core. Work a lamp-side kiln in the rain. Find the Honey Saint by watching the sand for a stretch of seven stones. The expedition library now grows as you play.
 
-**[Aftercurrent · v0.0.11](release/v0.0.11.md) is available.** Try **Gear → Draw weapon** for field combat, aim a returned spell after a perfect defense or follow a moth to a harvest. [Integration and test status](docs/apotheosis.md).
+**[Aftercurrent · v0.0.11](release/v0.0.11.md)** · Try **Gear → Draw weapon** for field combat, aim a returned spell after a perfect defense or follow a moth to a harvest. [Integration and test status](docs/apotheosis.md).
 
 **[Spellflight · v0.0.10](release/v0.0.10.md)** · Throw an axe at the Regent’s moving crown. Follow a Bell pulse into its protective circle. Furnish a registered cabin to welcome Wick, Ivy and Bran. [Download and verification](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.10).
 
@@ -39,6 +39,15 @@ Play as the **Surveyor** or choose a **Hero**. Cut a staircase into a cliff, bui
 | 52 registered Foundry actors · 367 actor–motion pairs | 28 crafting patterns as of Heartstrike · ten distinct hunt scores | Offline play · optional one-life expeditions · signed Android upgrades |
 
 ## Gallery
+
+<p align="center">
+  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.12/river-briar.png"><img src="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.12/river-briar.png" width="49%" alt="Reed Regent takes a critical hit beside a separate parry cue"></a>
+  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.12/river-oracle.png"><img src="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.12/river-oracle.png" width="49%" alt="The Oracle of Ash winds up an Ember attack"></a>
+</p>
+
+<p align="center"><sub>RAINFORGE · Accelerated River combat on hosted Android</sub></p>
+
+The [signed production upgrade](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/51934094072) followed Lark and Wren through an install over Aftercurrent. Compare [Lark’s mining haul](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.12/v12-play.png) with [the same save after reopening](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.12/v12-reopened.png).
 
 <p align="center">
   <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.11/river-oracle.png"><img src="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.11/river-oracle.png" width="49%" alt="The Oracle of Ash telegraphs Ember deep underground"></a>
@@ -156,7 +165,7 @@ Open **Pause → Edit HUD layout** or **Pause → Targeting profile**. Direct to
 
 ## First expedition
 
-**Android 8.0 or newer · ARM64 · Vulkan.** Play offline without an account. Install Aftercurrent directly over the official v0.0.10 build to keep your saves. **Uninstalling can erase local worlds.** River QA uses a separate app and saves.
+**Android 8.0 or newer · ARM64 · Vulkan.** Play offline without an account. Install Rainforge directly over the official v0.0.11 build to keep your saves. **Uninstalling can erase local worlds.** River QA uses a separate app and saves.
 
 1. Open **New expedition** and choose an empty slot. For a short first trip, pick **Nightfall**, **Tiny**, **Medium** difficulty and seed **142**. Leave Permanent Death off.
 2. Walk west to the flint at column **42**. Drag on the left to move and aim on the right. Gather two flint and one stone for a knife.
@@ -238,6 +247,7 @@ Rainline also fixes a texture error that could put part of an animal in a tree. 
 
 | Version | Milestone |
 | --- | --- |
+| [**0.0.12 · Rainforge**](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.12) | Split boss armor, fire the rain kiln, scout new routes and manage a growing library of expeditions. |
 | [**0.0.11 · Aftercurrent**](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.11) | LEVIATHAN field patrols, timed spell returns, Glasswick seams, loadout favorites and more stable skies. |
 | [**0.0.10 · Spellflight**](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.10) | Flying hunt skills, timed defense feedback, grapple previews, Foundry equipment animations and furnished homes. |
 | [**0.0.9 · Parallax**](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.9) | Ten final-phase attacks, precision interrupts, weapon arcs, ward channeling and impact feedback. |
@@ -262,16 +272,16 @@ Rainline also fixes a texture error that could put part of an animal in a tree. 
 
 ## Release qualification
 
-| Evidence | Aftercurrent |
+| Evidence | Rainforge |
 | --- | --- |
-| Release | Stable signed ARM64 APK · version code 11 |
-| Source | [cda8f2153](https://github.com/ShamelesAbyss/Vesperwake/commit/cda8f21534857b4133378730b3e43ffd1ffcc116) |
-| Review | [PR #196 · 39 passing checks](https://github.com/ShamelesAbyss/Vesperwake/pull/196) |
-| Production signing | [Signing run](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/51927844145) |
-| Save continuity | [Signed Android 14 upgrade](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/51929063398) |
-| Integrity | [SHA-256 checksums](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.11/SHA256SUMS.txt) · [Qualification manifest](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.11/APK-QUALIFICATION.json) |
+| Release | Stable signed ARM64 APK · version code 12 |
+| Source | [464747963](https://github.com/ShamelesAbyss/Vesperwake/commit/4647479638f49255ebeb0dda284a705e957a659b) |
+| Review | [PR #198 · 36 passing checks](https://github.com/ShamelesAbyss/Vesperwake/pull/198) |
+| Production signing | [Signing run](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/51933283682) |
+| Save continuity | [Signed Android 14 upgrade](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/51934094072) |
+| Integrity | [SHA-256 checksums](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.12/SHA256SUMS.txt) · [Qualification manifest](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.12/APK-QUALIFICATION.json) |
 
-The [Spellflight record](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.10) preserves the prior build and evidence. Physical Fold frame pacing, long-session thermals and the full gesture matrix remain unmeasured.
+The [Aftercurrent record](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.11) preserves the previous build and evidence. Physical Fold frame pacing, long-session thermals and the full gesture matrix remain unmeasured.
 
 ## Build
 
