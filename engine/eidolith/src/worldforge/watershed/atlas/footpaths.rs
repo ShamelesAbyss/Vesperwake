@@ -241,6 +241,27 @@ impl Hike {
             self.col(),
             self.floor()
         );
+        // The Android guide sees only prior discoveries. The two live
+        // river directions do not disclose hidden WAY1 map coordinates.
+        let seen = self.w.roots_frame(98);
+        for slot in 0..9 {
+            if seen[1] & (1 << slot) == 0 {
+                assert_eq!(&seen[3 + 2 * slot..5 + 2 * slot], &[0, 0]);
+            }
+        }
+        // A discovery bit alone cannot tell us whether the player can
+        // still use a bank, touch the regulator or see the trail prompt
+        // after digging, crossing and building on this particular route.
+        if (3..=5).contains(&i) {
+            assert_eq!(self.w.test_fishing_bank(), Some(i as i32 - 3));
+        }
+        match i {
+            2 => assert_ne!(self.w.roots_frame(4)[10] & 1, 0, "wheel out of reach"),
+            5 => assert_eq!(self.w.field_frame()[2], 3, "missing beacon prompt"),
+            6 => assert_eq!(self.w.field_frame()[2], 1, "missing vane prompt"),
+            7 => assert_eq!(self.w.field_frame()[2], 2, "missing stair prompt"),
+            _ => {}
+        }
         let binding = self.w.roots_frame(31);
         let pose = (self.w.x, self.w.y, self.w.inventory, self.w.roots_frame(98));
         let saved = self.w.encode_save();
@@ -287,6 +308,68 @@ fn single_life_across_the_larger_continents() {
     }
 }
 
+// 142 is the documented starter. The independent signed holdout is
+// fixed for regression runs and never passed into a placement algorithm.
+const HOLDOUT: i64 = -716_092_311;
+
+#[test]
+fn survey_leads_are_playable_from_the_first_river_report() {
+    for size in Size::ALL {
+        let mut tracks = Vec::new();
+        for seed in [142, 12, -905, HOLDOUT] {
+            let key = WorldKey {
+                size,
+                seed,
+                id: [27; 16],
+            };
+            let world = VesperWorld::begin_continental_versioned(key, UNIFIED, 1)
+                .unwrap_or_else(|| panic!("landing failed for {size:?} seed={seed}"));
+            let plan = world.world_plan().unwrap();
+            let atlas = plan.watershed.as_ref().unwrap().atlas.as_ref().unwrap();
+            let river = world.roots_frame(4);
+            let status = world.roots_frame(98);
+            let at = world.x.floor() as i32;
+            let low = atlas.chambers[6] - plan.y_offset;
+            let high = atlas.shelves[4].1 - plan.y_offset;
+            println!(
+                "LEADS {size:?} seed={seed} spawn={at} seam={} wheel={} sky={high} furnace={low}",
+                river[21], river[15]
+            );
+            assert_eq!(status[0], 0x57415931);
+            assert!(status[1..].iter().all(|&n| n == 0));
+            assert_eq!(river[0], crate::roots::RRT1);
+            assert!((1..=4).contains(&river[9]));
+            assert_eq!(river[17], at);
+            assert_eq!(river[21], atlas.entrance.0);
+            assert!((7..=10).contains(&at.abs_diff(river[21])));
+            assert_eq!(
+                (river[15], river[16]),
+                (atlas.places[2].0, atlas.places[2].1 - plan.y_offset)
+            );
+            assert_eq!(atlas.places[8].0 - atlas.places[3].0, 10);
+            assert!((-4096..4096).contains(&high) && (-4096..4096).contains(&low));
+            if size == Size::Titanic {
+                assert!(high < -1024 && low > 1024);
+            }
+            assert!(!tracks.contains(&atlas.places));
+            tracks.push(atlas.places);
+            let saved = world.encode_save();
+            let back = VesperWorld::decode_save(&saved, 2).unwrap();
+            assert_eq!(back.roots_frame(4), river);
+            assert_eq!(back.roots_frame(98), status);
+            assert_eq!(back.encode_save(), saved);
+        }
+    }
+}
+
+#[test]
+#[ignore = "full seven-size holdout walk, mine, build and reopen at all nine destinations"]
+fn every_size_on_the_same_unseen_route() {
+    for size in Size::ALL {
+        travel(HOLDOUT, size, false);
+    }
+}
+
 fn travel(seed: i64, size: Size, sworn: bool) {
     let key = WorldKey {
         size,
@@ -314,7 +397,11 @@ fn travel(seed: i64, size: Size, sworn: bool) {
         placed: 0,
     };
     println!("START {size:?} {sworn} {seed} {} {sites:?}", h.col());
-    h.walk(sites[7].0);
+    // Start on the actual published seam, without the oracle's horizontal
+    // coordinate. Only the oracle knows how deep the chamber runs.
+    let seam = h.w.roots_frame(4)[21];
+    assert_eq!(seam, sites[7].0);
+    h.walk(seam);
     let lip = h.floor();
     h.descend(sites[7].1);
     // First Light Below has flint in its cap, then copper on the
@@ -342,7 +429,19 @@ fn travel(seed: i64, size: Size, sworn: bool) {
     let side = if h.col() < 0 { 1 } else { -1 };
     route.sort_by_key(|i| side * sites[*i].0);
     for i in route {
-        h.walk(sites[i].0);
+        println!(
+            "NEXT site={i} {size:?} seed={seed} from={} ticks={} mask={:03x}",
+            h.col(),
+            h.steps,
+            h.w.roots_frame(98)[1]
+        );
+        let column = if i == 2 {
+            h.w.roots_frame(4)[15]
+        } else {
+            sites[i].0
+        };
+        assert_eq!(column, sites[i].0);
+        h.walk(column);
         // A deep ravine can approach a bank from below its dry shelf.
         // Cut headroom and build up to the landing before claiming it.
         while h.floor() > sites[i].1 {
