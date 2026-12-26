@@ -327,6 +327,7 @@ internal object NightHuntChecks {
     }
 
     fun verify() {
+        WayfireChecks.verify()
         verifyWayfires()
         verifyCounterlight()
         verifyPatrolLock()
