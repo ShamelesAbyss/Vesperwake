@@ -4200,6 +4200,7 @@ class GenesisSmoke : Instrumentation() {
                 VaultSignChecks.verify()
                 DrystoneChecks.verify()
                 ForgeJourney.verify(this)
+                OwlJourney.verify(this)
                 verifyKilnJourney()
                 verifyDrystoneJourney()
                 nightThumbs()
