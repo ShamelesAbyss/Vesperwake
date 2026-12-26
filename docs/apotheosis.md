@@ -26,7 +26,7 @@
 | Verified on host | Guide uses public River and surface observations. Ten journeys reached all nine sites with public clues. Twenty-one additional journeys verified traversal and receipts using known goals. | Guidance remembers signs for this session only. Disturbing a shaft before observation may obscure its clue. |
 | Verified on host | Pan across a biome boundary. The VRG1 marker in a vacant RRT1 strip column binds decorative growth to a world coordinate. The seven words hold X, bank Y, zero stage, climate, sparse rank, live sprig ID and marker. | Real GRV1 records, JNI, shader bindings and save bytes are unchanged. Terrain edits still control whether a sprig is present. |
 | Device testing remaining | Manage worlds from the title or pause menu. Page beyond six slots, search, copy or share a seed, rename, duplicate Classic worlds, remove inactive worlds and restore them. Rust saves supply the initial difficulty and number of defeated bosses. | The surveyed thumbnail is a cache. Local timestamps and active frame intervals belong to this device. Recovery retains storage. No permanent purge, portable Continental transfer or Continental cloning yet. |
-| Release pending | Candidate package and signed predecessor are checked independently. | Release only after successful production installation over Aftercurrent and save continuity. |
+| Released | [Verified ARM64 update](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.12) | [Android 14 signed upgrade over Aftercurrent](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/51934094072) with two worlds and a cold restart. |
 
 ## Work continuing
 

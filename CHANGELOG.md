@@ -2,6 +2,8 @@
 
 ## v0.0.12 · [Rainforge](release/v0.0.12.md)
 
+[Stable ARM64 release](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.12) · [Signed upgrade from Aftercurrent](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/51934094072)
+
 - Split boss armor, then defend for a stronger counter. Parry and damage cues have their own space.
 - Use open rain or a crafted frost tip to make Lumen beside a fitted lamp.
 - Scout all nine destinations through the Map Guide. Follow the river and spot a stone cap in the sand.
