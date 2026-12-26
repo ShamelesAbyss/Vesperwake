@@ -4,11 +4,11 @@
 
 <h1 align="center">Vesperwake</h1>
 <p align="center"><em>The moon left memories in the stone.</em></p>
-<p align="center"><strong>Offline survival sandbox for Android &nbsp; ✦ &nbsp; v0.0.9 Parallax &nbsp; ✦ &nbsp; EIDOLITH 0.3.0</strong></p>
+<p align="center"><strong>Offline survival sandbox for Android &nbsp; ✦ &nbsp; v0.0.10 Spellflight &nbsp; ✦ &nbsp; EIDOLITH 0.3.0</strong></p>
 
 <p align="center">
-  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.9/Vesperwake-v0.0.9-android.apk"><strong>Download Parallax · Signed ARM64 APK</strong></a><br>
-  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.9">Release notes</a> &nbsp; · &nbsp; <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.9/SHA256SUMS.txt">Checksums</a> &nbsp; · &nbsp; <a href="soundtrack/runtime/well-of-stars.ogg">Listen to the opening theme</a>
+  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.10/Vesperwake-v0.0.10-android.apk"><strong>Download Spellflight · Signed ARM64 APK</strong></a><br>
+  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.10">Release notes</a> &nbsp; · &nbsp; <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.10/SHA256SUMS.txt">Checksums</a> &nbsp; · &nbsp; <a href="soundtrack/runtime/well-of-stars.ogg">Listen to the opening theme</a>
 </p>
 
 On the road to Dreadtide, you can hear the ocean before you see it. Follow the shoreline until you find the drowned beacon. Leave a lamp at the entrance. When you come back at dusk, a Mirror Moth might have found it first.
@@ -19,9 +19,9 @@ Play as the **Surveyor** or choose a **Hero**. Cut a staircase into a cliff, bui
   <a href="#first-expedition">Start playing</a> &nbsp; · &nbsp; <a href="#gallery">Screenshots</a> &nbsp; · &nbsp; <a href="#the-parallax-chronicle">Combat</a> &nbsp; · &nbsp; <a href="#the-aurelia-deck">Controls</a> &nbsp; · &nbsp; <a href="#the-world-remembers">Nine destinations</a> &nbsp; · &nbsp; <a href="#soundtrack">Music</a> &nbsp; · &nbsp; <a href="#eidolith">Engine</a> &nbsp; · &nbsp; <a href="#build">Build</a> &nbsp; · &nbsp; <a href="#in-memory">In memory</a>
 </p>
 
-**[Spellflight · v0.0.10](release/v0.0.10.md) is in qualification.** Throw an axe across the Regent’s guard, follow a Bell pulse into cover, or furnish a cabin to welcome Wick, Ivy and Bran. The download above stays on the verified build until upgrade checks pass.
+**[Spellflight · v0.0.10](release/v0.0.10.md) is available.** Throw an axe at the Regent’s moving crown. Follow a Bell pulse into its protective circle. Furnish a registered cabin to welcome Wick, Ivy and Bran. [Download and verification](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.10).
 
-**[Parallax · v0.0.9](release/v0.0.9.md) is now available as a stable signed release.** Ten hunts gain signature final-phase attacks, precision interrupts, distinct weapon arcs, ward channeling and native combat feedback. [Release and qualification evidence](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.9).
+**[Parallax · v0.0.9](release/v0.0.9.md)** · Ten hunts gain signature final-phase attacks, precision interrupts, distinct weapon arcs, ward channeling and native combat feedback. [Release and qualification evidence](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.9).
 
 **[Aurelia · v0.0.8](release/v0.0.8.md)** brings an editable radial HUD, targeting profiles, hunt defenses and a full-frame opening. In an expedition, choose **Pause → Edit HUD layout** to adjust this screen’s controls. Drag a control to move it, then adjust its size and opacity. The opening always shows the entire film, even when you fold or unfold the screen.
 
@@ -35,6 +35,15 @@ Play as the **Surveyor** or choose a **Hero**. Cut a staircase into a cliff, bui
 | 52 registered Foundry actors · 367 actor–motion pairs | 28 crafting patterns as of Heartstrike · ten distinct hunt scores | Offline play · optional one-life expeditions · signed Android upgrades |
 
 ## Gallery
+
+<p align="center">
+  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.10/v10-play.png"><img src="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.10/v10-play.png" width="49%" alt="Lark mining in Spellflight after installing the signed update"></a>
+  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.10/v10-reopened.png"><img src="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.10/v10-reopened.png" width="49%" alt="Lark’s reopened expedition with the same inventory"></a>
+</p>
+
+<p align="center"><sub>SPELLFLIGHT · Signed Android 14 emulator captures · After mining and after a cold reopen</sub></p>
+
+The [in-place upgrade test](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/51923374099) kept Lark’s position, items and discovery count, checked the resized attack button and combat motion setting, and reopened Wren’s separate one-life world.
 
 <p align="center">
   <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.9/v9-play.png"><img src="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.9/v9-play.png" width="49%" alt="Parallax gameplay qualification capture"></a>
@@ -134,7 +143,7 @@ Open **Pause → Edit HUD layout** or **Pause → Targeting profile**. Direct to
 
 ## First expedition
 
-**Android 8.0 or newer · ARM64 · Vulkan.** Play offline without an account. Install Parallax directly over the official v0.0.8 build to keep your saves. **Uninstalling can erase local worlds.** River QA uses a separate app and saves.
+**Android 8.0 or newer · ARM64 · Vulkan.** Play offline without an account. Install Spellflight directly over the official v0.0.9 build to keep your saves. **Uninstalling can erase local worlds.** River QA uses a separate app and saves.
 
 1. Open **New expedition** and choose an empty slot. For a short first trip, pick **Nightfall**, **Tiny**, **Medium** difficulty and seed **142**. Leave Permanent Death off.
 2. Walk west to the flint at column **42**. Drag on the left to move and aim on the right. Gather two flint and one stone for a knife.
@@ -216,6 +225,7 @@ Rainline also fixes a texture error that could put part of an animal in a tree. 
 
 | Version | Milestone |
 | --- | --- |
+| [**0.0.10 · Spellflight**](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.10) | Flying hunt skills, timed defense feedback, grapple previews, Foundry equipment animations and furnished homes. |
 | [**0.0.9 · Parallax**](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.9) | Ten final-phase attacks, precision interrupts, weapon arcs, ward channeling and impact feedback. |
 | [**0.0.8 · Aurelia**](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.8) | Arrange your controls, aim without swinging and parry a hunt attack. The opening fits the entire film to your display. |
 | [**0.0.7 · Heartstrike**](release/v0.0.7.md) | Aim for moving weak points, dodge through openings and forge three new weapons. Each of the ten hunts has its own score. |
@@ -238,16 +248,16 @@ Rainline also fixes a texture error that could put part of an animal in a tree. 
 
 ## Release qualification
 
-| Evidence | Parallax |
+| Evidence | Spellflight |
 | --- | --- |
-| Release | Stable, signed ARM64 APK · version code 9 |
-| Source | [c29de06](https://github.com/ShamelesAbyss/Vesperwake/commit/c29de06257d57656b6b0987244a4feef6cb5ce0c) |
-| Review | [PR #193 · 36 passing checks reported in release](https://github.com/ShamelesAbyss/Vesperwake/pull/193) |
-| Production signing | [Signing run](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/51301930848) |
-| Save continuity | [Signed Android 14 upgrade](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/51304214022) |
-| Integrity | [SHA-256 checksums](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.9/SHA256SUMS.txt) · [Qualification manifest](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.9/APK-QUALIFICATION.json) |
+| Release | Stable signed ARM64 APK · version code 10 |
+| Source | [c5bd90bb1](https://github.com/ShamelesAbyss/Vesperwake/commit/c5bd90bb1faac02630dbfa473e8edeea7d73de2a) |
+| Review | [PR #194 · 39 passing checks](https://github.com/ShamelesAbyss/Vesperwake/pull/194) |
+| Production signing | [Signing run](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/51922258653) |
+| Save continuity | [Signed Android 14 upgrade](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/51923374099) |
+| Integrity | [SHA-256 checksums](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.10/SHA256SUMS.txt) · [Qualification manifest](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.10/APK-QUALIFICATION.json) |
 
-**Known boundaries:** sustained 120 FPS, long-session thermals and the complete physical foldable gesture matrix remain unverified. The new crown and impact effects are bounded to 34 quads combined. Host combat tests and emulator save continuity do not establish a full physical-device playthrough of every hunt.
+The [Parallax record](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.9) preserves the prior build and evidence. Physical Fold frame pacing, long-session thermals and the full gesture matrix remain unmeasured. The hosted upgrade and runtime combat tests cover separate routes.
 
 ## Build
 
