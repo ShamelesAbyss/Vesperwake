@@ -1,4 +1,5 @@
 //! WLD1 is an opt-in extension to VPC1. No changes to Classic or TRL1.
+mod meadow;
 mod neighbours;
 mod aurelia;
 mod cord;
@@ -25,6 +26,7 @@ pub struct Wild {
     // presentation slot when no landmark animal is nearby. No save page.
     visitor: Option<Visitor>,
     neighbours: neighbours::Neighbours,
+    meadow: meadow::Meadow,
     pub(crate) roost: Option<crate::marsh::Roost>,
     pub history: Option<History>,
     pub tools: u32,
@@ -758,6 +760,7 @@ impl VesperWorld {
                     && mode == Travel::Foot
                     && !(flee && self.terrain_version() >= COSMO_RIVER)
                 {
+                    let mut sprig = false;
                     'search: for sign in [side, -side] {
                         for step in 0..=4 {
                             let u = x + sign * step;
@@ -765,12 +768,24 @@ impl VesperWorld {
                                 break;
                             }
                             if self.sprig_at(u, y + 1).is_some() {
+                                sprig = true;
                                 a.goal = (center(u), center(y));
                                 if step == 0 {
                                     a.intent = FEED;
                                 }
                                 break 'search;
                             }
+                        }
+                    }
+                    if !sprig
+                        && creature.behavior == Behavior::Graze
+                        && !(8700..=13200).contains(&now.rem_euclid(14400))
+                        && !matches!(weather, Weather::Rain)
+                    {
+                        if let Some((pose, goal)) = self.meadow_goal(previous) {
+                            a.intent = pose;
+                            a.goal = goal;
+                            a.next = now.saturating_add(30);
                         }
                     }
                 }
@@ -951,6 +966,7 @@ impl VesperWorld {
         if self.continental_key().is_none() || self.clock_ticks % 3 != 0 {
             return;
         }
+        self.meadow_beat();
         self.advance_seam();
         let sites = self.ruins().unwrap().0;
         for s in sites.into_iter().flatten() {
