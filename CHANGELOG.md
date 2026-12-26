@@ -1,6 +1,15 @@
 # Changelog
 
+## v0.0.17 · [Kilnfall](release/v0.0.17.md)
+
+- Return to lit watches to make balm, masonry, Frost ammunition and Lightglass with local half-price recipes.
+- Follow a moving wound after an early return in all ten hunts. Strike between the marks for critical damage.
+- Improve flight, landing, swimming and ground contact for Foundry wildlife.
+- Check prices and capacity again before payment, reject stale actions and retain existing inventories and wayfire records.
+
 ## v0.0.16 · [Wayfire](release/v0.0.16.md)
+
+[Official release](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.16) · [Signed upgrade](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/51990701553) · [Source](https://github.com/ShamelesAbyss/Vesperwake/commit/7a38374de6a13728bf23b790fbed9e99be1f7e1d)
 
 - Find three terrain-specific wayfires through Map → Guide and clear a patrol for a permanent light and one payment.
 - Flick Mount to dodge left or right on foot, steer the landing and watch the recovery rim. Tap to mount as before.

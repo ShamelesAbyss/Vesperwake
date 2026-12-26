@@ -2,16 +2,23 @@
 
 ## APOTHEOSIS progress ledger
 
-**Current checkpoint** · [Wayfire 0.0.16](../release/v0.0.16.md) is in qualification. [Counterlight 0.0.15](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.15) is the last verified public build. Record the signed source and upgrade evidence here when publication succeeds.
+**Current checkpoint** · [Kilnfall 0.0.17](../release/v0.0.17.md) is in qualification. [Wayfire 0.0.16](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.16) is the stable baseline. Its signed [source](https://github.com/ShamelesAbyss/Vesperwake/commit/7a38374de6a13728bf23b790fbed9e99be1f7e1d) passed [in-place upgrade from Counterlight](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/51990701553). The signed package and public download both hash to `819c99e5d1d1af3ee48e0fdb717e07f0dbf255f9822f82327a346c5e193fbdb1`.
+
+### Resume from Kilnfall
+
+* Use Small Nightfall 42, west to −365. Run `tests/wayfire.rs` for combat, kiln payment, stone placement and reopening. Android `KilnJourney` uses a detached JNI session. Page 102 is KIL1. Verbs 268–271 spend a matching quote. Page 103 is EMB1 and shares the hunt revision. Test ten moving wounds with `tests/nightfall/ember.rs`.
+* Production still requires the official SHA, signed baseline, release gate and cold reopening. Keep game mechanics, host renders, emulator evidence and physical Fold observations distinct.
+* **World Forge is active on a separate branch.** Follow `astra/apotheosis-forge18` for the nine presets, 24 controls, four preview layers, VWF1 versioned configuration, favorite codes, oath identity and cancellation. Re-run the final generator and CI on integration. One long Highlands route exhausted 8,192 edits before a slope repair. Keep Titanic and earlier fingerprints in the suite.
+* Still open for the additional directive are richer habitat, waterfall, optional structure and survival settings, verification on the physical Fold and broad progression coverage. Keep Chime choice in-world. Do not expose unsupported toggles. Follow-up work includes hidden vault encounters and touch precision.
 
 | Stream and directive sections | Last working path | Next implementation or missing proof |
 | --- | --- | --- |
-| A · Engine and delivery, 1–3 | LEVIATHAN 0.4.0, one Rust world, Vulkan, production continuity through 15 | Keep the 60-file provenance check, prior signed APK identity, Android upgrade and cold starts on every release. |
-| B · Combat, inputs and animation, 14–18 | Patrol guard, reflection, counter, dodge, steering, remapped actions, instant jump and separate stick settings | Extend the ten hunts with deliberate openings. Check moving aim and jump on both physical displays. Expand weapon-specific Hero poses. |
+| A · Engine and delivery, 1–3 | LEVIATHAN 0.4.0, one Rust world, Vulkan, production continuity through 16 | Keep the 60-file provenance check, prior signed APK identity, Android upgrade and cold starts on every release. |
+| B · Combat, inputs and animation, 14–18 | Patrol guard, reflection, counter, dodge, steering, remapped actions, instant jump and separate stick settings | Moving wound windows are implemented. Check moving aim and jump on both physical displays. Expand weapon-specific Hero poses. |
 | C · Geography, map and slots, 4–11, 25, 28, 30–31 | Wayfires, nine discovery addresses, geology, mine cues, local worlds and ordinary-world archive export | Check all nine destinations across sizes and holdouts. Expand vertical discoveries, ore progression, scenery continuity and safe restore. Never revive an oath from an archive. |
 | D · Foundry and presentation, 19, 32–36 | Existing atlas, Vulkan actors, grip preview, dynamic sound and bounded shrine artwork | Improve creature animation and habitat fit, arsenal silhouettes, character customization, menus, quality controls and transitions. Verify the opening audio on hardware. |
 | E · Progression and bosses, 12–15, 21 | Ten hunt routes, return mechanics, oath succession and local blight | Add differentiated counters, multipart damage, persistent regional effects, Ascension consequences and complete endgame playthroughs. |
-| F · Living systems, 20–27, 29 | Grove harvesting, river, spans, camp, markets and a one-time wayfire bounty | Connect crafting to restored landmarks. Expand housing and NPC routines, construction, crops, fishing, cooking, thermal interactions, wildlife and events. |
+| F · Living systems, 20–27, 29 | Grove harvesting, river, spans, camp, markets and a one-time wayfire bounty | Four kiln recipes now use the restored watches. Expand housing and NPC routines, construction, crops, fishing, cooking, thermal interactions, wildlife and events. |
 | G · Qualification, 37–41 | Per-release ledger and signed upgrade procedure. Emulator evidence is labeled separately. | Exercise balance, long journeys, recovery and accessibility. Physical Fold frame timing, heat, haptics and audio remain unmeasured. |
 
 ### Resume from Wayfire
@@ -19,7 +26,7 @@
 * Reproduce the field loop with `engine/eidolith/tests/wayfire.rs` and `wayfire_dodge.rs`. Small Unified seeds 50501, 106, 107 and holdout 258 reach stone, cliff, shore and cliff respectively. Seed 112 tests the oath. Survey seeds 50501, 42, −1307 and 999999 cover sector seams and ground admission.
 * RRT1 page 101 publishes FIR1. Hearth saves only paid sector IDs. The LEV1 high byte carries the transient dodge clock and side. WLD1 command 267 carries the requested direction. No extra simulation or save mirror owns combat.
 * `NightHuntChecks`, `WayfireChecks` and `LeviathanSceneChecks` cover the cursor, receipt, map, draw limits and gesture guards. Host views, native routes and signed APK gameplay prove different things. Verify any changed path before marking it released.
-* Next work is separate from the 16 release source. Reserve page 102 for restored-watch crafting and 103 for hunt feedback. Review the integrated changes against the released tree before advancing the version. Keep this ledger and the signed release record together.
+* Pages 102 and 103 are now in use in Kilnfall. Keep this ledger and the signed release record together.
 
 ## Verified in the engine
 
