@@ -203,6 +203,8 @@ internal class RootsPanel(val page:Int,val p:IntArray,val forest:IntArray,val ge
         page==1 && p[17]==1->"Stand clear while it grows, then prune for bait"
         page==1 && (3..6).any { p[it]==131 }->"Prune for moss and leave a living shoot"
         page==1 && (3..6).any { p[it]==126 }->"Plant a seed, then prune the grown tree for bait"
+        page==1 && (3..6).any { p[it]==124 }->"Chop or aim at the trunk with Smart Cursor"
+        page==1 && (3..6).any { p[it]==125 }->"Take logs or tap the pile with Smart Cursor"
         page==1 && p[17]==5->"Take the wood. The stump will grow back."
         page==1 && p[17]==6->"Try planting nearby or take timber to Market"
         page==1->"Tap Chop near a trunk   /   W means wood"
