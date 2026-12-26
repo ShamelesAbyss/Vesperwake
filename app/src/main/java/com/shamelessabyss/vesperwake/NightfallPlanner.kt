@@ -109,7 +109,7 @@ private class WorldForge(activity:Activity,private val slot:WorldSlot,
         aside.full(scaleLabel)
         aside.full(comparison.view)
         inline.full(aside)
-        frame.addOnLayoutChangeListener { _,l,_,r,_,_,_,_,_ ->
+        columns.addOnLayoutChangeListener { _,l,_,r,_,_,_,_,_ ->
             val wide=r-l>=dp(660)
             if(wide!=split) {
                 split=wide
@@ -139,10 +139,17 @@ private class WorldForge(activity:Activity,private val slot:WorldSlot,
             window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE or
                 WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN)
             if(Build.VERSION.SDK_INT>=30) {
+                // The title and in-world hosts can both be immersive. The
+                // dialog owns one edge-to-edge window and reserves its own
+                // action area even while the navigation bar is transient.
+                window.setDecorFitsSystemWindows(false)
                 val lp=window.attributes
-                lp.setFitInsetsTypes(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
-                lp.setFitInsetsIgnoringVisibility(true)
+                lp.setFitInsetsTypes(0)
                 window.attributes=lp
+                frame.setOnApplyWindowInsetsListener { _,insets ->
+                    applyForgeSafeArea(shell, insets, dp(11), dp(4), dp(5))
+                    insets
+                }
             }
         }
         replace(modal)
@@ -150,6 +157,7 @@ private class WorldForge(activity:Activity,private val slot:WorldSlot,
         modal.window?.let {
             it.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
             it.setLayout(match,match)
+            frame.requestApplyInsets()
         }
         // The common modal owner has now run its default field decoration.
         for(box in listOf(name,seed)){
@@ -493,4 +501,15 @@ private class WorldForge(activity:Activity,private val slot:WorldSlot,
             },6)
         }
     }
+}
+
+/** Keep the artwork full bleed. Recompute from the design padding each time so
+ * IME animation and changes of display cannot accumulate extra margins. */
+@android.annotation.TargetApi(30)
+internal fun applyForgeSafeArea(shell:View, insets:WindowInsets, side:Int, top:Int, bottom:Int) {
+    val bars=insets.getInsetsIgnoringVisibility(WindowInsets.Type.systemBars() or
+        WindowInsets.Type.displayCutout() or WindowInsets.Type.mandatorySystemGestures())
+    val input=insets.getInsets(WindowInsets.Type.ime() or WindowInsets.Type.tappableElement())
+    shell.setPadding(side+maxOf(bars.left,input.left),top+maxOf(bars.top,input.top),
+        side+maxOf(bars.right,input.right),bottom+maxOf(bars.bottom,input.bottom))
 }

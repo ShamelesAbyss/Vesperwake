@@ -6,6 +6,8 @@
 
 ### World Forge · Starweave integration
 
+- [Android navigation regression](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52001731315/job/160783329194) opened Recents instead of submitting Classic 8. The full-screen Forge dialog now owns the inset calculation and recomputes the usable width. Rerun unchanged launch and signed journeys. The test covers a 126 px three-button area, keyboard, unfolded screen, side bars and return.
+
 - Work from `astra/apotheosis-noosphere18`. The Forge branch is included. [Engine audit and repeatable measurements](noosphere.md). Baseline `5ff250e0` pins EIDOLITH 0.5.0 at 8be5e885. All 110 Android tasks passed before live activation, with 527 Rust, nine extended and 18 boundary tests, plus 92 cross-build save comparisons. Recheck the manifest with `python tools/worldforge_pin.py`.
 - HYPERION samples large uncached terrain after an idle prime. BIOSPHERE II evaluates a local meadow for grazers and saplings. SYNAPSE now feeds the Field report through read-only RRT1 page 105. Run ForgeJourney for a Tiny 142 soil sample and Tiny 101 dig and zoom. Older slots have no new mandatory fields.
 - Keep the neural observer in tests at this checkpoint. Follow up with a bounded live feeding decision, stable traits, a restored habitat memory, and measured foreground and sustained device costs. Broader learning, breeding, companion and boss responses, wildlife migration, fluids and fold thermals remain open. Validate the player-facing changes individually.

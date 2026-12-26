@@ -16,6 +16,7 @@ import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
  * generator, clipboard, player choices or preferences are modified. */
 internal object ForgeControlChecks {
     fun verify(activity:Activity)=withAttachedAccessibilityFixture(activity) { fixture ->
+        if(android.os.Build.VERSION.SDK_INT>=30)checkSafeArea(activity)
         val values=IntArray(ForgeSpec.COUNT)
         val index=ForgeSpec.names.indexOf("Reservoir abundance")
         check(index>=0)
@@ -84,5 +85,34 @@ internal object ForgeControlChecks {
         val card=controls.entry.createAccessibilityNodeInfo()
         check(card.className==Button::class.java.name && card.isSelected && card.isClickable)
         check(controls.entry.performClick() && chosen)
+    }
+
+    @android.annotation.TargetApi(30)
+    private fun checkSafeArea(activity:Activity) {
+        val panel=android.widget.LinearLayout(activity).apply {
+            orientation=android.widget.LinearLayout.VERTICAL
+            addView(View(activity),android.widget.LinearLayout.LayoutParams(-1,0,1f))
+            addView(Button(activity).apply { text="Create World" },-1,126)
+        }
+        fun checkLayout(w:Int,h:Int,left:Int,right:Int,nav:Int,ime:Int) {
+            val bars=android.graphics.Insets.of(left,84,right,nav)
+            val keyboard=android.graphics.Insets.of(0,0,0,ime)
+            val insets=android.view.WindowInsets.Builder()
+                .setInsetsIgnoringVisibility(android.view.WindowInsets.Type.systemBars(),bars)
+                .setInsets(android.view.WindowInsets.Type.ime(),keyboard).build()
+            applyForgeSafeArea(panel,insets,29,10,13)
+            panel.measure(View.MeasureSpec.makeMeasureSpec(w,View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(h,View.MeasureSpec.EXACTLY))
+            panel.layout(0,0,w,h)
+            val button=panel.getChildAt(1)
+            check(button.left==left+29 && button.right==w-right-29)
+            check(panel.paddingTop==94 && button.height==126)
+            check(button.bottom==h-maxOf(nav,ime)-13)
+        }
+        checkLayout(1080,2400,0,0,126,0)
+        checkLayout(1080,2400,0,0,126,842)
+        checkLayout(1482,1536,0,0,56,0)
+        checkLayout(2400,1080,112,126,0,0)
+        checkLayout(1080,2400,0,0,126,0)
     }
 }
