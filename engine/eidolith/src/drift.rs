@@ -975,7 +975,13 @@ impl VesperWorld {
         }
         // Never displace an escape, support, lighting or digging action.
         if floor && !buried && !near && active.is_none() && choices[3] == 0 {
-            if let Some(v) = self.glasswick(p, x, y) {
+            let seam = self.glasswick(p, x, y);
+            let offer = if p[9] == 0 {
+                self.kiln_offer(p, x, y)
+            } else {
+                seam
+            };
+            if let Some(v) = offer {
                 choices[i] = v;
             }
         }
@@ -1001,6 +1007,7 @@ impl VesperWorld {
                 }
                 self.x = x as f64 + 0.5;
             }
+            delve::RAIN_KILN | delve::ICE_KILN => return self.quench_glass(v == delve::ICE_KILN),
             delve::WEST | delve::EAST => return self.fire_glass(x, y, p[9]),
             145 => return self.cut_drift(a, b + 1),
             146 => return self.cut_drift(a, b),
