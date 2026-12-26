@@ -33,6 +33,9 @@ internal class NightPackIcons(private val resources:Resources) {
     }
 
     private fun make(id:Int):Bitmap {
+        ArsenalFrames.forItem(id)?.let {
+            return Bitmap.createBitmap(it.badge(),32,32,Bitmap.Config.ARGB_8888)
+        }
         val px=IntArray(16*16)
         fun bar(x:Int,y:Int,width:Int,height:Int,color:Int) {
             for(j in y until y+height) for(i in x until x+width) px[j*16+i]=color

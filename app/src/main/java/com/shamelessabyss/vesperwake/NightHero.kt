@@ -39,9 +39,10 @@ internal object NightPortrait {
 
     fun compose(pixels:IntArray,worn:Int) {
         require(pixels.size==WIDTH*HEIGHT)
-        kitBlocks(worn,false) { l,t,w,h,c ->
+        kitBlocks(worn,false,true) { l,t,w,h,c ->
             for(j in Y+t until Y+t+h) for(i in X+l until X+l+w)
                 pixels[j*WIDTH+i]=c
         }
+        ArsenalArt.paintPortrait(pixels,worn)
     }
 }

@@ -4928,7 +4928,9 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 vkFgBatch.surveyor(sFrame,sx,sy,u,playerFacesLeft)
                 val kit=p.road?.scenery
                 val holding=kit!=null && kit.worn!=0 && !kit.dead &&
-                    kit.outfit(vkFgBatch,sx,sy,u,playerFacesLeft,sFrame,p.progress>0 || kit.page==1 || p.guideMode!=Tile.AIR)
+                    kit.outfit(vkFgBatch,sx,sy,u,playerFacesLeft,sFrame,
+                        p.progress>0 || (kit.page==1 && p.road?.duel!=true) || p.guideMode!=Tile.AIR,
+                        p.road?.wild,canAnimateField)
                 if(!holding && p.guideMode==Tile.AIR) Lanternfen.pick(vkFgBatch,sx,sy,u,playerFacesLeft,
                     p.upgraded,p.strideAfter,p.progress,canAnimateField)
             }
