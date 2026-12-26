@@ -2841,6 +2841,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private var reactionUntil=0L
     private var saveNotice: String? = null
     private var coastReceipt:String?=null
+    private var receiptPage=3
     private var coastUntil=0L
     private var mineNotice:String?=null
     private var mineReceipt:MiningReceipt?=null
@@ -3676,7 +3677,10 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     }
                     // Only acknowledge an accepted, paid command. The worker owns
                     // expiry so pausing cannot consume the time to read it.
+                    receiptPage=if(verb==155 || verb==156)2 else 3
                     coastReceipt=when(verb) {
+                        155,156 -> "Seam fired   /   +"+kotlin.math.abs(action.roots!!.p[9])+" Lumen"
+                        176 -> "Wick paid   /   +44 copper"
                         170 -> "Reeled in   /   +1 Lumen"
                         174 -> "Shoal netted   /   +2 Lumen"
                         175 -> "Salvaged   /   +1 copper ore"
@@ -4355,7 +4359,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         }
         latest = Frame(g.seed,g.groundElevation(Lanternfen.spill(g.seed)),a,left,top,rasterEpoch,terrainRaster,layers,raster,classicOverride,geology,rasterIndex,oreAppearance,wetLampTiles,x0,y0,g.x,g.y,strideBefore,strideAfter,surveyorFlight.pose,surveyorFlight.landingAge,time,stock.earth,stock.lumen,stock.moss,stock.stone,saveNotice,g.clockTicks,phase,weather,rainWindow,shelterSurvey.statusAt(g,sx,sy),animals,animalMotion,gate.revision,viewport.revision,motionLifecycle,reach,g.ownsMossboundPick,dig,building,buildCommitNotice,
             miningFraction,lit,RegionClimate.at(floor(g.x).toInt()),encounter.warning,encounter.resolve,encounter.isExhausted,reaction,g.currentSurveyStep(),selected,trailSnapshot,refreshTrailSurvey(g).route,surveyLine,camps,echoMark,camera,landmark,moths,strata,twoLights.page,mineNotice,mineReceipt,miningChips,mineFocus,seamFace,activeBellView,wisps.list(),holdPreview,stepPreview,lastStepCommit,campFootprint,g.isGrounded,visibility,road,wildScene,
-            coastReceipt?.takeIf { g.clockTicks<coastUntil && road?.roots?.page==3 && !road.roots.dead },grapple)
+            coastReceipt?.takeIf { g.clockTicks<coastUntil && road?.roots?.page==receiptPage && !road.roots.dead },grapple)
         // Publish the requested pose before doing any speculative work.
         // On a spare simulation pulse, warm a bounded part of the leading
         // edge. No unbounded jobs, JNI from the UI, or prefetch during saves.
