@@ -42,14 +42,31 @@ internal class NightDeck(context:Context,private val portrait:HeroPreview,privat
     private var lightTime=0
     private var focus=-1
     private var spell=false
-    fun combat(road:WaterRoad?,resolve:Int,armed:Boolean=false,mode:Tile=Tile.AIR,lumen:Int=0) {
+    private var counter=0
+    private var recovery=0
+    private var recoveryMax=1
+    fun combat(road:WaterRoad?,resolve:Int,armed:Boolean=false,mode:Tile=Tile.AIR,lumen:Int=0,
+               scene:LeviathanScene?=null) {
         tools[0].isActivated=cursor.smart
         tools[1].isActivated=cursor.fire
         tools[2].isActivated=cursor.locked
+        // Selected means the weapon is drawn. Activated means an actual lock.
+        // Both states survive mirroring and remapping of this same button.
+        tools[2].isSelected=armed
         if(health.update(road,resolve))invalidate()
         val state=road?.scenery
         val worn=state?.worn ?: 0
         val casting=road?.duel==true
+        val field=scene?.takeIf { armed && !casting && road?.roots?.dead==false }
+        val left=field?.recovery ?: 0
+        val answer=field?.riposte ?: 0
+        if(recovery!=left || counter!=answer) {
+            if(left>recovery) recoveryMax=left
+            if(counter==0 && answer>0) use.announceForAccessibility("Parried. Melee counter ready.")
+            recovery=left
+            counter=answer
+            invalidate()
+        }
         val action=when {
             casting || armed -> weapons.firstOrNull { worn.hasKit(it) } ?: 100
             mode.ordinal in 1..4 -> 100+mode.ordinal
@@ -130,7 +147,20 @@ internal class NightDeck(context:Context,private val portrait:HeroPreview,privat
         rim(canvas,hook,if(spell)focus/120f else if(hook.isActivated)1f else 0f)
         rim(canvas,mount,if(mount.isActivated)1f else 0f)
         rim(canvas,jump)
-        rim(canvas,use)
+        // Gold drains to ready, mint drains to the end of a parry opening.
+        // Keep recovery visible on the inner rim if both clocks are active.
+        if(counter>0) {
+            rim(canvas,use,counter/90f,0xff7cffe3.toInt())
+            if(recovery>0 && use.visibility==VISIBLE) {
+                val x=use.left+use.width*.5f
+                val y=use.top+use.height*.5f
+                val r=minOf(use.width,use.height)*.37f
+                stroke.color=0xffffc675.toInt()
+                stroke.alpha=(255*use.alpha).toInt()
+                stroke.strokeWidth=maxOf(1f,r*.08f)
+                canvas.drawArc(x-r,y-r,x+r,y+r,-90f,360f*recovery/recoveryMax,false,stroke)
+            }
+        } else rim(canvas,use,recovery.toFloat()/recoveryMax,0xffffc675.toInt())
         rim(canvas,interact)
     }
     private var deckBounds:NightLayout?=null

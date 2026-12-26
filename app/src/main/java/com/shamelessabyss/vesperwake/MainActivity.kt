@@ -1796,9 +1796,28 @@ class MainActivity : Activity(), MenuSaveOwner {
                 }
                 true
             }
+            val lock=nativeControl("Target lock",""){field.targetLock()}
+            fun switchWeapon():Boolean {
+                if(!field.gameplayAllowed)return false
+                if(!field.canChangeStance()) {
+                    field.cursor.message("Release aim and return to the trail to change weapons")
+                    return true
+                }
+                val draw=!field.fieldArmed
+                field.selectMode(Tile.AIR)
+                field.setWeaponDrawn(draw)
+                hotbar.refresh(stock,Tile.AIR)
+                val notice=if(draw)"Weapon drawn. Tap Target lock to track a patrol." else "Weapon sheathed. Pick ready."
+                field.announceForAccessibility(notice)
+                field.cursor.message(notice)
+                return true
+            }
+            lock.tooltipText="Tap to track · hold to draw or sheathe"
+            lock.setOnLongClickListener { switchWeapon() }
+            ViewCompat.replaceAccessibilityAction(lock,longAction,"Draw or sheathe weapon") { _,_-> switchWeapon() }
             val aux=listOf(nativeControl("Smart Cursor",""){field.cursor.toggleSmart()},
                 nativeControl("Aim mode",""){field.toggleAimMode()},
-                nativeControl("Target lock",""){field.targetLock()},auto,
+                lock,auto,
                 nativeControl("Cycle profile",""){field.cursor.cycle();deck?.requestLayout()})
             val layer=NightDeck(this,face,hotbar,
                 nativeControl("Survey","⌖") { showNightMap() },
@@ -1809,7 +1828,7 @@ class MainActivity : Activity(), MenuSaveOwner {
                 nativeControl("Mount","") { field.skill(260) },
                 nativeControl("Ward","") { field.skill(261) },
                 nativeControl("Interact","") { field.interact() },aux,field.cursor) { field.arrangeDeck(it) }
-            field.onCombatHud={ road,resolve,lumen -> layer.combat(road,resolve,field.fieldArmed,field.mode,lumen) }
+            field.onCombatHud={ road,resolve,lumen,scene -> layer.combat(road,resolve,field.fieldArmed,field.mode,lumen,scene) }
             deck=layer
             layer.refreshHero(hero)
             field.onPortraitKit={ face.showKit(it,compact=true) }
@@ -2546,7 +2565,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     @Volatile private var buttonUse=false
     val cursor=AureliaCursor(context)
     val huntFeedback=HuntFeedback(context)
-    private data class AimTap(val intent:MobileIntent,val grove:SmartGrove?,val patrol:PatrolLock?)
+    private data class AimTap(val intent:MobileIntent,val grove:SmartGrove?,val patrol:PatrolLock?,
+        val generation:Long,val tool:Long,val press:StrikePress?,val window:StrikeWindow?)
     private val attackTap=AtomicReference<AimTap?>(null)
     private val groveGrip=GroveGrip()
     private var presentedBuild:BuildPreview?=null
@@ -2584,7 +2604,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         return Tile.AIR
     }
     private val ability=SkillQueue()
-    var onCombatHud:((WaterRoad?,Int,Int)->Unit)?=null
+    var onCombatHud:((WaterRoad?,Int,Int,LeviathanScene?)->Unit)?=null
     private fun encodeAim(x:Double,y:Double):Int {
         val n=hypot(x,y)
         if(n<.12 || !n.isFinite())return 0
@@ -2593,7 +2613,14 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     fun startAttack() {
         if(!gameplayAllowed || !atPlayerCamera())return
         if(useSwitchback() || useHeldBuild() || campUse(resolvedControls()))return
-        cursor.press()
+        val combat=mode==Tile.AIR && (fieldArmed || latest?.road?.duel==true)
+        cursor.press(combat)
+        // With a lock the player already chose a bearing. A free press still
+        // permits an aim drag, and Aim Only retains release-to-confirm.
+        if(combat && cursor.locked && cursor.fire && resolvedControls().locked) {
+            cursor.stroke?.onDown=true
+            requestUse()
+        }
     }
     fun aimAttack(x:Float,y:Float) {
         if(gameplayAllowed && latest!=null)cursor.drag(x,y)
@@ -2622,7 +2649,12 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         val intent=if(released==null)resolvedControls() else mobile.directTap(released,p.x,p.y) ?: return
         if(!intent.aimActive)return
         if(mode==Tile.AIR) {
-            attackTap.set(AimTap(intent.copy(mineRequested=true),groveAim(p,intent),cursor.patrol))
+            val road=p.road
+            val window=if(fieldArmed && road!=null && !road.duel && road.wild!=null)
+                StrikeWindow(p.clockTicks,road.session,road.wild[10],p.rasterEpoch,p.leviathan?.recovery ?: 0)
+                else null
+            attackTap.set(AimTap(intent.copy(mineRequested=true),groveAim(p,intent),cursor.patrol,
+                controlsGeneration,buildModeRevision,if(released==null)cursor.stroke else null,window))
         } else {
             val shown=presentedBuild ?: return
             if(shown.generation!=controlsGeneration || shown.material!=mode || shown.status!=PlacementStatus.READY ||
@@ -2632,8 +2664,12 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         }
     }
     fun endAttack(commit:Boolean){
-        if(cursor.held && cursor.canCommit && commit && (!cursor.dragging || cursor.fire) &&
-            (mode!=Tile.AIR || !cursor.dragging && (!cursor.fire || cursor.shortPress())))requestUse()
+        val stroke=cursor.stroke
+        if(!commit)stroke?.cancel()
+        if(cursor.held && cursor.canCommit && commit && stroke?.onDown!=true &&
+            (!cursor.dragging || cursor.fire) &&
+            (mode!=Tile.AIR || (!cursor.dragging || stroke!=null) && (!cursor.fire || cursor.shortPress())))
+            requestUse()
         cursor.release()
     }
     fun skill(verb:Int) {
@@ -3186,8 +3222,15 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     }
     @Volatile var fieldArmed=false
         private set
+    fun canChangeStance():Boolean {
+        val road=packRoad() ?: return false
+        return gameplayAllowed && atPlayerCamera() && road.expedition && !road.duel &&
+            road.roots?.dead==false && road.verb!=11 && latest?.bell?.site==null &&
+            armedCamp==null && !stepLease.blocksOrdinary(aimRise) &&
+            !cursor.held && !cursor.direct && !mobile.aimHeld && !mobile.aimActive && !hardware.aiming
+    }
     fun setWeaponDrawn(draw:Boolean) {
-        cursor.dropPatrol()
+        cursor.cancel()
         fieldArmed=draw
         buildModeRevision++
         attackTap.set(null)
@@ -3753,7 +3796,12 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             }
             val mineInputGeneration=controlsGeneration
             val mineModeRevision=buildModeRevision
-            val tapUse=attackTap.getAndSet(null)
+            val heldStroke=cursor.stroke
+            val tapUse=attackTap.getAndSet(null)?.takeIf { tap ->
+                tap.generation==mineInputGeneration && tap.tool==mineModeRevision &&
+                    tap.press?.allows(true,false)!=false &&
+                    (tap.window==null || fieldArmed && latest?.road?.duel==false)
+            }
             val gesture=tapUse?.intent?.copy(moveAxis=mobile.moveAxis,moveVerticalAxis=mobile.moveVerticalAxis) ?: resolvedControls()
             val aimedPatrol=if(tapUse!=null)tapUse.patrol else cursor.patrol
             val grove=groveGrip.poll(gesture.aimActive && gesture.mineRequested,tapUse!=null,tapUse?.grove,
@@ -4229,7 +4277,14 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             val fight=duel?.takeIf { it[14] in 1..3 } ?: patrol
             val lockValid=!gesture.locked || if(duel!=null)aimedPatrol==null else
                 aimedPatrol?.admits(cursor.patrol,g.clockTicks)==true && latest?.rasterEpoch==g.terrainEpoch
-            if(lockValid && !groveGrip.blocks && fight!=null && (tapUse!=null || !travelling && g.clockTicks%3==0L) && (controlProfile.autoSwing || !weaponLatched) &&
+            val stroke=if(tapUse!=null)tapUse.press else heldStroke
+            val allowed=stroke?.allows(tapUse!=null,controlProfile.autoSwing)
+                ?: (tapUse!=null || controlProfile.autoSwing || !weaponLatched)
+            val recovery=if(patrol!=null) latest?.leviathan?.recovery ?: 0 else 0
+            val early=tapUse?.window
+            if(lockValid && !groveGrip.blocks && fight!=null && allowed &&
+                (early==null || patrol!=null && early.valid(g.clockTicks,nativeWorldSessionId,fight[10],g.terrainEpoch)) &&
+                (tapUse!=null || !travelling && (g.clockTicks%3==0L || recovery==1)) &&
                 camp==null && !treatedStep && armedCamp==null && !stepLease.blocksOrdinary(aimRise) &&
                 gesture.aimActive && gesture.mineRequested && mode==Tile.AIR && atPlayerCamera() &&
                 active && viewportGate===viewport && menuGate===gate && !gate.open &&
@@ -4237,7 +4292,11 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 val dx=(gesture.aimX*100).roundToInt()
                 val dy=(gesture.aimY*100).roundToInt()
                 val vector=(dx shl 16) or (dy and 65535)
-                if(nativeWorldRuntime?.waterRoad(nativeWorldSessionId,fight[10],258,vector,roadBuffer)==1) {
+                if(early!=null && early.waitForRecovery(g.clockTicks,recovery)) {
+                    // One pending direction only. New touches always win.
+                    attackTap.compareAndSet(null,tapUse)
+                } else if(nativeWorldRuntime?.waterRoad(nativeWorldSessionId,fight[10],258,vector,roadBuffer)==1) {
+                    stroke?.accepted()
                     // Refresh the existing save path for successful ranged spends only.
                     val gear=latest?.road?.scenery?.worn ?: 0
                     if(patrol!=null && (gear.hasKit(2) || gear.hasKit(23) || gear.hasKit(26)) &&
@@ -5303,7 +5362,11 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     }
                     val road=p.road
                     val stance=if(fieldArmed && road?.duel==false && !road.fighting && road.roots?.dead==false)
-                        "Weapon drawn   /   Select a tool to mine" else null
+                        when {
+                            (p.leviathan?.riposte ?: 0)>0 -> "Parried!   /   Strike in melee for a critical"
+                            cursor.patrol!=null -> "Tracking   /   Guard as the bolt arrives"
+                            else -> "Weapon drawn   /   Hold lock to sheathe"
+                        } else null
                     val status=(p.saveNotice ?: stance ?: bearing ?: wetHint ?: road?.takeIf {
                         it.roots?.open==true || it.duel || it.fighting || it.fieldNotice || it.skyNotice
                     }?.let { activeRoad ->
@@ -5385,6 +5448,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 if(BuildConfig.NIGHTFALL && p.road?.duel==true)
                     huntFeedback.draw(vkFgBatch,gAtlas,p.road,mx+(playerX-cx).toFloat()*u,
                         my+(playerY-cy).toFloat()*u,u,playerX,playerY)
+                if(fieldArmed && p.road?.duel==false && !p.exhausted)
+                    p.leviathan?.counterMark(vkFgBatch,mx+(playerX-cx).toFloat()*u,my+(playerY-cy).toFloat()*u,u)
                 p.leviathan?.shots(vkFgBatch,mx,my,cx,cy,u,latestCast,canAnimateField && !weatherMotionReduced)
                 if(hud.touchesReady) hud.drawLumen(vkFgBatch,mobile)
                 else if(gAtlas!=null) vkFgBatch.text(gAtlas,"Unfold or enlarge for thumb controls",10f*scale,120f*scale,13f*scale,0xffe4d9f2.toInt(),LumenQuadBatch.FLAG_CRITICAL)
@@ -5409,7 +5474,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         if(vulkanPresented) {
             cursor.camera(cx,cy,mx,my,u,p.road)
             onPortraitKit?.invoke(p.road?.scenery)
-            onCombatHud?.invoke(p.road,p.resolve,p.lumen)
+            onCombatHud?.invoke(p.road,p.resolve,p.lumen,p.leviathan)
             if(BuildConfig.NIGHTFALL && active && !menuGate.open && viewportPlaying && atPlayerCamera())
                 nightChart.observe(nativeWorldSessionId,p.clockTicks,p.x,p.y,p.rasterEpoch,
                     p.left,p.top,p.area.cols,p.area.rows,terrainCells,p.geology,p.visibility,

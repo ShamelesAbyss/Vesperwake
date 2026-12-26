@@ -114,14 +114,66 @@ internal class AureliaCursor(private val context:Context) {
                 message("Tracking patrol   /   "+enemy.hp+" HP")
             }
             else -> {
-                message(if(armed)"No hostile patrol in sight" else "Draw a weapon in Kit to track a patrol")
+                message(if(armed)"No hostile patrol in sight" else "Hold Target lock to draw your weapon")
                 return
             }
         }
         memory.clear();pinned=false
     }
     fun settings(owner:Activity):AlertDialog {
-        val form=LinearLayout(owner).apply {orientation=LinearLayout.VERTICAL;setPadding(20,8,20,8)}
+        val dp=owner.resources.displayMetrics.density
+        fun px(n:Int)=(n*dp+.5f).toInt()
+        val form=LinearLayout(owner).apply {orientation=LinearLayout.VERTICAL;setPadding(px(18),px(4),px(18),px(12))}
+        fun heading(title:String) {
+            form.addView(TextView(owner).apply {
+                FieldworkSkin.heading(this)
+                text=title
+                setPadding(0,px(12),0,px(4))
+            })
+        }
+        fun hint(label:String) {
+            form.addView(TextView(owner).apply {
+                text=label
+                setTextColor(FieldworkSkin.dim)
+                setPadding(0,px(4),0,px(8))
+            })
+        }
+        val pad=AimPractice(owner,!smart)
+        heading("Try your aim")
+        hint("Drag here. Gold follows your thumb. The diamond shows your aim. Inside the amber ring, the cursor rests.")
+        form.addView(pad,LinearLayout.LayoutParams(-1,px(112)))
+        fun adjust(name:String,initial:Int,low:Int,high:Int,change:(Int)->Unit={}):SeekBar {
+            val caption=TextView(owner).apply {
+                setTextColor(FieldworkSkin.seaGlass)
+                setPadding(0,px(6),0,0)
+            }
+            form.addView(caption)
+            return SeekBar(owner).apply {
+                max=high-low
+                minimumHeight=px(44)
+                thumbTintList=android.content.res.ColorStateList.valueOf(FieldworkSkin.amber)
+                progressTintList=android.content.res.ColorStateList.valueOf(FieldworkSkin.seaGlass)
+                progress=initial-low
+                fun update(n:Int) {
+                    caption.text="$name   $n%"
+                    contentDescription="$name, $n percent"
+                    change(n)
+                }
+                update(initial)
+                setOnSeekBarChangeListener(object:SeekBar.OnSeekBarChangeListener {
+                    override fun onProgressChanged(s:SeekBar,p:Int,user:Boolean)=update(p+low)
+                    override fun onStartTrackingTouch(s:SeekBar){}
+                    override fun onStopTrackingTouch(s:SeekBar){}
+                })
+                form.addView(this)
+            }
+        }
+        var currentZone=dead
+        val gain=adjust("Attack stick sensitivity",sensitivity,50,175){ pad.tune(currentZone,it) }
+        val zone=adjust("Attack stick dead zone",dead,5,45){ currentZone=it; pad.tune(it,gain.progress+50) }
+        heading("Direction and reach")
+        hint("Hold Target lock to draw or sheathe your weapon. Tap it to track a hostile. In Aim and Use, a locked strike starts on touch.")
+
         val move=CheckBox(owner).apply { text="Movement Stick Aim";isChecked=movement;form.addView(this) }
         val hook=CheckBox(owner).apply { text="Preview grapple anchor";isChecked=showHook;form.addView(this) }
         val holdTile=CheckBox(owner).apply {
@@ -140,36 +192,20 @@ internal class AureliaCursor(private val context:Context) {
         form.addView(TextView(owner).apply {
             text="Tap the world in Aim Only, then nudge up to two tiles per drag. Tap Use to confirm."
         })
-        val contact=Spinner(owner).apply {
-            adapter=ArrayAdapter(owner,android.R.layout.simple_spinner_dropdown_item,listOf(
+        heading("Touch and tile grid")
+        val contact=Spinner(owner,Spinner.MODE_DROPDOWN).apply {
+            FieldworkSkin.options(this,arrayOf(
                 "Touch aim · use global offset","Touch aim · under finger",
                 "Touch aim · 1 tile above","Touch aim · 2 tiles above","Touch aim · 3 tiles above"))
             setSelection(lift);form.addView(this)
         }
-        val gridChoice=Spinner(owner).apply {
-            adapter=ArrayAdapter(owner,android.R.layout.simple_spinner_dropdown_item,grids.map {"Tile grid · $it"})
+        val gridChoice=Spinner(owner,Spinner.MODE_DROPDOWN).apply {
+            FieldworkSkin.options(this,grids.map {"Tile grid · $it"}.toTypedArray())
             setSelection(grid);form.addView(this)
         }
-        fun slider(name:String,initial:Int,low:Int,high:Int):SeekBar {
-            val caption=TextView(owner)
-            form.addView(caption)
-            return SeekBar(owner).apply {
-                max=high-low
-                setOnSeekBarChangeListener(object:SeekBar.OnSeekBarChangeListener{
-                    override fun onProgressChanged(s:SeekBar,p:Int,user:Boolean){ caption.text="$name   "+(p+low)+"%" }
-                    override fun onStartTrackingTouch(s:SeekBar){}
-                    override fun onStopTrackingTouch(s:SeekBar){}
-                })
-                progress=initial-low
-                caption.text="$name   $initial%"
-                form.addView(this)
-            }
-        }
-        val alpha=slider("Grid opacity",opacity,5,65)
-        val gain=slider("Attack stick sensitivity",sensitivity,50,175)
-        val zone=slider("Attack stick dead zone",dead,5,45)
+        val alpha=adjust("Grid opacity",opacity,5,65)
         val id=key
-        return AlertDialog.Builder(owner).setTitle(names[profile]+" · targeting")
+        return FieldworkSkin.builder(owner).setTitle(names[profile]+" · targeting")
             .setView(ScrollView(owner).apply {addView(form)})
             .setNegativeButton("Cancel",null).setPositiveButton("Save"){_,_->
                 prefs.edit().putBoolean(id+"hook",hook.isChecked).putInt(id+"lift",contact.selectedItemPosition).putBoolean(id+"move",move.isChecked).putInt(id+"grid",gridChoice.selectedItemPosition)
@@ -187,17 +223,24 @@ internal class AureliaCursor(private val context:Context) {
         if(boss!=0 && (road?.wild?.get(11)!=boss || road?.wild?.get(14) !in 1..3))boss=0
     }
     fun cancel(){
+        stroke?.cancel()
+        stroke=null
         contact.cancel();direct=false;held=false;dragging=false;memory.clear()
         unlock();unit=0f;centered=false;pinned=false
     }
     fun shortPress()=SystemClock.uptimeMillis()-pressed<125
-    fun press(){
+    // One identity per physical contact, including a flick entirely between two ticks.
+    @Volatile var stroke:StrikePress?=null
+        private set
+    fun press(combat:Boolean=false){
+        stroke=if(combat)StrikePress() else null
         contact.disarm()
         pressed=SystemClock.uptimeMillis()
         floating.begin(if(nudge && !smart && pinned && !inDuel)memory.target(0.0,0.0,false,pressed) else null)
         held=true;dragging=false;lastTouch=pressed
     }
     fun release(){
+        stroke=null
         contact.disarm()
         if(dragging)memory.release(SystemClock.uptimeMillis())
         held=false;dragging=false;centered=false
@@ -338,7 +381,7 @@ internal fun AureliaCursor.draw(b:LumenQuadBatch,input:MobileIntent,cx:Double,cy
         input.smart || input.locked -> 0xffcb72
         else -> 0x72fbe0
     }
-    val continuous=input.locked || weapon && !input.smart
+    val continuous=input.locked || weapon
     val sx=mx+((if(continuous)point.x else x+.5)-cx).toFloat()*u
     val sy=my+((if(continuous)point.y else y+.5)-cy).toFloat()*u
     val h=u*(if(input.locked).55f+.08f*sin((tick%48)*.131f) else .48f)
@@ -349,8 +392,8 @@ internal fun AureliaCursor.draw(b:LumenQuadBatch,input:MobileIntent,cx:Double,cy
         b.rect(minOf(a,a1)-q,d-q,maxOf(a,a1)+q,d+q,hue)
         b.rect(a-q,minOf(d,d1),a+q,maxOf(d,d1),hue)
     }
-    val px=if(input.smart && cellX!=null)sx else mx+(point.x-cx).toFloat()*u
-    val py=if(input.smart && cellY!=null)sy else my+(point.y-cy).toFloat()*u
+    val px=if(!weapon && input.smart && cellX!=null)sx else mx+(point.x-cx).toFloat()*u
+    val py=if(!weapon && input.smart && cellY!=null)sy else my+(point.y-cy).toFloat()*u
     b.rect(px-q,py-q,px+q,py+q,hue)
     if(!valid && !input.smart && !weapon)for(i in -3..3){
         val a=sx+u*i*.09f;val d=sy-u*i*.09f

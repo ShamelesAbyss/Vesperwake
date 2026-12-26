@@ -236,7 +236,46 @@ internal object NightHuntChecks {
         println("PATROL_LOCK_PASS Tiny v2 LEV1 pair, held direction, explicit override, walls, corners, HP, ambiguity, session and hunt handoff")
     }
 
+    private fun verifyCounterlight() {
+        val hit=StrikePress()
+        check(hit.allows(false,false))
+        hit.accepted()
+        check(!hit.allows(true,true) && !hit.allows(false,false) && hit.allows(false,true))
+        hit.cancel()
+        check(!hit.allows(false,true))
+        val next=StrikePress()
+        check(next.allows(true,false))
+        val window=StrikeWindow(101,3,8,45,6)
+        check(window.valid(106,3,8,45) && !window.valid(110,3,8,45))
+        check(!window.valid(100,3,8,45) && !window.valid(102,4,8,45))
+        check(!window.valid(102,3,9,45) && !window.valid(102,3,8,46))
+        check(window.waitForRecovery(102,6) && window.waitForRecovery(105,2))
+        check(!window.waitForRecovery(106,1) && !window.waitForRecovery(106,0))
+        check(!StrikeWindow(101,3,8,45,7).waitForRecovery(102,7))
+        fun scene(timers:Int,hunt:Boolean=false):LeviathanScene {
+            val a=intArrayOf(0x4c455631,0,0,1,0,timers,0,0,393235,286,474,40)
+            val w=IntArray(28).apply {this[0]=0x574c4431;if(hunt){this[11]=1;this[14]=2}}
+            return checkNotNull(LeviathanScene.decode(a,a.size,w))
+        }
+        val clock=3 or (90 shl 8) or (20 shl 16)
+        val live=scene(clock)
+        check(live.riposte==90 && live.recovery==20)
+        for(empty in listOf(scene(clock,true),scene(3),scene(-1))) {
+            check(empty.riposte==0 && empty.recovery==0)
+        }
+        val crowded=LumenQuadBatch(23,reserveForHud=12)
+        live.counterMark(crowded,100f,100f,28f)
+        check(crowded.count==0)
+        val b=LumenQuadBatch(24,reserveForHud=12)
+        live.counterMark(b,100f,100f,28f)
+        check(b.count==11)
+        scene(1).counterMark(b,100f,100f,28f)
+        check(b.count==11)
+        println("COUNTERLIGHT_PASS single press, fast release, bounded recovery, stale state rejection, field rim and 11-quads")
+    }
+
     fun verify() {
+        verifyCounterlight()
         verifyPatrolLock()
         verifyReadout()
         verifyPlate()

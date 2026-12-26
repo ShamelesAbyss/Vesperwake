@@ -251,6 +251,20 @@ def exercise(args, adb, wait, tap, tap_id, nodes, position, stock, png, tap_sett
             resized=xy(wait("Use"))
             need(resized[2]-resized[0]<old_box[2]-old_box[0],"Attack control did not shrink")
             before_aim=stock()
+            if first>=14:
+                def change_stance(armed):
+                    key=wait("Target lock")
+                    need(key.get("long-clickable")=="true","Weapon switch unavailable")
+                    l,t,r,b=xy(key)
+                    x,y=(l+r)//2,(t+b)//2
+                    adb("shell","input","touchscreen","swipe",x,y,x,y,950,limit=20)
+                    settle()
+                    expected="true" if armed else "false"
+                    need(wait("Target lock").get("selected")==expected,"Wrong weapon stance")
+                    need(stock()==before_aim,"Weapon switch changed stock")
+                change_stance(True)
+                checkpoint(f"v{first+1}-drawn",armed=True,inventory=before_aim)
+                change_stance(False)
             tap("Aim mode")
             x0,y0,x1,y1=xy(wait("Use"))
             cx,cy=(x0+x1)//2,(y0+y1)//2

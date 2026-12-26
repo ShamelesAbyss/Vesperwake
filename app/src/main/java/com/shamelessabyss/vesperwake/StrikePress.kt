@@ -1,0 +1,27 @@
+// SPDX-License-Identifier: Apache-2.0
+package com.shamelessabyss.vesperwake
+
+/** Contact lifetime only. The worker can see the same physical press first as
+ * a held stick and then as a release packet. A release must never fire twice. */
+internal class StrikePress {
+    var onDown=false
+    @Volatile private var cancelled=false
+    private var used=false // world lane only
+    fun cancel() { cancelled=true }
+    fun accepted() { used=true }
+    fun allows(release:Boolean, repeat:Boolean)=!cancelled && (!used || !release && repeat)
+}
+
+/** LEV1 provides both clocks. A field tap in the final six ticks of recovery
+ * may wait for the same swing to finish. A later phase, terrain edit, target
+ * change or another accepted attack invalidates it. No damage is predicted. */
+internal class StrikeWindow(
+    private val issued:Long, private val session:Long, private val revision:Int,
+    private val terrain:Long, private val remaining:Int
+) {
+    fun valid(now:Long,liveSession:Long,liveRevision:Int,liveTerrain:Long):Boolean =
+        session>0 && session==liveSession && revision==liveRevision && terrain==liveTerrain &&
+            now-issued in 0L..8L
+    fun waitForRecovery(now:Long,left:Int):Boolean =
+        remaining in 2..6 && left in 2..remaining && now-issued in 0L until remaining.toLong()
+}

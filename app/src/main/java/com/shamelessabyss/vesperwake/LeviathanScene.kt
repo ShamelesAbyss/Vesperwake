@@ -51,6 +51,30 @@ internal class LeviathanScene private constructor(private val words: IntArray, p
         }
     }
 
+    // Preserve the low byte (LUMEN quality). Both timers are emitted by Rust.
+    val riposte=if(boss==0) (words[5] ushr 8 and 255).takeIf { it<=90 } ?: 0 else 0
+    val recovery=if(boss==0) (words[5] ushr 16 and 255).takeIf { it<=20 } ?: 0 else 0
+
+    /** A small split diamond over the hand. At most 12 quads, no idle work
+     * or independent animation clock. Both wings shorten with the opening. */
+    fun counterMark(b:LumenQuadBatch,x:Float,y:Float,u:Float) {
+        if(riposte<=0 || u<=0f || !b.canFitScene(12))return
+        val cy=y-1.33f*u
+        val q=maxOf(1f,u*.056f)
+        val reach=u*(.20f+.45f*riposte/90f)
+        b.rect(x-2*q,cy-3*q,x+2*q,cy+3*q,0xd5231832.toInt())
+        b.rect(x-q,cy-2*q,x+q,cy+2*q,GOLD)
+        b.rect(x-2*q,cy-q,x+2*q,cy+q,PEARL)
+        for(sign in -1..1 step 2) {
+            val tip=x+sign*reach
+            b.rect(minOf(x,tip),cy-q*.45f,maxOf(x,tip),cy+q*.45f,GREEN)
+            for(j in -1..1) {
+                val edge=tip+sign*(1-kotlin.math.abs(j))*q
+                b.rect(edge-q,cy+(j-1)*q,edge+q,cy+(j+1)*q,GREEN)
+            }
+        }
+    }
+
     private val links = HEADER + words[1]*SHOT
     private val actors = links + words[2]*LINK
 
