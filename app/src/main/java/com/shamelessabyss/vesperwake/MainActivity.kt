@@ -4814,7 +4814,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             ((hypot(point.x-x,point.y-y)-ToolRay.MIN_RANGE)/(ToolRay.MAX_RANGE-ToolRay.MIN_RANGE)).coerceIn(0.0,1.0)
             else aimStrength(input)
         if(point!=null && mine && input.smart && !input.locked && pick!=null)
-            return ToolRay.smartMine(x,y,input.aimX,input.aimY,range,pick,tile)?.let { Dig(it.x,it.y) }
+            return ToolRay.smartMine(x,y,input.aimX,input.aimY,range,pick,input.pickLane,tile)?.let { Dig(it.x,it.y) }
         val targets=ToolRay.trace(x,y,input.aimX,input.aimY,range,tile)
         return (if(mine) targets.mine else targets.build)?.let { Dig(it.x,it.y) }
     }

@@ -279,12 +279,13 @@ internal class AureliaCursor(private val context:Context,private val beforeChang
             centered=dragging
             return
         }
+        val continuing=dragging && !centered
         centered=false
         contact.retire();direct=false
         unlock()
         pinned=floating.absolute
         lastTouch=SystemClock.uptimeMillis()
-        if(pinned)memory.pin(ray,lastTouch) else memory.steer(ray,lastTouch)
+        if(pinned)memory.pin(ray,lastTouch) else memory.steer(ray,lastTouch,continuing)
         dragging=true
     }
     private fun sample(now:Long):WorldPoint? {
@@ -374,7 +375,12 @@ internal class AureliaCursor(private val context:Context,private val beforeChang
             (direct && fire && contact.holdingUse(now)) || (!manual && fire && base.mineRequested)
         val cursor=target ?: WorldPoint(x+ax*ToolRay.MAX_RANGE,y+ay*ToolRay.MAX_RANGE)
         return base.copy(aimX=ax,aimY=ay,aimActive=true,mineRequested=use,point=cursor,
-            smart=smart && !(pinned && target!=null && !tracking),locked=tracking,aimStick=FloatingAim.activeStick(base,manual))
+            smart=smart && !(pinned && target!=null && !tracking),locked=tracking,aimStick=FloatingAim.activeStick(base,manual),
+            pickLane=when {
+                !smart || tracking || direct -> ToolRay.PickLane.NONE
+                target!=null -> memory.pickLane
+                else -> base.pickLane
+            })
     }
 }
 
