@@ -2,6 +2,8 @@
 
 ## v0.0.13 · [Moonreach](release/v0.0.13.md)
 
+[Stable ARM64 release](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.13) · [Signed upgrade from Rainforge](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/51941620710)
+
 - Jump from the movement stick or on first contact with Jump. Tune up and down separately. Crouch, descend, lower a hook or ratchet up a shaft.
 - Keep a tapped block steady while moving. Smart Grove targets an eligible tree or fallen logs. A visible patrol can be tracked until sight or identity is lost.
 - Read hand-drawn actions and cooldowns, choose a Hero against a moonlit skyline, and use larger text with compact confirmation buttons.
