@@ -7,8 +7,10 @@ internal object HuntPlate {
     private const val SPLIT=8 or 16
     private const val QUADS=16
 
+    fun split(flags:Int)=flags and SPLIT==SPLIT
+
     fun cue(phase:Int,flags:Int,returnName:String?):String? {
-        if(flags and SPLIT!=SPLIT)return null
+        if(!split(flags))return null
         return when {
             phase==1 -> "Plate split   /   Block or dodge"
             phase==3 && flags and 1!=0 -> if(returnName==null) "Exposed core   |   Strike now"
@@ -22,7 +24,7 @@ internal object HuntPlate {
     fun draw(b:LumenQuadBatch,w:IntArray,x:Float,y:Float,u:Float,heroX:Double,heroY:Double,
              reserve:Int=0) {
         if(w.size!=28 || w[0]!=0x574c4431 || w[11] !in 1..10 || w[4]<=0 ||
-            w[14] !in 1..3 || w[5] and SPLIT!=SPLIT || u<=0f || !u.isFinite())return
+            w[14] !in 1..3 || !split(w[5]) || u<=0f || !u.isFinite())return
         val open=w[14]==3
         if((open && w[5] and 1==0) || !b.canFitScene(QUADS+reserve))return
         val cx=x+(w[2]/16.0-heroX).toFloat()*u
