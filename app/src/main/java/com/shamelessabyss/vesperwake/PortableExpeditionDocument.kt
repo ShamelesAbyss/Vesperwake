@@ -5,6 +5,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.CancellationSignal
 import android.os.ParcelFileDescriptor
+import com.shamelessabyss.vesperwake.core.ContinentalArchive
 import com.shamelessabyss.vesperwake.core.PortableWorldSave
 import com.shamelessabyss.vesperwake.core.PortableWorldSaveInput
 import com.shamelessabyss.vesperwake.core.PortableWorldSaveOutput
@@ -56,9 +57,9 @@ internal object PortableExpeditionDocument {
         return true
     }
 
-    fun createIntent(suggestedName:String)=Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+    fun createIntent(suggestedName:String,archive:Boolean=false)=Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
         addCategory(Intent.CATEGORY_OPENABLE)
-        type="application/octet-stream"
+        type=if(archive)"application/zip" else "application/octet-stream"
         putExtra(Intent.EXTRA_TITLE,suggestedName)
         putExtra(Intent.EXTRA_LOCAL_ONLY,true)
     }
@@ -98,15 +99,18 @@ internal object PortableExpeditionDocument {
     enum class Outcome { VERIFIED, NONEMPTY_DESTINATION, UNKNOWN_DESTINATION_LENGTH, READBACK_MISMATCH }
 
     /** Caller must supply the one URI from its own create-document result. */
-    fun writeAndVerify(resolver:ContentResolver,uri:Uri,bytes:ByteArray,stop:Stop):Outcome {
-        require(accepts(uri) && bytes.size<=PortableWorldSave.MAX_ENVELOPE_BYTES)
+    fun writeAndVerify(resolver:ContentResolver,uri:Uri,bytes:ByteArray,stop:Stop,archive:Boolean=false):Outcome {
+        val limit=if(archive)ContinentalArchive.MAX_BYTES else PortableWorldSave.MAX_ENVELOPE_BYTES
+        require(accepts(uri) && bytes.size in 1..limit)
         stop.checkpoint()
         // Some system pickers let users select Replace. Never open the URI in truncate mode.
         val output=resolver.openFileDescriptor(uri,"rw",stop.remote)
             ?: throw IOException("Could not open the selected document")
         val size=output.statSize
         ParcelFileDescriptor.AutoCloseOutputStream(output).use { stream ->
-            when(PortableWorldSaveOutput.writeEmpty(stream.channel,size,bytes,stop::stopped)) {
+            val result=if(archive)PortableWorldSaveOutput.writeArchive(stream.channel,size,bytes,stop::stopped)
+                else PortableWorldSaveOutput.writeEmpty(stream.channel,size,bytes,stop::stopped)
+            when(result) {
                 PortableWorldSaveOutput.Result.NONEMPTY -> return Outcome.NONEMPTY_DESTINATION
                 PortableWorldSaveOutput.Result.UNKNOWN_LENGTH -> return Outcome.UNKNOWN_DESTINATION_LENGTH
                 PortableWorldSaveOutput.Result.WRITTEN -> Unit
@@ -116,11 +120,11 @@ internal object PortableExpeditionDocument {
         stop.checkpoint()
         val input=resolver.openFileDescriptor(uri,"r",stop.remote)
             ?: throw IOException("Could not reopen the selected document")
-        val saved=ParcelFileDescriptor.AutoCloseInputStream(input).use { stream ->
-            PortableWorldSaveInput.read(stream,stop::stopped)
+        val matches=ParcelFileDescriptor.AutoCloseInputStream(input).use { stream ->
+            if(archive)ContinentalArchive.matches(stream,bytes,stop::stopped)
+            else PortableWorldSave.encode(PortableWorldSaveInput.read(stream,stop::stopped).originalBytes()).contentEquals(bytes)
         }
         stop.checkpoint()
-        return if(PortableWorldSave.encode(saved.originalBytes()).contentEquals(bytes))
-            Outcome.VERIFIED else Outcome.READBACK_MISMATCH
+        return if(matches) Outcome.VERIFIED else Outcome.READBACK_MISMATCH
     }
 }

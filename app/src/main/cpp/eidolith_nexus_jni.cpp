@@ -177,6 +177,7 @@ int32_t eidolith_world_create_oath_v1(int64_t, uint64_t, uint64_t, uint32_t, uin
 int32_t eidolith_world_profile_v1(const EidolithRuntime*);
 int32_t eidolith_world_terrain_query_v1(const EidolithRuntime*, int32_t, int32_t, uint8_t);
 uint64_t eidolith_world_decode_v2(EidolithRuntime* handle, const uint8_t* bytes, size_t len);
+int32_t vesperwake_archive_allowed_v1(const uint8_t* bytes, size_t len, uint64_t high, uint64_t low);
 int32_t eidolith_world_encode_v2(EidolithRuntime* handle, uint8_t* out_buf, size_t out_cap);
 int32_t eidolith_world_step_tick_v2(
     EidolithRuntime* handle,
@@ -981,6 +982,19 @@ Java_com_shamelessabyss_vesperwake_EidolithNativeRuntime_nativeWorldTerrainQuery
 // VSPR + VPC1 + WLD1 + RRT1 directory, bounded pages and LET1.
 // Mirror ContinentalSlotSave.MAX_BYTES and Rust MAX_NATIVE_SAVE_LENGTH.
 static constexpr jsize kMaxNativeSlot = 104 + 9 * 8192 + 38 + 4 + 50 + 40 + 262144 + 512 + 628 + 8;
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_shamelessabyss_vesperwake_EidolithNativeRuntime_nativeArchiveAllowed(
+    JNIEnv* env, jclass, jbyteArray bytes, jlong high, jlong low) {
+    if (!bytes) return JNI_FALSE;
+    const jsize len = env->GetArrayLength(bytes);
+    if (len <= 0 || len > kMaxNativeSlot) return JNI_FALSE;
+    std::vector<uint8_t> buf(static_cast<size_t>(len));
+    env->GetByteArrayRegion(bytes, 0, len, reinterpret_cast<jbyte*>(buf.data()));
+    if (env->ExceptionCheck()) return JNI_FALSE;
+    return vesperwake_archive_allowed_v1(buf.data(), buf.size(), static_cast<uint64_t>(high),
+        static_cast<uint64_t>(low)) == 1 ? JNI_TRUE : JNI_FALSE;
+}
+
 extern "C" JNIEXPORT jlong JNICALL
 Java_com_shamelessabyss_vesperwake_EidolithNativeRuntime_nativeWorldDecode(
     JNIEnv* env, jclass /*clazz*/, jlong handle, jbyteArray bytes) {

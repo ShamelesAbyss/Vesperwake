@@ -73,6 +73,17 @@ internal class HeroWardrobe(private val files:File,private val store:android.con
         val world=header(slot)?.split('/')?.getOrNull(2) ?: return true
         return !store.contains("oathHero."+world)
     }
+    // Require both directions of the local ledger to be clear. Rust also
+    // checks the actual committed snapshot for living, fallen and inherited oaths.
+    fun archiveId(item:WorldListing):UUID? {
+        val binding=item.binding?.takeIf { it.startsWith("continental/") } ?: return null
+        val world=binding.split('/').getOrNull(2) ?: return null
+        if(item.deleted || listing(item.slot).let { it.deleted || it.binding!=binding || it.name!=item.name } ||
+            store.contains("pending."+item.slot.name) || store.contains("oathHero."+world))return null
+        if(store.all.any { (key,value) -> value==world && (key.startsWith("oath.") ||
+                key.startsWith("retired.") || key.startsWith("pending.")) })return null
+        return UUID.fromString(world)
+    }
     fun record(slot:WorldSlot,oath:HeroOath):Boolean {
         val world=oath.world.toString()
         val id=oath.hero.toString()

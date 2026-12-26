@@ -429,6 +429,10 @@ internal class EidolithNativeRuntime : AutoCloseable {
             false
         }
 
+        fun archiveAllowed(bytes:ByteArray,id:java.util.UUID):Boolean = nativeLoaded && runCatching {
+            nativeArchiveAllowed(bytes,id.mostSignificantBits,id.leastSignificantBits)
+        }.getOrDefault(false)
+        @JvmStatic private external fun nativeArchiveAllowed(bytes:ByteArray,high:Long,low:Long):Boolean
         @JvmStatic private external fun nativeCreate(seed: Long, worldPreset: Int, displayHz: Int, sampleRateHz: Int): Long
         @JvmStatic private external fun nativeStep(
             handle: Long, timestampUs: Long, displayHz: Int, thermalSeverity: Int, audioFocus: Int,
