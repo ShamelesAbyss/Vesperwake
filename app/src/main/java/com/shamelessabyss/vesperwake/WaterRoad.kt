@@ -21,6 +21,8 @@ private class FieldAnimal(val name:String, val rig:Int, val tint:Int, bitmap:Str
         }
     }.toIntArray()
 }
+internal fun localSpecies(kind:Int):String?=fauna.getOrNull(kind-4)?.name
+
 private val fauna=arrayOf(
     FieldAnimal("Orbit ray",1,0x8496f6,".......+/......++#/....#####+/..#####*##/++#..####/......#+/.......+"),
     FieldAnimal("Void wyrm",1,0x784797,".#........+/..#....+#@##/..##...###*##/...##.##..@@/#..#####/####..+#"),

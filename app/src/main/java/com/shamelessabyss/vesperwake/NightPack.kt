@@ -334,7 +334,12 @@ internal class NightPack(
         entry("Wildlife nearby",observation.wildlife)
         entry("Sky and shelter",observation.weather)
         observation.pasture?.let { entry("Ground in growth",it) }
+        observation.forage?.let { animal ->
+            entry(animal.title,animal.trail+"\n"+animal.trace)
+        }
         entry("HYPERION  ·  Terrain",observation.terrain)
+        if(observation.pasture!=null)entry("A Cloudpine trick",
+            "Raise a Moon fir and leave room above a nearby stump. After ten seconds a tuft owl can bring a seed. Keep its flight path clear.")
         entry("SYNAPSE  ·  World simulation",observation.cost+"\n"+observation.age)
         content.full(text("Samples one Rust world step every 30 ticks. Timing excludes rendering. The record clears when the world reopens.",teal,14f))
     }
