@@ -2,11 +2,11 @@
 
 ## APOTHEOSIS progress ledger
 
-**Current checkpoint** · [Starweave 0.0.18](../release/v0.0.18.md) is in qualification. [Kilnfall 0.0.17](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.17) is the stable baseline. Its [source](https://github.com/ShamelesAbyss/Vesperwake/commit/d7d98b27598af3c1bb2bcfa30ade0d3b5df7c4a3) passed [signing](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/51997137637) and the [in-place update from Wayfire](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/51997874649). The production package and public download have SHA-256 `06edda6ee639d34a900d3b62a9728207165ad578ce442e7094fb361471354411`.
+**Current checkpoint** · [Drystone 0.0.19](../release/v0.0.19.md) is in qualification. [Starweave 0.0.18](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.18) is the stable baseline. Its [source](https://github.com/ShamelesAbyss/Vesperwake/commit/1469158b64a56b7555dcb536be1a060e771471b1) passed [signing](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52010483218) and the [in-place update from Kilnfall](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52011172518). Both local and public copies have SHA-256 `17a2d79ce7f822b634adebfdcf99c867ba20250ba0b39a5e936e513f0aa56219`.
 
 ### NOOSPHERE follow-up · Drystone
 
-The branch includes the Starweave tree `4250179d`. Bring in the final main merge and any qualification fixes before version promotion. Keep the signing source distinct from these changes.
+Includes the full Starweave release. The integrated Drystone gameplay tree passed 550 Rust tests, 13 extended tests, 18 FFI tests, strict Clippy, 92 legacy save comparisons and 110 Gradle tasks before version promotion. Repeat on release source.
 
 - `f5e28bac` reconstructs a Cloudpine tuft owl’s two nearest eligible stump memories from GRV1. In Tiny Unified 83, walk east to 328, fell and replant the Moon fir at 329. Let it mature. Reopen, walk to 331 and harvest the fir at 332. Give the owl ten seconds and a clear flight. Keep your seeds and check that one sapling survives another reopen. A blocked route or damaged roost cancels the offer. A player can replant first.
 - `fef7ba1d` gives a reachable daytime sprig to a single shared 4 → 3 → 3 CORTEX evaluator. HEREDITAS varies gait by founder, habitat and home. Only Unified gets this behavior. Collision, threat, feeding deadlines and directional choices still belong to the Rust animal. The genome is derived, no offspring or training is claimed. Seven paired routes had 299 differing nearby poses on four routes and 28 unchanged save checkpoints. One host replay measured p95 22.4 → 22.8 µs. Repeat on device.
