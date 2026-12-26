@@ -10,6 +10,8 @@ use crate::{
 };
 use std::sync::Mutex;
 
+mod hyperion;
+
 #[derive(Default)]
 pub(crate) struct RiverView(Mutex<Option<Window>>);
 
@@ -18,6 +20,7 @@ struct Window {
     cache: RevisionedViewCache,
     counts: [u64; 8],
     fringe: Fringe,
+    strips: hyperion::Strips,
 }
 
 // Cache *only* classified natural cells. The live journal, fluids and light are
@@ -113,6 +116,7 @@ impl VesperWorld {
             cache: RevisionedViewCache::new(w, h),
             counts: [0; 8],
             fringe: Fringe::default(),
+            strips: hyperion::Strips::default(),
         });
         if s.identity != identity || (s.cache.width, s.cache.height) != (w, h) {
             s.identity = identity;
@@ -126,8 +130,11 @@ impl VesperWorld {
             session_gen: self.world_session_id,
             content_rev: (u64::from(self.terrain_version()) << 1) | u64::from(sluice),
         };
+        let filled = s.strips.fill(self, &mut s.fringe, left, top, w, h);
         s.fringe.moved(left, top);
         s.cache.update(view, left, top, |x, y| s.fringe.sample(self, x, y, false));
+        // These are this update's misses, not hits from prior updates or page 97.
+        s.fringe.hits -= filled as u64;
         out.copy_from_slice(s.cache.cells());
         let after = s.cache.stats;
         s.counts[0] += 1;
@@ -233,6 +240,7 @@ impl VesperWorld {
         let f = &mut s.fringe;
         let Some((left, top)) = f.origin else { return out };
         let (w, h) = (s.cache.width, s.cache.height);
+        s.strips.idle(self, left, top, w, h);
         let (dx, dy) = f.direction;
         let across = if dx == 0 { 0 } else { h };
         let per_layer = across + if dy == 0 { 0 } else { w };
