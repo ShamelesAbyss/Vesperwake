@@ -30,12 +30,14 @@ internal class MobileHud(private val zoomChanged:(Float)->Unit,private val lookC
     val cameraBoundary get()=(thumbTop*height).toFloat()
     private var inMineMode=true
     private var preferences=ControlProfile()
+    @Volatile private var guide:StickPose?=null
     private var lastDensity=1f
     var intent=MobileIntent(); private set
 
     fun size(w:Int,h:Int,density:Float) {
         cancel()
         width=w.toFloat(); height=h.toFloat(); lastDensity=density
+        guide=null
         if(w<2 || h<2) return
         val r=min(preferences.sizeDp*density,min(width*.14f,height*.17f)).coerceAtLeast(1f)
         val expanded=width>=600f*density
@@ -45,7 +47,10 @@ internal class MobileHud(private val zoomChanged:(Float)->Unit,private val lookC
             deadZone=preferences.deadZonePercent/100.0,gain=preferences.sensitivity/100.0,fixed=preferences.fixed,
             dragAnywhere=preferences.dragAnywhere,aimSensitivity=preferences.aimSensitivity/100.0,
             smoothMovement=preferences.smoothMovement,followThumb=preferences.followThumb)
-        publish()
+        if(!preferences.fixed && preferences.restingGuide)guide=reducer.restingMoveStick()
+        // A new viewport or profile invalidates both old grip origins.
+        // Only a real finger release should leave a fading thumb behind.
+        publish(false)
     }
     fun profile(value:ControlProfile) {
         preferences=value.normalized()
@@ -174,10 +179,15 @@ internal class MobileHud(private val zoomChanged:(Float)->Unit,private val lookC
         val now=SystemClock.uptimeMillis()
         fun grip(current:StickPose?,fading:StickPose?,released:Long,held:Boolean,accent:Int) {
             val age=now-released
-            val pose=current ?: fading?.takeIf { age in 0..179 } ?: return
+            val movement=accent==0xffd795
+            val recent=if(current==null && age in 0..179)fading else null
+            // This hint is paint only. A floating grip still anchors to the
+            // actual touch, including when a second finger already owns aim.
+            val pose=current ?: recent ?: (if(movement)guide else null) ?: return
             val strength=when {
                 held -> 1f
-                current==null -> 1f-age/180f
+                recent!=null -> 1f-age/180f
+                movement -> .48f
                 else -> .27f
             }
             val a=(255*preferences.opacity/100*strength).toInt().coerceIn(0,255)
@@ -208,10 +218,25 @@ internal class MobileHud(private val zoomChanged:(Float)->Unit,private val lookC
             val ky=y+(pose.dy*.68).toFloat()
             circle(kx,ky,r*.29f,(a shl 24) or accent,13)
             circle(kx,ky,r*.25f,(a shl 24) or 0x513b87,11)
-            if(accent==0xffd795) for(row in 0..1)for(i in -3..3){
-                val xx=x+i*.054f*r
-                val yy=y+r*(-.87f+row*.12f+abs(i)*.035f)
-                batch.rect(xx-.031f*r,yy-.027f*r,xx+.031f*r,yy+.027f*r,(a shl 24) or 0x90ffdf,ink)
+            if(movement) {
+                // Twin rising fletches and a single falling feather. A bright
+                // rim means the configured stroke has crossed its threshold.
+                val vertical=held && abs(pose.dy)>=abs(pose.dx)*.85
+                fun chevron(direction:Int,row:Int,lit:Boolean,tint:Int) {
+                    val color=(a shl 24) or (if(lit)0xfff7ce else tint)
+                    for(i in -3..3) {
+                        val xx=x+i*.057f*r
+                        val yy=y+direction*r*(.85f-row*.12f-abs(i)*.044f)
+                        batch.rect(xx-.031f*r,yy-.036f*r,xx+.031f*r,yy+.036f*r,color,ink)
+                    }
+                }
+                if(preferences.stickJump) {
+                    val up=vertical && -controls.moveVerticalAxis>=preferences.jumpThreshold/100.0
+                    chevron(-1,0,up,0x85fbd9)
+                    chevron(-1,1,up,0x85fbd9)
+                }
+                if(preferences.stickDown && BuildConfig.NIGHTFALL)
+                    chevron(1,0,vertical && controls.moveVerticalAxis>=preferences.downThreshold/100.0,0xffbb81)
             }
         }
         grip(controls.moveStick,fadeMove,moveReleased,controls.moveHeld,0xffd795)
