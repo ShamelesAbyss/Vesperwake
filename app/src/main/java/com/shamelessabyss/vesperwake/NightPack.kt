@@ -550,6 +550,7 @@ internal class NightPack(
             1 -> {
                 note("Read the mark","Watch the main danger band and the separate flank tile. Move clear or jump above both. A low roof three to five tiles overhead guards against Lightning, Ember and Meteor.")
                 note("Answer on Trail","During the warning choose Deflect for Snare, Quake, Undertow, Gust, Fracture or Meteor. Choose Ground for Thorns, Silence, Lightning, Ember or Spores. The correct answer protects you. A return takes tighter timing.")
+                note("Swing and climb","Aim at a solid face overhead and tap Hook. Jump, then tap Jump again in the air to draw in the line. Each tap winds it a little farther. Steer across the shaft and tap Hook again to let go.")
                 note("Perfect defense","Tap the shield just before contact while still inside the mark, or leave danger in the last third of a second in Deep Country or River. The Star Mantle widens the dodge window to half a second. A perfect defense restores 40 focus.")
                 note("Two openings","Aim for the moving gold target to crack the shell. That hit cannot finish a hunt. Defend the impact and wait for the core to open. Twin knives and the Fen sickle can strike twice. A perfect defense adds 50% to a normal counter.")
                 note("Split the plate","Land a heavy strike, Throw axe, Frost arrow or Bell pulse on the moving mark. Watch for the split shell, then defend. When the halves spread, your counters and returned spells hit 40% harder until the next warning.")

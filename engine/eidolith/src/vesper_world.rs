@@ -891,6 +891,7 @@ impl VesperWorld {
         };
         let wading = self.pool_depth(self.x.floor() as i32, (self.y+0.65).floor() as i32)
             .is_some_and(|depth|depth >= 250);
+        self.wind_hook(jump);
         let (drift, pull) = self.action_step(axis);
         let riding = self.wild.action.riding;
         let next_x = self.x + drift + axis * if wading {0.068} else if riding {0.155} else {0.11};

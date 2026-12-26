@@ -134,6 +134,7 @@ impl VesperWorld {
             96 => return self.grove_view_key(),
             97 => return self.prepare_fringe(),
             98 => return self.waypoints(),
+            99 => return self.cord_page(),
             128..=191 => return self.grove_view_page((page - 160) * 4),
             _ => return p,
         }

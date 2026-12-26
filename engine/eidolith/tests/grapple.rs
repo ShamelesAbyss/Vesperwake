@@ -89,8 +89,55 @@ fn player_dug_shaft_uses_the_same_hook_for_preview_latch_and_removal() {
         assert!(rt.road_use(sid, revision, 259, -100 & 65535));
         rt.vesper_step_tick(0., false);
         assert_eq!(rt.presentation_page(96)[20], 1);
+        let start = rt.presentation_page(99);
+        assert_eq!(&start[..3], &[0x43524431, x, y + 2]);
+        let on_floor = rt.vesper().y;
+        let before = rt.vesper_encode();
+        assert_eq!(start, rt.presentation_page(99));
+        assert_eq!(rt.vesper_encode(), before);
+        rt.vesper_step_tick(0., true);
+        rt.vesper_step_tick(0., false);
+        rt.vesper_step_tick(0., true);
+        let wound = rt.presentation_page(99);
+        assert_eq!(wound[0], start[0]);
+        assert!(
+            wound[4] < start[4] && wound[3] >= wound[4],
+            "{start:?} {wound:?}"
+        );
+        for _ in 0..90 {
+            rt.vesper_step_tick(0., false);
+            let frame = rt.presentation_page(99);
+            assert_eq!(
+                frame[0],
+                start[0],
+                "seed {seed} pose {},{}",
+                rt.vesper().x,
+                rt.vesper().y
+            );
+            assert!(frame[6..].iter().all(|q| q.abs() < 13 * 1024));
+        }
+        assert!(
+            rt.vesper().y < on_floor - 0.36,
+            "winch failed to lift {} at {}",
+            seed,
+            rt.vesper().y
+        );
         assert!(rt.road_use(sid, rt.vesper().wild_frame()[10] as u32, 259, 0));
+        assert_eq!(rt.presentation_page(99), [0; 28]);
+        for _ in 0..90 {
+            rt.vesper_step_tick(0., false);
+        }
+        let revision = rt.vesper().wild_frame()[10] as u32;
+        assert!(rt.road_use(sid, revision, 259, -100 & 65535));
+        rt.vesper_step_tick(0., false);
+        assert_ne!(rt.presentation_page(99)[0], 0);
+        let mut other = EidolithRuntime::new(Default::default()).unwrap();
+        other.vesper_decode(&rt.vesper_encode()).unwrap();
+        assert_eq!(other.presentation_page(99), [0; 28]);
         mine(&mut rt, sid, x, y + 2);
+        rt.vesper_step_tick(0., false);
+        assert_eq!(rt.presentation_page(99), [0; 28]);
+        assert_eq!(rt.presentation_page(96)[20], 0);
         assert_eq!(rt.presentation_page(up), [0; 28]);
     }
 }

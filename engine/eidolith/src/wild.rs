@@ -1,6 +1,7 @@
 //! WLD1 is an opt-in extension to VPC1. No changes to Classic or TRL1.
 mod neighbours;
 mod aurelia;
+mod cord;
 use crate::{
     cataclysm::{History, Identity},
     vesper_world::VesperWorld,

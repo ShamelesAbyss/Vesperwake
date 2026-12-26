@@ -2977,11 +2977,13 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         val stag=rootsScratch[23]==1
         val focus=rootsScratch[24];val shotX=rootsScratch[25]
         val shotY=rootsScratch[26];val shot=rootsScratch[27]
+        val cord=if(hooked && read(99) && Mooring.accepts(rootsScratch,anchorX,anchorY))
+            rootsScratch.copyOf() else null
         val trees=groveWindow.read(sid,left,cols,groveKey) { id,out,offset ->
             if(!read(id))false else { rootsScratch.copyInto(out,offset); true }
         } ?: return null
         return RootsPanel(page,p,trees,if(page==2 || p[2]==1)columns(70,4) else IntArray(0),river,worn,RootsPanel.victoryMask(wild),
-            groveKey[6],groveKey[7],groveKey[8],groveKey[9],groveKey[10],groveKey[11],groveKey[12],groveKey[13],groveKey[14],groveKey[15],riding,guarding,ward,rest,hooked,anchorX,anchorY,stag,focus,shotX,shotY,shot)
+            groveKey[6],groveKey[7],groveKey[8],groveKey[9],groveKey[10],groveKey[11],groveKey[12],groveKey[13],groveKey[14],groveKey[15],riding,guarding,ward,rest,hooked,anchorX,anchorY,stag,focus,shotX,shotY,shot,cord)
     }
     private var roadTarget:RoadTarget?=null
     private var roadDown:RoadTarget?=null
