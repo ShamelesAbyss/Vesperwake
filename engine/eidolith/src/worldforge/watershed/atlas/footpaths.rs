@@ -8,7 +8,9 @@ use crate::{
     vesper_world::{VesperWorld, PLACE_READY, TILE_AIR},
 };
 
-struct Hike {
+// The full coordinate-directed matrix keeps its fast edit controls. Public
+// expeditions below hold the pick once per physics tick, including on cliffs.
+struct Hike<const HELD: bool = false> {
     w: VesperWorld,
     sid: u64,
     event: u64,
@@ -19,7 +21,7 @@ struct Hike {
     placed: u32,
 }
 
-impl Hike {
+impl<const HELD: bool> Hike<HELD> {
     fn step(&mut self, axis: f64, jump: bool) {
         self.w.step_tick(axis, jump);
         self.steps += 1;
@@ -43,10 +45,32 @@ impl Hike {
         self.w.x.floor() as i32
     }
     fn mine(&mut self, x: i32, y: i32) -> bool {
-        self.event += 1;
-        let ok = self.w.mine(self.sid, self.event, x, y);
-        self.dug += u32::from(ok);
-        ok
+        if !HELD {
+            self.event += 1;
+            let ok = self.w.mine(self.sid, self.event, x, y);
+            self.dug += u32::from(ok);
+            return ok;
+        }
+        self.hold_pick(x, y, false)
+    }
+    fn hold_pick(&mut self, x: i32, y: i32, jump_on_break: bool) -> bool {
+        use crate::vesper_world::{MINE_MINED, MINE_WORKING};
+        let ticks = self.w.required_mining_ticks(self.w.tile(x, y));
+        for tick in 1..=ticks {
+            self.step(0., jump_on_break && tick == ticks);
+            self.event += 1;
+            match self.w.work_mine(self.sid, self.event, x, y) {
+                MINE_WORKING => assert!(tick < ticks),
+                MINE_MINED => {
+                    assert_eq!(tick, ticks, "early strike at {x},{y}");
+                    assert_eq!(self.w.tile(x, y), TILE_AIR);
+                    self.dug += 1;
+                    return true;
+                }
+                _ => return false,
+            }
+        }
+        false
     }
     fn build(&mut self, x: i32, y: i32) -> bool {
         for tile in [3, 2, 1, 4] {
@@ -87,15 +111,25 @@ impl Hike {
                 }
             }
         }
-        self.step(0., true);
+        if HELD && self.w.inventory.iter().sum::<i32>() == 0 {
+            // Out of stock on a temporary pillar. Start the jump on the
+            // final pick stroke, while the support still holds our weight.
+            // If there is no safe support to reclaim, follow the cave lip.
+            if self.w.natural(x, y) != TILE_AIR || self.w.flowing(x, y - up) {
+                return false;
+            }
+            assert!(self.hold_pick(x, y, true), "last foothold {x} {y}");
+        } else {
+            self.step(0., true);
+        }
         for _ in 0..17 {
             if self.w.y + 0.72 < f64::from(y - up) {
                 // Reuse a temporary foothold when scaling a tall face.
                 // Never mine native rock out from under the landing.
-                if self.w.edits.get(&(x, y)).is_some_and(|&t| t != TILE_AIR)
+                let recover = self.w.edits.get(&(x, y)).is_some_and(|&t| t != TILE_AIR)
                     && self.w.natural(x, y) == TILE_AIR
-                    && !self.w.flowing(x, y - up)
-                {
+                    && !self.w.flowing(x, y - up);
+                if recover && !HELD {
                     assert!(self.mine(x, y));
                 }
                 if !self.build(x, y - up) {
@@ -111,6 +145,14 @@ impl Hike {
                 }
                 self.rest();
                 assert_eq!(self.floor(), y - up);
+                // A held strike cannot reclaim the lower block in mid-jump.
+                // Put the next step down first and recover from firm footing.
+                if recover && HELD {
+                    // A moving face can become blocked before the second
+                    // foothold lands. Leave it, earn fresh material nearby
+                    // if needed. Only MINE_MINED contributes any stock.
+                    self.mine(x, y);
+                }
                 return true;
             }
             self.step(0., false);
@@ -417,7 +459,7 @@ fn hike(w: VesperWorld, seed: i64, size: Size, sworn: bool) {
     let p = w.world_plan().unwrap();
     let atlas = p.watershed.as_ref().unwrap().atlas.as_ref().unwrap();
     let sites = atlas.places.map(|(x, y)| (x, y - p.y_offset));
-    let mut h = Hike {
+    let mut h = Hike::<false> {
         w,
         sid: 1,
         event: 0,
@@ -497,14 +539,14 @@ fn hike(w: VesperWorld, seed: i64, size: Size, sworn: bool) {
 // No plan, reservation, hidden WAY1 address, or map oracle. Walk beside
 // the exposed surface. Read only from the public player frames until
 // an arrival is confirmed. The cap can be recognized in either direction.
-fn public_route(size: Size, seed: i64) {
+fn public_route(size: Size, seed: i64, style: usize) {
     let key = WorldKey {
         size,
         seed,
         id: [35; 16],
     };
-    let mut h = Hike {
-        w: VesperWorld::begin_continental_versioned(key, UNIFIED, 1).unwrap(),
+    let mut h = Hike::<true> {
+        w: VesperWorld::begin_forged(key, 1, preset(style)).unwrap(),
         sid: 1,
         event: 0,
         steps: 0,
@@ -513,7 +555,7 @@ fn public_route(size: Size, seed: i64) {
         dug: 0,
         placed: 0,
     };
-    println!("SCOUT {size:?} seed={seed} start={}", h.col());
+    println!("SCOUT style={style} {size:?} seed={seed} start={}", h.col());
     let seam = h.w.roots_frame(4)[21];
     h.walk(seam);
     let lip = h.floor();
@@ -540,6 +582,20 @@ fn public_route(size: Size, seed: i64) {
     for _ in 0..size.dimensions().0 * 2 {
         let x = h.col() + direction;
         h.walk(x);
+        // Don't keep following a cave under a ridge and end up chiselling
+        // through an unobserved landmark from below. Stand at the entrance
+        // and climb past an overhead lip while it is still within reach.
+        while (3..=12).any(|up| h.w.tile(x, h.floor() - up) != TILE_AIR) {
+            let before = h.floor();
+            for up in 3..=4 {
+                if h.w.tile(x, before - up) != TILE_AIR {
+                    assert!(h.mine(x, before - up), "roof at {x} {before}");
+                }
+            }
+            if !h.climb(before - 2) {
+                break;
+            }
+        }
         let y = h.floor();
         if prior != Some(y) {
             band.fill(0);
@@ -607,12 +663,12 @@ fn public_route(size: Size, seed: i64) {
     assert_eq!(h.w.roots_frame(98)[1], 0x1ff);
     h.visit(1);
     println!(
-        "PUBLIC_ROUTE {size:?} seed={seed} ticks={} jumps={} dug={} built={} mask=511",
+        "PUBLIC_ROUTE style={style} {size:?} seed={seed} ticks={} jumps={} held={} built={} mask=511",
         h.steps, h.jumps, h.dug, h.placed
     );
 }
 
-impl Hike {
+impl<const HELD: bool> Hike<HELD> {
     fn earn_pick(&mut self, bore: i32, depth: i32) {
         // First Light Below has flint in its cap, then copper on the
         // west wall. Earn the pick before going down to Honey Saint.
@@ -645,7 +701,7 @@ impl Hike {
 #[test]
 fn public_signs_from_landing_to_both_coasts_and_the_vault() {
     for seed in [142, 12, -905, HOLDOUT] {
-        public_route(Size::Tiny, seed);
+        public_route(Size::Tiny, seed, 0);
     }
 }
 
@@ -653,7 +709,7 @@ fn public_signs_from_landing_to_both_coasts_and_the_vault() {
 #[ignore = "opt-in coast-to-coast player survey through Titanic"]
 fn public_signs_on_larger_continents() {
     for size in Size::ALL.into_iter().skip(1) {
-        public_route(size, HOLDOUT);
+        public_route(size, HOLDOUT, 0);
     }
 }
 
@@ -671,11 +727,34 @@ pub(super) const STYLES: &[&[(usize, i8)]] = &[
     &[(8, 2), (10, 1), (15, -2), (18, 3), (22, 2), (23, -2)],
 ];
 
-fn forged(style: usize, size: Size, seed: i64, sworn: bool) {
+fn preset(style: usize) -> ForgeConfig {
     let mut config = ForgeConfig::default();
     for &(slot, value) in STYLES[style] {
         config.0[slot] = value;
     }
+    config
+}
+
+#[test]
+fn forged_public_signs_and_held_pick() {
+    for style in 1..STYLES.len() {
+        public_route(Size::Tiny, [142, -905, HOLDOUT][style % 3], style);
+    }
+}
+
+#[test]
+#[ignore = "opt-in timed expeditions with only public bearings through Titanic"]
+fn forged_public_signs_and_held_pick_on_larger_continents() {
+    for (style, size) in [1, 2, 4, 5, 8, 3]
+        .into_iter()
+        .zip(Size::ALL.into_iter().skip(1))
+    {
+        public_route(size, HOLDOUT, style);
+    }
+}
+
+fn forged(style: usize, size: Size, seed: i64, sworn: bool) {
+    let config = preset(style);
     let key = WorldKey {
         size,
         seed,
