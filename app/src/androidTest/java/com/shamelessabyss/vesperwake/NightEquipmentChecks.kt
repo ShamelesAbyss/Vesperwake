@@ -233,7 +233,88 @@ internal object NightEquipmentChecks {
         check(chart.pixels(300,100,chart.fit(300,100)).size==30_000)
     }
 
+    private fun verifyWarnings() {
+        val shape=HashSet<Int>()
+        val mark=LumenQuadBatch(54)
+        val view=LumenQuadBatch(320,64)
+        for(effect in 1..11) {
+            val p=IntArray(28).apply {
+                this[0]=0x574c4431; this[4]=180; this[6]=120; this[7]=if(effect%2==0) 4 else -4
+                this[11]=1+effect%10; this[12]=117; this[13]=3; this[14]=1; this[15]=30
+                this[17]=-7; this[18]=3; this[19]=effect; this[20]=2
+            }
+            val road=WaterRoad(IntArray(28),1L,p)
+            for(u in floatArrayOf(15f,32f,61f)) {
+                val cx=-6.5
+                val cy=3.0
+                val x=240f
+                val y=202f
+                val span=2.5f*u
+                mark.clear()
+                AttackWarningArt.draw(mark,effect,x,y,span,u,.75f,true)
+                check(mark.count in 1..54 && mark.dropped==0)
+                var hash=1
+                for(i in 0 until mark.count) {
+                    val a=i*16
+                    val l=mark.floats[a];val r=mark.floats[a+2]
+                    val t=mark.floats[a+1];val d=mark.floats[a+3]
+                    check(l<r && l>=x-span && r<=x+span && t<d && d<y && t>=y-3f*u)
+                    check(mark.flags[i]==LumenQuadBatch.FLAG_CRITICAL)
+                    if(i<mark.count-6) for(j in 0..3) hash=31*hash+mark.floats[a+j].toBits()
+                }
+                if(u==32f) check(shape.add(hash)) // distinguishable without color
+                fun render(state:Int):Boolean {
+                    p[14]=state
+                    val before=p.copyOf()
+                    view.clear()
+                    road.manifestation(view,x,y,cx,cy,u,1.0,1.0,59L)
+                    check(p.contentEquals(before) && view.dropped==0)
+                    // The production draw must include exactly the same fixed
+                    // attack symbol, even after changing the weak-point socket.
+                    fun lane(center:Float,half:Float)=(0 until view.count).any {
+                        val j=it*16
+                        view.flags[it]==LumenQuadBatch.FLAG_CRITICAL &&
+                            view.floats[j]==center-half && view.floats[j+2]==center+half &&
+                            view.floats[j+1]==y-1.8f*u && view.floats[j+3]==y
+                    }
+                    val warning=state==1 || state==2
+                    check(lane(x,span)==warning)
+                    check(lane(x+p[7]*u,.5f*u)==warning)
+                    return (0..view.count-mark.count).any { start ->
+                        (0 until mark.count).all { i ->
+                            view.flags[start+i]==mark.flags[i] && (0..15).all { j ->
+                                view.floats[(start+i)*16+j]==mark.floats[i*16+j]
+                            }
+                        }
+                    }
+                }
+                check(render(1))
+                p[2]+=64; p[3]-=32
+                check(render(2))
+                check(!render(3) && !render(4) && !render(5))
+                // Windup affects the paired details, never the silhouette.
+                view.clear()
+                AttackWarningArt.draw(view,effect,x,y,span,u,0f,true)
+                val firstAccent=(mark.count-6)*16
+                check((0 until firstAccent).all { view.floats[it]==mark.floats[it] })
+                check((firstAccent until mark.count*16).any { view.floats[it]!=mark.floats[it] })
+                for(progress in listOf(0f,1f)) {
+                    view.clear()
+                    AttackWarningArt.draw(view,effect,x,y,span,u,progress,false)
+                    check(view.count==mark.count)
+                    if(progress==0f) view.floats.copyInto(mark.floats,0,0,mark.count*16)
+                    else for(i in 0 until mark.count*16) check(view.floats[i]==mark.floats[i])
+                }
+                val tight=LumenQuadBatch(mark.count-7)
+                AttackWarningArt.draw(tight,effect,x,y,span,u,.5f,true)
+                check(tight.count==0 && tight.dropped==0)
+            }
+        }
+        println("HUNT_WARNING_PASS 11 silhouettes, fixed anchors, three scales, active states, reduced motion, 54 quads")
+    }
+
     fun verify() {
+        verifyWarnings()
         NightLoadoutChecks.verify()
         val invalid=NightStores.from(IntArray(28),IntArray(2),IntArray(0),IntArray(1))
         check(invalid.home==null && invalid.dropped==null && invalid.supplies.isEmpty())
