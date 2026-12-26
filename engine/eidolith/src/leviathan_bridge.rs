@@ -804,7 +804,9 @@ impl VesperWorld {
                 shield_dir_y: 0.0,
                 shield_half_arc_cos: -1.0, // full guard dome matches existing Aurelia ring
                 melee_deflect_active: false,
-                alive: true,
+                // Skip only this target during the brief field evade. The
+                // bolt still travels, hits terrain and can catch a late exit.
+                alive: !(on_trail && self.wild.action.dodge.evading()),
             });
             for i in 0..s.ecosystem.entity_count() {
                 if !s.ecosystem.alive[i] {
@@ -935,23 +937,8 @@ impl VesperWorld {
 
     /// Public helper exposing batched Leviathan runtime telemetry & entities for JNI/HUD.
     pub fn read_leviathan_frame(&self, out: &mut [i32]) -> usize {
-        match self.leviathan.get() {
-            Some(s) if self.wild.hunt.is_none() => {
-                let used = s.pack_frame(out);
-                if used >= 8
-                    && self.bell.view.site.is_none()
-                    && !self.road.down()
-                    && self.roots.hearth.hp > 0
-                {
-                    // LEV1[5] low byte remains the quality preset. The two
-                    // spare bytes are field-only parry and strike clocks.
-                    let tick = self.clock_ticks.max(0) as u64;
-                    let recovery = s.next_strike.saturating_sub(tick).min(20);
-                    let counter = s.player_combat.guard.counter_ready_ticks.min(RIPOSTE_TICKS);
-                    out[5] |= (i32::from(counter) << 8) | ((recovery as i32) << 16);
-                }
-                used
-            }
+        let used = match self.leviathan.get() {
+            Some(s) if self.wild.hunt.is_none() => s.pack_frame(out),
             Some(s) => {
                 let used = s.pack_frame(out);
                 if used < 8 {
@@ -980,7 +967,24 @@ impl VesperWorld {
                     0
                 }
             }
+        };
+        if used >= 8
+            && self.wild.hunt.is_none()
+            && self.bell.view.site.is_none()
+            && !self.road.down()
+            && self.roots.hearth.hp > 0
+        {
+            // Preserve the quality low byte, then parry, strike and dodge.
+            // A practice dodge needs no patrol allocation or new JNI calls.
+            if let Some(s) = self.leviathan.get() {
+                let tick = self.clock_ticks.max(0) as u64;
+                let recovery = s.next_strike.saturating_sub(tick).min(20);
+                let counter = s.player_combat.guard.counter_ready_ticks.min(RIPOSTE_TICKS);
+                out[5] |= (i32::from(counter) << 8) | ((recovery as i32) << 16);
+            }
+            out[5] |= self.wild.action.dodge.frame_bits();
         }
+        used
     }
 
     /// Accessor for Leviathan tests & adapters.

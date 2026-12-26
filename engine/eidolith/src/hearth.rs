@@ -512,6 +512,7 @@ impl VesperWorld {
         }
         h.serial = death;
         h.hp = 0;
+        self.wild.action.dodge = Default::default();
         h.coins = 0;
         self.roots.timber = 0;
         self.inventory[1..5].fill(0);

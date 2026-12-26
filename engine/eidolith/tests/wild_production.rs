@@ -248,6 +248,11 @@ fn aimed_regent_from_home_without_guard_or_strike_buttons() {
         assert!(!game.road_use(sid, before[10] as u32, 260, 0));
         assert!(!game.road_use(sid, before[10] as u32, 259, pack(0, 100)));
         assert!(game.road_use(sid, before[10] as u32, 85, 0));
+        let hunt = game.vesper().wild_frame();
+        for direction in [-1, 1] {
+            assert!(!game.road_use(sid, hunt[10] as u32, 267, direction));
+            assert_eq!(game.vesper().wild_frame(), hunt);
+        }
         let mut shots = 0;
         let mut dodges = 0;
         let mut claimed = false;
@@ -301,6 +306,7 @@ fn aimed_regent_from_home_without_guard_or_strike_buttons() {
         assert!(!game.road_use(sid + 1, rev, 260, 0));
         assert!(game.road_use(sid, rev, 260, 0));
         assert_eq!(game.presentation_page(96)[16], 1);
+        assert!(!game.road_use(sid, game.vesper().wild_frame()[10] as u32, 267, 1));
         assert_eq!(game.vesper_encode(), durable);
         let mut reopened = EidolithRuntime::new(Default::default()).unwrap();
         reopened.vesper_decode(&game.vesper_encode()).unwrap();

@@ -3,6 +3,8 @@
 use super::VesperWorld;
 use crate::cataclysm::Boss;
 
+mod dodge;
+
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Action {
     pub riding: bool,
@@ -13,6 +15,7 @@ pub(crate) struct Action {
     pub guard: u8,
     pub ward: u16,
     rest: u8,
+    pub(crate) dodge: dodge::Dodge,
     pub(crate) anchor: Option<(i32, i32)>,
     vx: f64,
     pub(super) line: Option<Box<super::cord::Line>>,
@@ -105,6 +108,7 @@ impl VesperWorld {
                     return false;
                 };
                 let (dx, dy, _, _) = self.grapple_path(anchor.0, anchor.1);
+                self.wild.action.dodge.interrupt();
                 self.wild.action.anchor = Some(anchor);
                 self.wild.action.line = Some(Box::new(super::cord::Line::latch(dx, dy)));
                 self.leviathan.ensure_mut().grapple_vel = (self.wild.action.vx, self.vy);
@@ -121,6 +125,7 @@ impl VesperWorld {
                     return false;
                 }
                 let a = &mut self.wild.action;
+                a.dodge.interrupt();
                 a.riding = !a.riding;
                 a.anchor = None;
                 a.line = None;
@@ -137,6 +142,7 @@ impl VesperWorld {
                 }))
                 && self.wild.action.rest == 0 =>
             {
+                self.wild.action.dodge.interrupt();
                 self.wild.action.guard = 24;
                 self.wild.action.rest = if self.roots.kit.buckler() { 36 } else { 48 };
                 let s = self.leviathan.ensure_mut();
