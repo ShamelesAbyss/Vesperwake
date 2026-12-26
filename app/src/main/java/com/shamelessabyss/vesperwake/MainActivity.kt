@@ -2515,7 +2515,9 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     @Volatile private var buttonUse=false
     val cursor=AureliaCursor(context)
     val huntFeedback=HuntFeedback(context)
-    private val attackTap=AtomicReference<MobileIntent?>(null)
+    private data class AimTap(val intent:MobileIntent,val grove:SmartGrove?)
+    private val attackTap=AtomicReference<AimTap?>(null)
+    private val groveGrip=GroveGrip()
     private var presentedBuild:BuildPreview?=null
     private var weaponLatched=false
     fun targetLock()=cursor.lock(latest?.road)
@@ -2546,13 +2548,24 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     fun aimAttack(x:Float,y:Float) {
         if(gameplayAllowed && latest!=null)cursor.drag(x,y)
     }
+    private fun groveAim(f:Frame?,input:MobileIntent):SmartGrove? {
+        if(f==null || f.road?.roots?.page!=1 || armedCamp!=null || stepLease.blocksOrdinary(aimRise) ||
+            f.exhausted || f.bell?.site!=null || !atPlayerCamera())return null
+        return SmartGrove.pick(f.road,input,f.x,f.y,cursor.smart,mode,fieldArmed){ x,y ->
+            val col=x-f.left
+            val row=y-f.top
+            if(col in 0 until f.area.cols && row in 0 until f.area.rows)
+                Tile.entries.getOrNull(f.cells[row*f.area.cols+col]) ?: Tile.BEDROCK
+            else Tile.BEDROCK
+        }
+    }
     private fun requestUse(){
         val p=latest ?: return
         if(!gameplayAllowed || !atPlayerCamera() || armedCamp!=null || stepLease.blocksOrdinary(aimRise))return
         val intent=resolvedControls()
         if(!intent.aimActive)return
         if(mode==Tile.AIR) {
-            attackTap.set(intent.copy(mineRequested=true))
+            attackTap.set(AimTap(intent.copy(mineRequested=true),groveAim(p,intent)))
         } else {
             val shown=presentedBuild ?: return
             if(shown.generation!=controlsGeneration || shown.material!=mode || shown.status!=PlacementStatus.READY ||
@@ -2934,7 +2947,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             pickPattern.set(PatternPick(session,revision,id,selected))
     }
 
-    private data class RoadTap(val target:RoadTarget,val rune:Int)
+    private data class RoadTap(val state:WaterRoad,val generation:Long,val rune:Int)
     private val roadTap=java.util.concurrent.atomic.AtomicReference<RoadTap?>()
     private val roadBuffer=IntArray(28)
     private val leviathanReader=LeviathanReader()
@@ -3005,7 +3018,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             return true
         }
         if(side in 10..16 || side==18)trailOpenUntil=0L
-        return roadTap.compareAndSet(null,RoadTap(target,side))
+        return roadTap.compareAndSet(null,RoadTap(target.state,target.generation,side))
     }
     override fun getAccessibilityNodeProvider():android.view.accessibility.AccessibilityNodeProvider? =
         roadAccessibility
@@ -3674,10 +3687,22 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     }
                 }
             }
-            roadTap.getAndSet(null)?.let { tap ->
-                val action=tap.target.state
+            val mineInputGeneration=controlsGeneration
+            val mineModeRevision=buildModeRevision
+            val tapUse=attackTap.getAndSet(null)
+            val gesture=tapUse?.intent?.copy(moveAxis=mobile.moveAxis,moveVerticalAxis=mobile.moveVerticalAxis) ?: resolvedControls()
+            val grove=groveGrip.poll(gesture.aimActive && gesture.mineRequested,tapUse!=null,tapUse?.grove,
+                if(gesture.mineRequested)groveAim(latest,gesture) else null,g.clockTicks,controlProfile.autoSwing)
+            // A real strip tap always wins. Smart chops use the very same Rust
+            // revision, receipt, feedback and save path as the strip.
+            val requested=roadTap.getAndSet(null) ?: grove?.takeIf {
+                rootsTab==1 && active && menuGate===gate && !gate.open && viewportGate===viewport &&
+                    mineModeRevision==buildModeRevision && cursor.smart && !fieldArmed && mode==Tile.AIR
+            }?.let { RoadTap(it.road,mineInputGeneration,it.side) }
+            requested?.let { tap ->
+                val action=tap.state
                 if(tap.rune in 10..16 || tap.rune==18){
-                    if(action.session==nativeWorldSessionId && tap.target.generation==controlsGeneration &&
+                    if(action.session==nativeWorldSessionId && tap.generation==controlsGeneration &&
                         (tap.rune!=18 || action.roots?.enabled(18)==true)){
                         rootsTab=tap.rune-10
                         changed=true
@@ -3687,11 +3712,11 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 val verb=if(tap.rune>=6)action.roots!!.verb(tap.rune) else if(tap.rune>=3) action.slot(tap.rune) else action.verb
                 val rev=if(tap.rune>=6)action.roots!!.p[1] else if(tap.rune>=3) action.wild!![10] else action.revision
                 if(verb==168 && (action.session!=nativeWorldSessionId ||
-                    tap.target.generation!=controlsGeneration || oath?.retired!=true && (!save() || oath?.retired!=true))) {
+                    tap.generation!=controlsGeneration || oath?.retired!=true && (!save() || oath?.retired!=true))) {
                     post { Toast.makeText(context,"Save failed. Retry before continuing.",Toast.LENGTH_LONG).show() }
                     return@let
                 }
-                if(tap.target.generation==controlsGeneration && action.session==nativeWorldSessionId &&
+                if(tap.generation==controlsGeneration && action.session==nativeWorldSessionId &&
                     !encounter.isExhausted && atPlayerCamera() && rustBellSite==null && allowSave &&
                     nativeWorldRuntime?.waterRoad(action.session,rev,verb,tap.rune,roadBuffer)==1) {
                     changed=true
@@ -3829,10 +3854,6 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             if(viewportGate!==viewport) { time=0L; break }
             val held = walk.get()
             val tap = nudge.getAndSet(0)
-            val mineInputGeneration=controlsGeneration
-            val mineModeRevision=buildModeRevision
-            val tapUse=attackTap.getAndSet(null)
-            val gesture=tapUse?.copy(moveAxis=mobile.moveAxis,moveVerticalAxis=mobile.moveVerticalAxis) ?: resolvedControls()
             if(!gesture.mineRequested)weaponLatched=false
             val digital=if(held!=0) held else tap
             val axis=if(gesture.moveAxis!=0.0) gesture.moveAxis else digital.toDouble()
@@ -4134,7 +4155,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     it.session==nativeWorldSessionId && rustBellSite==null
             }?.wild
             val fight=duel?.takeIf { it[14] in 1..3 } ?: patrol
-            if(fight!=null && (tapUse!=null || !travelling && g.clockTicks%3==0L) && (controlProfile.autoSwing || !weaponLatched) &&
+            if(!groveGrip.blocks && fight!=null && (tapUse!=null || !travelling && g.clockTicks%3==0L) && (controlProfile.autoSwing || !weaponLatched) &&
                 camp==null && !treatedStep && armedCamp==null && !stepLease.blocksOrdinary(aimRise) &&
                 gesture.aimActive && gesture.mineRequested && mode==Tile.AIR && atPlayerCamera() &&
                 active && viewportGate===viewport && menuGate===gate && !gate.open &&
@@ -4155,7 +4176,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     }
                 }
             }
-            val aim=if(duel==null && !fieldArmed && camp==null && !treatedStep && armedCamp==null && !stepLease.blocksOrdinary(aimRise) &&
+            val aim=if(!groveGrip.blocks && duel==null && !fieldArmed && camp==null && !treatedStep && armedCamp==null && !stepLease.blocksOrdinary(aimRise) &&
                 atPlayerCamera() && gesture.aimActive && gesture.mineRequested && mode==Tile.AIR) targeted(gesture,g.x,g.y,true,g::tile) else null
             if(aim==null || encounter.isExhausted) { g.cancelMining(); mineNotice=null; mineFocus=null }
             else {
@@ -4333,7 +4354,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             }
         } else null
         val dig=if(!fieldArmed && latest?.road?.duel!=true && armedCamp==null && !stepBusy && aimed.aimActive && atPlayerCamera() &&
-            (aimed.mineRequested || aimed.point!=null) && selected==Tile.AIR)
+            (aimed.mineRequested || aimed.point!=null) && selected==Tile.AIR && !groveGrip.blocks && groveAim(latest,aimed)==null)
             targeted(aimed,g.x,g.y,true,g::tile) else null
         val holdPreview=if(!stepBusy && controlProfile.holdBuildAim && !encounter.isExhausted) {
             val scope=holdScope()
@@ -5249,9 +5270,11 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                         anchor.query==GrapplePreview.page(encodeAim(controls.aimX,controls.aimY))) {
                         anchor.drawGrapple(vkFgBatch,cx,cy,mx,my,u,playerX,playerY)
                     }
+                    val tree=groveAim(p,controls)
                     val picked=building?.cell ?: p.target
-                    cursor.draw(vkFgBatch,controls,cx,cy,mx,my,u,drawMode,picked?.x,picked?.y,
-                        building?.status==PlacementStatus.READY || p.target!=null || p.road?.duel==true,p.clockTicks)
+                    cursor.draw(vkFgBatch,controls,cx,cy,mx,my,u,drawMode,tree?.column ?: picked?.x,tree?.row ?: picked?.y,
+                        tree!=null || building?.status==PlacementStatus.READY || p.target!=null || p.road?.duel==true,p.clockTicks)
+                    tree?.draw(vkFgBatch,cx,cy,mx,my,u)
                 }
                 val latestCast=if(p.leviathan!=null && p.road?.duel==true && vkFgBatch.canFitScene(172)) p.road.scenery else null
                 if(BuildConfig.NIGHTFALL && p.road!=null)
