@@ -3212,7 +3212,12 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 rt.waterRoad(sid,SitePage.PAGE,0,RootsPanel.QUERY,out)==0
             }
         } else null
-        val next=WaterRoad(roadBuffer.copyOf(),sid,wild?.copyOf(),panel,sites)
+        // Query only in the recovery phase, on the same world lane and
+        // revision as the weak point. A missing page clears the last cue.
+        val ember=if(BuildConfig.NIGHTFALL && wild!=null && wild[14]==3 &&
+            rt.waterRoad(sid,EmberWindow.PAGE,0,RootsPanel.QUERY,rootsScratch)==0)
+            EmberWindow.read(rootsScratch,wild) else null
+        val next=WaterRoad(roadBuffer.copyOf(),sid,wild?.copyOf(),panel,sites,ember)
         world?.let { g -> nightSounds.observe(sid,g.clockTicks,g.x,g.y,previous?.wild,next.wild) }?.let { voice ->
             post { if(active && !menuGate.open && nativeWorldSessionId==sid && hasWindowFocus() && viewportPlaying) {
                 if(isNativeAudioActive()) onNativeSound(voice.nativeId,voice.priority,voice.gain,voice.dx,voice.dy)
@@ -5578,9 +5583,11 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 if(BuildConfig.NIGHTFALL && p.road!=null)
                     aureliaField(vkFgBatch,p.road,resolvedControls(),mx+(playerX-cx).toFloat()*u,
                         my+(playerY-cy).toFloat()*u,u,playerX,playerY,p.clockTicks,controls.mineRequested)
-                if(BuildConfig.NIGHTFALL && p.road?.duel==true)
+                if(BuildConfig.NIGHTFALL && p.road?.duel==true) {
                     huntFeedback.draw(vkFgBatch,gAtlas,p.road,mx+(playerX-cx).toFloat()*u,
                         my+(playerY-cy).toFloat()*u,u,playerX,playerY)
+                    p.road.ember?.draw(vkFgBatch,mx,my,cx,cy,u,canAnimateField && !weatherMotionReduced)
+                }
                 if(fieldArmed && p.road?.duel==false && !p.exhausted)
                     p.leviathan?.counterMark(vkFgBatch,mx+(playerX-cx).toFloat()*u,my+(playerY-cy).toFloat()*u,u)
                 p.leviathan?.shots(vkFgBatch,mx,my,cx,cy,u,latestCast,canAnimateField && !weatherMotionReduced)

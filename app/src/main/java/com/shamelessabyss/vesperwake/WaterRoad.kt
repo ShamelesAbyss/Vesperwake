@@ -66,7 +66,8 @@ private val fauna=arrayOf(
 
 /** Immutable per published frame. The Rust v1 contract owns all decisions. */
 internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntArray?=null,
-                        val scenery:RootsPanel?=null,val sites:SiteSurvey?=null) {
+                        val scenery:RootsPanel?=null,val sites:SiteSurvey?=null,
+                        val ember:EmberWindow?=null) {
     // Keep scenery and river telemetry on screen during combat. Only the
     // action surface changes ownership while the boss controls the strip.
     val roots=scenery?.takeIf { wild==null || wild[14]==0 }
@@ -241,6 +242,7 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
         1->attack()+"   /   "+(if(p[19]%2==1)"Deflect" else "Ground")
         2->"Listen for contact"
         3->when {
+            ember!=null->ember.name+"   /   "+ember.instruction()
             p[8]==88 && p[5] and 2!=0->"Perfect dodge   /   Strike +50%"
             p[8]==88->"Open   /   Strike now"
             p[15]<0->when(p[11]){
@@ -358,6 +360,13 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
             p[14]==1 && p[5] and 8!=0->"Shell cracked   /   Guard or dodge"
             p[14]==1->warning(p)
             p[14]==3->when {
+                ember!=null->when(ember.cue) {
+                    EmberWindow.Cue.TRACK->"Follow the wound   /   Wait for the ring"
+                    EmberWindow.Cue.MOVE->"Get closer with a clear line"
+                    EmberWindow.Cue.STRIKE->"Strike the wound once"
+                    EmberWindow.Cue.PRECISE->"Strike now for a critical hit"
+                    EmberWindow.Cue.HIT->"Wound closed   /   "+ember.instruction()
+                }
                 scenery?.skillKind in 7..11 && scenery?.skillReady==true ->
                     "Tap "+scenery.skillName+"   /   Or strike the core"
                 p[8]==88->"Aim at gold or tap Strike before it fades"
@@ -437,7 +446,8 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
         }
         val span=if(p[6]>0)p[6].toFloat() else 180f
         if(p[14] in 1..2)b.rect(x,y-h*.055f,x+w*(p[15]/span).coerceIn(.01f,1f),y,0xffffbe7b.toInt(),crit)
-        if(p[14]==3 && p[8]==88)b.rect(x,y-h*.055f,x+w*(p[15]/span).coerceIn(.01f,1f),y,0xff87f5ce.toInt(),crit)
+        if(p[14]==3 && p[8]==88)b.rect(x,y-h*.055f,x+w*(ember?.progress ?: (p[15]/span).coerceIn(.01f,1f)),
+            y,ember?.cue?.ink ?: 0xff87f5ce.toInt(),crit)
     }
     fun prompt():String=wild?.let { wildTitle(it) } ?: trailTitle()
     private fun trailTitle():String=when(verb) {

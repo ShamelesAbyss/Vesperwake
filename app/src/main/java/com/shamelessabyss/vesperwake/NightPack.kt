@@ -748,6 +748,7 @@ internal class NightPack(
             }
             2 -> {
                 note("Turn the spell","After a perfect block or dodge, release Attack. Wait for Return and the glowing skill in the Hook slot. Use Target lock or Aim Only. Tap the skill once before a normal strike. A wall or solid corner stops the shot.")
+                note("Follow the wound","Land the return early. If the boss has enough life left, four corners gather around a moving wound. Get close and keep a clear line. When Attack lights up, strike once. Aim for the middle of the bar between the two ticks for a critical hit. This bonus leaves the boss alive.")
                 note("Read the ring","Focus refills to 120. Leave room for your return when casting during the warning. A shot in flight, recovery or a submerged core can delay the glow. A miss spends this chance. Center the shot for extra damage.")
                 for(art in HuntNotes.returns) {
                     val effects=art.effects.joinToString(", ") { HuntNotes.effect(it) }
