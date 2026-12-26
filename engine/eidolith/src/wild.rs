@@ -1,6 +1,8 @@
 //! WLD1 is an opt-in extension to VPC1. No changes to Classic or TRL1.
 mod meadow;
 mod neighbours;
+#[cfg(test)]
+mod noosphere_trial;
 mod aurelia;
 mod cord;
 use crate::{
