@@ -45,6 +45,19 @@ internal class NightChart(private val announce:(String)->Unit={}) {
     var guidance:NightHeading?=null; private set
     private var survey:SiteSurvey?=null
     var fires:WayfirePage?=null; private set
+    private var visibleStone:Drystone?=null
+    // Only already charted, light-gated marks from the current frame.
+    // A player can leave to upgrade a tool without remembering a coordinate.
+    val cairn:Drystone? get()=visibleStone?.takeIf { cell(it.x,it.y)!=VOID }
+    fun cairnSlot(mark:Drystone):Int? {
+        if(!ready || mark!==cairn)return null
+        return waypoints.firstOrNull { it?.x==mark.x && it.y==mark.y }?.slot
+            ?: waypoints.indexOfFirst { it==null }.takeIf { it>=0 }
+    }
+    fun pinCairn(mark:Drystone):NightWaypoint? {
+        val free=cairnSlot(mark) ?: return null
+        return pin(free,mark.x,mark.y)
+    }
     private val signs=FieldSigns()
     private var seam=Int.MIN_VALUE
     private var wheel=Int.MIN_VALUE
@@ -202,7 +215,8 @@ internal class NightChart(private val announce:(String)->Unit={}) {
                 left:Int,top:Int,cols:Int,rows:Int,cells:IntArray,geology:ByteArray?,
                 light:PrismaVisibilityMask?,strata:StrataSlice?,landmark:FieldLandmark?,
                 marks:List<Trailmark>,focused:Int?,road:WaterRoad?,biome:Biome,
-                spanX:Float,spanY:Float,watch:WayfirePage?=null) {
+                spanX:Float,spanY:Float,watch:WayfirePage?=null,stone:Drystone?=null) {
+        visibleStone=null
         if(cols !in 1..16384 || rows !in 1..16384 || cols*rows !in 1..16384 ||
             cells.size<cols*rows || !px.isFinite() || !py.isFinite() ||
             px !in -1_000_096.0..1_000_096.0 || py < -NightHeading.VERTICAL || py >= NightHeading.VERTICAL ||
@@ -226,6 +240,9 @@ internal class NightChart(private val announce:(String)->Unit={}) {
             home=null; pack=null
             session=sid
         }
+        val mark=stone?.takeIf { road?.session==sid && road.expedition && it.stage!=6 &&
+            it.x-left in 0 until cols && it.y-top in 0 until rows }
+        visibleStone=mark
         val nearby=watch?.takeIf { road?.session==sid && road.expedition }
         if(fires!==nearby){
             fires=nearby

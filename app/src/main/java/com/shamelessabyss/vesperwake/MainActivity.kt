@@ -5674,7 +5674,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 nightChart.observe(nativeWorldSessionId,p.clockTicks,p.x,p.y,p.rasterEpoch,
                     p.left,p.top,p.area.cols,p.area.rows,terrainCells,p.geology,p.visibility,
                     p.strata,p.landmark,p.pins,trailSurvey.bearing?.markId ?: p.route?.mark?.id,p.road,p.biome,
-                    width/u,height/u,p.fires)
+                    width/u,height/u,p.fires,p.vault?.art)
 
             lastProvenEpoch=vkProofBuf[1]
             lastProvenGeneration=vkProofBuf[2]
