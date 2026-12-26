@@ -39,6 +39,7 @@ internal class AureliaCursor(private val context:Context,private val beforeChang
     private val contact=WorldContact()
     @Volatile private var pinned=false
     @Volatile private var centered=false
+    @Volatile private var finishing=false
     @Volatile var direct=false;private set
     @Volatile var held=false;private set
     @Volatile var dragging=false;private set
@@ -254,7 +255,7 @@ internal class AureliaCursor(private val context:Context,private val beforeChang
         direct=false;held=false;dragging=false;memory.clear()
         unlock();centered=false;pinned=false
     }
-    fun shortPress()=SystemClock.uptimeMillis()-pressed<125
+    private fun shortPress()=SystemClock.uptimeMillis()-pressed<125
     // One identity per physical contact, including a flick entirely between two ticks.
     @Volatile var stroke:StrikePress?=null
         private set
@@ -263,7 +264,7 @@ internal class AureliaCursor(private val context:Context,private val beforeChang
         contact.disarm()
         pressed=SystemClock.uptimeMillis()
         floating.begin(if(nudge && !smart && pinned && !inDuel)memory.target(0.0,0.0,false,pressed) else null)
-        held=true;dragging=false;lastTouch=pressed
+        finishing=false;dragging=false;lastTouch=pressed;held=true
     }
     fun release(){
         stroke=null
@@ -271,7 +272,17 @@ internal class AureliaCursor(private val context:Context,private val beforeChang
         if(dragging)memory.release(SystemClock.uptimeMillis())
         held=false;dragging=false;centered=false
     }
-    val canCommit get()=!centered
+    /** Consume the owner's final sample before deciding to commit.
+     * A single quick release may carry the entire gesture. An already
+     * working pick must never get another tap when its owner lifts. */
+    fun finish(dx:Float,dy:Float,air:Boolean):Boolean {
+        if(!held || finishing)return false
+        finishing=true
+        val wasDragging=dragging
+        drag(dx,dy)
+        if(centered || dragging && !fire || !dragging && stroke?.onDown==true)return false
+        return !air || (!wasDragging || stroke!=null) && (!fire || shortPress())
+    }
     fun drag(x:Float,y:Float) {
         if(!held)return
         val ray=floating.steer(x,y,dead,sensitivity,!smart)
@@ -349,7 +360,8 @@ internal class AureliaCursor(private val context:Context,private val beforeChang
         val w=road?.wild
         val tracking=boss!=0 && !direct && !dragging && !base.aimActive && w!=null && w[11]==boss && w[14] in 1..3
         val now=SystemClock.uptimeMillis()
-        val button=held && !centered && fire && (dragging || now-pressed>=125)
+        // Final UP steers a release packet, never a new held action.
+        val button=held && !finishing && !centered && fire && (dragging || now-pressed>=125)
         patrol?.aim(road,base,x,y,direct || dragging || cast,trigger || button)?.let { return it }
         val walking=movement && !direct && !dragging && !base.aimActive && !tracking &&
             (abs(base.moveAxis)>.1 || abs(base.moveVerticalAxis)>.1)

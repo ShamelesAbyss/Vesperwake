@@ -117,6 +117,54 @@ internal object CursorTransferChecks {
             send(add,lower,next)
             check(!cursor.direct && send(drop,lower,next)==null)
             send(MotionEvent.ACTION_UP,lower)
+            checkFinalAim(cursor,(56*density).toInt())
         } finally { check(fixture.edit().clear().commit()) }
+    }
+
+    private fun checkFinalAim(cursor:AureliaCursor,side:Int) {
+        val knob=UseContact()
+        val center=side*.5f
+        val left=side*.12f
+        val up=side*.15f
+        fun start(combat:Boolean) {
+            knob.begin(7,center,center)
+            cursor.press(combat)
+        }
+        fun finish(x:Float,y:Float):Boolean {
+            check(knob.finish(31,center,center,side,side)==null && knob.owner==7)
+            check(knob.finish(7,x,y,side,side)==true)
+            check(knob.finish(7,x,y,side,side)==null)
+            return cursor.finish(knob.dx,knob.dy,true)
+        }
+        for(combat in listOf(false,true)) {
+            // DOWN and UP with no MOVE must respect the new direction once.
+            start(combat)
+            check(finish(left,up) && !cursor.finish(knob.dx,knob.dy,true))
+            val bearing=cursor.resolve(MobileIntent(),.5,7.28,null)
+            check(bearing.aimX<-.6 && bearing.aimY<-.5 && !bearing.mineRequested)
+            cursor.release()
+            // A lift at neutral cancels, including a previously live swing.
+            start(combat)
+            cursor.drag(.75f,.12f)
+            check(!finish(center,center))
+            check(!cursor.resolve(MobileIntent(),.5,7.28,null).mineRequested)
+            cursor.release()
+            start(combat)
+            cursor.drag(.75f,.12f)
+            check(finish(left,up)==combat) // a working pick never receives a trailing tap
+            cursor.release()
+            start(combat)
+            check(finish(center,center))
+            cursor.release()
+        }
+        start(true)
+        cursor.stroke!!.onDown=true
+        check(!finish(center,center)) // lock already requested on DOWN
+        cursor.release()
+        cursor.toggleFire()
+        start(true)
+        check(!finish(left,up)) // Aim Only keeps the bearing
+        cursor.release()
+        check(cursor.resolve(MobileIntent(),.5,7.28,null).aimX<-.6)
     }
 }

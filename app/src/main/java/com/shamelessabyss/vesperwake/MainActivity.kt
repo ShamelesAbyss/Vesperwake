@@ -1703,11 +1703,14 @@ class MainActivity : Activity(), MenuSaveOwner {
                     }
                 }
                 MotionEvent.ACTION_UP,MotionEvent.ACTION_POINTER_UP,MotionEvent.ACTION_CANCEL -> {
-                    val cancelled=event.actionMasked==MotionEvent.ACTION_CANCEL
-                    if(!useContact.release(if(cancelled)useContact.owner else event.getPointerId(event.actionIndex)))
-                        return@setOnTouchListener true
-                    val click=button.isPressed && !cancelled
-                    if(BuildConfig.NIGHTFALL)field.endAttack(click) else field.holdUse(false)
+                    val i=event.actionIndex
+                    val valid=if(event.actionMasked==MotionEvent.ACTION_CANCEL) {
+                        if(!useContact.release(useContact.owner))return@setOnTouchListener true
+                        false
+                    } else useContact.finish(event.getPointerId(i),event.getX(i),event.getY(i),button.width,button.height)
+                        ?: return@setOnTouchListener true
+                    val click=button.isPressed && valid
+                    if(BuildConfig.NIGHTFALL)field.endAttack(click,useContact.dx,useContact.dy) else field.holdUse(false)
                     settle()
                     if(click) {
                         touchUse=true
@@ -2718,13 +2721,9 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             edits.offer(Edit(intent.copy(point=pin,smart=false),mode,controlsGeneration,buildModeRevision))
         }
     }
-    fun endAttack(commit:Boolean){
-        val stroke=cursor.stroke
-        if(!commit)stroke?.cancel()
-        if(cursor.held && cursor.canCommit && commit && (stroke?.onDown!=true || cursor.dragging) &&
-            (!cursor.dragging || cursor.fire) &&
-            (mode!=Tile.AIR || (!cursor.dragging || stroke!=null) && (!cursor.fire || cursor.shortPress())))
-            requestUse()
+    fun endAttack(commit:Boolean,dx:Float=0f,dy:Float=0f){
+        if(!commit)cursor.stroke?.cancel()
+        else if(cursor.finish(dx,dy,mode==Tile.AIR))requestUse()
         cursor.release()
     }
     fun skill(verb:Int) {
