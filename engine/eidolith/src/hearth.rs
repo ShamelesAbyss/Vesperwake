@@ -4,6 +4,7 @@ use crate::genesis::Matter;
 use crate::vesper_world::{VesperWorld, MAX_EDITS, TILE_AIR, TILE_BEDROCK, TILE_EARTH, TILE_LUMEN};
 
 mod shore;
+mod stall;
 
 const SLOT: i32 = MAX_EDITS as i32;
 const WOOD: i32 = 999;
@@ -531,6 +532,10 @@ impl VesperWorld {
             | (i32::from(h.grace > 0) * 4)
             | (i32::from(market.is_none()) * 8)
             | (i32::from(h.packs.len() == MAX_PACKS) * 32);
+        // The same live loft receipt drives services, prices and the revision
+        // hash. No additional household or NPC state needs to be saved.
+        let stall = self.stall(p[27]);
+        p[27] |= stall.flags();
         let mut choices = [0; 4];
         let mut n = 0;
         let mut offer = |v| {
@@ -577,16 +582,22 @@ impl VesperWorld {
             self.bank_offers(&mut p[27], &mut offer);
         }
         if h.hp > 0 && near {
-            if self.roots.timber > 0 && h.coins <= MAX_COINS - 100 {
+            if self.roots.timber > 0 && h.coins <= MAX_COINS - stall.log() {
                 offer(SELL)
             }
-            if h.coins >= 40 && h.lamps > 0 && self.inventory[TILE_LUMEN as usize] < SLOT {
+            if h.coins >= stall.lamp()
+                && (stall.supplied() || h.lamps > 0)
+                && self.inventory[TILE_LUMEN as usize] < SLOT
+            {
                 offer(LIGHT)
             }
-            if h.coins >= 10 && h.earth > 0 && self.inventory[TILE_EARTH as usize] <= SLOT - 2 {
+            if h.coins >= stall.soil()
+                && (stall.supplied() || h.earth > 0)
+                && self.inventory[TILE_EARTH as usize] <= SLOT - 2
+            {
                 offer(SOIL)
             }
-            let value = i64::from(self.roots.timber) * 100;
+            let value = i64::from(self.roots.timber) * stall.log();
             if self.roots.timber >= 2 && h.coins <= MAX_COINS - value {
                 offer(BULK)
             }
@@ -604,9 +615,10 @@ impl VesperWorld {
         if v == 0 || !p[3..7].contains(&v) || self.qa_force_reject_edits {
             return false;
         }
+        let stall = stall::Stall::from_flags(p[27]);
         self.hearth_anchor();
         match v {
-            shore::CAST..=shore::DREDGE => return self.serve(v),
+            shore::CAST..=shore::DREDGE => return self.serve(v, stall.healing()),
             RETURN | SUCCESSOR => {
                 let Some((x, y)) = self.hearth_return() else {
                     return false;
@@ -645,20 +657,24 @@ impl VesperWorld {
             SELL | BULK => {
                 let n = if v == SELL { 1 } else { self.roots.timber };
                 self.roots.timber -= n;
-                self.roots.hearth.coins += i64::from(n) * 100;
+                self.roots.hearth.coins += i64::from(n) * stall.log();
             }
             RESCUE => {
                 self.roots.hearth.coins -= 150;
                 self.roots.timber += 1;
             }
             LIGHT => {
-                self.roots.hearth.coins -= 40;
-                self.roots.hearth.lamps -= 1;
+                self.roots.hearth.coins -= stall.lamp();
+                if !stall.supplied() {
+                    self.roots.hearth.lamps -= 1;
+                }
                 self.inventory[TILE_LUMEN as usize] += 1;
             }
             SOIL => {
-                self.roots.hearth.coins -= 10;
-                self.roots.hearth.earth -= 1;
+                self.roots.hearth.coins -= stall.soil();
+                if !stall.supplied() {
+                    self.roots.hearth.earth -= 1;
+                }
                 self.inventory[TILE_EARTH as usize] += 2;
             }
             _ => return false,

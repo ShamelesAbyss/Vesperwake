@@ -182,7 +182,7 @@ impl VesperWorld {
 
     // Called only after session, revision, capacity, bank, shelter, and
     // the current bite window were checked by hearth_use.
-    pub(super) fn serve(&mut self, verb: i32) -> bool {
+    pub(super) fn serve(&mut self, verb: i32, healing: i32) -> bool {
         match verb {
             CAST => {
                 let Some((bank, float)) = self.catch_site() else {
@@ -223,7 +223,7 @@ impl VesperWorld {
             }
             HEALER => {
                 self.roots.hearth.coins -= 20;
-                self.roots.hearth.hp = (self.roots.hearth.hp + 40).min(100);
+                self.roots.hearth.hp = (self.roots.hearth.hp + healing).min(100);
             }
             _ => return false,
         }

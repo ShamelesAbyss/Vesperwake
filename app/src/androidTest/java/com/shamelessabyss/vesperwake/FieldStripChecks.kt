@@ -127,6 +127,29 @@ internal object FieldStripChecks {
             check(market.last()==(offer.ifBlank { "A bite on your line" }))
             check(" = " !in offer)
         }
+        for(n in 0..6) {
+            val p=IntArray(28).apply {
+                this[0]=RootsPanel.QUERY
+                this[7]=20
+                this[8]=3
+                this[11]=125
+                this[27]=129 or (n shl 22)
+                intArrayOf(163,164,165,172).copyInto(this,3)
+            }
+            val stall=RootsPanel(3,p,IntArray(0),IntArray(0))
+            check(stall.label(6)==if(n>=4)"Sell1 +120C = 245" else "Sell1 +100C = 225")
+            check(stall.label(7)==if(n>=1)"Lamp -25C = 100" else "Lamp -40C = 85")
+            check(stall.label(8)==if(n>=4)"Soil2 -8C = 117" else "Soil2 -10C = 115")
+            check(stall.label(9)==if(n>=2)"Heal +70 -20C = 105" else "Heal +40 -20C = 105")
+            val roster=NightStores.from(p,null,null,null).market
+            check(roster.last()==(6..9).joinToString("\n") { stall.label(it) })
+            check(roster.any { it.startsWith("Bran") }==(n>=4))
+            for(reserve in 0..1){
+                val scene=LumenQuadBatch(88,reserve)
+                stall.drawCast(scene,100f,80f,0.0,0.0,20f,.5,-.72,0L)
+                check((scene.count>0)==(n>0 && reserve==0) && scene.dropped==0)
+            }
+        }
         check(NightSound.accepted(97,0)==NightSound.accepted(98,0) && NightSound.accepted(97,0)!=null)
         println("FIELD_STRIP_PASS ${sample.size*8} batches, peak $peak/320, exact touch centers and no inactive action labels")
     }
