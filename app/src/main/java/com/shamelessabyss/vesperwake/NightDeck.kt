@@ -68,7 +68,7 @@ internal class NightDeck(context:Context,private val portrait:HeroPreview,privat
         }
         val remaining=state?.guardRest ?: 0
         val wardTicks=state?.ward ?: 0
-        val energy=if(casting && state?.skillKind in 1..11) (state!!.focusWord and 255).coerceAtMost(120) else -1
+        val energy=if(casting && state!=null && state.skillKind in 1..11) (state.focusWord and 255).coerceAtMost(120) else -1
         if(remaining!=guardTime || wardTicks!=lightTime || focus!=energy || spell!=casting) {
             guardTime=remaining
             guardMax=if(worn.hasKit(6))36 else 48
@@ -106,6 +106,10 @@ internal class NightDeck(context:Context,private val portrait:HeroPreview,privat
             val d=r*unit
             c.drawArc(x-d,y-d,x+d,y+d,from,span,false,stroke)
         }
+        // Keep an idle rim on dark caves even when the platform has
+        // flattened the unpressed GradientDrawable's state list.
+        arc(.443f,0f,360f,if(v===use).030f else .020f,
+            if(v===use || v.isPressed)0xffffd075.toInt() else 0xffd8a767.toInt())
         // The two inset strokes sit inside the existing gold rim.
         arc(.407f,204f,128f,.016f,0x70fff3cd)
         arc(.405f,26f,128f,.022f,0x890d0925.toInt())

@@ -4,17 +4,21 @@ package com.shamelessabyss.vesperwake
 /** The same 32 by 48 pose coordinates as HeroPixels. Read the native worn
  * mask only. A tool swing takes the hand back for the duration of the edit. */
 internal fun RootsPanel.outfit(b:LumenQuadBatch,x:Float,y:Float,u:Float,left:Boolean,frame:Int,busy:Boolean,
-    wild:IntArray?=null,animate:Boolean=true):Boolean {
+    wild:IntArray?=null,animate:Boolean=true,low:Boolean=false):Boolean {
     val scale=u/32f
+    // Compress only the worn layer with the crouched atlas rect. Anchor
+    // at the boots, and translate the grip without shrinking the weapon.
+    val bodyScale=if(low) scale*(1.13f/1.50f) else scale
+    val center=if(low) y+u*.185f else y
     val bob=when(frame){5,9,12,13,19->-1;18->-2;21,23->1;22->3;else->0}
     // Reflect around the original sheet pivot instead of swapping item slots.
     val useArt=b.artReady && !busy
     val holding=kitBlocks(worn,busy,useArt) { l,t,w,h,c ->
         val a=x+scale*(if(left)-l-w else l)
-        val d=y+scale*(t+bob)
-        b.rect(a,d,a+w*scale,d+h*scale,c,LumenQuadBatch.FLAG_CRITICAL)
+        val d=center+bodyScale*(t+bob)
+        b.rect(a,d,a+w*scale,d+h*bodyScale,c,LumenQuadBatch.FLAG_CRITICAL)
     }
-    if(useArt) ArsenalArt.draw(b,this,x,y+bob*scale,scale,left,wild,animate)
+    if(useArt) ArsenalArt.draw(b,this,x,center+bob*bodyScale,scale,left,wild,animate)
     return holding
 }
 
