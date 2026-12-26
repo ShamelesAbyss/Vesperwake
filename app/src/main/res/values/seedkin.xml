@@ -4,4 +4,7 @@
     <string name="nest_offer">Leave 2 moss</string>
     <string name="nest_cancel">Keep my moss</string>
     <string name="nest_confirm">Confirm permanent nest · Spend 2 moss</string>
+    <string name="visit_offer">Quiet visit</string>
+    <string name="visit_confirm">Confirm first visit · Remember me</string>
+    <string name="visit_cancel">Give it space</string>
 </resources>

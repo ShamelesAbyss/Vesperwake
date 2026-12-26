@@ -38,10 +38,11 @@ internal data class NightHeading(val title:String,val code:Char,val x:Int,val y:
                 "Spawn" -> 'S'
                 "Repair home" -> 'R'
                 "Pack" -> 'P'
+                "Nest" -> 'N'
                 else -> return null
             }
             return NightHeading(point.label,code,point.x,point.y,
-                if(code=='P') 0xffff8f92.toInt() else 0xffffd373.toInt())
+                when(code){'P'->0xffff8f92.toInt(); 'N'->0xff94ebce.toInt();else->0xffffd373.toInt()})
         }
     }
 

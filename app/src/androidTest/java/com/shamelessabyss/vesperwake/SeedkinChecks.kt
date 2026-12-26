@@ -7,7 +7,7 @@ internal object SeedkinChecks {
         val nest=intArrayOf(0x42524431,7,4,273,2,2,26,1,5,0,169,7,167,7,174,7).copyOf(28)
         val live=checkNotNull(FieldFamily.read(nest))
         check(live.ready && live.revision==7 && "Banner deer" in live.heading)
-        check("Earlier versions" in live.message)
+        check("Earlier versions" in live.message && live.nest==null)
         for((i,value) in listOf(0 to 0,1 to -1,2 to 2,3 to 274,4 to 1,5 to 3,
             6 to 5400,7 to 0,8 to 6,14 to 167,27 to 1)){
             check(FieldFamily.read(nest.clone().also{it[i]=value})==null)
@@ -18,6 +18,39 @@ internal object SeedkinChecks {
         }
         val family=checkNotNull(FieldFamily.read(settled))
         check(!family.ready && "measured" in family.message && "Nearby at 169" in family.message)
+        val home=checkNotNull(family.nest)
+        check(home.x==169 && home.y==6 && NightHeading.location(home)?.code=='N')
+        val chart=NightChart()
+        fun see(sid:Long)=chart.observe(sid,30L,.1,20.1,1,-13,12,27,17,IntArray(27*17),
+            null,null,null,null,emptyList(),null,null,
+            com.shamelessabyss.vesperwake.core.Biome.LANTERNFEN,24f,16f)
+        see(41)
+        chart.nestLocation(42,home)
+        check(!chart.guideTo(home))
+        chart.nestLocation(41,home)
+        check(!chart.guideTo(home.copy()) && chart.guideTo(home))
+        check(chart.following==null && chart.guidance?.code=='N')
+        see(42)
+        check(chart.guidance==null && !chart.guideTo(home))
+        val b=intArrayOf(0x424e4431,118,5,274,0,2,26,0,164,-15,0,0,0,0,0,0).copyOf(28)
+        val start=checkNotNull(QuietVisit.read(b))
+        check(start.ready && start.first)
+        for((i,value) in listOf(0 to 1,1 to -1,2 to 2,3 to 273,4 to 2,5 to 3,
+            6 to 70,7 to 121,8 to Int.MAX_VALUE,10 to 15,15 to 20,27 to 1))
+            check(QuietVisit.read(b.clone().also { it[i]=value })==null)
+        val cooldown=b.clone().apply {
+            this[2]=4;this[3]=0;this[4]=1;this[7]=120;this[15]=10
+        }
+        check("2 s" in checkNotNull(QuietVisit.read(cooldown)).detail)
+        val newborn=cooldown.clone().apply { this[4]=0;this[7]=30;this[15]=0 }
+        check(!checkNotNull(QuietVisit.read(newborn)).ready)
+        val lead=b.clone().apply {
+            this[2]=7;this[3]=0;this[4]=2;this[10]=163;this[11]=-14
+            this[12]=111;this[13]=4;this[15]=20
+        }
+        val sign=checkNotNull(QuietVisit.read(lead))
+        check("4 east" in sign.detail && !sign.ready)
+        check(QuietVisit.read(lead.clone().also { it[12]=1 })==null)
         val older=settled.clone().apply { this[16]=-1;this[18]=7200 }
         check("Nearby at -1" in checkNotNull(FieldFamily.read(older)).message)
         check("2 min" in checkNotNull(FieldFamily.read(older)).message)

@@ -80,6 +80,7 @@ internal class WildScene private constructor(private val rows: IntArray, private
             b.floats[i + 9] = Math.floorMod(rows[j + 1] * dir, 16).toFloat()
             if (kind >= 4 && rows[j + 4] in 0..12)
                 b.floats[i + 10] = mark(rows[j + 7], rows[j + 8]).toFloat()
+            if (young) b.floats[i + 12] = 1f
             b.floats[i + 15] = when {
                 kind <= 3 -> 1f
                 kind == 18 && rows[j + 4] == 13 -> 2f

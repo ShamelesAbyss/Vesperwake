@@ -35,6 +35,14 @@ internal class NightChart(private val announce:(String)->Unit={}) {
     private var label=""
     private var home:NightStores.Location?=null
     private var pack:NightStores.Location?=null
+    private var nest:NightStores.Location?=null
+    // Only a previously settled nest is a destination. No hidden forage
+    // or proposed nest enters chart data. Never evict a session pin.
+    fun nestLocation(sid:Long,point:NightStores.Location?) {
+        if(sid<=0L || sid!=session)return
+        nest=published(point)?.takeIf { it.label=="Nest" }
+        updateLabel()
+    }
     private fun published(location:NightStores.Location?)=location?.takeIf { NightHeading.inBounds(it) }
     private var target:Trailmark?=null
     private var pins:List<Trailmark> = emptyList()
@@ -120,7 +128,7 @@ internal class NightChart(private val announce:(String)->Unit={}) {
     /** Only accept the actual object from this Field's latest Camp or Market
      * observation. Navigation never submits a command or sets a trailmark. */
     fun guideTo(point:NightStores.Location):Boolean {
-        if(!ready || (point!==home && point!==pack)) return false
+        if(!ready || (point!==home && point!==pack && point!==nest)) return false
         val aim=NightHeading.location(point) ?: return false
         clue=null
         following=null
@@ -179,7 +187,7 @@ internal class NightChart(private val announce:(String)->Unit={}) {
     private fun updateLabel() {
         // Clearing or replacing the nearest dropped pack ends its bearing.
         // Equal fresh reports retain the selected point.
-        if(destination!=null && destination!=home && destination!=pack) {
+        if(destination!=null && destination!=home && destination!=pack && destination!=nest) {
             destination=null
             guidance=null
         }
@@ -198,7 +206,7 @@ internal class NightChart(private val announce:(String)->Unit={}) {
     val sheetCount get()=sheets.size
     val landmarks get()=finds.values
     val flags get()=pins
-    val destinations get()=listOfNotNull(home,pack)
+    val destinations get()=listOfNotNull(home,pack,nest)
     val bearing get()=target
 
     fun stores(stores:NightStores) {
@@ -237,7 +245,7 @@ internal class NightChart(private val announce:(String)->Unit={}) {
             seam=Int.MIN_VALUE; wheel=Int.MIN_VALUE
             signs.clear()
             arrival=null
-            home=null; pack=null
+            home=null; pack=null; nest=null
             session=sid
         }
         val mark=stone?.takeIf { road?.session==sid && road.expedition && it.stage!=6 &&
@@ -466,6 +474,7 @@ internal class NightChart(private val announce:(String)->Unit={}) {
         for(loc in landmarks) marker(loc.x,loc.y,3,0xff8fead9.toInt())
         for(site in sites) marker(site.x,site.y,5,site.color)
         home?.let { marker(it.x,it.y,5,0xffffd373.toInt()) }
+        nest?.let { marker(it.x,it.y,4,0xff94ebce.toInt()) }
         pack?.let { marker(it.x,it.y,5,0xffff8f92.toInt()) }
         for(pin in pins) marker(pin.x,pin.y,if(pin==target) 5 else 3,0xffd898ff.toInt())
         fun pennant(pin:NightHeading) {

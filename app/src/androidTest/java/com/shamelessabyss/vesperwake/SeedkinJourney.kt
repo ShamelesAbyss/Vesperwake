@@ -168,6 +168,8 @@ internal object SeedkinJourney {
                     extra.draw(batch, 400f, 400f, cx, cy, 40f, true)
                     val off = (0 until batch.count).single { batch.floats[it*16+2] == 28f } * 16
                     check(batch.floats[off+1] == 406f && batch.floats[off+7] in 0f..1f)
+                    check(batch.floats[off+12] == 1f)
+                    check((0 until batch.count).count { batch.floats[it*16+12] == 1f } == 1)
                     val expected = batch.floats.copyOfRange(off, off+16)
                     page.copyInto(focus, 1, j, j+7)
                     focus[6] = focus[6] and 1

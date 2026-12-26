@@ -135,7 +135,11 @@ internal object PathlightJourney {
             if (query != RootsPanel.QUERY) check(it[0] == query)
         }
 
-        fun bond() = page(108).also { check(it[0] == BND1) }
+        fun bond() = page(108).also {
+            check(it[0] == BND1)
+            val card = checkNotNull(QuietVisit.read(it))
+            check(card.ready == (it[3] == 274) && card.visits == it[4])
+        }
 
         fun stock(): Int {
             val stock = IntArray(6)

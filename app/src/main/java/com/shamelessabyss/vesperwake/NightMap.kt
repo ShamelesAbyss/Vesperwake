@@ -447,8 +447,9 @@ internal class NightMap(private val owner:Activity, private val chart:NightChart
         fun add(label:String,x:Int,y:Int,color:Int) {
             spots.addView(control("$label  $x, $y"){ go(x,y) }.apply { setTextColor(color) })
         }
-        for(loc in chart.destinations) add(loc.label,loc.x,loc.y,if(loc.label=="Pack")
-            0xffff8f92.toInt() else 0xffffd373.toInt())
+        for(loc in chart.destinations) NightHeading.location(loc)?.let {
+            add(loc.label,loc.x,loc.y,it.color)
+        }
         for(site in chart.sites) add("${site.code}  ${site.title}",site.x,site.y,site.color)
         for(pin in chart.flags) add((if(chart.bearing==pin) "★ " else "")+"M${pin.id}",
             pin.x,pin.y,0xffd898ff.toInt())
