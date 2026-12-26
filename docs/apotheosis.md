@@ -16,6 +16,8 @@
 
 ### Resume from Kilnfall
 
+- [Launch regression](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/51993325077) reproduced a cold score at 257 ms against a 700 ms picture. Start muted, sample after start and cap corrections. Keep the 350 ms Android check for both opening and resumed playback.
+
 * Use Small Nightfall 42, west to −365. Run `tests/wayfire.rs` for combat, kiln payment, stone placement and reopening. Android `KilnJourney` uses a detached JNI session. Page 102 is KIL1. Verbs 268–271 spend a matching quote. Page 103 is EMB1 and shares the hunt revision. Test ten moving wounds with `tests/nightfall/ember.rs`.
 * Production still requires the official SHA, signed baseline, release gate and cold reopening. Keep game mechanics, host renders, emulator evidence and physical Fold observations distinct.
 * **World Forge is active on a separate branch.** Follow `astra/apotheosis-forge18` for the nine presets, 24 controls, four preview layers, VWF1 versioned configuration, favorite codes, oath identity and cancellation. Re-run the final generator and CI on integration. One long Highlands route exhausted 8,192 edits before a slope repair. Keep Titanic and earlier fingerprints in the suite.
