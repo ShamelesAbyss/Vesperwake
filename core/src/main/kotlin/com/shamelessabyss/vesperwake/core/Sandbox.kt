@@ -104,6 +104,7 @@ class Sandbox(val seed: Long) {
         internal fun decodeNativeSlotMirror(bytes: ByteArray): Sandbox =
             if (ContinentalSlotSave.matches(bytes))
                 decodeSnapshot(ContinentalSlotSave.innerSnapshot(bytes), continentalMirror = true).also {
+                    it.savedForge=ContinentalSlotSave.verifiedForge(bytes)
                     it.savedTerrainProfile=ContinentalSlotSave.verifiedProfile(bytes)
                     it.savedDiscoveryCount=ContinentalSlotSave.verifiedDiscoveryCount(bytes)
                     it.savedHunts=ContinentalSlotSave.verifiedHunts(bytes)
@@ -175,6 +176,8 @@ class Sandbox(val seed: Long) {
             return world
         }
     }
+    var savedForge:List<Int>? = null
+        private set
     var savedTerrainProfile: Int = 0
         private set
     /** Last decoded WAY1 receipt. Never used to grant active gameplay progress. */
@@ -225,6 +228,7 @@ class Sandbox(val seed: Long) {
         val bytes = na.encode() ?: return
         val decoded = decodeNativeSlotMirror(bytes)
         continentalMirror = decoded.continentalMirror
+        savedForge = decoded.savedForge
         savedTerrainProfile = decoded.savedTerrainProfile
         savedDiscoveryCount = decoded.savedDiscoveryCount
         savedHunts = decoded.savedHunts

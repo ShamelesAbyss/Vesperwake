@@ -103,7 +103,7 @@ impl VesperWorld {
             .get_or_init(|| (0..half * 2).map(|_| OnceLock::new()).collect());
         *sectors[(key + half) as usize].get_or_init(|| {
             let center = key * span + span / 2;
-            // Visit the full 33-column band without replacement. First suitable
+            // Visit the full candidate band without replacement. First suitable
             // terrace wins. Distinct domains keep placement independent of loot.
             let radius = (span / 4).min(16);
             let band = 2 * radius + 1;

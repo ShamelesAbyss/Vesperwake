@@ -24,7 +24,7 @@ internal class WayfireKiln private constructor(
         private val badges=listOf(-2,-3,4,-4)
         fun read(p:IntArray):WayfireKiln? {
             if(p.size!=28 || p[0]!=0x4b494c31 || p[1]<0 || p[2] !in -1..2 ||
-                p[7] !in 0..2048 || p[11] !in 0..499999 || (12..15).any { p[it] !in 0..8192 } ||
+                p[7] !in 0..3276 || p[11] !in 0..499999 || (12..15).any { p[it] !in 0..8192 } ||
                 p[16] !in 1..100 || p[17] !in 0..60 || p[26] !in 0..4 ||
                 (p[26]==0)!=(p[2]==-1) || (p[26]>=2 && p[7]==0))return null
             val copper=(p[11].toLong() shl 32) or (p[10].toLong() and 0xffffffffL)

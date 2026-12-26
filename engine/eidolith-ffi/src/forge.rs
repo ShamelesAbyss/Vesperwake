@@ -119,3 +119,109 @@ pub unsafe extern "C" fn eidolith_forge_create_v1(
     }))
     .unwrap_or(-8)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::ptr;
+
+    #[test]
+    fn no_partial_writes_or_loss_of_custom_hero_at_the_ffi() {
+        let mut config = [0; 24];
+        config[3] = 3;
+        config[4] = 3;
+        config[22] = -2;
+        let mut page = [-111; WORDS];
+        let mut save = vec![255; 8192];
+        unsafe {
+            for (size, count, cap) in [
+                (7, 24, WORDS),
+                (2, 25, WORDS),
+                (2, 23, WORDS),
+                (2, 24, WORDS - 1),
+            ] {
+                assert_eq!(
+                    eidolith_forge_preview_v1(
+                        142,
+                        size,
+                        config.as_ptr(),
+                        count,
+                        page.as_mut_ptr(),
+                        cap
+                    ),
+                    -1
+                );
+            }
+            assert_eq!(
+                eidolith_forge_preview_v1(142, 2, ptr::null(), 24, page.as_mut_ptr(), WORDS),
+                -1
+            );
+            assert_eq!(
+                eidolith_forge_preview_v1(142, 2, [4; 24].as_ptr(), 24, page.as_mut_ptr(), WORDS),
+                -1
+            );
+            assert!(page.iter().all(|&v| v == -111));
+            assert_eq!(
+                eidolith_forge_preview_v1(142, 2, config.as_ptr(), 24, page.as_mut_ptr(), WORDS),
+                WORDS as i32
+            );
+            for (diff, sworn, hero) in [(3, 1, 23), (1, 1, 0), (0, 0, 8), (1, 2, 7)] {
+                assert_eq!(
+                    eidolith_forge_create_v1(
+                        142,
+                        0,
+                        45,
+                        2,
+                        diff,
+                        sworn,
+                        0,
+                        hero,
+                        config.as_ptr(),
+                        24,
+                        save.as_mut_ptr(),
+                        save.len()
+                    ),
+                    -1
+                );
+            }
+            assert_eq!(
+                eidolith_forge_create_v1(
+                    142,
+                    0,
+                    45,
+                    2,
+                    2,
+                    1,
+                    0,
+                    23,
+                    config.as_ptr(),
+                    24,
+                    save.as_mut_ptr(),
+                    80
+                ),
+                -2
+            );
+            assert!(save.iter().all(|&v| v == 255));
+            let len = eidolith_forge_create_v1(
+                142,
+                0,
+                45,
+                2,
+                2,
+                1,
+                0,
+                23,
+                config.as_ptr(),
+                24,
+                save.as_mut_ptr(),
+                save.len(),
+            );
+            assert!(len > 80);
+            save.truncate(len as usize);
+        }
+        let world = VesperWorld::decode_save(&save, 2).unwrap();
+        assert_eq!(world.forge_preview().unwrap(), page);
+        assert_eq!(world.encode_save(), save);
+        assert_eq!(world.roots_frame(31)[1..6], [1, 0, 0, 0, 23]);
+    }
+}
