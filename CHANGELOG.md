@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.0.15 · [Counterlight](release/v0.0.15.md)
+
+[Stable ARM64 release](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.15) · [Signed upgrade from Skystep](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/51970169151)
+
+- Reflect a patrol bolt to earn a single timed melee counter. Interrupt wind-ups and pull hunters with a hooked polearm.
+- Draw or sheathe from Target lock, strike on contact with an active lock and queue a follow-up near the end of recovery.
+- Save controls per display, test your attack stick, and choose a straight shaft, a walking tunnel or a free-angle ray.
+- Preserve Skystep saves, both jump methods and existing layout and aim slots. Recheck field combat after crossing a tile.
+
 ## v0.0.14 · [Skystep](release/v0.0.14.md)
 
 [Stable ARM64 release](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.14) · [Signed upgrade from Moonreach](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/51952277182)
