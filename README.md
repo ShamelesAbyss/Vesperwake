@@ -4,11 +4,11 @@
 
 <h1 align="center">Vesperwake</h1>
 <p align="center"><em>The moon left memories in the stone.</em></p>
-<p align="center"><strong>Offline survival sandbox for Android &nbsp; ✦ &nbsp; v0.0.13 Moonreach &nbsp; ✦ &nbsp; EIDOLITH 0.4.0</strong></p>
+<p align="center"><strong>Offline survival sandbox for Android &nbsp; ✦ &nbsp; v0.0.14 Skystep &nbsp; ✦ &nbsp; EIDOLITH 0.4.0</strong></p>
 
 <p align="center">
-  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.13/Vesperwake-v0.0.13-android.apk"><strong>Download Moonreach · Signed ARM64 APK</strong></a><br>
-  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.13">Release notes</a> &nbsp; · &nbsp; <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.13/SHA256SUMS.txt">Checksums</a> &nbsp; · &nbsp; <a href="soundtrack/runtime/well-of-stars.ogg">Listen to the opening theme</a>
+  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.14/Vesperwake-v0.0.14-android.apk"><strong>Download Skystep · Signed ARM64 APK</strong></a><br>
+  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.14">Release notes</a> &nbsp; · &nbsp; <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.14/SHA256SUMS.txt">Checksums</a> &nbsp; · &nbsp; <a href="soundtrack/runtime/well-of-stars.ogg">Listen to the opening theme</a>
 </p>
 
 On the road to Dreadtide, you can hear the ocean before you see it. Follow the shoreline until you find the drowned beacon. Leave a lamp at the entrance. When you come back at dusk, a Mirror Moth might have found it first.
@@ -19,7 +19,9 @@ Play as the **Surveyor** or choose a **Hero**. Cut a staircase into a cliff, bui
   <a href="#first-expedition">Start playing</a> &nbsp; · &nbsp; <a href="#gallery">Screenshots</a> &nbsp; · &nbsp; <a href="#the-parallax-chronicle">Combat</a> &nbsp; · &nbsp; <a href="#the-aurelia-deck">Controls</a> &nbsp; · &nbsp; <a href="#the-world-remembers">Nine destinations</a> &nbsp; · &nbsp; <a href="#soundtrack">Music</a> &nbsp; · &nbsp; <a href="#eidolith">Engine</a> &nbsp; · &nbsp; <a href="#build">Build</a> &nbsp; · &nbsp; <a href="#in-memory">In memory</a>
 </p>
 
-**[Moonreach · v0.0.13](release/v0.0.13.md) is available.** Flick up or touch Jump. Hold down to crouch, descend or pay out a grapple. Pin a tile while walking, harvest a glowing seam and track a patrol.
+**[Skystep · v0.0.14](release/v0.0.14.md) is available.** A shaft can become a staircase. Cut a tree in Grove, collect its timber and open **Dig → Camp**. Stand below a stretch of clear, dry air, choose **Span 3W** and jump through the gold edge. Press down once for each floor you want to drop. Reclaim the wood from underneath.
+
+**[Moonreach · v0.0.13](release/v0.0.13.md)** · Flick up or touch Jump. Hold down to crouch, descend or pay out a grapple. Pin a tile while walking, harvest a glowing seam and track a patrol.
 
 **[Rainforge · v0.0.12](release/v0.0.12.md)** · Crack boss armor and defend to expose the core. Work a lamp-side kiln in the rain. Find the Honey Saint by watching the sand for a stretch of seven stones. The expedition library now grows as you play.
 
@@ -41,6 +43,15 @@ Play as the **Surveyor** or choose a **Hero**. Cut a staircase into a cliff, bui
 | 52 registered Foundry actors · 367 actor–motion pairs | 28 crafting patterns as of Heartstrike · ten distinct hunt scores | Offline play · optional one-life expeditions · signed Android upgrades |
 
 ## Gallery
+
+<p align="center">
+  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.14/v14-play.png"><img src="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.14/v14-play.png" width="40%" alt="A mining trip with the Skystep movement guide and action controls"></a>
+  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.14/v14-reopened.png"><img src="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.14/v14-reopened.png" width="40%" alt="Lark returns to Starfall after the game restarts"></a>
+</p>
+
+<p align="center"><sub>SKYSTEP · Signed ARM64 gameplay and restart on hosted Android</sub></p>
+
+The [upgrade run](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/51952277182) checks two saved expeditions, a resized attack button, the screen shake preference and a second mining haul. In Controls you can hide the resting guide, set separate up and down thresholds, or disable either direction without losing the Jump button.
 
 <p align="center">
   <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.13/v13-play.png"><img src="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.13/v13-play.png" width="40%" alt="Moonreach gameplay after mining in Lark’s Starfall expedition"></a>
@@ -176,7 +187,7 @@ Open **Pause → Edit HUD layout** or **Pause → Targeting profile**. Direct to
 
 ## First expedition
 
-**Android 8.0 or newer · ARM64 · Vulkan.** Play offline without an account. Install Moonreach directly over the official v0.0.12 build to keep your saves. **Uninstalling can erase local worlds.** River QA uses a separate app and saves.
+**Android 8.0 or newer · ARM64 · Vulkan.** Play offline without an account. Install Skystep directly over the official v0.0.13 build to keep your saves. **Uninstalling can erase local worlds.** River QA uses a separate app and saves.
 
 1. Open **New expedition** and choose an empty slot. For a short first trip, pick **Nightfall**, **Tiny**, **Medium** difficulty and seed **142**. Leave Permanent Death off.
 2. Walk west to the flint at column **42**. Drag on the left to move and aim on the right. Gather two flint and one stone for a knife.
@@ -258,6 +269,7 @@ Rainline also fixes a texture error that could put part of an animal in a tree. 
 
 | Version | Milestone |
 | --- | --- |
+| [**0.0.14 · Skystep**](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.14) | Build one-way spans, aim at a single cell, compare equipment and find a missing ingredient. |
 | [**0.0.13 · Moonreach**](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.13) | Jump from either thumb, lower a rope, pin individual tiles, track patrols and tend a luminous seam. |
 | [**0.0.12 · Rainforge**](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.12) | Split boss armor, fire the rain kiln, scout new routes and manage a growing library of expeditions. |
 | [**0.0.11 · Aftercurrent**](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.11) | LEVIATHAN field patrols, timed spell returns, Glasswick seams, loadout favorites and more stable skies. |
@@ -284,16 +296,16 @@ Rainline also fixes a texture error that could put part of an animal in a tree. 
 
 ## Release qualification
 
-| Evidence | Moonreach |
+| Evidence | Skystep |
 | --- | --- |
-| Release | Stable signed ARM64 APK · version code 13 |
-| Source | [d39b3d5ad](https://github.com/ShamelesAbyss/Vesperwake/commit/d39b3d5ad99ee67374d78394207d7aa0abb42cdb) |
-| Review | [PR #200](https://github.com/ShamelesAbyss/Vesperwake/pull/200) |
-| Production signing | [Signing run](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/51940967846) |
-| Save continuity | [Signed Android 14 upgrade](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/51941620710) |
-| Integrity | [SHA-256 checksums](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.13/SHA256SUMS.txt) · [Qualification manifest](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.13/APK-QUALIFICATION.json) |
+| Release | Stable signed ARM64 APK · version code 14 |
+| Source | [538855afb](https://github.com/ShamelesAbyss/Vesperwake/commit/538855afbd4d91d0db1b8e6deaa08a9f8e924295) |
+| Review | [PR #201](https://github.com/ShamelesAbyss/Vesperwake/pull/201) |
+| Production signing | [Signing run](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/51951496179) |
+| Save continuity | [Signed Android 14 upgrade](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/51952277182) |
+| Integrity | [SHA-256 checksums](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.14/SHA256SUMS.txt) · [Qualification manifest](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.14/APK-QUALIFICATION.json) |
 
-The [Rainforge record](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.12) preserves the previous build and evidence. Physical Fold frame pacing, long-session thermals and hardware haptics remain unmeasured.
+The [Moonreach record](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.13) preserves the previous build and evidence. Physical Fold frame pacing, long-session thermals and hardware haptics remain unmeasured.
 
 ## Build
 
