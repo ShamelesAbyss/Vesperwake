@@ -115,6 +115,7 @@ private fun checkWaypoints(dir: SlotDirectory) {
     check(Sandbox.decodeNativeSlotMirror(custom).savedDiscoveryCount==0)
     check(Sandbox.decodeNativeSlotMirror(custom).savedForge==List(24) { if(it==23)-3 else 0 })
     check(Sandbox.decodeNativeSlotMirror(fresh).savedForge==null)
+    check(Sandbox.decodeNativeSlotMirror(saved(0,marker='I')).savedForge==List(24) { 0 })
     reject(forged(4))
     reject(forged(-4))
     reject(forged(0))

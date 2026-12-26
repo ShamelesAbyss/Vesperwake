@@ -27,6 +27,10 @@ internal object ContinentalSlotSave {
 
     /** Configuration only. Never use this mirror to reconstruct live geography. */
     fun verifiedForge(bytes:ByteArray):List<Int>? {
+        if(verifiedProfile(bytes)!=UNIFIED)return null
+        // Modern default worlds omit the Forge extension. Older 'U' worlds
+        // use different geometry and cannot be recreated by an all-zero code.
+        if(bytes[33].toInt()=='I'.code)return List(24) { 0 }
         if(bytes[33].toInt()!='F'.code)return null
         val start=bytes.size-FOOTER-WAY_BYTES-FORGE_BYTES+4
         return List(24) { bytes[start+it].toInt() }
