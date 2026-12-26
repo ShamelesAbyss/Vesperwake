@@ -50,7 +50,7 @@ impl Hunt {
 
     // Marker and hit test share the exact same fixed-point path, including
     // the diving Scribe and the Choir's instantaneous change of flank.
-    fn target(&self) -> (i32, i32, bool) {
+    pub(super) fn target(&self) -> (i32, i32, bool) {
         use Boss::*;
         let base = (16 * self.x + 8, 16 * self.y);
         if !matches!(self.state, 1 | 2) {
@@ -86,6 +86,30 @@ impl Hunt {
             && !self.tactics.pierced
             && window.contains(&t);
         (base.0 + side * dx, base.1 - h, open)
+    }
+
+    pub(super) fn shell_broken(&self) -> bool {
+        self.tactics.pierced || self.fight.health() <= 1
+    }
+
+    pub(super) fn spell_hit(&mut self, kind: i32, precise: bool) {
+        let before = self.fight.health();
+        let base = self.boss.profile().health / 12;
+        let rate = match kind {
+            2 => 145, // fast knife
+            3 => 165, // ember
+            4 => 105, // frost buys a longer counter window
+            5 => 185, // storm
+            6 => 140,
+            _ => 120,
+        };
+        let force = base * rate / 100;
+        let damage = if precise { force + force / 2 } else { force };
+        self.fight.hit(damage.min(before.saturating_sub(1)));
+        self.tactics.arcane = kind >= 3;
+        self.tactics.stagger = matches!(kind, 1 | 4 | 6);
+        self.tactics.pierced = true;
+        self.impact(before, precise, 10);
     }
 
     fn impact(&mut self, before: u32, critical: bool, recovery: i32) {

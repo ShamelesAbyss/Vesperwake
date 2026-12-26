@@ -375,3 +375,164 @@ fn enraged_regent_keeps_the_gap_between_marks_safe() {
     }
     panic!("Regent never reached rage");
 }
+
+#[test]
+fn spellflight_at_the_intake() {
+    use eidolith::{kit::Kit, runtime::EidolithRuntime};
+    for (weapon, kind) in [(1, 1), (14, 2), (2, 3), (2, 4), (26, 5)] {
+        let mut w = home(40101, 81);
+        let kit = *b"KIT1";
+        let mut data = kit.to_vec();
+        data.push(0);
+        let hand = 1u32 << (weapon - 1);
+        let equipment = hand | if kind >= 3 { 1 << (kind - 1) } else { 0 };
+        data.extend((equipment | 2048).to_be_bytes());
+        data.extend(equipment.to_be_bytes());
+        let mut supplies = [0; 7];
+        if kind >= 3 {
+            supplies[(kind - 3) as usize] = 3;
+        }
+        data.extend(supplies);
+        w.roots.kit = Kit::read(&data).unwrap();
+        w.roots.active = true;
+        let mut game = EidolithRuntime::new(Default::default()).unwrap();
+        let sid = game.vesper_decode(&w.encode_save()).unwrap();
+        let rev = game.vesper().wild_frame()[10] as u32;
+        assert!(game.road_use(sid, rev, 85, 0));
+        let mut landed = false;
+        for _ in 0..350 {
+            game.vesper_step_tick(0., false);
+            let p = game.vesper().wild_frame();
+            if p[14] != 1 || p[5] & 1 == 0 || (p[15] * 2 - p[6]).abs() > 1 {
+                continue;
+            }
+            let dx = p[2] as f64 / 16. - game.vesper().x;
+            let dy = p[3] as f64 / 16. - game.vesper().y;
+            let pack = |dx: i32, dy: i32| dx << 16 | (dy & 65535);
+            let x = (dx * 100. / dx.hypot(dy)).round() as i32;
+            let y = (dy * 100. / dx.hypot(dy)).round() as i32;
+            let rev = p[10] as u32;
+            let prev = game.vesper().roots.kit.encode();
+            assert_eq!(game.presentation_page(96)[24] >> 8 & 15, kind);
+            assert!(!game.road_use(sid + 1, rev, 263, pack(x, y)));
+            assert!(!game.road_use(sid, rev, 263, 0));
+            assert!(!game.road_use(sid, rev, 263, pack(110, 0)));
+            assert_eq!(prev, game.vesper().roots.kit.encode());
+            assert!(game.road_use(sid, rev, 263, pack(x, y)));
+            assert!(!game.road_use(sid, rev, 263, pack(x, y)));
+            let start = game.presentation_page(96);
+            assert_eq!(start[27] & 15, kind);
+            assert!((start[24] & 255) < 120);
+            assert_eq!(p[12], game.vesper().wild_frame()[12]);
+            if kind >= 3 {
+                assert_eq!(
+                    game.vesper().roots.kit.encode()[13 + (kind - 3) as usize],
+                    2
+                );
+            }
+            let mut moved = false;
+            for _ in 0..30 {
+                game.vesper_step_tick(0., false);
+                let now = game.presentation_page(96);
+                moved |= now[25] != start[25] || now[26] != start[26];
+                if now[27] >> 12 != 0 {
+                    break;
+                }
+            }
+            let after = game.vesper().wild_frame();
+            assert!(
+                moved && after[12] < p[12],
+                "kind {kind}, start {start:?}, after {after:?}"
+            );
+            assert_eq!(after[5] & 16 != 0, kind == 1 || kind == 4);
+            assert_eq!((after[5] >> 11) & 4095, p[12] - after[12]);
+            let saved = game.vesper_encode();
+            let mut resumed = EidolithRuntime::new(Default::default()).unwrap();
+            resumed.vesper_decode(&saved).unwrap();
+            assert_eq!(&resumed.presentation_page(96)[24..], &[0; 4]);
+            assert_eq!(resumed.vesper().roots.kit, game.vesper().roots.kit);
+            landed = true;
+            break;
+        }
+        assert!(landed);
+    }
+}
+
+#[test]
+fn spellflight_ward_at_the_bell() {
+    use eidolith::{kit::Kit, runtime::EidolithRuntime};
+    let mut w = home(40101, 82);
+    for _ in 0..170 {
+        let p = w.wild_frame();
+        let x = w.x.floor() as i32;
+        let y = (w.y + 0.72).round() as i32;
+        if p[11] == 2 {
+            idle(&mut w, 510);
+            if w.wild_frame()[11] == 2 {
+                break;
+            }
+            continue;
+        }
+        if p[26] == 84 {
+            play(&mut w, 84)
+        } else if p[8] == 80 {
+            play(&mut w, 80)
+        } else {
+            mine(&mut w, x, y)
+        }
+        land(&mut w);
+    }
+    assert_eq!(w.wild_frame()[11], 2);
+
+    mine(&mut w, -14, 95);
+    mine(&mut w, -15, 95);
+    play(&mut w, 85);
+    middle(&mut w);
+    play(&mut w, 89);
+    let mut data = b"KIT1".to_vec();
+    data.push(0);
+    let staff = 1u32 << 27;
+    data.extend((staff | 2048).to_be_bytes());
+    data.extend(staff.to_be_bytes());
+    data.extend([0; 7]);
+    w.roots.kit = Kit::read(&data).unwrap();
+    w.roots.active = true;
+    let mut game = EidolithRuntime::new(Default::default()).unwrap();
+    let sid = game.vesper_decode(&w.encode_save()).unwrap();
+    let p = game.vesper().wild_frame();
+    println!("Bell ready {:?}, stock {:?}", p, game.vesper().inventory);
+    assert!(game.road_use(sid, p[10] as u32, 85, 0));
+    for _ in 0..300 {
+        game.vesper_step_tick(0., false);
+        let p = game.vesper().wild_frame();
+        if p[14] != 1 || p[5] & 1 == 0 {
+            continue;
+        }
+        let dx = p[2] as f64 / 16. - game.vesper().x;
+        let dy = p[3] as f64 / 16. - game.vesper().y;
+        let x = (dx * 100. / dx.hypot(dy)).round() as i32;
+        let y = (dy * 100. / dx.hypot(dy)).round() as i32;
+        let pack = |x: i32, y: i32| x << 16 | (y & 65535);
+        let rev = p[10] as u32;
+        assert!(game.road_use(sid, rev, 261, 0));
+        assert_eq!(game.presentation_page(96)[18], 600);
+        let rev = game.vesper().wild_frame()[10] as u32;
+        assert!(!game.road_use(sid, rev, 263, 0));
+        assert_eq!(game.presentation_page(96)[18], 600);
+        assert!(game.road_use(sid, rev, 263, pack(x, y)));
+        assert_eq!(game.presentation_page(96)[24] & 255, 30);
+        for _ in 0..20 {
+            game.vesper_step_tick(0., false);
+            if game.presentation_page(96)[27] >> 12 != 0 {
+                break;
+            }
+        }
+        let after = game.vesper().wild_frame();
+        assert!(game.presentation_page(96)[18] > 570);
+        assert_ne!(after[5] & (1 << 23), 0);
+        assert_eq!(after[5] & 16, 16);
+        assert!(after[12] < p[12]);
+        return;
+    }
+    panic!("No opening");
+}

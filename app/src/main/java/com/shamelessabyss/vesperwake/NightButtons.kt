@@ -60,6 +60,12 @@ internal fun nightButtonPixels(label:String):IntArray? {
                 bar(7+i,y+i,2,2,if(y==2)cream else mint)
             }
         }
+        "Spellflight" -> {
+            for(i in 0..6)bar(2+i,12-i,2,2,brass)
+            bar(5,4,8,7,jade);bar(6,3,6,9,mint)
+            bar(7,4,4,7,ice);bar(4,6,10,2,cream);bar(8,1,2,12,cream)
+            bar(2,3,2,2,gold);bar(12,12,2,2,gold)
+        }
         "Hook" -> {
             for(i in 0..7)bar(4+i,10-i,2,2,ice)
             bar(8,1,5,2,cream);bar(12,2,2,5,ice);bar(10,5,2,3,jade)
@@ -156,6 +162,15 @@ internal fun styleNightButton(button:Button,label:String) {
         LevelListDrawable().apply {
             addLevel(0,0,sprites.badge(nightToolArt(Tile.AIR),32))
             for(id in listOf(1,2,13,14,15,16,23,26,27,28))addLevel(id,id,sprites.badge(id,32))
+        }
+    } else if(label=="Hook"){
+        LevelListDrawable().apply {
+            for(i in 0..1){
+                val pixels=checkNotNull(nightButtonPixels(if(i==0)"Hook" else "Spellflight"))
+                val art=BitmapDrawable(resources,Bitmap.createBitmap(pixels,16,16,Bitmap.Config.ARGB_8888))
+                art.setFilterBitmap(false)
+                addLevel(i,i,art)
+            }
         }
     } else if(label=="Cycle tool") {
         val sprites=NightPackIcons(resources)

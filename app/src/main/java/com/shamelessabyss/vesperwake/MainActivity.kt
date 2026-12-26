@@ -2598,7 +2598,13 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         val input=resolvedControls()
         val v=if(input.aimActive)encodeAim(input.aimX,input.aimY)
               else encodeAim(input.moveAxis,if(input.moveVerticalAxis< -.12)input.moveVerticalAxis else -1.0)
-        ability.compareAndSet(null,Skill(verb,v,controlsGeneration.toLong(),road.session))
+        val action=if(verb==259 && road.duel)263 else verb
+        val vector=if(action==263 && !input.aimActive){
+            val target=road.wild ?: return
+            val hero=latest ?: return
+            encodeAim(target[2]/16.0-hero.x,target[3]/16.0-hero.y)
+        }else v
+        ability.compareAndSet(null,Skill(action,vector,controlsGeneration.toLong(),road.session))
     }
     fun interact(){
         val target=currentRoad()
@@ -2964,11 +2970,13 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         val guarding=rootsScratch[17];val ward=rootsScratch[18];val rest=rootsScratch[19]
         val hooked=rootsScratch[20]==1;val anchorX=rootsScratch[21];val anchorY=rootsScratch[22]
         val stag=rootsScratch[23]==1
+        val focus=rootsScratch[24];val shotX=rootsScratch[25]
+        val shotY=rootsScratch[26];val shot=rootsScratch[27]
         val trees=groveWindow.read(sid,left,cols,groveKey) { id,out,offset ->
             if(!read(id))false else { rootsScratch.copyInto(out,offset); true }
         } ?: return null
         return RootsPanel(page,p,trees,if(page==2 || p[2]==1)columns(70,4) else IntArray(0),river,worn,RootsPanel.victoryMask(wild),
-            groveKey[6],groveKey[7],groveKey[8],groveKey[9],groveKey[10],groveKey[11],groveKey[12],groveKey[13],groveKey[14],groveKey[15],riding,guarding,ward,rest,hooked,anchorX,anchorY,stag)
+            groveKey[6],groveKey[7],groveKey[8],groveKey[9],groveKey[10],groveKey[11],groveKey[12],groveKey[13],groveKey[14],groveKey[15],riding,guarding,ward,rest,hooked,anchorX,anchorY,stag,focus,shotX,shotY,shot)
     }
     private var roadTarget:RoadTarget?=null
     private var roadDown:RoadTarget?=null
@@ -3602,10 +3610,12 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     if(ok) {
                         changed=true
                         g.syncFromNativeSnapshot()
-                        if(cmd.verb==261) save()
+                        if(cmd.verb==261 || cmd.verb==263 && latest?.road?.scenery?.skillKind in 3..5) save()
                         post { chime(if(cmd.verb==262)GlassCue.GUARD else GlassCue.STEP) }
                     } else if(cmd.verb!=262) post {
                         Toast.makeText(context,when(cmd.verb){
+                            263->if(latest?.road?.scenery?.skillKind==0)"Equip arrows in the Kit."
+                                else "Launch during the windup when the skill lights up."
                             259->"Aim up at a solid ledge within ten tiles outside a hunt."
                             260->"Claim the Reed Regent’s relic, then ride outside a hunt."
                             else->"A ward costs one Lumen. Only one ward can be active."

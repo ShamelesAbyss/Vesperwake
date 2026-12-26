@@ -9,7 +9,19 @@ internal class RootsPanel(val page:Int,val p:IntArray,val forest:IntArray,val ge
     val sampleChanges:Int=0,val regionalShare:Int=0,
     val neighbor:Int=0,val approach:Int=0,val shade:Int=0,val zenith:Int=0,
     val riding:Boolean=false,val guarding:Int=0,val ward:Int=0,val guardRest:Int=0,
-    val hooked:Boolean=false,val hookX:Int=0,val hookY:Int=0,val hasStag:Boolean=false){
+    val hooked:Boolean=false,val hookX:Int=0,val hookY:Int=0,val hasStag:Boolean=false,
+    val focusWord:Int=0,val castX:Int=0,val castY:Int=0,val castWord:Int=0){
+    val skillKind get()=(focusWord ushr 8) and 15
+    val skillReady get()=focusWord and 4096!=0
+    val skillName get()=when(skillKind){
+        1->"Throw axe"
+        2->"Throw blade"
+        3->"Ember arrow"
+        4->"Frost arrow"
+        5->"Storm arrow"
+        6->"Bell pulse"
+        else->"Equip arrows"
+    }
     companion object {
         const val QUERY=0x52525431
         // WLD1 word 12 is boss health throughout a hunt, including the

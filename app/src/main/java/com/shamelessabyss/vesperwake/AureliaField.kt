@@ -14,6 +14,46 @@ internal fun aureliaField(b:LumenQuadBatch,road:WaterRoad,input:MobileIntent,x:F
     val green=0xff93f9dd.toInt()
     val violet=0xffd993ff.toInt()
     fun dot(px:Float,py:Float,r:Float,color:Int)=b.rect(px-r,py-r,px+r,py+r,color)
+    if(road.duel && s.focusWord!=0){
+        val focus=(s.focusWord and 255).coerceAtMost(120)/120f
+        val left=x-.8f*u
+        val top=y-1.37f*u
+        b.rect(left,top,x+.8f*u,top+.12f*u,0xcf221431.toInt())
+        if(focus>0f)b.rect(left,top,left+focus*1.6f*u,top+.08f*u,if(s.skillReady)green else violet)
+    }
+    if(road.duel && s.castWord!=0){
+        val kind=s.castWord and 15
+        val age=(s.castWord ushr 4) and 255
+        val burst=(s.castWord ushr 12) and 15
+        val px=x+(s.castX/64.0-playerX).toFloat()*u
+        val py=y+(s.castY/64.0-playerY).toFloat()*u
+        val hue=when(kind){
+            3->0xffff8143.toInt()
+            4->0xff79e5ff.toInt()
+            5->gold
+            6->violet
+            else->green
+        }
+        if(burst>0){
+            val radius=when(kind){6->1.4f;5->.9f;else->.58f}*(1f-burst/13f)*u
+            for(i in 0 until 20){
+                val a=i*.3141593f
+                dot(px+cos(a)*radius,py+sin(a)*radius,u*.068f,if(i%3==0)pearl else hue)
+            }
+        }else if(kind<=2){
+            val a=age*.46f
+            for(i in -3..3)dot(px+cos(a)*u*.11f*i,py+sin(a)*u*.11f*i,u*.07f,if(i>0)pearl else gold)
+            if(kind==1)for(j in -2..2){
+                dot(px+(.28f*cos(a)-j*.08f*sin(a))*u,py+(.28f*sin(a)+j*.08f*cos(a))*u,u*.09f,hue)
+            }
+        }else{
+            dot(px,py,.23f*u,hue);dot(px,py,.125f*u,pearl)
+            for(i in 0..5){
+                val a=age*.24f+i*1.0472f
+                dot(px+cos(a)*u*.35f,py+sin(a)*u*.35f,u*.055f,hue)
+            }
+        }
+    }
     if(s.hooked){
         val dx=(s.hookX+.5-playerX).toFloat()*u
         val dy=(s.hookY+.5-playerY).toFloat()*u

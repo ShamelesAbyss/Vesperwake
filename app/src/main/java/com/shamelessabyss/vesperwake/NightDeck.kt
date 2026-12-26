@@ -42,7 +42,15 @@ internal class NightDeck(context:Context,private val portrait:HeroPreview,privat
             shownKit=worn
             use.background.level=weapons.firstOrNull { worn.hasKit(it) } ?: 0
         }
-        hook.isActivated=state?.hooked==true
+        val casting=road?.duel==true
+        val label=if(casting)state?.skillName ?: "Hunt skill" else "Hook"
+        if(hook.contentDescription!=label){
+            hook.contentDescription=label
+            hook.tooltipText=label
+        }
+        hook.background.level=if(casting)1 else 0
+        hook.isActivated=if(casting)state?.skillReady==true else state?.hooked==true
+        hook.alpha=opacity/100f*(if(casting && !hook.isActivated).58f else 1f)
         mount.isActivated=state?.riding==true
         ward.isActivated=(state?.ward ?: 0)>0
         guard.isActivated=(state?.guarding ?: 0)>0
