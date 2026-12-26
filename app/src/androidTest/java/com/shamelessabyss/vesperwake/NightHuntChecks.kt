@@ -326,7 +326,88 @@ internal object NightHuntChecks {
         check(WayfirePage.decode(sample.copyOf(27))==null)
     }
 
+    private fun verifyEmbers() {
+        val wild=IntArray(28).apply {
+            this[0]=0x574c4431; this[2]=-40; this[3]=76; this[4]=180
+            this[10]=4112; this[12]=47; this[14]=3; this[15]=35; this[16]=4
+        }
+        val page=IntArray(28).apply {
+            this[0]=0x454d4231; this[2]=4112; this[6]=-40; this[7]=76; this[9]=1
+        }
+        val batch=LumenQuadBatch(EmberWindow.QUADS+18,18)
+        val tight=LumenQuadBatch(EmberWindow.QUADS+17,18)
+        val names=mutableSetOf<String>()
+        var cases=0
+        for(id in 1..10)for(skill in 7..11)for(stage in 1..3)for(reach in 0..1)
+            for(legal in 0..1)for(ideal in 0..1) {
+            val open=stage==2 && legal==1
+            wild[5]=if(open)3 else 2
+            wild[8]=if(open && reach==1)88 else 0
+            wild[11]=id
+            page[1]=id; page[3]=stage; page[5]=if(stage==3)12 else 20
+            page[4]=if(ideal==1)10 else 2
+            page[8]=skill; page[10]=if(stage==3)7 else 0; page[11]=reach
+            page[12]=if(stage==2)ideal else 0
+            val window=checkNotNull(EmberWindow.read(page,wild))
+            val canHit=open && reach==1
+            check(window.action==canHit && window.progress in 0f..1f)
+            check((window.cue==EmberWindow.Cue.PRECISE)==(canHit && ideal==1))
+            check((window.cue==EmberWindow.Cue.MOVE)==(open && reach==0))
+            check((window.instruction()=="7 bonus damage")==(stage==3))
+            val road=WaterRoad(IntArray(28),1L,wild,ember=window)
+            check(window.name in road.prompt() && "+50%" !in road.prompt())
+            check(road.status()?.isNotBlank()==true && (road.slot(3)==88)==canHit)
+            names+=window.name
+            // The decoded observation must survive reuse of its scratch buffer.
+            val copy=page.copyOf()
+            page.fill(0)
+            check(EmberWindow.read(page,wild)==null)
+            window.draw(batch,80f,60f,-3.5,4.25,32f,true)
+            check(batch.count==EmberWindow.QUADS && batch.attempted==batch.count && batch.dropped==0)
+            // Actual moving socket at (112,76). No quad covers the centre
+            // or enters the horizontal armour chips at y +/- eight pixels.
+            for(i in 0 until batch.count) {
+                val offset=i*16
+                val f=batch.floats
+                check(f[offset]<f[offset+2] && f[offset+1]<f[offset+3])
+                check(f[offset+3]<=60f || f[offset+1]>=92f)
+                check(f[offset]>=80f && f[offset+2]<=144f)
+                check(batch.flags[i]==0)
+            }
+            batch.clear()
+            window.draw(tight,80f,60f,-3.5,4.25,32f,true)
+            check(tight.attempted==0 && tight.dropped==0)
+            copy.copyInto(page)
+            cases++
+        }
+        check(names.size==10)
+        page[3]=2; page[5]=20; page[4]=9; page[10]=0; page[12]=1
+        wild[5]=1; wild[8]=88
+        fun draw(animate:Boolean):Int {
+            batch.clear()
+            checkNotNull(EmberWindow.read(page,wild)).draw(batch,80f,60f,-3.5,4.25,32f,animate)
+            return batch.floats.contentHashCode()
+        }
+        val first=draw(true)
+        val still=draw(false)
+        page[4]=10
+        check(first!=draw(true) && still==draw(false))
+        wild[8]=0
+        check(EmberWindow.read(page,wild)?.action==false)
+        wild[8]=88
+        check(EmberWindow.read(IntArray(27),wild)==null && EmberWindow.read(page,IntArray(27))==null)
+        for((i,v) in listOf(0 to 0,1 to 0,1 to 7,2 to 4113,3 to 0,3 to 4,4 to 0,4 to 21,
+                5 to 37,6 to -39,7 to 77,8 to 6,8 to 12,10 to 1,11 to -1,12 to 2)) {
+            check(EmberWindow.read(page.copyOf().apply { this[i]=v },wild)==null)
+        }
+        for((i,v) in listOf(0 to 0,10 to 4111,12 to 0,12 to 181,14 to 1,14 to 4,15 to 0,16 to 0)){
+            check(EmberWindow.read(page,wild.copyOf().apply { this[i]=v })==null)
+        }
+        println("EMBER_HUD_PASS "+cases+" cues, ten motions, stale data, critical timing, reduced motion and 24-quad reserve")
+    }
+
     fun verify() {
+        verifyEmbers()
         WayfireChecks.verify()
         verifyWayfires()
         verifyCounterlight()

@@ -8,6 +8,7 @@ import com.shamelessabyss.vesperwake.core.Tile
 
 // Menu artwork only. All positive sprite keys belong to existing Kit rows.
 internal const val MOSSBOUND_BADGE=-5
+internal const val KILN_BADGE=-6
 
 internal fun nightToolArt(tile:Tile?)=when(tile) {
     Tile.EARTH -> -1
@@ -104,6 +105,17 @@ internal class NightPackIcons(private val resources:Resources) {
             else -> brass
         }
         when(id) {
+            KILN_BADGE -> {
+                val ember=0xffff7250.toInt()
+                val dark=0xff24192f.toInt()
+                bar(2,12,12,3,dark);bar(3,12,10,2,shade);bar(4,12,5,1,silver)
+                bar(5,9,6,3,shade);bar(7,10,2,2,brass)
+                bar(3,8,10,2,brass);bar(2,7,12,1,gold)
+                bar(4,5,8,2,ember);bar(6,3,4,3,ember);bar(8,1,2,2,ember)
+                bar(5,4,2,2,brass);dot(11,3,gold);dot(3,2,brass)
+                bar(6,5,4,2,gold);bar(7,4,2,3,0xfffff1d5.toInt())
+                dot(3,9,mint);dot(12,9,mint)
+            }
             -1,-2,-3 -> {
                 bar(2,6,12,5,tone);bar(4,4,8,9,tone)
                 bar(3,10,3,2,shade);bar(6,11,6,2,shade)

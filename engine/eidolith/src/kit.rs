@@ -219,6 +219,19 @@ impl Kit {
         }
         s.silver == u16::from(self.stock[0]) && s.slag == u16::from(self.stock[1])
     }
+    pub(crate) fn frost_arrows(&self) -> i32 {
+        i32::from(self.ammo[1])
+    }
+    pub(crate) fn frost_room(&self) -> i32 {
+        i32::from(MAX_STACK) - self.frost_arrows()
+    }
+    pub(crate) fn fill_frost(&mut self, count: u8) {
+        self.ammo[1] += count;
+        self.owned |= bit(4);
+        if self.active(ARROWS) == 0 {
+            self.equip(4)
+        }
+    }
     fn wearing(&self, n: u8) -> bool {
         self.worn & bit(n) != 0
     }

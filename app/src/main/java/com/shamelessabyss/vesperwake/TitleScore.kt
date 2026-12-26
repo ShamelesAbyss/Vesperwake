@@ -8,6 +8,7 @@ import android.os.Handler
 import android.util.Log
 import com.shamelessabyss.vesperwake.core.AudioChannel
 import com.shamelessabyss.vesperwake.core.AudioSettings
+import com.shamelessabyss.vesperwake.core.CinematicStart
 import kotlin.math.abs
 
 /** One compressed stream owned by GlassSound's focus, lifecycle and route policy.
@@ -22,6 +23,7 @@ internal class TitleScore(
     private var player:MediaPlayer?=null
     private var ready=false
     private var running=false
+    private var audible=false
     private var seeking=false
     private var primeMs=0
     private var seekRetries=0
@@ -82,7 +84,7 @@ internal class TitleScore(
         guarded {
             val live=player
             if(live!=null){
-                live.setVolume(gain,gain)
+                if(audible)live.setVolume(gain,gain)
                 if(ready && !running && !seeking)begin(live)
                 return@guarded
             }
@@ -107,15 +109,9 @@ internal class TitleScore(
             p.setOnSeekCompleteListener { current ->
                 if(player===current && seeking)guarded {
                     seeking=false
-                    val picture=clock?.invoke() ?: 0
-                    if(gain>0f && picture>=0){
-                        val lag=picture-current.currentPosition
-                        if(abs(lag)>250 && seekRetries==0 && picture<29_000){
-                            // One bounded correction for a late seek callback.
-                            seekRetries++
-                            val elapsed=android.os.SystemClock.uptimeMillis()-seekStarted
-                            align(current,picture+elapsed.coerceIn(0L,240L).toInt())
-                        } else play(current)
+                    if(gain>0f && (clock?.invoke() ?: 0)>=0){
+                        val elapsed=android.os.SystemClock.uptimeMillis()-seekStarted
+                        play(current,elapsed)
                     }
                 }
             }
@@ -141,18 +137,42 @@ internal class TitleScore(
         seekStarted=android.os.SystemClock.uptimeMillis()
         p.seekTo(time.coerceIn(0,(p.duration-1).coerceAtLeast(0)).toLong(),MediaPlayer.SEEK_CLOSEST)
     }
-    private fun play(p:MediaPlayer){
+    private fun play(p:MediaPlayer,seekMs:Long=0){
+        // Starting a cold audio route can block long after a successful seek.
+        // Keep this same decoder running through any corrections, and sample
+        // both clocks *after* start before opening its output.
+        if(!running){
+            p.setVolume(0f,0f)
+            p.start()
+            running=true
+        }
+        val audio=p.currentPosition
+        val picture=clock?.invoke()
+        if(picture!=null && !audible){
+            when(val target=CinematicStart.next(picture,audio,seekRetries,seekMs)){
+                CinematicStart.WAIT -> { pause();return }
+                CinematicStart.STOP -> { fail("startup sync audio=$audio picture=$picture");return }
+                CinematicStart.OPEN -> Unit
+                else -> {
+                    Log.i("VesperScore","muted align audio=$audio picture=$picture")
+                    seekRetries++
+                    align(p,target)
+                    return
+                }
+            }
+        }
         p.setVolume(gain,gain)
-        p.start()
+        audible=true
         primeMs=0
         seekRetries=0
-        running=true
-        Log.i("VesperScore","playing $source at_ms=${p.currentPosition} picture_ms=${clock?.invoke()}")
+        Log.i("VesperScore","playing $source at_ms=$audio picture_ms=$picture")
         if(clock!=null)handler.postDelayed(monitor,480)
     }
     fun pause(){
         handler.removeCallbacks(monitor)
         gain=0f
+        audible=false
+        seekRetries=0
         if(running)guarded {player?.let { pace(it,1f); it.pause() }}
         running=false
     }
@@ -160,6 +180,7 @@ internal class TitleScore(
         handler.removeCallbacks(monitor)
         val p=player
         player=null
+        audible=false
         ready=false
         seeking=false
         seekRetries=0

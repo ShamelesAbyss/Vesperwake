@@ -10,7 +10,7 @@ internal class WayfirePage private constructor(
     fun hint(drawn:Boolean):String? {
         val site=sites.getOrNull(nearby) ?: return null
         return when {
-            site.stage==2 -> "Wayfire   /   $total lit"
+            site.stage==2 -> "Wayfire   /   $total lit   /   Pack to use kiln"
             full -> "Wayfire   /   Make room in your purse"
             site.stage==1 -> "Defend the flame   /   Clear the patrol"
             drawn -> "Strike to challenge   /   $bounty copper"

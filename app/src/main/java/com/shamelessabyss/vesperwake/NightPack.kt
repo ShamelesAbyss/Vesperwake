@@ -47,7 +47,7 @@ internal class NightPack(
 
     private enum class Tab { PACK, GEAR, CRAFT, STORAGE, HUNTS }
     private enum class Leaf(val title:String) {
-        MORE("Destinations"),SHELVES("Categories"),SPELLS("Hunt skills"),SHOP("Market")
+        MORE("Destinations"),SHELVES("Categories"),SPELLS("Hunt skills"),SHOP("Market"),KILN("Wayfire kiln")
     }
     private var leaf:Leaf?=null
     private var leafScroll=0
@@ -299,6 +299,39 @@ internal class NightPack(
 
     /** In-panel pages inherit the same scroll, focus and current publication.
      * Opening one cancels an outstanding review, without spending anything. */
+    private var kiln:WayfireKiln?=null
+    var onFire:(WayfireKiln,WayfireKiln.Offer)->Unit={_,_->}
+    fun showKiln(snapshot:WayfireKiln) {
+        if(!window.isShowing || !canVisit)return
+        kiln=snapshot
+        if(leaf==Leaf.KILN)rebuild()
+    }
+
+    private fun drawKiln() {
+        val q=kiln
+        if(q==null){content.full(text("No hearth in reach. Check the trail for a wayfire."));return}
+        content.full(text(q.station,golden,17f,true).apply {
+            setCompoundDrawablesRelative(icons.badge(KILN_BADGE,dp(34)),null,null,null)
+            compoundDrawablePadding=dp(8)
+        })
+        content.full(text("${q.lit} lit  ·  ${q.coins} copper",teal,16f,true))
+        content.full(text(q.supplies,white))
+        content.full(text(q.hint))
+        for(item in q.offers)content.full(stack().apply {
+            setPadding(dp(9),dp(7),dp(9),dp(7))
+            background=VesperSurface(owner,VesperSurface.Kind.PAGE)
+            full(text(item.title,golden,16f,true).apply {
+                setCompoundDrawablesRelative(icons.badge(item.badge,dp(26)),null,null,null)
+                compoundDrawablePadding=dp(8)
+            })
+            full(text(item.effect,white))
+            if(item.verb!=0) full(button("Make  ·  "+item.price,true){
+                if(kiln===q && leaf==Leaf.KILN)onFire(q,item)
+            }.apply{contentDescription="Make ${item.title}. ${item.effect}. Cost ${item.price}."})
+            else full(text(listOfNotNull(item.price,item.reason).joinToString("  ·  "),teal))
+        })
+    }
+
     private fun drawLeaf(which:Leaf) {
         drawLinks()
         content.full(line().apply {
@@ -338,6 +371,7 @@ internal class NightPack(
             }
             Leaf.SPELLS -> drawArts()
             Leaf.SHOP -> drawMarket()
+            Leaf.KILN -> drawKiln()
         }
         body.scrollTo(0,0)
     }
@@ -714,6 +748,7 @@ internal class NightPack(
             }
             2 -> {
                 note("Turn the spell","After a perfect block or dodge, release Attack. Wait for Return and the glowing skill in the Hook slot. Use Target lock or Aim Only. Tap the skill once before a normal strike. A wall or solid corner stops the shot.")
+                note("Follow the wound","Land the return early. If the boss has enough life left, four corners gather around a moving wound. Get close and keep a clear line. When Attack lights up, strike once. Aim for the middle of the bar between the two ticks for a critical hit. This bonus leaves the boss alive.")
                 note("Read the ring","Focus refills to 120. Leave room for your return when casting during the warning. A shot in flight, recovery or a submerged core can delay the glow. A miss spends this chance. Center the shot for extra damage.")
                 for(art in HuntNotes.returns) {
                     val effects=art.effects.joinToString(", ") { HuntNotes.effect(it) }
@@ -873,7 +908,11 @@ internal class NightPack(
         openLeaf(Leaf.SHELVES)
     }.apply { contentDescription="Categories · "+shelf.caption }
 
+    var kilnAvailable=false
     private fun filters()=wrapActions(line().apply {
+        if(canVisit && kilnAvailable && (tab==Tab.PACK || tab==Tab.CRAFT)) {
+            addView(button("Kiln",true){openLeaf(Leaf.KILN)}.apply { contentDescription="Wayfire kiln" })
+        }
         if(tab==Tab.PACK) {
             addView(button("Hunt guide"){ showHuntPage() })
             addView(button("Sort · "+listOf("Type","Name","Count","Custom")[order]) {

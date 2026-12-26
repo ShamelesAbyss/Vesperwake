@@ -53,6 +53,11 @@ struct Layer {
 constexpr Layer sign(int species, int action) noexcept {
     if (species==14 && action<=7) return {action==3 ? scatter : shoal,0,.19f,34};
     if (species==16 && action<=7) return {jellies,-.22f,.10f,36};
+    // STALK is published only when the hunter has sight of a neighbour.
+    // Let the local shoal scatter over a reef eel and the deep jellies
+    // contract below a trench leviathan. Neither creates another target.
+    if (action==5 && species==15) return {scatter,.16f,-.245f,52};
+    if (action==5 && species==17) return {jellies,.21f,.16f,36};
     if (action==11) {
         switch(species) {
             case 12: case 22: case 24: case 28: return {bee,.31f,-.39f,22};

@@ -81,6 +81,28 @@ template<class Q> struct Brush {
             block(-.06f,-.87f,.12f,.12f,ivory);
         }
     }
+    // Two motes lifted from the trailing foot on a confirmed stride.
+    // Colour follows the species' home, not a second terrain query. The
+    // phase is measured in distance, so panning cannot throw more debris.
+    void footfall() noexcept {
+        if (stalking || q.x1<12.f) return;
+        unsigned tint;
+        switch(id) {
+            case 22: case 23: tint=0xffd28c; break; // Sunscar
+            case 24: case 25: tint=0xcbf3ff; break; // Rimepeak
+            case 26: case 27: tint=0xbced86; break; // Windgrass
+            case 32: case 33: tint=0xdeb9ff; break; // Sporewood
+            case 40: case 41: case 42: case 43: tint=0xff9b59; break;
+            default: return;
+        }
+        const auto step=unsigned(q.tg)&7u;
+        const float f=float(step)*.125f;
+        const float lift=f*(1.f-f);
+        const float heel=id==22 || id==32 || id==40 ? -.24f : -.43f;
+        const unsigned alpha=188u-18u*step;
+        block(heel-.47f*f,.438f-.63f*lift,.081f,.052f,tint|(alpha<<24));
+        block(heel-.13f-.28f*f,.446f-.32f*lift,.047f,.039f,tint|((alpha-40u)<<24));
+    }
     // Banners drag at rest and rise in flight. Offsetting each leg by the
     // signed sub-cell distance locks the loaded foot to the ground.
     void fourFeet() noexcept {
@@ -484,9 +506,10 @@ template<class Q> unsigned drawAtlasAnimal(const Q& q,Q* dst,unsigned room,float
        q.x0< -2*q.x1||q.x0>width+2*q.x1||q.y0< -2*q.x1||q.y0>height+2*q.x1)return 0;
     bestiary::Brush<Q> brush(q,dst);
     if (playback) {
-        playback->body(q,dst[0]);
+        const bool stride=playback->body(q,dst[0]);
         brush.n=1;
         brush.signal(); // Preserve existing combat and feeding cues.
+        if (stride) brush.footfall();
         if (brush.n<kAtlasAnimalBudget &&
             habitat::draw<foundry::width,foundry::height>(q,dst[brush.n])) ++brush.n;
     } else brush.paint();

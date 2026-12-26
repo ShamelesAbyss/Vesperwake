@@ -139,6 +139,8 @@ impl VesperWorld {
             99 => return self.cord_page(),
             100 => return self.blight_page(),
             101 => return self.watch_frame(),
+            102 => return self.kiln_frame(),
+            103 => return self.ember_page(),
             128..=191 => return self.grove_view_page((page - 160) * 4),
             _ => return p,
         }
@@ -190,6 +192,7 @@ impl VesperWorld {
             return false;
         }
         let page = match v {
+            268..=271 if rune == 0 && self.watershed_rules() => 102,
             132..=135 if self.terrain_version() >= crate::worldforge::watershed::COSMO_RIVER => 8,
             120..=143 => 1,
             144..=159 => 2,
@@ -224,6 +227,7 @@ impl VesperWorld {
             5 | 7 => self.kit_use(v),
             6 => self.camp_use(v),
             8 => self.loft_use(&p, v),
+            102 => self.kiln_use(&p, v),
             _ => self.hearth_use(v),
         };
         if ok {

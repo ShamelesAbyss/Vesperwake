@@ -129,6 +129,8 @@ impl Hunt {
         self.impact(before, precise, 12);
         if self.fight.health() == 0 {
             self.state = 4;
+        } else if !hollow {
+            self.prime_ember(kind);
         }
     }
 }

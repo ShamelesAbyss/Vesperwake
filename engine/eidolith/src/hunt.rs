@@ -8,6 +8,7 @@ use crate::{
     wild::identity,
     worldforge::world_plan::ReservationKind,
 };
+mod ember;
 mod flight;
 mod oracle;
 mod plates;
@@ -402,6 +403,13 @@ impl VesperWorld {
                     p[8] = 86;
                     p[9] = 87;
                 }
+                3 if a.ember_open() => {
+                    if self.ember_in_reach(a) {
+                        p[8] = 88;
+                    } else {
+                        p[5] &= !1;
+                    }
+                }
                 3 if !a.hit
                     && a.tactics.rearm == 0
                     && a.surface_in == 0
@@ -417,10 +425,7 @@ impl VesperWorld {
                 5 => p[8] = 91,
                 _ => (),
             }
-            p[10] = a
-                .cycle
-                .wrapping_mul(97)
-                .wrapping_add(a.state + 1000 * self.wild.serial);
+            p[10] = a.revision(self.wild.serial);
             return;
         }
         p[20] = if self.is_grounded() && self.shifting_floor(x, y) {

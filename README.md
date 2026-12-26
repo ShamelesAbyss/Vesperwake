@@ -4,11 +4,11 @@
 
 <h1 align="center">Vesperwake</h1>
 <p align="center"><em>The moon left memories in the stone.</em></p>
-<p align="center"><strong>Offline survival sandbox for Android &nbsp; ✦ &nbsp; v0.0.15 Counterlight &nbsp; ✦ &nbsp; EIDOLITH 0.4.0</strong></p>
+<p align="center"><strong>Offline survival sandbox for Android &nbsp; ✦ &nbsp; v0.0.16 Wayfire &nbsp; ✦ &nbsp; EIDOLITH 0.4.0</strong></p>
 
 <p align="center">
-  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.15/Vesperwake-v0.0.15-android.apk"><strong>Download Counterlight · Signed ARM64 APK</strong></a><br>
-  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.15">Release notes</a> &nbsp; · &nbsp; <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.15/SHA256SUMS.txt">Checksums</a> &nbsp; · &nbsp; <a href="soundtrack/runtime/well-of-stars.ogg">Listen to the opening theme</a>
+  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.16/Vesperwake-v0.0.16-android.apk"><strong>Download Wayfire · Signed ARM64 APK</strong></a><br>
+  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.16">Release notes</a> &nbsp; · &nbsp; <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.16/SHA256SUMS.txt">Checksums</a> &nbsp; · &nbsp; <a href="soundtrack/runtime/well-of-stars.ogg">Listen to the opening theme</a>
 </p>
 
 On the road to Dreadtide, you can hear the ocean before you see it. Follow the shoreline until you find the drowned beacon. Leave a lamp at the entrance. When you come back at dusk, a Mirror Moth might have found it first.
@@ -19,7 +19,9 @@ Play as the **Surveyor** or choose a **Hero**. Cut a staircase into a cliff, bui
   <a href="#first-expedition">Start playing</a> &nbsp; · &nbsp; <a href="#gallery">Screenshots</a> &nbsp; · &nbsp; <a href="#the-parallax-chronicle">Combat</a> &nbsp; · &nbsp; <a href="#the-aurelia-deck">Controls</a> &nbsp; · &nbsp; <a href="#the-world-remembers">Nine destinations</a> &nbsp; · &nbsp; <a href="#soundtrack">Music</a> &nbsp; · &nbsp; <a href="#eidolith">Engine</a> &nbsp; · &nbsp; <a href="#build">Build</a> &nbsp; · &nbsp; <a href="#in-memory">In memory</a>
 </p>
 
-**[Counterlight · v0.0.15](release/v0.0.15.md) is available.** Hold **Target lock** to draw your weapon in an expedition. Face a patrol, raise your guard as a bolt arrives and watch for the mint diamond. Close the distance and land a melee strike before the ring empties. A miss leaves you time to try again.
+**[Wayfire · v0.0.16](release/v0.0.16.md) is available.** Open **Map → Guide** to find a watch. Draw your weapon and strike near its arch to challenge the patrol. Flick Mount left or right to dodge. Clear the patrol to light the watch and collect its bounty.
+
+**[Counterlight · v0.0.15](release/v0.0.15.md)** · Hold **Target lock** to draw your weapon in an expedition. Face a patrol, raise your guard as a bolt arrives and watch for the mint diamond. Close the distance and land a melee strike before the ring empties. A miss leaves you time to try again.
 
 **[Skystep · v0.0.14](release/v0.0.14.md)** · A shaft can become a staircase. Cut a tree in Grove, collect its timber and open **Dig → Camp**. Stand below a stretch of clear, dry air, choose **Span 3W** and jump through the gold edge. Press down once for each floor you want to drop. Reclaim the wood from underneath.
 
@@ -44,18 +46,18 @@ Play as the **Surveyor** or choose a **Hero**. Cut a staircase into a cliff, bui
 | Nine interconnected destinations, seeded terrain, oceans and sky islands | Ten hunts, three health bands, timed defenses and equipment-specific attacks | Multiple Heroes, persistent worlds, five targeting profiles and editable foldable HUDs |
 | 52 registered Foundry actors · 367 actor–motion pairs | 28 crafting patterns as of Heartstrike · ten distinct hunt scores | Offline play · optional one-life expeditions · signed Android upgrades |
 
-[APOTHEOSIS progress and remaining work](docs/apotheosis.md) · [Wayfire gameplay and upgrade notes](release/v0.0.16.md)
+[APOTHEOSIS progress and remaining work](docs/apotheosis.md) · [Kilnfall development and gameplay notes](release/v0.0.17.md)
 
 ## Gallery
 
 <p align="center">
-  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.15/v15-drawn.png"><img src="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.15/v15-drawn.png" width="40%" alt="The Hero draws a weapon by holding Target lock on the trail"></a>
-  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.15/v15-reopened.png"><img src="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.15/v15-reopened.png" width="40%" alt="Lark returns to the same spot after mining and restarting"></a>
+  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.16/v16-drawn.png"><img src="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.16/v16-drawn.png" width="40%" alt="The Hero draws a weapon by holding Target lock on the trail"></a>
+  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.16/v16-reopened.png"><img src="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.16/v16-reopened.png" width="40%" alt="Lark returns to the same spot after mining and restarting"></a>
 </p>
 
-<p align="center"><sub>COUNTERLIGHT · Signed ARM64 upgrade on hosted Android</sub></p>
+<p align="center"><sub>WAYFIRE · Signed ARM64 upgrade on hosted Android</sub></p>
 
-The [continuity run](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/51970169151) checked that drawing and sheathing left the pack untouched. It also reopened two expeditions and verified the resized attack button. The field parry route is covered separately by the [native tests](engine/eidolith/tests/leviathan_vesperwake.rs).
+The [continuity run](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/51990701553) checked that drawing and sheathing left the pack untouched. It also reopened two expeditions and verified the resized attack button. The field parry route is covered separately by the [native tests](engine/eidolith/tests/leviathan_vesperwake.rs).
 
 <p align="center">
   <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.14/v14-play.png"><img src="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.14/v14-play.png" width="40%" alt="A mining trip with the Skystep movement guide and action controls"></a>
@@ -204,7 +206,7 @@ Open **Pause → Edit HUD layout** or **Pause → Targeting profile**. Direct to
 
 ## First expedition
 
-**Android 8.0 or newer · ARM64 · Vulkan.** Play offline without an account. Install Counterlight directly over the official v0.0.14 build to keep your saves. **Uninstalling can erase local worlds.** River QA uses a separate app and saves.
+**Android 8.0 or newer · ARM64 · Vulkan.** Play offline without an account. Install Wayfire directly over the official v0.0.15 build to keep your saves. **Uninstalling can erase local worlds.** River QA uses a separate app and saves.
 
 1. Open **New expedition** and choose an empty slot. For a short first trip, pick **Nightfall**, **Tiny**, **Medium** difficulty and seed **142**. Leave Permanent Death off.
 2. Walk west to the flint at column **42**. Drag on the left to move and aim on the right. Gather two flint and one stone for a knife.
@@ -286,6 +288,7 @@ Rainline also fixes a texture error that could put part of an animal in a tree. 
 
 | Version | Milestone |
 | --- | --- |
+| [**0.0.16 · Wayfire**](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.16) | Light hillside watches, earn copper and dodge in either direction. |
 | [**0.0.15 · Counterlight**](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.15) | Parry a patrol bolt, counter in melee, tune your grip and mine a straight shaft. |
 | [**0.0.14 · Skystep**](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.14) | Build one-way spans, aim at a single cell, compare equipment and find a missing ingredient. |
 | [**0.0.13 · Moonreach**](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.13) | Jump from either thumb, lower a rope, pin individual tiles, track patrols and tend a luminous seam. |
@@ -314,16 +317,16 @@ Rainline also fixes a texture error that could put part of an animal in a tree. 
 
 ## Release qualification
 
-| Evidence | Counterlight |
+| Evidence | Wayfire |
 | --- | --- |
-| Release | Stable signed ARM64 APK · version code 15 |
-| Source | [15fd7f016](https://github.com/ShamelesAbyss/Vesperwake/commit/15fd7f0165fb2528570b2dba8fd277f565d0b49f) |
-| Review | [PR #204](https://github.com/ShamelesAbyss/Vesperwake/pull/204) |
-| Production signing | [Signing run](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/51969543701) |
-| Save continuity | [Signed Android 14 upgrade](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/51970169151) |
-| Integrity | [SHA-256 checksums](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.15/SHA256SUMS.txt) · [Qualification manifest](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.15/APK-QUALIFICATION.json) |
+| Release | Stable signed ARM64 APK · version code 16 |
+| Source | [7a38374de](https://github.com/ShamelesAbyss/Vesperwake/commit/7a38374de6a13728bf23b790fbed9e99be1f7e1d) |
+| Review | [PR #206](https://github.com/ShamelesAbyss/Vesperwake/pull/206) |
+| Production signing | [Signing run](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/51989842117) |
+| Save continuity | [Signed Android 14 upgrade](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/51990701553) |
+| Integrity | [SHA-256 checksums](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.16/SHA256SUMS.txt) · [Qualification manifest](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.16/APK-QUALIFICATION.json) |
 
-The [Skystep record](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.14) preserves the previous build and evidence. Physical Fold frame pacing, long-session thermals and hardware haptics remain unmeasured.
+The [Counterlight record](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.15) preserves the previous build and evidence. Physical Fold frame pacing, long-session thermals and hardware haptics remain unmeasured.
 
 ## Build
 

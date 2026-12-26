@@ -43,6 +43,8 @@ internal class NightDeck(context:Context,private val portrait:HeroPreview,privat
     private var focus=-1
     private var spell=false
     private var counter=0
+    private var ember:EmberWindow?=null
+    private var strikeAnnounced=false
     private var recovery=0
     private var recoveryMax=1
     private var dodgeState=EvadeState.HIDDEN
@@ -61,6 +63,14 @@ internal class NightDeck(context:Context,private val portrait:HeroPreview,privat
         val state=road?.scenery
         val worn=state?.worn ?: 0
         val casting=road?.duel==true
+        val opening=road?.ember?.takeIf { casting }
+        val cueChanged=opening?.cue!=ember?.cue || opening?.bonus!=ember?.bonus
+        if(opening==null || opening.revision!=ember?.revision)strikeAnnounced=false
+        if(opening?.action==true && !strikeAnnounced){
+            strikeAnnounced=true
+            use.announceForAccessibility("Strike now")
+        }
+        ember=opening
         val field=scene?.takeIf { armed && !casting && road?.roots?.dead==false }
         val remainingStep=if(evade==EvadeState.REST)field?.evadeRest ?: 0 else 0
         val stepSide=if(remainingStep>0)field?.evadeDirection ?: 0 else 0
@@ -85,13 +95,13 @@ internal class NightDeck(context:Context,private val portrait:HeroPreview,privat
             mode.ordinal in 1..4 -> 100+mode.ordinal
             else -> 0
         }
-        if(shownKit!=action){
+        if(shownKit!=action || cueChanged){
             shownKit=action
             use.background.level=action
             use.tooltipText=when(action) {
                 0->"Use · Mine"
                 in 101..104->"Use · Place "+mode.name.lowercase()
-                else->"Use · Attack"
+                else->if(opening==null)"Use · Attack" else "Attack · "+opening.instruction()
             }
             // Preserve the accessible action name and announce its mode separately.
             if(android.os.Build.VERSION.SDK_INT>=30) use.stateDescription=use.tooltipText
@@ -191,7 +201,20 @@ internal class NightDeck(context:Context,private val portrait:HeroPreview,privat
         rim(canvas,jump)
         // Gold drains to ready, mint drains to the end of a parry opening.
         // Keep recovery visible on the inner rim if both clocks are active.
-        if(counter>0) {
+        val opening=ember
+        if(opening?.action==true) {
+            // A closed or unreachable weak point never lights the weapon.
+            rim(canvas,use,opening.progress,opening.cue.ink)
+            if(opening.cue==EmberWindow.Cue.PRECISE && use.visibility==VISIBLE) {
+                val x=use.left+use.width*.5f
+                val y=use.top+use.height*.5f
+                val r=minOf(use.width,use.height)*.367f
+                stroke.color=opening.cue.ink
+                stroke.alpha=(use.alpha*255).toInt()
+                stroke.strokeWidth=maxOf(1f,r*.076f)
+                for(i in 0..3)canvas.drawArc(x-r,y-r,x+r,y+r,i*90f-18f,36f,false,stroke)
+            }
+        } else if(counter>0) {
             rim(canvas,use,counter/90f,0xff7cffe3.toInt())
             if(recovery>0 && use.visibility==VISIBLE) {
                 val x=use.left+use.width*.5f

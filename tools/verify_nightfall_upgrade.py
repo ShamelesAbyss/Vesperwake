@@ -13,6 +13,7 @@ import sys
 from verify_apk import PKG, NATIVE_RELEASE_MEMBER, enforce, run
 
 OWNER_CERT = "4a7206a2417cbe0369b512351d5523f12bd4766003e2646587770a4438b3b47f"
+WAYFIRE = "819c99e5d1d1af3ee48e0fdb717e07f0dbf255f9822f82327a346c5e193fbdb1"
 COUNTERLIGHT = "a9bd61091b69d994dc7edb9be5d8bb42d5c451519355e0ae821985de85982dee"
 SKYSTEP = "e417cda66634f77e670080ce93efbfd1906d67b122f4f823402a6ce2b8318eba"
 MOONREACH = "99f64bd320babb403a1718adb6feefe47f65632ce692a3e1df46062504d40cc8"
@@ -49,6 +50,10 @@ def compare(previous, current):
         first = 12
         enforce(current["sha256"] not in (CONVERGENCE, OVERDRIVE, WAYFARER, RAINLINE, HEARTSTRIKE, AURELIA, PARALLAX, SPELLFLIGHT, AFTERCURRENT, RAINFORGE),
                 "Expected a new Moonreach candidate")
+    elif previous["sha256"] == WAYFIRE:
+        first = 16
+        enforce(current["sha256"] not in (CONVERGENCE, OVERDRIVE, WAYFARER, RAINLINE, HEARTSTRIKE, AURELIA, PARALLAX, SPELLFLIGHT, AFTERCURRENT, RAINFORGE, MOONREACH, SKYSTEP, COUNTERLIGHT, WAYFIRE),
+                "Expected a new Kilnfall candidate")
     elif previous["sha256"] == COUNTERLIGHT:
         first = 15
         enforce(current["sha256"] not in (CONVERGENCE, OVERDRIVE, WAYFARER, RAINLINE, HEARTSTRIKE, AURELIA, PARALLAX, SPELLFLIGHT, AFTERCURRENT, RAINFORGE, MOONREACH, SKYSTEP, COUNTERLIGHT),

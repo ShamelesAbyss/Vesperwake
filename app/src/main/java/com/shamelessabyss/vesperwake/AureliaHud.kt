@@ -39,6 +39,9 @@ internal class AureliaHud {
     private var ability=0
     private var windup=0
     private var guardBeat=0
+    private var ember:EmberWindow?=null
+    private var shortCue=""
+    private val crest=Path()
     private var previousDeck:NightLayout?=null
     private lateinit var bands:DuelPlates
 
@@ -60,7 +63,11 @@ internal class AureliaHud {
         // The last eleven ticks are the perfect guard window. This ring
         // only cues timing. The authoritative impact still tests position.
         val beat=guardCue(next,w?.get(15) ?: 0,skill?.guardRest ?: -1)
-        val redraw=windup!=remaining || focus!=focusStep || beat!=guardBeat
+        val opening=road?.ember?.takeIf { next==3 }
+        val messageChanged=opening?.cue!=ember?.cue || opening?.bonus!=ember?.bonus
+        val redraw=windup!=remaining || focus!=focusStep || beat!=guardBeat ||
+            opening?.remaining!=ember?.remaining || opening?.span!=ember?.span
+        ember=opening
         guardBeat=beat
         windup=remaining
         focus=focusStep
@@ -73,9 +80,10 @@ internal class AureliaHud {
         val label=if(w!=null || field!=null)"Life " else "Resolve "
         val canCast=w!=null && skill?.skillReady==true
         val kind=if(w==null)0 else skill?.skillKind ?: 0
-        if(ready==canCast && ability==kind && contact==feedback && phase==next && bossId==id && hp==current && max==total && effect==attack &&
+        if(!messageChanged && ready==canCast && ability==kind && contact==feedback && phase==next && bossId==id && hp==current && max==total && effect==attack &&
             life==lit && hearts==slots && value.startsWith(label) && value.endsWith(" $n"))return redraw
         ready=canCast;ability=kind
+        if(id!=bossId)huntCrest(crest,id)
         bossId=id;phase=next;hp=current;max=total;effect=attack
         life=lit;hearts=slots;value=label+n
         name=if(w!=null)road.boss() else ""
@@ -86,7 +94,8 @@ internal class AureliaHud {
             else -> "$hp / $max"
         }
         val reversal=if(kind in 7..11 && canCast)skill?.skillName else null
-        cue=HuntPlate.cue(next,flags,reversal) ?: when(next) {
+        shortCue=opening?.instruction().orEmpty()
+        cue=if(opening!=null)opening.name+"   |   "+shortCue else HuntPlate.cue(next,flags,reversal) ?: when(next) {
             1 -> {
                 val threat=if(attack==2 && id==1)"Thorn Lash" else road?.attack().orEmpty()
                 when {
@@ -200,7 +209,22 @@ internal class AureliaHud {
             val saved=c.save()
             c.translate(0f,plate.y-3*d)
             plaque(c,l,3*d,span,height,d)
-            text(c,name,center,height*.30f,span*.88f,height*.34f,pearl)
+            val decorate=span>=height*4 && !crest.isEmpty
+            text(c,name,center,height*.30f,if(decorate)span-height*1.28f else span*.88f,height*.34f,pearl)
+            if(decorate) {
+                val pixel=height*.047f
+                paint.color=ember?.cue?.ink ?: 0xff78d7cb.toInt()
+                for(side in -1..1 step 2){
+                    val mark=c.save()
+                    c.translate(center+side*(span*.5f-height*.36f),height*.30f)
+                    c.scale(-side*pixel,pixel)
+                    c.drawPath(crest,paint)
+                    paint.color=gold
+                    c.drawRect(-.5f,-.5f,.5f,.5f,paint)
+                    c.restoreToCount(mark)
+                    paint.color=ember?.cue?.ink ?: 0xff78d7cb.toInt()
+                }
+            }
             val seg=(span-14*d)/12
             val ratio=(hp.toFloat()/max.coerceAtLeast(1)).coerceIn(0f,1f)
             for(i in 0..11) {
@@ -212,11 +236,6 @@ internal class AureliaHud {
                 paint.color=0xffff8683.toInt();c.drawRect(s,height*.52f,s+len,height*.57f,paint)
             }
             text(c,count,center,height*.9f,span*.85f,height*.225f,pearl)
-            if(span>4*height)for(side in intArrayOf(-1,1))for(i in 0..2){
-                val leaf=l+span*.5f+side*(span*.45f-i*5*d)
-                paint.color=if(i==1)gold else 0xff63cabc.toInt()
-                c.drawOval(leaf-1.7f*d,6*d+i%2*4*d,leaf+1.7f*d,12*d+i%2*4*d,paint)
-            }
             c.restoreToCount(saved)
         }
         bands.cue?.let { line ->
@@ -224,16 +243,52 @@ internal class AureliaHud {
             val top=line.y.toFloat()
             val width=line.w.toFloat()
             plaque(c,line.x.toFloat(),top,width,height*.65f,d)
-            text(c,if(guardBeat in 1..11)"Parry now" else cue,line.x+width*.5f,top+height*.295f,width-16*d,height*.34f,
-                if(guardBeat in 1..11)0xff88ffe1.toInt() else gold)
-            if(phase==1 && windup>0){
+            val window=ember
+            val label=when {
+                guardBeat in 1..11 -> "Parry now"
+                window!=null && width<8*line.h -> shortCue
+                else -> cue
+            }
+            val ink=window?.cue?.ink ?: if(guardBeat in 1..11)0xff88ffe1.toInt() else gold
+            text(c,label,line.x+width*.5f,top+height*.295f,width-16*d,height*.34f,ink)
+            if(window!=null || phase==1 && windup>0){
                 val edge=line.x+9*d
                 val bar=width-18*d
                 paint.color=0xff54405d.toInt()
                 c.drawRect(edge,top+.537f*height,edge+bar,top+.578f*height,paint)
-                paint.color=if(windup<=8)ruby else if(ready)0xff83ebcc.toInt() else gold
-                c.drawRect(edge,top+.537f*height,edge+bar*windup/60f,top+.578f*height,paint)
+                paint.color=window?.cue?.ink ?: if(windup<=8)ruby else if(ready)0xff83ebcc.toInt() else gold
+                val ratio=window?.progress ?: (windup/60f)
+                c.drawRect(edge,top+.537f*height,edge+bar*ratio,top+.578f*height,paint)
+                if(window?.stage==2) {
+                    paint.color=pearl
+                    for(i in 1..2) {
+                        val tick=edge+bar*i/3f
+                        c.drawRect(tick-d,top+.495f*height,tick+d,top+.60f*height,paint)
+                    }
+                }
             }
         }
+    }
+}
+
+// Seven-pixel silhouettes cut into each end of the nameplate. Rebuild
+// one path when the encounter changes, independent of HUD scale or frame.
+private val crests=arrayOf(
+    intArrayOf(0x08,0x49,0x6b,0x2a,0x1c,0x08,0x08), // reeds
+    intArrayOf(0x08,0x1c,0x22,0x22,0x22,0x7f,0x08), // bell
+    intArrayOf(0x2a,0x55,0x41,0x55,0x63,0x3e,0x1c), // pearl
+    intArrayOf(0x0e,0x1c,0x38,0x7f,0x0e,0x1c,0x30), // bolt
+    intArrayOf(0x0a,0x54,0x00,0x3e,0x63,0x55,0x7f), // furnace
+    intArrayOf(0x1c,0x14,0x3e,0x08,0x49,0x6b,0x3e), // anchor
+    intArrayOf(0x08,0x49,0x6b,0x6b,0x49,0x08,0x08), // choir
+    intArrayOf(0x1c,0x22,0x55,0x41,0x55,0x22,0x1c), // honeycomb
+    intArrayOf(0x08,0x1c,0x36,0x7f,0x36,0x1c,0x08), // star
+    intArrayOf(0x08,0x0c,0x26,0x73,0x63,0x55,0x36)  // flame
+)
+private fun huntCrest(path:Path,id:Int) {
+    path.rewind()
+    val rows=crests.getOrNull(id-1) ?: return
+    for(row in 0..6)for(col in 0..6)if(rows[row] and (64 ushr col)!=0){
+        path.addRect(col-3.5f,row-3.5f,col-2.5f,row-2.5f,Path.Direction.CW)
     }
 }

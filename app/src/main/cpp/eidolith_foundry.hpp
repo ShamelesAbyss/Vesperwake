@@ -43,15 +43,38 @@ constexpr const Frame& pose(const Track& t, bool west, uint32_t ms) noexcept {
     return cells[start+t.count-1];
 }
 
+// Only a REST or SHELTER arrival advertises a perch. An air goal can be
+// reached several tiles above a ledge, and a shelter may still be across it.
+constexpr unsigned travelRole(unsigned id, unsigned intent, bool arrived) noexcept {
+    if (intent==7 && !arrived) return 1;
+    if (intent==5 && !arrived && (id==21 || id==25)) return 3; // jackal / lynx stalk
+    const auto role=choice(int(intent),!arrived && intent!=0);
+    if (!role && ((id>=7 && id<=13) || id==20 || id==28)) return 1;
+    if (role==3 && (id==21 || id==25 || id==27)) return 0; // no walking in cover
+    return role;
+}
+
+// Continuous clips built from a single bank or skim. Use whole cycles per
+// WLD1 period so a tick wrap cannot skip a pose. The manta lifts back out
+// of its shallow skim, the swift's bank already closes on a level glide.
+constexpr uint32_t cycle(const Track& t,unsigned tick,unsigned home,
+                         unsigned loops,bool reverse=false) noexcept {
+    const auto period=duration(t)*(reverse?2u:1u);
+    const auto ms=((tick*loops+home*37u)%240u)*period/240u;
+    return ms<duration(t) ? ms : period-ms-1u;
+}
+
 // Bounded render-worker continuity. A home mark follows a body when the HUD
 // exchanges focus. This cache has no actor position, target, AI or save state.
 class Playback {
     struct Cursor {
         uint32_t key=0, stamp=0, tick=0, elapsed=0, track=0;
+        uint8_t step=16, quiet=0;
     };
     Cursor slots[32]{};
     uint32_t serial=0;
-    uint32_t advance(unsigned key, unsigned track, unsigned tick, bool animate) noexcept {
+    uint32_t advance(unsigned key, unsigned track, unsigned tick, bool animate,
+                     unsigned step=16, bool* planted=nullptr) noexcept {
         Cursor* c=&slots[0];
         for (auto& slot: slots) {
             if (slot.key==key) { c=&slot; break; }
@@ -59,11 +82,20 @@ class Playback {
         }
         const Track& t=tracks[track];
         const uint32_t span=duration(t)*60u;
-        if (c->key!=key || c->track!=track || serial-c->stamp>3) {
+        const auto delta=(240+tick-c->tick)%240;
+        const bool fresh=c->key!=key || c->track!=track || serial-c->stamp>3;
+        // Rust can pause a grazer mid-route without clearing its goal.
+        // The published signed 1/16-tile step changes at most once every
+        // three ticks. Ignore repeated display frames and camera movement.
+        c->quiet=uint8_t(fresh || !animate || step>=16 || c->step>=16
+            ? 6u : c->step!=step ? 0u : std::min(6u,c->quiet+delta));
+        c->step=uint8_t(step);
+        if (planted) *planted=c->quiet>=6;
+        if (fresh) {
             // Desynchronize established loops. Always start a one-shot on pose 0.
             c->elapsed=animate && t.loop ? ((key*15731u)%span) : 0u;
         } else if (animate) {
-            c->elapsed+=((240+tick-c->tick)%240)*1000u;
+            c->elapsed+=delta*1000u;
             c->elapsed=t.loop ? c->elapsed%span : std::min(c->elapsed,span);
         }
         c->key=key; c->track=track; c->tick=tick; c->stamp=serial;
@@ -119,14 +151,44 @@ public:
         return true;
     }
 
-    template<class Q> void body(const Q& q, Q& out) noexcept {
+    // Returns true only during an animated ground stride, for contact flecks.
+    template<class Q> bool body(const Q& q, Q& out) noexcept {
         const unsigned id=unsigned(q.u0);
-        const unsigned action=choice(int(q.u1),q.v1==0.f && q.u1!=0.f);
-        const unsigned track=bodies[id-4][action];
+        const unsigned intent=unsigned(q.u1), tick=unsigned(q.y1);
+        const bool arrived=q.v1!=0.f, animate=q.tr!=0.f;
+        const bool ground=id>=18 && id!=20 && id!=28 && id!=34 && id!=36;
+        const bool walking=ground && !arrived && (intent==1 || intent==2 ||
+            intent==5 || intent==6 || intent==7);
+        const auto& roles=bodies[id-4];
+        unsigned role=travelRole(id,intent,arrived);
+        // A dune hare's travel slot is an inspection of the salt crust.
+        // Bound to the destination, then investigate the ground on arrival.
+        if (id==22 && walking) role=2;
+        if (id==22 && arrived && (intent==1 || intent==2)) role=1;
+        unsigned track=roles[role];
         const unsigned key=(unsigned(q.tb)<<6u)|id;
+        bool planted=false;
+        auto ms=advance(key,track,tick,animate,walking ? unsigned(q.tg) : 16u,&planted);
+        if (animate) {
+            if (walking) {
+                if (planted) {
+                    track=roles[0];
+                    ms=0;
+                } else {
+                    ms=duration(tracks[track])*unsigned(q.tg)/16u;
+                }
+            } else if (role==1 && (id==6 || id==8)) {
+                ms=cycle(tracks[track],tick,key,id==6 ? 2u : 7u,id==6);
+            } else if (role==0 && (id==16 || id==34) && ms>=duration(tracks[track])) {
+                // Let an echo call / sonar ping finish before the whale
+                // breathes at rest or the prism bat resumes its glide.
+                track=roles[id==16 ? 3 : 1];
+                ms=cycle(tracks[track],tick,key,id==16 ? 1u : 5u);
+            }
+        }
         const auto& t=tracks[track];
         const bool west=q.v0<0.f, flip=west && !t.west;
-        const auto& f=pose(t,west,advance(key,track,unsigned(q.y1),q.tr!=0.f));
+        const auto& f=pose(t,west,ms);
         // Cell units in tiles. Preserve each original pose's anchor, including
         // off-centre tails, changing lift, and mirrored one-facing sheets.
         constexpr float sizes[40]={
@@ -134,14 +196,17 @@ public:
             2.10f,2.20f,3.00f,2.95f,1.45f,2.10f,1.60f,2.05f,1.95f,2.20f,
             2.25f,2.15f,2.40f,2.10f,1.95f,2.25f,1.50f,1.60f,1.40f,1.90f,
             1.85f,2.00f,1.95f,2.10f,1.55f,2.25f,1.45f,2.15f,1.90f,2.30f};
-        const bool ground=id>=18 && id!=20 && id!=28 && id!=34 && id!=36;
+        // Flocking birds REST only over a confirmed solid tile. Their
+        // tucked roost cells use a foot pivot instead of a wing centre.
+        const bool perch=intent==4 && arrived && (id==8 || id==10);
         const float scale=q.x1*sizes[id-4]/42.f;
         const float left=q.x0-scale*(flip ? f.w-f.ox : f.ox);
-        const float top=q.y0+(ground ? .5f*q.x1 : 0.f)-scale*f.oy;
+        const float top=q.y0+(ground || perch ? .5f*q.x1 : 0.f)-scale*f.oy;
         const float s=f.x/float(width), u=(f.x+f.w)/float(width);
         out={left,top,left+f.w*scale,top+f.h*scale,
              flip?u:s,f.y/float(height),flip?s:u,(f.y+f.h)/float(height),
              1.f,1.f,1.f,1.f,1.f,1.f,1.f,1.f,4u};
+        return animate && walking && !planted;
     }
 };
 } // namespace eidolith::lumen::foundry
