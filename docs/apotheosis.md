@@ -32,6 +32,7 @@
 
 | State | Work | Evidence or remaining check |
 | --- | --- | --- |
+| Released | [Moonreach](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.13) | [Signed Android upgrade over Rainforge](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/51941620710) with two saved worlds, layout changes, mining and a cold restart. |
 | Verified locally | Left up and right touch-down Jump, down stance and descent, rolling grips, pinning a world tile and mode changes | Host movement, gesture and direct mining tests, three Android API 34 view layouts and native shaft routes |
 | Verified locally | Rope physics, seam propagation, rewards and terrain cues | Two nine-claim journeys, three shaft seeds, native harvest and lamp cases. Growth is local and transient. |
 | Implemented | Archive-only ordinary Continental copies | Byte and identity checks, malformed input and oath refusal. Android document picker still needs device interaction. |
