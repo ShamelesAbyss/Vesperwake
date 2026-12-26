@@ -5,6 +5,7 @@ import android.app.Instrumentation
 import com.shamelessabyss.vesperwake.core.SlotDirectory
 import com.shamelessabyss.vesperwake.core.WorldCreationStatus
 import com.shamelessabyss.vesperwake.core.WorldSlot
+import java.nio.ByteBuffer
 import java.nio.file.Files
 import java.util.UUID
 import kotlin.math.sign
@@ -56,7 +57,20 @@ internal object SeedkinJourney {
                 val child = family(rt, sid)
                 check(child.slice(2..9) == listOf(5, 0, 0, 2, 26, 1, 5, 3))
                 check(child.slice(10..15) == offer.slice(10..15) && child[18] == 0)
-                check(moss(rt) == 0 && paid.size == before.size + 92)
+                check(moss(rt) == 0)
+                // A first interaction may activate the entire Roots ledger.
+                // Check the nursery itself, independently of outer file size.
+                check(records(before).isEmpty())
+                val at = records(paid).single()
+                val record = ByteBuffer.wrap(paid, at, 92).slice()
+                check(record.get(5).toInt() == child[6] && record.get(7).toInt() == child[9])
+                check(record.getLong(8) == id && record.getLong(16) == id)
+                check(record.getLong(24) == 11L && record.getLong(56) == 225L)
+                for ((i, word) in listOf(12, 13, 14, 15, 10, 11).withIndex()) {
+                    check(record.getInt(64 + 4 * i) == child[word])
+                }
+                val crc = java.util.zip.CRC32().apply { update(paid, at, 88) }
+                check(record.getInt(88) == crc.value.toInt())
                 verifyActors(rt, sid, child)
                 check(rt.waterRoad(sid, offer[1], LEAVE_MOSS, 0, scratch) == 0)
                 check(paid.contentEquals(rt.worldEncode()))
@@ -123,6 +137,11 @@ internal object SeedkinJourney {
 
     private fun family(rt: EidolithNativeRuntime, sid: Long) = IntArray(28).also {
         check(rt.waterRoad(sid, 106, 0, RootsPanel.QUERY, it) == 0 && it[0] == BRD1)
+    }
+
+    private fun records(bytes: ByteArray): List<Int> {
+        val data = ByteBuffer.wrap(bytes)
+        return (0..bytes.size - 92).filter { data.getInt(it) == BRD1 }
     }
 
     private fun verifyActors(rt: EidolithNativeRuntime, sid: Long, family: IntArray) {
