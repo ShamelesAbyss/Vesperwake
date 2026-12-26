@@ -1623,6 +1623,28 @@ pub unsafe extern "C" fn eidolith_water_road_v1(
     })).unwrap_or(-8)
 }
 
+/// Batched single-call snapshot of active Leviathan v0.4.0 projectiles, boss segments,
+/// ecosystem creatures, particles, and combat counters.
+///
+/// # Safety
+/// `handle` must be a live `EidolithRuntime`; `out_ints` must be writable for `cap` elements.
+#[no_mangle]
+pub unsafe extern "C" fn eidolith_world_read_leviathan_frame_v2(
+    handle: *const EidolithRuntime,
+    out_ints: *mut i32,
+    cap: usize,
+) -> i32 {
+    if handle.is_null() || (cap > 0 && out_ints.is_null()) {
+        return -1;
+    }
+    catch_unwind(AssertUnwindSafe(|| {
+        let rt = unsafe { &*handle };
+        let dst = unsafe { slice::from_raw_parts_mut(out_ints, cap) };
+        rt.vesper().read_leviathan_frame(dst) as i32
+    }))
+    .unwrap_or(-8)
+}
+
 #[test]
 fn wlf1_companion_poses_are_session_scoped_and_read_only() {
     use eidolith::{genesis::Size, vesper_world::VesperWorld, worldforge::WorldKey};

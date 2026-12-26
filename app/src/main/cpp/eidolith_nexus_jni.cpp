@@ -234,6 +234,7 @@ int32_t eidolith_world_bell_tick_v2(
     uint8_t guard_pressed,
     int64_t* out_view_6);
 void eidolith_world_bell_cancel_v2(EidolithRuntime* handle);
+int32_t eidolith_world_read_leviathan_frame_v2(const EidolithRuntime* handle, int32_t* out_ints, size_t cap);
 
 } // extern "C"
 
@@ -1273,6 +1274,27 @@ Java_com_shamelessabyss_vesperwake_EidolithNativeRuntime_nativeWorldBellCancel(
     if (!host || !host->runtime) return;
     std::lock_guard<std::mutex> lock(host->runtime_mu);
     eidolith_world_bell_cancel_v2(host->runtime);
+}
+
+extern "C" JNIEXPORT jint JNICALL
+Java_com_shamelessabyss_vesperwake_EidolithNativeRuntime_nativeReadLeviathanFrame(
+    JNIEnv* env, jclass /*clazz*/, jlong handle, jintArray outInts) {
+    auto* host = reinterpret_cast<NexusHost*>(handle);
+    if (!host || !host->runtime || !outInts) return -1;
+    const jsize len = env->GetArrayLength(outInts);
+    if (len < 8) return -1;
+    jint stackBuf[640];
+    const jsize cap = len < 640 ? len : 640;
+    int32_t written = 0;
+    {
+        std::lock_guard<std::mutex> lock(host->runtime_mu);
+        written = eidolith_world_read_leviathan_frame_v2(
+            host->runtime, reinterpret_cast<int32_t*>(stackBuf), static_cast<size_t>(cap));
+    }
+    if (written > 0) {
+        env->SetIntArrayRegion(outInts, 0, written, stackBuf);
+    }
+    return written;
 }
 
 extern "C" JNIEXPORT jstring JNICALL

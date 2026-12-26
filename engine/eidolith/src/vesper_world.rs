@@ -299,6 +299,7 @@ pub struct VesperWorld {
     /// mined seam with ordinary stone cannot infinitely duplicate minerals in-session.
     /// Note: persisting re-filled seam provenance across reload requires VSPR v6.
     depleted_veins: BTreeSet<(i32, i32)>,
+    pub leviathan: crate::leviathan_bridge::LeviathanCell,
 }
 
 impl VesperWorld {
@@ -344,6 +345,7 @@ impl VesperWorld {
             copper: 0,
             iron: 0,
             depleted_veins: BTreeSet::new(),
+            leviathan: Default::default(),
         };
         w.y = f64::from(w.surface(0)) - 1.0;
         w
@@ -936,6 +938,7 @@ impl VesperWorld {
         self.roots_tick();
         self.discover_sites();
         self.flow_tick();
+        self.step_leviathan();
         if self.clock_ticks % HZ == 0 {
             self.regrow_moss_in_rain();
         }

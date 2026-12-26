@@ -51,7 +51,7 @@ constexpr int32_t kAtlasCols = 16;
 constexpr int32_t kTerrainCount = 240;
 constexpr int32_t kMaxColsRows = 128;
 constexpr int32_t kMaxTiles = kMaxColsRows * kMaxColsRows;
-constexpr uint32_t kMaxOverlayQuads = 4096u;
+constexpr uint32_t kMaxOverlayQuads = 16384u;
 // Reserve independently so a change in HUD, weather or actor count cannot
 // evict the last tree or an entire skyline. One tree per column at most,
 // plus both falling-crown margins. Allocated once per in-flight buffer.
@@ -2246,7 +2246,8 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
 
         // Apply exact pre-rotation matrix matching caps.currentTransform!
         const PreRotationMatrix pm = preRotationFor(toSurfaceTransform(current_transform));
-        PushConstants pc{static_cast<float>(frame.view_w), static_cast<float>(frame.view_h), 0.0f, 0.0f,
+        const float time_secs = static_cast<float>((frame.enqueue_ns % 3600000000000ULL) * 1e-9);
+        PushConstants pc{static_cast<float>(frame.view_w), static_cast<float>(frame.view_h), time_secs, 2.0f,
                          pm.m00, pm.m01, pm.m10, pm.m11};
         vkCmdPushConstants(slot.cmd, pipeline_layout, VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof(pc), &pc);
 

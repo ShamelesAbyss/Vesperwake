@@ -85,6 +85,9 @@ pub struct FluidGrid {
     height: usize,
     solid: Vec<bool>,
     cells: Vec<FluidCell>,
+    snap_scratch: Vec<FluidCell>,
+    next_scratch: Vec<FluidCell>,
+    work_scratch: Vec<(usize, usize)>,
     active: BTreeSet<(usize, usize)>,
     tick: u64,
     /// Counts how many cells solidified from water+lava contact on the host world.
@@ -99,6 +102,9 @@ impl FluidGrid {
             height,
             solid: vec![false; count],
             cells: vec![FluidCell::EMPTY; count],
+            snap_scratch: vec![FluidCell::EMPTY; count],
+            next_scratch: vec![FluidCell::EMPTY; count],
+            work_scratch: Vec::with_capacity(count.min(256)),
             active: BTreeSet::new(),
             tick: 0,
             cooled_stone_positions: Vec::new(),
@@ -327,14 +333,24 @@ impl FluidGrid {
             return stats;
         }
 
-        let work: Vec<(usize, usize)> = self.active.iter().copied().collect();
+        self.work_scratch.clear();
+        self.work_scratch.extend(self.active.iter().copied());
         self.active.clear();
-        let snap = self.cells.clone();
-        let mut next = snap.clone();
+        if self.snap_scratch.len() != self.cells.len() {
+            self.snap_scratch.resize(self.cells.len(), FluidCell::EMPTY);
+        }
+        if self.next_scratch.len() != self.cells.len() {
+            self.next_scratch.resize(self.cells.len(), FluidCell::EMPTY);
+        }
+        self.snap_scratch.copy_from_slice(&self.cells);
+        self.next_scratch.copy_from_slice(&self.cells);
+        let work = std::mem::take(&mut self.work_scratch);
+        let snap = std::mem::take(&mut self.snap_scratch);
+        let mut next = std::mem::take(&mut self.next_scratch);
         let left_first = (self.tick & 1) == 0;
         let lava_moves = (self.tick % 3) == 0;
 
-        for (x, y) in work {
+        for &(x, y) in &work {
             if self.solid[self.idx(x, y)] {
                 continue;
             }
@@ -523,7 +539,10 @@ impl FluidGrid {
             }
         }
 
-        self.cells = next;
+        std::mem::swap(&mut self.cells, &mut next);
+        self.snap_scratch = snap;
+        self.next_scratch = next;
+        self.work_scratch = work;
         self.tick = self.tick.wrapping_add(1);
         stats.active_after = self.active.len();
         stats
@@ -613,11 +632,15 @@ impl FluidGrid {
                 active.insert((x, y));
             }
         }
+        let cap = width * height;
         Ok(Self {
             width,
             height,
             solid,
             cells,
+            snap_scratch: vec![FluidCell::EMPTY; cap],
+            next_scratch: vec![FluidCell::EMPTY; cap],
+            work_scratch: Vec::with_capacity(cap.min(256)),
             active,
             tick,
             cooled_stone_positions: Vec::new(),
