@@ -1,10 +1,10 @@
 name: Official Android upgrade
-run-name: Seedkin | Signed production Android continuity
+run-name: Pathlight | Signed production Android continuity
 on:
   pull_request:
     branches: [main]
     paths:
-      - '.github/workflows/android-upgrade-v020.yml'
+      - '.github/workflows/android-upgrade-v021.yml'
       - 'tools/nightfall_upgrade.py'
       - 'tools/verify_nightfall_upgrade.py'
       - 'tools/test_nightfall_upgrade.py'
@@ -13,7 +13,7 @@ on:
   workflow_dispatch:
     inputs:
       signing_run:
-        description: Successful main-only official v0.0.20 Actions run ID
+        description: Successful main-only official v0.0.21 Actions run ID
         required: true
         type: string
 permissions:
@@ -38,9 +38,9 @@ jobs:
           set -euo pipefail
           (cd tools && python3 -m unittest test_nightfall_upgrade)
           sdkmanager "build-tools;35.0.0"
-          curl -fLsS --retry 3 -O https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.19/Vesperwake-v0.0.19-android.apk
-          echo '7d98ec40daee8d32f15ea0c6a0754211c2cc93a90127ab27c1bd73c7dc998d3a  Vesperwake-v0.0.19-android.apk' | sha256sum -c -
-          python3 tools/verify_apk.py Vesperwake-v0.0.19-android.apk --kind release --build-tools "$ANDROID_HOME/build-tools/35.0.0" --owner-cert 4a7206a2417cbe0369b512351d5523f12bd4766003e2646587770a4438b3b47f --result baseline-identity.json
+          curl -fLsS --retry 3 -O https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.20/Vesperwake-v0.0.20-android.apk
+          echo '14e67fa78dcd53463eb2bfeba7731170d1330f8186dac68c970342d6014ab297  Vesperwake-v0.0.20-android.apk' | sha256sum -c -
+          python3 tools/verify_apk.py Vesperwake-v0.0.20-android.apk --kind release --build-tools "$ANDROID_HOME/build-tools/35.0.0" --owner-cert 4a7206a2417cbe0369b512351d5523f12bd4766003e2646587770a4438b3b47f --result baseline-identity.json
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
@@ -53,13 +53,13 @@ jobs:
           set -euo pipefail
           [[ "$SIGN_RUN" =~ ^[1-9][0-9]*$ ]]
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SIGN_RUN" > run.json
-          jq -e '.event=="workflow_dispatch" and .head_branch=="main" and .path==".github/workflows/android-official-v020.yml" and .conclusion=="success"' run.json
+          jq -e '.event=="workflow_dispatch" and .head_branch=="main" and .path==".github/workflows/android-official-v021.yml" and .conclusion=="success"' run.json
           test "$GITHUB_SHA" = "$(jq -r .head_sha run.json)"
-          gh run download "$SIGN_RUN" -n vesperwake-owner-signed-v0.0.20 -D signed
+          gh run download "$SIGN_RUN" -n vesperwake-owner-signed-v0.0.21 -D signed
           (cd signed; sha256sum --strict -c SHA256SUMS.txt)
           test "$(cat signed/SOURCE-COMMIT.txt)" = "$(jq -r .head_sha run.json)"
-          python3 tools/verify_nightfall_upgrade.py Vesperwake-v0.0.19-android.apk signed/Vesperwake-v0.0.20-android.apk --build-tools "$ANDROID_HOME/build-tools/35.0.0" --result upgrade-identity.json
-          python3 tools/verify_soundtrack.py signed/Vesperwake-v0.0.20-android.apk
+          python3 tools/verify_nightfall_upgrade.py Vesperwake-v0.0.20-android.apk signed/Vesperwake-v0.0.21-android.apk --build-tools "$ANDROID_HOME/build-tools/35.0.0" --result upgrade-identity.json
+          python3 tools/verify_soundtrack.py signed/Vesperwake-v0.0.21-android.apk
       - name: Run unmodified ARM64 packages on an isolated Android image with native bridge
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
         with:
