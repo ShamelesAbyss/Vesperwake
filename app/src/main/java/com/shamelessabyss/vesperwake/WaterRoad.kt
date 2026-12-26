@@ -591,7 +591,7 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
 
     // A private LUMEN command, expanded on the native worker before terrain.
     // Frame-local world coordinates only. No calls back into a live session.
-    fun verge(b:LumenQuadBatch,mx:Float,my:Float,cx:Double,cy:Double,u:Float,
+    fun verge(b:LumenQuadBatch,sky:SkyTransit,mx:Float,my:Float,cx:Double,cy:Double,u:Float,
               left:Int,top:Int,cols:Int,rows:Int,tiles:IntArray,seed:Long,tick:Long){
         if(wild==null || u<=0f || cols<=0 || rows<=0 || tiles.size/cols<rows)return
         val surface=a[16]
@@ -605,16 +605,17 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
         }
         // A thin, uneven veil above the far wood. Do not layer another
         // skyline over the panorama, and keep movement in world space.
-        if(b.artReady && surface>=cy-2 && a[10] in 1..8){
+        val mist=sky.mistTint(cy)
+        if(b.artReady && mist ushr 24!=0){
             val offset=(cx*.12).toFloat()
             val first=floor((offset-mx/u)/18f).toInt()
             for(i in first..first+5){
                 val key=(i*816997 xor seed.toInt()) ushr 11
                 val x=mx+(i*18f-offset+sin(drift+key%19)*.67f)*u
                 if(x>=mx*2 || x+u*11f<=0)continue
-                val y=my+(surface-cy).toFloat()*u-(2.3f+key%6*.41f)*u
+                val y=my+(sky.mistLine-cy).toFloat()*u-(2.3f+key%6*.41f)*u
                 b.fen(FenArt.MIST,((tick/13+key)%6).toInt(),x,y,9f*u,1.52f*u,
-                    if(a[10]==5)0x4cfbb07d else 0x43d5c2e5,i%2==0)
+                    mist,i%2==0)
             }
         }
         // Reserve the mill and real stumps, saplings or
@@ -628,52 +629,52 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
                 if(trees[k+2]>0 && abs(trees[k]-col)<=1)return true
             return false
         }
-        fun rank(col:Int):Int {
-            val n=(col*1103515245+seed.toInt()) xor (col*43217)
-            return (n xor (n ushr 13)) and 0x7fffffff
-        }
-        // An edit changes only the anchors touching its column. No hidden ore tests.
-        // Local rank guarantees at most one winner per three columns.
-        // A moving left-to-right quota caused right-edge plants to blink.
-        for(i in 0 until cols){
-            val col=left+i
-            val hash=rank(col)
-            if(hash%8>1 || occupied(col))continue
-            var beaten=false
-            for(offset in -2..2) {
-                if(offset==0)continue
-                val neighbour=rank(col+offset)
-                if(neighbour%8<=1 && neighbour<hash) { beaten=true;break }
+        // A vacant tree row tagged VRG1 carries the root column's own
+        // habitat. An unobserved column has no decoration. Never borrow
+        // the player's current biome to fill a hole as the camera moves.
+        if(trees==null || !b.artReady)return
+        for(k in 0 until trees.size-6 step 7){
+            if(trees[k+2]!=0 || trees[k+6]!=0x56524731)continue
+            val col=trees[k]
+            val i=col-left
+            if(i !in 0 until cols || occupied(col))continue
+            val bank=trees[k+1]
+            val climate=trees[k+3]
+            val hash=trees[k+4]
+            if(climate !in 1..8 || hash<0)continue
+            // Keep the same root when a bridge crosses overhead. A dug
+            // ledge removes its vegetation instead of moving it downstairs.
+            val j=bank-top
+            if(j !in 2 until rows)continue
+            val at=j*cols+i
+            if(tiles[at] !in 1..3 || tiles[at-cols]!=0 || tiles[at-2*cols]!=0)continue
+            val sprig=trees[k+5]
+            val x=mx+(col+.5-cx).toFloat()*u
+            val ground=my+(j+top-cy).toFloat()*u
+            if(sprig in 100..119){
+                // The live interaction already paints this exact plant.
+                if(wild.getOrNull(26)!=sprig || wild[17]!=col || wild[18]!=bank)
+                    b.fen(FenArt.FIND,(sprig-100)%12,x-u*.45f,ground-u*1.08f,u*.9f,u*1.08f)
+                continue
             }
-            if(beaten)continue
-            val first=maxOf(2,surface-12-top)
-            val last=minOf(rows-1,surface+10-top)
-            for(j in first..last){
-                val at=j*cols+i
-                if(tiles[at]==0||tiles[at-cols]!=0||tiles[at-2*cols]!=0)continue
-                if(tiles[at] !in 1..3)break
-                val x=mx+(col+.5-cx).toFloat()*u
-                val ground=my+(j+top-cy).toFloat()*u
-                val scale=.58f+(hash%13)*.052f
-                val swing=sin(drift*3+hash%45)
-                when{
-                    a[10] in 7..8 -> b.fen(FenArt.REED,hash%6,x-u*.5f,ground-u,u,u,0xaa92b9ed.toInt())
-                    a[10]==6->{
-                        // Keep jumping room legible. The backed thorns have no GRV1 reward.
-                        val h=scale*.82f*u
-                        val dx=.08f*u*swing
-                        b.fen(FenArt.FRACTURE,0,x-h*.42f+dx,ground-h,h*.84f,h,0x8793e0dd.toInt(),hash%2==1)
-                    }
-                    (a[10]==3||a[10]==4||hash%11==0) && j>=5 &&
-                        tiles[at-3*cols]==0 && tiles[at-4*cols]==0 && tiles[at-5*cols]==0->{
-                        val h=u*(3.25f+hash%4*.49f)
-                        b.fen(FenArt.CYPRESS,0,x-h*.4f,ground-h,h*.8f,h,
-                            if(a[10]==4)0xff93cdf2.toInt() else 0xffaf92b8.toInt(),hash%2==0)
-                    }
-                    else->b.fen(FenArt.WILLOW,if(swing>.35f)1 else 0,
-                        x-u*scale,ground-1.52f*u*scale,2*u*scale,1.52f*u*scale,0xbcd5bbd1.toInt())
+            val scale=.58f+(hash%13)*.052f
+            val swing=sin(drift*3+hash%45)
+            when{
+                climate in 7..8 -> b.fen(FenArt.REED,hash%6,x-u*.5f,ground-u,u,u,0xaa92b9ed.toInt())
+                climate==6->{
+                    // Keep jumping room legible. The backed thorns have no GRV1 reward.
+                    val h=scale*.82f*u
+                    val dx=.08f*u*swing
+                    b.fen(FenArt.FRACTURE,0,x-h*.42f+dx,ground-h,h*.84f,h,0x8793e0dd.toInt(),hash%2==1)
                 }
-                break
+                (climate==3||climate==4||hash%11==0) && j>=5 &&
+                    tiles[at-3*cols]==0 && tiles[at-4*cols]==0 && tiles[at-5*cols]==0->{
+                    val h=u*(3.25f+hash%4*.49f)
+                    b.fen(FenArt.CYPRESS,0,x-h*.4f,ground-h,h*.8f,h,
+                        if(climate==4)0xff93cdf2.toInt() else 0xffaf92b8.toInt(),hash%2==0)
+                }
+                else->b.fen(FenArt.WILLOW,if(swing>.35f)1 else 0,
+                    x-u*scale,ground-1.52f*u*scale,2*u*scale,1.52f*u*scale,0xbcd5bbd1.toInt())
             }
         }
     }

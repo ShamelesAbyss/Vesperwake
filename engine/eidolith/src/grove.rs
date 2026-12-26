@@ -430,6 +430,33 @@ impl VesperWorld {
         out
     }
 
+    // VRG1 is scenery on a vacant RRT1 strip column, never a GRV1 stem.
+    // Match the old sparse spacing with wrapping arithmetic on either side
+    // of zero. Only winners query climate, at most one per three columns.
+    fn verge_sample(&self, x: i32) -> Option<[i32; 7]> {
+        let rank = |col: i32| {
+            let n = (col.wrapping_mul(1103515245).wrapping_add(self.seed as i32)
+                ^ col.wrapping_mul(43217)) as u32;
+            ((n ^ (n >> 13)) & 0x7fff_ffff) as i32
+        };
+        let key = rank(x);
+        if key % 8 > 1 || [-2, -1, 1, 2].into_iter().any(|d| {
+            let other = rank(x + d);
+            other % 8 <= 1 && (other, d) < (key, 0)
+        }) {
+            return None;
+        }
+        let ground = self.surface(x);
+        let climate = self.field_region(x, ground, UndergroundBiomeId::None);
+        if !(1..=8).contains(&climate) {
+            return None;
+        }
+        // Reveal only living treatments. Wild still checks the two-column
+        // reach, exposed face and payment again when a player taps Cut.
+        let sprig = self.sprig_at(x, ground).unwrap_or(0);
+        Some([x, ground, 0, climate, key, sprig, 0x5652_4731])
+    }
+
     pub(crate) fn grove_view_page(&self, offset: i32) -> [i32; 28] {
         let (cx, foot) = self.grove_foot();
         let first = cx.div_euclid(4) * 4 + offset;
@@ -448,6 +475,8 @@ impl VesperWorld {
             });
             if let Some((p, t)) = found {
                 words.copy_from_slice(&self.grove_words(p, t));
+            } else if let Some(sample) = self.verge_sample(x) {
+                words.copy_from_slice(&sample);
             }
         }
         out
@@ -1516,6 +1545,45 @@ mod tests {
             bad[i] = invalid;
             assert!(Grove::decode(&bad).is_err(), "offset {i}");
         }
+    }
+
+    #[test]
+    fn verge_is_column_owned_across_borders_and_never_becomes_a_tree() {
+        let mut w = begin(8);
+        let mut climates = 0u32;
+        let mut count = 0;
+        let mut last = -5000;
+        let mut herbs = 0;
+        let before = w.encode_save();
+        for x in -2048..2048 {
+            if let Some(row) = w.verge_sample(x) {
+                assert!(x - last >= 3);
+                last = x;
+                assert_eq!(row[2], 0);
+                assert_eq!(row[3], w.field_region(x, w.surface(x), UndergroundBiomeId::None));
+                assert_eq!(row[5], w.sprig_at(x, row[1]).unwrap_or(0));
+                herbs += i32::from(row[5] >= 100);
+                climates |= 1 << row[3];
+                count += 1;
+            }
+        }
+        assert_eq!(before, w.encode_save());
+        assert!(herbs > 0);
+        assert!(climates.count_ones() >= 2 && (30..=1366).contains(&count));
+        let mut visible = 0;
+        for offset in -16..16 {
+            let page = w.grove_view_page(offset * 4);
+            w.x += 8.;
+            assert_eq!(page, w.grove_view_page(offset * 4 - 8));
+            w.x -= 8.;
+            for col in page.chunks_exact(7) {
+                if col[6] == 0x5652_4731 {
+                    assert_eq!(col, w.verge_sample(col[0]).unwrap());
+                    visible += 1;
+                }
+            }
+        }
+        assert!(visible > 0);
     }
 
     #[test]
