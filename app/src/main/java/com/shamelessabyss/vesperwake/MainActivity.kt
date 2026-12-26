@@ -4310,7 +4310,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 }
             }
             val aim=if(!groveGrip.blocks && duel==null && !fieldArmed && camp==null && !treatedStep && armedCamp==null && !stepLease.blocksOrdinary(aimRise) &&
-                atPlayerCamera() && gesture.aimActive && gesture.mineRequested && mode==Tile.AIR) targeted(gesture,g.x,g.y,true,g::tile) else null
+                atPlayerCamera() && gesture.aimActive && gesture.mineRequested && mode==Tile.AIR) targeted(gesture,g.x,g.y,true,g::tile,cursor.miningPath) else null
             if(aim==null || encounter.isExhausted) { g.cancelMining(); mineNotice=null; mineFocus=null }
             else {
                 val was=g.tile(aim.x,aim.y)
@@ -4488,7 +4488,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         } else null
         val dig=if(!fieldArmed && latest?.road?.duel!=true && armedCamp==null && !stepBusy && aimed.aimActive && atPlayerCamera() &&
             (aimed.mineRequested || aimed.point!=null) && selected==Tile.AIR && !groveGrip.blocks && groveAim(latest,aimed)==null)
-            targeted(aimed,g.x,g.y,true,g::tile) else null
+            targeted(aimed,g.x,g.y,true,g::tile,cursor.miningPath) else null
         val holdPreview=if(!stepBusy && controlProfile.holdBuildAim && !encounter.isExhausted) {
             val scope=holdScope()
             if(currentHoldScope(scope)) heldBuildWorker?.workerPreview(scope) else null
@@ -4630,7 +4630,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private fun aimStrength(input:MobileIntent):Double = input.aimStick?.let {
         (hypot(it.dx,it.dy)/it.radius).coerceIn(0.0,1.0)
     } ?: .65
-    private fun targeted(input:MobileIntent,x:Double,y:Double,mine:Boolean,tile:(Int,Int)->Tile):Dig? {
+    private fun targeted(input:MobileIntent,x:Double,y:Double,mine:Boolean,tile:(Int,Int)->Tile,
+                         pick:ToolRay.MiningPath?=null):Dig? {
         if(!input.aimActive) return null
         val point=input.point
         if(point!=null && !input.smart)
@@ -4638,10 +4639,17 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         val range=if(point!=null && input.aimStick==null)
             ((hypot(point.x-x,point.y-y)-ToolRay.MIN_RANGE)/(ToolRay.MAX_RANGE-ToolRay.MIN_RANGE)).coerceIn(0.0,1.0)
             else aimStrength(input)
-        if(point!=null && mine && input.smart && abs(input.aimY)<.20 && cursor.profile==3)
-            return ToolRay.passage(x,y,input.aimX,input.aimY,range,tile)?.let { Dig(it.x,it.y) }
+        if(point!=null && mine && input.smart && !input.locked && pick!=null)
+            return ToolRay.smartMine(x,y,input.aimX,input.aimY,range,pick,tile)?.let { Dig(it.x,it.y) }
         val targets=ToolRay.trace(x,y,input.aimX,input.aimY,range,tile)
         return (if(mine) targets.mine else targets.build)?.let { Dig(it.x,it.y) }
+    }
+    private fun toolCell(frame:Frame,tx:Int,ty:Int):Tile=with(frame) {
+        val col=tx-left
+        val row=ty-top
+        if(col in 0 until area.cols && row in 0 until area.rows)
+            Tile.entries.getOrNull(cells[row*area.cols+col]) ?: Tile.BEDROCK
+        else Tile.BEDROCK
     }
     /** Match the displayed cell to this aim and immutable raster. Native
      * placement still rechecks inventory, terrain and reach on the worker. */
@@ -4655,13 +4663,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             else->0
         }<=0)return false
         if(heldBuild!=null)return true // gated by its own lease and drawn stamp
-        return targeted(input,x,y,false){ tx,ty ->
-            val col=tx-left
-            val row=ty-top
-            if(col in 0 until area.cols && row in 0 until area.rows)
-                Tile.entries.getOrNull(cells[row*area.cols+col]) ?: Tile.BEDROCK
-            else Tile.BEDROCK
-        }==preview.cell
+        return targeted(input,x,y,false,{ tx,ty -> toolCell(this,tx,ty) })==preview.cell
     }
     private fun resolvedControls(castFrame:Frame?=null):MobileIntent {
         val touch=mobile
@@ -5205,6 +5207,15 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             val wispArmed=campAction==CampAction.WISP && !menuGate.open
             val controls=resolvedControls()
             val drawMode=mode
+            val tree=if(BuildConfig.NIGHTFALL && !stepBusy && campAction==null && !menuGate.open && atPlayerCamera())
+                groveAim(p,controls) else null
+            // The thumb can reverse between simulation ticks. Validate only
+            // an active pick against the immutable frame, never query JNI.
+            val pickTarget=when {
+                !BuildConfig.NIGHTFALL || !controls.smart || controls.locked || fieldArmed || p.road?.duel==true -> p.target
+                p.target==null || tree!=null || !controls.aimActive || drawMode!=Tile.AIR || stepBusy || campAction!=null -> null
+                else -> targeted(controls,p.x,p.y,true,{ tx,ty -> toolCell(p,tx,ty) },cursor.miningPath)
+            }
             val heldVisible=p.heldBuild?.let { preview ->
                 controlProfile.holdBuildAim && currentHoldScope(holdScope()) &&
                     heldBuildWorker?.shows(preview,holdScope(),p.clockTicks)==true
@@ -5233,10 +5244,10 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     }
                 }
                 // Target reticle & mining progress bar
-                p.target?.takeUnless { stepBusy || campAction!=null }?.let { d ->
+                pickTarget?.takeUnless { stepBusy || campAction!=null }?.let { d ->
                     val x=mx+(d.x-cx).toFloat()*u; val y=my+(d.y-cy).toFloat()*u
                     vkFgBatch.strokeRect(x+2f,y+2f,x+u-2f,y+u-2f,(2f*scale).coerceAtLeast(2f),0xfff2c68b.toInt())
-                    if(p.progress>0f) {
+                    if(p.progress>0f && d==p.target) {
                         vkFgBatch.rect(x+2f,y+u-5f*scale,x+u-2f,y+u-2f*scale,0xaa1a1428.toInt())
                         vkFgBatch.clampedFill(x+2f,y+u-5f*scale,x+u-2f,y+u-2f*scale,p.progress,0xfff2c68b.toInt())
                     }
@@ -5432,12 +5443,11 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                         anchor.query==GrapplePreview.page(encodeAim(controls.aimX,controls.aimY))) {
                         anchor.drawGrapple(vkFgBatch,cx,cy,mx,my,u,playerX,playerY)
                     }
-                    val tree=groveAim(p,controls)
-                    val picked=shownBuild?.cell ?: p.target
+                    val picked=shownBuild?.cell ?: pickTarget
                     val display=if(heldVisible && picked!=null) controls.copy(
                         point=WorldPoint(picked.x+.5,picked.y+.5),smart=false,locked=false) else controls
                     cursor.draw(vkFgBatch,display,cx,cy,mx,my,u,drawMode,tree?.column ?: picked?.x,tree?.row ?: picked?.y,
-                        tree!=null || shownBuild?.status==PlacementStatus.READY || p.target!=null || p.road?.duel==true,
+                        tree!=null || shownBuild?.status==PlacementStatus.READY || pickTarget!=null || p.road?.duel==true,
                         p.clockTicks,weapon=fieldArmed || p.road?.duel==true)
                     tree?.draw(vkFgBatch,cx,cy,mx,my,u)
                 }
