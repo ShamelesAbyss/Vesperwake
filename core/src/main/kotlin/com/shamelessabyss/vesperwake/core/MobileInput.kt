@@ -32,7 +32,7 @@ class MobileInput {
     }
     private enum class Role { MOVE, AIM, SPARE }
     private data class Contact(val role:Role,var ox:Double,var oy:Double,var x:Double,var y:Double,
-        var engaged:Boolean=false)
+        var engaged:Boolean=false,var sliding:Boolean=false)
     private val contacts=LinkedHashMap<Int,Contact>(MAX_POINTERS)
     private var width=0.0; private var height=0.0; private var reach=1.0; private var mirror=false
     private var thumbTop=.58; private var thumbSide=.42
@@ -111,10 +111,18 @@ class MobileInput {
         // pivot, stealing another contact or changing fixed-grip profiles.
         var distance=hypot(c.x-c.ox,c.y-c.oy)/reach
         if(follow && !fixed && c.role==Role.MOVE && distance>1.0) {
-            c.ox=c.x-(c.x-c.ox)/distance
-            c.oy=c.y-(c.y-c.oy)/distance
-            distance=1.0
-        }
+            // An extrapolated edge sample must not relocate neutral
+            // and swallow a small steering correction on the next frame.
+            // Full speed still applies immediately, including on a flick.
+            // Keep the whole normal thumb square, including diagonal
+            // running jumps, anchored to the same neutral point.
+            if(c.sliding || distance>1.5) {
+                c.sliding=true
+                c.ox=c.x-(c.x-c.ox)/distance
+                c.oy=c.y-(c.y-c.oy)/distance
+                distance=1.0
+            }
+        } else c.sliding=false
         // Hysteresis never moves the character inside the configured dead zone.
         c.engaged=distance>dead+if(fixed && !c.engaged) .02 else .0
         if(c.role==Role.AIM && distance<=dead) automaticReady=true
