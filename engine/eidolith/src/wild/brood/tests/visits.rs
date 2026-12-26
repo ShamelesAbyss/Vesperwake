@@ -89,14 +89,24 @@ fn visit_gather_real_treatment_and_reopen() {
         q[2..16],
         [7, 0, 2, 2, 26, 0, 163, -15, 163, -14, 111, 4, 1, 20]
     );
+    // Both the original and cold JNI routes must expose the same cut,
+    // even when the reopened fawn is still a tile away from the sprig.
+    for mut field in [w, reopen] {
+        gather(&mut field, q);
+    }
+}
+
+fn gather(w: &mut VesperWorld, q: [i32; 28]) {
+    let sid = w.world_session_id;
     assert_eq!(w.sprig_at(q[10], q[11]), Some(q[12]));
     let herb = w.wild_frame();
-    assert!(!w.wild_use(1, herb[10] as u32, q[12]));
+    assert!(!w.wild_use(sid, herb[10] as u32, q[12]));
     let mut steps = 0;
     while w.x.floor() < 161. && steps < 24 {
         w.step_tick(1., false);
         steps += 1;
     }
+    assert_eq!(steps, 14);
     let herb = w.wild_frame();
     println!(
         "gather steps {steps} tick {} herb {} x{} y{} stage {:?}",
@@ -107,7 +117,8 @@ fn visit_gather_real_treatment_and_reopen() {
         w.roots_frame(108)
     );
     assert_eq!([herb[17], herb[18], herb[26]], [q[10], q[11], q[12]]);
-    assert!(w.wild_use(1, herb[10] as u32, q[12]));
+    assert!(w.wild_use(sid, herb[10] as u32, q[12]));
+    assert!(!w.wild_use(sid, herb[10] as u32, q[12]));
     assert_eq!(w.tile(163, -14), 0);
     assert_eq!(w.inventory[1], 1);
     assert_eq!(w.wild.remedy, Some((111, w.clock_ticks + 1800)));
