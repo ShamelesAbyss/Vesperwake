@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<resources>
+    <string name="nest_offer">Leave 2 moss</string>
+    <string name="nest_cancel">Keep my moss</string>
+    <string name="nest_confirm">Confirm permanent nest · Spend 2 moss</string>
+</resources>

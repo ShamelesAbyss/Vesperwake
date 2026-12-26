@@ -127,10 +127,45 @@ fn dry_and_wet_sites_are_distinct_and_bounded() {
     let mut m = Meadow::default();
     let mut wet = LivingCell::from_matter(CosmoMatter::Topsoil);
     wet.moisture = 100;
-    m.sample([wet; COLS]);
+    m.sample([wet; COLS], [None; IRRIGATED]);
     assert_eq!(m.growing(), 13);
-    m.sample([LivingCell::default(); COLS]);
+    m.sample([LivingCell::default(); COLS], [None; IRRIGATED]);
     assert_eq!(m.growing(), 0);
+}
+
+#[test]
+fn irrigation_keeps_pasture_scores_separate_in_one_chunk() {
+    let mut m = Meadow::default();
+    let mut wet = LivingCell::from_matter(CosmoMatter::Topsoil);
+    wet.moisture = 160;
+    let mut cold = wet;
+    cold.moisture = 99;
+    let wheel = std::array::from_fn(|i| Some((i + 4, wet)));
+    m.sample([wet; COLS], wheel);
+    assert_eq!(m.growing(), 13);
+    assert_eq!(m.irrigated, 0b1111_0000);
+    let side = m.scratch.as_ref().unwrap();
+    assert_eq!(side.loaded_chunks(), 1);
+    assert_eq!(side.last_stats.cells_visited, 55);
+    assert_eq!(side.last_stats.growth_events, 17);
+    assert_eq!(side.audit_conservation(), Default::default());
+
+    // Ambient topsoil is too dry, while only three downstream cells
+    // pass the engine's growth threshold. None feed the grazers.
+    let mut mixed = wheel;
+    mixed[2] = Some((6, cold));
+    m.sample([cold; COLS], mixed);
+    assert_eq!(m.growing(), 0);
+    assert_eq!(m.irrigated, 0b1011_0000);
+    for _ in 0..2 {
+        m.sample([wet; COLS], [None; IRRIGATED]);
+        assert_eq!(m.growing(), 13);
+        assert_eq!(m.irrigated, 0);
+        assert_eq!(
+            m.scratch.as_ref().unwrap().audit_conservation(),
+            Default::default()
+        );
+    }
 }
 
 #[test]

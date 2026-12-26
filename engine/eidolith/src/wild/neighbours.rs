@@ -150,6 +150,9 @@ impl VesperWorld {
         self.recruit(x, foot);
         let delivery =
             self.clock_ticks % 30 == 0 && self.wind_perch().is_some() && self.wild.hunt.is_none();
+        if self.clock_ticks % 30 == 0 {
+            self.rejoin_family(delivery);
+        }
         let visitors = &mut self.wild.neighbours.slots;
         let focus = self.wild.visitor;
         // A warning, a committed strike and a seed delivery retain ownership.
@@ -197,7 +200,7 @@ impl VesperWorld {
         p[0] = 0x574c4631;
         for (j, row) in p[1..].chunks_exact_mut(9).enumerate() {
             let slot = page as usize * 3 + j;
-            let (kind, a, home) = match slot {
+            let (kind, a, home, young) = match slot {
                 0..=2 => {
                     let a = self.wild.animals[slot];
                     if !a.awake {
@@ -211,7 +214,7 @@ impl VesperWorld {
                                 .find(|r| r.kind as usize == slot + 1)
                         })
                         .map_or((0, 0), |r| (r.x, r.y));
-                    (slot as i32 + 1, a, root)
+                    (slot as i32 + 1, a, root, false)
                 }
                 4 => {
                     let mut bank = [0; 28];
@@ -231,7 +234,7 @@ impl VesperWorld {
                     }) else {
                         continue;
                     };
-                    (v.kind, v.actor, v.root)
+                    (v.kind, v.actor, v.root, v.variant == brood::YOUNG)
                 }
             };
             row.copy_from_slice(&[
@@ -240,7 +243,9 @@ impl VesperWorld {
                 a.y,
                 a.facing,
                 a.intent,
-                i32::from(a.goal == (a.x, a.y)),
+                // WLF1 only. Keep WLD1's at-goal flag and the bank pair's
+                // low thirteen pose bits intact when the focus changes.
+                i32::from(a.goal == (a.x, a.y)) | (i32::from(young) << 16),
                 (self.clock_ticks % 240) as i32,
                 home.0,
                 home.1,
@@ -304,7 +309,7 @@ impl VesperWorld {
     // Sample along the longer axis, including vertical lines. A diagonal
     // may pass a corner only when at least one orthogonal step is legal.
     // The social scan admits spans of at most 11 columns and three rows.
-    fn visible_neighbour(&self, kind: i32, from: (i32, i32), to: (i32, i32)) -> bool {
+    pub(super) fn visible_neighbour(&self, kind: i32, from: (i32, i32), to: (i32, i32)) -> bool {
         let (dx, dy) = (to.0 - from.0, to.1 - from.1);
         if dx.abs() > 11 || dy.abs() > 3 {
             return false;

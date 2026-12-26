@@ -1971,6 +1971,9 @@ class MainActivity : Activity(), MenuSaveOwner {
         if(owner.packRoad()?.expedition==true)sheet.onFieldReport={
             if(live())owner.readFieldReport { if(live())sheet.showFieldReport(it,owner.displayReading()) }
         }
+        sheet.onLeaveMoss={ quote ->
+            if(live() && owner.offerNest(quote))win.dismiss()
+        }
         sheet.onFire={ quote,offer ->
             if(live() && owner.fireKiln(quote,offer))win.dismiss()
         }
@@ -2089,6 +2092,13 @@ class MainActivity : Activity(), MenuSaveOwner {
     }
     private fun currentDisplayHz(): Int =
         if (android.os.Build.VERSION.SDK_INT >= 30) (display?.refreshRate ?: 60f).toInt().coerceAtLeast(1) else 60
+    @Suppress("DEPRECATION", "OVERRIDE_DEPRECATION")
+    override fun onTrimMemory(level:Int) {
+        super.onTrimMemory(level)
+        // UI_HIDDEN is also sent for a normal task switch or fold.
+        if(::field.isInitialized && level>=android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW &&
+            level!=android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN)field.deferSpareTerrain()
+    }
     override fun onConfigurationChanged(configuration:android.content.res.Configuration) {
         super.onConfigurationChanged(configuration)
         liveDisplayHz=currentDisplayHz()
@@ -2870,6 +2880,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         if(open) {
             outfit.set(null)
             firing.set(null)
+            nestRequest.set(null)
             revokeWispInput()
             clearSwitchback()
         }
@@ -3077,6 +3088,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 post { if(live()) deliver(sid,page) }
         }
     }
+    private data class NestRequest(val session:Long,val revision:Int,val resume:Long)
+    private val nestRequest=AtomicReference<NestRequest?>()
     private data class Firing(val session:Long,val revision:Int,val recipe:WayfireKiln.Offer,val resume:Long)
     private val firing=AtomicReference<Firing?>()
     fun hasKiln()=latest?.fires!=null && packRoad()?.let{ !it.duel && it.roots?.dead==false }==true
@@ -3101,7 +3114,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         val nearby=playTiming.biome
         val crossing=if(nearby.crossings==0L)"" else
             "\nBiome crossings  ${nearby.crossings}   ·   Gaps over 50 ms within 400 ms  ${nearby.gaps}"
-        return "${width} × ${height}$hz\nThermal status  ·  $heat\n$readings$crossing"
+        return "${width} × ${height}$hz\nThermal status  ·  $heat\n$readings$crossing" +
+            "\nTerrain surveys  ${terrainRoom.surveys}   ·   Over budget  ${terrainRoom.overruns}"
     }
     fun readFieldReport(deliver:(FieldReading?)->Unit) {
         val sid=nativeWorldSessionId
@@ -3109,11 +3123,23 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         fun live()=active && opened.open && menuGate===opened && sid>0 && sid==nativeWorldSessionId
         WorldLane.worker.execute {
             if(!live())return@execute
-            val page=IntArray(28)
-            val report=if(nativeWorldRuntime?.waterRoad(sid,FieldReading.PAGE,0,RootsPanel.QUERY,page)==0)
-                FieldReading.read(page) else null
+            fun page(id:Int):IntArray?=IntArray(28).takeIf {
+                nativeWorldRuntime?.waterRoad(sid,id,0,RootsPanel.QUERY,it)==0
+            }
+            val report=page(FieldReading.PAGE)?.let { frame ->
+                FieldReading.read(frame,
+                    page(FieldFamily.PAGE)?.let { FieldFamily.read(it) },
+                    page(PlantingWindow.PAGE)?.let { PlantingWindow.read(it) })
+            }
             post { if(live())deliver(report) }
         }
+    }
+    fun offerNest(quote:FieldFamily):Boolean {
+        val gate=menuGate
+        val session=nativeWorldSessionId
+        return quote.ready && active && gate.open && session>0L && allowSave &&
+            packRoad()?.let { it.expedition && !it.duel && it.roots?.dead==false }==true &&
+            nestRequest.compareAndSet(null,NestRequest(session,quote.revision,gate.revision+1))
     }
     fun readKiln(deliver:(WayfireKiln)->Unit) {
         val sid=nativeWorldSessionId
@@ -3173,6 +3199,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private val sitePage=SitePage()
     private val groveWindow=com.shamelessabyss.vesperwake.core.GroveWindow()
     private val groveKey=IntArray(28)
+    private val terrainRoom=TerrainHeadroom()
+    fun deferSpareTerrain()=terrainRoom.memoryPressure(android.os.SystemClock.uptimeMillis())
     private var warmTerrain=false
     private var warmTick=Long.MIN_VALUE
     @Volatile private var fringeHits=0
@@ -3864,6 +3892,24 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     if (ok) { if(!isNativeAudioActive()) chime(GlassCue.CRAFT); tactile() }
                     Toast.makeText(context, label, Toast.LENGTH_SHORT).show()
                 }
+            }
+            // One confirmed nest offer, before movement advances. The
+            // simulation rechecks the parents, site, price and revision.
+            nestRequest.getAndSet(null)?.let { nest ->
+                val accepted=nest.session==nativeWorldSessionId && nest.resume==gate.revision &&
+                    active && menuGate===gate && !gate.open && viewportGate===viewport && allowSave &&
+                    !encounter.isExhausted && atPlayerCamera() && rustBellSite==null &&
+                    nativeWorldRuntime?.waterRoad(nest.session,nest.revision,FieldFamily.OFFER,0,roadBuffer)==1
+                val line=if(accepted) {
+                    changed=true
+                    g.syncFromNativeSnapshot()
+                    if(save())"A new family   ·   Two moss left at the nest" else "Nest settled   ·   Save unconfirmed"
+                } else "No moss spent   ·   Check the nesting ground again"
+                post { if(active && !menuGate.open && nest.session==nativeWorldSessionId) {
+                    if(accepted){ if(!isNativeAudioActive()) chime(GlassCue.CRAFT); tactile() }
+                    announceForAccessibility(line)
+                    Toast.makeText(context,line,Toast.LENGTH_SHORT).show()
+                } }
             }
             // One explicit Gear action, only on the first return from its
             // own modal. Never route a kit mask through a tile or hunt tap.
@@ -4787,9 +4833,12 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         if(reusable==null)warmTerrain=road?.expedition==true
         else if(warmTerrain && !gate.open && gate===menuGate && active &&
             viewport===viewportGate && viewport.playable && g.clockTicks!=warmTick &&
+            terrainRoom.maySurvey(android.os.SystemClock.uptimeMillis()) &&
             quality.spareTerrain(g.clockTicks,System.nanoTime()-now,(context as? MainActivity)?.liveDisplayHz ?: 60)) {
             warmTick=g.clockTicks
             val ok=nativeWorldRuntime?.waterRoad(nativeWorldSessionId,97,0,RootsPanel.QUERY,rootsScratch)==0
+            terrainRoom.measured(android.os.SystemClock.uptimeMillis(),System.nanoTime()-now,
+                (context as? MainActivity)?.liveDisplayHz ?: 60)
             warmTerrain=ok && rootsScratch[2]==1
             if(ok) {
                 fringeHits=rootsScratch[0]
@@ -5223,7 +5272,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 p.road?.scenery?.canopy(vkBgBatch,mx,my,cx,cy,u,if(canAnimateField && !weatherMotionReduced)p.clockTicks else 0L)
                 p.fires?.sites?.forEach { it.draw(vkBgBatch,cx,cy,mx,my,u,p.clockTicks,canAnimateField && !weatherMotionReduced) }
                 p.road?.animal(vkBgBatch,mx,my,cx,cy,u,canAnimateField && !weatherMotionReduced,nativeField=true,
-                    homeMark=p.wildScene?.focusMark ?: 0)
+                    homeMark=p.wildScene?.focusMark ?: 0,young=p.wildScene?.focusYoung==true)
                 p.leviathan?.background(vkBgBatch,mx,my,cx,cy,u,p.x,p.clockTicks,canAnimateField && !weatherMotionReduced)
                 p.wildScene?.draw(vkBgBatch,mx,my,cx,cy,u,canAnimateField && !weatherMotionReduced)
                 if(strataRef!=null && p.road?.expedition!=true) {

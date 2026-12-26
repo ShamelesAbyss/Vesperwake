@@ -9,6 +9,8 @@ use crate::{
     vesper_world::{VesperWorld, PLACE_READY, TILE_AIR, TILE_EARTH, TILE_MOSS, TILE_STONE},
     worldforge::world_plan::ReservationKind,
 };
+mod irrigation;
+
 pub const MAX_LEAT: usize = 512;
 const METER: u16 = 25;
 type Point = (i32, i32);

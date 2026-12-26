@@ -9,8 +9,8 @@ use crate::{
     },
     genesis::Habitat,
     hereditas::{
-        express_phenotype, DominanceRule, GeneSpec, GeneValue, GenomeSchema, LineageId,
-        HEREDITAS_V2_VERSION,
+        express_phenotype, reproduce_sexual, CrossoverMode, DominanceRule, GeneSpec, GeneValue,
+        Genome, GenomeSchema, LineageId, MutationPolicy, ReproductionKey, HEREDITAS_V2_VERSION,
     },
     synapse::inspect_agent,
     worldforge::watershed::UNIFIED,
@@ -47,6 +47,93 @@ struct Decision {
     rain: bool,
 }
 
+fn grazer_schema() -> GenomeSchema {
+    GenomeSchema {
+        version: HEREDITAS_V2_VERSION,
+        schema_id: u64::from_be_bytes(*b"GRAZE001"),
+        genes: vec![GeneSpec::NumericRange {
+            gene_id: 1,
+            min: 0.,
+            max: 1.,
+            default: 0.5,
+            mutation_sigma: 0.,
+            dominance: DominanceRule::Average,
+        }],
+    }
+}
+
+type Home = (i32, i32);
+
+// The identical founder genome is used for everyday movement and for
+// inheritance. Never average the parents' rounded display values.
+fn lineage(seed: i64, kind: i32, (x, y): Home) -> LineageId {
+    LineageId(
+        (seed as u64).rotate_left(23)
+            ^ ((x as u32 as u64) << 32)
+            ^ (y as u32 as u64)
+            ^ (kind as u64).rotate_left(48),
+    )
+}
+
+fn founder(schema: &GenomeSchema, seed: i64, kind: i32, home: Home) -> Option<Genome> {
+    let key = lineage(seed, kind, home);
+    let marks = key.0.wrapping_mul(0x9e3779b97f4a7c15);
+    let mut g = schema.default_genome(key, None).ok()?;
+    g.values[0] = GeneValue::Numeric((marks >> 56) as f32 / 255.);
+    Some(g)
+}
+
+fn drive(schema: &GenomeSchema, kind: i32, g: &Genome) -> Option<u8> {
+    let adaptation = match COMMUNITIES.get(((kind - RANGE) / 2) as usize)?.habitat {
+        Habitat::Sunscar => 0.1,
+        Habitat::Rimepeak => -0.1,
+        _ => 0.,
+    };
+    let drive = express_phenotype(schema, g, &[adaptation])
+        .ok()?
+        .numeric_traits[0];
+    Some(1 + (drive * 4.).round() as u8)
+}
+
+pub(super) fn lineage_drives(
+    seed: i64,
+    kind: i32,
+    homes: [Home; 2],
+    nest: Option<Home>,
+) -> Option<[u8; 3]> {
+    let schema = grazer_schema();
+    let a = founder(&schema, seed, kind, homes[0])?;
+    let b = founder(&schema, seed, kind, homes[1])?;
+    if a.lineage_id == b.lineage_id {
+        return None;
+    }
+    let mut out = [drive(&schema, kind, &a)?, drive(&schema, kind, &b)?, 0];
+    if let Some(site) = nest {
+        if homes.contains(&site) {
+            return None;
+        }
+        let child = reproduce_sexual(
+            &schema,
+            &a,
+            &b,
+            lineage(seed, kind, site),
+            CrossoverMode::Uniform,
+            MutationPolicy {
+                gene_mutation_prob: 0.,
+                mutate_neural: false,
+                ..Default::default()
+            },
+            ReproductionKey {
+                world_seed: seed as u64,
+                birth_ordinal: 1,
+            },
+        )
+        .ok()?;
+        out[2] = drive(&schema, kind, &child)?;
+    }
+    Some(out)
+}
+
 struct Scorer {
     cortex: CortexRuntime,
     template: TemplateHandle,
@@ -60,23 +147,11 @@ impl Scorer {
         let mut cortex = CortexRuntime::new(session, 1);
         let template = cortex.register_template(&feeding_template()?)?;
         let scratch = cortex.create_agent(template, 1, ControllerMode::Evaluation, false, 0, 0.)?;
-        let schema = GenomeSchema {
-            version: HEREDITAS_V2_VERSION,
-            schema_id: u64::from_be_bytes(*b"GRAZE001"),
-            genes: vec![GeneSpec::NumericRange {
-                gene_id: 1,
-                min: 0.,
-                max: 1.,
-                default: 0.5,
-                mutation_sigma: 0.,
-                dominance: DominanceRule::Average,
-            }],
-        };
         Ok(Self {
             cortex,
             template,
             scratch,
-            schema,
+            schema: grazer_schema(),
             last: None,
         })
     }
@@ -84,23 +159,11 @@ impl Scorer {
     // A founder's disposition follows its species and home, not its current
     // position, HUD slot, spawn order, weather, or mutable tree record.
     fn temperament(&self, seed: i64, v: Visitor) -> Option<u8> {
-        let (x, y) = v.root;
-        let key = (seed as u64).rotate_left(23)
-            ^ ((x as u32 as u64) << 32)
-            ^ (y as u32 as u64)
-            ^ (v.kind as u64).rotate_left(48);
-        let marks = key.wrapping_mul(0x9e3779b97f4a7c15);
-        let mut founder = self.schema.default_genome(LineageId(key), None).ok()?;
-        founder.values[0] = GeneValue::Numeric((marks >> 56) as f32 / 255.);
-        let adaptation = match COMMUNITIES[((v.kind - RANGE) / 2) as usize].habitat {
-            Habitat::Sunscar => 0.1,
-            Habitat::Rimepeak => -0.1,
-            _ => 0.,
-        };
-        let drive = express_phenotype(&self.schema, &founder, &[adaptation])
-            .ok()?
-            .numeric_traits[0];
-        Some(1 + (drive * 4.).round() as u8)
+        drive(
+            &self.schema,
+            v.kind,
+            &founder(&self.schema, seed, v.kind, v.root)?,
+        )
     }
 
     fn direction(
@@ -158,7 +221,7 @@ impl Clone for Forage {
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(super) struct Gait {
-    drive: u8,
+    pub(super) drive: u8,
     pub(super) approaching: bool,
 }
 

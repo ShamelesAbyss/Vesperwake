@@ -307,6 +307,7 @@ internal class NightPack(
         if(leaf==Leaf.KILN)rebuild()
     }
 
+    var onLeaveMoss:(FieldFamily)->Unit={}
     var onFieldReport:(()->Unit)?=null
     private var fieldReading:FieldReading?=null
     private var waitingForReport=false
@@ -340,6 +341,30 @@ internal class NightPack(
             entry(animal.title,animal.trail+"\n"+animal.trace)
         }
         entry("HYPERION  ·  Terrain",observation.terrain)
+        observation.planting?.let { entry(it.heading,it.message) }
+        observation.family?.let { quote ->
+            entry(quote.heading,quote.message)
+            if(canVisit && quote.ready) {
+                // Keep cancellation under the first tap. A double tap in
+                // the same spot must never spend moss or change the save.
+                val confirm=button(owner.getString(R.string.nest_confirm),true) {
+                    if(fieldReading?.family===quote && leaf==Leaf.PULSE && canVisit)
+                        onLeaveMoss(quote)
+                }.apply { visibility=View.GONE }
+                val offer=button(owner.getString(R.string.nest_offer),true){}
+                offer.setOnClickListener { view ->
+                    if(window.isShowing && view.isAttachedToWindow &&
+                        fieldReading?.family===quote && leaf==Leaf.PULSE && canVisit) {
+                        val reveal=confirm.visibility!=View.VISIBLE
+                        confirm.visibility=if(reveal)View.VISIBLE else View.GONE
+                        offer.setText(if(reveal)R.string.nest_cancel else R.string.nest_offer)
+                        offer.announceForAccessibility(if(reveal)confirm.text else offer.text)
+                    }
+                }
+                content.full(offer)
+                content.full(confirm)
+            }
+        }
         if(observation.pasture!=null)entry("A Cloudpine trick",
             "Raise a Moon fir and leave room above a nearby stump. After ten seconds a tuft owl can bring a seed. Keep its flight path clear.")
         entry("SYNAPSE  ·  World simulation",observation.cost+"\n"+observation.age)

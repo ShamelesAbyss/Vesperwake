@@ -1,6 +1,7 @@
 //! World-local trader and recovery ledger. All quantities live in the same
 //! outer transaction as the tiles, the player and the ordinary six-slot stock.
 use crate::genesis::Matter;
+use crate::wild::brood::Family;
 use crate::vesper_world::{VesperWorld, MAX_EDITS, TILE_AIR, TILE_BEDROCK, TILE_EARTH, TILE_LUMEN};
 
 mod kiln;
@@ -12,6 +13,8 @@ mod stall;
 const SLOT: i32 = MAX_EDITS as i32;
 const WOOD: i32 = 999;
 const MAX_PACKS: usize = 1024;
+const MAX_HEARTH_BYTES: usize = 79 + 44 * MAX_PACKS + wayfire::Lights::MAX + vault::Ledger::MAX + Family::BYTES;
+const _: () = assert!(MAX_HEARTH_BYTES <= 65_536); // RRT1 length limit
 const MAX_COINS: i64 = (i32::MAX as i64 + 1) * 1_000_000 - 1;
 const STOCK: i32 = 32;
 const RETURN: i32 = 160;
@@ -59,6 +62,7 @@ pub struct Hearth {
     packs: Vec<Pack>,
     lights: wayfire::Lights,
     vaults: vault::Ledger,
+    pub(crate) family: Option<Family>,
     line: Option<shore::Line>,
 }
 
@@ -77,6 +81,7 @@ impl Default for Hearth {
             packs: Vec::new(),
             lights: Default::default(),
             vaults: Default::default(),
+            family: None,
             line: None,
         }
     }
@@ -97,6 +102,7 @@ impl Hearth {
             return Vec::new();
         }
         let mut b = Vec::with_capacity(64 + self.packs.len() * 44);
+        if let Some(family) = self.family { family.write(&mut b); }
         self.lights.write(&mut b);
         self.vaults.write(&mut b);
         b.extend(if self.oath.is_some() {
@@ -139,7 +145,8 @@ impl Hearth {
             return Ok(Self::default());
         }
         // Fixed-width records. Check every length before allocation or indexing.
-        if b.len() > 79 + 44 * MAX_PACKS + wayfire::Lights::MAX + vault::Ledger::MAX { return Err(BAD) }
+        if b.len() > MAX_HEARTH_BYTES { return Err(BAD) }
+        let family = Family::read(&mut b, half_width)?;
         let lights = wayfire::Lights::read(&mut b,half_width.map(|x|x/spacing))?;
         let vaults = vault::Ledger::read(&mut b, half_width)?;
         if b.len() < 59 || b.len() > 79 + 44 * MAX_PACKS {
@@ -198,7 +205,7 @@ impl Hearth {
         {
             return Err(BAD);
         }
-        if home.is_none() && (lights != wayfire::Lights::default() || vaults != vault::Ledger::default()) {
+        if home.is_none() && (family.is_some() || lights != wayfire::Lights::default() || vaults != vault::Ledger::default()) {
             return Err(BAD);
         }
         let mut packs = Vec::with_capacity(n);
@@ -238,6 +245,7 @@ impl Hearth {
             packs,
             lights,
             vaults,
+            family,
             line: None,
         })
     }

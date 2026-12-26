@@ -1,5 +1,6 @@
 //! WLD1 is an opt-in extension to VPC1. No changes to Classic or TRL1.
 mod meadow;
+pub(crate) mod brood;
 mod grazing;
 mod neighbours;
 #[cfg(test)]
@@ -440,7 +441,7 @@ impl VesperWorld {
         }
         None
     }
-    fn local_fauna(&self, x: i32, y: i32, variant: i32, side: i32) -> Option<Visitor> {
+    fn local_kind(&self, x: i32, y: i32) -> Option<i32> {
         let habitat = self.height_climate(x, y - 1)?;
         let row = COMMUNITIES.iter().position(|c| c.habitat == habitat)?;
         // Living neighbourhood, not a per-frame reroll. Nearby openings
@@ -449,7 +450,13 @@ impl VesperWorld {
             + i64::from(y.div_euclid(4)) * 61
             + self.seed.rem_euclid(1009) * 17)
             .rem_euclid(11);
-        let kind = RANGE + 2 * row as i32 + i32::from(roll < 4);
+        Some(RANGE + 2 * row as i32 + i32::from(roll < 4))
+    }
+    fn local_fauna(&self, x: i32, y: i32, variant: i32, side: i32) -> Option<Visitor> {
+        let kind = self.local_kind(x, y)?;
+        if self.nursery_at((x,y)) {
+            return None;
+        }
         if self.watershed_rules()
             && matches!(kind, 18 | 19)
             && (!self.wick_site(x, y)

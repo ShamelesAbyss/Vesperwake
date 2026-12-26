@@ -2,7 +2,7 @@
 
 ## APOTHEOSIS progress ledger
 
-**Current checkpoint** · [Drystone 0.0.19](../release/v0.0.19.md) is in qualification. [Starweave 0.0.18](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.18) is the stable baseline. Its [source](https://github.com/ShamelesAbyss/Vesperwake/commit/1469158b64a56b7555dcb536be1a060e771471b1) passed [signing](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52010483218) and the [in-place update from Kilnfall](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52011172518). Both local and public copies have SHA-256 `17a2d79ce7f822b634adebfdcf99c867ba20250ba0b39a5e936e513f0aa56219`.
+**Current checkpoint** · [Seedkin 0.0.20](../release/v0.0.20.md) is in qualification. [Drystone 0.0.19](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.19) is the stable baseline. Its [source](https://github.com/ShamelesAbyss/Vesperwake/commit/4d24ad837678c1c87d3f705177f2b2257547e687) passed [signing](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52018632036) and the [in-place update from Starweave](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52019250289). Both local and public copies have SHA-256 `7d98ec40daee8d32f15ea0c6a0754211c2cc93a90127ab27c1bd73c7dc998d3a`.
 
 ### NOOSPHERE follow-up · Drystone
 
@@ -14,14 +14,23 @@ Includes the full Starweave release. The integrated Drystone gameplay tree passe
 - `f107328a` covers all ten River and Unified hunts. Two unguarded on-foot escapes from the same side can move the next warned flank. It stays fixed for the full warning with a safe gap. Zoom, controls, damage rules and save format are unchanged. Verify `tests/nightfall/reactions.rs` with the Scribe at column 80, seed 1963716225. Guard or vary the exit. The response expires after use and on cold reopen.
 - The next creature work includes true inherited offspring, longer relationships, companion assistance and migration between actual habitats. The existing perches and ancestry are intentionally bounded. Also verify geothermal and water budgets and physical compact/unfolded frame data before increasing population or worker counts.
 
-### Drystone · follow-up gameplay branch
+### Drystone · signed release history
 
-- Continue from `astra/apotheosis-drystone19` after Starweave. Keep the .18 release work and shared controls when merging forward. The previous releases stay independently installable. No production signing or device playthrough claimed for this branch.
+- Drystone passed all applicable PR checks and the signed update from Starweave. Recheck the following routes after future simulation changes.
 - A lit cairn directs excavation. Mine through real terrain and both seals, stand on dry ground, then use Interact to collect flint, copper or iron. The existing workshop can turn the haul into tools. A VLT1 read on page 104 and revision-checked command 272 use the same authoritative Rust simulation. Check wrong-tool, unfinished, inventory, replay, succession and old save cases with `cargo test --release --manifest-path engine/eidolith/Cargo.toml vault` from the repository root.
 - Guide can pin a visible, already charted cairn for the current session. A hidden seam supplies no coordinates. Full pin slots stay intact, stale choices are rejected, and existing matching pins are reused. The waypoint suite, stale and fog cases, and 3,840 Drystone frames passed on the host. The integrated build before the map shortcut passed 110 Gradle tasks.
 - Tiny 101, column 25 gives two flint after 19 shaft cuts and two seals. Reopen midway and after the claim. Craft a first knife with one stone. Also exercise 142 east at 111 for copper and −716092311 at −41 for iron. The Android instrumentation targets the first case through the native API. It does not automate finger movement.
 - Smart Pick holds a stable lane. Use samples a final flick and releases at neutral without a second action. Mode changes, pinch and other fingers cannot inherit automatic use. Recheck a custom compact profile, jump while mining and simultaneous 360-degree aim after updating.
 - Local integrated Rust passed 467 standard, eight extended, 18 FFI and strict Clippy checks on the first Drystone revision. The host renderer covered 3,840 frames and ten host input tests passed. Repeat after integration. Physical Fold testing remains open.
+
+### Seedkin · next after Drystone
+
+Keep this branch isolated from Starweave and Drystone qualification. The corrected Rust tree passed 558 standard tests, all 13 extended tests, 18 FFI tests, strict Clippy and 92 comparisons with LEVIATHAN save fixtures. The integrated Android build passed 110 local tasks. Exercise the separate confirmation button on a small display. A second tap on the original button cancels. Compiling the journey helpers does not establish an Android playthrough or physical Fold result.
+
+- **Families.** On a Unified world, let two matching ground grazers settle around dry accessible ground. Open Pack → Field report. Confirm the permanent offering twice. Tiny 11 uses two moss from (151, −14) and (152, −14), parents at 155 and 167, nursery at 164, and a drive of 3 inherited from 1 and 5. See `SeedkinJourney.kt` for the exact inputs. HEREDITAS crosses two founders once without mutation. A single young animal reuses a visitor slot. It can move, feed and flee. There is no unlimited herd, adulthood cycle or training. WLF1 bit 16 in the revision 3 goal word scales the young animal. The original marsh pair packing remains intact.
+- **Continuity.** BRD1 is a 92-byte family record in the optional Hearth data. RRT1 106 reports a single revision. Verb 273 revalidates the ground, parents and funds. No write on merely meeting a pair. Pre-Seedkin builds cannot load the new family record. Test both an empty legacy Hearth and a combined oath, forge, kiln and vault. Before `29e6e782` the empty-Hearth fixture failed to decode after the offering. Keep this regression.
+- **Waterwheel.** On Tiny −121, cut the Wickwillow at (205, 6), open the channel at 201 and walk to the planting bed. Check the Grove reading before planting. Under sustained flow an eligible bed takes 1,350 ticks instead of the 2,700 base or 2,025 with ambient growth. Blocking the channel before planting must remove the offer. A planted tree keeps its deadline across a cold reload. RRT1 107 reads the same cost as Grove 126. Compare disturbed water at (−85, −8) with the unplanted control.
+- **Headroom.** Optional terrain surveys pause for 30 seconds after low-memory pressure. A foreground step plus survey exceeding three quarters of a display interval defers the next opportunity by 50 to 800 ms. Check the Field report with compact and unfolded displays. The time includes host scheduling. Required terrain, edits and Rust ticks remain live. Still measure real frame delivery, heating, memory and sustained play on hardware.
 
 ### World Forge · Starweave integration
 
