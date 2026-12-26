@@ -24,7 +24,7 @@ internal class ControlStore(context:Context) {
             sizeDp=data.getInt("size",defaults.sizeDp),opacity=data.getInt("opacity",defaults.opacity),
             deadZonePercent=data.getInt("dead_zone",15),sensitivity=data.getInt("sensitivity",100),
             activationStart=data.getInt("activation_start",61),activationWidth=data.getInt("activation_width",42),
-            followThumb=data.getBoolean("follow_thumb",BuildConfig.NIGHTFALL),
+            followThumb=data.getBoolean("follow_thumb",defaults.followThumb),
             fixed=data.getBoolean("fixed",!BuildConfig.NIGHTFALL),mirrored=data.getBoolean("mirrored",false),
             dragAnywhere=data.getBoolean("drag_anywhere",!data.getBoolean("fixed",false)),
             aimSensitivity=data.getInt("aim_gain",100),smoothMovement=data.getBoolean("smooth_move",!data.contains("fixed")),
