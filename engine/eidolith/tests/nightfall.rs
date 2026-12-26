@@ -4,6 +4,8 @@ use eidolith::{genesis::Size, vesper_world::VesperWorld, worldforge::WorldKey};
 
 #[path = "nightfall/ember.rs"]
 mod ember;
+#[path = "nightfall/reactions.rs"]
+mod reactions;
 
 fn act(w: &mut VesperWorld, page: i32, v: i32) -> bool {
     let p = w.roots_frame(page);
@@ -342,7 +344,11 @@ fn claim(w: &mut VesperWorld, id: i32, prepare: bool) {
         match p[14] {
             1 => {
                 guards += 1;
+                assert!(p[6] >= 80 && p[15] == p[6]);
+                assert!(p[7] == 0 || (p[20] + 2..=p[20] + 3).contains(&p[7].abs()));
                 wait(w, 16);
+                let held = w.wild_frame();
+                assert_eq!((held[7], &held[17..21]), (p[7], &p[17..21]));
                 assert!(wild(w, if p[19] % 2 == 1 { 86 } else { 87 }));
             }
             3 if p[8] == 88 => {
