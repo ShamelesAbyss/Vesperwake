@@ -11,7 +11,7 @@ import java.util.UUID
 
 // Exercise the production persistence policy across instances without
 // constructing an Android Activity or opening anyone's actual preferences.
-private fun store(data:MutableMap<String,String>):SharedPreferences {
+private fun store(data:MutableMap<String,String>,commit:()->Boolean={true}):SharedPreferences {
     val api=SharedPreferences::class.java
     return Proxy.newProxyInstance(api.classLoader,arrayOf(api)){ _,m,a ->
         when(m.name){
@@ -28,7 +28,7 @@ private fun store(data:MutableMap<String,String>):SharedPreferences {
                             e
                         }
                         "remove" -> {pending.remove(args[0] as String);e}
-                        "commit","apply" -> {data.clear();data.putAll(pending);true}
+                        "commit","apply" -> {data.clear();data.putAll(pending);commit()}
                         else -> error(change.name)
                     }
                 }
@@ -102,6 +102,82 @@ object HeroWardrobeChecks {
             check(!book().record(two,live) && book().assigned(two)==null)
             check(book().record(two,live.copy(state=3)))
             check(book().retired(ivy.id) && !book().retired(rue.id))
+            val extra=WorldSlot.numbered(721)
+            val save=directory.resolve(extra.basename)
+            val stage=directory.resolve(extra.basename+".new")
+            val good=directory.resolve(extra.basename+".verified")
+            val prior=entries.toMap()
+            try {
+                val dir=SlotDirectory(directory.toPath())
+                val made=dir.createWithReceipt(extra,"-9223372036854775808")
+                check(made.status==WorldCreationStatus.CREATED)
+                val wanderer=HeroIdentity.newHero().copy(name="Hale")
+                book().choose(wanderer)
+                book().choose(rue)
+                check(book().eligible(wanderer) && !book().eligible(ivy))
+                check(!book().eligible(wanderer.copy(name="Stale")))
+                check(!book().reserve(extra,ivy,UUID.randomUUID(),ExpeditionHero(ivy)))
+                check(!book().reserve(extra,wanderer,UUID.randomUUID(),ExpeditionHero(null)))
+                book().assign(made,"Flint",ExpeditionHero(wanderer))
+                check(book().assigned(extra)==wanderer && book().chosen==rue)
+                book().assign(made,"Flint",ExpeditionHero(null))
+                check(book().assigned(extra)==null && book().chosen==rue)
+                val pending=WorldSlot.numbered(722)
+                check(book().reserve(pending,wanderer,UUID.randomUUID(),ExpeditionHero(wanderer)))
+                check(!book().eligible(wanderer) && book().chosen==rue)
+                book().releaseVacant(pending)
+                check(book().eligible(wanderer))
+                book().assign(made,"Flint")
+                val bytes=save.readBytes()
+                good.writeBytes(bytes)
+                val row=book().listing(extra)
+                check(row.matches("fLiNT") && row.matches("721") && row.matches(Long.MIN_VALUE.toString()))
+                check(!book().revise(row,extra,deleted=true))
+                check(!book().revise(row,one,name="Bad|name"))
+                val noSpace=HeroWardrobe(directory,store(entries){ false })
+                check(!noSpace.revise(row,one,name="Not saved") && book().listing(extra)==row)
+                check(book().revise(row,one,name="Reed Basin"))
+                check(!book().revise(row,one,deleted=true))
+                val renamed=book().listing(extra)
+                check(renamed.matches("reed basin") && book().assigned(extra)==rue)
+                stage.writeBytes(bytes)
+                check(!book().revise(renamed,one,deleted=true))
+                check(stage.delete())
+                check(book().revise(renamed,one,deleted=true))
+                check(!book().revise(renamed,one,name="Stale") && extra !in dir.vacantSlots())
+                val hidden=book().listing(extra)
+                check(hidden.deleted && book().assigned(extra)==rue)
+                check(bytes.contentEquals(save.readBytes()) && bytes.contentEquals(good.readBytes()))
+                stage.writeBytes(bytes)
+                check(book().revise(hidden,one,deleted=false))
+                check(dir.open(extra).state==SlotState.READ_ONLY && stage.delete())
+                check(book().listing(extra)==renamed && book().assigned(extra)==rue)
+                check(book().revise(renamed,one,deleted=true))
+                save.writeBytes(Sandbox.begin(100).encode())
+                check(!book().listing(extra).deleted && book().listing(extra).name==null)
+                check(!book().revise(hidden,one,deleted=false))
+                check(prior.all { (k,v) -> entries[k]==v })
+                // The same Deep Country bytes the Rust/Kotlin contract tests open.
+                val profile=java.io.File("core/src/test/resources/deep_country_leat.hex")
+                    .readLines().joinToString("").chunked(2).map { it.toInt(16).toByte() }.toByteArray()
+                val continent=WorldSlot.numbered(808)
+                val file=directory.resolve(continent.basename)
+                try {
+                    val issued=dir.createContinentalWithReceipt(continent,profile)
+                    check(issued.status==WorldCreationStatus.CREATED)
+                    book().assign(issued,"Wildbank",ExpeditionHero(wanderer))
+                    val named=book().listing(continent)
+                    check(named.matches("40101") && named.matches("wildbank"))
+                    check(book().revise(named,one,deleted=true))
+                    check(book().listing(continent).deleted && book().assigned(continent)==wanderer)
+                    check(book().revise(book().listing(continent),one,deleted=false))
+                    check(book().listing(continent)==named && profile.contentEquals(file.readBytes()))
+                    check(book().retired(ivy.id) && book().chosen==rue)
+                } finally { file.delete() }
+            } finally {
+                listOf(save,stage,good).forEach { it.delete() }
+            }
+            println("Verified expanded slot search, rename, stale/failing writes, interrupted restore and Hero preservation")
             println("Verified roster switch, failed creation cleanup, backup identity, stale oath rejection and retirement")
         }finally{
             listOf(first,second,third,backup).forEach{it.delete()}

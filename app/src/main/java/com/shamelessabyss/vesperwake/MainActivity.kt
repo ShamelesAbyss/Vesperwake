@@ -872,7 +872,6 @@ class MainActivity : Activity(), MenuSaveOwner {
             throw t
         }
     }
-    private data class SlotSummary(val slot:WorldSlot,val state:SlotState,val seed:Long?,val notice:String?,val terrain:String,val displayName:String,val discoveries:String)
     private fun slotPrefs()=expeditionPreferences(this)
     private fun replaceDialog(view:AlertDialog) {
         field.setMenuOpen(true)
@@ -881,49 +880,8 @@ class MainActivity : Activity(), MenuSaveOwner {
     }
     private fun worldMenu() {
         hardware.reset()
-        val loading=AlertDialog.Builder(this).setTitle("Expeditions").setMessage("Checking local world saves…")
-            .setNegativeButton("Close",null).create()
-        replaceDialog(loading)
-        WorldLane.worker.execute {
-            val entries=WorldSlot.entries.map { slot ->
-                val x=slotDirectory.open(slot)
-                if(x.state==SlotState.VACANT && slotDirectory.files(slot).vacant) HeroWardrobe(this).releaseVacant(slot)
-                SlotSummary(slot,x.state,x.seed,x.notice,x.terrainLabel(),
-                    if(x.state==SlotState.READY)HeroWardrobe(this).displayName(slot) else slot.displayName,x.discoveryLabel())
-            }
-            handler.post {
-                if(isDestroyed || isFinishing || dialog!==loading || !loading.isShowing) return@post
-                val labels=entries.map { entry ->
-                    val status=when(entry.state) {
-                        SlotState.VACANT -> if(entry.slot==WorldSlot.LEGACY) "Classic · default seed" else "empty"
-                        SlotState.READY -> "seed ${entry.seed}"
-                        SlotState.READ_ONLY -> "seed ${entry.seed}, read-only"
-                        SlotState.DAMAGED -> "damaged, preserved"
-                        SlotState.INTERRUPTED -> "interrupted, preserved"
-                    }
-                    val generator=entry.terrain
-                    "${entry.displayName}$generator · $status"+(if(entry.slot==currentSlot) " · active" else "")+entry.discoveries
-                }.toTypedArray()
-                val enabled=entries.map { entry ->
-                    expeditionRowActionable(entry.slot==currentSlot,entry.state==SlotState.READ_ONLY,BuildConfig.DEBUG)
-                }
-                val rows=object:ArrayAdapter<String>(this,android.R.layout.simple_list_item_1,labels) {
-                    override fun areAllItemsEnabled()=false
-                    override fun isEnabled(position:Int)=enabled.getOrElse(position){false}
-                    override fun getView(position:Int,convertView:View?,parent:ViewGroup):View =
-                        super.getView(position,convertView,parent).apply {
-                            isEnabled=isEnabled(position)
-                            importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_YES
-                        }
-                }
-                replaceDialog(AlertDialog.Builder(this).setTitle("Expeditions")
-                    .setAdapter(rows) { origin,i ->
-                        if(ownsModal(origin) && rows.isEnabled(i)) selectWorld(entries[i])
-                    }.setNegativeButton("Close",null)
-                    .setPositiveButton("Restore a copy") { origin,_->if(ownsModal(origin)) openSaveImport() }
-                    .setNeutralButton("Export save copy") { origin,_->if(ownsModal(origin)) showExportSources() }.create())
-            }
-        }
+        ExpeditionLibrary(this,slotDirectory,currentSlot,::replaceDialog,::ownsModal,
+            ::selectWorld,::openSaveImport,::showExportSources).show()
     }
 
     private fun showExportSources() {
@@ -932,8 +890,11 @@ class MainActivity : Activity(), MenuSaveOwner {
             .setNegativeButton("Back") { origin,_->if(ownsModal(origin)) worldMenu() }.create()
         replaceDialog(waiting)
         WorldLane.worker.execute {
-            val available=WorldSlot.entries.mapNotNull { slot ->
-                runCatching { slotDirectory.previewPortableExport(slot) }.getOrNull()
+            val wardrobe=HeroWardrobe(this)
+            val available=runCatching { slotDirectory.slots() }.getOrDefault(emptyList()).mapNotNull { slot ->
+                runCatching {
+                    if(wardrobe.listing(slot).deleted)null else slotDirectory.previewPortableExport(slot)
+                }.getOrNull()
                     ?.takeIf { it.origin==RecoveryCopyOrigin.COMMITTED_PRIMARY }
             }
             handler.post {
@@ -1198,8 +1159,7 @@ class MainActivity : Activity(), MenuSaveOwner {
         waiting.setMessage("Verified seed ${verified.seed}. Checking for empty slots…")
         val activeSlot=currentSlot
         WorldLane.worker.execute {
-            val targets=WorldSlot.entries.filter { it!=WorldSlot.LEGACY && it!=activeSlot &&
-                runCatching { slotDirectory.files(it).vacant }.getOrDefault(false) }
+            val targets=runCatching { slotDirectory.vacantSlots(activeSlot) }.getOrDefault(emptyList())
             handler.post {
                 if(owner!==field || !ownsModal(waiting)) return@post
                 if(targets.isEmpty()) {
@@ -1286,8 +1246,7 @@ class MainActivity : Activity(), MenuSaveOwner {
         replaceDialog(loading)
         WorldLane.worker.execute {
             val preview=slotDirectory.previewRecoveryCopy(source)
-            val empty=WorldSlot.entries.filter { it!=WorldSlot.LEGACY && it!=source &&
-                slotDirectory.open(it).state==SlotState.VACANT }
+            val empty=runCatching { slotDirectory.vacantSlots(currentSlot) }.getOrDefault(emptyList())
             handler.post {
                 if(isDestroyed || isFinishing || dialog!==loading || !loading.isShowing) return@post
                 if(preview==null || empty.isEmpty()) {
@@ -1451,7 +1410,7 @@ class MainActivity : Activity(), MenuSaveOwner {
             }
         }
         val remembered=runCatching { slotPrefs().getString("active",null) }.getOrNull()
-        currentSlot=WorldSlot.entries.firstOrNull { it.name==remembered } ?: WorldSlot.LEGACY
+        currentSlot=WorldSlot.remembered(remembered) ?: WorldSlot.LEGACY
         hero=HeroWardrobe(this).assigned(currentSlot)
         eidolithRuntime.start(seed = SEED, displayHz = currentDisplayHz())
         coldUploadPending = true

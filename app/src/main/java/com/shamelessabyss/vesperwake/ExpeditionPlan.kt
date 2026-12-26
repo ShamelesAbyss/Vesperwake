@@ -24,11 +24,16 @@ internal fun SlotOpening.discoveryLabel():String =
 
 /** A plan has no side effects until Create. Commit on WorldLane only. */
 internal data class ExpeditionPlan(val seed:String,val continentalSize:Int?,val difficulty:Int,
-    val oath:HeroIdentity?,val watershed:Boolean,val overdrive:Boolean,val unified:Boolean=false,val name:String="") {
+    val oath:HeroIdentity?,val watershed:Boolean,val overdrive:Boolean,val unified:Boolean=false,val name:String="",
+    val selection:ExpeditionHero?=null) {
     fun commit(activity:Activity,slotDirectory:SlotDirectory,slot:WorldSlot,progress:(CreationStep)->Unit={}):WorldCreation {
         val wardrobe=HeroWardrobe(activity)
         val eidolithRuntime=EidolithNativeRuntime() // detached encoder, never started
         progress(CreationStep.CHECK)
+        if(selection!=null && (selection.hero?.let { !wardrobe.eligible(it) }==true ||
+                (oath!=null && selection.hero!=oath))) {
+            return WorldCreation(WorldCreationStatus.NOT_CREATED,slotDirectory.open(slot))
+        }
         val creation=seed.let { raw ->
             if(continentalSize==null) slotDirectory.createWithReceipt(slot,raw) else {
                 // Pure native world creation: no active runtime, surfaces or audio are touched.
@@ -37,10 +42,10 @@ internal data class ExpeditionPlan(val seed:String,val continentalSize:Int?,val 
                     val id=java.util.UUID.randomUUID()
                     progress(CreationStep.FORGE)
                     if(watershed || overdrive) eidolithRuntime.createWatershed(parsed,id,continentalSize,difficulty,oath?.id,overdrive,unified=unified)?.takeIf {
-                        oath==null || wardrobe.reserve(slot,oath,id)
+                        oath==null || wardrobe.reserve(slot,oath,id,selection)
                     } else if(oath==null) eidolithRuntime.createContinentalSave(parsed,id.mostSignificantBits,id.leastSignificantBits,continentalSize,difficulty)
                     else eidolithRuntime.createOathSave(parsed,id,continentalSize,difficulty,oath.id)?.takeIf {
-                        wardrobe.reserve(slot,oath,id)
+                        wardrobe.reserve(slot,oath,id,selection)
                     }
                 } else null
                 if(bytes!=null) {
@@ -62,7 +67,7 @@ internal data class ExpeditionPlan(val seed:String,val continentalSize:Int?,val 
             }
         }
         if(creation.status==WorldCreationStatus.CREATED)progress(CreationStep.BIND)
-        wardrobe.assign(creation,name)
+        wardrobe.assign(creation,name,selection)
         if(oath!=null && slotDirectory.files(slot).vacant) wardrobe.releaseVacant(slot)
         return creation
     }

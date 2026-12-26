@@ -15,7 +15,9 @@ import com.shamelessabyss.vesperwake.core.WorldSlots
 /** One ordinary world. The legacy choice is explicit and never rewrites existing slots. */
 internal fun planNightfall(activity:Activity,slot:WorldSlot,replace:(AlertDialog)->Unit,
     owns:(DialogInterface)->Boolean,create:(ExpeditionPlan)->Unit,fixtures:()->Unit) {
-    val hero=HeroWardrobe(activity).chosen
+    val wardrobe=HeroWardrobe(activity)
+    val heroes=listOf<HeroIdentity?>(null)+wardrobe.list().filter(wardrobe::eligible)
+    var hero=wardrobe.chosen
     fun dp(value:Int)=(activity.resources.displayMetrics.density*value+.5f).toInt()
     fun label(value:String,heading:Boolean=false)=TextView(activity).apply {
         text=value
@@ -52,11 +54,24 @@ internal fun planNightfall(activity:Activity,slot:WorldSlot,replace:(AlertDialog
     }
     val size=options("World size",arrayOf("Tiny","Small","Medium","Large","Vast","Colossal","Titanic"),2)
     val difficulty=options("Combat difficulty",arrayOf("Easy · longer warnings","Medium · standard","Hard · one less life"),1)
-    val oath=toggle(if(hero==null)"Permanent Death · choose a Hero first" else "Permanent Death for "+hero.name).apply {
+    val heroPicker=options("Expedition Hero",heroes.map { it?.let { person -> "Hero · "+person.name } ?: "Surveyor" }.toTypedArray(),
+        heroes.indexOf(hero).coerceAtLeast(0))
+    fun oathTitle()=hero?.let { "Permanent Death for "+it.name } ?: "Permanent Death · choose a Hero first"
+    val oath=toggle(oathTitle()).apply {
         isEnabled=hero!=null
     }
     val advanced=toggle("Advanced settings")
     val classic=toggle("Legacy Classic terrain")
+    heroPicker.onItemSelectedListener=object:AdapterView.OnItemSelectedListener {
+        override fun onNothingSelected(parent:AdapterView<*>?)=Unit
+        override fun onItemSelected(parent:AdapterView<*>?,view:View?,position:Int,id:Long) {
+            val selected=heroes.getOrNull(position)
+            if(selected!=hero)oath.isChecked=false
+            hero=selected
+            oath.text=oathTitle()
+            oath.isEnabled=hero!=null && !classic.isChecked
+        }
+    }
     val legacyNote=label("For older journeys. Classic uses its original rules and geography.")
     val settings=LinearLayout(activity).apply {
         orientation=LinearLayout.VERTICAL
@@ -93,7 +108,7 @@ internal fun planNightfall(activity:Activity,slot:WorldSlot,replace:(AlertDialog
         setPadding(dp(18),0,dp(18),dp(10))
         addView(title)
         if(qaRoutes!=null)addView(qaRoutes)
-        addView(label(hero?.let { "Hero · "+it.name } ?: "Hero · Surveyor"))
+        addView(label("Hero",true));addView(heroPicker)
         addView(label("World name",true)); addView(name)
         addView(label("Seed",true)); addView(seed)
         addView(settings);addView(advanced);addView(extra)
@@ -126,9 +141,11 @@ internal fun planNightfall(activity:Activity,slot:WorldSlot,replace:(AlertDialog
             return@setOnClickListener
         }
         val unified=!classic.isChecked
-        val bound=hero?.takeIf { unified && oath.isChecked }
+        val selected=heroes.getOrNull(heroPicker.selectedItemPosition)
+        if(selected!=hero)return@setOnClickListener
+        val bound=selected?.takeIf { unified && oath.isChecked }
         val plan=ExpeditionPlan(value,size.selectedItemPosition.takeIf { unified },difficulty.selectedItemPosition,
-            oath=bound,watershed=false,overdrive=unified,unified=unified,name=caption)
+            oath=bound,watershed=false,overdrive=unified,unified=unified,name=caption,selection=ExpeditionHero(selected))
         if(bound==null)create(plan) else {
             replace(AlertDialog.Builder(activity,R.style.VesperFieldworkDialog)
                 .setTitle("Permanent Death for "+bound.name+"?")
