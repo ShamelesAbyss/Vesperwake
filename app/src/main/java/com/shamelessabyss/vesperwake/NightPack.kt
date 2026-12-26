@@ -345,18 +345,24 @@ internal class NightPack(
         observation.family?.let { quote ->
             entry(quote.heading,quote.message)
             if(canVisit && quote.ready) {
-                val offer=button("Leave 2 moss",true){}
-                offer.setOnClickListener {
-                    if(fieldReading?.family===quote && leaf==Leaf.PULSE) {
-                        offer.text="Confirm nest   ·   Spend 2 moss"
-                        offer.announceForAccessibility(offer.text)
-                        offer.setOnClickListener {
-                            if(fieldReading?.family===quote && leaf==Leaf.PULSE && canVisit)
-                                onLeaveMoss(quote)
-                        }
+                // Keep cancellation under the first tap. A double tap in
+                // the same spot must never spend moss or change the save.
+                val confirm=button(owner.getString(R.string.nest_confirm),true) {
+                    if(fieldReading?.family===quote && leaf==Leaf.PULSE && canVisit)
+                        onLeaveMoss(quote)
+                }.apply { visibility=View.GONE }
+                val offer=button(owner.getString(R.string.nest_offer),true){}
+                offer.setOnClickListener { view ->
+                    if(window.isShowing && view.isAttachedToWindow &&
+                        fieldReading?.family===quote && leaf==Leaf.PULSE && canVisit) {
+                        val reveal=confirm.visibility!=View.VISIBLE
+                        confirm.visibility=if(reveal)View.VISIBLE else View.GONE
+                        offer.setText(if(reveal)R.string.nest_cancel else R.string.nest_offer)
+                        offer.announceForAccessibility(if(reveal)confirm.text else offer.text)
                     }
                 }
                 content.full(offer)
+                content.full(confirm)
             }
         }
         if(observation.pasture!=null)entry("A Cloudpine trick",
