@@ -3612,7 +3612,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                         changed=true
                         g.syncFromNativeSnapshot()
                         if(cmd.verb==261 || cmd.verb==263 && latest?.road?.scenery?.skillKind in 3..5) save()
-                        val launched=if(cmd.verb==263) w[14]==1 else false
+                        val launched=cmd.verb==263 && (w[14]==1 || w[14]==3)
                         val sound=if(launched)NightSound.launch(latest?.road?.scenery?.skillKind ?: 0) else null
                         post {
                             if(active && !menuGate.open && nativeWorldSessionId==cmd.sid){
@@ -3622,7 +3622,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                         }
                     } else if(cmd.verb!=262) post {
                         Toast.makeText(context,when(cmd.verb){
-                            263->if(latest?.road?.scenery?.skillKind==0)"Equip arrows in the Kit."
+                            263->if(w[14]==3)"Parry or evade at the last moment, then return the attack."
+                                else if(latest?.road?.scenery?.skillKind==0)"Equip arrows in the Kit."
                                 else "Launch during the windup when the skill lights up."
                             259->"Aim up at a solid ledge within ten tiles outside a hunt."
                             260->"Claim the Reed Regent’s relic, then ride outside a hunt."
@@ -4074,7 +4075,11 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             // Use the displayed WLD1 revision. The engine checks the window,
             // target, weapon reach and line of sight against the live fight.
             val duel=latest?.road?.takeIf { it.session==nativeWorldSessionId && it.duel }?.wild
-            if(duel!=null && duel[14] in 1..3 && (tapUse!=null || g.clockTicks%3==0L) && (controlProfile.autoSwing || !weaponLatched) &&
+            // Held aim must not spend an arrow and cancel the player's flight.
+            // A deliberate new tap can still override it.
+            val flight=latest?.road?.scenery?.castWord ?: 0
+            val travelling=flight and 15!=0 && (flight ushr 12 and 15)==0
+            if(duel!=null && duel[14] in 1..3 && (tapUse!=null || !travelling && g.clockTicks%3==0L) && (controlProfile.autoSwing || !weaponLatched) &&
                 camp==null && !treatedStep && armedCamp==null && !stepLease.blocksOrdinary(aimRise) &&
                 gesture.aimActive && gesture.mineRequested && mode==Tile.AIR && atPlayerCamera() &&
                 active && viewportGate===viewport && menuGate===gate && !gate.open &&

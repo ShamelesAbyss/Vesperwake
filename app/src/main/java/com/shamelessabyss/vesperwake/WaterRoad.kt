@@ -358,6 +358,8 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
             p[14]==1 && p[5] and 8!=0->"Shell cracked   /   Guard or dodge"
             p[14]==1->warning(p)
             p[14]==3->when {
+                scenery?.skillKind in 7..11 && scenery?.skillReady==true ->
+                    "Tap "+scenery.skillName+"   /   Or strike the core"
                 p[8]==88->"Aim at gold or tap Strike before it fades"
                 p[15]<0->"Wait for the core to surface"
                 else->"Watch for the next pulse"

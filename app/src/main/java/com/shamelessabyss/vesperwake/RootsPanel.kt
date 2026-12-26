@@ -20,6 +20,11 @@ internal class RootsPanel(val page:Int,val p:IntArray,val forest:IntArray,val ge
         4->"Frost arrow"
         5->"Storm arrow"
         6->"Bell pulse"
+        7->"Briar bloom"
+        8->"Stillwater"
+        9->"Fault line"
+        10->"Riptide"
+        11->"Nova"
         else->"Equip arrows"
     }
     companion object {

@@ -11,7 +11,7 @@ pub(super) struct Tactics {
     pierced: bool,
     pub stagger: bool,
     critical: bool,
-    arcane: bool,
+    pub(super) arcane: bool,
     dealt: i32,
     pub(super) flash: i32,
     // Three-bit outcome and four-bit age are transient WLD1 duel metadata.
@@ -115,7 +115,7 @@ impl Hunt {
         self.impact(before, precise, 10);
     }
 
-    fn impact(&mut self, before: u32, critical: bool, recovery: i32) {
+    pub(super) fn impact(&mut self, before: u32, critical: bool, recovery: i32) {
         self.tactics.dealt = (before - self.fight.health()).min(4095) as i32;
         self.tactics.critical = critical && self.tactics.dealt > 0;
         self.tactics.flash = 24;
@@ -171,10 +171,7 @@ impl VesperWorld {
         let (arc, recovery, heavy) = self.roots.kit.handling();
         let norm = distance * f64::from(dx * dx + dy * dy);
         // All arcs still face forward and trace to the target through air.
-        if dot <= 0.
-            || dot * dot < arc * norm
-            || distance > f64::from(reach * reach)
-        {
+        if dot <= 0. || dot * dot < arc * norm || distance > f64::from(reach * reach) {
             return false;
         }
         // Linear gravity in flight. Reject obstructed arcs before spending
@@ -235,15 +232,19 @@ impl VesperWorld {
         true
     }
 
-    pub(super) fn strike_open_core(&mut self) {
+    pub(super) fn hollow_counter(&self) -> bool {
         // The Bell still demands successive counters or a placed light.
-        let hollow = self.world_plan().is_some()
+        self.world_plan().is_some()
             && self.wild.hunt.as_ref().is_some_and(|a| {
                 a.boss == Boss::BellEater
                     && a.fight.phase() == 2
                     && !a.echo
                     && !self.nearby_resonator(a.x, a.y)
-            });
+            })
+    }
+
+    pub(super) fn strike_open_core(&mut self) {
+        let hollow = self.hollow_counter();
         let a = self.wild.hunt.as_mut().unwrap();
         let before = a.fight.health();
         let (_, recovery, _) = self.roots.kit.handling();

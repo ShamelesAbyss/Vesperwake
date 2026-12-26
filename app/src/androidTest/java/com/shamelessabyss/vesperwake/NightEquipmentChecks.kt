@@ -159,7 +159,7 @@ internal object NightEquipmentChecks {
         check(NightSound.accepted(88,(1 shl 25) or 16)==22)
         check(NightSound.accepted(80,0)==null && NightSound.accepted(89,0)==null)
         check((1..6).map { NightSound.launch(it) }==listOf(26,21,22,22,22,9))
-        for(icon in listOf("Hunt axe","Hunt blade","Ember","Frost","Storm","Bell pulse")){
+        for(icon in listOf("Hunt axe","Hunt blade","Ember","Frost","Storm","Bell pulse","Briar bloom","Stillwater","Fault line","Riptide","Nova")){
             val art=checkNotNull(nightButtonPixels(icon))
             check(art.size==256 && art.count { it!=0 }>22)
         }

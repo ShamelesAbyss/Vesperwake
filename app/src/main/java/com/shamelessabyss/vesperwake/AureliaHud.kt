@@ -87,6 +87,7 @@ internal class AureliaHud {
             }
             2 -> "Guard raised   |   Hold position"
             3 -> when {
+                kind in 7..11 && canCast -> "Return   |   "+skill?.skillName.orEmpty()
                 flags and 16!=0 && flags and 1!=0 -> "Stagger   |   Strike now"
                 flags and 1!=0 -> "Opening   |   Aim and strike"
                 else -> "Recovering   |   Reposition"

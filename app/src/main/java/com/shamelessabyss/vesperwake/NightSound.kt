@@ -53,7 +53,11 @@ internal object NightSound {
         1->AXE
         2->SWING
         in 3..5->BOW
-        6->EidolithNativeRuntime.SOUND_BELL
+        6,8->EidolithNativeRuntime.SOUND_BELL
+        7->MOSS
+        9->STONE
+        10->SWING
+        11->PARRY
         else->null
     }
 
