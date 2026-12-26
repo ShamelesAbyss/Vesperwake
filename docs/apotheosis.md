@@ -11,7 +11,7 @@
 | Field combat | Gear → Draw weapon → aim Use → 258 → Rust kit, strike and ecosystem. Guard issues 262. | Native seeds 50501–50503, 40101, 139801, 142 and 1963716225 produced an attack warning, incoming bolt, health loss and reload. Patrols use live ground and habitat, and remain transient. |
 | Projectiles | LEVIATHAN projectile pool, swept terrain queries, equipped ammunition and staff fan. Combat events apply damage. | Separate fixtures for airborne contact, wall interception and reflection. Boss skills use the hunt’s own precise collision trace. LEV1 reads those same shots without spawning duplicates. |
 | Bosses | Ten hurt windows, five returns and profile-specific rigs. The hunt owns HP. | Native progression routes and hit tests. The three chain rigs drive visible tails. Independent appendage damage and new phases remain unfinished. |
-| Controls and movement | Existing world physics, same anchor for preview and attachment, swing constraint and tangential pumping. | Glancing anchors and equipment gates have regression coverage. A complete player migration to KINETICS II and its rope solver is pending. |
+| Controls and movement | Existing world physics, same anchor for preview and attachment, swing constraint and tangential pumping. | Glancing anchors and equipment gates have regression coverage. Moonreach uses the KINETICS II rope solver for the winch. Swept terrain movement still owns the Hero position. |
 | Android rendering | Rust LEV1 snapshot → runtime v2 → JNI → LeviathanReader → Vulkan command batches. | Capped at 64 shots, 16 segments and 32 actors. Host decoder tests cover bounds, culling and HUD reserve. Frame presentation, sustained 120 Hz and thermals on the physical Fold remain unmeasured. |
 | Living terrain | Existing EFL1 water, excavation and new reactive dry seams. | Fluid mass and round-trip tests. The additional engine terrain world is not yet seeded from live chunks. Heat, ignition and erosion need an authoritative persistent mapping before activation. |
 | Parallel work | Engine benchmark confirmed identical batched output. | No claim that every Android game subsystem runs in parallel. The existing simulation lane retains ownership. |
@@ -27,6 +27,18 @@
 | Verified on host | Pan across a biome boundary. The VRG1 marker in a vacant RRT1 strip column binds decorative growth to a world coordinate. The seven words hold X, bank Y, zero stage, climate, sparse rank, live sprig ID and marker. | Real GRV1 records, JNI, shader bindings and save bytes are unchanged. Terrain edits still control whether a sprig is present. |
 | Device testing remaining | Manage worlds from the title or pause menu. Page beyond six slots, search, copy or share a seed, rename, duplicate Classic worlds, remove inactive worlds and restore them. Rust saves supply the initial difficulty and number of defeated bosses. | The surveyed thumbnail is a cache. Local timestamps and active frame intervals belong to this device. Recovery retains storage. No permanent purge, portable Continental transfer or Continental cloning yet. |
 | Released | [Verified ARM64 update](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.12) | [Android 14 signed upgrade over Aftercurrent](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/51934094072) with two worlds and a cold restart. |
+
+## Moonreach integration
+
+| State | Work | Evidence or remaining check |
+| --- | --- | --- |
+| Verified locally | Left up and right touch-down Jump, down stance and descent, rolling grips, pinning a world tile and mode changes | Host movement, gesture and direct mining tests, three Android API 34 view layouts and native shaft routes |
+| Verified locally | Rope physics, seam propagation, rewards and terrain cues | Two nine-claim journeys, three shaft seeds, native harvest and lamp cases. Growth is local and transient. |
+| Implemented | Archive-only ordinary Continental copies | Byte and identity checks, malformed input and oath refusal. Android document picker still needs device interaction. |
+| In progress | New control and menu artwork, combat targeting and feedback | Robolectric views covered 320dp large text and a 692dp spread. Patrol lock follows visible aggressive LEV1 contacts and releases on ambiguity. Full live Android checks pending. |
+| Missing | Cross-device Continental restore, sustained regional spread, full endgame coverage | Do not restore old oaths or duplicate Hero identities. |
+| Blocked on hardware | Physical 120 FPS, thermals, audio and haptic feel | Host and emulator results do not establish these. |
+| Next | Continue world progression, field targeting and equipment depth | Preserve one Rust simulation and both dedications. |
 
 ## Work continuing
 
