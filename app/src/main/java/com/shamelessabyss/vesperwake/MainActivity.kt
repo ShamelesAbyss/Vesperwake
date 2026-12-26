@@ -1969,7 +1969,7 @@ class MainActivity : Activity(), MenuSaveOwner {
         sheet.fieldArmed=owner.fieldArmed
         sheet.kilnAvailable=owner.hasKiln()
         if(owner.packRoad()?.expedition==true)sheet.onFieldReport={
-            if(live())owner.readFieldReport { if(live())sheet.showFieldReport(it) }
+            if(live())owner.readFieldReport { if(live())sheet.showFieldReport(it,owner.displayReading()) }
         }
         sheet.onLeaveMoss={ quote ->
             if(live() && owner.offerNest(quote))win.dismiss()
@@ -2080,9 +2080,9 @@ class MainActivity : Activity(), MenuSaveOwner {
             bmp.recycle()
         }
     }
-    // Main-thread only. Query the display on attachment and mode changes, not
+    // Publish the cached rate from the UI thread. Query on attachment and mode changes, not
     // from every frame submission. Recheck on folding and activity migration.
-    internal var liveDisplayHz = 60
+    @Volatile internal var liveDisplayHz = 60
         private set
     private val displayEvents=object:android.hardware.display.DisplayManager.DisplayListener {
         override fun onDisplayAdded(displayId:Int) = refresh()
@@ -3086,6 +3086,29 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private data class Firing(val session:Long,val revision:Int,val recipe:WayfireKiln.Offer,val resume:Long)
     private val firing=AtomicReference<Firing?>()
     fun hasKiln()=latest?.fires!=null && packRoad()?.let{ !it.duel && it.roots?.dead==false }==true
+    // Read UI-owned counters only when the report is opened. A display
+    // refresh rate and a callback interval do not measure presented FPS.
+    fun displayReading():String {
+        val heat=when(quality.rawStatus){
+            0->"Normal"
+            1->"Light"
+            2->"Moderate"
+            3->"Severe"
+            4->"Critical"
+            5->"Emergency"
+            6->"Shutdown"
+            else->"Unavailable"
+        }
+        val hz=(context as? MainActivity)?.liveDisplayHz?.takeIf { it>0 }?.let { "  ·  $it Hz display" }.orEmpty()
+        val recent=playTiming.recent
+        fun ms(n:Int?)=when(n){null->"—";250->"250+ ms";else->"$n ms"}
+        val readings=if(recent.samples<2)"Waiting for active play"
+            else "Callbacks  ·  ${recent.samples} samples\nMedian ${ms(recent.percentileMs(50))}   ·   p95 ${ms(recent.percentileMs(95))}"
+        val nearby=playTiming.biome
+        val crossing=if(nearby.crossings==0L)"" else
+            "\nBiome crossings  ${nearby.crossings}   ·   Gaps over 50 ms within 400 ms  ${nearby.gaps}"
+        return "${width} × ${height}$hz\nThermal status  ·  $heat\n$readings$crossing"
+    }
     fun readFieldReport(deliver:(FieldReading?)->Unit) {
         val sid=nativeWorldSessionId
         val opened=menuGate
@@ -4798,8 +4821,9 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         // On a spare simulation pulse, warm a bounded part of the leading
         // edge. No unbounded jobs, JNI from the UI, or prefetch during saves.
         if(reusable==null)warmTerrain=road?.expedition==true
-        else if(warmTerrain && !gate.open && active && g.clockTicks!=warmTick &&
-            System.nanoTime()-now in 0L..5_000_000L) {
+        else if(warmTerrain && !gate.open && gate===menuGate && active &&
+            viewport===viewportGate && viewport.playable && g.clockTicks!=warmTick &&
+            quality.spareTerrain(g.clockTicks,System.nanoTime()-now,(context as? MainActivity)?.liveDisplayHz ?: 60)) {
             warmTick=g.clockTicks
             val ok=nativeWorldRuntime?.waterRoad(nativeWorldSessionId,97,0,RootsPanel.QUERY,rootsScratch)==0
             warmTerrain=ok && rootsScratch[2]==1

@@ -2,6 +2,21 @@ package com.shamelessabyss.vesperwake.core
 
 fun checkVisualThermals() {
     val p=VisualThermals()
+    val spare=VisualThermals()
+    val normal=spare.update(0,0)
+    check(normal.spareTerrain(1,5_000_000,60))
+    check(!normal.spareTerrain(1,5_000_001,0))
+    check(normal.spareTerrain(1,3_333_333,120))
+    check(!normal.spareTerrain(1,3_333_334,120))
+    check(!normal.spareTerrain(4,-1,120))
+    val warm=spare.update(10,2)
+    check((1L..16L).count { warm.spareTerrain(it,1_000_000,120) }==4)
+    check(!warm.spareTerrain(4,1_700_000,120))
+    check(!spare.update(20,3).spareTerrain(4,1_000,60))
+    check(!spare.update(30,4).spareTerrain(4,0,60))
+    // A display interruption must not skip recovery hysteresis.
+    spare.interruptSampling()
+    check(!spare.update(40_000,0).spareTerrain(4,0,120))
     check(p.update(0,null)==ThermalVisuals(CosmeticTier.FULL,ThermalReport.UNAVAILABLE,null))
     check(p.update(1000,2).tier==CosmeticTier.REDUCED)
     check(p.update(1100,3).tier==CosmeticTier.REDUCED)

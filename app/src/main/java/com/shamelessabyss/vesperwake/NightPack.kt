@@ -311,9 +311,11 @@ internal class NightPack(
     var onFieldReport:(()->Unit)?=null
     private var fieldReading:FieldReading?=null
     private var waitingForReport=false
-    fun showFieldReport(snapshot:FieldReading?) {
+    private var displayStats=""
+    fun showFieldReport(snapshot:FieldReading?,display:String) {
         if(!window.isShowing || leaf!=Leaf.PULSE)return
         fieldReading=snapshot
+        displayStats=display
         waitingForReport=false
         rebuild()
     }
@@ -360,7 +362,8 @@ internal class NightPack(
         if(observation.pasture!=null)entry("A Cloudpine trick",
             "Raise a Moon fir and leave room above a nearby stump. After ten seconds a tuft owl can bring a seed. Keep its flight path clear.")
         entry("SYNAPSE  ·  World simulation",observation.cost+"\n"+observation.age)
-        content.full(text("Samples one Rust world step every 30 ticks. Timing excludes rendering. The record clears when the world reopens.",teal,14f))
+        entry("Display and pacing",displayStats)
+        content.full(text("Callback intervals cover active play during this app session. The display rate is the screen setting. The world timer samples one Rust step every 30 ticks. Timing excludes rendering. The record clears when the world reopens.",teal,14f))
     }
 
     private fun drawKiln() {
