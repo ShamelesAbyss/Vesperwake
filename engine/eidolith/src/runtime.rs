@@ -401,9 +401,24 @@ impl EidolithRuntime {
         c.grates.keys().copied().find(|&(_, y)| y == l.y + 1)
     }
 
-    // Bounded simulation-lane observation. No terrain reads, JNI or mutexes in
-    // the callback. Moonwake and the player's channel controls still own gain.
+    // Bounded simulation-lane observation. No rendering-thread world reads.
     pub fn presentation_page(&self,page:i32)->[i32;28] {
+        // Read-only HK query. Two signed bytes carry the exact normalized
+        // axes of verb 259. Keep ordinary RRT1 pages and commands untouched.
+        if page >> 16 == 0x484b {
+            let w = &self.vesper;
+            let mut out = [0; 28];
+            if self.vesper_authoritative && w.continental_key().is_some()
+                && !w.qa_force_reject_edits && w.roots.hearth.hp > 0
+            {
+                let dx = i32::from((page >> 8) as i8);
+                let dy = i32::from(page as i8);
+                if let Some((x, y)) = w.grapple_anchor(dx, dy) {
+                    out[..3].copy_from_slice(&[page, x, y]);
+                }
+            }
+            return out;
+        }
         let mut words=self.vesper.roots_frame(page);
         if page==96 && self.vesper.continental_key().is_some(){self.sky.report(&mut words);self.vesper.action_report(&mut words);}
         words

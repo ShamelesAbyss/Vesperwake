@@ -2203,7 +2203,7 @@ private data class Frame(val seed:Long,val flumeDatum:Int,val area: Area, val le
                          val upgraded: Boolean, val target: Dig?, val build:BuildPreview?, val committedBuild:BuildCommitNotice?, val progress: Float,
                          val lights: LightField?, val biome: Biome, val warning: StrikeWarning?,
                          val resolve: Int, val exhausted: Boolean, val reaction: EncounterEvent, val survey: SurveyStep, val guideMode:Tile,
-                         val pins:List<Trailmark>, val route:TrailRoute?, val surveyLine:SurveyLine?, val camps:List<Dig>,val echo:EchoDiscovery?,val look:Look,val landmark:FieldLandmark?,val moths:List<MirrorMoth>,val strata:StrataSlice?,val twoLights:JournalPage,val mineNotice:String?,val mineReceipt:MiningReceipt?,val miningChips:MiningChipBurst?,val mineFocus:MiningRefusalFocus?,val seamFace:Dig?,val bell:BellView?,val wisps:List<WispView>,val heldBuild:HeldBuildWorker.Preview?,val step:StepPreview?,val lastStepCommit:SwitchbackCommit?,val campFootprint:CampFramePreview?,val grounded:Boolean=false,val visibility:PrismaVisibilityMask?=null,val road:WaterRoad?=null,val wildScene:WildScene?=null,val coastReceipt:String?=null)
+                         val pins:List<Trailmark>, val route:TrailRoute?, val surveyLine:SurveyLine?, val camps:List<Dig>,val echo:EchoDiscovery?,val look:Look,val landmark:FieldLandmark?,val moths:List<MirrorMoth>,val strata:StrataSlice?,val twoLights:JournalPage,val mineNotice:String?,val mineReceipt:MiningReceipt?,val miningChips:MiningChipBurst?,val mineFocus:MiningRefusalFocus?,val seamFace:Dig?,val bell:BellView?,val wisps:List<WispView>,val heldBuild:HeldBuildWorker.Preview?,val step:StepPreview?,val lastStepCommit:SwitchbackCommit?,val campFootprint:CampFramePreview?,val grounded:Boolean=false,val visibility:PrismaVisibilityMask?=null,val road:WaterRoad?=null,val wildScene:WildScene?=null,val coastReceipt:String?=null,val grapple:GrapplePreview?=null)
 
 internal fun expeditionPreferences(context: Context) =
     context.getSharedPreferences("vesper_worlds_v1", Context.MODE_PRIVATE)
@@ -2567,8 +2567,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         cursor.press()
     }
     fun aimAttack(x:Float,y:Float) {
-        val p=latest ?: return
-        if(gameplayAllowed)cursor.drag(x,y,p.x,p.y)
+        if(gameplayAllowed && latest!=null)cursor.drag(x,y)
     }
     private fun requestUse(){
         val p=latest ?: return
@@ -2587,7 +2586,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         }
     }
     fun endAttack(commit:Boolean){
-        if(cursor.held && commit && (!cursor.dragging || cursor.fire) &&
+        if(cursor.held && cursor.canCommit && commit && (!cursor.dragging || cursor.fire) &&
             (mode!=Tile.AIR || !cursor.dragging && (!cursor.fire || cursor.shortPress())))requestUse()
         cursor.release()
     }
@@ -4312,6 +4311,17 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         val activeBellView = if (nrtBellSnap != null) rustBellView.takeIf { rustBellSite != null || g.clockTicks < bellNoticeUntil }
             else bellBelow.view.takeIf { bellBelow.active || g.clockTicks < bellNoticeUntil }
         val road=roadSnapshot(left,a.cols)
+        // Only the game lane can sample grapple terrain. The UI will also
+        // discard this result if the player changes bearing before presentation.
+        val grapple=if(BuildConfig.NIGHTFALL && cursor.showHook && aimed.aimActive &&
+            aimed.aimY<0.0 && !stepBusy && armedCamp==null && !gate.open &&
+            !encounter.isExhausted && atPlayerCamera() && rustBellSite==null &&
+            road?.scenery?.hooked==false && !road.duel) {
+            val query=GrapplePreview.page(encodeAim(aimed.aimX,aimed.aimY))
+            if(query!=0 && nativeWorldRuntime?.waterRoad(nativeWorldSessionId,query,0,RootsPanel.QUERY,rootsScratch)==0)
+                GrapplePreview.read(query,rootsScratch,previewGeneration)
+            else null
+        }else null
         val wildScene=WildScene.read(nativeWorldRuntime,nativeWorldSessionId,road?.wild)
         val strata=strataWindow.sample(g,left,a.cols)
         // An unchanged immutable raster also carries the identical geology and
@@ -4331,7 +4341,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         }
         latest = Frame(g.seed,g.groundElevation(Lanternfen.spill(g.seed)),a,left,top,rasterEpoch,terrainRaster,layers,raster,classicOverride,geology,rasterIndex,oreAppearance,wetLampTiles,x0,y0,g.x,g.y,strideBefore,strideAfter,surveyorFlight.pose,surveyorFlight.landingAge,time,stock.earth,stock.lumen,stock.moss,stock.stone,saveNotice,g.clockTicks,phase,weather,rainWindow,shelterSurvey.statusAt(g,sx,sy),animals,animalMotion,gate.revision,viewport.revision,motionLifecycle,reach,g.ownsMossboundPick,dig,building,buildCommitNotice,
             miningFraction,lit,RegionClimate.at(floor(g.x).toInt()),encounter.warning,encounter.resolve,encounter.isExhausted,reaction,g.currentSurveyStep(),selected,trailSnapshot,refreshTrailSurvey(g).route,surveyLine,camps,echoMark,camera,landmark,moths,strata,twoLights.page,mineNotice,mineReceipt,miningChips,mineFocus,seamFace,activeBellView,wisps.list(),holdPreview,stepPreview,lastStepCommit,campFootprint,g.isGrounded,visibility,road,wildScene,
-            coastReceipt?.takeIf { g.clockTicks<coastUntil && road?.roots?.page==3 && !road.roots.dead })
+            coastReceipt?.takeIf { g.clockTicks<coastUntil && road?.roots?.page==3 && !road.roots.dead },grapple)
         // Publish the requested pose before doing any speculative work.
         // On a spare simulation pulse, warm a bounded part of the leading
         // edge. No unbounded jobs, JNI from the UI, or prefetch during saves.
@@ -5153,6 +5163,12 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     }
                 }
                 if(BuildConfig.NIGHTFALL && !stepBusy && campAction==null && !menuGate.open && atPlayerCamera()) {
+                    val anchor=p.grapple
+                    if(anchor!=null && cursor.showHook && controls.aimActive &&
+                        anchor.generation==controlsGeneration &&
+                        anchor.query==GrapplePreview.page(encodeAim(controls.aimX,controls.aimY))) {
+                        anchor.drawGrapple(vkFgBatch,cx,cy,mx,my,u,playerX,playerY)
+                    }
                     val picked=building?.cell ?: p.target
                     cursor.draw(vkFgBatch,controls,cx,cy,mx,my,u,drawMode,picked?.x,picked?.y,
                         building?.status==PlacementStatus.READY || p.target!=null || p.road?.duel==true,p.clockTicks)
@@ -5381,7 +5397,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             android.util.Log.i("VesperInputProof","dispatch " + event.actionMasked + " pointers=" + event.pointerCount +
                 " generation=" + controlsGeneration)
         val directUse=BuildConfig.NIGHTFALL && !controlProfile.cameraPeek && atPlayerCamera() &&
-            cursor.touch(event,hud.cameraBoundary,controlProfile.offsetCursor)
+            cursor.touch(event,hud.cameraBoundary,controlProfile.offsetCursor,mode!=Tile.AIR)
         val used=hud.handle(event)
         mobile=hud.intent
         if(directUse)requestUse()
