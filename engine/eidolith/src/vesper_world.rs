@@ -483,7 +483,12 @@ impl VesperWorld {
 
     #[inline]
     fn hash(&self, x: i32, y: i32, salt: i32) -> i32 {
-        let mut v = (self.seed as u64)
+        Self::seed_hash(self.seed, x, y, salt)
+    }
+
+    #[inline]
+    fn seed_hash(seed: i64, x: i32, y: i32, salt: i32) -> i32 {
+        let mut v = (seed as u64)
             ^ ((x as i64 as u64).wrapping_mul(MIX_A))
             ^ ((y as i64 as u64).wrapping_mul(MIX_B))
             ^ (salt as i64 as u64);
@@ -547,61 +552,85 @@ impl VesperWorld {
     pub(crate) fn natural_classified(&self, x: i32, y: i32, material: &mut u8) -> u8 {
         *material = 0;
         if let Some(ref terrain) = self.continental {
-            // Dynamic Reed Regent / aqueduct sluice: when restored, break the 2-tile
-            // stone seal at the top of `SluiceChamber` so a new shortcut route opens.
-            if let Some(ref plan) = terrain.plan {
-                if self.aqueduct_sluice_open() {
-                    if let Some(wy) = y.checked_add(terrain.y_offset) {
-                        if let Some(sc) = plan.reservation(ReservationKind::SluiceChamber) {
-                            let dy = wy - if plan.watershed.is_some() { sc.top - 2 } else { plan.spawn_y };
-                            if (2..=3).contains(&dy) && (x == sc.anchor_x || x == sc.anchor_x + 1) {
-                                return TILE_AIR;
-                            }
-                        }
-                    }
-                }
-            }
-            let mut source = None;
-            let cell = if terrain.terrain_version >= crate::worldforge::watershed::COSMO_RIVER {
-                terrain.plan.as_ref().and_then(|plan| {
-                    plan.watershed.as_ref()?.classified_cell(plan, x, y.checked_add(terrain.y_offset)?, &mut source)
-                })
-            } else {
-                terrain.cell(x, y)
-            };
-            let Some(cell) = cell else {
-                return TILE_BEDROCK;
-            };
-            if terrain.terrain_version >= crate::worldforge::watershed::COSMO_RIVER {
-                // The first eleven Genesis materials have the same discriminants
-                // in both enums. Neither is a game Tile or an inventory index.
-                *material = source.map_or(cell.matter as u8, |m| m as u8);
-            }
-            // v0.0.3's inventory and renderer both use the same six-value
-            // vocabulary. Project ocean water to air and lava to an immutable
-            // barrier rather than presenting unsupported tags as mineable.
-            return match cell.matter {
-                Matter::Air | Matter::Water => TILE_AIR,
-                Matter::Bedrock | Matter::Lava => TILE_BEDROCK,
-                Matter::Soil if terrain.surface(x) == Some(y) => TILE_MOSS,
-                Matter::Soil | Matter::Sand => TILE_EARTH,
-                // A Lumen fleck must not consume either of the two guaranteed
-                // starter knife charges. Keep legacy profiles and edits intact.
-                Matter::Stone if terrain.plan.as_ref().is_some_and(|p|
-                    p.watershed.as_ref().map_or_else(||p.reservation(ReservationKind::EarlyDiscovery).is_some_and(|ed|
-                      ed.anchor_x==x && (p.spawn_y..=p.spawn_y+1).contains(&(y+terrain.y_offset))),|w|w.flint(x,y+terrain.y_offset)
-                        || w.atlas.as_deref().is_some_and(|a|a.ore(x,y+terrain.y_offset).is_some()))) => TILE_STONE,
-                Matter::Stone if {
-                    let threshold = if cell.habitat == Habitat::CrystalVault { 12 } else { 3 };
-                    self.hash(x, y, 41) % 57 < threshold
-                } => TILE_LUMEN,
-                _ => TILE_STONE,
-            };
+            return Self::classify_land(terrain, self.seed, self.aqueduct_sluice_open(), x, y, material);
         }
         if !self.editable(x, y) {
             TILE_BEDROCK
         } else {
             self.natural_at_datum(x, y, self.surface(x))
+        }
+    }
+
+    /// Give HYPERION only the immutable generator metadata (the watershed
+    /// itself is Arc-backed). No game state, edits or cache lock on workers.
+    pub(crate) fn land_reader(&self) -> Option<impl Fn(i32, i32) -> u8 + Send + Sync + 'static> {
+        let terrain = self.continental.clone()?;
+        let seed = self.seed;
+        let sluice = self.aqueduct_sluice_open();
+        Some(move |x, y| {
+            let mut material = 0;
+            let tile = Self::classify_land(&terrain, seed, sluice, x, y, &mut material);
+            tile | (material << 3)
+        })
+    }
+
+    fn classify_land(
+        terrain: &ContinentalTerrain,
+        seed: i64,
+        sluice: bool,
+        x: i32,
+        y: i32,
+        material: &mut u8,
+    ) -> u8 {
+        // Dynamic Reed Regent / aqueduct sluice: when restored, break the 2-tile
+        // stone seal at the top of `SluiceChamber` so a new shortcut route opens.
+        if let Some(ref plan) = terrain.plan {
+            if sluice {
+                if let Some(wy) = y.checked_add(terrain.y_offset) {
+                    if let Some(sc) = plan.reservation(ReservationKind::SluiceChamber) {
+                        let dy = wy - if plan.watershed.is_some() { sc.top - 2 } else { plan.spawn_y };
+                        if (2..=3).contains(&dy) && (x == sc.anchor_x || x == sc.anchor_x + 1) {
+                            return TILE_AIR;
+                        }
+                    }
+                }
+            }
+        }
+        let mut source = None;
+        let cell = if terrain.terrain_version >= crate::worldforge::watershed::COSMO_RIVER {
+            terrain.plan.as_ref().and_then(|plan| {
+                plan.watershed.as_ref()?.classified_cell(plan, x, y.checked_add(terrain.y_offset)?, &mut source)
+            })
+        } else {
+            terrain.cell(x, y)
+        };
+        let Some(cell) = cell else {
+            return TILE_BEDROCK;
+        };
+        if terrain.terrain_version >= crate::worldforge::watershed::COSMO_RIVER {
+            // The first eleven Genesis materials have the same discriminants
+            // in both enums. Neither is a game Tile or an inventory index.
+            *material = source.map_or(cell.matter as u8, |m| m as u8);
+        }
+        // v0.0.3's inventory and renderer both use the same six-value
+        // vocabulary. Project ocean water to air and lava to an immutable
+        // barrier rather than presenting unsupported tags as mineable.
+        match cell.matter {
+            Matter::Air | Matter::Water => TILE_AIR,
+            Matter::Bedrock | Matter::Lava => TILE_BEDROCK,
+            Matter::Soil if terrain.surface(x) == Some(y) => TILE_MOSS,
+            Matter::Soil | Matter::Sand => TILE_EARTH,
+            // A Lumen fleck must not consume either of the two guaranteed
+            // starter knife charges. Keep legacy profiles and edits intact.
+            Matter::Stone if terrain.plan.as_ref().is_some_and(|p|
+                p.watershed.as_ref().map_or_else(||p.reservation(ReservationKind::EarlyDiscovery).is_some_and(|ed|
+                  ed.anchor_x==x && (p.spawn_y..=p.spawn_y+1).contains(&(y+terrain.y_offset))),|w|w.flint(x,y+terrain.y_offset)
+                    || w.atlas.as_deref().is_some_and(|a|a.ore(x,y+terrain.y_offset).is_some()))) => TILE_STONE,
+            Matter::Stone if {
+                let threshold = if cell.habitat == Habitat::CrystalVault { 12 } else { 3 };
+                Self::seed_hash(seed, x, y, 41) % 57 < threshold
+            } => TILE_LUMEN,
+            _ => TILE_STONE,
         }
     }
 

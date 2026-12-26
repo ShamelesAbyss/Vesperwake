@@ -4,7 +4,7 @@ from unittest.mock import Mock, call, patch
 from nightfall_upgrade import mine_behind
 from smoke_official_apk import close_keyboard, enter_hero_name, verified_discovery_row
 
-from verify_nightfall_upgrade import compare, CONVERGENCE, OVERDRIVE, WAYFARER, RAINLINE, HEARTSTRIKE, AURELIA, PARALLAX, SPELLFLIGHT, AFTERCURRENT, RAINFORGE, MOONREACH, SKYSTEP, COUNTERLIGHT, WAYFIRE, PKG, OWNER_CERT, NATIVE_RELEASE_MEMBER
+from verify_nightfall_upgrade import compare, CONVERGENCE, OVERDRIVE, WAYFARER, RAINLINE, HEARTSTRIKE, AURELIA, PARALLAX, SPELLFLIGHT, AFTERCURRENT, RAINFORGE, MOONREACH, SKYSTEP, COUNTERLIGHT, WAYFIRE, KILNFALL, PKG, OWNER_CERT, NATIVE_RELEASE_MEMBER
 
 
 class UpgradeGateTests(unittest.TestCase):
@@ -15,6 +15,18 @@ class UpgradeGateTests(unittest.TestCase):
                         native_library=NATIVE_RELEASE_MEMBER, native_load_alignment_min_bytes=16384)
         self.new = dict(self.old, version_code=4, version_name="0.0.4", sha256=OVERDRIVE)
         self.wayfarer = dict(self.new, version_code=5, version_name="0.0.5", sha256=WAYFARER)
+
+    def test_starweave_requires_exact_kilnfall(self):
+        old = dict(self.wayfarer, version_name="0.0.17", version_code=17, sha256=KILNFALL)
+        current = dict(old, version_name="0.0.18", version_code=18, sha256="c"*64)
+        self.assertTrue(compare(old, current)["package_upgrade_identity_valid"])
+        for change in (dict(version_code=17), dict(version_name="0.0.18-qa"),
+                       dict(sha256=KILNFALL), dict(native_abis=["x86_64"]),
+                       dict(certificate_sha256="e"*64), dict(debuggable=True)):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                compare(old, dict(current, **change))
+        with self.assertRaises(ValueError):
+            compare(dict(old, sha256="b"*64), current)
 
     def test_kilnfall_requires_exact_wayfire(self):
         old = dict(self.wayfarer, version_name="0.0.16", version_code=16, sha256=WAYFIRE)

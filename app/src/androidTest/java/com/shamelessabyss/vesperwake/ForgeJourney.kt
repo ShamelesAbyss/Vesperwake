@@ -59,14 +59,84 @@ internal object ForgeJourney {
                 val pose=DoubleArray(3)
                 val meta=LongArray(3)
                 repeat(5){ check(rt.worldStepTick(.75,false,pose,meta)>=0) }
+                val beforeReading=checkNotNull(rt.worldEncode())
+                check(rt.waterRoad(sid,FieldReading.PAGE,0,RootsPanel.QUERY,page)==0)
+                checkNotNull(FieldReading.read(page))
+                check(page[1]==1 && page[8] in 0..4)
+                check(beforeReading.contentEquals(rt.worldEncode()))
                 val moved=checkNotNull(rt.worldEncode())
-                check(rt.worldDecode(moved)>0 && moved.contentEquals(rt.worldEncode()))
+                val resumed=rt.worldDecode(moved)
+                check(resumed>0 && moved.contentEquals(rt.worldEncode()))
+                check(rt.waterRoad(resumed,FieldReading.PAGE,0,RootsPanel.QUERY,page)==0)
+                check(page.all { it==0 })
             }
+            terrainAndPasture(rt)
         } finally {
             runner.runOnMainSync { rt.close() }
         }
         android.util.Log.i("WorldForge","FORGE_JNI_PASS 4 worlds 640 elevations hard and sworn reopen")
     }
+    private fun terrainAndPasture(rt:EidolithNativeRuntime) {
+        val pose=DoubleArray(3)
+        val meta=LongArray(3)
+        fun start(seed:Long):Long {
+            val save=checkNotNull(rt.forgeCreate(seed,UUID(87,7),0,1,null,IntArray(24)))
+            return rt.worldDecode(save).also { check(it>0) }
+        }
+        fun page(id:Long,number:Int)=IntArray(28).also {
+            check(rt.waterRoad(id,number,0,RootsPanel.QUERY,it)==0)
+        }
+        fun tick()=rt.worldStepTick(0.0,false,pose,meta).also { check(it>=0) }
+        val soil=start(142)
+        repeat(30){ tick() }
+        val pasture=page(soil,FieldReading.PAGE)
+        check(pasture[9]==11 && pasture[10]==11) { "Soil survey ${pasture.toList()}" }
+        check(checkNotNull(FieldReading.read(pasture)).pasture!=null)
+        check(FieldReading.read(pasture.clone().also { it[10]=12 })==null)
+        check(FieldReading.read(pasture.clone().also { it[14]=-1 })==null)
+        val cave=start(101)
+        fun settle(){
+            repeat(120) { if(tick() and 4 != 0)return }
+            error("No solid footing")
+        }
+        fun view(w:Int,h:Int) {
+            val left=kotlin.math.floor(pose[0]).toInt()-w/2
+            val top=kotlin.math.floor(pose[1]).toInt()-h/2
+            check(rt.worldSampleViewport(left,top,w,h,ByteArray(2*w*h),true)==w*h)
+            val idle=page(cave,97)
+            val report=page(cave,FieldReading.PAGE)
+            checkNotNull(FieldReading.read(report))
+            check(idle.slice(3..7)==report.slice(14..18))
+        }
+        settle()
+        view(32,33)
+        view(52,54)
+        var event=0L
+        repeat(12) {
+            val x=kotlin.math.floor(pose[0]).toInt()
+            val y=Math.round(pose[1]+0.72).toInt()
+            for(attempt in 1..360){
+                tick()
+                when(val result=rt.worldWorkMine(cave,++event,x,y)){
+                    2->continue
+                    3->break
+                    else->error("Mine ($x,$y) returned $result")
+                }
+            }
+            check(rt.worldTile(x,y)==0)
+            settle()
+            view(52,54)
+        }
+        val saved=checkNotNull(rt.worldEncode())
+        view(51,52)
+        val counts=page(cave,FieldReading.PAGE).slice(14..18)
+        check(counts[2] in 0..1 && counts==listOf(3-counts[2],counts[2],counts[2],12,0)) {
+            "Rebuild and pan totals $counts"
+        }
+        check(saved.contentEquals(rt.worldEncode()))
+        android.util.Log.i("WorldForge","NOOSPHERE_JNI_PASS soil=11/11 terrain=$counts")
+    }
+
     // Instrumentation observes the actual detached pass before allowing a
     // write. There is no test delay or special hook in the production UI.
     fun cancellation(host:Activity,runner:android.app.Instrumentation,capture:(String)->Unit) {
