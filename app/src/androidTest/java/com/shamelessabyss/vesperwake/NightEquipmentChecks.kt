@@ -315,6 +315,7 @@ internal object NightEquipmentChecks {
 
     fun verify() {
         verifyWarnings()
+        NightSkyChecks.verify()
         NightLoadoutChecks.verify()
         val invalid=NightStores.from(IntArray(28),IntArray(2),IntArray(0),IntArray(1))
         check(invalid.home==null && invalid.dropped==null && invalid.supplies.isEmpty())
