@@ -89,11 +89,11 @@ internal object BlightChecks {
             check(!still.floats.contentEquals(paint(tick=32L).floats))
             check(still.flags[1]==LumenQuadBatch.TEX_SURVEYOR)
             val f=still.floats
-            val u=(f[20]*324).roundToInt()
+            val u=(f[20]*396).roundToInt()
             val v=(f[21]*156).roundToInt()
             check(u in if(strength>=8)listOf(271,298) else listOf(217,244))
             check(v==if(kind==1)106 else 132)
-            check((f[22]*324).roundToInt()==u+24 && (f[23]*156).roundToInt()==v+22)
+            check((f[22]*396).roundToInt()==u+24 && (f[23]*156).roundToInt()==v+22)
             for(i in 0 until still.count) {
                 check(still.flags[i] and LumenQuadBatch.FLAG_CRITICAL==0)
                 val j=16*i

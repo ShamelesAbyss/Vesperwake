@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 package com.shamelessabyss.vesperwake
 
-import com.shamelessabyss.vesperwake.core.PrismaAtlas
-
 /** Binding 1 uses NEAREST. The final three padded slots follow the
  * twenty-four Surveyor poses. Only the in-memory upload uses this tail.
  * Each of the eight frames has at least one clear texel on every side. */
@@ -74,6 +72,6 @@ internal object BlightSheet {
             }
         }
     }
-    const val U=1f/PrismaAtlas.SURVEYOR_WIDTH
-    const val V=1f/PrismaAtlas.SURVEYOR_HEIGHT
+    const val U=TrailSheet.U
+    const val V=TrailSheet.V
 }
