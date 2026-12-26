@@ -20,7 +20,8 @@ import java.text.DateFormat
 import java.util.Date
 
 internal data class SlotSummary(val item:WorldListing,val state:SlotState,val seed:Long?,val notice:String?,
-                                val terrain:String,val discoveries:String,val bytes:Long,val ticks:Long?) {
+                                val terrain:String,val discoveries:String,val bytes:Long,val ticks:Long?,
+                                val card:TrailCard?=null,val hunts:Pair<Int,Int>?=null) {
     val slot get()=item.slot
     val displayName get()=if(state==SlotState.READY)item.caption else slot.displayName
 }
@@ -104,7 +105,8 @@ internal class ExpeditionLibrary(
         val x=directory.open(item.slot)
         if(x.state==SlotState.VACANT)wardrobe.releaseVacant(item.slot)
         return SlotSummary(item,x.state,x.seed,x.notice,x.terrainLabel(),x.discoveryLabel(),
-            directory.storageBytes(item.slot),x.world?.clockTicks)
+            directory.storageBytes(item.slot),x.world?.clockTicks,
+            if(x.state==SlotState.READY)TrailCard.load(activity.cacheDir,item) else null,x.world?.savedHunts)
     }
 
     private fun load() {
@@ -112,6 +114,9 @@ internal class ExpeditionLibrary(
         val sorted=when(sort) {
             1 -> filtered.sortedBy { (it.name ?: it.slot.displayName).lowercase() }
             2 -> filtered.sortedByDescending { it.saved }
+            3 -> filtered.sortedByDescending { it.visit.last }
+            4 -> filtered.sortedByDescending { it.visit.created }
+            5 -> filtered.sortedByDescending { it.visit.activeMs }
             else -> filtered
         }
         val last=((sorted.size-1)/pageSize).coerceAtLeast(0)
@@ -173,6 +178,7 @@ internal class ExpeditionLibrary(
             labels.size.also { labels.add("New expedition") } else -1
         val next=if(page<last) labels.size.also { labels.add("Next page · ${page+2} of ${last+1}") } else -1
         val previous=if(page>0) labels.size.also { labels.add("Previous page · $page of ${last+1}") } else -1
+        val badges=rows.map { it.card?.badge(activity.resources,dp(44),dp(28)) }
         val adapter=object:ArrayAdapter<String>(activity,android.R.layout.simple_list_item_1,labels) {
             override fun areAllItemsEnabled()=false
             override fun isEnabled(position:Int):Boolean {
@@ -193,7 +199,7 @@ internal class ExpeditionLibrary(
                 text.textSize=15f
                 text.setPadding(dp(12),dp(6),dp(12),dp(6))
                 text.importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_YES
-                text.setCompoundDrawablesRelative(if(position<rows.size) MenuSeal(1).apply {
+                text.setCompoundDrawablesRelative(if(position<rows.size) badges[position] ?: MenuSeal(1).apply {
                     setBounds(0,0,dp(22),dp(22))
                 } else null,null,null,null)
                 return text
@@ -233,7 +239,7 @@ internal class ExpeditionLibrary(
         val order=Spinner(activity).apply {
             contentDescription="Sort worlds"
             adapter=ArrayAdapter(activity,android.R.layout.simple_spinner_dropdown_item,
-                listOf("World number","Name","Last saved"))
+                listOf("World number","Name","Last saved","Last played","Newest","Playtime"))
             setSelection(sort)
         }
         val form=LinearLayout(activity).apply {
@@ -258,7 +264,20 @@ internal class ExpeditionLibrary(
             val size=identity.getOrNull(4)?.toIntOrNull()?.let(sizes::getOrNull)
             details.add("$size · Generator ${identity[1]}${row.discoveries}")
         }
-        if(item.saved>0)details.add("Saved "+DateFormat.getDateTimeInstance(DateFormat.MEDIUM,DateFormat.SHORT).format(Date(item.saved)))
+        row.hunts?.let { (initial,cleared)->
+            val tier=when(initial) {0->"Easy";1->"Medium";else->"Hard"}
+            details.add("Initial difficulty  $tier · Boss victories  $cleared")
+        }
+        row.card?.let { details.add("Survey near "+it.region) }
+        val date=DateFormat.getDateTimeInstance(DateFormat.MEDIUM,DateFormat.SHORT)
+        val visit=item.visit
+        if(visit.created>0)details.add("Created "+date.format(Date(visit.created)))
+        if(visit.last>0) {
+            details.add("Last played "+date.format(Date(visit.last)))
+            val min=visit.activeMs/60000
+            details.add("Active here since Rainforge  "+if(min==0L)"under 1 min" else "${min/60}h ${min%60}m")
+        }
+        if(item.saved>0)details.add("Saved "+date.format(Date(item.saved)))
         val minutes=(row.ticks ?: 0L)/3600
         details.add("World time  ${minutes/60}h ${minutes%60}m · "+Formatter.formatFileSize(activity,row.bytes))
         val actions=linkedMapOf<String,()->Unit>()
@@ -292,6 +311,13 @@ internal class ExpeditionLibrary(
         val body=LinearLayout(activity).apply {
             orientation=LinearLayout.VERTICAL
             addView(heading)
+            row.card?.let { card->
+                addView(ImageView(activity).apply {
+                    setImageDrawable(card.badge(activity.resources,dp(156),dp(100)))
+                    scaleType=ImageView.ScaleType.FIT_CENTER
+                    contentDescription="Surveyed terrain near "+card.region
+                },LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,dp(100)))
+            }
             for((caption,action) in actions)addView(Button(activity).apply {
                 text=caption
                 isAllCaps=false

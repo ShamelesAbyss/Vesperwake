@@ -29,6 +29,24 @@ internal object ContinentalSlotSave {
             ByteBuffer.wrap(bytes).getInt(bytes.size - FOOTER - Int.SIZE_BYTES).countOneBits()
         else null
 
+    /** Read-only library labels after innerSnapshot. The Rust writer omits
+     * WLD1 for a new Medium world. No inferred victory or unlock can enter
+     * gameplay from this mirror. Skip a card if its history is unfamiliar. */
+    fun verifiedHunts(bytes:ByteArray):Pair<Int,Int>? {
+        val b=ByteBuffer.wrap(bytes)
+        val page=HEADER+b.getInt(34)
+        if(page+4>bytes.size-FOOTER || b.getInt(page)!=0x574c4431) return 1 to 0
+        if(page+50>bytes.size-FOOTER || b.getInt(page+4)!=0x43544c59 ||
+            bytes[page+8].toInt()!=1 || bytes[page+9].toInt()!=1 || bytes[page+10].toInt()!=0 ||
+            (0..15).any { bytes[page+11+it]!=bytes[23-it] } ||
+            (0..7).any { bytes[page+27+it]!=bytes[31-it] } ||
+            bytes[page+35]!=bytes[32] || bytes[page+37].toInt() !in 1..2) return null
+        val mode=bytes[page+36].toInt()
+        val mask=java.lang.Long.reverseBytes(b.getLong(page+38))
+        if(mode !in 0..2 || mask !in 0L..1023L)return null
+        return mode to mask.countOneBits()
+    }
+
     /** Call only after both envelopes have independently passed structural checks. */
     fun sameVerifiedWorld(first:ByteArray, second:ByteArray):Boolean =
         (6..32).all { first[it] == second[it] }

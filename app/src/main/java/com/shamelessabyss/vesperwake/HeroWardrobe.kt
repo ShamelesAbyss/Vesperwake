@@ -98,7 +98,15 @@ internal class HeroWardrobe(private val files:File,private val store:android.con
         val binding=header(slot)
         val name=HeroIdentity.worldName(binding,store.getString("name."+slot.name,null))
         val deleted=binding!=null && store.getString("deleted."+slot.name,null)==binding
-        return WorldListing(slot,binding,name,deleted,File(files,slot.basename).lastModified())
+        val clock=VisitClock.read(binding,store.getString("visit."+slot.name,null))
+        return WorldListing(slot,binding,name,deleted,File(files,slot.basename).lastModified(),clock)
+    }
+
+    fun credit(item:WorldListing,elapsedMs:Long) {
+        val id=item.binding ?: return
+        if(elapsedMs<=0 || item.deleted)return
+        val update=item.visit.add(System.currentTimeMillis(),elapsedMs)
+        store.edit().putString("visit."+item.slot.name,update.encode(id)).apply()
     }
 
     // Keep every save generation and oath in place. A removed world still
@@ -138,6 +146,9 @@ internal class HeroWardrobe(private val files:File,private val store:android.con
         val hero=world?.let { read(store.getString("oathHero."+it,null)) } ?: selected
         val edit=store.edit()
         edit.remove("deleted."+slot.name)
+        if(identity!=null)edit.putString("visit."+slot.name,
+            VisitClock(created=System.currentTimeMillis()).encode(identity))
+        else edit.remove("visit."+slot.name)
         if(identity!=null && HeroIdentity.validName(name))edit.putString("name."+slot.name,"$identity|$name")
         else edit.remove("name."+slot.name)
         if(identity==null || hero==null) {
@@ -166,8 +177,25 @@ internal class HeroWardrobe(private val files:File,private val store:android.con
     }
 }
 
+// Device-local dates. An older save with no record gets no invented birthday.
+internal data class VisitClock(val created:Long=0,val last:Long=0,val activeMs:Long=0) {
+    fun encode(id:String)="$id|$created|$last|$activeMs"
+    fun add(now:Long,ms:Long):VisitClock =
+        if(ms<=0 || now<=0 || ms>Long.MAX_VALUE-activeMs)this
+        else copy(last=now,activeMs=activeMs+ms)
+    companion object {
+        fun read(id:String?,stored:String?):VisitClock {
+            if(id==null || stored==null || stored.length>200)return VisitClock()
+            val a=stored.split('|')
+            if(a.size!=4 || a[0]!=id)return VisitClock()
+            val times=(1..3).map { a[it].toLongOrNull()?.takeIf { value->value>=0 } ?: return VisitClock() }
+            return VisitClock(times[0],times[1],times[2])
+        }
+    }
+}
+
 internal data class WorldListing(val slot:WorldSlot,val binding:String?,val name:String?,
-                                 val deleted:Boolean,val saved:Long) {
+                                 val deleted:Boolean,val saved:Long,val visit:VisitClock=VisitClock()) {
     val caption get()=slot.displayName+if(name==null) "" else " · $name"
     val seed get()=binding?.split('/')?.getOrNull(if(binding.startsWith("classic/"))1 else 3)
     fun matches(text:String)=caption.contains(text,true) || seed?.contains(text)==true

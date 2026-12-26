@@ -27,6 +27,8 @@ internal class NightChart(private val announce:(String)->Unit={}) {
     private val finds=LinkedHashMap<Long,NightStores.Location>()
     private val profile=IntArray(RADIUS*2+1)
     private val trace=IntArray(profile.size)
+    @Volatile var card:TrailCard?=null
+        private set
     private var session=0L
     private var epoch=Long.MIN_VALUE
     private var tick=Long.MIN_VALUE
@@ -208,6 +210,7 @@ internal class NightChart(private val announce:(String)->Unit={}) {
         val cy=floor(py).toInt()
         if(cx-left !in 0 until cols || cy-top !in 0 until rows) return
         if(sid!=session || time<tick) {
+            card=null
             sheets.clear(); finds.clear()
             waypoints.fill(null)
             following=null
@@ -318,6 +321,9 @@ internal class NightChart(private val announce:(String)->Unit={}) {
                 if(tile in ROCK..GRASS && profile[n]==0) profile[n]=(tile shl 8) or (dy+7)
             }
         }
+        val prior=card
+        if(sid>0 && (prior==null || time-prior.tick>=120))
+            card=TrailCard.capture(this,sid,time)
     }
 
     /** Local relief and breadcrumb trail. Never borrow the HUD reserve.

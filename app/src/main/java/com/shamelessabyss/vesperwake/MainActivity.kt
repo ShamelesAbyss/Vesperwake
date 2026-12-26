@@ -2403,6 +2403,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private val renderedInputProof=if(BuildConfig.DEBUG) DoubleArray(9) else null
     private val caveProbeOrigin=if(BuildConfig.DEBUG) IntArray(2) else null
     private val playTiming=PlayIntervals()
+    private var recordedThroughMs=0L // save lane only
     private var sceneRegion=0
     private var sceneDepth=0
     private var sceneRain=0
@@ -3461,6 +3462,16 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                         return false
                     }
                 }
+                // A cosmetic cache miss must never invalidate a verified save.
+                // Consume only an immutable card published by this Field.
+                runCatching {
+                    val book=HeroWardrobe(context)
+                    val item=book.listing(slot)
+                    val through=playTiming.activeNanos/1_000_000
+                    book.credit(item,through-recordedThroughMs)
+                    recordedThroughMs=through
+                    nightChart.card?.store(context.cacheDir,item,nativeWorldSessionId,g.clockTicks)
+                }
                 saveNotice=null
                 true
             }
@@ -3503,6 +3514,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 allowSave = outcome.mayAutosave
                 saveNotice = outcome.notice
                 world = it
+                recordedThroughMs=playTiming.activeNanos/1_000_000
                 nativeWorldSessionId = outcome.sessionId
                 val nrt = nativeWorldRuntime
                 if (nrt != null && nrt.isActive && outcome.sessionId > 0L) {

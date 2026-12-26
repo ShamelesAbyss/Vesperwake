@@ -106,6 +106,7 @@ class Sandbox(val seed: Long) {
                 decodeSnapshot(ContinentalSlotSave.innerSnapshot(bytes), continentalMirror = true).also {
                     it.savedTerrainProfile=ContinentalSlotSave.verifiedProfile(bytes)
                     it.savedDiscoveryCount=ContinentalSlotSave.verifiedDiscoveryCount(bytes)
+                    it.savedHunts=ContinentalSlotSave.verifiedHunts(bytes)
                 }
             else decode(bytes)
 
@@ -177,6 +178,8 @@ class Sandbox(val seed: Long) {
     var savedTerrainProfile: Int = 0
         private set
     /** Last decoded WAY1 receipt. Never used to grant active gameplay progress. */
+    var savedHunts: Pair<Int,Int>? = null
+        private set
     var savedDiscoveryCount: Int? = null
         private set
     private var continentalMirror = false
@@ -218,6 +221,7 @@ class Sandbox(val seed: Long) {
         continentalMirror = decoded.continentalMirror
         savedTerrainProfile = decoded.savedTerrainProfile
         savedDiscoveryCount = decoded.savedDiscoveryCount
+        savedHunts = decoded.savedHunts
         edits.clear()
         edits.putAll(decoded.edits)
         x = decoded.x

@@ -144,7 +144,22 @@ private fun checkWaypoints(dir: SlotDirectory) {
     check(opened.mayAutosave && actual.seed == 142L && actual.clockTicks == 9L)
     check(actual.savedTerrainProfile == 5 && actual.savedDiscoveryCount == 9 && actual.encodeOrNull() == null)
     check(dir.files(WorldSlot.THREE).primary.bytes!!.contentEquals(fixture))
-    println("UNIFIED_WAY1_SAVE_PASS")
+    check(actual.savedHunts==(1 to 0))
+    // Rust begin_continental_versioned on Small, profile 5, seed -716092311,
+    // UUID 81020304-0506-0708-090a-0b0c0d0e0f10. Pre-Chime Hard via the
+    // same History constructor as runtime_v2::create_country.
+    val hard=checkNotNull(ContinentalSlotSave::class.java.getResourceAsStream("/nightfall_hard.hex"))
+        .bufferedReader().use { it.readText().trim() }.chunked(2).map { it.toInt(16).toByte() }.toByteArray()
+    val mirror=Sandbox.decodeNativeSlotMirror(hard)
+    check(mirror.savedHunts==(2 to 0) && mirror.encodeOrNull()==null)
+    val off=38+ByteBuffer.wrap(hard).getInt(34)
+    for(delta in listOf(4,8,9,10,11,26,27,34,35,36,37,40)) {
+        val bad=hard.copyOf()
+        bad[off+delta]=(bad[off+delta].toInt() xor 0x40).toByte()
+        check(ContinentalSlotSave.verifiedHunts(bad)==null)
+    }
+    check(Sandbox(-1).savedHunts==null)
+    println("UNIFIED_WAY1_SAVE_PASS WLD1 initial difficulty, identity, victory count and legacy fallback")
 }
 
 fun main() {

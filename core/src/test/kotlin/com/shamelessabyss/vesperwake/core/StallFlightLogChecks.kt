@@ -110,6 +110,7 @@ private fun checkPlayIntervals() {
     next(2800)
     next(16)
     check(trace.pairs==1L && trace.repeatedPresent==1L)
+    check(trace.activeNanos==16_000_000L)
     trace.interrupt()
     next(3200)
     proof[1]++
@@ -120,6 +121,7 @@ private fun checkPlayIntervals() {
     next(3700)
     next(4400,11)
     next(4400)
+    check(trace.activeNanos==16_000_000L)
     proof[0]=0
     next(4400)
     proof[0]=1
