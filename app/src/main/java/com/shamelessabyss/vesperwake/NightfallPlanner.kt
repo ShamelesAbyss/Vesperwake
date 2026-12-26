@@ -120,6 +120,18 @@ internal fun planNightfall(activity:Activity,slot:WorldSlot,replace:(AlertDialog
         .setView(scroll)
         .setPositiveButton("Create World",null).setNegativeButton("Cancel",null)
         .setNeutralButton("Random seed",null).create()
+    // Expanding Advanced can bring the footer to the bottom edge. Reserve
+    // navigation and cutout space even while the field hides system bars.
+    // Otherwise dismissing the IME can put Create World under Recents.
+    if(android.os.Build.VERSION.SDK_INT>=30) {
+        dialog.window?.let { window ->
+            val lp=window.attributes
+            lp.setFitInsetsTypes(android.view.WindowInsets.Type.systemBars() or
+                android.view.WindowInsets.Type.displayCutout())
+            lp.setFitInsetsIgnoringVisibility(true)
+            window.attributes=lp
+        }
+    }
     fun randomize(){seed.setText(java.security.SecureRandom().nextLong().toString())}
     replace(dialog)
     if(!owns(dialog))return
