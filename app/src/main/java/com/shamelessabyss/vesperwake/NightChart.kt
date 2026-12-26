@@ -42,6 +42,46 @@ internal class NightChart(private val announce:(String)->Unit={}) {
     private var destination:NightStores.Location?=null
     var guidance:NightHeading?=null; private set
     private var survey:SiteSurvey?=null
+    private var seam=Int.MIN_VALUE
+    private var wheel=Int.MIN_VALUE
+    var clue:SiteClue?=null; private set
+    val notes get()=survey
+    fun followClue(source:SiteSurvey,lead:SiteClue):Boolean {
+        if(!ready || survey!==source || sites.any { it.code==lead.code }) return false
+        follow(null)
+        clue=lead
+        updateLabel()
+        return true
+    }
+    private fun leadColumn(lead:SiteClue)=when(lead) {
+        SiteClue.SEAM -> seam
+        SiteClue.WHEEL -> wheel
+        else -> Int.MIN_VALUE
+    }
+    fun clueText(lead:SiteClue):String {
+        val column=leadColumn(lead)
+        val hint=when {
+            column==Int.MIN_VALUE -> ""
+            column==x -> "The River guide marks this column. "
+            column<x -> "The River guide points west. "
+            else -> "The River guide points east. "
+        }
+        return hint+lead.note
+    }
+    private fun trailLabel(lead:SiteClue):String {
+        val column=leadColumn(lead)
+        return when {
+            column==Int.MIN_VALUE -> lead.short
+            column==x -> lead.short+" HERE"
+            column<x -> lead.short+" W"
+            else -> lead.short+" E"
+        }
+    }
+    // The Rust site footprint is the arrival authority. A survey address
+    // is the ground block, usually one row below the player's map tile.
+    fun compass(point:NightHeading)=if(point===currentSite)point.code+" HERE" else point.compass(x,y)
+    fun directions(point:NightHeading)=if(point===currentSite)point.title+" · here" else point.directions(x,y)
+    fun spoken(point:NightHeading)=if(point===currentSite)point.title+", here." else point.spoken(x,y)
     val tracksSites get()=survey!=null
     val sites get()=survey?.places.orEmpty()
     val currentSite get()=survey?.current
@@ -53,6 +93,7 @@ internal class NightChart(private val announce:(String)->Unit={}) {
     fun waypoint(slot:Int)=waypoints.getOrNull(slot)
     fun follow(slot:Int?) {
         if(slot!=null && waypoint(slot)==null) return
+        clue=null
         following=slot?.let(::waypoint)
         destination=null
         guidance=following?.heading
@@ -63,6 +104,7 @@ internal class NightChart(private val announce:(String)->Unit={}) {
     fun guideTo(point:NightStores.Location):Boolean {
         if(!ready || (point!==home && point!==pack)) return false
         val aim=NightHeading.location(point) ?: return false
+        clue=null
         following=null
         destination=point
         guidance=aim
@@ -72,6 +114,7 @@ internal class NightChart(private val announce:(String)->Unit={}) {
     /** Accept only the exact address from this session's public survey. */
     fun guideToSite(point:NightHeading):Boolean {
         if(!ready || sites.none { it===point }) return false
+        clue=null
         following=null
         destination=null
         guidance=point
@@ -81,6 +124,8 @@ internal class NightChart(private val announce:(String)->Unit={}) {
     private fun observeSites(next:SiteSurvey,time:Long) {
         val prior=survey
         survey=next
+        val lead=clue
+        if(lead!=null && next.places.any { it.code==lead.code }) clue=null
         val active=guidance
         if(active!=null && active.code in '1'..'9' && next.places.none { it===active }) guidance=null
         // On reopen the first page is the baseline, never a list of new arrivals.
@@ -104,7 +149,7 @@ internal class NightChart(private val announce:(String)->Unit={}) {
         return pin(slot,(where shr 32).toInt(),where.toInt())
     }
     fun pin(slot:Int,tx:Int,ty:Int):NightWaypoint? {
-        if(slot !in waypoints.indices || tx !in -1_000_096..1_000_096 || ty !in -1024..1024 ||
+        if(slot !in waypoints.indices || !NightHeading.inBounds(tx,ty) ||
             cell(tx,ty)==VOID) return null
         // A second tap on the same point recalls it instead of covering it.
         val point=waypoints.firstOrNull { it?.x==tx && it.y==ty } ?: NightWaypoint(slot,tx,ty)
@@ -120,7 +165,7 @@ internal class NightChart(private val announce:(String)->Unit={}) {
             guidance=null
         }
         val mark=target
-        label=guidance?.compass(x,y) ?: if(mark==null) "X $x" else {
+        label=clue?.let(::trailLabel) ?: guidance?.let(::compass) ?: if(mark==null) "X $x" else {
             val d=mark.x-x
             "M${mark.id} "+when { d<0 -> "W ${-d}"; d>0 -> "E $d"; else -> "X 0" }
         }
@@ -154,7 +199,7 @@ internal class NightChart(private val announce:(String)->Unit={}) {
                 spanX:Float,spanY:Float) {
         if(cols !in 1..16384 || rows !in 1..16384 || cols*rows !in 1..16384 ||
             cells.size<cols*rows || !px.isFinite() || !py.isFinite() ||
-            px !in -1_000_096.0..1_000_096.0 || py !in -1024.0..1024.0 ||
+            px !in -1_000_096.0..1_000_096.0 || py < -NightHeading.VERTICAL || py >= NightHeading.VERTICAL ||
             !spanX.isFinite() || !spanY.isFinite() || spanX<2f || spanY<2f) return
         val cx=floor(px).toInt()
         val cy=floor(py).toInt()
@@ -166,12 +211,24 @@ internal class NightChart(private val announce:(String)->Unit={}) {
             destination=null
             guidance=null
             survey=null
+            clue=null
+            seam=Int.MIN_VALUE; wheel=Int.MIN_VALUE
             arrival=null
             home=null; pack=null
             session=sid
         }
         val next=road?.sites?.takeIf { road.session==sid && road.expedition }
-        if(ready && (next==null || next===survey) && cx==x && cy==y && focused==target?.id && marks===pins &&
+        // Direction only. No y position, map ink, marker or hit target
+        // comes from these public River hints. Reject cross-session pages.
+        val river=if(next!=null)road?.scenery?.river else null
+        var changed=false
+        if(river!=null && river.size==28 && river[0]==RootsPanel.QUERY && river[9] in 1..4 &&
+            river[15] in -65536..65535 && river[21] in -65536..65535) {
+            changed=seam!=river[21] || wheel!=river[15]
+            seam=river[21]
+            wheel=river[15]
+        }
+        if(ready && !changed && (next==null || next===survey) && cx==x && cy==y && focused==target?.id && marks===pins &&
             time>=tick && time-tick<if(revision==epoch)24L else 5L) return
         x=cx; y=cy
         observed++
@@ -283,7 +340,7 @@ internal class NightChart(private val announce:(String)->Unit={}) {
             batch.rect(xx-scale,yy-4*scale,xx+scale,yy+3*scale,0xffd892fc.toInt())
         }
         val point=guidance
-        if(point!=null && (point.x!=x || point.y!=y)) {
+        if(point!=null && point!==currentSite && (point.x!=x || point.y!=y)) {
             // Clip the ray to the relief's edge without skewing the bearing.
             val dx=(point.x-x).toFloat()
             val dy=(point.y-y).toFloat()

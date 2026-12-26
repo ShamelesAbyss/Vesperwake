@@ -62,7 +62,7 @@ internal class SitePage {
                 if(mask and (1 shl i)==0) continue
                 val x=words[3+i*2]
                 val y=words[4+i*2]
-                if(x !in -1_000_096..1_000_096 || y !in -1024..1024) return last
+                if(!NightHeading.inBounds(x,y)) return last
                 val code='1'+i
                 val prior=last?.places?.firstOrNull { it.code==code && it.x==x && it.y==y }
                 result.add(prior ?: NightHeading(names[i],code,x,y,COLOR))
@@ -72,4 +72,27 @@ internal class SitePage {
         val current=if(at==0) null else places.first { it.code=='0'+at }
         return SiteSurvey(mask,current,places).also { published=it }
     }
+}
+
+/** Field notes name a landscape sign, never an undiscovered site or an
+ * unobserved tile. The two horizontal cues use the live River report. */
+internal enum class SiteClue(val code:Char,val sign:String,val short:String,val note:String) {
+    SEAM('8',"Paired flint seams","Flint",
+        "Look near the landing for pale blue flint. Mine two flakes and a stone for a knife. Leave a stair down to the copper in the west wall."),
+    WHEEL('3',"The idle waterwheel","Wheel",
+        "Find a sluice among the reeds. Repair the intake and bring the Marsh Seal to release the water and collect bright marl."),
+    FIR('1',"Twin firs","Cloudpine",
+        "Look for a stand of mature trees on level forest ground. Cut timber in Grove and plant a seed for your return."),
+    MARSH('4',"A pool beside the steppe","Lanternfen",
+        "Follow the steppe west into the marsh. Cast with moss from the dry bank. Cook supper with a log when the fish bites."),
+    GLASS('9',"The singing verge","Glass",
+        "Walk east from the narrow fishing pool. Listen as reeds give way to glass along the rising road."),
+    DAWN('5',"The dawn shore","Dawn sea",
+        "Fish with moss from a shallow ocean shelf. Net the first bite for two Lumen. If you see a drowned beacon, try the opposite coast."),
+    WRECK('6',"A drowned beacon","Beacon",
+        "Bind the pearl at the drowned beacon with one earth for two Lumen. Fish with moss from the bank. A late haul spends one Lumen to raise copper."),
+    WIND('7',"The low vane","Rimepeak",
+        "Search the high snowy ridge for a low bell. Brace the vane with one block, then ride the gust toward the floating shelves."),
+    VAULT('2',"The chambered shaft","Sunscar",
+        "Look for flint in the dry basin. Carry a copper pick and leave a stair past the roots and spores to the crystal chamber. The Chime decides who answers.")
 }

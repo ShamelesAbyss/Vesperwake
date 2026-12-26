@@ -26,7 +26,11 @@ internal data class NightWaypoint(val slot:Int,val x:Int,val y:Int) {
  * between the player and a previously published destination. */
 internal data class NightHeading(val title:String,val code:Char,val x:Int,val y:Int,val color:Int) {
     companion object {
-        fun inBounds(point:NightStores.Location)=point.x in -1_000_096..1_000_096 && point.y in -1024..1024
+        // The Continental save mirror accepts 4096 rows on either side
+        // of the datum. Sky shelves and the deep furnace exceed 1024.
+        const val VERTICAL=4096
+        fun inBounds(x:Int,y:Int)=x in -1_000_096..1_000_096 && y in -VERTICAL until VERTICAL
+        fun inBounds(point:NightStores.Location)=inBounds(point.x,point.y)
         fun location(point:NightStores.Location):NightHeading? {
             if(!inBounds(point)) return null
             val code=when(point.label) {
