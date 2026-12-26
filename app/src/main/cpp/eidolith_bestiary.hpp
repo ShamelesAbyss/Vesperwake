@@ -3,6 +3,7 @@
 #include <algorithm>
 #include "eidolith_foundry.hpp"
 #include "eidolith_habitat.hpp"
+#include "eidolith_seedkin.hpp"
 #include <cmath>
 #include <cstdint>
 
@@ -504,8 +505,16 @@ template<class Q> unsigned drawAtlasAnimal(const Q& q,Q* dst,unsigned room,float
        q.tg!=std::floor(q.tg)||q.y1!=std::floor(q.y1)||
        q.tb<0||q.tb>32768||q.tb!=std::floor(q.tb)||
        q.x0< -2*q.x1||q.x0>width+2*q.x1||q.y0< -2*q.x1||q.y0>height+2*q.x1)return 0;
+    // Command 8 v3 reserves br (word 12) for the confirmed WLF1 young
+    // flag. An ordinary visitor, even at the same pitch, stays on Foundry.
+    if (q.br!=0.f && (q.br!=1.f || !seedkin::coat(int(q.u0)).fur)) return 0;
     bestiary::Brush<Q> brush(q,dst);
-    if (playback) {
+    if (q.br==1.f) {
+        seedkin::Kit<bestiary::Brush<Q>>(brush).paint();
+        brush.signal();
+        if (playback && brush.n<kAtlasAnimalBudget &&
+            habitat::draw<foundry::width,foundry::height>(q,dst[brush.n])) ++brush.n;
+    } else if (playback) {
         const bool stride=playback->body(q,dst[0]);
         brush.n=1;
         brush.signal(); // Preserve existing combat and feeding cues.
