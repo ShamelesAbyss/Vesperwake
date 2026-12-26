@@ -7,7 +7,16 @@ enum class CosmeticTier(val rain:Int,val redrawDelayMs:Long) {
         !reduceWeatherMotion && this==FULL && tilePixels>=28f
 }
 enum class ThermalReport { PLATFORM_STATUS, UNAVAILABLE, STALE_SAMPLE }
-data class ThermalVisuals(val tier:CosmeticTier,val report:ThermalReport,val rawStatus:Int?)
+data class ThermalVisuals(val tier:CosmeticTier,val report:ThermalReport,val rawStatus:Int?) {
+    /** Spare RRT1 work after publishing the requested view. All simulation,
+     * edits, collision and visible samples bypass this decision. */
+    fun spareTerrain(tick:Long,elapsedNs:Long,displayHz:Int):Boolean {
+        if(tier==CosmeticTier.CRITICAL || rawStatus==3 || elapsedNs<0L)return false
+        val budget=minOf(5_000_000L, 400_000_000L/displayHz.coerceIn(60,240))
+        if(tier==CosmeticTier.REDUCED)return tick%4L==0L && elapsedNs<=budget/2L
+        return elapsedNs<=budget
+    }
+}
 
 /** Android OS reports a severity code, never a temperature. This governor only limits drawings. */
 class VisualThermals {
