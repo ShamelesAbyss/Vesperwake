@@ -424,6 +424,9 @@ impl EidolithRuntime {
             }
             return out;
         }
+        if page==107 {
+            return self.vesper.irrigation_page();
+        }
         if page==crate::field_recorder::PAGE {
             return self.field_recorder.page(&self.vesper);
         }

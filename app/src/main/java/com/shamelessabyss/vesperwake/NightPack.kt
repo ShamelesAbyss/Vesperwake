@@ -307,6 +307,7 @@ internal class NightPack(
         if(leaf==Leaf.KILN)rebuild()
     }
 
+    var onLeaveMoss:(FieldFamily)->Unit={}
     var onFieldReport:(()->Unit)?=null
     private var fieldReading:FieldReading?=null
     private var waitingForReport=false
@@ -338,6 +339,24 @@ internal class NightPack(
             entry(animal.title,animal.trail+"\n"+animal.trace)
         }
         entry("HYPERION  ·  Terrain",observation.terrain)
+        observation.planting?.let { entry(it.heading,it.message) }
+        observation.family?.let { quote ->
+            entry(quote.heading,quote.message)
+            if(canVisit && quote.ready) {
+                val offer=button("Leave 2 moss",true){}
+                offer.setOnClickListener {
+                    if(fieldReading?.family===quote && leaf==Leaf.PULSE) {
+                        offer.text="Confirm nest   ·   Spend 2 moss"
+                        offer.announceForAccessibility(offer.text)
+                        offer.setOnClickListener {
+                            if(fieldReading?.family===quote && leaf==Leaf.PULSE && canVisit)
+                                onLeaveMoss(quote)
+                        }
+                    }
+                }
+                content.full(offer)
+            }
+        }
         if(observation.pasture!=null)entry("A Cloudpine trick",
             "Raise a Moon fir and leave room above a nearby stump. After ten seconds a tuft owl can bring a seed. Keep its flight path clear.")
         entry("SYNAPSE  ·  World simulation",observation.cost+"\n"+observation.age)

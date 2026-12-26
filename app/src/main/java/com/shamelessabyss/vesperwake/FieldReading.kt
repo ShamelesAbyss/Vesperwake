@@ -4,11 +4,12 @@ package com.shamelessabyss.vesperwake
 /** One immutable SYN1 page. The renderer never reads the simulator directly. */
 internal class FieldReading private constructor(
     val wildlife:String, val weather:String, val pasture:String?,
-    val cost:String, val age:String, val terrain:String, val forage:ForageReading?
+    val cost:String, val age:String, val terrain:String, val forage:ForageReading?,
+    val family:FieldFamily?, val planting:PlantingWindow?
 ) {
     companion object {
         const val PAGE=105
-        fun read(p:IntArray):FieldReading? {
+        fun read(p:IntArray,family:FieldFamily?=null,planting:PlantingWindow?=null):FieldReading? {
             if(p.size!=28 || p[0]!=0x53594e31 || p[1] !in 1..32 || p[2] !in 0..14 ||
                 p[3] !in 0..p[2] || p[4] !in 0..1 || p[5] !in 0..1 ||
                 p[6]<0 || p[7]<p[6] || p[8]<0 || p[11] !in 1..1024 ||
@@ -35,7 +36,7 @@ internal class FieldReading private constructor(
                 "${p[1]} of 32 records  ·  ${p[11]} bytes reserved\nLast sample ${p[8]} ticks ago",
                 "Rebuilds   ${p[14]} local  ·  ${p[15]} parallel\n"+
                 "Pans   ${p[17]} local  ·  ${p[18]} parallel\n"+
-                if(p[16]>0) "Worker pool ready" else "Local terrain sampling",observation
+                if(p[16]>0) "Worker pool ready" else "Local terrain sampling",observation,family,planting
             )
         }
     }
