@@ -28,6 +28,40 @@ internal class HorizonSound {
     private var quietSince=0L
     private var inside=0
     private val heard=LongArray(9)
+    private var chapelSince=-1L
+    private var lastChapel=-1L
+    private var rang=false
+
+    private fun busy(scene:LeviathanScene?)=scene!=null && (
+        scene.riposte>0 || scene.recovery>0 || scene.evading ||
+        scene.patrol(0)?.hostile==true || scene.patrol(1)?.hostile==true)
+
+    // Listen from the chamber keystone, never the surface entrance. Delay
+    // until a placement impact has decayed. Combat consumes this arrival.
+    private fun chapel(road:WaterRoad,tick:Long,x:Double,y:Double,muted:Boolean):Cue? {
+        val survey=road.sites
+        val site=survey?.current
+        val mark=if(site?.code=='2')road.landmarks.firstOrNull { it.slot==1 } else null
+        if(site==null || mark==null || !mark.known || !mark.restored || mark.x!=site.x ||
+            mark.y>=site.y || survey.mask and 2==0 || !road.expedition ||
+            kotlin.math.abs(x-site.x-.5)>4.5 || kotlin.math.abs(y-site.y+.72)>3.0){
+            chapelSince=-1L
+            return null
+        }
+        if(chapelSince<0L){
+            chapelSince=tick
+            rang=false
+        }
+        if(muted)rang=true
+        if(rang || tick-chapelSince<24L)return null
+        rang=true
+        if(tick-chapelSince>60L || lastVoice>=0 && tick-lastVoice<300 ||
+            lastChapel>=0 && tick-lastChapel<1200)return null
+        lastVoice=tick
+        lastChapel=tick
+        return Cue(EidolithNativeRuntime.SOUND_BELL,GlassCue.ARCH,.34f,
+            (site.x+.5-x).toFloat(),(site.y-2.5-y).toFloat())
+    }
 
     fun approach(road:WaterRoad,tick:Long,x:Double,y:Double,scene:LeviathanScene?):Cue? {
         if(road.session<=0 || tick<0 || !x.isFinite() || !y.isFinite())return null
@@ -37,6 +71,8 @@ internal class HorizonSound {
             quietSince=tick
             inside=0
             lastVoice=-1L
+            chapelSince=-1L
+            lastChapel=-1L
             heard.fill(-1L)
             return null
         }
@@ -46,8 +82,14 @@ internal class HorizonSound {
         sampled=tick
         val wild=road.wild
         val roots=road.roots
-        if(wild==null || wild[0]!=0x574c4431 || wild[14]!=0 || wild[26]==90 || wild[5] in 8..9 ||
-            roots==null || roots.dead || roots.guarding>0 || !road.surfaceVisible(y)) {
+        val danger=wild==null || wild[0]!=0x574c4431 || wild[14]!=0 || wild[26]==90 ||
+            wild[5] in 8..9 || roots==null || roots.dead || roots.guarding>0
+        if(!road.surfaceVisible(y)) {
+            quietSince=tick
+            return chapel(road,tick,x,y,danger || busy(scene))
+        }
+        chapelSince=-1L
+        if(danger) {
             quietSince=tick
             return null
         }
@@ -89,9 +131,7 @@ internal class HorizonSound {
         }
         inside=occupied
         val source=nearest ?: return null
-        if(lastVoice>=0 && tick-lastVoice<300 || scene!=null && (
-                scene.riposte>0 || scene.recovery>0 || scene.evading ||
-                scene.patrol(0)?.hostile==true || scene.patrol(1)?.hostile==true))return null
+        if(lastVoice>=0 && tick-lastVoice<300 || busy(scene))return null
         heard[source.slot]=tick
         lastVoice=tick
         val bell=source.slot==5 || source.slot==6
