@@ -8,29 +8,38 @@ import android.view.View
 import kotlin.math.roundToInt
 
 /** Stylized west/east bearing. The mark follows the horizontal position in FLT1. */
-internal class FlightTrail(context:Context,private val reading:FlightReading):View(context) {
+internal class FlightTrail(context:Context):View(context) {
+    private var observation:FlightReading?=null
+    constructor(context:Context,reading:FlightReading):this(context) {
+        observation=reading
+    }
     private val brush=Paint()
-    private val wings=if(reading.owl)arrayOf(
-        "  b       b  ",
-        "  baaaaaaab  ",
-        "b abbbbbbbab ",
-        "babbybbybbbab",
-        " baayyyyaaab ",
-        "  baawyaab   ",
-        "   bbaaab    ",
-        "    bbbby    "
-    ) else arrayOf(
-        "b           b",
-        "abba b b abba",
-        " abwaababwaa ",
-        " aawbbybwaa  ",
-        "   abbyaab   ",
-        "  abbbybbba  ",
-        "   aa b aa   ",
-        "    y   y    "
-    )
+    private companion object {
+        val owl=arrayOf(
+            "  b       b  ",
+            "  baaaaaaab  ",
+            "b abbbbbbbab ",
+            "babbybbybbbab",
+            " baayyyyaaab ",
+            "  baawyaab   ",
+            "   bbaaab    ",
+            "    bbbby    "
+        )
+        val moth=arrayOf(
+            "b           b",
+            "abba b b abba",
+            " abwaababwaa ",
+            " aawbbybwaa  ",
+            "   abbyaab   ",
+            "  abbbybbba  ",
+            "   aa b aa   ",
+            "    y   y    "
+        )
+    }
     init { importantForAccessibility=IMPORTANT_FOR_ACCESSIBILITY_NO }
     override fun onDraw(canvas:Canvas) {
+        val reading=observation ?: return
+        val wings=if(reading.owl)owl else moth
         val u=minOf(height/16,width/69)
         if(u<1)return
         val cy=height/2
