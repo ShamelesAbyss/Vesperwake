@@ -23,6 +23,15 @@ private class FieldAnimal(val name:String, val rig:Int, val tint:Int, bitmap:Str
 }
 internal fun localSpecies(kind:Int):String?=fauna.getOrNull(kind-4)?.name
 
+internal fun trailRegionName(regionId:Int)=when(regionId){
+    1->"Lanternfen";2->"Windgrass";3->"Cloudpine";4->"Rimepeak"
+    5->"Sunscar";6->"Vitrial Steppe";7->"Dreadtide";8->"Auroral Sea"
+    9->"Rootlands";10->"Sporewood";11->"Hollow Deeps";12->"Crystal Vault"
+    13->"Buried Ages";14->"Abyssal Crust";15->"Infernum";16->"Cloudgardens";17->"Zephyr Isles";18->"Empyrean Cities";19->"Thunderwreath";20->"Astral Frontier"
+    21->"Flooded Clay Chambers";22->"Unstable Sand Galleries";23->"Deep Crystal Shale"
+    else->"Continental"
+}
+
 private val fauna=arrayOf(
     FieldAnimal("Orbit ray",1,0x8496f6,".......+/......++#/....#####+/..#####*##/++#..####/......#+/.......+"),
     FieldAnimal("Void wyrm",1,0x784797,".#........+/..#....+#@##/..##...###*##/...##.##..@@/#..#####/####..+#"),
@@ -82,14 +91,7 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
     private val spring=a[27]
     val expedition=a[27]==0x54524c31
     val fighting=!expedition && a[10]!=0
-    val region get()=when(regionId){
-        1->"Lanternfen";2->"Windgrass";3->"Cloudpine";4->"Rimepeak"
-        5->"Sunscar";6->"Vitrial Steppe";7->"Dreadtide";8->"Auroral Sea"
-        9->"Rootlands";10->"Sporewood";11->"Hollow Deeps";12->"Crystal Vault"
-        13->"Buried Ages";14->"Abyssal Crust";15->"Infernum";16->"Cloudgardens";17->"Zephyr Isles";18->"Empyrean Cities";19->"Thunderwreath";20->"Astral Frontier"
-        21->"Flooded Clay Chambers";22->"Unstable Sand Galleries";23->"Deep Crystal Shale"
-        else->"Continental"
-    }
+    val region get()=trailRegionName(regionId)
     private val landmark get()=when(a[2]){1->"Wind belfry";2->"Moth stair";else->"Pearl beacon"}
     private fun bearing(dx:Int)=if(dx==0) "center here" else if(dx<0) "W "+(-dx) else "E "+dx
     private fun hint():String {
