@@ -304,6 +304,7 @@ impl VesperWorld {
         if self.roots.hearth.hp <= 0 {
             self.wild.hunt = None;
             self.lift_ticks = 0;
+            self.winding = false;
             self.vy = 0.;
             self.jump_held = false;
             self.mining_progress = 0;

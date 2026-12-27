@@ -6,6 +6,7 @@ use crate::vesper_world::{TILE_EARTH, TILE_LUMEN, TILE_MOSS, TILE_STONE};
 
 mod pithead;
 mod twin_lamps;
+mod winding;
 
 const PRISM_POSTS: i32 = (1 << 3) | (1 << 8);
 const PRISM_LINK: i32 = 1 << 9;
@@ -245,6 +246,26 @@ impl VesperWorld {
             };
             if lit {
                 p[2] |= bit;
+            }
+        }
+        if p[1] & 2 != 0 {
+            let x = atlas.places[1].0;
+            let floor = atlas.winding_floor() - offset;
+            // The second landing can be found before the chapel. Reveal
+            // the brackets only to a visitor inside this actual room.
+            if x.abs_diff(here) <= 4 && ((self.y + 0.72).round() as i32).abs_diff(floor) <= 3
+                && (-16383..=16383).contains(&floor)
+            {
+                p[27] |= (floor + 16384) << 16;
+            }
+            if p[24] & 2 != 0 && self.winding_weights(x, floor) {
+                p[27] |= 1 << 13;
+                if p[2] & 2 != 0 {
+                    p[27] |= 1 << 11;
+                    if self.winding && self.on_winding_line() {
+                        p[27] |= 1 << 12;
+                    }
+                }
             }
         }
         // The low nine bits stay reserved for designated household bars.

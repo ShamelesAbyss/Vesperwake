@@ -551,6 +551,7 @@ impl VesperWorld {
         self.vy = 0.;
         self.jump_held = false;
         self.lift_ticks = 0;
+        self.winding = false;
         self.bell = Default::default();
         self.wild.hunt = None;
         self.cancel_mining();
