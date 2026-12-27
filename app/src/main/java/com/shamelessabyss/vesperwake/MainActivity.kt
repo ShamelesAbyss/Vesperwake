@@ -2607,7 +2607,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     val cursor=AureliaCursor(context,::disarmTargeting)
     val huntFeedback=HuntFeedback(context)
     private data class AimTap(val intent:MobileIntent,val grove:SmartGrove?,val patrol:PatrolLock?,
-        val generation:Long,val tool:Long,val press:StrikePress?,val window:StrikeWindow?)
+        val generation:Long,val tool:Long,val press:StrikePress?,val window:StrikeWindow?,val encounter:AimEncounter)
     private val attackTap=AtomicReference<AimTap?>(null)
     private val groveGrip=GroveGrip()
     private var presentedBuild:BuildPreview?=null
@@ -2724,11 +2724,13 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         if(!intent.aimActive)return
         if(mode==Tile.AIR) {
             val road=p.road
+            val encounter=cursor.encounter
+            if(!encounter.matches(road))return
             val window=if(fieldArmed && road!=null && !road.duel && road.wild!=null)
                 StrikeWindow(p.clockTicks,road.session,fieldStrikes,p.rasterEpoch,p.leviathan?.recovery ?: 0)
                 else null
             attackTap.set(AimTap(intent.copy(mineRequested=true),groveAim(p,intent),cursor.patrol,
-                controlsGeneration,buildModeRevision,if(released==null)cursor.stroke else null,window))
+                controlsGeneration,buildModeRevision,if(released==null)cursor.stroke else null,window,encounter))
         } else {
             val shown=presentedBuild ?: return
             if(shown.generation!=controlsGeneration || shown.material!=mode || shown.status!=PlacementStatus.READY ||
@@ -4013,6 +4015,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             val heldStroke=cursor.stroke
             val tapUse=attackTap.getAndSet(null)?.takeIf { tap ->
                 tap.generation==mineInputGeneration && tap.tool==mineModeRevision &&
+                    tap.encounter.admits(cursor.encounter,latest?.road) &&
                     tap.press?.allows(true,false)!=false &&
                     (tap.window==null || fieldArmed && latest?.road?.duel==false)
             }
@@ -4950,6 +4953,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         return targeted(input,x,y,false,{ tx,ty -> toolCell(this,tx,ty) })==preview.cell
     }
     private fun resolvedControls(castFrame:Frame?=null):MobileIntent {
+        val seen=cursor.encounter
         val touch=mobile
         val remote=hardware
         val aiming=touch.aimActive||remote.aiming
@@ -4963,7 +4967,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         val f=castFrame ?: latest
         if(!BuildConfig.NIGHTFALL || f==null || remote.aiming || armedCamp!=null ||
             stepLease.blocksOrdinary(aimRise))return base
-        return cursor.resolve(base,f.x,f.y,f.road,cast=castFrame!=null)
+        return cursor.resolve(base,f.x,f.y,f.road,cast=castFrame!=null,seen=seen)
     }
     fun hardwareAxes(next:ExternalAxes) {
         if(next.aiming && !hardware.aiming) newBuildAim()

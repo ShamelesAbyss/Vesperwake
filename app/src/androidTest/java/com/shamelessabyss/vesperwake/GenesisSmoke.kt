@@ -4570,6 +4570,8 @@ class GenesisSmoke : Instrumentation() {
                 launch(); button("Jump")
                 runOnMainSync {
                     verifyMobileHudStreamFence()
+                    val view=checkNotNull(resumed).window.decorView
+                    RainwardInputChecks.verify(view.context,view.width,view.height,view.resources.displayMetrics.density,false)
                     verifyControlsSliderSpeech(checkNotNull(resumed))
                     verifyHotbarFocusPaint()
                 }
