@@ -1,5 +1,11 @@
 # Changelog
 
+## In development · [Bellfoundry 0.0.35](release/v0.0.35.md)
+
+- Use five earned braces to reach the star seal in Unified worlds.
+- Read the next ledge, steer across the gap and catch long gusts with a short tap.
+- See the state of the real pier in each ring. An intact arrival can sound a directional chime.
+
 ## In development · [Capstan 0.0.34](release/v0.0.34.md)
 
 - Light the Lantern Supper bank with the first catch to draw the next fish sooner.
