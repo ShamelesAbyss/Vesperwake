@@ -4,6 +4,7 @@ package com.shamelessabyss.vesperwake
 import android.app.Instrumentation
 import java.util.UUID
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
 /** Tiny 142 from an empty landing. Read the same quote as the Build desk.
  * Recreate the runtime before cutting copper, without touching a user slot. */
@@ -50,11 +51,19 @@ internal object PitJourney {
             grove(125)
             walk(42)
             for(y in 2..13) {
+                check((pose[1]+.72).roundToInt()==y)
                 cut(42,y,15)
+                // meta belongs to the tick *before* workMine removed the footing.
+                // Step until we stand on a different block, including the last
+                // fall through the hollow. Only Rust can reveal the chamber.
                 var waits=0
-                while(meta[2] and 1L==0L) {check(++waits<=120);step()}
+                while(meta[2] and 1L==0L || (pose[1]+.72).roundToInt()==y) {
+                    check(++waits<=120) { "No landing after mining row $y at tick ${meta[0]}" }
+                    step()
+                }
             }
-            val sites=checkNotNull(SitePage().sample(sid,meta[0]){read(98).copyInto(it);true})
+            check((pose[1]+.72).roundToInt()==17 && meta[2] and 1L!=0L)
+            val sites=checkNotNull(SitePage().sample(sid,meta[0]){read(SitePage.PAGE).copyInto(it);true})
             val here=checkNotNull(sites.current)
             check(here.code=='8' && here.x==42 && here.y==17)
             fun marks()=HorizonWindow().sample(sid,meta[0],42,meta[1],sites.mask) {
