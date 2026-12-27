@@ -314,6 +314,25 @@ fn aimed_regent_from_home_without_guard_or_strike_buttons() {
         assert_eq!(reopened.presentation_page(96)[23], 1);
         let p = reopened.vesper().wild_frame();
         assert_eq!((p[14], p[12] & 1, p[23]), (0, 1, 1));
+
+        // Pause on each of the first three ticks of a real stag jump.
+        // The mount is temporary, but the earned relic stays unlocked.
+        game.vesper_step_tick(0., false);
+        assert!(game.vesper().is_grounded());
+        for tick in 0..4 {
+            let (x, y, vy, clock, ..) = game.vesper_step_tick(0., tick == 0);
+            assert_eq!(vy < -0.30, tick < 3);
+            assert!(game.vesper().export_pose_valid());
+            let bytes = game.vesper_encode();
+            let live = game.vesper();
+            assert_eq!((live.x, live.y, live.vy, live.clock_ticks), (x, y, vy, clock));
+            reopened.vesper_decode(&bytes).unwrap();
+            let saved = reopened.vesper();
+            assert_eq!((saved.x, saved.y, saved.vy, saved.clock_ticks), (x, y, vy.max(-0.30), clock));
+            assert_eq!(saved.inventory, live.inventory);
+            assert_eq!(reopened.vesper_encode(), bytes);
+            assert_eq!(reopened.presentation_page(96)[23], 1);
+        }
     }
 }
 
