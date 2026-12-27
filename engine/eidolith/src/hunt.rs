@@ -13,6 +13,7 @@ mod flight;
 mod oracle;
 mod plates;
 pub(crate) mod bed;
+mod convergence;
 mod sanctuary;
 mod tactics;
 #[derive(Clone, Debug)]
@@ -267,16 +268,23 @@ impl VesperWorld {
             return Some(Boss::FenCrown);
         }
         if self.seam(x, y) {
-            return Some(if h.blight() == Blight::Nullbloom {
-                Boss::HollowChoir
-            } else {
-                Boss::HoneySaint
+            return self.local_blight(x, y).map(|(kind, _)| {
+                if kind == Blight::Nullbloom {
+                    Boss::HollowChoir
+                } else {
+                    Boss::HoneySaint
+                }
             });
         }
         None
     }
     fn seam_band(&self, x: i32, y: i32) -> bool {
         // Small, bounded bands. An edited floor or a placed lamp insulates the seam.
+        if self.wild.history.as_ref().is_some_and(History::is_native) {
+            return self.native_band(x, y)
+                && self.tile(x, y) > 0
+                && self.tile(x, y) == self.natural(x, y);
+        }
         (x.abs() > 8 || y - self.surface(x) > 8)
             && ((i64::from(x.div_euclid(7)) + self.seed.rem_euclid(7)).rem_euclid(7) == 0
                 || self.world_plan().and_then(|p|p.watershed.as_ref()?.atlas.as_deref())
@@ -363,7 +371,7 @@ impl VesperWorld {
             .wild
             .history
             .as_ref()
-            .filter(|_| self.wild.tools & 1 != 0)
+            .filter(|h| h.is_native() || self.wild.tools & 1 != 0)
         {
             p[23] = h.count() as i32;
             p[24] = h.blight() as i32;
@@ -490,19 +498,25 @@ impl VesperWorld {
                 && p[25] <= 60
                 && p[11] == 0
                 && grounded
-                && !h.has(Boss::HollowChoir)
-                && !h.has(Boss::HoneySaint)
             {
-                let local = (x + self.seed.rem_euclid(7) as i32 * 7).rem_euclid(49);
-                p[13] = match local {
-                    0..=6 => 0,
-                    7..=27 => 6 - local,
-                    _ => 49 - local,
-                };
+                if h.blight() == Blight::Convergence {
+                    self.publish_front(x, h, p);
+                } else if !h.has(Boss::HollowChoir) && !h.has(Boss::HoneySaint) {
+                    let local = (x + self.seed.rem_euclid(7) as i32 * 7).rem_euclid(49);
+                    p[13] = match local {
+                        0..=6 => 0,
+                        7..=27 => 6 - local,
+                        _ => 49 - local,
+                    };
+                }
             }
         } else if self.inventory[3] >= 3 {
-            p[9] = 81;
-            p[26] = 82
+            if p[24] != 0 {
+                p[9] = 99;
+            } else {
+                p[9] = 81;
+                p[26] = 82
+            }
         }
         if grounded && !centered && p[8] == 0 {
             p[8] = 95;
@@ -528,7 +542,15 @@ impl VesperWorld {
         let band = if matches!(p[11], 4 | 9) { -p[11] } else { y };
         // Bind a side cut to the shown face even if only the pack or water changed.
         let face = if p[8] == 84 { p[13] } else { 0 };
+        // Rain can change a contested seam without changing terrain.
+        // A stale summons must not open the other boss or spend its offer.
+        let frontier = if p[24] == 3 {
+            p[11].rotate_left(22) ^ (p[19] & 0x8000)
+        } else {
+            0
+        };
         p[10] = (x.wrapping_mul(173)
+            ^ frontier
             ^ face.wrapping_mul(486187739)
             ^ band.wrapping_mul(73856093)
             ^ p[17].wrapping_mul(16777619)
@@ -585,7 +607,20 @@ impl VesperWorld {
                 }
                 self.wild.pulse = 36;
             }
+            99 => {
+                if self.wild.tools != 0
+                    || !self.wild.history.as_ref().is_some_and(History::is_native)
+                {
+                    return false;
+                }
+                self.inventory[3] -= 3;
+                self.wild.tools = 1;
+                self.wild.pulse = 54;
+            }
             81 | 82 => {
+                if self.wild.history.as_ref().is_some_and(History::is_native) {
+                    return false;
+                }
                 self.inventory[3] -= 3;
                 self.wild.history = Some(History::new(
                     identity(self.continental_key().unwrap()),
@@ -667,8 +702,8 @@ impl VesperWorld {
                     .wild
                     .remedy
                     .is_some_and(|(_, until)| until > self.clock_ticks);
-                // A permanent rematch gift. Exactly one can apply, including
-                // after a process restart. Never accumulated on later claims.
+                // Permanent rematch gifts. A ten-relic Convergence earns
+                // both once, with no stacking on repeat claims or reopen.
                 let ending = self.wild.history.as_ref().and_then(History::ending);
                 // A claimed or abandoned boss can be summoned again before
                 // another tick. A rematch must never inherit its broken plate.
@@ -693,7 +728,7 @@ impl VesperWorld {
                     ) + i32::from(self.keeps(Boss::FenCrown))
                         + i32::from(treated)
                         + self.roots.kit.life()
-                        + i32::from(ending == Some(Blight::GildedRot)),
+                        + i32::from(ending.is_some_and(|b| b.includes(Blight::GildedRot))),
                     effect: 0,
                     timer: 0,
                     surface_in: 0,
@@ -709,7 +744,7 @@ impl VesperWorld {
                         _ => 5,
                     } + self.roots.kit.warning()
                         + i32::from(self.keeps(Boss::HollowChoir))
-                        + i32::from(ending == Some(Blight::Nullbloom))
+                        + i32::from(ending.is_some_and(|b| b.includes(Blight::Nullbloom)))
                         + i32::from(treated && self.world_plan().is_some()),
                 });
                 if !self.keeps(Boss::HoneySaint) {

@@ -570,10 +570,9 @@ impl VesperWorld {
                     amber: 5,
                     forge: k.has(20),
                 };
-                let reason = if matches!(
-                    (n, h.blight()),
-                    (22, Blight::GildedRot) | (23, Blight::Nullbloom)
-                ) {
+                let reason = if (n == 22 && !h.blight().includes(Blight::Nullbloom))
+                    || (n == 23 && !h.blight().includes(Blight::GildedRot))
+                {
                     1
                 } else if !supply.craft(h, LATE[usize::from(n - 20)]) {
                     2
@@ -823,6 +822,61 @@ impl VesperWorld {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn convergence_replays_both_relic_patterns_against_one_seam_inventory() {
+        use crate::{cataclysm::Difficulty, genesis::Size, worldforge::WorldKey};
+        let key = WorldKey {
+            seed: 541,
+            size: Size::Tiny,
+            id: [26; 16],
+        };
+        let mut w = VesperWorld::begin_forged(key, 1, Default::default()).unwrap();
+        let mut history = History::native(
+            crate::wild::identity(key),
+            Difficulty::Medium,
+            Blight::Convergence,
+        );
+        for boss in Boss::ALL {
+            history.defeat(boss).unwrap();
+        }
+        // Provenance fixture only. Use actual admitted stone coordinates
+        // for a full 20 silver / 13 slag purse, then replay all six crafts.
+        let mut kit = Kit::default();
+        let offset = w.world_plan().unwrap().y_offset;
+        'search: for y in (0..512).rev() {
+            for x in -160..160 {
+                let Some(ore) = history.deposit(x, y, false) else {
+                    continue;
+                };
+                let i = usize::from(ore == Mineral::Dawnslag);
+                if kit.stock[i] < [20, 13][i] && w.kit_rock(x, y - offset) {
+                    kit.seams.insert((x, y - offset));
+                    kit.stock[i] += 1;
+                }
+                if kit.stock[..2] == [20, 13] {
+                    break 'search;
+                }
+            }
+        }
+        assert_eq!(kit.seams.len(), 33);
+        kit.stock[2..].fill(5);
+        w.wild.history = Some(history);
+        w.wild.tools = 1;
+        w.roots.kit = kit;
+        for n in 20..=25 {
+            assert!(w.kit_use(229 + n));
+            assert!(w.kit_use(212));
+            assert!(!w.kit_use(212));
+            if matches!(n, 22 | 23) {
+                assert!(w.kit_use(213));
+            }
+            assert!(Kit::read(&w.roots.kit.encode()).unwrap().valid_for(&w));
+        }
+        let worn = &w.roots.kit;
+        assert_eq!(worn.stock, [0; 4]);
+        assert!(worn.wearing(22) && worn.wearing(23));
+    }
 
     #[test]
     fn melee_arcs_trade_width_for_recovery_and_shields_need_a_free_hand() {

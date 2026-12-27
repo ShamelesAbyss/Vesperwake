@@ -39,6 +39,7 @@ impl Ground {
                 self.ward != Ward::Firebreak
                     && matches!(self.material, Matter::Soil | Matter::Reef | Matter::Stone)
             }
+            Blight::Convergence => false,
         }
     }
 }
@@ -83,15 +84,20 @@ fn index(x: i32, y: i32) -> usize {
 }
 impl Field {
     pub fn empty(h: &History, key: Chunk) -> Option<Self> {
-        if !h.id.world.contains(
-            key.x.checked_mul(CHUNK_SIDE)?,
-            key.y.checked_mul(CHUNK_SIDE)?,
-        ) {
+        Self::in_territory(h, key, h.blight)
+    }
+    pub(crate) fn in_territory(h: &History, key: Chunk, kind: Blight) -> Option<Self> {
+        if !h.blight.includes(kind)
+            || !h.id.world.contains(
+                key.x.checked_mul(CHUNK_SIDE)?,
+                key.y.checked_mul(CHUNK_SIDE)?,
+            )
+        {
             return None;
         }
         Some(Self {
             id: h.id,
-            kind: h.blight,
+            kind,
             key,
             epoch: 0,
             levels: [0; AREA],
@@ -140,7 +146,7 @@ impl Field {
         ground: impl Fn(i32, i32) -> Option<Ground>,
         halo: impl Fn(i32, i32) -> Option<u8>,
     ) -> Option<Self> {
-        if self.id != h.id || self.kind != h.blight {
+        if self.id != h.id || !h.blight.includes(self.kind) {
             return None;
         }
         let evolved = h.age() == Age::Ascension;
@@ -200,6 +206,7 @@ impl Field {
                             }) + if g.damp { 17 } else { 0 }
                         }
                     }
+                    Blight::Convergence => return None,
                 };
             }
             if chance > 0 {
@@ -224,7 +231,7 @@ impl Field {
         site: bool,
     ) -> Option<Manifestation> {
         let s = self.level(x, y)?;
-        if self.id != h.id || self.kind != h.blight || !g.accepts(self.kind) || s == 0 {
+        if self.id != h.id || !h.blight.includes(self.kind) || !g.accepts(self.kind) || s == 0 {
             return None;
         }
         let evolved = h.age() == Age::Ascension;
@@ -257,6 +264,7 @@ impl Field {
                 Exposure::Infect(s),
                 Boss::HoneySaint,
             ),
+            Blight::Convergence => return None,
         };
         Some(Manifestation {
             growth,
