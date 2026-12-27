@@ -9,6 +9,7 @@ import android.os.SystemClock
 import android.view.InputDevice
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewConfiguration
 import android.view.accessibility.AccessibilityNodeInfo
 import java.io.File
 import java.util.concurrent.atomic.AtomicReference
@@ -171,6 +172,146 @@ internal class WaterJourney(
         }
         tap(checkNotNull(hit))
     }
+
+    // The upgrade leg really runs the old application. Detect the published
+    // strip, not the instrumentation APK's own version or available classes.
+    private val oldStrip by lazy {
+        args.getString("fromBuild")=="30013" ||
+            labels().any { it.enabled && it.label in listOf("Actions","Grove","Market") }
+    }
+
+    private fun visibleText(label:String)=search { it.text?.toString()==label && !it.isClickable }!=null
+
+    /** The compact Pack's More leaf, the drawer and the desk are scrollable.
+     * Swipe their visible viewport rather than tapping a clipped or moving row.
+     * Even scrolling goes through touchscreen events on the foreground app. */
+    private fun sheetRow(label:String,click:Boolean=true,up:Boolean=false,ms:Long=9000,
+                         match:(String)->Boolean={ it==label }):Action {
+        var nextSwipe=now()+450
+        var observed:Action?=null
+        var stableAt=now()
+        until(ms,label) {
+            val node=search { match(it.text?.toString().orEmpty()) && it.isClickable==click &&
+                it.refresh() && it.isVisibleToUser && it.isEnabled && it.isClickable==click &&
+                match(it.text?.toString().orEmpty()) }
+            fun scroll(n:AccessibilityNodeInfo)=n.isScrollable && n.className=="android.widget.ScrollView"
+            val viewport=(if(node==null)search(::scroll) else
+                generateSequence(node.parent) { it.parent }.firstOrNull(::scroll))?.let { action(it).box }
+            val current=node?.let(::action)?.takeIf { a ->
+                (!click || a.enabled) && (viewport==null || a.box.intersect(viewport)) &&
+                    a.box.height()>=field.resources.displayMetrics.density*8
+            }
+            if(current!=observed) {
+                observed=current
+                stableAt=now()
+            }
+            if(current!=null)return@until !click ||
+                now()-stableAt>=maxOf(260,ViewConfiguration.getDoubleTapTimeout()).toLong()+30
+            if(viewport!=null && now()>=nextSwipe) {
+                val x=viewport.exactCenterX()
+                val span=viewport.height()*(if(up)-.56f else .56f)
+                val y=viewport.exactCenterY()+span/2
+                send(MotionEvent.ACTION_DOWN,x,y)
+                try {
+                    for(i in 1..7) {
+                        SystemClock.sleep(24)
+                        send(MotionEvent.ACTION_MOVE,x,y-span*i/7)
+                    }
+                    SystemClock.sleep(95)
+                } finally { send(MotionEvent.ACTION_UP) }
+                nextSwipe=now()+500
+            }
+            false
+        }
+        return checkNotNull(observed)
+    }
+
+    private fun resumeField() {
+        cached=null
+        val tick=frame().tick
+        until(7000,"resumed gameplay") {
+            frame().tick>tick && search { it.contentDescription?.startsWith(prefix)==true }!=null
+        }
+    }
+
+    private fun profession(name:String) {
+        if(oldStrip) { tap(prompt(name));return }
+        if(name=="Trail") {
+            labels().firstOrNull { it.enabled && it.label=="Trail" }?.let { tap(it);return }
+        }
+        button("Pack")
+        until(9000,"Pack actions or compact More") {
+            search { it.isClickable && it.text?.toString() in listOf("Actions","More") }!=null
+        }
+        if(search { it.isClickable && it.text?.toString()=="Actions" }==null) {
+            button("More")
+            until(6000,"More leaf") { search { it.isClickable && it.text?.toString()=="Back" }!=null }
+        }
+        tap(sheetRow("Actions"))
+        until(7000,"Quick actions drawer") { visibleText("Quick actions") }
+        tap(sheetRow(if(name=="Camp")"Cabin" else name))
+        if(name=="Market") {
+            until(9000,"merchant quote") { visibleText("Market") &&
+                (visibleText("Bank keeper\nRiver market") || visibleText("House keeper\nHome stall")) }
+        } else {
+            resumeField()
+            if(name!="Trail")until(6000,"$name ribbon") { labels().any { it.enabled && it.label=="Trail" } }
+        }
+    }
+
+    private fun closeMarket() {
+        tap(sheetRow("Close",up=true))
+        resumeField()
+    }
+
+    private fun purse(amount:Long) {
+        sheetRow(if(amount<100)"$amount copper" else "Purse  ·  $amount copper",click=false)
+    }
+
+    private fun confirmOrder(coins:Boolean) {
+        tap(sheetRow(if(coins)"Confirm trade" else "Confirm"))
+        until(15000,"saved market transaction") {
+            check(!visibleText("Confirmed · save unverified, stay here and retry") &&
+                !visibleText("No change · review the fresh offer")) { "Trade was refused or failed verified saving" }
+            visibleText("Confirmed · saved")
+        }
+    }
+
+    private fun verifyNoRecovery() {
+        // Check the service catalogue, even when a purchase tab was selected
+        // by default. Include rows below the visible part of the scroll pane.
+        fun listed(label:String):Boolean {
+            val root=checkNotNull(ui.rootInActiveWindow)
+            check(root.packageName?.toString()==test.targetContext.packageName)
+            fun contains(node:AccessibilityNodeInfo):Boolean =
+                node.isClickable && node.text?.toString()==label ||
+                    (0 until node.childCount).any { node.getChild(it)?.let(::contains)==true }
+            return contains(root)
+        }
+        check(listed("Buy") && listed("Sell"))
+        if(listed("Services")) {
+            tap(sheetRow("Services"))
+            until(6000,"Services selected") { search { it.isSelected && it.text?.toString()=="Services" }!=null }
+        }
+        check(!listed("Recover pack") && !listed("Recover coins"))
+    }
+
+    private fun trade(item:String,price:Int):Long {
+        val sale=price>0
+        tap(sheetRow(if(sale)"Sell" else "Buy"))
+        val total=if(sale)"Earn $price copper" else "Pay "+(-price)+" copper"
+        tap(sheetRow("$item\n$total"))
+        until(6000,"review $item") { visibleText("Review") }
+        sheetRow(if(sale)"Receive $price copper" else total,click=false)
+        val projection="Balance after trade  ·  "
+        val after=sheetRow("projected balance",click=false) { it.startsWith(projection) }
+            .label.removePrefix(projection).removeSuffix(" copper").toLong()
+        confirmOrder(true)
+        purse(after)
+        log("confirmed $item at $after copper")
+        return after
+    }
+
     private fun save() {
         button("Pause")
         button("Save")
@@ -548,7 +689,7 @@ internal class WaterJourney(
             until(maxOf(5000L,n*90L),"clock +$n"){frame().tick>=tick+n}
         }
         fun hit(s:String){
-            tap(prompt(s))
+            if(s=="River" || s=="Dig" || s=="Trail")profession(s) else tap(prompt(s))
             waitForTicks(12)
             log("after $s "+labels())
         }
@@ -604,7 +745,7 @@ internal class WaterJourney(
                 hit("River")
                 watch("dry")
                 hit("Nodule")
-                tap(prompt("Trail"))
+                profession("Trail")
                 duel("Call Reed")
                 hit("River")
                 watch("seal")
@@ -643,7 +784,7 @@ internal class WaterJourney(
                 watch("rush")
                 hit("Set grate")
                 watch("meter")
-                tap(prompt("Trail"))
+                profession("Trail")
                 tap(prompt("Chime lift"))
                 walk(0,true)
                 until(7000,"home"){frame().grounded}
@@ -658,7 +799,7 @@ internal class WaterJourney(
             until(6000,"$n simulation ticks"){frame().tick>=t+n}
         }
         fun selectTab(s:String){
-            tap(prompt(s))
+            profession(s)
             SystemClock.sleep(400)
             log("opened $s "+labels())
         }
@@ -700,12 +841,19 @@ internal class WaterJourney(
                 if(args.containsKey("tree"))walk(0)
                 selectTab("Market")
                 photo("offer")
-                // The upgrade route first drives the actual merged Preview 08.
-                // Its labels predate the balance forecasts shown in the new market.
-                val prior=args.getString("fromBuild")=="30013"
-                hit(if(prior) "Sell 100C" else "Sell1 +100C")
-                photo("bronze")
-                prompt(if(prior) "Lamp 40C" else "Lamp -40C")
+                if(oldStrip) {
+                    // The upgrade route first drives the actual merged Preview 08.
+                    val prior=args.getString("fromBuild")=="30013"
+                    hit(if(prior) "Sell 100C" else "Sell1 +100C")
+                    photo("bronze")
+                    prompt(if(prior) "Lamp 40C" else "Lamp -40C")
+                } else {
+                    check(trade("Timber  ·  1 log",100)==100L)
+                    photo("bronze")
+                    tap(sheetRow("Buy"))
+                    sheetRow("Lamp  ·  1 Lumen\nPay 40 copper")
+                    closeMarket()
+                }
                 if(args.getString("kit")=="on"){
                     selectTab("Kit")
                     hit("Next")
@@ -718,8 +866,30 @@ internal class WaterJourney(
             "camp","homecheck"->{
                 if(route=="camp"){
                     selectTab("Market")
-                    hit("Soil2 -10C")
-                    hit("Soil2 -10C")
+                    // The quote includes the balance after this purchase. A
+                    // second tap on the previous revision is deliberately
+                    // rejected. Wait for both the stock and the next quote.
+                    if(oldStrip)repeat(2) {
+                        val before=frame().earth
+                        val offer=prompt("Soil2 -10C = ")
+                        val balance=offer.label.substringAfterLast("= ").toInt()
+                        tap(offer)
+                        until(4500,"two earth and a fresh soil quote") {
+                            frame().earth==before+2 &&
+                                labels().any { it.enabled && it.label=="Soil2 -10C = ${balance-10}" }
+                        }
+                        log("soil received at balance $balance")
+                    } else repeat(2) { n ->
+                        val before=frame().earth
+                        if(n>0)selectTab("Market")
+                        purse(100L-n*10)
+                        check(trade("Soil  ·  2 earth",-10)==90L-n*10)
+                        // A refreshed, still-purchasable card has no sold-out or
+                        // capacity suffix. Check actual tile stock after resume.
+                        sheetRow("Soil  ·  2 earth\nPay 10 copper")
+                        closeMarket()
+                        until(4500,"two earth and a fresh soil quote") { frame().earth==before+2 }
+                    }
                     photo("soil")
                     walk(args.getString("campColumn")?.toInt() ?: 2)
                     waitTicks(12)
@@ -745,7 +915,15 @@ internal class WaterJourney(
                 }
                 if(args.getString("terrain")=="4" && args.getString("seed")=="2047400137" &&
                     args.getString("campColumn")=="294") {
-                    NightLoft.replay(route,frame(),::hit,{labels().map { it.label }},::photo)
+                    fun enterLoft() {
+                        selectTab("Market")
+                        check(visibleText("House keeper\nHome stall"))
+                        purse(80)
+                        closeMarket()
+                        selectTab("Loft")
+                    }
+                    NightLoft.replay(route,frame(),::hit,{labels().map { it.label }},::photo,
+                        if(oldStrip)null else ::enterLoft)
                 }
             }
             "shaft","brace"->{
@@ -804,6 +982,7 @@ internal class WaterJourney(
             "recover"->{
                 selectTab("Market")
                 photo("marker")
+                if(!oldStrip)closeMarket()
                 // Reach the sling from the bank nearest spawn on either route.
                 val rim=if(shaft<0) shaft+1 else shaft-1
                 // A previous attempt may have slipped off the edge. Use the
@@ -813,16 +992,31 @@ internal class WaterJourney(
                     tap(prompt("Chime lift"))
                     walk(rim,true)
                     until(6000,"bank after lift"){frame().grounded && frame().y<9.0}
-                    selectTab("Market")
+                    if(oldStrip)selectTab("Market")
                 } else walk(rim,true)
-                prompt("Recover")
-                photo("pack")
-                hit("Recover")
-                check(labels().none{it.label=="Recover"})
-                photo("owned")
+                if(oldStrip) {
+                    prompt("Recover")
+                    photo("pack")
+                    hit("Recover")
+                    check(labels().none{it.label=="Recover"})
+                    photo("owned")
+                } else {
+                    selectTab("Market")
+                    tap(sheetRow("Services"))
+                    tap(sheetRow("Recover pack"))
+                    photo("pack")
+                    confirmOrder(false)
+                    verifyNoRecovery()
+                    photo("owned")
+                    closeMarket()
+                }
                 walk(0,true)
                 val old=frame().lumen
-                hit("Lamp -40C")
+                if(oldStrip)hit("Lamp -40C") else {
+                    selectTab("Market")
+                    trade("Lamp  ·  1 Lumen",-40)
+                    closeMarket()
+                }
                 until(4500,"bought one lamp"){frame().lumen==old+1}
                 photo("receipt")
             }
@@ -830,6 +1024,7 @@ internal class WaterJourney(
                 selectTab("Market")
                 photo("ledger")
                 check(frame().lumen>0)
+                if(!oldStrip)closeMarket()
                 selectTab("Grove")
                 photo("return")
                 selectTab("Dig")
@@ -971,8 +1166,9 @@ internal class WaterJourney(
                 check(frame().lumen==expected)
                 log("purchased lamp still installed, loose stock="+expected)
                 selectTab("Market")
-                check(labels().none{it.label=="Recover"})
+                if(oldStrip)check(labels().none{it.label=="Recover"}) else verifyNoRecovery()
                 photo("cleared")
+                if(!oldStrip)closeMarket()
             }
         }
     }
@@ -1241,6 +1437,10 @@ internal class WaterJourney(
             for(name in keys.subList(keys.indexOf(from),keys.indexOf(to)+1)) {
                 stage=name
                 log("start")
+                // Lifts and alternate survey routes used to occupy the idle
+                // strip. Reveal them deliberately through the same player UI.
+                if(name in listOf("trail","return","depth","echo","tongue","regent") && !oldStrip)
+                    profession("Trail")
                 legs.getValue(name)()
                 log("done")
             }

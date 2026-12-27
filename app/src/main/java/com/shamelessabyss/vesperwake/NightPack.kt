@@ -36,6 +36,7 @@ internal class NightPack(
     private val road:WaterRoad?,
     private val hasBook:Boolean
 ) {
+    var onActions:(()->Unit)?=null
     var onBuild:(()->Unit)?=null
     enum class Action { PACK, MAP, JOURNAL, CRAFT }
     var fieldArmed=false
@@ -217,6 +218,7 @@ internal class NightPack(
         footer.apply {
             // Never leave a dead or fighting party via a work shortcut.
             if(page!=null && !page.dead && road!=null) {
+                if(road.expedition && !road.duel && !road.fighting)addView(button("Actions"){ onActions?.invoke() })
                 if(road.expedition && !road.duel && !road.fighting)addView(button("Build"){ onBuild?.invoke() })
                 for(index in listOf(1,2,3,6,4,5,0)) {
                     if(index!=6 && index>=page.tabCount) continue
@@ -507,6 +509,7 @@ internal class NightPack(
 
     var homePlan:HomePlan?=null
     var onHomeWork:(HomePlan,HomePlan.Work)->Boolean={_,_->false}
+    fun openHousePlan()=openLeaf(Leaf.HOME)
     private fun homeButton()=button("House plan",true){ openLeaf(Leaf.HOME) }
 
     /** A single in-place review. Its first button always cancels when tapped twice.
@@ -628,7 +631,7 @@ internal class NightPack(
         }
     }
 
-    /** Standard Market offers remain on the live action strip. The paused
+    /** Standard Market offers open in a separate confirmation sheet. The paused
      * commission book needs an explicit confirmation and a fresh HSE1 check. */
     private fun drawMarket() {
         val snap=stores
@@ -645,7 +648,7 @@ internal class NightPack(
                 if(receipt!=null)content.full(text(receipt.announcement,teal,15f,true))
             }
             if(canVisit)content.full(button("Open Market",true){onRoad(checkNotNull(road).session,3)})
-            if(stall.offers.isNotEmpty() && receipt==null)content.full(text("Choose an offer in the live Market.",lilac))
+            if(stall.offers.isNotEmpty() && receipt==null)content.full(text("Open Market and review an offer before confirming.",lilac))
             val workers=mutableListOf<View>()
             for(who in NightStores.Trader.entries) {
                 if(boards==null || boards<who.boards)continue

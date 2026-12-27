@@ -316,7 +316,8 @@ class MainActivity : Activity(), MenuSaveOwner {
                     }
                 }
                 sheet.section("Settings")
-                deck?.let { layer -> sheet.row("Edit HUD layout") { replaceDialog(layer.editor(this)) } }
+                deck?.let { layer -> sheet.row("Edit HUD layout",{ replaceDialog(layer.editor(this)) },
+                    "HUD style",{ replaceDialog(layer.appearance(this)) }) }
                 if(BuildConfig.NIGHTFALL)sheet.row("Targeting profile",{ replaceDialog(field.cursor.settings(this)) },
                     "Combat effects",{ replaceDialog(field.huntFeedback.settings(this)) })
                 if(BuildConfig.NIGHTFALL)sheet.row("Graphics & performance") {
@@ -1793,6 +1794,15 @@ class MainActivity : Activity(), MenuSaveOwner {
                 nativeControl("Cycle profile",""){field.cursor.cycle();deck?.requestLayout()})
             val mount=nativeControl("Mount","") { field.skill(260) }
             val saddle=SaddleButton(mount,field::saddlePress,field::requestEvade)
+            field.openActions={ kind->when(kind){
+                FieldChoice.BUILD->openBuildDesk()
+                FieldChoice.TRADE->showMerchant()
+                else->showActions(true)
+            } }
+            val hand=nativeControl("Interact","") { field.interact() }.apply{
+                tooltipText="Hold for actions"
+                setOnLongClickListener { showActions();true }
+            }
             val layer=NightDeck(this,face,hotbar,
                 nativeControl("Survey","⌖") { showNightMap() },
                 nativeControl("Pack","▣") { showNightPack() },
@@ -1801,12 +1811,14 @@ class MainActivity : Activity(), MenuSaveOwner {
                 nativeControl("Hook","") { field.skill(259) },
                 mount,
                 nativeControl("Ward","") { field.skill(261) },
-                nativeControl("Interact","") { field.interact() },aux,field.cursor) { field.arrangeDeck(it) }
+                hand,aux,field.cursor) { field.arrangeDeck(it) }
             field.onCombatHud={ road,resolve,lumen,scene,sight ->
                 val evade=field.evadeDisplay()
                 saddle.update(evade)
+                layer.contextual(field.handLabel(road))
                 layer.combat(road,resolve,field.fieldArmed,field.mode,lumen,scene,evade,sight)
             }
+            field.notices=layer.notices
             deck=layer
             layer.refreshHero(hero)
             field.onPortraitKit={ face.showKit(it,compact=true) }
@@ -1916,6 +1928,71 @@ class MainActivity : Activity(), MenuSaveOwner {
         }
     }
 
+    private fun showActions(drawer:Boolean=false) {
+        val owner=field
+        val road=owner.packRoad() ?: return
+        val page=road.roots ?: return
+        if(page.dead || !owner.gameplayAllowed || dialog!=null)return
+        val routes=(0 until page.tabCount).toMutableList()
+        routes.add(6)
+        if(page.tabCount==6)routes.add(8)
+        routes.addAll(listOf(9,10,11,12,13))
+        val extras=linkedMapOf<Int,String>()
+        if(!page.open){
+            if(road.actionable)extras[21]=road.prompt()
+            for(i in 3..5)if(road.slot(i)!=0)extras[20+i]=road.command(i)
+        }
+        val prefs=controls.read()
+        hardware.reset()
+        val wheel=ActionRose.dialog(this,page.page,routes.toIntArray(),drawer,!prefs.reduceWeatherMotion,prefs.haptics,extras){id->
+            owner.post {
+                if(owner!==field || owner.packRoad()?.session!=road.session || dialog!=null || !owner.gameplayAllowed)return@post
+                when(id){
+                    3->showMerchant()
+                    9->openBuildDesk()
+                    10,11,13->showNightPack(destination=id)
+                    12->showNightMap()
+                    in 21..25->owner.chooseExtra(road,id-20)
+                    else->owner.navigatePackTab(road.session,id)
+                }
+            }
+        }
+        presentModal(wheel,Panel.BACKPACK)
+    }
+
+    private fun showMerchant() {
+        val owner=field
+        val sid=owner.packRoad()?.takeIf{it.roots?.dead==false}?.session ?: return
+        hardware.reset()
+        val lease=AtomicBoolean(true)
+        val slot=FrameLayout(this)
+        val window=FieldworkSkin.builder(this).setView(slot).create()
+        var store:MarketDesk?=null
+        fun update(order:MarketOrder?) {
+            if(owner===field && ownsModal(window))owner.marketSite(lease,sid,order){page,quote,message->
+                if(owner===field && ownsModal(window)){
+                    val sheet=store
+                    if(sheet==null) {
+                        val next=MarketDesk(this,page,quote,::update){window.dismiss()}
+                        store=next
+                        slot.removeAllViews()
+                        slot.addView(next,FrameLayout.LayoutParams(-1,-1))
+                    }else sheet.refresh(page,quote,message)
+                }
+            }
+        }
+        slot.addView(TextView(this).apply {
+            text="Reading the stall…";gravity=Gravity.CENTER; setTextColor(FieldworkSkin.amber)
+        })
+        slot.addOnAttachStateChangeListener(object:View.OnAttachStateChangeListener{
+            override fun onViewAttachedToWindow(v:View)=Unit
+            override fun onViewDetachedFromWindow(v:View){lease.set(false)}
+        })
+        replaceDialog(window)
+        window.window?.setLayout(-1,-1)
+        update(null)
+    }
+
     private fun openBuildDesk() {
         val owner=field
         if(owner.packRoad()?.let{ it.expedition && !it.duel && !it.fighting && it.roots?.dead==false }!=true)return
@@ -1939,7 +2016,7 @@ class MainActivity : Activity(), MenuSaveOwner {
         update(null,IntArray(0))
     }
 
-    private fun showNightPack(gear:Boolean=false) {
+    private fun showNightPack(gear:Boolean=false,destination:Int=11) {
         if(dialog!=null || !field.gameplayAllowed) return
         val owner=field
         hardware.reset()
@@ -1947,6 +2024,10 @@ class MainActivity : Activity(), MenuSaveOwner {
         val sheet=NightPack(this,backpackCatalog(),owner.mode,hero,gear,owner.packRoad(),owner.hasPatternBook())
         val win=sheet.window
         fun live()=owner===field && ownsModal(win)
+        sheet.onActions={ if(live()){
+            win.dismiss()
+            owner.post { if(owner===field)showActions(true) }
+        } }
         sheet.onBuild={ if(live())openBuildDesk() }
         sheet.fieldArmed=owner.fieldArmed
         sheet.kilnAvailable=owner.hasKiln()
@@ -1987,8 +2068,10 @@ class MainActivity : Activity(), MenuSaveOwner {
             NightPack.Action.CRAFT -> showPanel(Panel.WORKSHOP)
         } }
         sheet.onRoad={ session,page -> if(live()) {
-            owner.navigatePackTab(session,page)
-            win.dismiss()
+            if(page==3)showMerchant() else {
+                owner.navigatePackTab(session,page)
+                win.dismiss()
+            }
         } }
         sheet.onEquip={ tile -> if(live()) {
             selectTool(tile)
@@ -2003,6 +2086,8 @@ class MainActivity : Activity(), MenuSaveOwner {
         presentModal(win,Panel.BACKPACK)
         if(live()) {
             sheet.place()
+            if(destination==10)sheet.openHousePlan()
+            if(destination==13)sheet.showExpeditionJournal()
             if(sheet.kilnAvailable)owner.readKiln { if(live())sheet.showKiln(it) }
             owner.readNightStores({ quote -> if(live())sheet.houseOrders=quote },
                 { plan -> if(live())sheet.homePlan=plan }) { stores ->
@@ -2759,7 +2844,55 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         }
         ability.offer(SkillTap(action,vector,controlsGeneration.toLong(),road))
     }
+    var notices:FieldNotices?=null
+    @Volatile private var noticeWorld:java.util.UUID?=null
+    var openActions:((Int)->Unit)?=null
+    private var promptOwner:WaterRoad?=null
+    private var promptChoice=0
+    private var promptGeneration=-1L
+    private var nearbySession=0L
+    private var nearbyAt=-1L
+    private var nearbyHint=0
+    @Volatile private var pageActivityUntil=0L
+    fun handLabel(road:WaterRoad?):String =
+        if(road===promptOwner)FieldChoice.label(road,promptChoice) else ""
+
+    fun chooseExtra(road:WaterRoad,side:Int){
+        if(active && !menuGate.open && road.session==nativeWorldSessionId && !road.duel && road.permits(side))
+            roadTap.compareAndSet(null,RoadTap(road,controlsGeneration,side))
+    }
+    private fun touchPage(){
+        pageActivityUntil=android.os.SystemClock.uptimeMillis()+18_000L
+    }
+    private fun presentedChoice(road:WaterRoad?,frame:Frame) {
+        promptOwner=null
+        if(road?.roots==null || road.duel || road.roots.dead || frame.bell?.site!=null ||
+            frame.exhausted || menuGate.open || !atPlayerCamera() || lumenOverlay.isOpen)return
+        val input=resolvedControls()
+        val claim=frame.vault?.verb==VaultSign.TAKE
+        val tree=if(input.aimActive)groveAim(frame,input)?.side ?: 0 else 0
+        promptChoice=FieldChoice.best(road,mode,fieldArmed,input.aimActive,road.roots.siteHint,claim,
+            tree,presentedBuild?.status==PlacementStatus.READY)
+        promptOwner=road
+        promptGeneration=controlsGeneration
+    }
     fun interact(){
+        if(!gameplayAllowed || !atPlayerCamera() || lumenOverlay.isOpen)return
+        val shown=promptOwner
+        if(shown!=null && promptGeneration==controlsGeneration && shown.session==nativeWorldSessionId){
+            val choice=promptChoice
+            when(choice){
+                FieldChoice.ROSE->openActions?.invoke(0)
+                FieldChoice.BUILD,FieldChoice.TRADE->openActions?.invoke(choice)
+                FieldChoice.FISH->navigatePackTab(shown.session,3)
+                FieldChoice.GROVE->navigatePackTab(shown.session,1)
+                FieldChoice.VAULT->latest?.vault?.takeIf{it.verb==VaultSign.TAKE}?.let{
+                    roadTap.compareAndSet(null,RoadTap(shown,controlsGeneration,0,it))
+                }
+                in 1..9->{touchPage();roadTap.compareAndSet(null,RoadTap(shown,controlsGeneration,choice))}
+            }
+            return
+        }
         val target=currentRoad()
         if(target!=null){
             val s=target.state
@@ -3036,12 +3169,12 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private val colors = intArrayOf(0, 0xff437e70.toInt(), 0xff4c3255.toInt(), 0xff27233f.toInt(), 0xff472f62.toInt(), 0xff17112a.toInt())
     private val tileKinds = Tile.entries
     @Volatile private var area = Area(10, 10, 24f)
-    private var trailOpenUntil=0L
-    private var trailOrigin=0.0
-    private data class RoadTarget(val state:WaterRoad,val generation:Long,val left:Float,val top:Float,val w:Float,val h:Float,val compact:Boolean=false) {
-        fun contains(x:Float,y:Float)=(!state.duel || y>=top+h) && x in left..left+w && y in top..top+h*(if(compact)1 else if(state.roots!=null)3 else if(state.extra)2 else 1)
+    @Volatile private var trailOpenUntil=0L
+    private data class RoadTarget(val state:WaterRoad,val generation:Long,val left:Float,val top:Float,val w:Float,val h:Float,val compact:Boolean=false,val ribbon:FieldRibbon?=null) {
+        fun contains(x:Float,y:Float)=(!state.duel || y>=top+h) && x in left..left+w && y in top..top+h*(if(compact || ribbon!=null)1 else if(state.roots?.dead==true)3 else if(state.extra)2 else 1)
         fun button(x:Float,y:Float):Int{
             val f=(x-left)/w
+            if(ribbon!=null)return ribbon.side(f)
             if(compact)return state.shortcut((f*state.shortcutCount).toInt().coerceAtMost(state.shortcutCount-1))
             state.roots?.let {
                 val side=it.extraSide(f,((y-top)/h).toInt())
@@ -3060,6 +3193,33 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     var onPortraitKit:((RootsPanel?)->Unit)?=null
     // Commands are accepted only from the current paused menu. A detached
     // Activity cannot replay a paid stroke into a subsequently opened world.
+    fun marketSite(lease:AtomicBoolean,sid:Long,order:MarketOrder?,deliver:(IntArray,IntArray?,String)->Unit) {
+        val gate=menuGate
+        fun live()=lease.get() && active && gate.open && gate===menuGate && sid>0 && sid==nativeWorldSessionId
+        WorldLane.worker.execute {
+            if(!live())return@execute
+            val rt=nativeWorldRuntime ?: return@execute
+            fun read(page:Int)=IntArray(28).takeIf{rt.waterRoad(sid,page,0,RootsPanel.QUERY,it)==0}
+            var page=read(3) ?: IntArray(28)
+            var quote=read(113)
+            val answer=if(order==null)"" else {
+                val ok=live() && allowSave && !encounter.isExhausted && atPlayerCamera() && rustBellSite==null &&
+                    page[7]>0 && order.matches(page,quote) && order.verb !in setOf(160,168) &&
+                    rt.waterRoad(sid,order.revision,order.verb,0,IntArray(28))==1
+                page=read(3) ?: IntArray(28)
+                quote=read(113)
+                if(ok) {
+                    world?.syncFromNativeSnapshot()
+                    if(save())"Confirmed · saved" else "Confirmed · save unverified, stay here and retry"
+                } else "No change · review the fresh offer"
+            }
+            post { if(live()){
+                if(answer.startsWith("Confirmed")) tactile()
+                deliver(page,quote,answer)
+            } }
+        }
+    }
+
     fun buildSite(lease:AtomicBoolean,prior:BuildWindow?,edits:IntArray,deliver:(BuildWindow?,String)->Unit) {
         val sid=nativeWorldSessionId
         val gate=menuGate
@@ -3134,11 +3294,13 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
 
     fun packRoad():WaterRoad?=latest?.road?.takeIf { it.session==nativeWorldSessionId && it.roots!=null }
     fun navigatePackTab(session:Long,page:Int) {
+        touchPage()
+        trailOpenUntil=if(page==0)android.os.SystemClock.uptimeMillis()+45_000L else 0L
         WorldLane.worker.execute {
             val road=packRoad() ?: return@execute
             val panel=road.roots ?: return@execute
             if(active && session==road.session && !panel.dead &&
-                (page in 0 until panel.tabCount || page==6)) rootsTab=page
+                (page in 0 until panel.tabCount || page==6 || page==8 && panel.tabCount==6)) rootsTab=page
         }
     }
 
@@ -3326,6 +3488,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     @Volatile private var fringePrepared=0
     private fun rootsSnapshot(rt:EidolithNativeRuntime,sid:Long,wild:IntArray,left:Int,cols:Int):RootsPanel?{
         fun read(page:Int)=rt.waterRoad(sid,page,0,RootsPanel.QUERY,rootsScratch)==0
+        if(rootsTab!=0 && android.os.SystemClock.uptimeMillis()>pageActivityUntil && latest?.road?.roots?.dead!=true)rootsTab=0
         var page=rootsTab
         if(!read(page.coerceAtLeast(1)) || rootsScratch[0]!=RootsPanel.QUERY)return null
         if(rootsScratch[7]==0 && page!=3){
@@ -3334,6 +3497,11 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             if(!read(3))return null
         }
         val p=rootsScratch.copyOf()
+        val tick=world?.clockTicks ?: 0L
+        if(page==0 && (sid!=nearbySession || tick<nearbyAt || tick-nearbyAt>=12)){
+            nearbyHint=if(read(3))FieldChoice.nearby(rootsScratch) else 0
+            nearbySession=sid;nearbyAt=tick
+        }
         val river=if(page==4)p else if(read(4))rootsScratch.copyOf() else IntArray(0)
         fun columns(first:Int,count:Int):IntArray {
             val out=IntArray(28*count)
@@ -3363,7 +3531,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             if(!read(id))false else { rootsScratch.copyInto(out,offset); true }
         } ?: return null
         return RootsPanel(page,p,trees,if(page==2 || p[2]==1)columns(70,4) else IntArray(0),river,worn,RootsPanel.victoryMask(wild),
-            groveKey[6],groveKey[7],groveKey[8],groveKey[9],groveKey[10],groveKey[11],groveKey[12],groveKey[13],groveKey[14],groveKey[15],riding,guarding,ward,rest,hooked,anchorX,anchorY,stag,focus,shotX,shotY,shot,cord,blight,crouched)
+            groveKey[6],groveKey[7],groveKey[8],groveKey[9],groveKey[10],groveKey[11],groveKey[12],groveKey[13],groveKey[14],groveKey[15],riding,guarding,ward,rest,hooked,anchorX,anchorY,stag,focus,shotX,shotY,shot,cord,blight,crouched,if(page==0)nearbyHint else 0)
     }
     private var roadTarget:RoadTarget?=null
     private var roadDown:RoadTarget?=null
@@ -3379,14 +3547,15 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         target!=null && target.state===state && roadPointer<0 && submitRoad(target,side)
     }
     private fun submitRoad(target:RoadTarget,side:Int):Boolean {
+        touchPage()
         if(side==17) {
             val p=latest ?: return false
             if(!target.compact || !target.state.quietTrail || p.road?.session!=target.state.session)return false
-            trailOpenUntil=android.os.SystemClock.uptimeMillis()+12_000L
-            trailOrigin=p.x
+            trailOpenUntil=android.os.SystemClock.uptimeMillis()+45_000L
             return true
         }
-        if(side in 10..16 || side==18)trailOpenUntil=0L
+        if(side==10 || target.state.roots?.page==0 && trailOpenUntil>android.os.SystemClock.uptimeMillis())
+            trailOpenUntil=android.os.SystemClock.uptimeMillis()+45_000L
         return roadTap.compareAndSet(null,RoadTap(target.state,target.generation,side))
     }
     override fun getAccessibilityNodeProvider():android.view.accessibility.AccessibilityNodeProvider? =
@@ -3599,7 +3768,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         val bearing=frame?.surveyLine?.let { "Your lamp reveals natural lumen at ${it.oreX}, ${it.oreY}." }
         return FieldJournal.pages(SurveyFacts(frame?.upgraded==true,placedLampThisVisit,bearing)) +
             (frame?.twoLights ?: TwoLightsChallenge.initialPage) +
-            listOfNotNull(MechanicsJournal.insert(frame?.bell,frame?.landmark,placedLampThisVisit),witnessedCover,lightKeptPage,mothShelterPage,vitrialRoadPage,switchbackPage,weatheredInPage)
+            listOfNotNull(MechanicsJournal.insert(frame?.bell,frame?.landmark,placedLampThisVisit),witnessedCover,lightKeptPage,mothShelterPage,vitrialRoadPage,switchbackPage,weatheredInPage,notices?.journal())
     }
     fun requestTrailmark(id:Int) {
         if(!viewportPlaying) return
@@ -3730,6 +3899,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         loop.start()
     }
     fun pause() {
+        notices?.flush()
         wildlifeLifecycle++
         revokeWispInput()
         synchronized(craftGate) { active=false; recipes.clear() }
@@ -3912,6 +4082,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             }
             is SessionLoadOutcome.Ready -> outcome.world.also {
                 allowSave = outcome.mayAutosave
+                noticeWorld=if(allowSave)FieldNotices.worldId(committedBytes) else null
                 saveNotice = outcome.notice
                 world = it
                 recordedThroughMs=playTiming.activeNanos/1_000_000
@@ -4032,6 +4203,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     if(save())job.success else "Work complete · Save unconfirmed"
                 } else "Site changed · Check the house plan again"
                 post { if(active && !menuGate.open && sid==nativeWorldSessionId) {
+                    if(accepted && job.verb==215)notices?.event(FieldNotices.Event.SHELTER,sid)
                     if(accepted){if(!isNativeAudioActive())chime(GlassCue.CRAFT);tactile()}
                     announceForAccessibility(message)
                     Toast.makeText(context,message,Toast.LENGTH_SHORT).show()
@@ -4252,6 +4424,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                         post { if(active && action.session==nativeWorldSessionId) announceForAccessibility(line) }
                     }
                     val acceptedSound=NightSound.accepted(verb,action.scenery?.worn ?: 0)
+                    if(verb==215)post { notices?.event(FieldNotices.Event.SHELTER,action.session) }
                     post { if(verb==146 || verb==148) { echoTone(0); announceForAccessibility("Sand released. Move clear.") }
                     else if(verb==80) echoTone(if(action.wild!![20]>0)2 else 0)
                     else if(acceptedSound!=null && isNativeAudioActive())
@@ -5040,7 +5213,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         cursor.cancel();attackTap.set(null);presentedBuild=null;ability.clear()
         evadeRequest.set(null)
         overlayPointer=-1
-        roadDown=null; roadTarget=null; roadPointer=-1; roadTap.set(null)
+        promptOwner=null; roadDown=null; roadTarget=null; roadPointer=-1; roadTap.set(null)
         clearSwitchback()
         newBuildAim()
         revokeWispInput()
@@ -5871,8 +6044,11 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     }
                         ?: statusLine.takeIf { p.target!=null || building!=null || p.mineNotice!=null ||
                             p.exhausted || wispArmed || committed!=null || lastStepHint!=null }).orEmpty().take(62)
-                    if(abs(p.x-trailOrigin)>1.5 || road?.quietTrail!=true)trailOpenUntil=0L
-                    val quiet=road?.quietTrail==true && android.os.SystemClock.uptimeMillis()>=trailOpenUntil
+                    // The manual Trail view and live encounter controls expire independently
+                    // of player motion. Blank space in ordinary exploration has no touch region.
+                    val trail=road?.roots?.page==0 && (road.actionable || road.fieldNotice ||
+                        android.os.SystemClock.uptimeMillis()<trailOpenUntil)
+                    val quiet=road?.roots?.dead==false && !trail
                     val rt=if(spec?.upper==true) edge*2+gap*3 else edge+gap*2
                     if(BuildConfig.NIGHTFALL && age>=250 && !p.exhausted && p.warning==null &&
                         p.bell?.site==null && road?.duel!=true && p.target==null && building==null &&
@@ -5903,15 +6079,18 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                         motionContextCurrent && atPlayerCamera() && !lumenOverlay.isOpen) {
                         val rh=48f*scale
                         if(quiet) {
-                            val row=minOf(rwid,road.shortcutCount*rh*1.88f)
-                            road.shortcuts(vkFgBatch,gAtlas,gap,rt,row,rh)
-                            roadTarget=RoadTarget(road,controlsGeneration,gap,rt,row,rh,true)
+                            val ribbon=FieldRibbon.forPage(road.roots)
+                            if(ribbon!=null){
+                                val row=minOf(rwid,ribbon.items.size*rh*2.05f)
+                                ribbon.draw(vkFgBatch,gAtlas,gap,rt,row,rh)
+                                roadTarget=RoadTarget(road,controlsGeneration,gap,rt,row,rh,ribbon=ribbon)
+                            }
                         } else {
                             if(road.roots?.open!=true){
                                 if(!road.duel || spec==null)road.hud(vkFgBatch,gAtlas,gap,rt,rwid,rh)
                                 road.wildBar(vkFgBatch,gAtlas,gap,rt+rh,rwid,rh)
                             }
-                            road.roots?.bar(vkFgBatch,gAtlas,gap,rt,rwid,rh)
+                            road.roots?.takeIf{it.dead}?.bar(vkFgBatch,gAtlas,gap,rt,rwid,rh)
                             roadTarget=RoadTarget(road,controlsGeneration,gap,rt,rwid,rh)
                         }
                     }
@@ -5973,7 +6152,9 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         if(vulkanPresented) {
             cursor.camera(cx,cy,mx,my,u,p.road)
             onPortraitKit?.invoke(p.road?.scenery)
+            presentedChoice(p.road,p)
             onCombatHud?.invoke(p.road,p.resolve,p.lumen,p.leviathan,shownAim)
+            notices?.present(oath?.world ?: noticeWorld,p.seed,p.road,p.clockTicks,p.earth,p.moss,p.lumen,p.stone,p.seamNote)
             if(BuildConfig.NIGHTFALL && active && !menuGate.open && viewportPlaying && atPlayerCamera())
                 nightChart.observe(nativeWorldSessionId,p.clockTicks,p.x,p.y,p.rasterEpoch,
                     p.left,p.top,p.area.cols,p.area.rows,terrainCells,p.geology,p.visibility,
@@ -5985,7 +6166,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             vulkanProvenCurrentEpoch=true
             val target=currentRoad()
             if(target==null) roadAccessibility.publish(null)
-            else roadAccessibility.publish(target.state,target.left,target.top,target.w,target.h,target.compact)
+            else roadAccessibility.publish(target.state,target.left,target.top,target.w,target.h,target.compact,target.ribbon)
             if(!lastReportedProof) {
                 lastReportedProof=true
                 onVulkanProofChanged(true)
