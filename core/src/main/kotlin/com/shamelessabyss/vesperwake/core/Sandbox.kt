@@ -54,6 +54,8 @@ interface NativeWorldAuthority {
     fun projectedTile(x:Int,y:Int):Tile? = null
     fun stepTick(moveAxis: Double, jumpPressed: Boolean, outPose3: DoubleArray, outMeta3: LongArray): Int
     fun workMine(tx: Int, ty: Int): Int
+    /** Optional work completed on the held seam, immediately after WORKING. */
+    fun stoneProgress(tx:Int,ty:Int):Int=0
     fun place(tx: Int, ty: Int, tileOrdinal: Int): Int
     fun craft(recipeOrdinal: Int, amount: Int): Boolean
     fun craftPick(): Boolean
@@ -802,13 +804,14 @@ class Sandbox(val seed: Long) {
                 if (natural(x, y) == Tile.AIR) edits.remove(k) else edits[k] = Tile.AIR
                 syncFromNativeSnapshot()
                 onEditCommitted?.invoke(x, y, Tile.AIR)
-            } else if (res == MineResult.REJECTED || res == MineResult.STOCK_LIMIT || res == MineResult.EDIT_LIMIT) {
+            } else if (res == MineResult.REJECTED || res == MineResult.STOCK_LIMIT || res == MineResult.EDIT_LIMIT || res == MineResult.INSUFFICIENT_TOOL) {
                 cancelMining()
             } else if (res == MineResult.WORKING) {
                 val t = tile(x, y)
                 if (miningX != x || miningY != y || miningTile != t || lastMiningTick != clockTicks - 1L) cancelMining()
                 lastMiningTick = clockTicks; miningX = x; miningY = y; miningTile = t
-                miningProgress++
+                val work=if(t==Tile.STONE)na.stoneProgress(x,y) else 0
+                miningProgress=if(work in 1 until requiredMiningTicks(t))work else miningProgress+1
             }
             return res
         }

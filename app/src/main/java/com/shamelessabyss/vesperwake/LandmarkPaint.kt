@@ -166,7 +166,7 @@ internal object LandmarkPaint {
                     4 -> net(mark.variant)
                     5 -> wreck(mark.variant,mark.restored)
                     6 -> bells(mark.variant)
-                    7 -> crane(mark.variant)
+                    7 -> crane(mark.variant,mark.known && mark.restored)
                     8 -> viaduct(mark.variant)
                 }
                 if (mark.socket!=0 && d<12) {
@@ -586,7 +586,7 @@ internal object LandmarkPaint {
 
         // Mine headgear on the shoulder of the shaft. An open bucket hangs
         // clear of the physical guide rings and ladder at First Light.
-        private fun crane(v:Int) {
+        private fun crane(v:Int,working:Boolean) {
             val y = 21+(v and 3)
             box(-13,0,3,y,wall,dark)
             box(-8,0,2,y,wall,dark)
@@ -604,12 +604,14 @@ internal object LandmarkPaint {
             }
             box(8,y-1,3,4,wall)
             box(9,y,1,1,light)
-            box(9,8,1,y-8,dark)
-            box(7,6,5,4,edge,dark)
-            box(6,10,7,1,trim)
+            // A green cradle rides the cable only while both weights stand.
+            val rise=if(working) 3f+2f*cos((tick%360)*(Math.PI/180)).toFloat() else 0f
+            shape(9f,8f+rise,1f,y-8f-rise,dark)
+            shape(7f,6f+rise,5f,4f,edge,dark)
+            shape(6f,10f+rise,7f,1f,if(working)light else trim)
             detail {
-                box(8,8,3,1,wall)
-                box(9,9,1,1,light)
+                shape(8f,8f+rise,3f,1f,wall)
+                shape(9f,9f+rise,1f,1f,light)
                 lantern(-4,y,1)
             }
             flag(if(v<4) -10 else -6,y+5)

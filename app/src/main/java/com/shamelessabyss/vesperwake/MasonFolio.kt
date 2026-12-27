@@ -4,7 +4,7 @@ package com.shamelessabyss.vesperwake
 /** The expedition owns discoveries. Plans are suggestions for ordinary,
  * paid ARC1 edits. Sharing a drawing cannot grant a pin or a refuge. */
 internal class MasonPlan(val origin:NightHeading,val drawing:BuildPattern,private val hand:Int,
-                         private val chapel:Boolean=false) {
+                         private val chapel:Boolean=false,private val pit:Boolean=false) {
     // The Honey stair belongs to the surface. The secondary drawing uses
     // WAY1's underground floor, never the height of the HZN1 pennant.
     fun lamps(window:BuildWindow):BuildPattern? {
@@ -25,6 +25,33 @@ internal class MasonPlan(val origin:NightHeading,val drawing:BuildPattern,privat
         return BuildPattern.capture("Twin lamps",5,1){ col,_->
             if((col==0 || col==4) && window.existing(west+col,4)==0)4 else 0
         }
+    }
+
+    /** Uprights go behind the walking lane. Only the weights are solid.
+     * Never infer an earned post from a natural Stone facade. */
+    fun hoist(window:BuildWindow):BuildPattern? {
+        if(!pit)return null
+        val x=origin.x
+        val y=origin.y
+        val cells=IntArray(15)
+        for(col in intArrayOf(0,4)) {
+            val post=x-2+col
+            val base=window.index(post,y)
+            if(window.existing(base,3) !in 3..4 || window.capture(post,y) and 255==4)return null
+            for(row in 0..2) {
+                val i=window.index(post,y-3+row)
+                val layer=if(row==0)3 else 6
+                val solid=window.existing(i,3)
+                if(row!=0 && solid!=0)return null
+                if(window.existing(i,layer)==layer) {
+                    if(row==0 && (window.capture(post,y-3) and 255)!=3)return null
+                    continue
+                }
+                if(solid!=0 || window.status(i,layer) !in listOf(0,2,3))return null
+                cells[5*row+col]=layer
+            }
+        }
+        return BuildPattern.capture("Pit hoist",5,3) { col,row -> cells[5*row+col] }
     }
 
     // A missing floor may be rebuilt one column at a time. FIT1 comes
@@ -48,6 +75,9 @@ internal class MasonPlan(val origin:NightHeading,val drawing:BuildPattern,privat
         return BuildPattern.capture("Inland bay",5,2) { col,_ -> if(col==2+2*hand)6 else 0 }
     }
     fun guidance(window:BuildWindow):String? {
+        if(pit) return if(hoist(window)!=null)
+            "Pit hoist fits the missing back panels and stone weights. Preview the bill before Set."
+            else "Keep the posts dry, with stone under each. A green cradle above the shaft marks the working hoist."
         if(chapel && window.index(origin.x,origin.y)>=0){
             return if(lamps(window)!=null)"Preview the empty brackets above the keepers with Twin lamps. Review the Lumen cost before Set."
             else "Leave two rows clear under the lamps. Rest between the keepers when both are lit and the chamber is quiet."
@@ -166,7 +196,10 @@ internal object MasonFolio {
             val chamber=i==1 && survey.current==place && marks.singleOrNull {
                 it.slot==1 && it.known && it.x==place.x && it.y<place.y
             }!=null
-            MasonPlan(place,if(hand>0)plan.mirrored() else plan,hand,chamber)
+            val pit=i==7 && survey.current==place && marks.singleOrNull {
+                it.slot==7 && it.known && it.x==place.x && it.y<place.y
+            }!=null
+            MasonPlan(place,if(hand>0)plan.mirrored() else plan,hand,chamber,pit)
         }
     }
 }

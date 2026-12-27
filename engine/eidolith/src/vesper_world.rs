@@ -1062,6 +1062,22 @@ impl VesperWorld {
         true
     }
 
+    /// MIN1 only describes this tick's unfinished strike. The host uses it
+    /// to draw work and time the inventory sample. It never awards work.
+    pub(crate) fn mining_receipt(&self) -> [i32; 28] {
+        let mut p = [0; 28];
+        if self.last_mining_tick == self.clock_ticks && self.mining_progress > 0 {
+            p[..5].copy_from_slice(&[
+                0x4d49_4e31,
+                self.mining_x,
+                self.mining_y,
+                i32::from(self.mining_tile),
+                self.mining_progress,
+            ]);
+        }
+        p
+    }
+
     pub fn cancel_mining(&mut self) {
         self.mining_progress = 0;
         self.mining_tile = TILE_AIR;

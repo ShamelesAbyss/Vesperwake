@@ -284,6 +284,7 @@ internal class BuildDesk(context:Context,private val send:(BuildWindow,IntArray)
             val fit=study?.let { snapshot?.let(it::anchor) }
             val footing=study?.let { snapshot?.let(it::foundation) }
             val lamps=study?.let { snapshot?.let(it::lamps) }
+            val hoist=study?.let { snapshot?.let(it::hoist) }
             val bay=study?.let { snapshot?.let(it::sideRoom) }
             if(p.hasPlatforms && snapshot?.platforms!=true && p !in custom)continue
             val card=LinearLayout(context).apply{gravity=Gravity.CENTER_VERTICAL}
@@ -298,6 +299,12 @@ internal class BuildDesk(context:Context,private val send:(BuildWindow,IntArray)
                 add(text(bill(p.cost())+if(p.hasPlatforms)" · Jump up, Down to drop" else ""))
                 study?.let { snapshot?.let(it::guidance) }?.let { add(text(it)) }
                 rail(LinearLayout(context).apply{
+                    if(hoist!=null)add(button("Pit hoist",true){
+                        this@BuildDesk.x=study.origin.x
+                        this@BuildDesk.y=study.origin.y-1
+                        view.cursor(study.origin.x,study.origin.y-1)
+                        choose(hoist)
+                    }.apply { contentDescription="Preview missing pit hoist parts. Cost "+bill(hoist.cost()) })
                     if(lamps!=null)add(button("Twin lamps",true){
                         this@BuildDesk.x=study.origin.x
                         this@BuildDesk.y=study.origin.y-3
