@@ -208,12 +208,17 @@ fn build(seed: i64, slot: usize) {
     if tall {
         assert!(preview(&w, &cells).len() < cells.len());
         // A temporary one-way board gives the high roof a safe first pass.
+        let alignment = w.roots_frame(112)[14 + slot];
+        assert_ne!(alignment, 0);
         pay(&mut w, (x, y - 2, 9));
+        assert_eq!(w.roots_frame(112)[14 + slot], alignment);
+        assert!(preview(&w, &[(x, y - 2, 6)]).is_empty());
         for j in 0..36 {
             w.step_tick(0., j == 0);
         }
         assert!(w.is_grounded());
         assert_eq!(w.roots_frame(6)[16], y - 2);
+        assert_eq!(w.roots_frame(112)[14 + slot], alignment);
         let pass = preview(&w, &cells);
         assert!(!pass.is_empty());
         for c in pass {

@@ -16,6 +16,30 @@ At Moonfir Grove, Lantern Supper, Auroral Net or Vitrial Road, stand on the gold
 
 A registered, intact surface cabin within six columns and two rows of one of those flags receives a gold crossbar. The actual roof and six rear panels matter. Moving home or removing a wall takes the crossbar down. Spring Hollow, Dreadtide Salvage and Wind Bells reflect their existing water channel, beacon and vane mechanisms.
 
+## Recover a builder’s drawing
+
+After the map records a visit, see **Journal → Discoveries → Places found** for the name. Open **Pack → Build → Plans**. The folio recovers the drawing from the current world’s existing discovery record, even after traveling away. **Aim** lets you reuse the design anywhere. Copying a drawing transfers geometry alone. It cannot record a visit, reveal a new address or start a refuge.
+
+| Atlas site | Drawing | How to use it |
+|---|---|---|
+| Moonfir Grove | Fir bough lodge | Fit a compact, moss-covered shelter over the mark. |
+| Honey Saint | Honey stair | Turn the staggered arch into an entrance to a dig. |
+| Spring Hollow | Sluice walk | Cross with a one-way timber span. |
+| Lantern Supper | Reed boathouse | Keep the water open and extend the dry side. |
+| Auroral Net | Snowglass cloister | Raise a stepped stone roof over three backed bays. |
+| Dreadtide Salvage | Keel lantern | Put a light above a salvager’s post. |
+| Wind Bells | Bell keeper stair | Use the three jumps to reach a high shelf. |
+| First Light Below | Pithead hoist | Mark a shaft and keep two landings for the climb. |
+| Vitrial Road | Glass road inn | Finish the high parapet from a temporary platform. |
+
+At a refuge, **Fit here** aligns a preview with the original lamp socket. Check the bill and press **Set** to buy the reachable cells. Try again after moving closer. To reach a high roof, place one temporary platform two blocks above the mark, jump onto it, set the high cells, then reclaim the platform and finish the lower ones. If natural rock blocks a panel, choose whether to mine it or change the design. The drawing never clears it.
+
+On a dry bank, **Footing** offers only missing floor stones. On a wet bank, leave the water alone. Choose **Inland bay** for the two back panels directly under the lamp. Shift one block toward the lamp, check the three floor tiles and replace loose sand with stone one tile at a time. Use **Set home** in a sound cabin, then stow boards in the Loft. The registered home and the lamp work independently. Breaking the lamp ends the healing without erasing the home.
+
+The four refuge routes use the actual drawings in `MasonFolio.kt`. On Tiny 12 the fixture starts at each generated address with supplies. Subsequent construction, jumping, panel placement, mining, home registration, loft payment, reopening and lamp reclamation use Rust gameplay commands. Tiny 50 also tests the mirrored lodge. The arrival fixtures and these construction fixtures are separate.
+
+An approaching player can hear a quiet one-shot near a shaft, vane, wreck, road or lit lamp. The active expedition supplies the location. A nine-tile arrival radius and thirteen-tile departure radius prevent repeated sounds at an edge. Combat takes priority. Existing stream and waterwheel loops stay in Rust.
+
 ## Render comparisons
 
 The following are controlled host fixtures. The surface pairs use the game shaders on software Vulkan. Each sheet combines four views. The 4096 and 8192 record tiers add the distant families. On Lanternfen that native skyline is the fallback when the painted atlas is unavailable. Real landmark pennants continue to have a low-detail path on every tier.
@@ -27,6 +51,12 @@ The following are controlled host fixtures. The surface pairs use the game shade
 [Underways before](horizon/caves-before.png) · [Underways after](horizon/caves-after.png)
 
 The seven deep regions from Rootlands through Infernum add fourteen background families at 1,600 records or above. The chained sluices and casting racks are scenery. Geological ribs still pass in front. The other fixed-cap cave path is unchanged. At 800 records the sampled geometry was identical across 1,120 commands. At 8,192 records a host run measured median CPU time rising from 63.6 to 66.6 microseconds, p95 from 81.2 to 84.7 and average quads from 1,340.6 to 1,405.9. These are geometry preparation costs on the Windows host. No on-device performance inference follows.
+
+### Afflicted skylines
+
+[Before](horizon/seams-before.png) · [After](horizon/seams-after.png)
+
+These controlled offscreen Vulkan comparisons use synthetic WLD1 records. The first row holds one climate steady for the fractured, amber, contested and repaired states. The second row samples other climates. The geometry responds only to an active local seam. It is scenery. This layer adds no new Atlas destinations or waypoints. The 800-record tier kept its previous geometry across the sampled views.
 
 ## Replay and bounds
 
@@ -43,4 +73,4 @@ HZN1 is read-only RRT1 page 119. World identity plus Atlas slot identifies a sit
 
 The landmark renderer reserves whole shapes before decorating them and caps the pass at 396 quads. Regional remnants have a separate 224-quad limit and preserve 768 slots for subsequent field work. The field report counts actual submissions after distance culling. C++ scenery and Kotlin counters have different units and should be read separately.
 
-New castle interiors, permanent sighting history, player-built city skylines and new boss loot remain future work. The nine existing sites provide the interactions listed above.
+New castle interiors, permanent sighting history, city skylines and new boss loot remain future work. The nine existing sites provide the interactions listed above.
