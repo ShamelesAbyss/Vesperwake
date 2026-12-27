@@ -2,14 +2,19 @@
 
 ## APOTHEOSIS progress ledger
 
-**Current checkpoint** · [Watersign 0.0.24](../release/v0.0.24.md) is in qualification. [Countermark 0.0.23](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.23) is the stable baseline. Its [source](https://github.com/ShamelesAbyss/Vesperwake/commit/6c06d124597fe43a2fb8fbf154c4fd60086fc12f) passed [signing](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52039981747) and the [in-place update from Rainward](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52040686711). Local and public APK SHA-256 is `5be480dcf56f2d98b401b98978f037959cae2f08daa1c768ff9a1e4c7d2fc339`.
+**Current checkpoint** · [Watersign 0.0.24](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.24) is stable. [Source](https://github.com/ShamelesAbyss/Vesperwake/commit/7c72f7a9abe252d518628b64d33beee3cc716d13) · [Signing](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52045155947) · [Signed update from Countermark](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52045692588). Local, public and backed-up ARM64 SHA-256 is `963c1b556552f0c80299e00633ce2a558560ea5288e7263313c841fcc8af9aed`.
+
+### Physical Fold validation
+
+- Follow the [two-screen route](fold-validation.md). The offline counter reader and signed emulator capture are verified. The live USB path, device thermals, actual Vulkan frame delivery and transitions between physical screens remain unverified. No physical handset was connected.
+- Keep the two-worker limit and current neural population until device measurements justify changing them. The next ecology questions include whether rooted banks should influence additional visitors and how to support later generations without stranding early saves. Keep existing deadlines, inventory and both memorials intact.
 
 ### Watersign · planting with live pond water
 
 - In Tiny Continental 541, obtain the axe, walk west to X37, fell and gather the wickwillow at (36, −17), then cut (34, −16). Wait 90 ticks, open (35, −17), reload after 12 ticks and wait another 120. A fresh planting takes 2,025 ticks instead of 2,700. Cut the drain at (35, −16) before or after planting. Only the first sequence restores the ordinary wait. Reopening must preserve the exact deadline. The full traced route checks maturity at tick 2,700. Alternate seeds −1314, 1370 and 2203 shorten 2,280 to 1,710 ticks. Seed −1240 is a residue control.
 - The active 13-column BIOSPHERE II projection accepts a side contact at 250/1,000 units from the existing catchment. No new source, solver, water storage or save record. Keep rainfall, flooding, four wheel beds and the terrain epoch check distinct.
 - In Pack → Field report, open performance details. The recent 240 intervals remain separate from long totals. Memory is read once per opening. A synthetic 72,000-interval run checks long stalls, invalid severity, counter repeats, resize and session reset. It is not a hardware measurement.
-- Local checks passed 579 Rust tests, 15 extended, 18 FFI, strict Clippy, 92 legacy comparisons, 59 release tests and 110 Gradle tasks. The Android flight and planting journey, physical Fold soak and signed upgrade are separate tests.
+- Local checks passed 579 Rust tests, 15 extended, 18 FFI, strict Clippy, 92 legacy comparisons, 59 release tests and 110 Gradle tasks. The Android 15 journey verified both flights, the dry and wet rates and the unchanged planting deadline after reopening. The signed update from Countermark passed 26 captures, including both landscape swaps and the expanded performance panel. On the emulator 27 of 1,314 active intervals exceeded 50 ms. The longest was 216 ms. See the [full reading](noosphere.md#watersign-on-hosted-android).
 
 ### Countermark · landscapes and duel memory
 
@@ -40,7 +45,7 @@ Includes the full Starweave release. The integrated Drystone gameplay tree passe
 - `fef7ba1d` gives a reachable daytime sprig to a single shared 4 → 3 → 3 CORTEX evaluator. HEREDITAS varies gait by founder, habitat and home. Only Unified gets this behavior. Collision, threat, feeding deadlines and directional choices still belong to the Rust animal. The genome is derived, no offspring or training is claimed. Seven paired routes had 299 differing nearby poses on four routes and 28 unchanged save checkpoints. One host replay measured p95 22.4 → 22.8 µs. Repeat on device.
 - `1fcf8917` and `b6cc0243` expose the last successful choice and selected output via SYNAPSE on demand. The output is a score, never a probability. On Tiny 142 the banner deer chose a sprig two tiles east at tick 6. In the pack, inspect its drive and direction. Reopen to clear the report. Test an absent, stale and malformed report as well as real ticks.
 - `f107328a` covers all ten River and Unified hunts. Two unguarded on-foot escapes from the same side can move the next warned flank. It stays fixed for the full warning with a safe gap. Zoom, controls, damage rules and save format are unchanged. Verify `tests/nightfall/reactions.rs` with the Scribe at column 80, seed 1963716225. Guard or vary the exit. The response expires after use and on cold reopen.
-- The next creature work includes true inherited offspring, longer relationships, companion assistance and migration between actual habitats. The existing perches and ancestry are intentionally bounded. Also verify geothermal and water budgets and physical compact/unfolded frame data before increasing population or worker counts.
+- Since Drystone, Seedkin added one inherited juvenile, Pathlight added repeat visits and help finding food, and Rainward added local movement toward fresh growth. Longer lineages and migration between distant habitats remain open. Check water budgets and physical display measurements before increasing population or worker counts.
 
 ### Drystone · signed release history
 
