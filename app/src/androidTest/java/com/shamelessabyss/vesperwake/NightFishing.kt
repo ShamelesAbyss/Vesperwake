@@ -238,6 +238,7 @@ internal class NightFishing(
         if (reopened) tap("Interact · Fish")
         text("Fishing bank")
         text("1B  25C")
+        text("125 copper  /  Bring 1 moss for bait")
         photo("$stage-coins")
         profession("Grove")
         text("Wood 10")

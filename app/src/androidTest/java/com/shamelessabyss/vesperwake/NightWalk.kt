@@ -17,6 +17,29 @@ import kotlin.math.abs
 import kotlin.math.floor
 import kotlin.math.roundToInt
 
+// DrawnPrisma is published after submitting to the Vulkan mailbox. The worker
+// can still be presenting the preceding tick. Hold this checkpoint through a
+// worker handoff, both staging slots and one further successful presentation.
+internal class NightPresentation {
+    private var epoch = 0L
+    private var generation = 0L
+    var start = -1L
+        private set
+
+    fun ready(matches: Boolean, proof: LongArray): Boolean {
+        if (!matches || proof[0] != 1L || proof[3] <= 0L) {
+            start = -1L
+            return false
+        }
+        if (start < 0L || epoch != proof[1] || generation != proof[2] || proof[3] < start) {
+            epoch = proof[1]
+            generation = proof[2]
+            start = proof[3]
+        }
+        return proof[3] - start >= 4L
+    }
+}
+
 /**
  * Test APK only. Run the host test's route on the live slot. Accelerate ordinary
  * ticks in bounded batches on WorldLane, then wait for the rendered checkpoint.
@@ -564,10 +587,19 @@ internal class NightWalk(
         try {
             until("journey", timeout) {
                 pending?.let { frame ->
+                    val presented = NightPresentation()
+                    val proof = LongArray(4)
                     until("render ${frame.name} tick ${frame.tick}", 15000) {
-                        val p = drawn.get()
-                        p?.tick == frame.tick && p.wildlife?.get(14) == frame.phase
+                        var ready = false
+                        test.runOnMainSync {
+                            val p = drawn.get()
+                            val matches = p?.tick == frame.tick && p.wildlife?.get(14) == frame.phase
+                            if (matches) rt.vulkanProofSnapshot(proof)
+                            ready = presented.ready(matches, proof)
+                        }
+                        ready
                     }
+                    log("Vulkan ${frame.name} epoch=${proof[1]} gen=${proof[2]} presents=${presented.start}..${proof[3]}")
                     log(frame.receipt)
                     shot(frame.name, frame.bolt)
                     pending = null

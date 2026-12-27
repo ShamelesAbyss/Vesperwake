@@ -28,7 +28,26 @@ internal object FieldRibbonChecks {
         val trail=RootsPanel(0,p,IntArray(0),IntArray(0),siteHint=bank)
         check(FieldChoice.fishingHere(trail))
         check(FieldRibbon.forPage(page(3))!!.items.map { it.label }==listOf("Trail"))
+        // The true purse and the denomination breakdown are different
+        // readings of the same Rust page. A quote never looks like payment.
+        p[11]=125;p[17]=1;p[18]=25
+        check(page(3).detail.endsWith("1B  25C"))
+        check(page(3).status=="125 copper  /  Bring 1 moss for bait")
+        check(road.status()!="125 copper  /  Bring 1 moss for bait")
+        p[3]=169;p[27]=256 or 2048
+        val fishing=WaterRoad(a,999,IntArray(28),page(3))
+        check(fishing.status()=="125 copper  /  1 moss per catch, faster in rain")
+        p[11]=-1;p[12]=1
+        check(page(3).status=="8589934591 copper  /  1 moss per catch, faster in rain")
+        p[11]=0;p[12]=0
+        check(page(3).status.startsWith("0 copper"))
+        p[27]=256 or 512
+        check(page(3).status.startsWith("Wait for the bite"))
+        p[27]=256 or 1024
+        check(page(3).status.startsWith("Reel for lamp oil"))
+        p[27]=256
         p[3]=173
+        check(page(3).status.startsWith("Sell cooked fish"))
         check(FieldRibbon.forPage(page(3))!!.items.none { it.label.startsWith("Cook") })
         p[3]=0
         p[27]=1

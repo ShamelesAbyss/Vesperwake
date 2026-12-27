@@ -7,14 +7,47 @@ import com.shamelessabyss.vesperwake.core.GlassCue
 /** Replay the normal HZN1, TRL1 and WLD1 readers without opening an audio device. */
 internal object HorizonSoundChecks {
     private fun report(vararg marks:HorizonMark,sid:Long=72,region:Int=3,
-                       hunt:Int=0,intent:Int=0,hp:Int=80,opening:Boolean=false):WaterRoad {
+                       hunt:Int=0,intent:Int=0,hp:Int=80,opening:Boolean=false,sites:SiteSurvey?=null):WaterRoad {
         val trail=IntArray(28).apply { this[10]=region; this[27]=0x54524c31 }
         val wild=IntArray(28).apply {
             this[0]=0x574c4431; this[5]=intent; this[14]=hunt
             if(opening)this[26]=90
         }
         val roots=IntArray(28).apply { this[0]=RootsPanel.QUERY; this[7]=hp }
-        return WaterRoad(trail,sid,wild,RootsPanel(0,roots,IntArray(0),IntArray(0)),landmarks=marks.toList())
+        return WaterRoad(trail,sid,wild,RootsPanel(0,roots,IntArray(0),IntArray(0)),sites=sites,landmarks=marks.toList())
+    }
+
+    private fun chapel(patrol:LeviathanScene) {
+        val room=NightHeading("Honey Saint",'2',301,76,0)
+        val sites=SiteSurvey(2,room,listOf(room))
+        val seal=HorizonMark(1,301,6,3,true,true,0)
+        fun visit(mark:HorizonMark=seal,sid:Long=72,hunt:Int=0,survey:SiteSurvey?=sites)=
+            report(mark,sid=sid,hunt=hunt,region=12,sites=survey)
+        val quiet=visit()
+        val single=visit(seal.copy(restored=false))
+        val ears=HorizonSound()
+        fun play(t:Long,r:WaterRoad=quiet,x:Double=300.5,y:Double=75.28,scene:LeviathanScene?=null)=
+            ears.approach(r,t,x,y,scene)
+        check(play(0,single)==null && play(60,single)==null)
+        check(play(66)==null && play(84)==null)
+        val tone=checkNotNull(play(90))
+        check(tone.nativeId==EidolithNativeRuntime.SOUND_BELL && tone.dx==1f && tone.dy<0f)
+        check(tone.weights(1f).right>tone.weights(1f).left)
+        check(tone.gain(AudioSettings(ambience=0))==0f)
+        check(play(96,single)==null && play(102)==null && play(126)==null)
+        check(play(1400)==null) // No backlog for standing still.
+        check(play(1406,single)==null && play(1412)==null && play(1436,x=302.5)?.dx==-1f)
+        check(play(1442,single)==null && play(3000)==null && play(3006,scene=patrol)==null)
+        check(play(3024)==null && play(3054)==null) // Patrol consumed the arrival.
+        for(bad in listOf(visit(survey=null),visit(hunt=1),visit(seal.copy(known=false)),
+            visit(seal.copy(x=300)),visit(seal.copy(y=77)),visit(seal.copy(slot=5)))){
+            check(play(0,bad)==null && play(60,bad)==null && play(90,bad)==null)
+        }
+        check(play(0)==null && play(6)==null && play(90)==null) // Discard after a stall.
+        check(play(96,y=6.0)==null && play(102,x=328.0)==null)
+        check(play(108)==null && play(132)!=null)
+        check(play(138,visit(sid=92))==null && play(144,visit(sid=92))==null)
+        check(play(168,visit(sid=92))!=null)
     }
 
     fun verify() {
@@ -86,6 +119,7 @@ internal object HorizonSoundChecks {
         }
         val patrol=checkNotNull(LeviathanScene.decode(lev,lev.size,road.wild!!))
         check(arrival(road,patrol)==null)
+        chapel(patrol)
         println("HORIZON_SOUND_PASS approach, pan, recovery, mix, patrol, floor, session and simultaneous sources")
     }
 }

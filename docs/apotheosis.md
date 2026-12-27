@@ -100,6 +100,11 @@ Development branch `astra/apotheosis-vista32`. Inherits Hearthwright. See the [b
 - `7b7c631d` and `a2b7829a` project the discovered chamber onto visible dry stone. In Tiny 12 the held-pick route to the third chamber reached row 64 on column 267. HZN1 reports the mouth at row −6. The chamber check needs WAY1. The art responds to Chime and seal state. It adds no hidden items or destination flags.
 - 661 host Rust tests and 184 save comparisons passed. The integrated Kotlin tests passed for 17 UI groups plus both rendering harnesses. Check the signed upgrade and hosted Android walks separately. Open work includes larger inhabited interiors, routes into other caverns and in-game capture across the full day and weather matrix.
 
+### Quay · fishing receipts
+
+- On [Horizon’s Android Supper run](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52096171332) the accessible bank text included the correct purse, but the visible hint after reloading only asked for bait. The quiet bank status now includes the Rust wallet total. Bites, line timing and coast prompts still take precedence. No new touch surface or transaction.
+- Check both receipt-coins and reopened-coins on seed 12 for 125 copper, no moss and one Lumen. Keep the original 1B 25C denomination assertion alongside the visible status. The suite must exercise the first compact screen and the second layout after reopening.
+
 ### Deferred hardware validation
 
 - Physical Pixel 10 Pro Fold thermals, power, display cadence, live folding, haptics and sound are **UNMEASURED**. These are optional and do not block release or development. No personal debugging connection is required. The [two-screen route](fold-validation.md) remains available. The separate Horizon Lab APK is outside Vesperwake signing.
@@ -260,6 +265,12 @@ Keep this branch isolated from Starweave and Drystone qualification. The correct
 | Missing | Cross-device Continental restore, sustained regional spread, full endgame coverage | Do not restore old oaths or duplicate Hero identities. |
 | Blocked on hardware | Physical 120 FPS, thermals, audio and haptic feel | Host and emulator results do not establish these. |
 | Next | Continue world progression, field targeting and equipment depth | Preserve one Rust simulation and both dedications. |
+
+## Horizon · development evidence
+
+- [Horizon #221](https://github.com/ShamelesAbyss/Vesperwake/pull/221) passed 37 checks. Read [the gallery and route ledger](horizon.md) for the distinction between scenic families and the nine real destinations.
+- [Mason #223](https://github.com/ShamelesAbyss/Vesperwake/pull/223) adds nine recoverable plans. Android 15 verified the walk to Moonfir, one discovery, an unpaid 20-cell drawing and a native cold reopen.
+- [Haven #224](https://github.com/ShamelesAbyss/Vesperwake/pull/224) projects paid cabin changes. ARM64 assembly and lint passed locally. Quay adds a bank balance and links two placed lamps to the Honey Saint. Its Android tape still needs execution. These changes are on development branches.
 
 ## Work continuing
 

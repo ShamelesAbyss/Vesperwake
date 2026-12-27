@@ -137,6 +137,7 @@ class CaveLightWindow(private val placedOnly:Boolean=false) {
     private var field: LightField? = null
     private var world: Sandbox? = null
     private var epoch = -1L
+    private var revision = -1L
     private var playerX = 0
     private var playerY = 0
     private var pulseBucket = Long.MIN_VALUE
@@ -162,12 +163,14 @@ class CaveLightWindow(private val placedOnly:Boolean=false) {
         val y = floor(current.y).toInt()
         val tickBucket=Math.floorDiv(current.clockTicks,CaveLight.PULSE_TICK_BUCKET)
         val cached = field
-        if (current === world && epoch == current.terrainEpoch && x == playerX && y == playerY &&
+        if (current === world && epoch == current.terrainEpoch && revision == current.lightRevision &&
+            x == playerX && y == playerY &&
             e0==first && e1==second && tickBucket==pulseBucket && cached != null && cached.left == left && cached.top == top &&
             cached.width == width && cached.height == height) return cached
         val output = if(raster==null) CaveLight.sample(current,left,top,width,height,placedOnly,emitters,clockTicks=current.clockTicks)
             else CaveLight.sampleRaster(current,left,top,width,height,raster,placedOnly,emitters,clockTicks=current.clockTicks)
-        world = current; epoch = current.terrainEpoch; playerX = x; playerY = y
+        world = current; epoch = current.terrainEpoch; revision = current.lightRevision
+        playerX = x; playerY = y
         pulseBucket=tickBucket
         first=e0; second=e1
         field = output

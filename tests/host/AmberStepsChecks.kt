@@ -47,7 +47,7 @@ private class Chapel(val x:Int=267,val y:Int=64) {
         val b=LumenQuadBatch(room)
         AmberSteps.draw(b,road,terrain,field,light,left,top,cols,px,py,offset,0f,32f,tick,tier)
         check(b.count==b.attempted && b.dropped==0 && b.criticalDrops==0)
-        check(b.count<=if(tier<1600)72 else 136)
+        check(b.count<=if(tier<1600)72 else 136) { "tier $tier used ${b.count}" }
         for(i in 0 until b.count){
             val p=i*16
             check(b.flags[i]==0)
@@ -107,6 +107,28 @@ fun main() {
     val sealed=Chapel().apply{wild[24]=3;wild[22]=1;wild[12]=64;wild[23]=1}.draw()
     check(!equalInk(muted,choir) && !equalInk(choir,saint) && !equalInk(choir,sealed))
     check(equalInk(choir,Chapel().apply{wild[24]=3;wild[22]=1;wild[12]=128;wild[23]=1}.draw()))
+    // A real pair is paid in Rust. Neither ore, a stale HZN1 snapshot
+    // nor the visual presence of two lamps is enough to light the keepers.
+    fun pair(t:Int,active:Boolean,west:Int=4,east:Int=4):LumenQuadBatch {
+        val c=Chapel().apply {
+            tier=t
+            for((dx,tile) in listOf(-2 to west,2 to east)){
+                terrain[at(dx,3)]=tile and 7
+                field[at(dx,3)]=tile.toByte()
+            }
+            if(active)mark[2]=2
+        }
+        return c.draw(light)
+    }
+    for(tier in listOf(800,1600,2048,4096,8192)){
+        val lit=pair(tier,true)
+        check(!equalInk(lit,pair(tier,false)))
+        check(equalInk(lit,pair(tier,true)))
+        for(tag in listOf(0,3,36)){
+            check(equalInk(pair(tier,true,west=tag),pair(tier,false,west=tag)))
+            check(equalInk(pair(tier,true,east=tag),pair(tier,false,east=tag)))
+        }
+    }
     val peaks=(listOf(800,1600,2048,4096,8192)).map { tier ->
         Chapel().apply{this.tier=tier;wild[24]=2;wild[22]=1;wild[12]=128;wild[23]=1}.draw().count
     }

@@ -283,6 +283,7 @@ internal class BuildDesk(context:Context,private val send:(BuildWindow,IntArray)
             val study=learned[p]
             val fit=study?.let { snapshot?.let(it::anchor) }
             val footing=study?.let { snapshot?.let(it::foundation) }
+            val lamps=study?.let { snapshot?.let(it::lamps) }
             val bay=study?.let { snapshot?.let(it::sideRoom) }
             if(p.hasPlatforms && snapshot?.platforms!=true && p !in custom)continue
             val card=LinearLayout(context).apply{gravity=Gravity.CENTER_VERTICAL}
@@ -297,6 +298,12 @@ internal class BuildDesk(context:Context,private val send:(BuildWindow,IntArray)
                 add(text(bill(p.cost())+if(p.hasPlatforms)" · Jump up, Down to drop" else ""))
                 study?.let { snapshot?.let(it::guidance) }?.let { add(text(it)) }
                 rail(LinearLayout(context).apply{
+                    if(lamps!=null)add(button("Twin lamps",true){
+                        this@BuildDesk.x=study.origin.x
+                        this@BuildDesk.y=study.origin.y-3
+                        view.cursor(study.origin.x,study.origin.y-3)
+                        choose(lamps)
+                    }.apply { contentDescription="Preview missing chapel lamps. Cost "+bill(lamps.cost()) })
                     if(footing!=null)add(button("Footing",true){
                         this@BuildDesk.x=study.origin.x
                         this@BuildDesk.y=study.origin.y
@@ -315,7 +322,7 @@ internal class BuildDesk(context:Context,private val send:(BuildWindow,IntArray)
                         view.cursor(fit.first,fit.second)
                         choose(bay)
                     }.apply { contentDescription="Preview the two rear panels below the lamp. Review the timber cost before Set." })
-                    add(button("Aim",fit==null){choose(p)}.apply{
+                    add(button("Aim",fit==null && lamps==null){choose(p)}.apply{
                         contentDescription="Aim ${p.name}. Cost ${bill(p.cost())}"
                     })
                     add(button("Copy"){copy(p)})

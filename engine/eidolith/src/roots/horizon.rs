@@ -4,6 +4,8 @@
 use super::VesperWorld;
 use crate::vesper_world::{TILE_EARTH, TILE_LUMEN, TILE_MOSS, TILE_STONE};
 
+mod twin_lamps;
+
 const REFUGES: [usize; 4] = [0, 3, 4, 8];
 
 impl VesperWorld {
@@ -65,6 +67,9 @@ impl VesperWorld {
                 self.tile(x, y - offset) != 0 && self.tile(x - 1, y - offset) != 0
             };
             let lit = match i {
+                // The pose above is the surface cap. Only the discovered
+                // chamber below it can own the pair of paid lights.
+                1 => seen && self.twin_lamps(x, height - offset),
                 2 => self
                     .roots
                     .leat
@@ -127,6 +132,16 @@ impl VesperWorld {
         };
         let col = self.x.floor() as i32;
         let foot = (self.y + 0.72).round() as i32;
+        let (x, height) = atlas.places[1];
+        if self.roots.discoveries & 2 != 0
+            && col == x
+            && foot == height - offset
+            && self.twin_lamps(x, foot)
+            && self.chamber_quiet(x, foot)
+        {
+            self.roots.hearth.hp += 1;
+            return;
+        }
         for i in REFUGES {
             let (x, height) = atlas.places[i];
             if self.roots.discoveries & (1 << i) != 0
