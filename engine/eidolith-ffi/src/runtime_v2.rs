@@ -1611,7 +1611,9 @@ pub unsafe extern "C" fn eidolith_water_road_v1(
         if sid == 0 || rt.vesper().world_session_id != sid { return -1; }
         let accepted = verb != 0 && rt.road_use(sid, revision, verb, rune);
         // WLD1 is a separate, read-only page. TRL1 keeps all 28 original words.
-        let frame = if verb==0 && rune==0x52525431 {
+        let frame = if verb==0 && rune==eidolith::aion_host::AION {
+            rt.aion_host(revision)
+        } else if verb==0 && rune==0x52525431 {
             rt.presentation_page(revision as i32)
         } else if verb==0 && rune==0x574c4431 {
             rt.vesper().wild_frame()

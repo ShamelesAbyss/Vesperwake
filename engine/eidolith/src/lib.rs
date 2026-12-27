@@ -2,25 +2,22 @@
 #![forbid(unsafe_code)]
 
 pub mod aegis;
+// This game uses the full 2D modules. NEXUS still negotiates host features
+// from the actual Cargo selection before enabling live telemetry.
+pub mod aion_host;
 // Keep the external signatures and implementation byte-for-byte at
 // AION 2fd85630. Style exceptions apply only to the modules checked
 // by tools/worldforge_pin.py. Game code remains under the regular lints.
-#[cfg(feature = "aegis-resource")]
 #[allow(clippy::unnecessary_map_or)]
 pub mod aegis_governor;
-#[cfg(feature = "atlas")]
 pub mod atlas;
-#[cfg(feature = "chronos")]
 #[allow(clippy::drain_collect, clippy::type_complexity)]
 pub mod chronos;
-#[cfg(feature = "entropy")]
 // ENTROPY stage 6 explicitly retains erodible mass on structural collapse.
 #[allow(clippy::self_assignment)]
 pub mod entropy;
-#[cfg(feature = "genesis-alife")]
 #[allow(clippy::unnecessary_map_or, clippy::collapsible_if, clippy::needless_range_loop)]
 pub mod genesis_alife;
-#[cfg(feature = "lumen-render")]
 #[allow(clippy::unnecessary_map_or)]
 pub mod lumen_aion;
 pub mod nexus;

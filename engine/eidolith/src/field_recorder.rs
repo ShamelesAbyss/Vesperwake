@@ -11,6 +11,7 @@ const TAG: i32 = 0x53594e31; // SYN1
 pub(crate) const PAGE: i32 = 105;
 
 pub(crate) struct FieldRecorder {
+    pub(crate) director: Option<Box<crate::aion_host::Director>>,
     samples: FlightRecorder,
     peak_us: u32,
     alarmed: u32,
@@ -19,6 +20,7 @@ pub(crate) struct FieldRecorder {
 impl Default for FieldRecorder {
     fn default() -> Self {
         Self {
+            director: None,
             samples: FlightRecorder::new(CAP),
             peak_us: 0,
             alarmed: 0,
@@ -39,6 +41,9 @@ impl FieldRecorder {
     pub(crate) fn finish(&mut self, world: &VesperWorld, start: Instant) {
         let sim_us = start.elapsed().as_micros().min(i32::MAX as u128) as u32;
         let (entities, alarmed, state_hash) = world.wild.local_reading(world.clock_ticks);
+        if let Some(d) = self.director.as_mut() {
+            d.sample(world.clock_ticks as u64, state_hash, sim_us);
+        }
         self.alarmed = alarmed;
         self.peak_us = self.peak_us.max(sim_us);
         self.samples.record(FlightRecord {

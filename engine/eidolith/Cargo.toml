@@ -31,7 +31,7 @@ full-simulation = [
     "legacy-subsystems",
 ]
 legacy-subsystems = []
-vesperwake-adapter = ["legacy-subsystems"]
+vesperwake-adapter = ["full-simulation"]
 horizon-comparison = ["dep:eidolith-horizon-stream"]
 
 [dependencies]

@@ -319,10 +319,14 @@ class MainActivity : Activity(), MenuSaveOwner {
                 deck?.let { layer -> sheet.row("Edit HUD layout") { replaceDialog(layer.editor(this)) } }
                 if(BuildConfig.NIGHTFALL)sheet.row("Targeting profile",{ replaceDialog(field.cursor.settings(this)) },
                     "Combat effects",{ replaceDialog(field.huntFeedback.settings(this)) })
+                if(BuildConfig.NIGHTFALL)sheet.row("Graphics & performance") {
+                    replaceDialog(field.aion.settings(this))
+                }
                 sheet.row("Controls",{ showPanel(Panel.CONTROLS) },"Audio",{ showPanel(Panel.AUDIO) })
                 sheet.section("Expedition")
                 sheet.row("Pack",{ showPanel(Panel.BACKPACK) },"Workshop",{ showPanel(Panel.WORKSHOP) })
                 sheet.row("Journal",{ showPanel(Panel.JOURNAL) },"Worlds",{ worldMenu() })
+                if(BuildConfig.NIGHTFALL)sheet.row("Save local report") { requestRiverReport() }
                 if(BuildConfig.ENGINEERING_TOOLS) {
                     sheet.section("Engineering")
                     sheet.row("Field diagnostics",{ showPanel(Panel.INFO) },"Tool management",{ showPanel(Panel.TOOLS) })
@@ -2513,6 +2517,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             if(!active) return
             val state=if(android.os.Build.VERSION.SDK_INT>=29) runCatching { power?.currentThermalStatus }.getOrNull() else null
             if(state!=null) lastThermalSeverity=state.coerceAtLeast(0)
+            aion.poll()
             quality=thermals.update(android.os.SystemClock.elapsedRealtime(),state)
             postDelayed(this,1000)
         }
@@ -2608,6 +2613,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     @Volatile private var hardwareUse=false
     @Volatile private var buttonUse=false
     val cursor=AureliaCursor(context,::disarmTargeting)
+    val aion=AionView(context)
     val huntFeedback=HuntFeedback(context)
     private data class AimTap(val intent:MobileIntent,val grove:SmartGrove?,val patrol:PatrolLock?,
         val generation:Long,val tool:Long,val press:StrikePress?,val window:StrikeWindow?,val encounter:AimEncounter)
@@ -3170,7 +3176,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 val native=android.os.Debug.getNativeHeapAllocatedSize()
                 "Heap now  ·  JVM ${used shr 20} MiB  ·  Native ${native shr 20} MiB"
             }.getOrDefault("Heap reading unavailable")
-            post { if(live())deliver(report,memory) }
+            val profile=aion.details(nativeWorldRuntime,sid)?.let(AionView::describe)
+            post { if(live())deliver(report,if(profile==null)memory else memory+"\n\n"+profile) }
         }
     }
     fun offerNest(quote:FieldFamily)=quote.ready && queueVisit(quote.revision,false)
@@ -3241,7 +3248,10 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private val groveWindow=com.shamelessabyss.vesperwake.core.GroveWindow()
     private val groveKey=IntArray(28)
     private val terrainRoom=TerrainHeadroom()
-    fun deferSpareTerrain()=terrainRoom.memoryPressure(android.os.SystemClock.uptimeMillis())
+    fun deferSpareTerrain(){
+        aion.pressure()
+        terrainRoom.memoryPressure(android.os.SystemClock.uptimeMillis())
+    }
     private var warmTerrain=false
     private var warmTick=Long.MIN_VALUE
     @Volatile private var fringeHits=0
@@ -3658,7 +3668,9 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         removeCallbacks(thermalPoll); thermals.interruptSampling()
         loop.stop()
         resetControl(); trailRequests.clear(); echoRequest.set(0)
+        val closingSid=nativeWorldSessionId
         thread.execute {
+            if(BuildConfig.NIGHTFALL)aion.pause(nativeWorldRuntime,closingSid)
             clearFieldMotion()
             nativeWorldRuntime?.worldBellCancel()
             rustBellSite=null; rustBellView=BellView(BellState.IDLE)
@@ -3757,6 +3769,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         check(rt.worldReadSnapshot(DoubleArray(3),IntArray(6),meta)==0 && meta[12]>=0)
         return RiverReport.world(session,meta,committedBytes.takeIf { allowSave },g.nativeContinental,
             frame.road?.takeIf { it.session==session }?.wild,frame.geology,frame.cells.size,frame.clockTicks)
+            .also { report -> aion.details(rt,session)?.let { report.put("aion",AionView.export(it)) } }
     }
 
     private fun save():Boolean {
@@ -4653,6 +4666,9 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             MenuClockProbe.publish(g.clockTicks,gate.revision,gate.open,resumeFrom,resumedThrough)
             if(viewportGate===viewport) ViewportClockProbe.publish(g.clockTicks,viewport.revision,true,gate.open)
         }
+        if(active && !gate.open && BuildConfig.NIGHTFALL)
+            aion.update(nativeWorldRuntime,nativeWorldSessionId,g.clockTicks,
+                (context as? MainActivity)?.liveDisplayHz ?: 60,quality.rawStatus)
         // Classic cypresses can extend 3.5 tiles past their trunk. The
         // renderer also reads the adjacent slope, so keep six columns on
         // either side. Continental already owns the longer GroveWindow.
@@ -4734,7 +4750,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             }
         }
         val wetLampTiles=visibleRainLamps.read(g,raster,oreAppearance,rasterIndex,left,top,a.cols,
-            quality.tier.wetLampAccent(controlProfile.reduceWeatherMotion,a.unit))
+            (!BuildConfig.NIGHTFALL || aion.live.lamps) && quality.tier.wetLampAccent(controlProfile.reduceWeatherMotion,a.unit))
         val visibility=if(previous!=null && previous.cells===raster && previous.lights===lit) previous.visibility else
             PrismaVisibilityMask(BooleanArray(raster.size) { i -> lit.at(left+i%a.cols,top+i/a.cols)>0 })
         val sx=floor(g.x).toInt(); val sy=floor(g.y).toInt()
@@ -4879,6 +4895,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         if(reusable==null)warmTerrain=road?.expedition==true
         else if(warmTerrain && !gate.open && gate===menuGate && active &&
             viewport===viewportGate && viewport.playable && g.clockTicks!=warmTick &&
+            (!BuildConfig.NIGHTFALL || aion.live.survey(g.clockTicks)) &&
             terrainRoom.maySurvey(android.os.SystemClock.uptimeMillis()) &&
             quality.spareTerrain(g.clockTicks,System.nanoTime()-now,(context as? MainActivity)?.liveDisplayHz ?: 60)) {
             warmTick=g.clockTicks
@@ -5243,6 +5260,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         invalidate()
     }
     override fun onSizeChanged(w:Int,h:Int,oldw:Int,oldh:Int) {
+        aion.resize(w,h)
         if(oldw>0 && oldh>0 && (w!=oldw || h!=oldh))
             terrainRoom.resized(android.os.SystemClock.uptimeMillis(),
                 (context as? MainActivity)?.liveDisplayHz ?: 60)
@@ -5289,6 +5307,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             val strataRef=p.strata?.takeIf { it.first==p.left && it.columns==cols }
             val weatherMotionReduced=controlProfile.reduceWeatherMotion
             val cosmeticTier=quality.tier
+            val detail=if(BuildConfig.NIGHTFALL)aion.live else null
+            vkBgBatch.starLimit=detail?.stars ?: 85
             val motionContextCurrent=active && viewportPlaying && hasWindowFocus() && !menuGate.open &&
                 p.wildlifeMenu==menuGate.revision && p.wildlifeViewport==viewportGate.revision &&
                 p.wildlifeLifecycle==wildlifeLifecycle
@@ -5541,7 +5561,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             drawnHeldStamp=null
             if(passEffects) {
                 // Rain streaks (sky-occluded per tile)
-                val rainStreaks=cosmeticTier.rainStreaks(weatherMotionReduced)
+                val rainStreaks=detail?.drops(cosmeticTier,weatherMotionReduced)
+                    ?: cosmeticTier.rainStreaks(weatherMotionReduced)
                 Lanternfen.rain(vkFgBatch,p.rainWindow,p.index,rainStreaks,width,height,scale,
                     p.clockTicks,cx,cy,u,p.left,p.top)
                 // Mining chips
@@ -5549,8 +5570,9 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     val age=burst.ageAt(p.clockTicks,controlsGeneration,buildModeRevision)
                     if(age!=null) {
                         val bx=mx+(burst.x+.5-cx).toFloat()*u; val by=my+(burst.y+.5-cy).toFloat()*u
-                        repeat(4) { k ->
-                            val ox=(k-1.5f)*u*0.18f*(1f+age*0.2f)
+                        val flecks=detail?.chips ?: 4
+                        repeat(flecks) { k ->
+                            val ox=(k-(flecks-1)*.5f)*u*0.18f*(1f+age*0.2f)
                             val oy=(age*age*0.08f-0.25f)*u
                             vkFgBatch.rect(bx+ox-3f,by+oy-3f,bx+ox+3f,by+oy+3f,colors[burst.material.ordinal])
                         }

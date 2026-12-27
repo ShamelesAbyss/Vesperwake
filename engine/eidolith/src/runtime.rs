@@ -407,6 +407,10 @@ impl EidolithRuntime {
     }
 
     // Bounded simulation-lane observation. No rendering-thread world reads.
+    pub fn aion_host(&mut self, input: u32) -> [i32; 28] {
+        crate::aion_host::observe(&mut self.field_recorder.director, &self.vesper, input)
+    }
+
     pub fn presentation_page(&self,page:i32)->[i32;28] {
         // Read-only HK query. Two signed bytes carry the exact normalized
         // axes of verb 259. Keep ordinary RRT1 pages and commands untouched.
