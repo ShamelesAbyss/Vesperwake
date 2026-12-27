@@ -66,14 +66,23 @@ internal class ExpeditionLibrary(
     private fun message(text:String) {
         Toast.makeText(activity,text,Toast.LENGTH_LONG).show()
     }
+    // A write, directory scan and page verification can form one uninterrupted
+    // chain. Reuse its owned progress window only while handing off to the next
+    // step. Replacing it used to lose focus and relayout the game at every step.
+    private var continuing:AlertDialog?=null
     private fun <T> work(label:String,read:()->T,done:(T)->Unit) {
-        val waiting=builder().setTitle(title).setMessage(label).setNegativeButton("Close",null).create()
-        present(waiting)
+        val waiting=continuing?.takeIf { owns(it) }?.apply {
+            setTitle(this@ExpeditionLibrary.title)
+            setMessage(label)
+        } ?: builder().setTitle(title).setMessage(label).setNegativeButton("Close",null).create().also(present)
         WorldLane.worker.execute {
             val result=runCatching(read)
             handler.post {
                 if(!owns(waiting)) return@post
-                result.fold(done) {
+                result.fold({ value ->
+                    continuing=waiting
+                    try { done(value) } finally { continuing=null }
+                }) {
                     present(builder().setTitle(title)
                         .setMessage("Couldn’t verify the local world files. Check storage and reopen the list.")
                         .setPositiveButton("Close",null).create())
