@@ -121,11 +121,14 @@ internal object TrailJournalChecks {
                 val sign=HorizonMark(i,12,7,v,false,false,0)
                 val clue=ink.impress(sign)
                 check(shapes.add(clue.contentHashCode()))
+                val otherCoast=sign.copy(x=-3833,y=-45)
+                check(clue.contentEquals(ink.impress(otherCoast)))
                 val lit=sign.copy(known=true,restored=true,home=true,socket=-1)
                 check(clue.contentEquals(ink.impress(lit.forPage(false))))
                 val visited=ink.impress(sign.copy(known=true))
                 check(!visited.contentEquals(clue) && !visited.contentEquals(ink.impress(lit)))
-                check(visited.contentEquals(ink.impress(sign.copy(known=true,x=-3833,y=-45))))
+                check(visited.contentEquals(ink.impress(otherCoast.copy(known=true))))
+                check(ink.impress(lit).contentEquals(ink.impress(lit.copy(x=-3833,y=-45))))
                 check(clue.any { it==0xffff7151.toInt() } && clue.any { it==0xff81ffe4.toInt() })
             }
         }

@@ -31,7 +31,10 @@ internal class LandmarkInk {
     fun impress(mark:HorizonMark):IntArray {
         val known=mark.known
         val lit=known && mark.restored
-        val view=mark.copy(socket=0,home=known && mark.home,restored=lit)
+        // The field brush mirrors the wreck toward its coast. Journal
+        // illuminations have a fixed orientation, even before discovery.
+        // Project from a local origin so coordinates never enter the ink.
+        val view=mark.copy(x=0,y=0,socket=0,home=known && mark.home,restored=lit)
         batch.clear()
         LandmarkPaint.draw(batch,listOf(view),W*.5f,64f,view.x+.5,view.y+5.5,4f,0L,.91f,false,
             if(known)2048 else 800)
