@@ -217,6 +217,7 @@ fun main() {
         checkWaypoints(SlotDirectory(Files.createDirectory(folder.resolve("unified"))))
         checkLeatReadback(SlotDirectory(Files.createDirectory(folder.resolve("leat"))))
         checkVeinReadback(SlotDirectory(Files.createDirectory(folder.resolve("veins"))))
+        checkVeinPressure()
         val dir = SlotDirectory(folder)
         val seed = -764L
         val snapshot = Sandbox.begin(seed).encode()
