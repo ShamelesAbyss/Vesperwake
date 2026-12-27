@@ -361,7 +361,7 @@ At Lantern Supper the boat builders left a line of sight across the water. On th
 
 ![The old and new crossing with two lamps, a shade, and one lamp removed](horizon/prismway.png)
 
-The first two rows use actual Tiny −55 site and terrain records. The lower row uses three synthetic profiles. Desktop Vulkan with a fixed sky and camera omits water effects, characters and HUD. The thread carries light. To build a walkable crossing, bridge the water yourself at bank height.
+The first two rows use actual Tiny −55 site and terrain records. The lower row uses three synthetic profiles. Desktop Vulkan with a fixed sky and camera omits water effects, characters and HUD. The thread carries light. To build a walkable crossing, open **Build** and fit timber platforms in the upper water row at bank height. On Tiny −55, place three boards from the edge, step onto the third and lay three more. Each board costs one timber. Leave two rows of dry air above it. Drop through into the water or reclaim a board to open the gap again.
 
 ### Two routes to the lamps
 

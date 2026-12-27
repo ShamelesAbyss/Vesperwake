@@ -86,6 +86,17 @@ impl VesperWorld {
         bank == (x, surface - offset) && self.beacon_lit(atlas.beacon, offset)
     }
 
+    // A deck may cross the original fen cut before either lamp is lit.
+    // Keep the exception geographical, never based on a rendered socket.
+    pub(crate) fn fen_waterline(&self, x: i32, y: i32) -> bool {
+        let Some((atlas, offset)) = self.atlas() else {
+            return false;
+        };
+        let (bank, lip) = atlas.places[3];
+        let (gate, road) = atlas.places[8];
+        gate - bank == 10 && road == lip && y == lip - offset && bank < x && x < gate
+    }
+
     // Pair the two actual lamps across the ten-tile fen cut. Never stamp
     // a new bridge or a timer into the save. A built wall breaks the light.
     fn prismway(&self) -> Option<(i32, i32, i32)> {
