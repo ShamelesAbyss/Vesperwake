@@ -435,7 +435,15 @@ class MainActivity : Activity(), MenuSaveOwner {
                 val owner=field
                 val body=workshopContent(builder.context,snapshot,owner.lastWorkshopReceipt(),
                     suggestSwitchbackQuantity=suggestSwitchbackQuantity &&
-                        workshopPlan==BackpackCatalog.Plan.PRESS_STONE) { plan,amount ->
+                        workshopPlan==BackpackCatalog.Plan.PRESS_STONE,
+                    minerals=MineralStock.read(owner.readMineralState(),snapshot.material(Tile.STONE)?.count ?: -1),
+                    onMineral={ recipe ->
+                        val source=workshopSource
+                        if(source!=null && dialog===source && source.isShowing) {
+                            source.dismiss()
+                            owner.craftMineralTool(recipe)
+                        }
+                    }) { plan,amount ->
                     val source=workshopSource
                     if(source!=null && dialog===source && source.isShowing) {
                         source.dismiss()
@@ -443,61 +451,7 @@ class MainActivity : Activity(), MenuSaveOwner {
                     }
                 }
                 workshopBody=body
-                val mineralState=owner.readMineralState()
-                val view:android.view.View = if(mineralState!=null) {
-                    val tier=mineralState[0]
-                    val flint=mineralState[1]
-                    val copper=mineralState[2]
-                    val iron=mineralState[3]
-                    val tierLabel=when(tier) {
-                        0 -> "Hands"
-                        1 -> "Flint Knife"
-                        else -> "Copper Pick"
-                    }
-                    LinearLayout(builder.context).apply {
-                        orientation=LinearLayout.VERTICAL
-                        addView(body)
-                        val padH=(16*resources.displayMetrics.density).toInt()
-                        val padV=(8*resources.displayMetrics.density).toInt()
-                        addView(TextView(builder.context).apply {
-                            text="Minerals · Tool: $tierLabel\nFlint: $flint   Copper: $copper   Iron: $iron"
-                            setPadding(padH,padV,padH,padV/2)
-                            setTextColor(0xfff3e8fa.toInt())
-                            textSize=14f
-                        })
-                        if(tier<1) {
-                            addView(Button(builder.context).apply {
-                                text="Craft Flint Knife (2 Flint + 1 Stone)"
-                                isAllCaps=false
-                                FieldworkSkin.craftButton(this)
-                                isEnabled=flint>=2 && stock.stone>=1
-                                setOnClickListener {
-                                    val source=workshopSource
-                                    if(source!=null && dialog===source && source.isShowing) {
-                                        source.dismiss()
-                                        owner.craftMineralTool(2)
-                                    }
-                                }
-                            })
-                        }
-                        if(tier<2) {
-                            addView(Button(builder.context).apply {
-                                text="Craft Copper Pick (3 Copper + 2 Stone)"
-                                isAllCaps=false
-                                FieldworkSkin.craftButton(this)
-                                isEnabled=copper>=3 && stock.stone>=2
-                                setOnClickListener {
-                                    val source=workshopSource
-                                    if(source!=null && dialog===source && source.isShowing) {
-                                        source.dismiss()
-                                        owner.craftMineralTool(3)
-                                    }
-                                }
-                            })
-                        }
-                    }
-                } else body
-                builder.setTitle("Workshop").setView(view).setNegativeButton("Close",null)
+                builder.setTitle("Workshop").setView(body).setNegativeButton("Close",null)
                     .setNeutralButton(FieldPack.TITLE) { origin,_-> if(ownsModal(origin)) showPanel(Panel.BACKPACK) }
                     .setPositiveButton(if(trackedRecipe==null) "Track recipe" else "Change tracked recipe") { origin,_->
                         if(ownsModal(origin)) showRecipeTracking()
@@ -2281,7 +2235,7 @@ private data class Frame(val seed:Long,val flumeDatum:Int,val area: Area, val le
                          val lights: LightField?, val biome: Biome, val warning: StrikeWarning?,
                          val resolve: Int, val exhausted: Boolean, val reaction: EncounterEvent, val survey: SurveyStep, val guideMode:Tile,
                          val pins:List<Trailmark>, val route:TrailRoute?, val surveyLine:SurveyLine?, val camps:List<Dig>,val echo:EchoDiscovery?,val look:Look,val landmark:FieldLandmark?,val moths:List<MirrorMoth>,val strata:StrataSlice?,val twoLights:JournalPage,val mineNotice:String?,val mineReceipt:MiningReceipt?,val miningChips:MiningChipBurst?,val mineFocus:MiningRefusalFocus?,val seamFace:Dig?,val bell:BellView?,val wisps:List<WispView>,val heldBuild:HeldBuildWorker.Preview?,val step:StepPreview?,val lastStepCommit:SwitchbackCommit?,val campFootprint:CampFramePreview?,val grounded:Boolean=false,val visibility:PrismaVisibilityMask?=null,val road:WaterRoad?=null,val wildScene:WildScene?=null,val coastReceipt:String?=null,val grapple:GrapplePreview?=null,
-                         val leviathan:LeviathanScene?=null,val fires:WayfirePage?=null,val vault:VaultSign?=null)
+                         val leviathan:LeviathanScene?=null,val fires:WayfirePage?=null,val vault:VaultSign?=null,val seamNote:SeamNote?=null)
 
 internal fun expeditionPreferences(context: Context) =
     context.getSharedPreferences("vesper_worlds_v1", Context.MODE_PRIVATE)
@@ -3027,6 +2981,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private var coastUntil=0L
     private var mineNotice:String?=null
     private var mineReceipt:MiningReceipt?=null
+    private val mineralFeedback=MineralFeedback { words -> nativeWorldRuntime?.worldMineralState(words)==true }
     private var miningChips:MiningChipBurst?=null
     private var mineFocus:MiningRefusalFocus?=null
     private val capacityNotice=MiningCapacityNotice()
@@ -3850,6 +3805,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             clearFieldMotion()
             buildCommitNotice=null
             mineReceipt=null
+            mineralFeedback.clear()
             world?.cancelMining()
             time=0L
         }
@@ -3923,6 +3879,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             clearFieldMotion()
             buildCommitNotice=null
             mineReceipt=null
+            mineralFeedback.clear()
             g.cancelMining()
             time=0L
             if(BuildConfig.DEBUG) {
@@ -4648,11 +4605,12 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             if(aim==null || encounter.isExhausted) { g.cancelMining(); mineNotice=null; mineFocus=null }
             else {
                 val was=g.tile(aim.x,aim.y)
-                val outcome=g.workMine(aim.x,aim.y)
+                val outcome=mineralFeedback.work(g,was,aim.x,aim.y,mineInputGeneration,mineModeRevision)
                 mineNotice=when(outcome) {
                     MineResult.EDIT_LIMIT -> "Terrain journal full. Remove a placed block or restore a mined tile."
-                    MineResult.STOCK_LIMIT -> capacityNotice.read(g,was)
-                    MineResult.INSUFFICIENT_TOOL -> "Tool too weak for this seam. Craft a Flint Knife or Copper Pick in Workshop."
+                    MineResult.STOCK_LIMIT -> mineralFeedback.note?.visual ?: if(was==Tile.STONE &&
+                        g.count(was)<Sandbox.MAX_EDITS)"Mineral stack full / Free space" else capacityNotice.read(g,was)
+                    MineResult.INSUFFICIENT_TOOL -> mineralFeedback.note?.visual ?: "Metal seam / Check Workshop tools"
                     else -> null
                 }
                 mineFocus=if(mineNotice!=null && mineInputGeneration==controlsGeneration &&
@@ -4867,6 +4825,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         val commit=buildCommitNotice
         if(commit!=null && (!canShowBuildCommit(commit.edit) || g.clockTicks>=commit.expiresAt))
             buildCommitNotice=null
+        mineralFeedback.expire(g.clockTicks,controlsGeneration,buildModeRevision)
         if(mineReceipt?.label(g.clockTicks,controlsGeneration,buildModeRevision)==null)
             mineReceipt=null
         if(miningChips?.ageAt(g.clockTicks,controlsGeneration,buildModeRevision)==null)
@@ -4931,7 +4890,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         }
         latest = Frame(g.seed,g.groundElevation(Lanternfen.spill(g.seed)),a,left,top,rasterEpoch,terrainRaster,layers,raster,classicOverride,geology,rasterIndex,oreAppearance,wetLampTiles,x0,y0,g.x,g.y,strideBefore,strideAfter,surveyorFlight.pose,surveyorFlight.landingAge,time,stock.earth,stock.lumen,stock.moss,stock.stone,saveNotice,g.clockTicks,phase,weather,rainWindow,shelterSurvey.statusAt(g,sx,sy),animals,animalMotion,gate.revision,viewport.revision,motionLifecycle,reach,g.ownsMossboundPick,dig,building,buildCommitNotice,
             miningFraction,lit,RegionClimate.at(floor(g.x).toInt()),encounter.warning,encounter.resolve,encounter.isExhausted,reaction,g.currentSurveyStep(),selected,trailSnapshot,refreshTrailSurvey(g).route,surveyLine,camps,echoMark,camera,landmark,moths,strata,twoLights.page,mineNotice,mineReceipt,miningChips,mineFocus,seamFace,activeBellView,wisps.list(),holdPreview,stepPreview,lastStepCommit,campFootprint,g.isGrounded,visibility,road,wildScene,
-            coastReceipt?.takeIf { g.clockTicks<coastUntil && road?.roots?.page==receiptPage && !road.roots.dead },grapple,leviathan,fires,vault)
+            coastReceipt?.takeIf { g.clockTicks<coastUntil && road?.roots?.page==receiptPage && !road.roots.dead },grapple,leviathan,fires,vault,mineralFeedback.note)
         cursor.patrol?.let { prior -> cursor.follow(prior,latest?.trackPatrol(prior)) }
         // Publish the requested pose before doing any speculative work.
         // On a spare simulation pulse, warm a bounded part of the leading
@@ -5707,8 +5666,14 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     val discovery=nightChart.discovery(nativeWorldSessionId,p.clockTicks)
                     val fullTitle=discovery?.banner ?: regionTitle
                     val resolveText=if(p.road?.roots?.open==true)"Life "+p.road.roots.p[7] else if(p.road?.duel==true) "Life "+p.road.wild!![16] else "Resolve ${p.resolve}/3"
+                    val examining=motionContextCurrent && tree==null && building==null && !controls.locked &&
+                        lastStepHint==null && readingSeam(p)
+                    val note=if(examining) currentSeamNote(p,pickTarget) else null
+                    val face=if(examining && pickTarget!=null && pickTarget==p.target &&
+                        (controls.mineRequested || controls.aimHeld || cursor.direct || cursor.dragging || cursor.held))
+                        mineFace(p,pickTarget) else null
                     val statusLine=p.saveNotice ?: lastStepHint ?: (if(wispArmed) action
-                        else (if(drawMode==Tile.AIR) p.mineNotice ?: miningReceiptCaption(p) else null)
+                        else (if(drawMode==Tile.AIR) p.mineNotice ?: miningReceiptCaption(p) ?: face else null)
                             ?: committed?.label?.visual ?: holdHint ?: action)
                     val crit=LumenQuadBatch.FLAG_CRITICAL
                     val spec=nightLayout
@@ -5784,7 +5749,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                             cursor.patrol!=null -> "Tracking   /   Guard as the bolt arrives"
                             else -> "Weapon drawn   /   Hold lock to sheathe"
                         } else null
-                    val status=(p.saveNotice ?: fire?.receipt ?: stance ?: watchHint ?: bearing ?: wetHint ?: road?.takeIf {
+                    val status=(p.saveNotice ?: fire?.receipt ?: stance ?: note?.visual ?: watchHint ?: bearing ?: wetHint ?: road?.takeIf {
                         it.roots?.open==true || it.duel || it.fighting || it.fieldNotice || it.skyNotice
                     }?.let { activeRoad ->
                         val line=activeRoad.status()
@@ -5986,6 +5951,29 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         // Surface unavailable / awaiting fresh Vulkan frame proof — NO Canvas fallback, NO stale proofs!
         return
     }
+    private fun readingSeam(frame:Frame):Boolean =
+        active && hasWindowFocus() && !menuGate.open && !lumenOverlay.isOpen && mode==Tile.AIR &&
+            !fieldArmed && frame.guideMode==Tile.AIR && armedCamp==null &&
+            !stepLease.blocksOrdinary(aimRise) && atPlayerCamera() && !frame.exhausted &&
+            frame.warning==null && frame.saveNotice==null && frame.bell?.site==null &&
+            frame.road?.duel!=true && frame.road?.fighting!=true && frame.road?.roots?.dead!=true &&
+            (frame.road?.wild?.get(5) ?: 0) !in 8..9
+
+    private fun currentSeamNote(frame:Frame,aim:Dig?):SeamNote?=frame.seamNote?.takeIf {
+        it.current(frame.clockTicks,controlsGeneration,buildModeRevision) &&
+            (it.result==MineResult.MINED || aim==null || (aim.x==it.x && aim.y==it.y))
+    }
+
+    private fun mineFace(frame:Frame,aim:Dig):String?=with(frame) {
+        val col=aim.x-left
+        val row=aim.y-top
+        if(col !in 0 until area.cols || row !in 0 until area.rows)return null
+        val i=row*area.cols+col
+        val tile=Tile.entries.getOrNull(cells[i]) ?: return null
+        MineFace.caption(tile,geology?.get(i)?.toInt()?.and(255) ?: 0,
+            MineFace.exposed(cells,area.cols,i,visibility),oreAppearance[i],aim.x,aim.y,road?.roots?.river)
+    }
+
     private fun miningReceiptCaption(frame:Frame):String? =
         if(active && hasWindowFocus() && !menuGate.open && mode==Tile.AIR && armedCamp==null &&
             !stepLease.blocksOrdinary(aimRise) && atPlayerCamera() && !frame.exhausted && frame.warning==null && frame.saveNotice==null && frame.mineNotice==null)
@@ -6012,6 +6000,20 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 else "Camp · aim at the left of two sites"
             info.contentDescription=touchRoom.worldHint(hint)
             return
+        }
+        val frame=latest
+        if(frame!=null && frame.seamNote!=null && readingSeam(frame) &&
+            frame.wildlifeMenu==menuGate.revision && frame.wildlifeViewport==viewportGate.revision &&
+            frame.wildlifeLifecycle==wildlifeLifecycle) {
+            val gesture=resolvedControls()
+            if(!gesture.locked && groveAim(frame,gesture)==null) {
+                val aim=if(gesture.aimActive)targeted(gesture,frame.x,frame.y,true,
+                    { tx,ty -> toolCell(frame,tx,ty) },cursor.miningPath) else null
+                currentSeamNote(frame,aim)?.let {
+                    info.contentDescription=touchRoom.worldHint(it.spoken)
+                    return
+                }
+            }
         }
         val refusal=latest?.mineFocus
         if(refusal!=null && active && hasWindowFocus() && !menuGate.open &&

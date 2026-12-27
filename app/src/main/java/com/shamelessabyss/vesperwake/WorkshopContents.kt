@@ -19,6 +19,8 @@ import com.shamelessabyss.vesperwake.core.boundedWorkshopQuantityFocus
 internal fun workshopContent(context:Context,snapshot:BackpackCatalog.Snapshot,
                              receipt:WorkshopReceipt?=null,
                              suggestSwitchbackQuantity:Boolean=false,
+                             minerals:MineralStock?=null,
+                             onMineral:((Int)->Unit)?=null,
                              onCraft:(BackpackCatalog.Plan,Int)->Unit):ScrollView {
     fun tileName(t:Tile)=t.name.lowercase().replaceFirstChar{it.uppercase()}
     fun dp(n:Int)=(context.resources.displayMetrics.density*n+.5f).toInt()
@@ -27,8 +29,10 @@ internal fun workshopContent(context:Context,snapshot:BackpackCatalog.Snapshot,
         setPadding(dp(18),dp(6),dp(18),dp(16))
     }
     receipt?.let { layout.addView(workshopReceiptView(context,it)) }
-    val readyCount=snapshot.recipes.count { it.status==BackpackCatalog.Status.READY && it.maxBatch>0 }
-    val total=snapshot.recipes.size
+    val tools=if(minerals!=null && onMineral!=null) MineralTool.entries.filterNot(minerals::owned) else emptyList()
+    val readyCount=snapshot.recipes.count { it.status==BackpackCatalog.Status.READY && it.maxBatch>0 } +
+        tools.count { it.missing(requireNotNull(minerals)).isEmpty() }
+    val total=snapshot.recipes.size+tools.size
     val unavailable=ArrayList<View>(total-readyCount)
     val switchbackQuantity=if(suggestSwitchbackQuantity) SwitchbackPacking.read(snapshot)
         .takeIf { it.stoneMissing>1 && it.canPressMissingNow && it.pressBatchesForMissing>1 }
@@ -169,6 +173,60 @@ internal fun workshopContent(context:Context,snapshot:BackpackCatalog.Snapshot,
             refresh()
         }
         card.addView(craft)
+    }
+    // Put mineral recipes inside this same scroll and filter. Appending them below
+    // a full-height ScrollView used to push both tools outside compact displays.
+    if(minerals!=null && onMineral!=null) {
+        val heading=TextView(context).apply {
+            text="Minerals · ${minerals.tool}"
+            textSize=18f
+            setPadding(0,dp(12),0,0)
+            FieldworkSkin.recipeHeading(this)
+            ViewCompat.setAccessibilityHeading(this,true)
+        }
+        layout.addView(heading)
+        layout.addView(TextView(context).apply {
+            text="Flint ${minerals.flint} · Copper ${minerals.copper} · Iron ${minerals.iron} · Stone ${minerals.stone}\n"+
+                if(minerals.tier==2)"Your pick cuts copper and iron." else
+                    "Mine exposed flint with any tool. The Mossbound Pick speeds mining but does not unlock metal."
+            textSize=15f
+            FieldworkSkin.recipeBody(this)
+        })
+        for(tool in tools) {
+            val missing=tool.missing(minerals)
+            val status=if(missing.isEmpty())"Ready to craft" else "Missing $missing"
+            val card=LinearLayout(context).apply {
+                orientation=LinearLayout.VERTICAL
+                addView(TextView(context).apply {
+                    text="${tool.unlock} · $status"
+                    textSize=15f
+                    setPadding(0,dp(10),0,0)
+                    FieldworkSkin.recipeBody(this)
+                })
+                addView(Button(context).apply {
+                    text="Craft ${tool.title} (${tool.cost} ${tool.ingredient} + ${tool.stone} Stone)"
+                    isAllCaps=false
+                    isEnabled=missing.isEmpty()
+                    FieldworkSkin.craftButton(this)
+                    ViewCompat.setStateDescription(this,"${tool.unlock}. $status")
+                    setOnClickListener { if(isEnabled && missing.isEmpty())onMineral(tool.recipe) }
+                })
+            }
+            if(missing.isNotEmpty())unavailable.add(card)
+            layout.addView(card)
+        }
+        // A reachable shortcut on compact displays. Moving focus never crafts or changes the filter.
+        layout.addView(Button(context).apply {
+            text="Mineral tools · ${minerals.tool}"
+            isAllCaps=false
+            FieldworkSkin.craftButton(this)
+            setOnClickListener {
+                val scroll=layout.parent as? ScrollView ?: return@setOnClickListener
+                heading.isFocusableInTouchMode=true
+                heading.requestFocus()
+                scroll.scrollTo(0,heading.top)
+            }
+        },if(receipt==null)1 else 2)
     }
     return ScrollView(context).apply { addView(layout) }
 }

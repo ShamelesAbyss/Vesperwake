@@ -10,6 +10,7 @@ import com.shamelessabyss.vesperwake.core.BackpackCatalog
 
 /** Native widget semantics oracle; invoke on the main thread. No saved world required. */
 internal fun verifyWorkshopReadyFilterForSmoke(context:Context) {
+    OreChecks.verify(context)
     val fixture=BackpackCatalog.fromStock(earth=4,moss=0,stone=0,lumen=0,ownsMossboundPick=false)
     var calls=0
     val scroll=workshopContent(context,fixture) { _,_->calls++ }
@@ -29,9 +30,13 @@ internal fun verifyWorkshopReadyFilterForSmoke(context:Context) {
     fun shown(v:View)=v.visibility==View.VISIBLE && (v.parent as View).visibility==View.VISIBLE
     check(shown(first) && unavailable.all(::shown) && craft.isEnabled)
     check(max.performClick())
-    check(filter.performClick() && filter.isChecked)
+    // CompoundButton toggles before delegating to the optional OnClickListener.
+    // The return value only reports listener consumption, not the checked state.
+    filter.performClick()
+    check(filter.isChecked)
     check(shown(first) && unavailable.none(::shown))
     check(craft.text.toString()=="Craft Press Stone ×2" && calls==0)
-    check(filter.performClick() && !filter.isChecked)
+    filter.performClick()
+    check(!filter.isChecked)
     check(unavailable.all(::shown) && craft.text.toString()=="Craft Press Stone ×2" && calls==0)
 }
