@@ -144,7 +144,7 @@ impl VesperWorld {
             1..=4 => self.placement_check(x, y, op as u8),
             // The same dry headroom and deck flag as Camp's three-cell
             // span. A covered plank must be uncovered before reclaim.
-            LAY_BOARD if d.flags(q) != 0 || !(y - 2..=y).all(|j| self.open_dry((x, j))) => {
+            LAY_BOARD if d.flags(q) != 0 || !self.board_space(x, y) => {
                 PLACE_OCCUPIED
             }
             LAY_BOARD if self.roots.timber < 1 => PLACE_NO_STOCK,

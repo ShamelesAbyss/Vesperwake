@@ -6,8 +6,19 @@ package com.shamelessabyss.vesperwake
 internal class SiteSurvey(
     val mask:Int,
     val current:NightHeading?,
-    val places:List<NightHeading>
+    val places:List<NightHeading>,
+    private val profiles:Int=0
 ) {
+    // Ask only for an address from this publication. No local seed or
+    // guesses about the condition of buildings outside the live horizon.
+    fun sketch(place:NightHeading?):HorizonMark? {
+        if(profiles==0 || place==null || place.code !in '1'..'9')return null
+        val slot=place.code-'1'
+        if(mask and (1 shl slot)==0 || places.none { it===place })return null
+        return HorizonMark(slot,place.x,place.y,profiles ushr (3*slot) and 7,
+            known=true,restored=false,socket=0,archived=true)
+    }
+
     // Only rename already disclosed entries. This projection is shared
     // by all camera publications for this immutable survey snapshot.
     val convergence:SiteSurvey by lazy(LazyThreadSafetyMode.NONE) {
@@ -17,7 +28,7 @@ internal class SiteSurvey(
                 '2' -> place.copy(title="Crystal Chamber")
                 else -> place
             } }
-            SiteSurvey(mask,named.firstOrNull { it.code==current?.code },named)
+            SiteSurvey(mask,named.firstOrNull { it.code==current?.code },named,profiles)
         }
     }
 }
@@ -83,7 +94,16 @@ internal class SitePage {
             result
         }
         val current=if(at==0) null else places.first { it.code=='0'+at }
-        return SiteSurvey(mask,current,places).also { published=it }
+        return SiteSurvey(mask,current,places,profiles(mask)).also { published=it }
+    }
+
+    // Ignore a legacy, malformed or unredacted extension without losing
+    // valid WAY1 addresses. The top five bits carry the profile revision.
+    private fun profiles(mask:Int):Int {
+        val packed=words[21]
+        if(mask==0 || packed ushr 27!=4)return 0
+        for(i in 0..8)if(mask and (1 shl i)==0 && (packed ushr (3*i)) and 7!=0)return 0
+        return packed
     }
 }
 
@@ -103,7 +123,7 @@ internal enum class SiteClue(val code:Char,val sign:String,val short:String,val 
     DAWN('5',"The dawn shore","Dawn sea",
         "Fish with moss from a shallow ocean shelf. Net the first bite for two Lumen. If you see a drowned beacon, try the opposite coast."),
     WRECK('6',"A drowned beacon","Beacon",
-        "Bind the pearl at the drowned beacon with one earth for two Lumen. Fish with moss from the bank. A late haul spends one Lumen to raise copper."),
+        "Dive under the broken mast. Bind the pearl with one earth for two Lumen. Return to the marked bank and haul copper on the late bite. Bring moss. A green line saves one Lumen."),
     WIND('7',"The low vane","Rimepeak",
         "Search the high snowy ridge for a low bell. Brace the vane with one block, then ride the gust toward the floating shelves."),
     VAULT('2',"The chambered shaft","Sunscar",

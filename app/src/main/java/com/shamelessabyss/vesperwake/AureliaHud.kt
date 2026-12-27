@@ -8,8 +8,6 @@ import android.graphics.Typeface
 import com.shamelessabyss.vesperwake.core.NightLayout
 import com.shamelessabyss.vesperwake.core.DuelPlates
 import com.shamelessabyss.vesperwake.core.duelPlates
-import com.shamelessabyss.vesperwake.core.NightBox
-import com.shamelessabyss.vesperwake.core.overlaps
 
 /** Android deck decoration only. Values come from the last presented Rust frame. */
 internal class AureliaHud {
@@ -25,6 +23,16 @@ internal class AureliaHud {
     private var life=-1
     private var hearts=3
     private var value=""
+    private var lifeNumber=-1
+    private var showsLife=false
+    private var guarded=false
+    private var fieldSpan=0f
+    private var labelSize=0f
+    private var labelBaseline=0f
+    private val shield=Path()
+    private val facet=Path()
+    private val flare=Path()
+    private var jewel=0f
     private var name=""
     private var hp=-1
     private var max=0
@@ -45,6 +53,14 @@ internal class AureliaHud {
     private var previousDeck:NightLayout?=null
     private lateinit var bands:DuelPlates
 
+    // One immutable landmark list per publication. Read the actual guard
+    // bit, not the visibility of the road or a local distance estimate.
+    private fun prismwayGuard(road:WaterRoad?):Boolean {
+        val marks=road?.landmarks ?: return false
+        for(i in marks.indices)if(marks[i].guarded)return true
+        return false
+    }
+
     fun update(road:WaterRoad?,resolve:Int):Boolean {
         val w=road?.wild?.takeIf { road.duel }
         val field=road?.roots?.takeIf { it.open }
@@ -64,9 +80,13 @@ internal class AureliaHud {
         // only cues timing. The authoritative impact still tests position.
         val beat=guardCue(next,w?.get(15) ?: 0,skill?.guardRest ?: -1)
         val opening=road?.ember?.takeIf { next==3 }
-        val messageChanged=opening?.cue!=ember?.cue || opening?.bonus!=ember?.bonus
-        val redraw=windup!=remaining || focus!=focusStep || beat!=guardBeat ||
-            opening?.remaining!=ember?.remaining || opening?.span!=ember?.span
+        val prior=ember
+        val messageChanged=opening?.cue!=prior?.cue ||
+            opening!=null && prior!=null && opening.bonus!=prior.bonus
+        val litRoad=w==null && prismwayGuard(road)
+        val redraw=guarded!=litRoad || windup!=remaining || focus!=focusStep || beat!=guardBeat ||
+            opening!=null && prior!=null && (opening.remaining!=prior.remaining || opening.span!=prior.span)
+        guarded=litRoad
         ember=opening
         guardBeat=beat
         windup=remaining
@@ -77,15 +97,22 @@ internal class AureliaHud {
             else -> 3
         }
         val lit=if(field!=null)(n+19)/20 else n
-        val label=if(w!=null || field!=null)"Life " else "Resolve "
+        val useLife=w!=null || field!=null
         val canCast=w!=null && skill?.skillReady==true
         val kind=if(w==null)0 else skill?.skillKind ?: 0
         if(!messageChanged && ready==canCast && ability==kind && contact==feedback && phase==next && bossId==id && hp==current && max==total && effect==attack &&
-            life==lit && hearts==slots && value.startsWith(label) && value.endsWith(" $n"))return redraw
+            life==lit && hearts==slots && showsLife==useLife && lifeNumber==n)return redraw
+        if(showsLife!=useLife || lifeNumber!=n || value.isEmpty()){
+            showsLife=useLife
+            lifeNumber=n
+            value=if(useLife)"Life $n" else "Resolve $n"
+            labelSize=0f
+        }
+        if(phase!=next)labelSize=0f
         ready=canCast;ability=kind
         if(id!=bossId)huntCrest(crest,id)
         bossId=id;phase=next;hp=current;max=total;effect=attack
-        life=lit;hearts=slots;value=label+n
+        life=lit;hearts=slots
         name=if(w!=null)road.boss() else ""
         contact=feedback
         count=when {
@@ -117,6 +144,108 @@ internal class AureliaHud {
         }
         return true
     }
+
+    // NightLayout is replaced on resize and on every remap. Cache the
+    // portrait's free run once alongside duelPlates, including custom decks.
+    private fun layout(deck:NightLayout) {
+        previousDeck=deck
+        bands=deck.duelPlates()
+        labelSize=0f
+        val a=deck.boxes[0]
+        val start=a.x+a.w
+        val u=deck.unit.toFloat()
+        val top=a.y+.165f*a.h
+        val bottom=a.y+.835f*a.h
+        var end=deck.width
+        for(i in 1 until deck.boxes.size) {
+            val b=deck.boxes[i]
+            if(b.x+b.w<=start || b.y>=bottom || b.y+b.h<=top)continue
+            end=minOf(end,b.x)
+        }
+        fieldSpan=minOf(end-start-u*.125f,3.65f*u)
+        jewel=0f
+        if(fieldSpan<=.55f*u) {
+            // A narrow remap can leave just enough room for a shield
+            // without space for the life text. Never cover the portrait.
+            val size=minOf(a.h*.3f,fieldSpan)
+            val y=a.y+(a.h-size)*.5f
+            if(size>=.2f*u && fits(deck,start.toFloat(),y,size))
+                setShield(start+size*.5f,y,size)
+            return
+        }
+        // Perch on the gold trim. Reserve the full text width, even for
+        // the narrow text-only plaque. Try the lower edge on remapped decks.
+        val hasHearts=fieldSpan>1.9f*u
+        val size=minOf(a.h*(if(hasHearts).29f else .235f),fieldSpan*.42f)
+        val center=start+fieldSpan*(if(hasHearts).27f else .5f)
+        for(edge in 0..1) {
+            val y=a.y+if(edge==0).02f*a.h else .98f*a.h-size
+            if(fits(deck,center-size/2,y,size)){
+                setShield(center,y,size)
+                break
+            }
+        }
+    }
+
+    private fun fits(deck:NightLayout,x:Float,y:Float,size:Float):Boolean {
+        if(x<0 || y<0 || x+size>deck.width || y+size>deck.height)return false
+        for(i in deck.boxes.indices) {
+            val b=deck.boxes[i]
+            if(x<b.x+b.w && x+size>b.x && y<b.y+b.h && y+size>b.y)return false
+        }
+        return true
+    }
+
+    private fun setShield(cx:Float,top:Float,size:Float) {
+        val p=size/16
+        jewel=p
+        shield.rewind()
+        shield.moveTo(cx,top+p)
+        shield.lineTo(cx+4*p,top+3*p)
+        shield.lineTo(cx+6*p,top+3*p)
+        shield.lineTo(cx+6*p,top+8*p)
+        shield.lineTo(cx+4*p,top+12*p)
+        shield.lineTo(cx,top+15*p)
+        shield.lineTo(cx-4*p,top+12*p)
+        shield.lineTo(cx-6*p,top+8*p)
+        shield.lineTo(cx-6*p,top+3*p)
+        shield.lineTo(cx-4*p,top+3*p)
+        shield.close()
+        facet.rewind()
+        facet.moveTo(cx,top+p)
+        facet.lineTo(cx,top+15*p)
+        facet.lineTo(cx-4*p,top+12*p)
+        facet.lineTo(cx-6*p,top+8*p)
+        facet.lineTo(cx-6*p,top+3*p)
+        facet.lineTo(cx-4*p,top+3*p)
+        facet.close()
+        val cy=top+7.25f*p
+        flare.rewind()
+        flare.moveTo(cx,cy-4.25f*p)
+        flare.lineTo(cx+p,cy-p)
+        flare.lineTo(cx+4*p,cy)
+        flare.lineTo(cx+p,cy+p)
+        flare.lineTo(cx,cy+4.6f*p)
+        flare.lineTo(cx-p,cy+p)
+        flare.lineTo(cx-4*p,cy)
+        flare.lineTo(cx-p,cy-p)
+        flare.close()
+    }
+
+    private fun glint(c:Canvas) {
+        paint.color=0xff084959.toInt()
+        c.drawPath(shield,paint)
+        paint.color=0xff19bdac.toInt()
+        c.drawPath(facet,paint)
+        paint.style=Paint.Style.STROKE
+        paint.strokeWidth=jewel*1.65f
+        paint.color=gold
+        c.drawPath(shield,paint)
+        paint.style=Paint.Style.FILL
+        paint.color=0xffdcfff6.toInt()
+        c.drawPath(flare,paint)
+    }
+
     private fun plaque(c:Canvas,x:Float,y:Float,w:Float,h:Float,d:Float) {
         val s=minOf(h*.17f,w*.09f)
         rim.rewind()
@@ -153,21 +282,12 @@ internal class AureliaHud {
         val a=deck.boxes[0]
         val u=deck.unit.toFloat()
         val d=u/48f
-        if(deck!==previousDeck){
-            bands=deck.duelPlates()
-            previousDeck=deck
-        }
+        if(deck!==previousDeck)layout(deck)
         val start=(a.x+a.w).toFloat()
         val y=a.y+.5f*a.h
         val h=.67f*a.h
-        val left=if(phase>0)bands.life?.w?.toFloat() ?: 0f else {
-            val end=deck.boxes.drop(1).filter {it.x>=start && it.y<y+h/2 && it.y+it.h>y-h/2}
-                .minOfOrNull {it.x} ?: deck.width
-            minOf(end-start-6*d,3.65f*u)
-        }
-        if(left>u*.55f && (phase>0 || deck.boxes.drop(1).none {
-                it.overlaps(NightBox(start.toInt(),(y-h/2).toInt(),left.toInt(),h.toInt()))
-            })) {
+        val left=if(phase>0)bands.life?.w?.toFloat() ?: 0f else fieldSpan
+        if(left>u*.55f) {
             plaque(c,start,y-h/2,left,h,d)
             val width=if(left>1.9f*u)left*.54f else 0f
             if(width>0) {
@@ -175,8 +295,18 @@ internal class AureliaHud {
                 val r=minOf(stride*.85f,h*.55f)
                 for(i in 0 until hearts)heart(c,start+4*d+i*stride,y-r*.45f,r,i<life)
             }
-            text(c,value,start+(left+width)*.5f,y,left-width-11*d,h*.55f,pearl)
+            if(labelSize==0f) {
+                val size=h*.55f
+                paint.textSize=size
+                labelSize=size*minOf(1f,(left-width-11*d)/paint.measureText(value).coerceAtLeast(1f))
+                paint.textSize=labelSize
+                labelBaseline=y-(paint.ascent()+paint.descent())*.5f
+            }
+            paint.textSize=labelSize
+            paint.color=pearl
+            c.drawText(value,start+(left+width)*.5f,labelBaseline,paint)
         }
+        if(guarded && jewel>0f)glint(c)
         plaque(c,a.x+2*d,a.y+2*d,a.w-4*d,a.h-4*d,d)
         if(phase<=0)return
         if(focus>=0){

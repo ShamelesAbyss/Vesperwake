@@ -111,10 +111,14 @@ impl VesperWorld {
         if let Some(i)=self.current_site().filter(|&i| mask & (1<<i)!=0) {
             page[2]=1+i as i32;
         }
+        // An empty journal retains the legacy all-zero payload. Distinguish
+        // variant zero from an older page's absent field once a site is known.
+        page[21]=i32::from(mask != 0) << 29;
         for (i,&(x,y)) in atlas.places.iter().enumerate() {
             if mask & (1<<i)!=0 {
                 page[3+i*2]=x;
                 page[4+i*2]=y-offset;
+                page[21]|=self.landmark_variant_bits(i, x);
             }
         }
         page
@@ -187,6 +191,12 @@ impl VesperWorld {
             p[17],
         ] {
             hash = hash.rotate_left(7) ^ (v as u32).wrapping_mul(0x7f4a7c15);
+        }
+        // A log pickup names the remaining pile and the seed yield at
+        // the actual root. Discovery can change without a terrain edit.
+        if page == 1 && p[3..7].contains(&125) {
+            let lit = u32::from(self.moonfir_lit((p[15], p[16])));
+            hash ^= (lit << 23) | ((p[25] as u32) << 8) | p[27] as u32;
         }
         // Leaving the ledge or losing the companion's help must not
         // silently spend the seed on a different growth window.

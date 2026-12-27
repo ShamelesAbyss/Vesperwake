@@ -13,6 +13,7 @@ import sys
 from verify_apk import PKG, NATIVE_RELEASE_MEMBER, enforce, run
 
 OWNER_CERT = "4a7206a2417cbe0369b512351d5523f12bd4766003e2646587770a4438b3b47f"
+CROSSROADS = "29966e61cfab51f16b5dcfb821d3da776a05d3dccaed016d154f9c6041b477da"
 BEDROCK = "b95a0936cb1ac0c1cdcd31f8872a06829ebd3bad44d6cc2a3dd6c1bf33099c4a"
 WAYKEEPER = "c88794575721d138195d692ebcc8da060d72fdc2b2178aee5c642cf5c9738120"
 HORIZON = "8bf4722cf545b99244a86d7c2fc380ace26d3c6795d92a2ac4eb79410db1a0bc"
@@ -58,6 +59,15 @@ def verified(apk, tools):
     return record
 
 
+def upgrade_target(previous_sha256, first):
+    """Keep the APK gate and installed-version check on the same release path."""
+    # Only the published Crossroads APK skips the interim development builds.
+    if previous_sha256 == CROSSROADS:
+        enforce(first == 33, "Expected the published Crossroads baseline")
+        return 42
+    return first + 1
+
+
 def compare(previous, current):
     if previous["sha256"] == CONVERGENCE:
         first = 3
@@ -66,6 +76,10 @@ def compare(previous, current):
         first = 12
         enforce(current["sha256"] not in (CONVERGENCE, OVERDRIVE, WAYFARER, RAINLINE, HEARTSTRIKE, AURELIA, PARALLAX, SPELLFLIGHT, AFTERCURRENT, RAINFORGE),
                 "Expected a new Moonreach candidate")
+    elif previous["sha256"] == CROSSROADS:
+        first = 33
+        enforce(current["sha256"] not in (CONVERGENCE, OVERDRIVE, WAYFARER, RAINLINE, HEARTSTRIKE, AURELIA, PARALLAX, SPELLFLIGHT, AFTERCURRENT, RAINFORGE, MOONREACH, SKYSTEP, COUNTERLIGHT, WAYFIRE, KILNFALL, STARWEAVE, DRYSTONE, SEEDKIN, PATHLIGHT, RAINWARD, COUNTERMARK, WATERSIGN, STARDRIFT, TWINROOT, GLASSWAKE, HEARTH, KINROOT, HORIZON, WAYKEEPER, BEDROCK, CROSSROADS),
+                "Expected a new Vellum candidate")
     elif previous["sha256"] == BEDROCK:
         first = 32
         enforce(current["sha256"] not in (CONVERGENCE, OVERDRIVE, WAYFARER, RAINLINE, HEARTSTRIKE, AURELIA, PARALLAX, SPELLFLIGHT, AFTERCURRENT, RAINFORGE, MOONREACH, SKYSTEP, COUNTERLIGHT, WAYFIRE, KILNFALL, STARWEAVE, DRYSTONE, SEEDKIN, PATHLIGHT, RAINWARD, COUNTERMARK, WATERSIGN, STARDRIFT, TWINROOT, GLASSWAKE, HEARTH, KINROOT, HORIZON, WAYKEEPER, BEDROCK),
@@ -177,7 +191,8 @@ def compare(previous, current):
         first = 4
         enforce(previous["sha256"] == OVERDRIVE, "Expected the published v0.0.4 baseline")
         enforce(current["sha256"] == WAYFARER, "Expected the published Wayfarer APK")
-    for record, code in ((previous, first), (current, first+1)):
+    target = upgrade_target(previous["sha256"], first)
+    for record, code in ((previous, first), (current, target)):
         version = f"0.0.{code}"
         enforce(record["package"] == PKG and record["certificate_sha256"] == OWNER_CERT,
                 "Unexpected application ID or certificate")

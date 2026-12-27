@@ -19,6 +19,51 @@ internal object TrailJournalChecks {
         return TrailJournal.read(road,stock,stores,HuntGuide(road,stock))
     }
 
+    private fun travelSketches() {
+        val tag=1 shl 29
+        fun read(mask:Int,profiles:Int):SiteSurvey {
+            val w=IntArray(28)
+            w[0]=SitePage.MAGIC
+            w[1]=mask
+            for(i in 0..8)if(mask and (1 shl i)!=0) {
+                w[3+2*i]=i*400-1700
+                w[4+2*i]=i-5
+            }
+            w[21]=profiles
+            return checkNotNull(SitePage().sample(2,4){ w.copyInto(it); true })
+        }
+        for(mask in 0..511) {
+            var styles=tag
+            for(i in 0..8)if(mask and (1 shl i)!=0)styles=styles or (((i+mask) and 7) shl (3*i))
+            val sites=read(mask,styles)
+            check(sites.places.size==Integer.bitCount(mask))
+            for(survey in listOf(sites,sites.convergence))for(place in survey.places) {
+                val page=checkNotNull(survey.sketch(place))
+                check(page.known && page.archived && !page.restored && !page.home && page.socket==0)
+                check(page.variant==((page.slot+mask) and 7) && page.x==place.x && page.y==place.y)
+                check(survey.sketch(place.copy())==null && !page.forPage(false).archived)
+            }
+        }
+        for(bad in listOf(0,Int.MAX_VALUE,tag or 8,tag or (1 shl 28))) {
+            val sheet=read(1,bad)
+            check(sheet.sketch(sheet.places.single())==null)
+        }
+        val sites=read(511,tag)
+        val grove=checkNotNull(sites.sketch(sites.places.first()))
+        val marks=listOf(grove.copy(archived=false,restored=true,socket=1,home=true))
+        val notes=journal(fresh(),sites=sites,marks=marks)!!.entries(Page.RECORD)
+        val pages=notes.filter { it.illustration!=null }
+        check(pages.size==9 && pages.count { "Travel sketch" in it.title }==8)
+        check(pages.count { "Restored" in it.title && "gold crossbar" in it.text }==1)
+        check(pages.count { "Return to check" in it.text }==8)
+        for(note in pages) {
+            val place=(note.links.single() as Link.Follow).place
+            check(place.code=='1'+checkNotNull(note.illustration).slot)
+        }
+        val hidden=journal(fresh(),sites=read(0,0),marks=marks)!!.entries(Page.RECORD)
+        check(hidden.none { note -> note.links.any { it is Link.Follow } || "Return to check" in note.text })
+    }
+
     private fun horizonReports() {
         val window=HorizonWindow()
         val frame=IntArray(28).apply {
@@ -58,6 +103,10 @@ internal object TrailJournalChecks {
         val restored=sample(16,epoch=2)
         check(restored.first().home && "gold crossbar" in restored.first().account())
         check(restored.first().restored && "60 health" in restored.first().account())
+        val roost=restored.first()
+        check("two seeds" in roost.account() && "two seeds" !in roost.forPage(false).account())
+        check("two seeds" !in roost.copy(restored=false).account())
+        check("two seeds" !in roost.copy(slot=4).account())
         val mixed=journal(fresh(),sites=SiteSurvey(0,null,emptyList()),marks=restored)!!
         check(mixed.entries(Page.RECORD).none { "Restored" in it.title || "crossbar" in it.text })
         check(!before.first().known && !before.first().restored)
@@ -110,7 +159,73 @@ internal object TrailJournalChecks {
     fun verify() {
         claimedVaults()
         horizonReports()
+        val pile=IntArray(28).apply {
+            this[0]=RootsPanel.QUERY; this[3]=125; this[8]=990; this[25]=97; this[27]=9
+        }
+        val full=pile.copyOf().apply { this[8]=999; this[25]=99 }
+        check(RootsPanel.logReceipt(pile,full)=="+9 timber   /   +2 seeds")
+        pile[25]=98
+        check(RootsPanel.logReceipt(pile,full)=="+9 timber   /   +1 seed")
+        pile[25]=99
+        check(RootsPanel.logReceipt(pile,full)=="+9 timber   /   Seeds full")
+        pile[27]=11
+        check(RootsPanel.logReceipt(pile,full)=="+9 timber   /   Pile remains")
+        pile[25]=98
+        check(RootsPanel.logReceipt(pile,full)==null)
+        check(RootsPanel.logReceipt(full,full)==null)
         LandmarkPaintChecks.verify()
+        HighboughPaintChecks.verify()
+        PrismwayPaintChecks.verify()
+        StarwellPaintChecks.verify()
+        VellumInkChecks.verify()
+        JournalFollowChecks.verify()
+        travelSketches()
+        // Unified Tiny −55, paid lamps at (13,2) and (27,2). Trip the
+        // beam without losing either lamp or the other household flags.
+        val fen=HorizonWindow()
+        val pair=intArrayOf(HorizonWindow.MAGIC,392,264,119539712,0,0,0,0,0,0,15,6,
+            0,0,0,0,0,0,-48,6,25,6,256,264,264,136,256,512)
+        fun banks(tick:Long)=fen.sample(55,tick,25,tick,264) { pair.copyInto(it); true }
+        val clear=banks(788)
+        check(clear.filter { it.linked }.map { it.slot }==listOf(3,8))
+        check(clear.none { it.home })
+        check(clear.last().account().contains("Prismway lit") && !clear.last().forPage(false).linked)
+        pair[27]=256
+        val occluded=banks(789)
+        check(occluded.none { it.linked } && occluded.last().home && occluded.last().restored)
+        pair[27]=512
+        pair[2]=8
+        check(banks(790)===occluded)
+        pair[2]=264
+        pair[20]=26
+        check(banks(791)===occluded)
+        pair[20]=25
+        check(banks(794).last().linked)
+        // The column stays fixed while taking off and landing. Only Rust
+        // can arm the glint. Never carry protection through a failed read.
+        var guardReads=0
+        fun standing(time:Long,grounded:Boolean,ok:Boolean=true)=
+            fen.sample(55,time,25,794,264,grounded) {
+                guardReads++
+                pair.copyInto(it)
+                ok
+            }
+        pair[27]=1536
+        check(standing(795,true).count { it.guarded }==2)
+        check(standing(796,true).last().guarded && guardReads==1)
+        pair[27]=512
+        check(standing(797,false).none { it.guarded } && guardReads==2)
+        pair[27]=1536
+        val landed=standing(798,true)
+        check(landed.last().guarded && !landed.last().forPage(false).guarded)
+        check(standing(799,false,false).none { it.guarded })
+        check(standing(800,true).last().guarded)
+        pair[27]=1024
+        check(standing(801,false).none { it.guarded })
+        check(fen.sample(56,1,25,0,0,true) { false }.isEmpty())
+        BellPaintChecks.verify()
+        WreckPaintChecks.verify()
+        WindCrossingChecks.verify()
         val ink=LandmarkInk()
         for(v in 0..7) {
             val shapes=mutableSetOf<Int>()
@@ -118,11 +233,14 @@ internal object TrailJournalChecks {
                 val sign=HorizonMark(i,12,7,v,false,false,0)
                 val clue=ink.impress(sign)
                 check(shapes.add(clue.contentHashCode()))
+                val otherCoast=sign.copy(x=-3833,y=-45)
+                check(clue.contentEquals(ink.impress(otherCoast)))
                 val lit=sign.copy(known=true,restored=true,home=true,socket=-1)
                 check(clue.contentEquals(ink.impress(lit.forPage(false))))
                 val visited=ink.impress(sign.copy(known=true))
                 check(!visited.contentEquals(clue) && !visited.contentEquals(ink.impress(lit)))
-                check(visited.contentEquals(ink.impress(sign.copy(known=true,x=-3833,y=-45))))
+                check(visited.contentEquals(ink.impress(otherCoast.copy(known=true))))
+                check(ink.impress(lit).contentEquals(ink.impress(lit.copy(x=-3833,y=-45))))
                 check(clue.any { it==0xffff7151.toInt() } && clue.any { it==0xff81ffe4.toInt() })
             }
         }

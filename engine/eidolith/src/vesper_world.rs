@@ -281,6 +281,8 @@ pub struct VesperWorld {
     mining_y: i32,
     mining_tile: u8,
     pub mining_progress: i32,
+    // Presentation only. Never serialized or reused to award the next strike.
+    mining_assisted: bool,
     last_mining_tick: i64,
     pub world_session_id: u64,
     pub last_edit_event_id: u64,
@@ -334,6 +336,7 @@ impl VesperWorld {
             mining_y: 0,
             mining_tile: TILE_AIR,
             mining_progress: 0,
+            mining_assisted: false,
             last_mining_tick: -1,
             world_session_id: session_id.max(1),
             last_edit_event_id: 0,
@@ -1105,12 +1108,13 @@ impl VesperWorld {
     pub(crate) fn mining_receipt(&self) -> [i32; 28] {
         let mut p = [0; 28];
         if self.last_mining_tick == self.clock_ticks && self.mining_progress > 0 {
-            p[..5].copy_from_slice(&[
+            p[..6].copy_from_slice(&[
                 0x4d49_4e31,
                 self.mining_x,
                 self.mining_y,
                 i32::from(self.mining_tile),
                 self.mining_progress,
+                i32::from(self.mining_assisted),
             ]);
         }
         p
@@ -1118,6 +1122,7 @@ impl VesperWorld {
 
     pub fn cancel_mining(&mut self) {
         self.mining_progress = 0;
+        self.mining_assisted = false;
         self.mining_tile = TILE_AIR;
     }
 
@@ -1186,6 +1191,7 @@ impl VesperWorld {
             && event_id > self.last_edit_event_id
             && !self.qa_force_reject_edits
             && self.pithead_assists(x, y, mat);
+        self.mining_assisted = assisted;
         self.mining_progress += 1 + i32::from(assisted);
         if self.mining_progress < need {
             return MINE_WORKING;

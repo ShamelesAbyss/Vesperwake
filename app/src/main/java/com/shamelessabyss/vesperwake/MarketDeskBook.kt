@@ -93,13 +93,18 @@ internal class MarketBook private constructor(private val p:IntArray,private val
         165 -> "Two earth blocks for roofs, paths and building."
         167 -> "An emergency log for travellers carrying no timber."
         168 -> "Continue with a new surveyor. The fallen Hero remains retired."
-        169 -> "Cast from the bank. Spend one moss only when you take the catch."
+        169 -> if(OceanLine.beacon(flags))
+            "Follow the green line. Wait for a late bite and spend one moss to dredge copper. The beacon supplies the light."
+        else if(OceanLine.lantern(flags))
+            "Lantern Supper · Fish bite in half the time. Pay one moss only when you take the catch."
+        else "Cast from the bank. Spend one moss only when you take the catch."
         170 -> "Spend one moss to draw lamp oil from this catch."
         171 -> "Spend one moss and one timber to restore "+q[10]+" life."
         172 -> "Recover "+q[9]+" life here at home."
         173 -> "Spend one moss and one timber to cook and sell the catch."
         174 -> "Spend one moss to net a bright shoal before the bite fades."
-        175 -> "Spend one moss and one Lumen to dredge copper ore."
+        175 -> if(OceanLine.beacon(flags))"Spend one moss to dredge copper ore. The pearl beacon supplies the light."
+        else "Spend one moss and one Lumen to dredge copper ore."
         176 -> "Wick buys a pair of Lumen for the bank."
         else -> error("Unknown market item")
     }
@@ -119,7 +124,7 @@ internal class MarketBook private constructor(private val p:IntArray,private val
             169 -> bait
             170,174 -> "$bait  ·  $lamp"
             171,173 -> "$bait  ·  $wood  ·  Life $life/100"
-            175 -> "$bait  ·  $lamp  ·  Copper ore "+q[8]+"/"+q[3]
+            175 -> "$bait  ·  "+(if(OceanLine.beacon(flags))"Beacon lit" else lamp)+"  ·  Copper ore "+q[8]+"/"+q[3]
             else -> "Life $life/100"
         }
     }

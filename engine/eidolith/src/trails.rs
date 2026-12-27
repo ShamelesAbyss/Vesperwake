@@ -7,6 +7,19 @@ use crate::{
     worldforge::{terrain::TerrainProfile, WorldKey},
 };
 
+// An airborne Catch is pressed on one presented TRL1 frame and released on
+// another. The player may rise several rows over the same paid ring. Bind
+// this one offer to the route and time instead of the changing foot row.
+const CATCH_TAP_TICKS: i64 = HZ / 4;
+
+fn catch_revision(f: &[i32; 28], epoch: i64, tick: i64) -> u32 {
+    let mut scope = epoch as u32;
+    for word in [f[3], f[4], f[20], f[21], f[22], f[24]] {
+        scope = scope.rotate_left(7).wrapping_mul(19349663) ^ word as u32;
+    }
+    (scope ^ (tick as u32).wrapping_mul(0x9e37_79b9)) & 0x7fff_ffff
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Ruin {
     pub kind: i32,
@@ -243,6 +256,8 @@ impl VesperWorld {
         // Only a C4 ridge can have a companion ruin in the sky.
         let landing = self.sky_landing(p, here, foot);
         let upper = landing.filter(|r| foot <= r.y + 10);
+        let route = upper.and_then(|first| self.sky_route(first, here, foot));
+        let upper = route.map(|(origin, ..)| origin).or(upper);
         let s = upper.as_ref().unwrap_or(s);
         if self.watershed_rules() && here.abs_diff(s.x)>12 {return f;}
         let x = s.x;
@@ -296,6 +311,23 @@ impl VesperWorld {
         }
         if s.kind == 1 {
             self.publish_belfry(&mut f, upper.is_some(), landing);
+            if let Some((_, tier, tx, ty)) = route {
+                // TRL1 kind 1 only. The fifth shelf is a destination.
+                f[21] = tx;
+                f[22] = ty;
+                f[24] = tier;
+                // HIGH with a real next shelf only. Preserve the original
+                // height in the low 16 bits. The high word is a draw receipt,
+                // never an offer to use the next bell from this platform.
+                if tier < 5 && foot.abs_diff(ty) <= 80 {
+                    let sound = (-1..=1).all(|dx| self.tile(tx + dx, ty) == TILE_STONE);
+                    let fitted = tier < 4 && matches!(
+                        self.tile(tx - 1, ty - 1), TILE_MOSS | TILE_EARTH | TILE_STONE
+                    );
+                    f[6] |= (4 + 2 * i32::from(sound) + i32::from(fitted)) << 16;
+                }
+                Self::aim_gust(&mut f);
+            }
         }
         let lane = s.kind == 2 && near && below >= 1 && foot <= s.seat + 1;
         let animal = self.wild.animals[(s.kind - 1) as usize];
@@ -303,7 +335,7 @@ impl VesperWorld {
         let open = upper.is_some() || !animal.awake || (animal.intent != 3 && (104..192).contains(&phase));
         f[0] = if self.lift_ticks > 0 {
             69
-        } else if !near {
+        } else if !near || (s.kind == 1 && f[24] == 5) {
             60
         } else if lane && (self.is_grounded() && (foot >= s.seat || below >= s.detail)) {
             if !paid && foot == s.seat && self.is_grounded() && self.tile(x, foot) != 0 {
@@ -338,6 +370,13 @@ impl VesperWorld {
         } else if paid {
             if s.kind == 1 {
                 64
+            } else if self.watershed_rules() && s.kind == 3
+                && (4..=6).contains(&(y - s.detail))
+                && (1..=y - s.detail + 2).all(|dy| !self.blocked(self.x, self.y - f64::from(dy)))
+            {
+                // The Atlas beacon stands three columns offshore. Its paid
+                // line lifts a diver high enough to steer back to the bank.
+                68
             } else {
                 74
             }
@@ -372,11 +411,15 @@ impl VesperWorld {
         } else {
             71
         };
-        f[1] = (x.wrapping_mul(73856093)
-            ^ (self.terrain_epoch as i32).wrapping_mul(19349663)
-            ^ foot.wrapping_mul(17)
-            ^ f[0])
-            & 0x7fffffff;
+        f[1] = if f[0] == 64 && belfry::relay(&f) {
+            catch_revision(&f, self.terrain_epoch, self.clock_ticks) as i32
+        } else {
+            (x.wrapping_mul(73856093)
+                ^ (self.terrain_epoch as i32).wrapping_mul(19349663)
+                ^ foot.wrapping_mul(17)
+                ^ f[0])
+                & 0x7fffffff
+        };
         f
     }
     pub fn trail_use(&mut self, sid: u64, rev: u32, verb: i32) -> bool {
@@ -391,8 +434,20 @@ impl VesperWorld {
             return false;
         }
         let f = self.field_frame();
-        if f[0] != verb || f[1] as u32 != rev {
+        if f[0] != verb {
             return false;
+        }
+        // Live 64 still requires a clear, centred, intact, paid crossing
+        // outside the active gust. Use the current pose for its duration.
+        if f[1] as u32 != rev {
+            let fresh_catch = verb == 64
+                && belfry::relay(&f)
+                && (1..=CATCH_TAP_TICKS.min(self.clock_ticks)).any(|age| {
+                    catch_revision(&f, self.terrain_epoch, self.clock_ticks - age) == rev
+                });
+            if !fresh_catch {
+                return false;
+            }
         }
         let x = f[3];
         match verb {
@@ -435,6 +490,10 @@ impl VesperWorld {
             64 | 68 => {
                 self.lift_ticks = if verb == 64 {
                     belfry::ride(&f)
+                } else if f[2] == 3 {
+                    // Leave steering with the player. step_tick sweeps all
+                    // four substeps, including edits added during the ride.
+                    (((f[4] - f[6] + 2) * 10 + 2) / 3).clamp(1, 30) as u8
                 } else {
                     ((f[9] * 10 + 2) / 3).clamp(1, 90) as u8
                 };

@@ -128,6 +128,8 @@ internal object LandmarkPaint {
             wet = rain
             tick = clock
             wind = if (clock==0L) 0f else sin((clock%144)*(Math.PI/72)).toFloat()*(if(wet).95f else .55f)
+            var supper:HorizonMark?=null
+            var road:HorizonMark?=null
             for (i in n-1 downTo 0) {
                 val mark = marks[order[i]]
                 val d = distance[i]
@@ -140,7 +142,7 @@ internal object LandmarkPaint {
                 baseX = mx+side[i]*u
                 baseY = my+ground*(1f-far)+skyline*far
                 step = u*.25f*scale[i]
-                if (baseY+step*9<0 || baseY-step*42>my*2) continue
+                if (baseY+step*(if(mark.slot==4)12 else 9)<0 || baseY-step*42>my*2) continue
                 detail = costs[i]>=DETAIL
                 fine = costs[i]>=FINE
                 detailFade = ease((92f-d)/18f)
@@ -159,13 +161,13 @@ internal object LandmarkPaint {
                     box(-14,-1,28,1,foot)
                 }
                 when(mark.slot) {
-                    0 -> roost(mark.variant)
+                    0 -> roost(mark.variant,mark.known && mark.restored && mark.socket!=0)
                     1 -> honey(mark.variant,mark.known && mark.restored)
                     2 -> wheel(mark.variant,wheelRunning)
                     3 -> lanterns(mark.variant)
-                    4 -> net(mark.variant)
-                    5 -> wreck(mark.variant,mark.restored)
-                    6 -> bells(mark.variant)
+                    4 -> net(mark.variant,mark.known && mark.restored,mark.x<0)
+                    5 -> wreck(mark.variant,mark.restored,mark.x<0)
+                    6 -> bells(mark.variant,mark.restored)
                     7 -> crane(mark.variant,mark.known && mark.restored)
                     8 -> viaduct(mark.variant)
                 }
@@ -178,7 +180,14 @@ internal object LandmarkPaint {
                     // column on the ground, even when the lamp is occupied.
                     b.rect(x-.42f*u,y-.14f*u,x+.42f*u,y,faded(light,opacity))
                 }
+                if(mark.linked && mark.known && mark.restored && (mark.socket==-1 || mark.socket==1)) {
+                    if(mark.slot==3)supper=mark
+                    if(mark.slot==8)road=mark
+                }
             }
+            // Journal illustrations have only one mark. Both buildings must
+            // have been admitted, including their independent reservations.
+            if(supper!=null && road!=null)prismway(supper,road,mx,my,cx,cy,u)
             target = null
         }
 
@@ -335,29 +344,137 @@ internal object LandmarkPaint {
             }
         }
 
-        // Twin firs are actual harvestable trees. The crown bridge stays
-        // above the trunks and the middle of the grove remains open.
-        private fun roost(v:Int) {
-            val deck = 10+(v and 3)
+        // Moonfir Grove. Two piers straddle the live trees. Keep both lamp
+        // cells (6..10 units from centre, 12..16 up) completely clear.
+        private fun roost(v:Int,lit:Boolean) {
+            val deck = 16+(v and 3)
+            val family = v%3
+            val sap = alpha or mix(roof,0x9ad8a3,.49f)
+            val leaf = alpha or mix(roof,dark,.46f)
+            val amber = if(lit) light else trim
             for (s in -1..1 step 2) {
-                val x = s*11
-                box(x-1,0,2,deck+8,dark)
-                box(x-4,deck-1,8,2,wall,dark)
-                box(x-3,deck+1,6,5,edge,wall)
-                window(x-1,deck+1)
-                gable(x,deck+6,6,(v shr 2)*s)
-            }
-            for (i in -2..2) {
-                val y = deck-2+abs(i)
-                box(i*4-2,y,5,1,dark)
-                detail { shape(i*4-2f,y+3f,4.8f,.6f,trim) }
+                fun bough(x:Int,y:Int,w:Int,h:Int,c:Int,base:Int=c) =
+                    box(if(s<0)-x-w else x,y,w,h,c,base)
+                val rise = if(s<0) 0 else 1+v/3
+                val sill = deck+1
+                bough(10,0,2,deck,dark)
+                bough(10,0,4,5,wall,dark)
+                bough(6,deck,10,1,trim,dark)
+                when(family) {
+                    0 -> { // Flaring wings, with a second sweep over the east loft.
+                        bough(7,sill,8,4+rise,edge,wall)
+                        bough(9,sill,3,3+rise,amber,trim)
+                        val y=sill+4+rise
+                        bough(5,y,12,1,dark)
+                        bough(6,y+1,10,2,roof,leaf)
+                        bough(8,y+3,6,1,sap,roof)
+                        bough(4,y+1,3,1,sap,roof)
+                        bough(15,y+2,2,2+rise,sap,roof)
+                        bough(10,y+4,2,1,trim)
+                        bough(9,y+2,4,1,leaf)
+                        detail {
+                            bough(8,sill,1,4+rise,dark)
+                            bough(13,sill,1,4+rise,dark)
+                            bough(6,y+1,10,1,roof,leaf)
+                            bough(7,y-1,8,1,wall)
+                        }
+                        fine {
+                            bough(14,y+2,2,1,trim)
+                            bough(7,y+2,2,1,trim)
+                            bough(9,y+3,4,1,roof,sap)
+                            bough(13,y-1,1,1,trim)
+                            bough(8,y-1,1,1,trim)
+                            bough(16,y-3,1,3,wall,amber)
+                        }
+                    }
+                    1 -> { // Needle watch, one steep crown above a shorter lookout.
+                        val y=sill+3+rise*2
+                        bough(8,sill,6,y-sill,wall,dark)
+                        bough(10,sill,2,y-sill,amber,edge)
+                        bough(7,sill+1+rise,8,1,trim,leaf)
+                        bough(7,y,8,1,trim,wall)
+                        bough(6,y+1,10,1,leaf)
+                        bough(8,y+2,6,2,roof,leaf)
+                        bough(9,y+4,4,2,sap,roof)
+                        bough(10,y+6,2,3,sap,leaf)
+                        bough(10,y+9,2,1,trim)
+                        detail {
+                            bough(8,y-1,6,1,edge,wall)
+                            bough(9,sill,1,y-sill,dark)
+                            bough(12,sill,1,y-sill,dark)
+                            bough(8,y+3,6,1,sap,roof)
+                        }
+                        fine {
+                            bough(7,y+1,1,2,trim)
+                            bough(14,y+1,1,2,trim)
+                            bough(9,y+2,1,1,dark)
+                            bough(12,y+2,1,1,dark)
+                            bough(10,y+4,1,2,leaf)
+                            bough(9,sill+1+rise,4,1,trim,leaf)
+                        }
+                    }
+                    else -> { // Split seed pods suspended from a long green spar.
+                        val y=sill+7+rise
+                        bough(4,y,13,1,trim,dark)
+                        bough(6,y+1,9,2,sap,roof)
+                        bough(9,y+3,3,1,leaf)
+                        bough(8,sill+4,1,y-sill-4,wall)
+                        bough(12,sill+4,1,y-sill-4,wall)
+                        bough(8,sill,5,6,roof,leaf)
+                        bough(6,sill+1,9,4,sap,roof)
+                        bough(5,sill+2,11,2,roof,leaf)
+                        bough(8,sill+1,5,4,amber,trim)
+                        detail {
+                            bough(8,y-1,5,1,leaf)
+                            bough(7,sill+1,1,3,dark)
+                            bough(13,sill+1,1,3,dark)
+                            bough(8,sill+5,5,1,trim,roof)
+                        }
+                        fine {
+                            bough(9,sill+1,1,3,leaf)
+                            bough(11,sill+1,1,3,leaf)
+                            bough(5,sill+3,2,1,trim)
+                            bough(14,sill+3,2,1,trim)
+                            bough(5,y-2,1,2,wall,amber)
+                            bough(15,y-2,1,2,wall,amber)
+                        }
+                    }
+                }
+                detail {
+                    bough(11,2,1,deck-2,edge,wall)
+                    bough(10,6,3,1,trim,wall)
+                    bough(12,deck-2,2,2,wall,dark)
+                    bough(12,deck-3,1,1,edge,wall)
+                }
                 fine {
-                    box(i*4-2,y+1,1,2,wall)
-                    box(i*4-2,y-1,2,1,edge)
+                    bough(10,4,3,1,edge,wall)
+                    bough(10,7,2,1,wall)
+                    bough(10,10,2,1,edge)
+                    bough(13,deck-1,2,1,edge)
+                    bough(10,deck-2,2,1,trim,wall)
+                    if(family==2) bough(10,sill+1,1,1,light)
+                    else shape(s*10.5f-.24f,sill.toFloat(),.48f,3f+rise,dark)
                 }
             }
-            lantern(0,deck-2,2)
-            flag(-10,deck+14)
+            // An empty cable before discovery. A paid refuge suspends a woven
+            // rescue litter between two slings. Only the fabric moves.
+            for (i in -2..2) {
+                val y = deck-1+abs(i)
+                box(i*4-2,y,5,1,dark)
+                detail { shape(i*4-2f,y+.62f,4.8f,.38f,trim) }
+                fine { shape(i*4-.3f,y-.35f,.6f,1.7f,edge) }
+            }
+            if(lit) {
+                val y=deck-5f+wind*.42f
+                for(s in -1..1 step 2) {
+                    shape(s*3.5f-.4f,y+1.5f,.8f,deck-y-1.5f,light,roof)
+                    shape(s*3f-1f,y+.6f,2f,1.5f,light,leaf)
+                }
+                shape(-2.5f,y,5f,1.5f,light,roof)
+                detail { shape(-2.5f,y-.8f,5f,.8f,roof,leaf) }
+                fine { shape(-1.5f,y+.5f,3f,.45f,trim) }
+            }
+            flag(-10,deck+8)
         }
 
         // Corbelled sun temple. The stepped vault frames the bore, with
@@ -448,140 +565,445 @@ internal object LandmarkPaint {
             flag(-7,eaves+8)
         }
 
+        // Lantern Supper. Five courses at every distance. The HZN1 pose
+        // sets the sweep, hip and shoulder independently. The lashings
+        // stay inside the reed bundles as the higher tiers fade away.
+        private fun thatch(y:Int,v:Int) {
+            val lean = if (v<4) -1 else 1
+            val hip = -5+lean
+            val crown = hip+lean
+            val skirt = 8-(v and 1)
+            val shoulder = 6-((v shr 1) and 1)
+            val reed = alpha or mix(trim,roof,.38f)
+            box(-14,y,18,1,dark)
+            box(-14,y+1,18,2,wall,roof)
+            box(hip-skirt,y+3,2*skirt,2,reed,wall)
+            box(crown-shoulder,y+5,2*shoulder,2,reed,roof)
+            box(crown-3,y+7,6,1,trim,reed)
+            detail {
+                box(-14,y+1,3,1,edge,wall)
+                box(1,y+1,3,1,edge,wall)
+                box(hip-skirt,y+4,3,1,trim,reed)
+                box(crown+shoulder-3,y+6,3,1,trim,reed)
+            }
+            fine {
+                for (i in -1..1) {
+                    shape(hip+4f*i,y+2.5f,.65f,2.5f,wall,dark)
+                    shape(-6f+i*5,y+.25f,1.5f,2.25f,reed,roof)
+                }
+            }
+        }
+
+        // A pair of salted fish hung by the tails. Keep the bellies
+        // silver so they remain distinct from the refuge lights.
+        private fun dryingRack(y:Int) {
+            box(-6,y+3,7,5,dark)
+            box(-6,y+8,7,1,edge,wall)
+            detail {
+                val silver = alpha or mix(edge,0xa1cbcb,.58f)
+                shape(-6f,y+8f,7f,.45f,trim)
+                for (i in 0..1) {
+                    val x = -5f+3*i+wind*.22f
+                    val head = y+3.5f+.75f*i
+                    shape(x,head,2f,y+8-head,silver,edge)
+                    fine {
+                        shape(x-.4f,y+7.25f,2.8f,.75f,roof,silver)
+                        shape(x,head+.5f,.55f,2f,silver,trim)
+                        shape(x+1,head+.5f,.6f,.6f,dark)
+                    }
+                }
+            }
+        }
+
         private fun lanterns(v:Int) {
             val deck = 4+(v and 3)
             box(-14,deck,28,2,edge,dark)
             for (i in -2..2) {
                 box(i*6-1,-3,2,deck+3,wall,dark)
-                fine {
-                    box(i*6-2,deck-1,4,1,trim)
-                    box(i*6-1,-3,1,deck,edge,wall)
+            }
+            fine {
+                // Knee braces meet in pairs under the two outer spans.
+                for (s in -1..1 step 2) {
+                    for (j in 0..2) box(s*(11-j)-1,deck-3+j,2,1,edge,wall)
+                    for (j in 0..1) box(s*(7+j)-1,deck-2+j,2,1,trim,edge)
                 }
             }
             box(-11,deck+2,13,7,wall,dark)
             window(-9,deck+4)
-            window(-4,deck+4)
-            gable(-5,deck+9,9,v shr 2)
+            dryingRack(deck)
+            thatch(deck+9,v)
             box(11,deck+2,1,12,wall)
             box(2,deck+10,11,1,dark)
             lantern(5,deck+10,2)
             lantern(9,deck+10,4)
-            detail {
-                box(-11,deck+2,13,1,trim)
-                box(-11,deck+2,1,7,edge)
-                box(1,deck+2,1,7,edge)
-            }
             flag(-5,deck+17)
         }
 
-        // The net hangs over the tide from a high asymmetric lateen yard.
-        private fun net(v:Int) {
-            val mast = if(v<4) -4 else -2
-            val boom = 17+(v and 3)
-            box(-14,3,28,2,wall,dark)
-            box(-11,1,22,2,roof,dark)
-            box(-9,0,18,1,trim)
-            box(mast,5,1,boom-1,wall)
-            box(mast-8,boom,21,1,dark)
-            for (i in 0 until 6) {
-                box(mast+1,boom-i*2-2,2+i*2,2,if(i==4) roof else trim,edge)
-                detail { box(mast-3-i,boom-i*2-2,2+i,2,roof,wall) }
+        // Auroral Net occupies the last dry column. The instrument deck
+        // leaves both lamp sockets and the first two fishing tiles clear.
+        private fun net(v:Int,lit:Boolean,west:Boolean) {
+            val order=v and 3
+            val mast=if(v<4)-4 else -2
+            val snow=alpha or mix(roof,0xc5f4ff,.76f)
+            val cobalt=alpha or mix(dark,0x215978,.64f)
+            val copper=alpha or mix(wall,0xfa9b55,.66f)
+            val lens=if(lit)light else trim
+            val orbit=if(lit && tick!=0L)sin((tick%300)*(Math.PI/150)).toFloat() else 0f
+            for(s in -1..1 step 2) {
+                val sea=(s<0)==west
+                val tall=sea==(v<4)
+                fun plate(x:Int,y:Int,w:Int,h:Int,c:Int,base:Int=c) =
+                    box(if(s<0)-x-w else x,y,w,h,c,base)
+                // The Auroral shelf extends three tiles below the dry bank.
+                plate(10,if(sea)-12 else 0,3,if(sea)29 else 17,cobalt,dark)
+                plate(10,5,5,3,roof,dark)
+                plate(10,7,1,9,copper,roof)
+                plate(7,16,9,2,snow,cobalt)
+                detail {
+                    plate(11,1,1,4,wall,dark)
+                    plate(10,6,5,1,trim,wall)
+                    plate(12,10,2,4,roof,dark)
+                    plate(11,14,4,2,wall,dark)
+                    plate(11,16,3,1,lens,roof)
+                }
                 fine {
-                    box(mast+1+i*2,boom-i*2-2,2,1,light)
-                    box(mast-9+i,6,1,1,trim)
+                    plate(10,3,3,1,edge,dark)
+                    plate(13,7,1,2,snow,roof)
+                    plate(11,9,2,1,copper)
+                    plate(12,11,1,2,lens,copper)
+                    plate(10,15,6,1,trim,cobalt)
+                }
+                when(order) {
+                    0 -> { // Two unequal lunar mirrors.
+                        val r=if(tall)2 else 1
+                        plate(7,20,6,r,copper,roof)
+                        for(i in 1..2) {
+                            plate(8+2*i,20+i*r,6-i,r,snow,cobalt)
+                            plate(8+2*i,20+(7-i)*r,6-i,r,snow,cobalt)
+                            detail {
+                                plate(14-i,20+i*r,1,r,trim,copper)
+                                plate(14-i,20+(7-i)*r,1,r,trim,copper)
+                            }
+                        }
+                        plate(13,20+3*r,3,2*r,snow,cobalt)
+                        plate(7,20+7*r,6,r,lens,snow)
+                        plate(6,20+8*r,3,1,trim)
+                        fine {
+                            val y=20+4*r
+                            plate(14,y-r,1,2*r,roof,trim)
+                            plate(10,20+r,2,1,trim)
+                            plate(10,19+7*r,2,1,trim)
+                            plate(9,20,2,1,snow)
+                            plate(8,19+8*r,2,1,snow)
+                            shape(s*9f-1.4f,y-.5f+orbit,2.8f,1f,lens)
+                            shape(s*9f-.5f,y-1.6f+orbit,1f,3.2f,lens,snow)
+                        }
+                    }
+                    1 -> { // Stepped navigation cloisters with inlaid slits.
+                        val hip=if(tall)28 else 23
+                        plate(6,20,9,hip-20,roof,dark)
+                        plate(8,20,2,hip-20,lens,copper)
+                        plate(12,20,2,hip-20,lens,copper)
+                        plate(5,hip,11,2,snow,cobalt)
+                        plate(7,hip+2,7,3,roof,cobalt)
+                        plate(6,hip+5,9,1,snow)
+                        plate(8,hip+6,5,2,cobalt,roof)
+                        plate(9,hip+8,3,2,snow,copper)
+                        detail {
+                            plate(6,hip-1,9,1,dark)
+                            plate(11,20,1,hip-20,cobalt)
+                            plate(9,hip+2,3,2,lens,roof)
+                            plate(8,hip+7,5,1,snow,cobalt)
+                        }
+                        fine {
+                            for(i in 0..1) {
+                                plate(7+4*i,20,1,hip-20,copper,wall)
+                                plate(8+4*i,hip-2,2,1,trim,wall)
+                                plate(6+8*i,hip,1,1,lens)
+                            }
+                            plate(10,hip+2,1,2,dark)
+                        }
+                    }
+                    2 -> { // Brass sighting arms riding on stepped arcs.
+                        val r=if(tall)3 else 2
+                        val y=20+4*r
+                        plate(6,20,2,4*r+2,copper,roof)
+                        plate(6,y,11,2,trim,wall)
+                        for(i in 0..3)plate(8+i*2,20+i*r,3,r,snow,copper)
+                        plate(5,y-1,4,4,cobalt,dark)
+                        plate(6,y,2,2,lens,trim)
+                        detail { for(i in 0..3)plate(9+i*2,20+i*r,1,r,trim,cobalt) }
+                        fine {
+                            val angle=.73+orbit*.09f*s
+                            val dx=s*cos(angle).toFloat()
+                            val dy=sin(angle).toFloat()
+                            for(i in 1..6) {
+                                val t=i*(if(tall)1.5f else 1.15f)
+                                shape(s*7f+dx*t-1,y+.1f-dy*t,2f,1.8f,copper,roof)
+                            }
+                            plate(15,y+1,2,2,lens,snow)
+                        }
+                    }
+                    else -> { // Glass tide drums with an open gallery.
+                        val y=if(tall)30 else 24
+                        plate(7,20,7,y-20,roof,dark)
+                        plate(9,20,3,y-20,lens,cobalt)
+                        plate(5,y,11,2,copper,wall)
+                        plate(7,y+2,1,4,dark)
+                        plate(13,y+2,1,4,dark)
+                        plate(6,y+6,9,1,snow)
+                        plate(8,y+7,5,2,cobalt,roof)
+                        plate(10,y+9,1,2,lens,trim)
+                        detail {
+                            plate(6,y-1,9,1,trim,wall)
+                            plate(10,20,1,y-20,dark)
+                            plate(9,y+3,3,2,lens,roof)
+                            plate(9,y+8,3,1,snow)
+                        }
+                        fine {
+                            for(i in 0..1) {
+                                plate(8+4*i,20,1,y-20,edge,roof)
+                                plate(6+8*i,y,1,1,lens)
+                                plate(7+6*i,y+5,1,1,trim)
+                            }
+                            shape(s*10.5f+orbit-.4f,y+2f,.8f,4f,snow,lens)
+                        }
+                    }
                 }
             }
-            for(i in 0..4) {
-                val h = 8-abs(i-2)
-                box(2+i*2,5,1,h-5,dark)
-                box(2+i*2,h,2,1,braid)
-            }
-            detail { for (i in 0..4) box(i*2-12,4,1,1,trim) }
-            fine {
-                for (i in 0..5) {
-                    shape(i*2f-11f,1.3f,.8f,.8f,trim)
-                    shape(mast+1f,boom-i*2-1.9f,1.7f+2*i,.28f,roof)
-                    shape(1f+i*2,4f,1f,1f,light)
+            box(-14,17,28,3,cobalt,dark)
+            box(-15,19,30,1,copper,trim)
+            box(mast,17,1,4+order,wall)
+            for(s in -1..1 step 2) {
+                box(s*4-1,12,2,5,roof,cobalt)
+                detail {
+                    box(s*4-2,16,4,1,trim,copper)
+                    box(s*4-1,11,2,2,lens,roof)
                 }
             }
-            flag(mast+1,boom+4)
+            // The star denotes a working refuge. Rust evaluates the hero's
+            // eligibility independently. Reduced motion parks the star.
+            if(lit) {
+                val y=12.75f+orbit*.64f
+                val violet=alpha or mix(roof,0xcb8cff,.82f)
+                shape(-2.75f,y-.45f,5.5f,.9f,snow,violet)
+                shape(-1.55f,y-1.35f,3.1f,2.7f,violet,roof)
+                shape(-.85f,y-2.1f,1.7f,4.2f,snow,violet)
+                shape(-.34f,y-3f,.68f,6f,light,snow)
+            }
+            fine { for(i in -2..3)box(i*4-3,18,2,1,if(i%2==0)lens else snow,roof) }
+            flag(mast+1,21+order)
         }
 
         // Shoreward breakwater. The drowned beacon and its supports remain
         // strictly owned by TRL1, three columns offshore on the seabed.
-        private fun wreck(v:Int,lit:Boolean) {
+        private fun wreck(v:Int,lit:Boolean,west:Boolean) {
+            // The bank sign fixes the seaward end even when approaching
+            // from offshore. Mirror the stonework, never the wind.
+            fun cut(l:Int,y:Int,w:Int,h:Int,c:Int,low:Int=c) = box(if(west) -l-w else l,y,w,h,c,low)
             val top = 19+(v and 3)
-            val x = if(v<4) -6 else -4
-            box(x-5,-2,10,7,wall,dark)
-            box(x-4,5,8,7,edge,wall)
-            box(x-3,12,7,top-12,wall,dark)
-            box(x-2,12,6,3,roof)
-            box(x-4,5,2,7,trim,edge)
-            box(x-5,top,11,2,trim,dark)
-            box(x-3,top+2,7,4,dark)
-            box(x-2,top+2,5,4,if(lit) light else edge,if(lit) braid else roof)
-            box(x-4,top+6,9,1,roof)
-            box(x-2,top+7,5,2,trim,roof)
-            // Broken keel and listing mast.
-            box(0,0,11,2,wall,dark)
-            box(6,2,8,2,roof,wall)
-            box(11,4,5,2,edge,dark)
-            for (i in 0..4) box(3+i,2+2*i,2,2,edge,wall)
-            box(5,9,8,1,dark)
-            box(10,6,2,3,roof)
-            detail {
-                window(x,7)
-                box(x+1,top+2,1,4,dark)
-                for(i in 0..3) {
-                    box(i*3+2,1+i/2,1,1,trim)
-                    box(x-2,15+i,1,1,edge)
+            val x = if(v<4) -7 else -6
+            val copper = alpha or mix(dark,0x46a3a2,if(wet) .47f else .69f)
+            val salt = alpha or mix(trim,0xdbe9d4,.48f)
+            cut(x-6,-2,13,5,wall,dark)
+            when(v and 3) {
+                0 -> { // Whitewashed signal bands on a battered drum.
+                    cut(x-5,3,11,5,edge,wall)
+                    cut(x-4,8,9,5,salt,edge)
+                    cut(x-3,13,7,6,roof,wall)
+                    cut(x-3,16,7,3,salt,edge)
+                    cut(x+2,3,2,10,wall,dark)
+                    cut(x+1,13,2,6,faded(dark,.45f))
                 }
-                if(lit) box(x-5,top+1,11,7,faded(light,.2f))
+                1 -> { // Lantern carried on two riveted iron legs.
+                    cut(x-5,3,3,12,copper,dark)
+                    cut(x+3,3,3,12,copper,dark)
+                    cut(x-6,7,13,1,edge,dark)
+                    cut(x-6,13,13,2,trim,wall)
+                    cut(x-4,15,9,5,wall,dark)
+                    cut(x-3,18,7,2,copper,dark)
+                }
+                2 -> { // Squat floodgate and twin crenellated shoulders.
+                    cut(x-5,3,11,10,edge,wall)
+                    cut(x-6,11,13,3,copper,dark)
+                    cut(x-6,14,2,2,wall)
+                    cut(x+5,14,2,2,wall)
+                    cut(x-2,14,5,7,salt,edge)
+                    cut(x-1,3,3,5,dark)
+                }
+                else -> { // A sea arch cut through the foundations.
+                    cut(x-6,3,4,6,edge,wall)
+                    cut(x+3,3,4,6,edge,wall)
+                    cut(x-5,9,11,4,trim,wall)
+                    cut(x-2,13,5,9,copper,dark)
+                    cut(x-4,16,9,2,roof,wall)
+                    cut(x-3,20,7,2,copper,dark)
+                }
+            }
+            // Rotating return on the glass only while the beacon is paid
+            // and both footings stand. Tick zero parks it in reduced motion.
+            cut(x-5,top,11,2,trim,dark)
+            cut(x-3,top+2,7,4,dark)
+            cut(x-2,top+2,5,4,if(lit) light else copper,if(lit) copper else dark)
+            val gleam = x+if(lit) 1.9f*cos((tick%240)*(Math.PI/120)).toFloat() else -1f
+            shape(if(west) -gleam-1f else gleam,top+2f,1f,4f,if(lit) alpha or 0xfffee0 else dark)
+            cut(x-4,top+6,9,1,roof)
+            cut(x-3,top+7,7,2,trim,roof)
+            // The listing mast or high ship's prow points to the sea.
+            cut(-1,0,12,2,wall,dark)
+            cut(6,2,8,2,roof,wall)
+            cut(11,4,5,2,edge,dark)
+            if(v<4) {
+                for(i in 0..3) cut(3+i,2+3*i,2,3,wall,dark)
+                cut(4,12,10,1,dark)
+                cut(8,9,5,3,roof,wall)
+                cut(9,7,2,2,edge,roof)
+            } else {
+                cut(13,6,2,4,copper,dark)
+                cut(12,10,4,2,trim,wall)
+                cut(11,8,2,2,copper,dark)
+                for(i in 0..3) cut(1+3*i,2+i/2,2,3+2*i-i/2,wall,dark)
+            }
+            detail {
+                cut(x-1,top-4,3,3,dark)
+                cut(x,top-3,1,2,if(lit) light else edge)
+                cut(x-5,top+1,11,1,salt)
+                cut(x-3,top+7,7,1,copper)
+                for(i in 0..3) {
+                    cut(2+3*i,1+i/2,1,1,trim)
+                    cut(x-5+3*i,1,2,1,copper)
+                }
+                // The bell salvors tied to the yard or the end of the prow.
+                val hook=if(v<4)13 else 14
+                val lip=if(v<4)8 else 7
+                cut(hook,lip,1,4,dark)
+                cut(hook,lip,1,2,trim,wall)
+                cut(hook-1,lip-1,3,1,salt,trim)
+                if(lit) cut(x-4,top,9,8,faded(light,.13f))
             }
             fine {
-                for (i in 0 until 7) {
-                    box(x-3+i,top+2,1,1,trim)
-                    box(x-2+i,1+i%3,1,1,edge)
-                    box(1+i*2,1+i/2,1,1,dark)
+                for(s in -1..1 step 2) {
+                    cut(x+s*5,top+2,1,2,wall)
+                    cut(x+s*4-1,top+4,3,1,edge)
+                    cut(x+s*3,top+2,1,4,trim,dark)
+                    cut(x+s*4,3,1,4,trim,edge)
                 }
-                if(lit) box(x-8,top,17,9,faded(light,.09f))
+                for(i in 0..3) {
+                    cut(x-5+3*i,2,2,1,edge)
+                    cut(1+3*i,1+i/2,1,1,dark)
+                    if(v<4) cut(3+i,4+3*i,1,1,trim)
+                    else cut(1+3*i,4+2*i,2,1,edge)
+                }
+                cut(11,5,5,1,salt,edge)
+                if(lit) cut(x-8,top+2,17,4,faded(light,.09f))
             }
-            flag(x+1,top+9)
+            // Fly from the eastern cap rail. On a compact screen the
+            // lowered cloth then clears the whole working Fresnel lens.
+            flag((if(west) -x else x+1)+3,top+9)
         }
 
-        // A low vane over the wind-bell precinct. Leave the TRL1 supports,
-        // bell and moving orrery an open centre, even on the smallest variant.
-        private fun bells(v:Int) {
-            val tall = 29+(v and 3)
+        // The low vane's banner rises nearly eight tiles. Keep that entire
+        // throat clear for TRL1, including the sky bell's orbiting light.
+        private fun bells(v:Int,braced:Boolean) {
+            val order = v and 3
+            val westFlag = v<4
+            val ice = alpha or mix(roof,0xc5e5ff,.62f)
+            val brass = alpha or mix(trim,roof,.25f)
+            val dial = if(braced) light else brass
             for (s in -1..1 step 2) {
-                val x = s*9
-                box(x-1,-3,3,tall+3,wall,dark)
-                box(x-1,0,1,tall,edge,wall)
-                box(x-2,-2,5,6,roof,dark)
-                box(x-2,tall-5,5,2,trim)
-                box(x-3,tall+1,7,2,roof,dark)
-                box(x-2+s*3,tall+3,4,2,trim)
-                box(x-1,tall-12,2,5,cloth,roof)
+                // The choir side rises opposite the pennant. None of the
+                // four orders moves the two inner piers or the flagstaff.
+                val high = (s<0)!=westFlag
+                fun wing(r:Int,y:Int,w:Int,h:Int,c:Int,base:Int=c) =
+                    box(if(s<0)-r-w else r,y,w,h,c,base)
+                wing(8,-3,3,36,roof,dark)
+                wing(8,-2,6,6,wall,dark)
+                wing(8,4,5,2,brass,roof)
+                when(order) {
+                    0 -> { // Curved horns, with a high outward tip.
+                        wing(10,18,2,10,wall,roof)
+                        wing(8,26,6,2,trim,roof)
+                        wing(12,28,2,if(high)10 else 3,ice,roof)
+                    }
+                    1 -> { // Tiered snow eaves.
+                        wing(8,13,6,3,ice,roof)
+                        wing(8,22,5,3,ice,roof)
+                        wing(8,31,if(high)6 else 4,if(high)5 else 3,ice,roof)
+                    }
+                    2 -> { // An open lancet in each flying buttress.
+                        val sill=if(high)12 else 8
+                        val arch=if(high)34 else 25
+                        wing(8,6,6,sill-6,roof,wall)
+                        wing(13,sill,1,arch-sill,brass,wall)
+                        wing(8,arch,6,3,ice,roof)
+                    }
+                    else -> { // Paired domes over the star library.
+                        val dome=if(high)33 else 25
+                        wing(10,6,3,dome-6,wall,dark)
+                        wing(8,dome,6,3,roof,wall)
+                        wing(9,dome+3,4,2,ice,roof)
+                    }
+                }
+                wing(9,7,1,if(braced)21 else 5,dial,wall)
                 detail {
-                    box(x-1,tall-6,2,1,trim)
-                    box(x-2,tall-12,4,1,trim)
-                    for (i in 0..2) box(x,tall-11+i,1,1,light)
+                    wing(8,0,1,4,edge,wall)
+                    wing(8,5,5,1,ice)
+                    wing(8,27,3,2,brass,wall)
+                    wing(9,28,1,3,ice)
+                    wing(8,11,3,1,dial)
                 }
                 fine {
-                    for (i in 0..6) {
-                        shape(x-1f,5.5f+i*3,3f,.5f,dark)
-                        shape(x-1f,6.1f+i*3,.55f,.7f,trim)
+                    for (i in 0..2) {
+                        when(order) {
+                            0 -> { // Graduated pipes below the horns.
+                                val foot=13+i*3
+                                wing(8+i,foot,1,26-foot,if(i==1)dark else brass,roof)
+                                wing(8+i,foot,1,1,dial)
+                                wing(8+i,foot+1,1,1,dark)
+                            }
+                            2 -> { // Weights on chains in the open lancet.
+                                val length=5+3*i
+                                val y=(if(high)34 else 25)-length
+                                val x=if(s<0)-11.75f-i*.5f else 11.25f+i*.5f
+                                shape(x,y.toFloat(),.4f,length.toFloat(),wall,brass)
+                                shape(x-.3f,y-1.6f,1f,1.6f,roof,wall)
+                                shape(x-.3f,y-1.6f,1f,.55f,dial)
+                            }
+                            else -> {
+                                val y=if(order==1)9+i*9 else 10+i*5
+                                val w=if(order==1)3 else 5
+                                wing(8,y,w,3,dark,wall)
+                                wing(9,y,w-2,2,if(braced)light else brass,roof)
+                                wing(8,y-1,w,1,ice,roof)
+                            }
+                        }
                     }
                 }
             }
-            box(-12,tall-1,24,2,roof,dark)
-            box(-10,tall+1,20,1,trim)
-            box(-6,tall+2,12,1,edge)
-            box(-1,tall-2,2,6,light,trim)
-            box(-5,tall+4,11,1,trim)
-            box(-6,tall+3,2,3,roof)
-            detail { box(5,tall+3,2,3,light) }
-            flag(if(v<4) -9 else 10,tall+2)
+            // Brass armillary rail. With the vane braced, the star leaves
+            // its seat and tracks a shallow ellipse. The west pennant
+            // streams inward, so mount its rail three units to the east.
+            val hub = if(westFlag)3 else 0
+            val phase = if(braced && tick!=0L)(tick%240)*(Math.PI/120) else 0.0
+            val x = hub+if(braced)2.25f*cos(phase).toFloat() else 0f
+            val y = if(braced)36f+sin(phase).toFloat() else 34.5f
+            box(-11,32,22,2,roof,dark)
+            box(-8,33,16,1,trim,wall)
+            box(hub-3,34,6,1,brass,roof)
+            box(hub-1,34,2,3,ice,wall)
+            detail { box(hub-4,36,8,1,brass,roof) }
+            fine {
+                for(s in -1..1 step 2) {
+                    box(hub+s*3-1,34,2,1,ice)
+                    box(hub+if(s<0)-4 else 3,35,1,3,brass)
+                    box(hub+s*2-1,37,2,1,trim)
+                    box(hub+if(s<0)-3 else 0,38,3,1,ice)
+                    box(hub+s*2-1,35,2,1,roof)
+                }
+            }
+            shape(x-1.75f,y-.6f,3.5f,1.2f,dial,trim)
+            shape(x-.55f,y-1.5f,1.1f,3f,if(braced)light else ice)
+            flag(if(westFlag) -9 else 10,31+order)
         }
 
         // Mine headgear on the shoulder of the shaft. An open bucket hangs
@@ -617,38 +1039,152 @@ internal object LandmarkPaint {
             flag(if(v<4) -10 else -6,y+5)
         }
 
-        // Faceted glass route gate. Split rising spires shelter three arches.
+        // Rust owns the ward. Connect its two paid lamp centres in physical
+        // space, never in the compressed skyline. The terrain pass draws the
+        // actual Lumen blocks over the ends. Even at BASE, a linked Supper
+        // and Road use at most 32 + 40 quads, leaving 16 for this light.
+        private fun prismway(a:HorizonMark,b:HorizonMark,mx:Float,my:Float,cx:Double,cy:Double,u:Float) {
+            if(a.y!=b.y || b.x.toLong()-a.x!=10L)return
+            val left=mx+(a.x+.5+2*a.socket-cx).toFloat()*u
+            val right=mx+(b.x+.5+2*b.socket-cx).toFloat()*u
+            val y=my+(a.y-3.5-cy).toFloat()*u
+            if(left>=2*mx || right<=0f || y+.47f*u<=0f || y-.47f*u>=2*my)return
+            val glow=0x775dffe0
+            val tip=0xffe6ffed.toInt()
+            batch.gradient(left,y-.46f*u,right,y,glow and 0xffffff,glow)
+            batch.gradient(left,y,right,y+.46f*u,glow,glow and 0xffffff)
+            batch.rect(left,y-.10f*u,right,y+.10f*u,0xd1263759.toInt())
+            batch.gradient(left,y-.05f*u,right,y+.05f*u,tip,0xff55eacf.toInt())
+            // Four suspended prisms breathe in sequence. Constant positions
+            // and a smooth closed cycle make pauses and camera pans independent.
+            val phase=(tick%240)*(Math.PI/120)
+            val p=if(tick==0L)0f else .5f*cos(phase).toFloat()
+            val q=if(tick==0L)0f else .5f*sin(phase).toFloat()
+            for(i in 0..3) {
+                val x=left+(right-left)*(.125f+.25f*i)
+                val shine=.5f+when(i){0->p;1->q;2->-p;else->-q}
+                val r=(.19f+.14f*shine)*u
+                batch.gradient(x-.065f*u,y-r,x+.065f*u,y+r,0xffffe094.toInt(),tip)
+                batch.rect(x-.15f*u,y-.13f*u,x+.15f*u,y+.13f*u,0xff215065.toInt())
+                batch.rect(x-.08f*u,y-.09f*u,x+.08f*u,y+.09f*u,
+                    0xff000000.toInt() or mix(0x8bffdc,0xffef98,shine))
+            }
+        }
+
+        // Three freely suspended glass chimes occupy the centre. Leave
+        // both sockets open at x=±8, 12..16 units above the road.
         private fun viaduct(v:Int) {
-            val side = if(v<4) -1 else 1
-            box(-15,6,30,2,roof,wall)
-            box(-16,8,32,1,trim)
-            for (i in -3..3 step 2) {
-                val x = i*4
-                box(x-1,0,3,5,wall,dark)
-                box(x-2,5,5,1,edge)
-                detail { box(x-1,1,1,4,roof,wall) }
-                fine {
-                    box(x-1,4,3,1,trim)
-                    box(x-2,0,5,1,edge)
-                    box(x-1,6,2,1,wall)
-                }
-            }
+            val side=if(v<4)-1 else 1
+            val order=v and 3
+            val face=alpha or mix(roof,0x79f9f5,.58f)
+            val shade=alpha or mix(dark,0x45478e,.66f)
+            val gilt=alpha or mix(trim,light,.39f)
+            val violet=alpha or mix(roof,0xd289ef,.55f)
             for(s in -1..1 step 2) {
-                val h = 8+(v and 3)+if(s==side)7 else 0
-                val x = s*8
-                box(x-3,9,6,h,roof,dark)
-                box(x-2,9+h,4,3,braid,roof)
-                box(x-1,12+h,2,3,light,braid)
-                box(x-2,9,1,h,braid,roof)
-                box(x-2+s*4,9,3,5,roof,wall)
-                detail {
-                    box(x-1+s*4,14,1,3,light,roof)
-                    box(x,9,2,h,roof,wall)
-                    box(x-4,9,8,2,edge,wall)
+                fun pane(x:Int,y:Int,w:Int,h:Int,c:Int,base:Int=c) =
+                    box(if(s<0)-x-w else x,y,w,h,c,base)
+                val high=s==side
+                val top=23+order+if(high)7 else 0
+                pane(10,0,3,18,shade,dark)
+                pane(9,0,5,4,roof,dark)
+                pane(4,0,2,9,shade,dark)
+                pane(3,8,11,2,face,shade)
+                pane(10,4,1,14,face,roof)
+                when(order) {
+                    0 -> { // Horns swept outwards from a sunken ridge.
+                        pane(5,20,9,2,roof,shade)
+                        pane(7,21,4,top-21,face,roof)
+                        pane(12,22,2,top-20,violet,shade)
+                        pane(14,top,2,5,face,roof)
+                        pane(15,top+4,1,2,light,trim)
+                    }
+                    1 -> { // Tapering shard, with a gold clasp around its foot.
+                        pane(4,20,11,2,shade,dark)
+                        pane(6,22,7,top-21,violet,shade)
+                        pane(7,top,4,3,face,roof)
+                        pane(8,top+3,2,3,light,face)
+                        pane(5,22,9,1,gilt,roof)
+                    }
+                    2 -> { // An array of tuned glass pipes.
+                        for(i in 0..4) {
+                            val h=top-20+if(i%2==0)4-i else -2
+                            pane(4+2*i,20,2,h,if(i%2==0)face else violet,shade)
+                        }
+                    }
+                    else -> { // Gilded belfry with fluted shoulders.
+                        pane(5,20,9,2,shade,roof)
+                        pane(4,22,3,top-22,face,shade)
+                        pane(12,22,3,top-22,face,shade)
+                        pane(5,top,9,2,violet,shade)
+                        pane(7,top+2,5,2,gilt,face)
+                    }
                 }
-                fine { for(i in 0..4) box(x+i-2,h+4+i,1,2,braid) }
+                detail {
+                    pane(4,6,3,2,roof,shade)
+                    pane(10,6,3,2,roof,shade)
+                    pane(4,9,9,1,gilt,roof)
+                    pane(11,11,1,6,dark)
+                    pane(9,16,5,2,roof,shade)
+                    pane(9,3,5,1,gilt,shade)
+                    pane(7,20,5,1,face,shade)
+                    pane(7,top-1,if(order==3)1 else 3,1,gilt,roof)
+                    if(order==3)pane(11,top-1,1,1,gilt,roof)
+                }
+                fine {
+                    pane(4,0,2,1,trim,roof)
+                    pane(5,2,1,4,roof,dark)
+                    pane(10,1,3,2,shade,dark)
+                    pane(11,12,1,1,light)
+                    pane(11,15,1,1,light)
+                    pane(10,17,3,1,gilt,roof)
+                    when(order) {
+                        0 -> {
+                            pane(13,22,1,top-20,gilt,shade)
+                            pane(14,top+1,1,3,light,face)
+                            pane(8,21,1,top-21,shade,roof)
+                            pane(9,top-2,1,2,light,face)
+                            pane(12,top,3,1,gilt,roof)
+                        }
+                        1 -> {
+                            pane(8,23,1,top-20,light,roof)
+                            pane(10,23,1,top-21,shade,roof)
+                            pane(6,21,7,1,face,roof)
+                            pane(12,23,1,top-22,face,roof)
+                            pane(8,top+3,1,2,gilt,shade)
+                        }
+                        2 -> {
+                            for(i in 0..2)pane(4+4*i,top+3-2*i,2,1,gilt,roof)
+                            pane(4,20,1,top-17,face,shade)
+                            pane(8,20,1,top-19,face,shade)
+                        }
+                        else -> {
+                            pane(5,22,1,top-22,violet,shade)
+                            pane(13,22,1,top-22,violet,shade)
+                            pane(9,top-2,1,2,dark,gilt)
+                            pane(8,top-4,3,2,light,violet)
+                            pane(9,top-5,1,1,gilt)
+                        }
+                    }
+                }
             }
-            flag(-side*8+1,23+(v and 3))
+            box(-13,18,26,2,roof,dark)
+            box(-14,19,28,1,gilt,face)
+            for(i in -1..1) {
+                val shift=wind*(.38f+.08f*i)
+                val x=4*i+shift
+                val y=if(i==0)10f else 12f+(order and 1)
+                shape(x-.31f,y+2,.62f,16-y,dark,gilt)
+                shape(x-1,y,2f,3f,if(i==0)light else face,shade)
+                detail {
+                    shape(x-.45f,y-1,.9f,2f,light,roof)
+                    shape(i*4-1f,17.5f,2f,1f,trim,shade)
+                }
+                fine {
+                    shape(x-.7f,y+1,.45f,2f,braid)
+                    shape(x-1.2f,y+2.7f,2.4f,.45f,dark)
+                }
+            }
+            flag(-side*8+1,23+order)
         }
     }
 }

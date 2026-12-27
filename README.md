@@ -35,6 +35,20 @@ Play as the **Surveyor** or choose a **Hero**. Cut a staircase into a cliff, bui
 
 Open the Bestiary in **Pack → Field report** to study nearby animals. See the illustrations you collected in **Journal → Discoveries → Field album**.
 
+### [Vellum · 0.0.42](release/v0.0.42.md)
+
+One update combines nine milestones. Upgrade directly from Crossroads when the signed Vellum download is available. Back up your worlds before installing over the existing app. No intermediate APKs are needed.
+
+- **Vellum**  [Travel sketches](docs/horizon.md#travel-sketches) keep the profile of a visited landmark after it leaves view. Choose **Follow on map** under its journal entry to find your way back.
+- **Starwell**  [Follow a pilot’s star](docs/horizon.md#the-pilots-star) to restore a coastal observatory, then watch the two staff charges on Attack. Holding a skill through a change of boss phase can no longer spend the next skill on release.
+- **Glint**  [Watch the shield above your hearts](docs/horizon.md#reading-the-shield) when you step onto the protected road. Slow drags now release the previous terrain target as the finger crosses the drag threshold.
+- **Prismway**  [Follow a line of light across the fen](docs/horizon.md#the-glass-crossing). The lamps at Lantern Supper and Vitrial Road can protect the ground between them.
+- **Highbough**  [Look for a hammock in the firs](docs/horizon.md#the-seed-keepers). Light a canopy refuge, replant the tree you cut and take a second seed with you.
+- **Hearthward**  [Make a guild watch your home](docs/horizon.md#a-keep-of-your-own). Its banner, hearth and return point depend on the house you actually built.
+- **Sightglass**  [Follow the broken mast](docs/horizon.md#the-drowned-beacon) below the Dreadtide waterline. Return to shore with a winch and fish by the beacon’s light.
+- **Bellfoundry**  [Follow the five wind bells](docs/horizon.md#the-five-wind-bells) from a ridge to the Astral Frontier.
+- **Capstan**  [Find the boatkeeper](docs/horizon.md#reading-the-boathouse-and-the-hoist), fish for lamp oil and light a refuge.
+
 <details>
 <summary>Earlier releases and expedition tips</summary>
 

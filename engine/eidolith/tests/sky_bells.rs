@@ -2,7 +2,7 @@
 //! Public C4 command walks. No direct stock, position or save writes.
 use eidolith::{
     genesis::{Matter, Size},
-    vesper_world::VesperWorld,
+    vesper_world::{VesperWorld, PLACE_READY},
     worldforge::WorldKey,
 };
 
@@ -51,6 +51,54 @@ fn press(w: &mut VesperWorld, action: i32) {
         wait(w, 1);
     }
     panic!("no offer {action} at {:?}", w.field_frame());
+}
+
+fn airborne_tap(w: &VesperWorld) {
+    // The Trail button submits the packet captured at pointer down.
+    let down = w.field_frame();
+    let (sid, rev) = (w.world_session_id, down[1] as u32);
+    assert_eq!((down[0], down[7], down[13]), (64, 1, 1));
+    assert!(!w.is_grounded());
+    for delay in [3, 6, 10, 15] {
+        let mut tap = w.clone();
+        wait(&mut tap, delay);
+        let up = tap.field_frame();
+        assert_eq!((up[0], up[3], up[4]), (64, down[3], down[4]));
+        assert_ne!(up[9], down[9]);
+        assert!(!tap.trail_use(sid + 1, rev, 64));
+        assert!(!tap.trail_use(sid, rev ^ 1, 64));
+        assert!(!tap.trail_use(sid, rev, 63));
+        assert!(tap.trail_use(sid, rev, 64), "tap after {delay} ticks");
+        assert!(!tap.trail_use(sid, rev, 64));
+        assert_eq!(tap.inventory, w.inventory);
+        // The accepted gust lasts for the live quote, not the earlier one.
+        wait(&mut tap, up[23] - 1);
+        assert_eq!(tap.field_frame()[0], 69);
+        wait(&mut tap, 1);
+        assert_ne!(tap.field_frame()[0], 69);
+    }
+    let mut late = w.clone();
+    wait(&mut late, 16);
+    assert_eq!(late.field_frame()[0], 64);
+    assert!(!late.trail_use(sid, rev, 64));
+    press(&mut late, 64);
+
+    let mut drift = w.clone();
+    for _ in 0..4 {
+        drift.step_tick(1., false);
+    }
+    assert_ne!(drift.field_frame()[0], 64);
+    assert!(!drift.trail_use(sid, rev, 64));
+
+    let mut edited = w.clone();
+    let (x, y) = (down[3] + 2, down[4] + down[9]);
+    assert_eq!(
+        edited.place(sid, w.clock_ticks as u64 + 10000, x, y, down[11] as u8),
+        PLACE_READY
+    );
+    wait(&mut edited, 6);
+    assert_eq!(edited.field_frame()[0], 64);
+    assert!(!edited.trail_use(sid, rev, 64));
 }
 
 fn approach(seed: i64, ridge: i32) -> VesperWorld {
@@ -128,6 +176,7 @@ fn two_paid_bells_and_a_steered_landing_survive_reload() {
             }
             if !crossing && a[0] == 64 {
                 assert!(!w.is_grounded());
+                airborne_tap(&w);
                 press(&mut w, 64);
                 extra += 1;
             }

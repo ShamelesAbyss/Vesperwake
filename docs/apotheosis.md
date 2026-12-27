@@ -36,7 +36,75 @@
 
 [PR 222](https://github.com/ShamelesAbyss/Vesperwake/pull/222) passed 40 checks. Signed Android 14 preserved two saves across the upgrade and captured the guide and shop. The separate Android 15 journey exercised the household trade and reload. See the [release record](../release/v0.0.28.md).
 
+### Vellum · consolidated release qualification
+
+One update from the public Crossroads ARM64 package (code 33) to Vellum (42). No intermediate releases. PR 234 now carries all nine branch tips, including the late Bellfoundry release record. The individual development notes below describe earlier checkpoints. The final integrated checks supersede those checkpoints.
+
+| Milestone | PR | Included tip |
+| --- | --- | --- |
+| Capstan | [#234](https://github.com/ShamelesAbyss/Vesperwake/pull/234) | `120b9116` |
+| Bellfoundry | [#236](https://github.com/ShamelesAbyss/Vesperwake/pull/236) | `90f014b5` |
+| Sightglass | [#241](https://github.com/ShamelesAbyss/Vesperwake/pull/241) | `c0995129` |
+| Hearthward | [#238](https://github.com/ShamelesAbyss/Vesperwake/pull/238) | `7a69ec38` |
+| Highbough | [#240](https://github.com/ShamelesAbyss/Vesperwake/pull/240) | `dc0eac3e` |
+| Prismway | [#242](https://github.com/ShamelesAbyss/Vesperwake/pull/242) | `a6c2205d` |
+| Glint | [#243](https://github.com/ShamelesAbyss/Vesperwake/pull/243) | `a163db8a` |
+| Starwell | [#244](https://github.com/ShamelesAbyss/Vesperwake/pull/244) | `da2db048` |
+| Vellum | [#245](https://github.com/ShamelesAbyss/Vesperwake/pull/245) | `ae6c3f39` |
+
+Android 15 failed in the second timber sale on the [earlier Vellum branch](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52162202914/job/161297521922). The offer showed nine logs, an airborne hero and a disabled stall. The journey now waits for a rendered grounded pose before pausing for Market. The original 100 copper sale, confirmation, saved balance and 40 copper lamp checks remain in force.
+
+### Vellum · nine remembered addresses
+
+[Travel sketches](horizon.md#travel-sketches) · [Candidate](../release/v0.0.42.md). WAY1 runtime word 21 carries bit 29 and three bits per visited site. The stored nine-bit discovery mask stays unchanged. The same Rust function now supplies the HZN1 skyline and WAY1 profile. Zero is a valid design. Older pages, malformed profiles and hidden lanes cannot create an illustration. The journal uses the current WAY1 object to follow a place. The map checks the session and disclosed object again.
+
+Rust coverage includes all 512 masks, all nine sites in 35 worlds and real paid trips 129 columns out and back on −33, 83 and 115. Each reopened cold and returned to recover its lamp. All 72 archived impressions passed. The 576 existing comparisons retained identical pixels. The map checks cover sealed entries, stale worlds, negative coordinates, a full pin list and four display bounds. The Rust release run passed 704 tests. A desktop JNI replay reached the mark on 83, paid for the lamp, walked inland, reopened with the skyline absent, rejected the old pin and returned for the lamp. Combined Android and production upgrade qualification are open.
+
+### Starwell · the pilot’s star
+
+[Four approaches](horizon.md#the-pilots-star) · [Candidate](../release/v0.0.41.md). Paid Lumen, exact floor, discovery, live grounded pose, no trial, mount or grapple. No new save field. Field staff users get the existing word 24 on page 96. The low byte carries focus, kind 6 is unchanged and bit 13 means Starwell. A hunt owns its own word. The staff check fired three simultaneous bolts from the primary attack, spent the remainder via the skill and checked recovery, jump and death. The separate west bank journey reached the fourth field cast on ticks 40 and 20 in the dark and light. The starter skill is a command probe. Ordinary mobile players use the equipped staff’s Attack button.
+
+Tiny −33 passed on a desktop JVM with the Rust library and extracted JNI calls, including two cold starts. This host route substitutes the Android lifecycle. Six HUD layouts and four dial sizes passed API 34 Canvas checks under Robolectric. The eight new profiles fit their allocations with a measured maximum of 95 of 96 records. Combined Android, production signing and signed update checks remain open. Physical gesture cancellation, screen reader speech, sustained frame time and heat are unmeasured.
+
+### Glint · steady aim and protected footing
+
+[HUD crops](horizon.md#reading-the-shield) · [Candidate](../release/v0.0.40.md). HZN1 word 27 bit 10 is actual protection at the player. Bit 9 is still the link. An airborne transition while linked requests a fresh page. A missed read cannot retain the previous guard. The portrait and boss controls retain their own bounds. On a desktop JVM with no-op graphics and escape analysis disabled, the unchanged field update and draw fell from 992 allocated bytes per iteration to zero over 20,000 samples. Android performance remains unmeasured.
+
+With Steady Touch, seed 17 reached moss at 3, 7 after six steps. A 13 to 14 pixel drag previously held the tile at 4, 7. All seven host layouts passed. The paid bridge fixture covers Tiny −55, −52, 30 and −493865335 including the first unprotected tick after dropping, reclamation, blocked headroom and guard continuity after reopening. The combined Android journey and signed upgrade remain open.
+
+### Prismway · a paired crossing
+
+[Five routes and gallery](horizon.md#the-glass-crossing) · [Candidate](../release/v0.0.39.md). HZN1 word 27 bit 9 indicates a clear paid link between sites 3 and 8. The low nine bits remain household flags. Two lamps, discovery, the ten-column interval and matching floor are required. Rust checks the actual footing at impact. The same patrol shot landed on tick 206 in six variants. The link cuts two damage to one, armor stays at one and a ward at zero. Occlusion on tick 205 restored full damage. The separate lunge test measured five and three and preserved the nonlethal floor. Selected views peaked at 86, 123 and 176 quads. All nine sites fit the stress fixture within 396. Camp and the free builder share an exception for platform contact at the original fen waterline. Dry headroom and other pools keep the earlier rules. Android −55 and signed qualification remain open.
+
+### Highbough · the seed keepers
+
+[Walk and gallery](horizon.md#the-seed-keepers) · [Candidate](../release/v0.0.38.md). Slot 0 uses its existing HZN1 discovery, shoulder and lamp. Action 125 rechecks the two Atlas roots at surface height. Only the final transfer awards seeds. The read after pickup measures actual stock changes. No second growth clock, save field or new command. Tiny 21, 29, 54 and holdout 1278849332 checked dark and lit piles, stale requests, a paid replant and maturity after a cold restart. Separate tests cover 998 timber and pouches at 1, 98 and 99. The three lodge families fit the original tier budgets, with 66 sampled cue and pennant hashes unchanged. The [Android 15 journey](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52151827363/job/161264302156) confirmed timber 13 to 24 and seeds 1 to 3 to 2 across two cold reopens. All 22 manifest entries matched. The local ARM64 build, lint, combined host suite, 694 Rust tests, 15 extended tests, 22 FFI tests and strict Clippy passed. Signed qualification remains open.
+
+### Hearthward · the inhabited keep
+
+[Four journeys and rendering comparisons](horizon.md#a-keep-of-your-own). GAT1 word 26 reports the active home by row. Camp 218 and 219 keep the sole address. A pulse of one life up to 80 requires the actual room to be staffed. The tests register all three guilds, reopen after damage and repair, verify a combat return and prove fallback without changing the address. The listener reads an actual Tiny −150 route and answers the registration 24 ticks after the change. On [Android 15](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52149654478/job/161257480509), seed −150 registered home at 88, −2. Two healing pulses succeeded and a damaged wall stopped healing. The route retained 35 copper through three cold opens. All 22 classic manifest entries matched the tree at 7a69ec38. Physical speaker playback remains unmeasured.
+
+### Sightglass · the Dreadtide winch
+
+[Walk and render comparisons](horizon.md#the-drowned-beacon) cover the two coasts. TRL1 action 68 on a paid, clear Atlas beacon reuses the swept lift. RRT1 Market word 27 bit 26 is a live waiver for that exact bank. The revision covers price changes even when the player can afford either fare. Rust checks both supports, the light and the living water before payment. Host routes passed on Tiny 51, 70, 117 and 5. The Kotlin review and receipt checks passed. The same Android 15 run on Tiny 51 reached the bank at 384, 8. The dive began at tick 853, the winch lifted at 919 and the haul landed at 1,129. Two cold opens preserved two Lumen and one copper.
+
+### Bellfoundry · the Aetherstone ascent
+
+[Wind Bells](horizon.md#the-five-wind-bells) connects the existing Unified shelves. Rust reuses the original sky socket and the physical vane. TRL1 HIGH word 24 reports the tier, words 21 and 22 guide the crossing, and the high word of 6 carries the next ring’s live support flags within 80 rows. Fits and gusts still use commands 63 and 64. The fifth shelf refuses another launch. The legacy v4 path and the three new public walks passed. On Large 1430 the journey needed four midair catches. Each walk reopens and rejects duplicate and stale commands.
+
+The display selects one ruin per camera. Host checks covered camera reversals, all four crossings, a closed socket, five regional crowns and eight ground structures. Native geometry peaked at 221 of 230 records for the new sky ring across 5,760 poses. The 49,440 unaffected submissions matched the previous implementation. Landing on an adjacent higher shelf can play a spatial bell. A cold start, combat or a stale motion sample suppresses the cue. Host audio controls and the updated Rust projection checks passed. [The first Bellfoundry PR](https://github.com/ShamelesAbyss/Vesperwake/pull/236) passed 35 checks. Its Android 15 walk on Tiny 52 reached the seal at tick 1,479 after five braces and six reopens. The extended hold test on C4 seed 466 accepts a six-tick release across a changing foot row, rejects a sixteen-tick release and rechecks live lift. Android 15 verified the five repairs, three relays and six reopens on 52. The 466 crossing rejected the stale tap and reached the shelf at tick 992. Sustained physical measurements remain outstanding.
+
+### Capstan · in development
+
+[Boathouse comparisons and mine route](horizon.md#reading-the-boathouse-and-the-hoist). The Lantern Supper roof has eight outlines. The host replay preserved pennant and socket placement with 28, 41 and 66 records at contact before shared cues. All 11 paired software Vulkan sheets use controlled inputs.
+
+Rust publishes the result of the current assisted strike in MIN1 word 5. No extra native poll or save field. In the Tiny 142 host replay after reopening, ticks 539 through 545 lifted the west side, tick 546 stopped both drums and only one left cue was selected. The high tier kept 32 records. Lower detail kept 24 in the placement checks. [Capstan #234](https://github.com/ShamelesAbyss/Vesperwake/pull/234) passed 32 checks on d1f31fa6 before the fishing change. The [Android 15 native journey](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52134271770/job/161208073135) reproduced the seven west lifts and one cue with the same 32 records. The 22 files in the capture manifest matched.
+
+At a discovered Lantern Supper, a real installed lamp now halves the wait for a bite. Rust locks the benefit at cast time while retaining the original deadline. Market word 27 bit 25 supplies the cue. An unlit bank, a removed lamp, a blocked float and an expired order cannot pay the bonus on a fresh cast. A live line is transient. The flag leaves loft counts intact. Visible floats sample the same water surface as Vulkan. Rust passed 685 tests and strict Clippy. A separate walk took the earned bank route on Tiny seeds 142, 12, −905 and −716092311. All four paid for the lamp, reopened, caught another fish and retained one Lumen. [Android 15](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52139169275/job/161223808516) on d4fa393a reached column −288 on Tiny 29 at tick 3,054. The waits were 60 and 30 ticks. The Lumen stock went from one to zero and back to one after a cold restart. The same journey reproduced the hoist, ore and gatehouse checks. All 22 capture manifest entries matched. The offline ARM64 build and lint passed. The versioned candidate still needs combined and signed qualification.
+
 ### Crossroads · keeper directions and regional homes
+
+[Android 15](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52152033429/job/161264965731) on tree 2f39d6bf followed the keeper west to the shaft at 60, 12 and retained that discovery on a cold open. All 22 classic entries matched. The wind guard and read-only recovery checks passed in the same journey.
 
 [Keeper route and visual comparisons](horizon.md#ask-the-keeper) on `astra/apotheosis-crossroads`. The paused kiln checks BILL against KIL1. Stone, waterside and cliff keepers point toward an unvisited site from the real Atlas. No new save record, map pin, game loop or purchase verb. Rust covered all 512 discovery masks for each trade and four paid routes, including a west exit where one raised block must be cleared. The Kotlin checks cover old or malformed reports, nine clues, three speakers, prices and service. [Crossroads #233](https://github.com/ShamelesAbyss/Vesperwake/pull/233) passed 32 checks on `2ae7d291`. The [Android 15 journey](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52128938924/job/161190960379) took directions from the stone keeper in Tiny −150, cleared the raised bank with an exact pick, walked west and selected the shaft floor through the manual cursor. The player landed at (60, 12) and the map record survived a cold restart. All 22 files matched. This checks native game calls and targeting, with no claim of a touchscreen conversation. Locally, 682 Rust tests, 15 extended tests, 20 FFI tests, strict Clippy and the offline ARM64 build passed. The signed update from Bedrock passed on the release tree.
 

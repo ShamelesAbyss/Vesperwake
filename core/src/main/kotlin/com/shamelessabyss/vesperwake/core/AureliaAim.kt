@@ -108,9 +108,10 @@ class WorldContact {
         if(!px.isFinite() || !py.isFinite() || !unit.isFinite() || unit<=0f){disarm();owner=-1;return false}
         // Android replays the stationary pointer on every movement-stick
         // packet. Keep its world point through the same slop used for taps.
-        // After a deliberate drag, each actual finger move steers again.
-        moved=moved || hypot(px-startX,py-startY)>.2f*unit
+        // Filter tremor only after entering a drag. A slow first crossing
+        // can be a single pixel beyond the last in-slop history sample.
         if(moved && anchor!=null && hypot(px-x,py-y)<.015f*unit)return true
+        moved=moved || hypot(px-startX,py-startY)>.2f*unit
         if(moved && (px!=x || py!=y))anchor=null
         x=px;y=py
         return true

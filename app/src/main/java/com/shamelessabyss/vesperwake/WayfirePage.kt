@@ -54,7 +54,11 @@ internal class WayfirePage private constructor(
             for(room in rooms) {
                 if(room.service==0 || room.faults and 8!=0)continue
                 val repair=room.service==1
-                val title=if(repair)"Repair "+room.title else room.title+" · Kiln"
+                val title=when {
+                    repair -> "Repair "+room.title
+                    room.hearthward -> room.title+" · Home"
+                    else -> room.title+" · Kiln"
+                }
                 bearings+=NightHeading(title,'F',room.center,room.floor-1,
                     if(repair)0xffffac64.toInt() else 0xff97ffdc.toInt())
             }

@@ -4,7 +4,7 @@ from unittest.mock import Mock, call, patch
 from nightfall_upgrade import hud_style, require_hand, inspect_hearth, inspect_house_plan, mine_behind, read_field, survey_summary
 from smoke_official_apk import read_stock, select_setting, close_keyboard, enter_hero_name, verified_discovery_row
 
-from verify_nightfall_upgrade import compare, CONVERGENCE, OVERDRIVE, WAYFARER, RAINLINE, HEARTSTRIKE, AURELIA, PARALLAX, SPELLFLIGHT, AFTERCURRENT, RAINFORGE, MOONREACH, SKYSTEP, COUNTERLIGHT, WAYFIRE, KILNFALL, STARWEAVE, DRYSTONE, SEEDKIN, PATHLIGHT, RAINWARD, COUNTERMARK, WATERSIGN, STARDRIFT, TWINROOT, GLASSWAKE, HEARTH, KINROOT, HORIZON, WAYKEEPER, BEDROCK, PKG, OWNER_CERT, NATIVE_RELEASE_MEMBER
+from verify_nightfall_upgrade import compare, CONVERGENCE, OVERDRIVE, WAYFARER, RAINLINE, HEARTSTRIKE, AURELIA, PARALLAX, SPELLFLIGHT, AFTERCURRENT, RAINFORGE, MOONREACH, SKYSTEP, COUNTERLIGHT, WAYFIRE, KILNFALL, STARWEAVE, DRYSTONE, SEEDKIN, PATHLIGHT, RAINWARD, COUNTERMARK, WATERSIGN, STARDRIFT, TWINROOT, GLASSWAKE, HEARTH, KINROOT, HORIZON, WAYKEEPER, BEDROCK, CROSSROADS, upgrade_target, PKG, OWNER_CERT, NATIVE_RELEASE_MEMBER
 
 
 class ViewportTests(unittest.TestCase):
@@ -199,6 +199,40 @@ class UpgradeGateTests(unittest.TestCase):
                         native_library=NATIVE_RELEASE_MEMBER, native_load_alignment_min_bytes=16384)
         self.new = dict(self.old, version_code=4, version_name="0.0.4", sha256=OVERDRIVE)
         self.wayfarer = dict(self.new, version_code=5, version_name="0.0.5", sha256=WAYFARER)
+
+    def test_vellum_only_from_the_published_crossroads_download(self):
+        old = dict(self.wayfarer, version_name="0.0.33", version_code=33,
+                   sha256="29966e61cfab51f16b5dcfb821d3da776a05d3dccaed016d154f9c6041b477da")
+        current = dict(old, version_name="0.0.42", version_code=42, sha256="c"*64)
+        self.assertEqual(upgrade_target(old["sha256"], 33), 42)
+        result = compare(old, current)
+        self.assertTrue(result["package_upgrade_identity_valid"])
+        self.assertFalse(result["installation_verified_by_this_check"])
+        self.assertFalse(result["save_preservation_verified_by_this_check"])
+        for code in (*range(33, 42), 43):
+            with self.subTest(code=code), self.assertRaises(ValueError):
+                compare(old, dict(current, version_name=f"0.0.{code}", version_code=code))
+        for change in (dict(version_code=34), dict(version_name="0.0.42-qa"),
+                       dict(sha256=CROSSROADS), dict(sha256=BEDROCK), dict(sha256=CONVERGENCE),
+                       dict(native_abis=["x86_64"]), dict(native_library="lib/arm64-v8a/other.so"),
+                       dict(certificate_sha256="e"*64), dict(distribution="qa"), dict(debuggable=True),
+                       dict(package=PKG+".qa"), dict(requested_permissions=["android.permission.INTERNET"]),
+                       dict(native_load_alignment_min_bytes=4096)):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                compare(old, dict(current, **change))
+        for change in (dict(sha256="b"*64), dict(version_name="0.0.33-qa"), dict(version_code=41),
+                       dict(certificate_sha256="e"*64), dict(debuggable=True)):
+            with self.subTest(baseline=change), self.assertRaises(ValueError):
+                compare(dict(old, **change), current)
+
+    def test_the_skip_is_exclusive_to_crossroads(self):
+        self.assertEqual(upgrade_target(BEDROCK, 32), 33)
+        with self.assertRaises(ValueError):
+            upgrade_target(CROSSROADS, 32)
+        for digest, version in ((BEDROCK, 32), (WAYKEEPER, 31), (RAINLINE, 6)):
+            old = dict(self.wayfarer, version_name=f"0.0.{version}", version_code=version, sha256=digest)
+            with self.subTest(version=version), self.assertRaises(ValueError):
+                compare(old, dict(old, version_name="0.0.42", version_code=42, sha256="c"*64))
 
     def test_crossroads_requires_exact_bedrock(self):
         old = dict(self.wayfarer, version_name="0.0.32", version_code=32, sha256=BEDROCK)
@@ -611,7 +645,7 @@ class InventoryProofTests(unittest.TestCase):
     def test_mining_must_increase_live_inventory_on_both_baselines(self, _sleep):
         world = {"bounds":"[0,0][1000,1000]"}
         dock = {"bounds":"[0,800][1000,1000]"}
-        for source, label in ((CONVERGENCE, "Vesperwake inventory hotbar"), (OVERDRIVE, "Jump"), (WAYFARER, "Jump"), (GLASSWAKE, "Jump")):
+        for source, label in ((CONVERGENCE, "Vesperwake inventory hotbar"), (OVERDRIVE, "Jump"), (WAYFARER, "Jump"), (GLASSWAKE, "Jump"), (CROSSROADS, "Jump")):
             wait = Mock(side_effect=[world, dock])
             adb = Mock()
             stock = Mock(side_effect=[{"Stone":1},{"Stone":1},{"Stone":2}])

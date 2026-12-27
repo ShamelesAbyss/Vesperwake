@@ -84,6 +84,7 @@ fn cut(w: &mut VesperWorld, x: i32, y: i32, ticks: i32) {
         let count = if matches!(ticks, 4 | 8) { 2 * n } else { n };
         let receipt = w.roots_frame(121);
         assert_eq!(&receipt[..5], &[0x4d49_4e31, x, y, STONE as i32, count]);
+        assert_eq!(receipt[5], i32::from(matches!(ticks, 4 | 8)));
         assert_eq!(receipt, w.roots_frame(121));
     }
     assert_eq!(held(w, x, y), MINE_MINED);
@@ -167,9 +168,11 @@ fn wrong_post_cut_footing_and_interrupted_work_cannot_bank_bonus() {
         MINE_WORKING
     );
     assert_eq!(w.mining_progress, 1);
+    assert_eq!(w.roots_frame(121)[5], 0);
     settle(&mut w);
     assert_eq!(held(&mut w, x - 4, y - 1), MINE_WORKING);
     assert_eq!(w.mining_progress, 2);
+    assert_eq!(w.roots_frame(121)[5], 1);
     assert_eq!(
         w.work_mine(w.world_session_id, w.clock_ticks as u64, x - 4, y - 1),
         MINE_ALREADY_WORKED
@@ -177,6 +180,7 @@ fn wrong_post_cut_footing_and_interrupted_work_cannot_bank_bonus() {
     assert_eq!(w.mining_progress, 2);
     set(&mut w, x + 2, y - 1, 7);
     assert_eq!(w.mining_progress, 0);
+    assert_eq!(w.roots_frame(121), [0; 28]);
     cut(&mut w, x - 4, y - 1, 15);
     set(&mut w, x + 2, y - 1, 6);
     set(&mut w, x - 4, y - 1, 3);

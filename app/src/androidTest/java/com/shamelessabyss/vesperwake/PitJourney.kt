@@ -34,14 +34,52 @@ internal object PitJourney {
                 }
                 error("Could not walk to $x")
             }
+            // Drive the production presentation from the restored Tiny 142
+            // room. No manufactured wall, vein, light, or survey flags.
+            val listener=HorizonSound()
+            val stroke=HoistStroke()
+            var loads=0
+            var sounds=0
+            fun capstan(n:Int,proof:IntArray) {
+                val tick=meta[0]
+                val panel=read(96)
+                val back=IntArray(112)
+                for(i in 0..3)read(70+i).copyInto(back,i*28)
+                val survey=checkNotNull(SitePage().sample(sid,tick){read(98).copyInto(it);true})
+                val lip=HorizonWindow().sample(sid,tick,42,meta[1],survey.mask){read(119).copyInto(it);true}
+                val roots=RootsPanel(0,read(1),IntArray(0),back,horizon=panel[6],guarding=panel[17])
+                val trail=IntArray(28)
+                val wildlife=IntArray(28)
+                check(rt.waterRoad(sid,0,0,0,trail)==0)
+                check(rt.waterRoad(sid,0,0,0x574c4431,wildlife)==0)
+                val road=WaterRoad(trail,sid,wildlife,roots,sites=survey,landmarks=lip)
+                stroke.record(sid,tick,proof)
+                val work=stroke.current(road,tick,38,16)
+                val field=ByteArray(442)
+                check(rt.worldSampleViewport(34,10,17,13,field,geological=true)==221)
+                val terrain=IntArray(221){field[it].toInt() and 7}
+                val light=pitLight(34,10,terrain,pose[0],pose[1])
+                val b=LumenQuadBatch(LumenQuadBatch.ENCOUNTER_RESERVE+1024,64)
+                b.holdForLater(LumenQuadBatch.ENCOUNTER_RESERVE)
+                b.artReady=true
+                val drum=PitHoist.draw(b,road,terrain,field,light,34,10,17,pose[0],pose[1],0f,0f,32f,tick,8192,work)
+                if(n==1)check(listener.approach(road,tick-1,pose[0],pose[1],null)==null)
+                val sound=listener.approach(road,tick,pose[0],pose[1],null,drum=drum)
+                check(work==(if(n==8)0 else -2*n) && drum==work.compareTo(0))
+                check(b.count==32 && b.dropped==0 && (sound!=null)==(n==1))
+                if(drum!=0)loads++
+                if(sound!=null){check(sound.dx<0f);sounds++}
+            }
             fun cut(x:Int,y:Int,ticks:Int) {
                 for(n in 1..ticks) {
                     step()
                     check(rt.worldWorkMine(sid,meta[0],x,y)==if(n==ticks)3 else 2)
                     val proof=read(121)
+                    if(ticks==8)capstan(n,proof)
                     if(n==ticks)check(proof.all { it==0 })
                     else check(proof[0]==0x4d494e31 && proof[1]==x && proof[2]==y &&
-                        proof[3]==3 && proof[4]==if(ticks==8)2*n else n)
+                        proof[3]==3 && proof[4]==(if(ticks==8)2*n else n) &&
+                        proof[5]==(if(ticks==8)1 else 0))
                 }
             }
             repeat(30){step()}
@@ -129,7 +167,9 @@ internal object PitJourney {
                 check(rt.worldMineralState(ore) && ore.contentEquals(intArrayOf(1,0,1,0)))
             }
             VeinRecoveryJourney.verify(runner,rt,mined,latest)
-            return "PIT_JNI_PASS seed=142 floor=17 timber=12,8 stone=12,10 ticks=8 copper=1 cold=1\n"+
+            check(loads==7 && sounds==1)
+            return "CAPSTAN_JNI_PASS seed=142 west=$loads sound_cues=$sounds pair=32\n"+
+                "PIT_JNI_PASS seed=142 floor=17 timber=12,8 stone=12,10 ticks=8 copper=1 cold=1\n"+
                 "VEIN_JNI_PASS two_refills=2 copper=1 stone_return=2 hero=bound cold=2\n"+
                 "VEIN_RECOVERY_JNI_PASS seed=142 read_only=1 consent=1 files_unchanged=2"
         } finally {

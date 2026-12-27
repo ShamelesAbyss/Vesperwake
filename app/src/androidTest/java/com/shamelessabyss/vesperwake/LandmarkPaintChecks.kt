@@ -35,6 +35,32 @@ internal object LandmarkPaintChecks {
         }
     }
 
+    // At contact the camera centres the site at (480,288), six pixels
+    // per architectural unit. Read just the thatch, excluding the crane
+    // to the right and the six pennant quads. Ignore deck height and dye.
+    private fun reedOutline(b:LumenQuadBatch,v:Int):List<Float> {
+        val rows=ArrayList<Float>(16)
+        val eave=288f-6f*(4+(v and 3)+9)
+        for(row in 0..7) {
+            val y=eave-6f*(row+.5f)
+            var west=Float.POSITIVE_INFINITY
+            var east=Float.NEGATIVE_INFINITY
+            for(j in 0 until b.count-6) {
+                val p=j*16
+                val f=b.floats
+                if(f[p+1]>y || f[p+3]<=y || f[p]>=504f)continue
+                west=minOf(west,f[p])
+                east=maxOf(east,minOf(504f,f[p+2]))
+            }
+            check(west>=396f && west<east)
+            if(row==0)check(west==396f && east==504f)
+            if(row==7)check(west<=444f && east>=450f) // Flag staff rests on the ridge.
+            rows.add(west)
+            rows.add(east)
+        }
+        return rows
+    }
+
     fun verify() {
         homestead()
         val b = LumenQuadBatch(512)
@@ -88,6 +114,28 @@ internal object LandmarkPaintChecks {
             check(variants.size==8) { "indistinguishable seed forms in slot $slot" }
         }
         check(forms.size==9)
+        val reeds=HashSet<List<Float>>()
+        for(v in 0..7) {
+            val supper=spring.copy(slot=3,variant=v)
+            check(frame(supper,budget=800)==28 && flagX()==450f)
+            val outline=reedOutline(b,v)
+            check(reeds.add(outline))
+            check(frame(supper,budget=1600)==41 && reedOutline(b,v)==outline)
+            check(frame(supper,budget=2048)==66 && reedOutline(b,v)==outline)
+            val still=hash(b.count-6)
+            check(frame(supper,clock=36)==66 && hash(b.count-6)!=still)
+            check(frame(supper)==66 && hash(b.count-6)==still)
+            check(frame(supper.copy(known=true,restored=true,home=true),rain=true,clock=36)==66)
+            check(reedOutline(b,v)==outline && flagX()==450f)
+        }
+        val bank=spring.copy(slot=3,known=true,socket=1)
+        check(bank.account().contains("east") && bank.account().contains("draws fish"))
+        check(bank.copy(socket=-1).account().contains("west"))
+        check(!bank.copy(socket=0).account().contains("draws fish"))
+        val welcome=bank.copy(restored=true)
+        check("half the time" in welcome.account() && "60 health" in welcome.account())
+        check("half the time" !in welcome.forPage(false).account())
+        check("half the time" !in welcome.copy(slot=4).account())
         val chapel=HorizonMark(1,267,-6,0,false,false,0)
         check(chapel.account()==chapel.clue.note)
         check(chapel.copy(known=true).account().contains("gold brackets"))

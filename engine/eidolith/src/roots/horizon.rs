@@ -7,9 +7,21 @@ use crate::vesper_world::{TILE_EARTH, TILE_LUMEN, TILE_MOSS, TILE_STONE};
 mod pithead;
 mod twin_lamps;
 
+const PRISM_POSTS: i32 = (1 << 3) | (1 << 8);
+const PRISM_LINK: i32 = 1 << 9;
+const PRISM_GUARD: i32 = 1 << 10;
+
 const REFUGES: [usize; 4] = [0, 3, 4, 8];
 
 impl VesperWorld {
+    // Keep the live HZN1 skyline and remembered WAY1 entry in the same
+    // three-bit lane. The Atlas address survives excavation and repair.
+    pub(super) fn landmark_variant_bits(&self, slot: usize, x: i32) -> i32 {
+        let key = self.seed as u64 ^ (x as u64).rotate_left(31) ^ slot as u64;
+        let mixed = (key ^ key.rotate_right(29)).wrapping_mul(0x9e3779b97f4a7c15);
+        ((mixed >> 61) as i32) << (3 * slot)
+    }
+
     // Choose the drier shoulder. A player edit cannot move an existing socket.
     fn lamp_shoulder(&self, x: i32, floor: i32) -> i32 {
         let west = self.surface(x - 2);
@@ -31,6 +43,131 @@ impl VesperWorld {
         side != 0 && self.edits.get(&(x + 2 * side, y - 4)) == Some(&TILE_LUMEN)
     }
 
+    // Only Moonfir's two orchard trees belong to the seed keepers. Atlas
+    // also calls the landing and supper trees orchards. Exclude those,
+    // planted shelves and sky trees sharing the same horizontal address.
+    pub(crate) fn moonfir_lit(&self, (x, y): (i32, i32)) -> bool {
+        if self.roots.discoveries & 1 == 0 {
+            return false;
+        }
+        let Some((atlas, offset)) = self.atlas() else {
+            return false;
+        };
+        let (center, height) = atlas.places[0];
+        let floor = height - offset;
+        x.abs_diff(center) == 3
+            && y == self.surface(x)
+            && self.lamp_installed(center, floor, self.lamp_shoulder(center, floor))
+    }
+
+    // A cast belongs to an exact standing tile. The four-tile discovery
+    // radius would also admit neighbouring banks and player-built shelves.
+    pub(crate) fn supper_lit(&self, bank: (i32, i32)) -> bool {
+        const SUPPER: usize = 3;
+        if self.roots.discoveries & (1 << SUPPER) == 0 {
+            return false;
+        }
+        let Some((atlas, offset)) = self.atlas() else {
+            return false;
+        };
+        let (x, surface) = atlas.places[SUPPER];
+        bank == (x, surface - offset)
+            && self.lamp_installed(x, bank.1, self.lamp_shoulder(x, bank.1))
+    }
+
+    // A lit wreck is one physical repair. The skyline, Market quote and
+    // copper settlement must agree even if a pier is mined during a cast.
+    fn beacon_lit(&self, (x,y): (i32,i32), offset: i32) -> bool {
+        let y = y - offset;
+        self.tile(x, y) != 0 && self.tile(x - 1, y) != 0
+            && self.tile(x - 1, y - 1) == TILE_LUMEN
+    }
+
+    pub(crate) fn salvage_lit(&self, bank: (i32, i32)) -> bool {
+        const WRECK: usize = 5;
+        if self.roots.discoveries & (1 << WRECK) == 0 {
+            return false;
+        }
+        let Some((atlas, offset)) = self.atlas() else {
+            return false;
+        };
+        let (x, surface) = atlas.places[WRECK];
+        bank == (x, surface - offset) && self.beacon_lit(atlas.beacon, offset)
+    }
+
+    // The Starwell is the actual Auroral Net socket and its original dry
+    // standing place. Neither the four-cell discovery halo nor a nearby
+    // player-built shelf can lend it to an airborne hero.
+    pub(crate) fn starwell_active(&self) -> bool {
+        const NET: usize = 4;
+        if self.roots.discoveries & (1 << NET) == 0 {
+            return false;
+        }
+        let Some((atlas, offset)) = self.atlas() else {
+            return false;
+        };
+        let (x, height) = atlas.places[NET];
+        let floor = height - offset;
+        self.x.floor() as i32 == x
+            && (self.y + 0.72).round() as i32 == floor
+            && self.roots.hearth.hp > 0
+            && !self.road.down()
+            && self.wild.hunt.is_none()
+            && self.bell.view.site.is_none()
+            && !self.wild.action.riding
+            && self.wild.action.anchor.is_none()
+            && self.is_grounded()
+            && self.hearth_stand(x, floor)
+            && self.lamp_installed(x, floor, self.lamp_shoulder(x, floor))
+    }
+
+    // A deck may cross the original fen cut before either lamp is lit.
+    // Keep the exception geographical, never based on a rendered socket.
+    pub(crate) fn fen_waterline(&self, x: i32, y: i32) -> bool {
+        let Some((atlas, offset)) = self.atlas() else {
+            return false;
+        };
+        let (bank, lip) = atlas.places[3];
+        let (gate, road) = atlas.places[8];
+        gate - bank == 10 && road == lip && y == lip - offset && bank < x && x < gate
+    }
+
+    // Pair the two actual lamps across the ten-tile fen cut. Never stamp
+    // a new bridge or a timer into the save. A built wall breaks the light.
+    fn prismway(&self) -> Option<(i32, i32, i32)> {
+        if self.roots.discoveries & PRISM_POSTS as u32 != PRISM_POSTS as u32 {
+            return None;
+        }
+        let (atlas, offset) = self.atlas()?;
+        let (west, bank) = atlas.places[3];
+        let (east, road) = atlas.places[8];
+        if east - west != 10 || bank != road {
+            return None;
+        }
+        let floor = bank - offset;
+        let a = self.lamp_shoulder(west, floor);
+        let b = self.lamp_shoulder(east, floor);
+        if !self.lamp_installed(west, floor, a) || !self.lamp_installed(east, floor, b) {
+            return None;
+        }
+        let clear = (west + a * 2 + 1..east + b * 2).all(|x| self.tile(x, floor - 4) == 0);
+        clear.then_some((west, east, floor))
+    }
+
+    // Evaluate only for an actual incoming hit, before the normal Hearth
+    // damage and death handling. No protection underground or in trials.
+    fn standing_in_light(&self, (west, east, floor): (i32, i32, i32)) -> bool {
+        (west..=east).contains(&(self.x.floor() as i32))
+            && (self.y + 0.72).round() as i32 == floor
+            && self.wild.hunt.is_none()
+            && self.bell.view.site.is_none()
+            && self.is_grounded()
+    }
+
+    pub(crate) fn prismway_guard(&self) -> bool {
+        self.prismway().is_some_and(|span| self.standing_in_light(span))
+    }
+
     pub(super) fn horizon_frame(&self) -> [i32; 28] {
         let mut p = [0; 28];
         let Some((atlas, offset)) = self.atlas() else {
@@ -49,9 +186,7 @@ impl VesperWorld {
             };
             let bit = 1 << i;
             p[1] |= bit;
-            let mut key = self.seed as u64 ^ (x as u64).rotate_left(31) ^ i as u64;
-            key = (key ^ key.rotate_right(29)).wrapping_mul(0x9e3779b97f4a7c15);
-            p[3] |= ((key >> 61) as i32) << (3 * i);
+            p[3] |= self.landmark_variant_bits(i, x);
             p[4 + 2 * i] = x;
             p[5 + 2 * i] = floor;
             let seen = self.roots.discoveries & bit as u32 != 0;
@@ -76,10 +211,7 @@ impl VesperWorld {
                     .leat
                     .as_ref()
                     .is_some_and(|l| l.water.aqueduct_restored),
-                5 => {
-                    intact(atlas.beacon)
-                        && self.tile(atlas.beacon.0 - 1, atlas.beacon.1 - 1 - offset) == TILE_LUMEN
-                }
+                5 => self.beacon_lit(atlas.beacon, offset),
                 6 => {
                     intact(atlas.bell)
                         && matches!(
@@ -115,6 +247,15 @@ impl VesperWorld {
                 p[2] |= bit;
             }
         }
+        // The low nine bits stay reserved for designated household bars.
+        if p[2] & PRISM_POSTS == PRISM_POSTS {
+            if let Some(span) = self.prismway() {
+                p[27] |= PRISM_LINK;
+                if self.standing_in_light(span) {
+                    p[27] |= PRISM_GUARD;
+                }
+            }
+        }
         p
     }
 
@@ -122,7 +263,7 @@ impl VesperWorld {
     // Re-evaluate the paid world tile at the instant of each pulse.
     pub(super) fn refuge_pulse(&mut self) {
         if self.clock_ticks % 120 != 0
-            || !(1..60).contains(&self.roots.hearth.hp)
+            || !(1..80).contains(&self.roots.hearth.hp)
             || self.wild.hunt.is_some()
             || self.bell.view.site.is_some()
             || !self.is_grounded()
@@ -134,6 +275,13 @@ impl VesperWorld {
         };
         let col = self.x.floor() as i32;
         let foot = (self.y + 0.72).round() as i32;
+        if self.sheltered_at_watch(col, foot) {
+            self.roots.hearth.hp += 1;
+            return;
+        }
+        if self.roots.hearth.hp >= 60 {
+            return;
+        }
         let (x, height) = atlas.places[1];
         if self.roots.discoveries & 2 != 0
             && col == x
@@ -158,6 +306,10 @@ impl VesperWorld {
     }
 }
 
+#[cfg(test)]
+mod starwell_tests;
+#[cfg(test)]
+mod vellum_tests;
 #[cfg(test)]
 mod hike;
 #[cfg(test)]
@@ -262,3 +414,9 @@ mod tests {
         }
     }
 }
+
+#[cfg(test)]
+mod highbough_tests;
+
+#[cfg(test)]
+mod prismway_tests;
