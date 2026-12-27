@@ -393,7 +393,75 @@ internal object NightWaypointChecks {
         check(chart.seamNotes.isEmpty() && !chart.guideToSite(violet))
     }
 
+    private fun watchNotes() {
+        // GAT1 and FIR1 from the same terrace as KilnChecks. No map entry
+        // before the patrol clears or once we have left its six columns.
+        fun field(kind:Int=0,hand:Int=-1,stage:Int=2,bits:Int=0,faults:Int=0,
+                  status:Int=if(stage==2)1 else 0,lit:Int=1):WayfirePage {
+            val fire=IntArray(28)
+            val gates=IntArray(28)
+            intArrayOf(0x46495231,lit,0,if(faults and 8==0)1 else 0,91,-2,kind,stage,35,1).copyInto(fire)
+            intArrayOf(0x47415431,1,91,-2,hand,kind,stage,bits,faults,status).copyInto(gates)
+            return checkNotNull(WayfirePage.decode(fire,gates))
+        }
+        fun read(page:WayfirePage?,x:Int=91,y:Int=-3,id:Int=1)=WatchNote.read(page,x,y,trailRegionName(id))
+        val here=field()
+        check(read(null)==null && read(field(stage=0))==null && read(field(stage=1))==null)
+        check(read(field(faults=8,lit=0))==null)
+        check(read(field(bits=511,status=1))==null && read(field(bits=0,status=3))==null)
+        check(read(here,87)!=null && read(here,92)!=null && read(here,86)==null && read(here,93)==null)
+        check(read(here,y=-4)==null && read(here,y=-2)==null && read(here,id=9)==null)
+        val history=mutableSetOf<String>()
+        for(kind in 0..2)for(id in 1..8) {
+            val post=field(kind=kind)
+            val note=checkNotNull(read(post,id=id))
+            check(note.title.contains(post.rooms.single().title) && note.title.endsWith(trailRegionName(id)))
+            check(history.add(note.history))
+        }
+        for(hand in listOf(-1,1))for(bits in 0 until 511) {
+            val page=field(hand=hand,bits=bits)
+            val bearing=page.bearings.single()
+            val advice=checkNotNull(read(page)).advice
+            val absent=(0..8).filter { bits and (1 shl it)==0 }
+            val first=absent.first()
+            val panels=absent.count { it<6 }
+            val stone=absent.size-panels
+            check(advice.contains("${bearing.x-1+first%3}, ${bearing.y-first/3}."))
+            check(advice.contains("$panels timber")== (panels>0) && advice.contains("$stone stone")== (stone>0))
+            check("0 timber" !in advice && "0 stone" !in advice)
+            check(advice.contains("Pack → Kiln")== (stone>0) && advice.contains("Build → Plans"))
+        }
+        for((mask,word) in listOf(15 to "arch",7 to "footings",6 to "panels",4 to "roof")) {
+            val fault=checkNotNull(read(field(faults=mask))).advice
+            check(fault.contains(word) && !fault.contains("Build → Plans"))
+        }
+        val outside=checkNotNull(read(field(bits=511,status=2)))
+        check(outside.advice.contains("west") && outside.advice.contains("88, -3"))
+        val safe=checkNotNull(read(field(bits=511,status=3),88))
+        check(safe.history==outside.history && safe.advice.contains("second Wayfire"))
+        check(read(field(bits=511,status=3,lit=2),88)!!.advice.contains("lamp"))
+        val waiting=checkNotNull(read(field(bits=511,status=4),88))
+        check(waiting.advice.contains("Dismount") && !waiting.advice.contains("Pack → Kiln"))
+        // Re-reading the map after a repair must advance the advice even
+        // when the hero and their nine-site survey have not moved.
+        val chart=NightChart()
+        val survey=SiteSurvey(0,null,emptyList())
+        val road=WaterRoad(IntArray(28).apply { this[27]=0x54524c31; this[10]=1 },4,sites=survey)
+        fun observe(t:Long,page:WayfirePage,sid:Long=4):WatchNote? {
+            chart.observe(sid,t,88.5,-2.72,t,75,-11,27,17,IntArray(27*17),null,null,null,null,
+                emptyList(),null,road,Biome.LANTERNFEN,24f,16f,watch=page)
+            return WatchNote.read(chart.fires,chart.x,chart.y,chart.region)
+        }
+        check(observe(1,here)!!.advice.contains("6 timber and 3 stone"))
+        check(chart.notes===survey && chart.sites.isEmpty())
+        check(observe(2,field(bits=511,status=3))!!.advice==safe.advice)
+        check(observe(3,field(bits=447))!!.advice.contains("1 stone"))
+        check(chart.guidance==null && chart.sites.isEmpty() && observe(1,here,sid=5)==null)
+        println("WATCH_NOTE_PASS local reach, 24 accounts, 1022 partial repairs, damaged arches and keeper access")
+    }
+
     fun verify() {
+        watchNotes()
         seamSightings()
         cairnPins()
         WaylightChecks.verify()

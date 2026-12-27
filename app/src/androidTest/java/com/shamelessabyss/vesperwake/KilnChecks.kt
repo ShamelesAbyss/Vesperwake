@@ -126,8 +126,13 @@ internal object KilnChecks {
             }
             check(lit>=10)
         }
-        check(paint(room,16.0).count==12)
-        check(paint(room,-43.25,half=37f).floats[11]>.7f)
+        for(hand in listOf(-1,1)) {
+            val approach=Gatehouse(91,-2,hand,0,2,511,0,2)
+            check(paint(approach,-16.0*hand).count==12)
+            check(paint(approach,16.0*hand).count==0)
+            check(paint(approach,43.25*hand,half=37f).floats[11]>.7f)
+            check(paint(approach,-43.25*hand,half=37f).floats[11]>.1f)
+        }
         for(side in listOf(-1,1))for(limit in 12..34){
             val b=paint(room,side*18.0,limit,half=20f)
             check(b.count in 12..limit && b.floats[3]==180f)

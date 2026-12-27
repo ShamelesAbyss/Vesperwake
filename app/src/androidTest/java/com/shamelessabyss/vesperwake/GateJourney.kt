@@ -167,7 +167,29 @@ internal object GateJourney {
             val paid=read(102)
             check(WayfireKiln.read(paid)?.keeper==true && paid[10]==27)
             check(paid[14]==old[14]-2 && paid[17]==old[17]+6)
-            return "GATE_JNI_PASS seed=-150 gate=91 room=88 panels=6 roof=3 copper=35,27 arrows=6 cold=2"
+            // Walk back out with the paid quiver. The very same position
+            // should yield an offscreen signal on a narrow screen and an
+            // intact timber front on a wide one, beyond the 16-column survey.
+            walk(center+18)
+            val away=checkNotNull(WayfirePage.decode(read(101),read(Gatehouse.PAGE)))
+            val room=away.rooms.single { it.watch==watch }
+            check(room.service==2 && room.fitted==511 && !checkNotNull(WayfireKiln.read(read(102))).keeper)
+            fun projection(half:Float):LumenQuadBatch {
+                val b=LumenQuadBatch(300,64)
+                GatehousePaint.draw(b,listOf(room),pose[0],pose[1],half,200f,20f,
+                    meta[0],true,34,pose[0],.65f)
+                check(b.dropped==0 && b.canFitScene(128))
+                return b
+            }
+            val ridge=projection(200f)
+            check(ridge.count==12 && ridge.floats[0]<200f && ridge.floats[11]>.65f)
+            val front=projection(400f)
+            check(front.count in 30..34 && abs(front.floats[2]-front.floats[0]-60f)<.01f)
+            walk(center)
+            val back=read(102)
+            check(WayfireKiln.read(back)?.keeper==true && back[10]==27 && back[17]==paid[17])
+            return "GATE_JNI_PASS seed=-150 gate=91 room=88 panels=6 roof=3 copper=35,27 arrows=6 cold=2"+
+                "\nRIDGE_JNI_PASS seed=-150 away=106 home=88 signal=12 front=${front.count} arrows=6"
         } finally {
             runner.runOnMainSync { rt.close() }
         }
