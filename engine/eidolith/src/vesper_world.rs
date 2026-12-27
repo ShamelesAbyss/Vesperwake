@@ -1532,7 +1532,7 @@ impl VesperWorld {
             3u32
         };
         let cap = match version {
-            6 => vein_save::size(self.edits.len(), self.depleted_veins.len()),
+            6 => vein_save::size(self.edits.len(), self.depleted_veins.len(), self.continental.is_some()),
             5 => 104 + 9 * self.edits.len(),
             4 => 90 + 9 * self.edits.len(),
             _ => 74 + 9 * self.edits.len(),
@@ -1681,9 +1681,20 @@ impl VesperWorld {
             (counts as usize, 0)
         };
         if n > MAX_EDITS || veins > MAX_DEPLETED_VEINS || (version == 6 && veins == 0)
-            || bytes.len() != if version == 6 { vein_save::size(n, veins) } else { header_and_tail + n * 9 }
+            || bytes.len() != if version == 6 { vein_save::size(n, veins, continental_info.is_some()) } else { header_and_tail + n * 9 }
         {
             return Err("edit count mismatch");
+        }
+        if version == 6 {
+            if read_i64(&mut cur)? != seed {
+                return Err("vein seed mismatch");
+            }
+            if let Some(key) = w.continental_key() {
+                if body[cur..cur + 16] != key.id {
+                    return Err("vein world mismatch");
+                }
+                cur += 16;
+            }
         }
         let mut positions = vein_save::Positions::read(body, &mut cur, if version == 6 { n } else { 0 })?;
         for _ in 0..n {

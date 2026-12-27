@@ -21,7 +21,7 @@ internal fun checkVeinReadback(dir: SlotDirectory) {
     val portable = PortableWorldSave.decode(PortableWorldSave.encode(classic))
     check(portable.saveVersion == 6 && portable.seed == 142L && portable.originalBytes().contentEquals(classic))
     for ((at, word) in listOf(4 to 5, 4 to 7, 57 to 1, 57 to 0x20010001, 57 to 0x32001,
-        61 to -1, 66 to 0, 70 to 0x0ffffa8e, 74 to 0x10000080)) {
+        12 to 296, 65 to 296, 69 to -1, 74 to 0, 78 to 0x0ffffa8e, 82 to 0x10000080)) {
         val bad = classic.copyOf()
         ByteBuffer.wrap(bad).putInt(at, word)
         seal(bad)
@@ -45,7 +45,7 @@ internal fun checkVeinReadback(dir: SlotDirectory) {
     check(runCatching { PortableWorldSave.encode(restored) }.isFailure)
     val start = 38
     val end = start + ByteBuffer.wrap(restored).getInt(34)
-    val first = start + 61
+    val first = start + 85
     val marker = first + 12 * 5
     fun reject(bad: ByteArray) {
         seal(bad)
@@ -53,7 +53,8 @@ internal fun checkVeinReadback(dir: SlotDirectory) {
         check(!dir.commitCurrent(slot, restored, bad))
         check(dir.files(slot).primary.bytes!!.contentEquals(restored))
     }
-    for ((at, word) in listOf(start + 4 to 7, start + 57 to 12, first to 0x40000000,
+    for ((at, word) in listOf(start + 4 to 7, start + 57 to 12, 8 to 1, start + 69 to 1,
+        start + 65 to 296, first to 0x40000000,
         first + 5 to 0x20055002, marker to 0x20055002, marker to 0x1f001000)) {
         val bad = restored.copyOf()
         ByteBuffer.wrap(bad).putInt(at, word)
@@ -61,8 +62,11 @@ internal fun checkVeinReadback(dir: SlotDirectory) {
         reject(bad)
     }
     reject(restored.copyOf().also { it[end - 1] = (it[end - 1].toInt() xor 1).toByte() })
-    check(Sandbox.validVeinFrame(0x50002000, 73320) && 73320 <= Sandbox.MAX_SAVE_LENGTH)
-    check(!Sandbox.validVeinFrame(0x50012000, VeinPositions.size(8192, 20481)))
-    check(!Sandbox.validVeinFrame(0x50002001, VeinPositions.size(8193, 20480)))
+    for (continental in listOf(false, true)) {
+        val size = if (continental) 73344 else 73328
+        check(Sandbox.validVeinFrame(0x50002000, size, continental) && size <= Sandbox.MAX_SAVE_LENGTH)
+        check(!Sandbox.validVeinFrame(0x50012000, VeinPositions.size(8192, 20481, continental), continental))
+        check(!Sandbox.validVeinFrame(0x50002001, VeinPositions.size(8193, 20480, continental), continental))
+    }
     println("VEIN_SAVE_PASS v5 -> v6 same-world commit, verified slots, Classic portable, malformed journals")
 }

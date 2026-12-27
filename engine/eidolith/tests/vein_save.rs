@@ -174,10 +174,12 @@ fn classic_provenance_rejects_even_resealed_bad_records() {
         (57, 1),
         (57, 0x2001_0001),
         (57, 0x0003_2001),
-        (61, 0xffff_ffff),
-        (66, 0),
-        (70, 0x0fff_fa8e), // repeated coordinate
-        (74, 0x1000_0080), // air, and no longer references the open seam
+        (12, 296), // all three coordinates also happen to contain ore on this seed
+        (65, 296), // journal owner differs from header
+        (69, 0xffff_ffff),
+        (74, 0),
+        (78, 0x0fff_fa8e), // repeated coordinate
+        (82, 0x1000_0080), // air, and no longer references the open seam
     ] {
         let mut bad = bytes.clone();
         bad[at..at + 4].copy_from_slice(&u32::to_be_bytes(value));
@@ -185,7 +187,7 @@ fn classic_provenance_rejects_even_resealed_bad_records() {
         assert!(VesperWorld::decode_save(&bad, 2).is_err(), "{at} {value}");
     }
     let mut bad = bytes;
-    bad[65] = TILE_BEDROCK;
+    bad[73] = TILE_BEDROCK;
     seal(&mut bad);
     assert!(VesperWorld::decode_save(&bad, 2).is_err());
 }
@@ -196,11 +198,14 @@ fn continental_checks_actual_deposit_and_both_crcs() {
         "../../../core/src/test/resources/vein_continental_v6.hex"
     ));
     let end = 38 + u32::from_be_bytes(bytes[34..38].try_into().unwrap()) as usize;
-    let first_vein = 38 + 61 + 12 * 5;
+    let first_vein = 38 + 85 + 12 * 5;
     for (at, value) in [
         (38 + 4, 7),
         (38 + 57, 12),
-        (38 + 61, 0x4000_0000),
+        (8, 1), // world ID changed in one envelope only
+        (38 + 69, 1),
+        (38 + 65, 296),
+        (38 + 85, 0x4000_0000),
         (first_vein, 0x2000_1000), // nominally in bounds, but not an ore deposit
         (first_vein, 0x2005_5002), // duplicate
     ] {

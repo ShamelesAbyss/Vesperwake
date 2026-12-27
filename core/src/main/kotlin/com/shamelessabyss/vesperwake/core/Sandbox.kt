@@ -74,11 +74,11 @@ class Sandbox(val seed: Long) {
         private const val MAX_DEPLETED_VEINS = 20480
         private val continentalHeights = intArrayOf(512, 768, 1024, 1536, 2048, 3072, 4096)
 
-        internal fun validVeinFrame(counts: Int, length: Int): Boolean {
+        internal fun validVeinFrame(counts: Int, length: Int, continental: Boolean): Boolean {
             val edits = counts and 65535
             val veins = counts ushr 16
             return edits <= MAX_EDITS && veins in 1..MAX_DEPLETED_VEINS &&
-                length == VeinPositions.size(edits, veins)
+                length == VeinPositions.size(edits, veins, continental)
         }
         const val DAY_TICKS = 14_400L
         const val WEATHER_TICKS = 1_800L
@@ -138,7 +138,12 @@ class Sandbox(val seed: Long) {
             val counts = b.int
             val n = if (version == 6) counts and 65535 else counts
             val spent = if (version == 6) counts ushr 16 else 0
-            if (version == 6) require(validVeinFrame(counts, bytes.size))
+            if (version == 6) {
+                require(validVeinFrame(counts, bytes.size, continentalMirror))
+                require(b.long == world.seed)
+                // ContinentalSlotSave.innerSnapshot already checked both copies of the UUID.
+                if (continentalMirror) b.position(b.position() + 16)
+            }
             else require(n in 0..MAX_EDITS && bytes.size == (when(version) { 1 -> 65; 2 -> 73; 3 -> 74; 4 -> 90; else -> 104 }) + n * 9)
             var previous = -1
             val positions = if (version == 6) VeinPositions(b, n) else null
@@ -1041,7 +1046,7 @@ class Sandbox(val seed: Long) {
             else -> 3
         }
         val bytes = ByteArray(when (version) {
-            6 -> VeinPositions.size(edits.size, depleted.size)
+            6 -> VeinPositions.size(edits.size, depleted.size, continental = false)
             5 -> 104 + 9 * edits.size
             4 -> 90 + 9 * edits.size
             else -> 74 + 9 * edits.size
@@ -1051,6 +1056,7 @@ class Sandbox(val seed: Long) {
         for (i in Tile.MOSS.ordinal..Tile.LUMEN.ordinal) b.putInt(inventory[i])
         if (version == 6) {
             b.putInt((depleted.size shl 16) or edits.size)
+            b.putLong(seed)
             val positions = VeinPositions(b, edits.size, writing = true)
             for ((k, v) in edits.entries.sortedBy { packClassic(it.key) }) {
                 positions.write(packClassic(k))

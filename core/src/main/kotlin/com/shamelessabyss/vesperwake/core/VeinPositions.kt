@@ -13,7 +13,8 @@ internal class VeinPositions(private val bytes: ByteBuffer, n: Int, writing: Boo
         private const val LAST_HIGH = 16383
         private fun bitmapBytes(n: Int) = if (n <= 2048) 0 else (LAST_HIGH + n + 7) / 8
         private fun coords(n: Int) = if (n <= 2048) n * 4 else n * 2 + bitmapBytes(n)
-        fun size(edits: Int, veins: Int) = 104 + edits + coords(edits) + coords(veins)
+        fun size(edits: Int, veins: Int, continental: Boolean) =
+            104 + 8 + (if (continental) 16 else 0) + edits + coords(edits) + coords(veins)
     }
 
     private val start = bytes.position()

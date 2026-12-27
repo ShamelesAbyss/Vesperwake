@@ -1,5 +1,6 @@
 //! VSPR v6 changes only the edit section. Its two u16 counts (depleted, edits)
-//! precede sorted (cell, tile:u8) edits and sorted depleted cells.
+//! precede the owner (seed and, for VPC1 only, its 16-byte world ID),
+//! sorted (cell, tile:u8) edits and sorted depleted cells.
 //! All occupied deposits are included, so even a structural reader can enforce
 //! both independent limits. The v5 inventory, pose, tail and CRC are unchanged.
 use super::{VesperWorld, MAX_DEPLETED_VEINS, MAX_EDITS, MAX_SAVE_LENGTH};
@@ -27,11 +28,11 @@ const fn coords(n: usize) -> usize {
     }
 }
 
-pub(super) const fn size(edits: usize, veins: usize) -> usize {
-    104 + edits + coords(edits) + coords(veins)
+pub(super) const fn size(edits: usize, veins: usize, continental: bool) -> usize {
+    104 + 8 + (if continental { 16 } else { 0 }) + edits + coords(edits) + coords(veins)
 }
 
-const _: () = assert!(size(MAX_EDITS, MAX_DEPLETED_VEINS) <= MAX_SAVE_LENGTH);
+const _: () = assert!(size(MAX_EDITS, MAX_DEPLETED_VEINS, true) <= MAX_SAVE_LENGTH);
 
 fn reserve_map(out: &mut Vec<u8>, n: usize) -> Option<usize> {
     let start = out.len();
@@ -132,6 +133,12 @@ impl VesperWorld {
     pub(super) fn write_vein_journal(&self, out: &mut Vec<u8>) {
         out.extend_from_slice(&(self.depleted_veins.len() as u16).to_be_bytes());
         out.extend_from_slice(&(self.edits.len() as u16).to_be_bytes());
+        // A transferred journal may still be geologically plausible on another
+        // seed. Bind the records to this exact owner independently of the CRC.
+        out.extend_from_slice(&self.seed.to_be_bytes());
+        if let Some(key) = self.continental_key() {
+            out.extend_from_slice(&key.id);
+        }
         let map = reserve_map(out, self.edits.len());
         for (index, (&pos, &tile)) in self.edits.iter().enumerate() {
             write_position(out, map, index, self.pack_cell(pos));
@@ -182,6 +189,45 @@ mod tests {
     use crate::vesper_world::{MINE_VEIN_LIMIT, PLACE_READY, TILE_AIR, TILE_STONE};
 
     #[test]
+    fn dense_positions_match_kotlin_and_reject_padding_or_truncation() {
+        for (n, crc) in [
+            (2048, 0xe7438d99),
+            (2049, 0x1094fe7b),
+            (8192, 0x421fce0c),
+            (20480, 0x0d384d89),
+        ] {
+            let mut bytes = Vec::new();
+            let map = reserve_map(&mut bytes, n);
+            let position = |i: usize| (i as u64 * 0x3fffffff / (n - 1) as u64) as u32;
+            for i in 0..n {
+                write_position(&mut bytes, map, i, position(i));
+            }
+            assert_eq!(bytes.len(), coords(n));
+            assert_eq!(crate::vesper_world::crc32_ieee(&bytes), crc);
+            let read = |bytes: &[u8]| -> Result<(), &'static str> {
+                let mut cur = 0;
+                let mut positions = Positions::read(bytes, &mut cur, n)?;
+                for i in 0..n {
+                    assert_eq!(positions.next(bytes, &mut cur)?, position(i));
+                }
+                assert_eq!(cur, bytes.len());
+                Ok(())
+            };
+            read(&bytes).unwrap();
+            assert!(read(&bytes[..bytes.len() - 1]).is_err());
+            if n > 2048 {
+                let mut missing = bytes.clone();
+                missing[0] ^= 1;
+                assert!(read(&missing).is_err());
+            }
+            if n == 8192 {
+                bytes[3071] ^= 0xc0;
+                assert!(read(&bytes).is_err());
+            }
+        }
+    }
+
+    #[test]
     fn both_journals_fit_and_the_last_restoration_frees_an_edit() {
         let mut w = VesperWorld::new(142, 1);
         let deposits: Vec<_> = (0..10000)
@@ -199,7 +245,7 @@ mod tests {
         }
         w.inventory[TILE_STONE as usize] = 1;
         let bytes = w.encode_save();
-        assert_eq!(bytes.len(), 73_320);
+        assert_eq!(bytes.len(), 73_328);
         assert!(bytes.len() <= MAX_SAVE_LENGTH);
         let mut w = VesperWorld::decode_save(&bytes, 2).unwrap();
         assert_eq!(w.encode_save(), bytes);
