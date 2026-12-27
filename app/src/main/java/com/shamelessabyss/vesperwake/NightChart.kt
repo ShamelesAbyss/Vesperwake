@@ -323,7 +323,7 @@ internal class NightChart(private val announce:(String)->Unit={}) {
         // Direction only. No y position, map ink, marker or hit target
         // comes from these public River hints. Reject cross-session pages.
         val river=if(next!=null)road?.scenery?.river else null
-        val visible=if(next!=null && !road!!.deepBackdrop(py))road.landmarks else emptyList()
+        val visible=if(next!=null && road!!.surfaceVisible(py))road.landmarks else emptyList()
         var changed=visible!==pennants
         pennants=visible
         if(river!=null && river.size==28 && river[0]==RootsPanel.QUERY && river[9] in 1..4 &&

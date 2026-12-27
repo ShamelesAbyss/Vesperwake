@@ -46,6 +46,7 @@ internal class TrailJournal private constructor(
     private val stoneIcon=nightToolArt(Tile.STONE)
     private val mossIcon=nightToolArt(Tile.MOSS)
     private val lampIcon=nightToolArt(Tile.LUMEN)
+    private val flags=road.landmarks.filter { it.known || road.regionId in 1..8 }
     private val survey=road.sites?.takeIf { it.mask in 0..511 }
     private val known=survey?.let { sheet ->
         sheet.places.filter { it.code in '1'..'9' && sheet.mask and (1 shl (it.code-'1'))!=0 }.distinctBy { it.code }
@@ -151,7 +152,7 @@ internal class TrailJournal private constructor(
     }
 
     private fun guidebook()=buildList {
-        if(road.landmarks.isNotEmpty())add(Note("Forked pennants",
+        if(flags.isNotEmpty())add(Note("Forked pennants",
             "The coral and sea-glass flags mark places you can reach. Follow them until you reach the ground beneath the flag. A shaft can lead much deeper. Check Discoveries for signs and lamp sockets.",mossIcon))
         val timber=panel.p[8]
         val axe=when {
@@ -203,7 +204,7 @@ internal class TrailJournal private constructor(
             val places=known.joinToString("\n") { "${it.title}   ·   ${it.x}, ${it.y}" }
             add(Note("Places found   ·   ${known.size} of 9",places.ifEmpty { "Walk into a landmark to record it on your map." },mossIcon,if(known.isEmpty())emptyList() else listOf(Link.Map)))
         }
-        for(mark in road.landmarks) {
+        for(mark in flags) {
             val found=known.firstOrNull { it.code=='1'+mark.slot }
             val name=found?.title ?: mark.clue.sign
             val title=if(mark.restored)"$name   ·   Restored" else "$name   ·   "+mark.direction

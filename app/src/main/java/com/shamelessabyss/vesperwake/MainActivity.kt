@@ -5653,7 +5653,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                         cols,terrainCells,strataRef,p.seed,daylight.toFloat(),
                         if(canAnimateField && !weatherMotionReduced) p.clockTicks else 0L)
                 }
-                if(road!=null && continental && !road.deepBackdrop(cy)) {
+                if(road!=null && road.surfaceVisible(p.y)) {
                     val markTime=if(canAnimateField && !weatherMotionReduced)p.clockTicks else 0L
                     val issued=vkBgBatch.attempted
                     val emitted=vkBgBatch.count
@@ -5662,7 +5662,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                         terrainCells,p.geology,p.seed,daylight.toFloat(),p.weather==Weather.RAIN,
                         markTime,detail?.vista ?: 800,road.landmarks)
                     LandmarkPaint.draw(vkBgBatch,road.landmarks,mx,my,cx,cy,u,markTime,
-                        daylight.toFloat(),p.weather==Weather.RAIN,detail?.vista ?: 800)
+                        daylight.toFloat(),p.weather==Weather.RAIN,detail?.vista ?: 800,road.wheelRunning,p.x)
                     aion.architecture(vkBgBatch.attempted-issued,vkBgBatch.count-emitted,vkBgBatch.dropped-dropped)
                 } else aion.architecture(-1,0,0)
                 p.road?.horizon(vkBgBatch,mx,my,cx,cy,u,if(canAnimateField && !weatherMotionReduced)p.clockTicks else 0L,skyDrawn=true)

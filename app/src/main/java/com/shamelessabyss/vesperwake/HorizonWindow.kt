@@ -22,9 +22,9 @@ internal data class HorizonMark(val slot:Int,val x:Int,val y:Int,val variant:Int
         if(!known)return clue.note
         val house=if(home)"Your cabin flies the gold crossbar. " else ""
         return history+" "+house+when {
-            socket!=0 && restored -> "Refuge lit. Rest on the ground within two steps of the pennant to recover up to 60 health outside trials. Mining the lamp ends its shelter."
-            socket!=0 -> "Stand at the pennant. Place a Lumen block in the gold ring, two tiles "+(if(socket<0)"west" else "east")+" and four above the ground. The lamp shelters wounded travelers."
-            restored && slot==2 -> "The aqueduct runs again. Return to the sluice for bright marl."
+            socket!=0 && restored -> "Refuge lit. Rest on the ground within two steps of the green ground mark to recover up to 60 health outside trials. Mining the lamp ends its shelter."
+            socket!=0 -> "Stand on the gold ground mark. Place a Lumen block in the gold ring, two tiles "+(if(socket<0)"west" else "east")+" and four above the ground. The lamp shelters wounded travelers."
+            restored && slot==2 -> "The aqueduct is repaired. Check the gate and clear the channel if the wheel stops."
             restored && slot==6 -> "The vane is braced. Ride its gust toward the high shelves."
             restored && slot==5 -> "The pearl beacon shines offshore. Cast from the dry bank for salvage."
             else -> clue.note

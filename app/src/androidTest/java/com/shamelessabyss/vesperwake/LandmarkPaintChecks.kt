@@ -10,9 +10,9 @@ internal object LandmarkPaintChecks {
         val spring = HorizonMark(2,0,0,2,false,false,0)
 
         fun frame(mark:HorizonMark, distance:Double=0.0, clock:Long=0, budget:Int=8192,
-                  rain:Boolean=false, day:Float=1f, mx:Float=480f, my:Float=270f, u:Float=24f):Int {
+                  rain:Boolean=false, day:Float=1f, mx:Float=480f, my:Float=270f, u:Float=24f, turning:Boolean=false, peek:Double=0.0):Int {
             b.clear()
-            LandmarkPaint.draw(b,listOf(mark),mx,my,mark.x+.5-distance,mark.y-.75,u,clock,day,rain,budget)
+            LandmarkPaint.draw(b,listOf(mark),mx,my,mark.x+.5-distance,mark.y-.75,u,clock,day,rain,budget,turning,mark.x+.5-distance-peek)
             check(b.attempted==b.count && b.dropped==0 && b.criticalDrops==0)
             return b.count
         }
@@ -25,6 +25,7 @@ internal object LandmarkPaintChecks {
         fun flagX() = b.floats[(b.count-4)*16]
         fun opacity() = b.floats[(b.count-4)*16+11]
         check(frame(spring,128.0)==0 && frame(spring,-128.0)==0)
+        check(frame(spring,121.0,peek=7.0)==0)
         frame(spring,122.0)
         val faint = opacity()
         frame(spring,116.0)
@@ -65,9 +66,23 @@ internal object LandmarkPaintChecks {
         check(hash(b.count-6)==idle && hash()!=still)
         val repaired = spring.copy(known=true,restored=true)
         frame(repaired)
-        val running = hash(b.count-6)
+        val shut = hash(b.count-6)
         frame(repaired,clock=23)
+        check(hash(b.count-6)==shut)
+        frame(repaired,turning=true)
+        val running = hash(b.count-6)
+        frame(repaired,clock=23,turning=true)
         check(hash(b.count-6)!=running)
+        for(region in 1..24) {
+            val packet=IntArray(28).apply { this[10]=region; this[27]=0x54524c31 }
+            val river=IntArray(28).apply { this[0]=RootsPanel.QUERY; this[9]=1; this[14]=30 }
+            val road=WaterRoad(packet,19,scenery=RootsPanel(0,IntArray(28),IntArray(0),IntArray(0),river))
+            check(road.wheelRunning)
+            river[14]=0
+            check(!road.wheelRunning)
+            check(road.surfaceVisible(0.0)==(region<=8))
+            if(region>=21)check(!road.surfaceVisible(16.0))
+        }
         frame(spring,rain=true)
         check(hash()!=still)
         frame(spring,day=0f)
@@ -77,17 +92,20 @@ internal object LandmarkPaintChecks {
 
         for (side in intArrayOf(-1,1)) {
             // The socket frame outlines exactly one cell on the integer grid.
-            val slot = spring.copy(x=-748,y=-57,socket=side)
+            val slot = spring.copy(slot=3,x=-748,y=-57,socket=side)
             val n = frame(slot,2.25)
             val a = (n-5)*16
             val left = 480f+(2.25f+2*side-.5f)*24f
             val top = 270f+(.75f-4f)*24f
             check(b.floats[a]==left && b.floats[a+1]==top && b.floats[a+2]==left+24)
             check(b.floats[a+19]==top+24)
+            val footing=(n-1)*16
+            check(abs((b.floats[footing]+b.floats[footing+2])*.5f-(480f+2.25f*24))<.001f)
+            check(abs(b.floats[footing+3]-(270f+.75f*24))<.001f)
             check(frame(slot.copy(socket=0),2.25)==n-5)
             val repairedCount = frame(slot.copy(restored=true),2.25)
-            val repairedFrame = hash()
-            check(frame(slot.copy(socket=0,restored=true),2.25)==repairedCount && hash()==repairedFrame)
+            val repairedFrame = hash(b.count-1)
+            check(frame(slot.copy(socket=0,restored=true),2.25)==repairedCount-1 && hash()==repairedFrame)
         }
 
         // Cross the exact physical handoff in both directions on three displays.

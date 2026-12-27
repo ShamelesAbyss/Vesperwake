@@ -23,9 +23,9 @@ internal object LandmarkPaint {
     }
 
     fun draw(b:LumenQuadBatch, marks:List<HorizonMark>, mx:Float, my:Float, cx:Double, cy:Double,
-             u:Float, tick:Long, day:Float, rain:Boolean, budget:Int) {
+             u:Float, tick:Long, day:Float, rain:Boolean, budget:Int, wheelRunning:Boolean=false, playerX:Double=cx) {
         if (marks.isEmpty() || mx <= 0f || my <= 0f || u <= 0f || !b.canFitScene(BASE)) return
-        brushes.get()!!.draw(b,marks,mx,my,cx,cy,u,tick,day.coerceIn(0f,1f),rain,budget)
+        brushes.get()!!.draw(b,marks,mx,my,cx,cy,u,tick,day.coerceIn(0f,1f),rain,budget,wheelRunning,playerX)
     }
 
     private fun ease(value:Float):Float {
@@ -84,7 +84,7 @@ internal object LandmarkPaint {
         private var alpha = 0
 
         fun draw(b:LumenQuadBatch, marks:List<HorizonMark>, mx:Float, my:Float, cx:Double, cy:Double,
-                 u:Float, clock:Long, day:Float, rain:Boolean, budget:Int) {
+                 u:Float, clock:Long, day:Float, rain:Boolean, budget:Int, wheelRunning:Boolean, playerX:Double) {
             var n = 0
             for (i in 0 until min(marks.size,SITES)) {
                 val m = marks[i]
@@ -138,7 +138,9 @@ internal object LandmarkPaint {
                 fine = costs[i]>=FINE
                 detailFade = ease((92f-d)/18f)
                 fineFade = ease((72f-d)/16f)
-                palette(mark,day,d,far)
+                // Peeking moves the camera up to seven columns past the explorer.
+                // Fade at both boundaries without changing the projected bearing.
+                palette(mark,day,maxOf(d,abs(mark.x+.5-playerX).toFloat()),far)
                 if (alpha==0) continue
                 // The projected bank recedes into the panorama. Foreground
                 // terrain and the physical ruin are still drawn over this layer.
@@ -152,7 +154,7 @@ internal object LandmarkPaint {
                 when(mark.slot) {
                     0 -> roost(mark.variant)
                     1 -> honey(mark.variant)
-                    2 -> wheel(mark.variant,mark.restored)
+                    2 -> wheel(mark.variant,wheelRunning)
                     3 -> lanterns(mark.variant)
                     4 -> net(mark.variant)
                     5 -> wreck(mark.variant,mark.restored)
@@ -160,8 +162,15 @@ internal object LandmarkPaint {
                     7 -> crane(mark.variant)
                     8 -> viaduct(mark.variant)
                 }
-                if (mark.socket!=0 && d<12 && !mark.restored)
-                    socket(mark.socket,mx+dx.toFloat()*u,my+ground,u,ease((12f-d)*.25f))
+                if (mark.socket!=0 && d<12) {
+                    val x=mx+dx.toFloat()*u
+                    val y=my+ground
+                    val opacity=ease((12f-d)*.25f)
+                    if(!mark.restored)socket(mark.socket,x,y,u,opacity)
+                    // The flag can be on either roof. Mark the actual center
+                    // column on the ground, even when the lamp is occupied.
+                    b.rect(x-.42f*u,y-.14f*u,x+.42f*u,y,faded(light,opacity))
+                }
             }
             target = null
         }
@@ -275,7 +284,6 @@ internal object LandmarkPaint {
             batch.rect(left,top+u-stroke,left+u,top+u,c)
             batch.rect(left,top+stroke,left+stroke,top+u-stroke,c)
             batch.rect(left+u-stroke,top+stroke,left+u,top+u-stroke,c)
-            batch.rect(left+u*.38f,top+u*.38f,left+u*.62f,top+u*.62f,c)
         }
 
         // Low eaves over a long shadow. The cap position changes with the seed.
@@ -383,7 +391,7 @@ internal object LandmarkPaint {
 
         // Spring Hollow. Only restoration sets the paddles in motion. The
         // wheel rim, sluice and watercourse share one fixed axle position.
-        private fun wheel(v:Int,repaired:Boolean) {
+        private fun wheel(v:Int,turning:Boolean) {
             val eaves = 12+(v and 3)
             val axle = 5+(v shr 2)
             box(-12,0,11,eaves,edge,wall)
@@ -394,7 +402,7 @@ internal object LandmarkPaint {
             gable(-7,eaves,8,if (v<4) -1 else 1)
             box(-1,13,15,2,wall,dark)
             box(12,0,2,13,dark)
-            box(11,0,1,13,if(repaired) braid else roof,roof)
+            box(11,0,1,13,if(turning) braid else roof,roof)
             // Eight stepped felloe segments and a cutout centre.
             for (i in -1..1 step 2) {
                 box(axle-3,if(i<0) 0 else 11,6,1,trim)
@@ -402,7 +410,7 @@ internal object LandmarkPaint {
                 box(axle+i*4-1,1,2,2,edge)
                 box(axle+i*4-1,9,2,2,edge)
             }
-            val a = if (repaired) (tick%180)*(.03490658503988659) else 0.0
+            val a = if (turning) (tick%180)*(.03490658503988659) else 0.0
             var dx = cos(a).toFloat()
             var dy = sin(a).toFloat()
             for (i in 0 until 6) {
@@ -413,7 +421,7 @@ internal object LandmarkPaint {
                 fine {
                     shape(axle-.65f+dx*5,5.35f+dy*5,1.3f,1.3f,trim)
                     shape(axle-.5f+dx*4,5.5f+dy*4,1f,1f,dark)
-                    if(repaired) {
+                    if(turning) {
                         val drop = ((tick+17*i)%54).toFloat()/54f
                         shape(10.75f+(i%2)*.6f,11f-11*drop,.35f,1f,light)
                     }

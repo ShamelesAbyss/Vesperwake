@@ -208,7 +208,7 @@ internal class AionView(context:Context) {
                 val issued=skyline ushr 32
                 val drawn=(skyline ushr 16) and 65535L
                 val refused=skyline and 65535L
-                append("\nRegional structures and flags · last field submission")
+                append("\nRegional structures and flags · last scene batch")
                 append("\n$drawn of $issued quads · $refused dropped by the scene batch")
             }
             append("\nInstances · terrain ${n("terrain")} · trees ${n("trees")} · wildlife ${n("creatures")}")
