@@ -165,6 +165,10 @@ cargo test --manifest-path engine/eidolith/Cargo.toml --locked --release --lib -
 
 The top row shows the previous timber gables. The bottom row shows the new reed roofs, lashings and braced piers. These are controlled views of the Kotlin drawing commands rendered with software Vulkan. The water and sky are reference gradients. [42 tiles away](horizon/capstan-far.png) · [Rain](horizon/capstan-rain.png) · [Three budgets](horizon/capstan-tier.png) · [West socket, repair and home](horizon/capstan-socket.png)
 
+**A light for the next angler** · In a new Unified Tiny world on seed 29, walk west from the landing at column 37. The boathouse first enters the survey at −160. Follow the pennant to the bank at −288. Mine the two moss cells immediately west of your feet. Stand on the green mark with open water beside you. Open Market and cast. Reel once when the line dips. Each catch takes one moss and returns one Lumen.
+
+Fit that first light into the empty ring two steps west and four above the ground. Save and reopen, then cast again at that bank. A silver fish flashes gold at the bite. A lit bank brings the wait down from 120 ticks to 60 in dry weather and from 60 to 30 in rain. You have the original deadline to reel. The lamp can be reclaimed with the pick. Finish your catch before leaving because a line does not survive a restart.
+
 **Tiny 142** · Repair First Light Below, reopen and work the west copper seam at (38, 16). A mint clutch and a lifting weight show which drum helps the pick. With reduced motion, look for the mint clutch alone. Breaking a support removes the assist. A quiet, visible drum can make one soft sound on the working side. Combat and other landmark sounds take priority. The sound shares the effects and ambience controls.
 
 ## Android 15 · a walk from the title screen

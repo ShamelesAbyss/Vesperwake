@@ -93,7 +93,9 @@ internal class MarketBook private constructor(private val p:IntArray,private val
         165 -> "Two earth blocks for roofs, paths and building."
         167 -> "An emergency log for travellers carrying no timber."
         168 -> "Continue with a new surveyor. The fallen Hero remains retired."
-        169 -> "Cast from the bank. Spend one moss only when you take the catch."
+        169 -> if(OceanLine.lantern(flags))
+            "Lantern Supper · Fish bite in half the time. Pay one moss only when you take the catch."
+        else "Cast from the bank. Spend one moss only when you take the catch."
         170 -> "Spend one moss to draw lamp oil from this catch."
         171 -> "Spend one moss and one timber to restore "+q[10]+" life."
         172 -> "Recover "+q[9]+" life here at home."

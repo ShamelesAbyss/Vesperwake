@@ -5940,7 +5940,9 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                         playerX,x,y,u,p.clockTicks,t,animOk)
                 }
                 p.road?.roots?.hands(vkFgBatch,mx,my,cx,cy,u,p.x,p.y,if(canAnimateField)p.clockTicks else 0L)
-                p.road?.manifestation(vkFgBatch,mx,my,cx,cy,u,p.x,p.y,if(canAnimateField && !weatherMotionReduced)p.clockTicks else 0L)
+                p.road?.manifestation(vkFgBatch,mx,my,cx,cy,u,p.x,p.y,
+                    if(canAnimateField && !weatherMotionReduced)p.clockTicks else 0L,
+                    vkTerrainIds,p.left,p.top,cols)
                 p.road?.encode(vkFgBatch,mx,my,cx,cy,u,p.flumeDatum,if(canAnimateField) p.clockTicks else 0L)
                 // Bell Below
                 p.bell?.let { trial ->

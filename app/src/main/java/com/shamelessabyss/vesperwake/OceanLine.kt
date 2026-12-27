@@ -17,7 +17,28 @@ internal object OceanLine {
     private const val CAST=512
     private const val BANK=256
 
+    // Market bit 25 comes from Rust. Bits 22..24 still describe the loft.
+    fun lantern(f:Int)=f and BANK!=0 && f and (1 shl 25)!=0 && f and SEA==0
+
     fun present(f:Int)=f and BANK!=0 && (f and SEA==AURORA || f and SEA==DREAD)
+
+    // Read the exact TerrainLayers word sent to Vulkan. In eidolith_beds.hpp
+    // bit 13 marks an edge, water is bed 1 and 255 is an uncut full cell.
+    // A solid foreground, another bed or a cropped row cannot support a float.
+    fun fill(ids:ShortArray,left:Int,top:Int,cols:Int,x:Int,y:Int):Int {
+        if(cols !in 1..128 || ids.size !in cols..cols*128 || ids.size%cols!=0)return 0
+        val col=x-left
+        val row=y-top
+        if(col !in 0 until cols || row !in 0 until ids.size/cols)return 0
+        val id=ids[row*cols+col].toInt()
+        if(id and 0xdf00!=0x4100)return 0
+        val sprite=id and 255
+        return when(sprite) {
+            255 -> 15
+            in 240..254 -> sprite-239
+            else -> 0
+        }
+    }
 
     fun title(p:IntArray):String {
         val f=p[27]
@@ -46,15 +67,39 @@ internal object OceanLine {
         }
     }
 
-    fun draw(f:Int,b:LumenQuadBatch,x:Float,y:Float,u:Float,tick:Long) {
-        if(!present(f) || f and CAST==0 || u<=0f || !b.canFitScene(15))return
+    fun draw(f:Int,b:LumenQuadBatch,x:Float,y:Float,u:Float,tick:Long,fill:Int=15) {
+        if(f and CAST==0 || !u.isFinite() || u<=0f || fill !in 4..15)return
+        if(lantern(f)) {
+            // y is the measured surface. The fish extends less than a quarter
+            // tile below it, even at Rust's shallowest admitted depth (4/15).
+            if(!b.canFitScene(7))return
+            val bite=f and BITE!=0
+            val drift=sin((tick%120)*.05235988f)
+            val cx=x+drift*u*(if(bite).04f else .18f)
+            val cy=y+u*(if(bite).086f else .15f)
+            val teal=0xff31506a.toInt()
+            val silver=if(bite)0xffffd675.toInt() else 0xff8de0cd.toInt()
+            fun scale(l:Float,t:Float,r:Float,d:Float,ink:Int) =
+                b.rect(cx+l*u,cy+t*u,cx+r*u,cy+d*u,ink)
+            scale(-.15f,-.06f,.19f,.066f,teal)
+            scale(-.11f,-.08f,.1f,-.04f,teal)
+            scale(-.24f,-.075f,-.14f,.062f,silver)
+            scale(-.13f,-.04f,.16f,.04f,silver)
+            scale(-.055f,.02f,.09f,.058f,0xfffff2ce.toInt())
+            scale(.084f,-.035f,.124f,.01f,0xff211f3f.toInt())
+            scale(-.09f,-.018f,-.035f,.014f,0xff47abaf.toInt())
+            return
+        }
+        if(!present(f) || !b.canFitScene(15))return
         val a=(tick%180)*.034906585f
         val late=f and LATE!=0
         val bite=f and BITE!=0
         val deep=0xff211f3f.toInt()
         val gold=0xffffd790.toInt()
+        // Two-cell marine art starts at the float and ends above the seabed.
+        val vertical=u*(1f+fill/15f)*.5f
         fun dot(l:Float,t:Float,w:Float,h:Float,color:Int) {
-            b.rect(x+l*u,y+t*u,x+(l+w)*u,y+(t+h)*u,color)
+            b.rect(x+l*u,y+t*vertical,x+(l+w)*u,y+(t+h)*vertical,color)
         }
         // Every glyph fits within the two-cell shaft validated by Rust.
         if(f and SEA==AURORA) {
