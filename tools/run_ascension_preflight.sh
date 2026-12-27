@@ -7,6 +7,10 @@ mkdir -p evidence
 # exists. Avoid that focus race on the disposable test VM. Leave all game
 # errors, launch timing, rotation, movie and visible-menu assertions intact.
 if [[ "${GITHUB_ACTIONS:-}" == true && "$(adb -s "$serial" shell getprop ro.kernel.qemu | tr -d '\r')" == 1 ]]; then
+  # Match River's disposable AVD setup. The OS fullscreen tutorial can
+  # ANR in ImmersiveModeConfirmation before the first movie frame.
+  adb -s "$serial" shell settings put secure immersive_mode_confirmations confirmed
+  [[ "$(adb -s "$serial" shell settings get secure immersive_mode_confirmations | tr -d '\r')" == confirmed ]]
   adb -s "$serial" shell wm dismiss-keyguard
   adb -s "$serial" shell am start -W -a android.settings.SETTINGS
   adb -s "$serial" shell am force-stop com.android.launcher3
