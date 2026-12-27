@@ -1531,6 +1531,13 @@ class MainActivity : Activity(), MenuSaveOwner {
             onNativeSound = { soundId, prio, gain, dx, dy ->
                 eidolithRuntime.playSound(soundId, prio, gain, dx, dy)
             },
+            onLandmarkSound = { cue ->
+                val gain=cue.gain(glass.readSettings())
+                if(gain>0f) {
+                    if(eidolithRuntime.isAudioActive)eidolithRuntime.playSound(cue.nativeId,1,gain,cue.dx,cue.dy)
+                    else glass.landmark(cue,gain)
+                }
+            },
             isNativeAudioActive = { eidolithRuntime.isAudioActive },
             onVulkanRender = { cols, rows, terrainIds, lightLevels, originX, originY, tilePitchPx, viewW, viewH, skyTop, skyHorizon, daylight, bg, fg, terrainDirty, lightsDirty ->
                 eidolithRuntime.renderVulkanFrame(
@@ -2376,6 +2383,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private val onRetired:()->Unit = {},
     private val onNativeTileEdit:(Long,Long,Int,Float,Float)->Unit = { _,_,_,_,_ -> },
     private val onNativeSound:(Int,Int,Float,Float,Float)->Unit = { _,_,_,_,_ -> },
+    private val onLandmarkSound:(HorizonSound.Cue)->Unit = {},
     private val isNativeAudioActive:()->Boolean = { false },
     private val onVulkanRender:(Int,Int,ShortArray,ByteArray,Float,Float,Float,Int,Int,Int,Int,Float,LumenQuadBatch,LumenQuadBatch,Boolean,Boolean)->Boolean = { _,_,_,_,_,_,_,_,_,_,_,_,_,_,_,_ -> false },
     private val stallFlightLog:StallFlightLog? = null,
@@ -3136,6 +3144,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     }
     private var reaction=EncounterEvent.NONE
     private val nightSounds=NightSound.Listener()
+    private val horizonSound=HorizonSound()
     private var lastEnvironment:AudioEnvironment?=null
     private var lastAudioBiome:Biome?=null
     private var lastAdmittedScore=Moonwake.QUIET // World lane: never re-derived from raw UI weather.
@@ -6196,6 +6205,11 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             onPortraitKit?.invoke(p.road?.scenery)
             presentedChoice(p.road,p)
             onCombatHud?.invoke(p.road,p.resolve,p.lumen,p.leviathan,shownAim)
+            if(BuildConfig.NIGHTFALL && p.road?.session==nativeWorldSessionId && gameplayAllowed &&
+                p.wildlifeLifecycle==wildlifeLifecycle && p.wildlifeMenu==menuGate.revision &&
+                p.wildlifeViewport==viewportGate.revision && hasWindowFocus() && isShown &&
+                p.bell==null && p.warning==null && !p.exhausted && !lumenOverlay.isOpen && atPlayerCamera())
+                horizonSound.approach(p.road,p.clockTicks,p.x,p.y,p.leviathan)?.let(onLandmarkSound)
             notices?.present(oath?.world ?: noticeWorld,p.seed,p.road,p.clockTicks,p.earth,p.moss,p.lumen,p.stone,p.seamNote)
             if(BuildConfig.NIGHTFALL && active && !menuGate.open && viewportPlaying && atPlayerCamera())
                 nightChart.observe(nativeWorldSessionId,p.clockTicks,p.x,p.y,p.rasterEpoch,

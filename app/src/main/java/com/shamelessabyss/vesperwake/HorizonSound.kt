@@ -1,0 +1,112 @@
+// SPDX-License-Identifier: Apache-2.0
+package com.shamelessabyss.vesperwake
+
+import com.shamelessabyss.vesperwake.core.AudioChannel
+import com.shamelessabyss.vesperwake.core.AudioSettings
+import com.shamelessabyss.vesperwake.core.GlassCue
+import com.shamelessabyss.vesperwake.core.PositionalAudio
+import com.shamelessabyss.vesperwake.core.StereoGains
+
+/** One listener per field. Only presented HZN1 positions are sources, never a map
+ * pin or the screen projection of a distant building. No timer or looping voice. */
+internal class HorizonSound {
+    data class Cue(val nativeId:Int,val fallback:GlassCue,val level:Float,val dx:Float,val dy:Float) {
+        // Both playback owners already apply master and SFX. Also honor ambience
+        // for these environmental one-shots, without scaling a slider twice.
+        fun gain(settings:AudioSettings):Float =
+            if(settings.effective(AudioChannel.SFX)<=0f) 0f else level*settings.ambience.coerceIn(0,100)/100f
+
+        fun weights(gain:Float):StereoGains {
+            val pan=PositionalAudio.gains(dx.toDouble(),dy.toDouble())
+            return StereoGains(pan.leftAt(gain),pan.rightAt(gain))
+        }
+    }
+
+    private var session=0L
+    private var sampled=0L
+    private var lastVoice=-1L
+    private var quietSince=0L
+    private var inside=0
+    private val heard=LongArray(9)
+
+    fun approach(road:WaterRoad,tick:Long,x:Double,y:Double,scene:LeviathanScene?):Cue? {
+        if(road.session<=0 || tick<0 || !x.isFinite() || !y.isFinite())return null
+        if(road.session!=session || tick<sampled) {
+            session=road.session
+            sampled=tick
+            quietSince=tick
+            inside=0
+            lastVoice=-1L
+            heard.fill(-1L)
+            return null
+        }
+        // The simulation runs at 60 Hz. Poll at most ten times a second,
+        // independent of display refresh rate, without additional native reads.
+        if(tick-sampled<6)return null
+        sampled=tick
+        val wild=road.wild
+        val roots=road.roots
+        if(wild==null || wild[0]!=0x574c4431 || wild[14]!=0 || wild[26]==90 || wild[5] in 8..9 ||
+            roots==null || roots.dead || roots.guarding>0 || !road.surfaceVisible(y)) {
+            quietSince=tick
+            return null
+        }
+        if(tick-quietSince<60)return null
+        var occupied=0
+        var nearest:HorizonMark?=null
+        var best=Double.POSITIVE_INFINITY
+        var dx=0.0
+        var dy=0.0
+        for(i in road.landmarks.indices) {
+            val mark=road.landmarks[i]
+            // The live mill, pilot channel and stored water have their own
+            // position and lifetime in RESONANCE. Never layer another wheel.
+            val lamp=mark.known && mark.restored && (mark.socket==-1 || mark.socket==1) &&
+                (mark.slot==0 || mark.slot==3 || mark.slot==4 || mark.slot==8)
+            if(!lamp && mark.slot!=1 && mark.slot !in 5..8)continue
+            val u=mark.x+.5-x + if(lamp) mark.socket*2.0 else 0.0
+            val v=mark.y-y - when {
+                lamp -> 3.5 // Center of the paid block at floor − 4.
+                mark.slot==5 || mark.slot==6 -> 2.5
+                else -> .5
+            }
+            val distance=u*u+v*v
+            val bit=1 shl mark.slot
+            if(inside and bit!=0) {
+                if(distance<13*13)occupied=occupied or bit
+                continue
+            }
+            if(distance>9*9)continue
+            // Consume the entire arrival together, including a second nearby
+            // site or one muted by combat. Never queue a delayed chorus.
+            occupied=occupied or bit
+            val last=heard[mark.slot]
+            if(last>=0 && tick-last<1200 || distance>=best)continue
+            best=distance
+            nearest=mark
+            dx=u
+            dy=v
+        }
+        inside=occupied
+        val source=nearest ?: return null
+        if(lastVoice>=0 && tick-lastVoice<300 || scene!=null && (
+                scene.riposte>0 || scene.recovery>0 || scene.evading ||
+                scene.patrol(0)?.hostile==true || scene.patrol(1)?.hostile==true))return null
+        heard[source.slot]=tick
+        lastVoice=tick
+        val bell=source.slot==5 || source.slot==6
+        val fallback=when {
+            bell -> GlassCue.ARCH
+            source.slot==1 || source.slot==7 -> GlassCue.ECHO
+            source.restored -> GlassCue.LAMP_SETTLE
+            else -> GlassCue.LUMEN
+        }
+        val level=when {
+            bell -> if(source.restored).51f else .36f
+            source.restored -> .43f
+            else -> .32f
+        }
+        return Cue(if(bell)EidolithNativeRuntime.SOUND_BELL else EidolithNativeRuntime.SOUND_ECHO,
+            fallback,level,dx.toFloat(),dy.toFloat())
+    }
+}

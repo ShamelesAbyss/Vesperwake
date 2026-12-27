@@ -1,0 +1,91 @@
+// SPDX-License-Identifier: Apache-2.0
+package com.shamelessabyss.vesperwake
+
+import com.shamelessabyss.vesperwake.core.AudioSettings
+import com.shamelessabyss.vesperwake.core.GlassCue
+
+/** Replay the normal HZN1, TRL1 and WLD1 readers without opening an audio device. */
+internal object HorizonSoundChecks {
+    private fun report(vararg marks:HorizonMark,sid:Long=72,region:Int=3,
+                       hunt:Int=0,intent:Int=0,hp:Int=80,opening:Boolean=false):WaterRoad {
+        val trail=IntArray(28).apply { this[10]=region; this[27]=0x54524c31 }
+        val wild=IntArray(28).apply {
+            this[0]=0x574c4431; this[5]=intent; this[14]=hunt
+            if(opening)this[26]=90
+        }
+        val roots=IntArray(28).apply { this[0]=RootsPanel.QUERY; this[7]=hp }
+        return WaterRoad(trail,sid,wild,RootsPanel(0,roots,IntArray(0),IntArray(0)),landmarks=marks.toList())
+    }
+
+    fun verify() {
+        val frame=IntArray(28).apply {
+            this[0]=HorizonWindow.MAGIC
+            this[1]=1 shl 6
+            this[16]=-5; this[17]=4
+            this[25]=this[1]
+        }
+        val vane=HorizonWindow().sample(72,0L,0,0L,0) { frame.copyInto(it);true }.single()
+        val road=report(vane)
+        val ear=HorizonSound()
+        fun hear(tick:Long,x:Double=.5,r:WaterRoad=road,y:Double=3.5,scene:LeviathanScene?=null)=
+            ear.approach(r,tick,x,y,scene)
+        check(hear(0)==null && hear(54)==null)
+        val west=checkNotNull(hear(60))
+        check(west.dx==-5f && west.dy==-2f && west.nativeId==EidolithNativeRuntime.SOUND_BELL)
+        val mix=AudioSettings()
+        val level=west.gain(mix)
+        val pan=west.weights(level)
+        check(pan.left>pan.right && pan.left<=level && level<.3f)
+        check(west.gain(mix.copy(music=0,creatures=0))==level)
+        for(mute in listOf(mix.copy(enabled=false),mix.copy(master=0),mix.copy(ambience=0),mix.copy(sfx=0)))
+            check(west.gain(mute)==0f)
+        // A repeated frame, crossing the marker, and grazing the edge of the
+        // audible radius cannot retrigger it. Exit 13 tiles to rearm.
+        repeat(1801) { check(hear(60L+it,if(it%12==0)5.0 else -7.5)==null) }
+        check(hear(1866,12.0)==null)
+        val east=checkNotNull(hear(1872,-9.5,report(vane.copy(restored=true))))
+        check(east.dx==5f && east.weights(level).right>0f && east.level>west.level)
+        check(hear(1878,12.0)==null && hear(2184)==null) // same-site cooldown
+        check(hear(3800)==null) // no delayed replay while inside
+        check(hear(3806,r=report(vane,sid=73))==null)
+        check(hear(3866,r=report(vane,sid=73))!=null)
+        check(hear(2,r=report(vane,sid=73))==null)
+        check(hear(62,r=report(vane,sid=73))!=null)
+
+        val refuge=vane.copy(slot=0,known=true,restored=true,socket=1)
+        fun arrival(r:WaterRoad,scene:LeviathanScene?=null):HorizonSound.Cue? {
+            val listener=HorizonSound()
+            check(listener.approach(r,1,.5,3.5,scene)==null)
+            return listener.approach(r,61,.5,3.5,scene)
+        }
+        val lamp=checkNotNull(arrival(report(refuge)))
+        check(lamp.dx==-3f && lamp.dy==-3f && lamp.fallback==GlassCue.LAMP_SETTLE)
+        check(arrival(report(refuge.copy(socket=-1)))?.dx==-7f)
+        check(arrival(report(refuge.copy(known=false)))==null)
+        check(arrival(report(refuge.copy(restored=false)))==null)
+        check(arrival(report(refuge.copy(socket=0)))==null)
+        check(arrival(report(vane.copy(slot=2,restored=true)))==null)
+        check(arrival(report(vane.copy(slot=8)))?.fallback==GlassCue.LUMEN)
+        check(arrival(report(vane.copy(slot=5)))?.fallback==GlassCue.ARCH)
+        val shaft=vane.copy(slot=7,x=2)
+        val pair=report(vane,shaft)
+        val listener=HorizonSound()
+        check(listener.approach(pair,0,.5,3.5,null)==null)
+        check(listener.approach(pair,60,.5,3.5,null)?.fallback==GlassCue.ECHO)
+        check(listener.approach(pair,360,.5,3.5,null)==null)
+        check(listener.approach(report(),366,.5,3.5,null)==null)
+        check(listener.approach(road,372,.5,3.5,null)!=null)
+        check(listener.approach(report(shaft),378,.5,3.5,null)==null) // global cooldown
+        check(listener.approach(report(shaft),1800,.5,3.5,null)==null)
+        for(region in listOf(9,16,21,24))check(arrival(report(vane,region=region))==null)
+        check(arrival(report(vane,hp=0))==null && arrival(report(vane,hunt=1))==null)
+        check(arrival(report(vane,opening=true))==null && arrival(report(vane,intent=9))==null)
+        check(arrival(report(vane.copy(y=20)))==null)
+        val lev=IntArray(12).apply {
+            this[0]=0x4c455631; this[3]=1; this[8]=5 or (7 shl 16); this[11]=40
+        }
+        val patrol=checkNotNull(LeviathanScene.decode(lev,lev.size,road.wild!!))
+        check(arrival(road,patrol)==null)
+        println("HORIZON_SOUND_PASS approach, pan, recovery, mix, patrol, floor, session and simultaneous sources")
+    }
+}
