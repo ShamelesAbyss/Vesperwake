@@ -157,6 +157,16 @@ To print the underlying page records, set `VESPERWAKE_HOM1_PROOF=1` for the firs
 cargo test --manifest-path engine/eidolith/Cargo.toml --locked --release --lib -- roots::horizon::mason::all_four_refuges_pay_and_reopen --exact --nocapture
 ```
 
+## Reading the boathouse and the hoist
+
+**Capstan development branch** · The boatkeeper hangs the catch under the lee of a swept roof. Look for the double lamps below the forked flag. The roof keeps its lean as you walk closer. At medium detail the silver fish move with the wind. At low detail the rack is kept in shadow.
+
+![Three boathouse silhouettes before and after the change](horizon/capstan-contact.png)
+
+The top row shows the previous timber gables. The bottom row shows the new reed roofs, lashings and braced piers. These are controlled views of the Kotlin drawing commands rendered with software Vulkan. The water and sky are reference gradients. [42 tiles away](horizon/capstan-far.png) · [Rain](horizon/capstan-rain.png) · [Three budgets](horizon/capstan-tier.png) · [West socket, repair and home](horizon/capstan-socket.png)
+
+**Tiny 142** · Repair First Light Below, reopen and work the west copper seam at (38, 16). A mint clutch and a lifting weight show which drum helps the pick. With reduced motion, look for the mint clutch alone. Breaking a support removes the assist. A quiet, visible drum can make one soft sound on the working side. Combat and other landmark sounds take priority. The sound shares the effects and ambience controls.
+
 ## Android 15 · a walk from the title screen
 
 On Tiny seed 12, start Lantern Supper. Take the supplies at the landing, craft the axe, fell and replant the fir. Wait for it to mature and prune for two moss. Walk east to the bank. Reel one catch for Lumen and sell a cooked fish for 125 copper. Save, close, reopen on the wider layout and check the balance and ten timber.

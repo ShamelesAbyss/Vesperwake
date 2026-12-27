@@ -18,6 +18,12 @@
 
 [PR 222](https://github.com/ShamelesAbyss/Vesperwake/pull/222) passed 40 checks. Signed Android 14 preserved two saves across the upgrade and captured the guide and shop. The separate Android 15 journey exercised the household trade and reload. See the [release record](../release/v0.0.28.md).
 
+### Capstan · in development
+
+[Boathouse comparisons and mine route](horizon.md#reading-the-boathouse-and-the-hoist). The Lantern Supper roof has eight outlines. The host replay preserved pennant and socket placement with 28, 41 and 66 records at contact before shared cues. All 11 paired software Vulkan sheets use controlled inputs.
+
+Rust publishes the result of the current assisted strike in MIN1 word 5. No extra native poll or save field. In the Tiny 142 host replay after reopening, ticks 539 through 545 lifted the west side, tick 546 stopped both drums and only one left cue was selected. The high tier kept 32 records. Lower detail kept 24 in the placement checks. Android journey and production upgrade evidence remain outstanding.
+
 ### Crossroads · keeper directions and regional homes
 
 [Keeper route and visual comparisons](horizon.md#ask-the-keeper) on `astra/apotheosis-crossroads`. The paused kiln checks BILL against KIL1. Stone, waterside and cliff keepers point toward an unvisited site from the real Atlas. No new save record, map pin, game loop or purchase verb. Rust covered all 512 discovery masks for each trade and four paid routes, including a west exit where one raised block must be cleared. The Kotlin checks cover old or malformed reports, nine clues, three speakers, prices and service. [Crossroads #233](https://github.com/ShamelesAbyss/Vesperwake/pull/233) passed 32 checks on `2ae7d291`. The [Android 15 journey](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52128938924/job/161190960379) took directions from the stone keeper in Tiny −150, cleared the raised bank with an exact pick, walked west and selected the shaft floor through the manual cursor. The player landed at (60, 12) and the map record survived a cold restart. All 22 files matched. This checks native game calls and targeting, with no claim of a touchscreen conversation. Locally, 682 Rust tests, 15 extended tests, 20 FFI tests, strict Clippy and the offline ARM64 build passed. Production qualification will use the release base after Bedrock.
