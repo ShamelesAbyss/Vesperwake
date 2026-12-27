@@ -917,6 +917,14 @@ impl VesperWorld {
         self.vy >= 0.0 && (self.blocked(self.x, self.y + 0.04) || self.deck_crossing(0.04).is_some())
     }
 
+    /// Apply the same pose gate before returning bytes to the Android save
+    /// lane and after restoring all terrain edits in the reader.
+    pub fn save_pose_valid(&self) -> bool {
+        self.pose_in_bounds()
+            && (-0.30..=0.42).contains(&self.vy)
+            && !self.blocked(self.x, self.y)
+    }
+
     // Save readers select the generator before validating position or edits.
     fn pose_in_bounds(&self) -> bool {
         if !self.x.is_finite() || !self.y.is_finite() || !self.vy.is_finite() {
@@ -1225,6 +1233,13 @@ impl VesperWorld {
         true
     }
 
+    pub(crate) fn placement_overlaps_body(&self, x: i32, y: i32) -> bool {
+        f64::from(x + 1) > self.x - 0.28
+            && f64::from(x) < self.x + 0.28
+            && f64::from(y + 1) > self.y - 0.72
+            && f64::from(y) < self.y + 0.72
+    }
+
     pub fn placement_check(&self, x: i32, y: i32, t: u8) -> i32 {
         if t == TILE_AIR || t >= TILE_BEDROCK {
             return PLACE_INVALID_MATERIAL;
@@ -1238,11 +1253,7 @@ impl VesperWorld {
         if self.tile(x, y) != TILE_AIR || (self.flowing(x,y) && (t != TILE_STONE || !self.can_face_pool(x,y))) {
             return PLACE_OCCUPIED;
         }
-        if f64::from(x + 1) > self.x - 0.28
-            && f64::from(x) < self.x + 0.28
-            && f64::from(y + 1) > self.y - 0.72
-            && f64::from(y) < self.y + 0.72
-        {
+        if self.placement_overlaps_body(x, y) {
             return PLACE_BODY_OVERLAP;
         }
         if self.edits.len() >= MAX_EDITS && !self.edits.contains_key(&(x, y)) {
@@ -1795,10 +1806,7 @@ impl VesperWorld {
             w.copper = copper;
             w.iron = iron;
         }
-        if !w.pose_in_bounds()
-            || !(-0.30..=0.42).contains(&w.vy)
-            || w.blocked(w.x, w.y)
-        {
+        if !w.save_pose_valid() {
             return Err("invalid pose in save");
         }
         Ok(w)

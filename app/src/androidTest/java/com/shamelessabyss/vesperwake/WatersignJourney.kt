@@ -10,7 +10,15 @@ import kotlin.math.abs
 internal object WatersignJourney {
     fun verify(runner: Instrumentation):String {
         if(!BuildConfig.EIDOLITH_NATIVE)return ""
-        val refuge=MasonJourney.verify(runner)+"\n"+TwinLampJourney.verify(runner)+"\n"+PitJourney.verify(runner)+"\n"+GateJourney.verify(runner)+"\n"+LanternJourney.verify(runner)+"\n"+BelfryJourney.verify(runner)
+        val refuge=listOf(
+            WindGuardJourney.verify(runner),
+            MasonJourney.verify(runner),
+            TwinLampJourney.verify(runner),
+            PitJourney.verify(runner),
+            GateJourney.verify(runner),
+            LanternJourney.verify(runner),
+            BelfryJourney.verify(runner),
+        ).joinToString("\n")
         var runtime = EidolithNativeRuntime()
         try {
             check(runtime.start())
