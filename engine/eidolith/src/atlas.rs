@@ -627,15 +627,17 @@ impl AtlasStreamer {
     pub fn advance_epoch_and_cancel_stale(&mut self) {
         self.stream_epoch = self.stream_epoch.saturating_add(1);
         let cur_epoch = self.stream_epoch;
-        let before_s = self.serial_queue.len();
+        // Pending keys cover queued, worker-owned and ready-but-unpublished jobs.
+        // Charge one cancellation per logical request, including an in-flight
+        // completion that the worker silently drops at the epoch barrier.
+        self.metrics.stale_jobs_rejected = self.metrics.stale_jobs_rejected
+            .saturating_add(self.pending_keys.len() as u64);
         self.serial_queue.retain(|r| r.epoch >= cur_epoch);
-        self.metrics.stale_jobs_rejected += (before_s - self.serial_queue.len()) as u64;
         if let Some(ref ps) = self.pool_state {
             if let Ok(mut g) = ps.0.lock() {
                 g.min_epoch = cur_epoch;
-                let before = g.queue.len();
                 g.queue.retain(|r| r.epoch >= cur_epoch);
-                self.metrics.stale_jobs_rejected += (before - g.queue.len()) as u64;
+                g.ready.retain(|r| r.epoch >= cur_epoch);
             }
         }
         self.pending_keys.clear();
@@ -829,7 +831,6 @@ impl AtlasStreamer {
                     break;
                 };
                 if req.epoch < self.stream_epoch {
-                    self.metrics.stale_jobs_rejected += 1;
                     continue;
                 }
                 let res = load_or_generate_region(
@@ -858,7 +859,6 @@ impl AtlasStreamer {
                     break;
                 };
                 if res.epoch < self.stream_epoch {
-                    self.metrics.stale_jobs_rejected += 1;
                     continue;
                 }
                 // Check mirror recovery if backend returned corrupt record.

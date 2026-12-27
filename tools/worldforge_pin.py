@@ -178,6 +178,20 @@ def adaptations(files):
     ]:
         check(files[path].count(old.encode()) == 1, "review worker ownership in " + path)
         files[path] = files[path].replace(old.encode(), new.encode())
+    # Count ATLAS cancellations at the epoch barrier, regardless of worker timing.
+    for name, old, new, count in [
+        ('src/atlas.rs', '        let before_s = self.serial_queue.len();', '        // Pending keys cover queued, worker-owned and ready-but-unpublished jobs.\n        // Charge one cancellation per logical request, including an in-flight\n        // completion that the worker silently drops at the epoch barrier.\n        self.metrics.stale_jobs_rejected = self.metrics.stale_jobs_rejected\n            .saturating_add(self.pending_keys.len() as u64);', 1),
+        ('src/atlas.rs', '        self.metrics.stale_jobs_rejected += (before_s - self.serial_queue.len()) as u64;\n', '', 1),
+        ('src/atlas.rs', '                let before = g.queue.len();\n', '', 1),
+        ('src/atlas.rs', '                self.metrics.stale_jobs_rejected += (before - g.queue.len()) as u64;', '                g.ready.retain(|r| r.epoch >= cur_epoch);', 1),
+        ('src/atlas.rs', '                    self.metrics.stale_jobs_rejected += 1;\n', '', 2),
+        ('tests/aion_atlas.rs', '    std::thread::sleep(Duration::from_millis(10));\n    let _ = atlas.poll(16);', '    let start = std::time::Instant::now();\n    while !atlas.is_resident(dest) && start.elapsed() < Duration::from_secs(5) {\n        atlas.poll(16);\n        std::thread::yield_now();\n    }', 1),
+        ('tests/aion_atlas.rs', '    assert!(atlas.metrics.stale_jobs_rejected >= 1);', '    assert!(!atlas.is_resident(neg_key));\n    assert_eq!(atlas.metrics.stale_jobs_rejected, 1);', 1),
+    ]:
+        path = BASE + name
+        changed.setdefault(path, sha256(files[path]).hexdigest())
+        check(files[path].count(old.encode()) == count, "review ATLAS in " + path)
+        files[path] = files[path].replace(old.encode(), new.encode())
     # Upstream fixtures intentionally set one parameter at a time.
     for fixture in ("entropy", "system_wide"):
         path = BASE + "tests/aion_" + fixture + ".rs"

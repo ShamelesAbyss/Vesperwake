@@ -32,6 +32,14 @@
       "source_sha256": "c69a515193d3f83309c90acd27cb7835907280a2f16334010c4649abee1d3e4c"
     },
     {
+      "path": "engine/eidolith/src/atlas.rs",
+      "source_sha256": "43734d92cf7b7adcb1bf2c6086dd3b9c265ac92f2cecc10dea63ea09a395ca67"
+    },
+    {
+      "path": "engine/eidolith/tests/aion_atlas.rs",
+      "source_sha256": "58f348c05fc0aa491b7605091685cc5a3cec0fd153daa5e45f356568adf9ff77"
+    },
+    {
       "path": "engine/eidolith/tests/aion_entropy.rs",
       "source_sha256": "e1b4ba0c78ca1af87bf7211b06c140b49ef23ebadc584956922fd384ab4a6e49"
     },
@@ -76,7 +84,7 @@
     "engine/eidolith/WORLD_FORGE_LICENSE": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
     "engine/eidolith/src/aegis_governor.rs": "f52d6d80f103dbf5164f84fa671512d4f5b6a20724326a3cd1ebfbbc11f4519c",
     "engine/eidolith/src/agent_budget.rs": "69eb0828b76abc99711a210a72446e9c728d25423eaea911f532170439318408",
-    "engine/eidolith/src/atlas.rs": "43734d92cf7b7adcb1bf2c6086dd3b9c265ac92f2cecc10dea63ea09a395ca67",
+    "engine/eidolith/src/atlas.rs": "8b6b1c6a355c86117f3cc821b4d1a14e3d92810470d1b63aec481325e06837d2",
     "engine/eidolith/src/biosphere_v2.rs": "d524ab39af8f8a6d92b007e30dd54224f9e9a63a4b529b0fb73ebfb44596ed02",
     "engine/eidolith/src/boss_engine.rs": "fa0b9db1a16884411ae89e05e159df80b04c5a22c0687a1610580395eb27e080",
     "engine/eidolith/src/cataclysm/frontier/resident.rs": "c79d5597ea5c32ab8b7eee5d815a71144a61e3222baaff43e9803f0e1379b976",
@@ -131,7 +139,7 @@
     "engine/eidolith/src/worldforge/terrain.rs": "147998b12140891d1568903901f910ae6be7bf3bf5c562adcd1ddf42c367faad",
     "engine/eidolith/src/worldforge/terrain/character.rs": "c40658547c6895129f2bd711d2569604f64118137fad3ed50bf0ce0f7c81ac94",
     "engine/eidolith/tests/aion_aegis.rs": "f6680aa1dde86c2cc29d42c4bddb8a3cff297b8d53eaab17740b9541df1b24dc",
-    "engine/eidolith/tests/aion_atlas.rs": "58f348c05fc0aa491b7605091685cc5a3cec0fd153daa5e45f356568adf9ff77",
+    "engine/eidolith/tests/aion_atlas.rs": "74f8d3b6a04bc62d571616abc35ba8308f924321b244f3a11ffa8e7470d8f856",
     "engine/eidolith/tests/aion_chronos.rs": "e4bcf9b31f20d2fd27a7366d12e869b43af1c313ee79472df57de999ce990a51",
     "engine/eidolith/tests/aion_entropy.rs": "df54661589dcbc239b3dc0f507a8413aa52849ac2ecfa996db588674bb1daf64",
     "engine/eidolith/tests/aion_genesis.rs": "c61b1eebe28bf97d5f008b6f7fe59c3090e288a871a60fbd0b60d551d985fc8f",

@@ -8,6 +8,8 @@ The published tag, release manifest and successful upstream run resolve to `2fd8
 
 The source import at `39cadae2` contains 92 files tracked by `tools/worldforge_pin.py`. The prior 75 remain, including the thermal ceiling compatibility path and worker startup cleanup. CORTEX gained the upstream subnormal guard in trace decay. The game selects full-simulation and vesperwake-adapter. Minimal headless and renderer-only are independent engine profiles. Neither meets the game's combined runtime needs. NEXUS checks dependency closure. This import excludes experimental 3D.
 
+In release qualification on Linux the ATLAS worker could discard a cancelled request between dequeue and publication without updating the rejection count. The game import now counts each pending request once at the epoch boundary, including results waiting to publish. The test checks exact accounting, destination residency and absence of the old region, with a bounded wait for asynchronous completion. This is a local adapter patch. The upstream repository is unchanged.
+
 Before activating any feature, the release-mode baseline passed 594 tests plus 15 extended checks, 18 native interface tests, strict Clippy and 113 Gradle tasks including the ARM64 release build, lint and instrumentation compilation. For each of two prior source sets, 92 fixtures compared save bytes, the result after 181 input ticks and geography after reload. The sets cover Classic, four Continental revisions and nine modern styles across all seven sizes. Those host tests are independent of installing an official APK over a saved expedition.
 
 ## Which code runs
