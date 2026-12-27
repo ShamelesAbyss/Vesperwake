@@ -18,6 +18,7 @@ internal object WatersignJourney {
             GateJourney.verify(runner),
             LanternJourney.verify(runner),
             BelfryJourney.verify(runner),
+            SightglassJourney.verify(runner),
         ).joinToString("\n")
         var runtime = EidolithNativeRuntime()
         try {
