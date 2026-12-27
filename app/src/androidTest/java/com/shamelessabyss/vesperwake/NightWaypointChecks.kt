@@ -460,7 +460,56 @@ internal object NightWaypointChecks {
         println("WATCH_NOTE_PASS local reach, 24 accounts, 1022 partial repairs, damaged arches and keeper access")
     }
 
+    private fun returnToCairn() {
+        val chart=NightChart()
+        fun see(t:Long,sid:Long=5) {
+            chart.observe(sid,t,.5,1.2,t,-13,-7,27,17,IntArray(27*17),null,
+                null,null,null,emptyList(),null,null,Biome.LANTERNFEN,24f,16f)
+        }
+        fun ledger(x:Int=111,sid:Long=5,total:Int=1)=NightStores.from(null,null,null,null,
+            session=sid,claim=IntArray(28).apply { intArrayOf(0x564c5231,total,x,5,25,1,2).copyInto(this) })
+        val first=ledger()
+        val mouth=checkNotNull(first.claimed).mouth
+        chart.stores(first)
+        check(chart.destinations.isEmpty() && !chart.guideTo(mouth))
+        see(100)
+        val pins=(0..2).map { checkNotNull(chart.pin(it,it,1)) }
+        val sheets=chart.sheetCount
+        chart.stores(first)
+        check(chart.destinations.single()===mouth && !chart.guideTo(mouth.copy()))
+        check(chart.guideTo(mouth) && chart.cairn==null && chart.sites.isEmpty())
+        val guide=checkNotNull(chart.guidance)
+        check(guide.code=='D' && guide.glyph!=0 && guide.x==111 && guide.y==5)
+        check("At 111, 5." in chart.spoken(guide) && "empty" in guide.title)
+        val hit=NightHits(94,72)
+        val pixels=chart.pixels(94,72,NightChart.Viewport(111,5,.125f),hit)
+        check(guide.color in pixels && hit.cells.all { it==Long.MIN_VALUE })
+        check(chart.sheetCount==sheets && chart.cell(111,5)==0 && chart.cell(111,25)==0)
+        check(chart.pin(0,111,5)==null && (0..2).map(chart::waypoint)==pins)
+        chart.stores(ledger(total=2))
+        check(chart.guidance==guide && !chart.guideTo(mouth))
+        chart.stores(ledger(-41,sid=6))
+        check(chart.guidance==guide && chart.destinations.single().x==111)
+        chart.stores(ledger(-41,total=2))
+        check(chart.guidance==null && chart.guideTo(chart.destinations.single()))
+        chart.stores(ledger(total=0))
+        check(chart.guidance==null && chart.destinations.isEmpty() && (0..2).map(chart::waypoint)==pins)
+        chart.stores(first)
+        check(chart.guideTo(mouth))
+        see(1)
+        check(chart.guidance==null && chart.destinations.isEmpty() && !chart.guideTo(mouth))
+        chart.stores(ledger())
+        check(chart.guideTo(chart.destinations.single()))
+        see(2,sid=6)
+        chart.stores(first)
+        check(chart.guidance==null && chart.destinations.isEmpty())
+        chart.stores(ledger(sid=6))
+        check(!chart.guideTo(mouth) && chart.guideTo(chart.destinations.single()) && chart.guidance==guide)
+        println("CAIRN_GUIDE_PASS mouth only, three pins retained, fog intact, nearest changes, rewind and new session")
+    }
+
     fun verify() {
+        returnToCairn()
         watchNotes()
         seamSightings()
         cairnPins()

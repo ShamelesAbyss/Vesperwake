@@ -35,7 +35,7 @@ internal class TrailJournal private constructor(
             if(p[22] and 1==0 && p[12]!=0 || p[22] and 1!=0 && p[24]==0)return null
             if(p[24]==1 && p[12] and 128!=0 || p[24]==2 && p[12] and 64!=0)return null
             if(p[22] and 16!=0 && NightfallEnding.read(p)==null)return null
-            return TrailJournal(road,p,panel,stock,stores,guide)
+            return TrailJournal(road,p,panel,stock,stores?.takeIf { it.session==0L || it.session==road.session },guide)
         }
     }
 
@@ -193,6 +193,21 @@ internal class TrailJournal private constructor(
         add(Note("When the core opens","Move clear of the painted warning or follow Deflect or Ground on Trail. Strike the exposed core, then move close to the call site to take the relic.",6,listOf(Link.Defense)))
     }
 
+    private fun cairnNote(record:NightStores.ClaimedCairn):Note {
+        // The player may be far from the shaft. Use the seal's verified
+        // geology, never the surface biome under the current expedition.
+        val (region,ore,story)=when(record.family) {
+            1 -> Triple("Chalk seam","flint","The chalk cutters carried one spark home from every shift.")
+            2 -> Triple(trailRegionName(21),"copper ore","The clay crews beat copper bowls to warn of rising water.")
+            else -> Triple(trailRegionName(23),"iron ore","The first miners here rang iron on crystal to find one another in the dark.")
+        }
+        val mouth=record.mouth
+        val text="$story\nOriginal cairn at ${mouth.x}, ${mouth.y}   ·   Seal ${record.depth} tiles below\n"+
+            "This vault yielded ${record.amount} $ore. It stays empty on return.\n"+
+            "Vaults claimed in this world   ·   ${record.total}\nMap → Guide → ${mouth.label}"
+        return Note("$region   ·   Nearest claimed vault",text,stoneIcon,listOf(Link.Map))
+    }
+
     private fun record()=buildList {
         val milestones=buildList {
             if(awakened)add("Chime awakened   ·   "+SeamGarden.name(p[24]))
@@ -201,6 +216,7 @@ internal class TrailJournal private constructor(
             if(claim!=null)add(claim.title)
         }
         add(Note("Your expedition",milestones.joinToString("\n").ifEmpty { "Your first Chime and relics will appear here." },lampIcon))
+        stores?.claimed?.let { add(cairnNote(it)) }
         if(survey!=null) {
             val studies=MasonFolio.recover(survey,flags).associate { it.origin.code to it.drawing.name }
             val places=known.joinToString("\n") { place ->

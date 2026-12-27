@@ -123,12 +123,16 @@ fn cairns_lead_to_once_only_supplies_on_foot() {
         // The same interaction goes through the public Android adapter.
         let mut rt = crate::runtime::EidolithRuntime::new(Default::default()).unwrap();
         let sid = rt.vesper_decode(&before).unwrap();
+        assert_eq!(rt.presentation_page(123), [0; 28]);
         let prompt = rt.presentation_page(104);
         assert_eq!(prompt[3], TAKE);
         assert!(!rt.road_use(sid, prompt[1] as u32, TAKE, 1));
         assert!(rt.road_use(sid, prompt[1] as u32, TAKE, 0));
         assert!(!rt.road_use(sid, prompt[1] as u32, TAKE, 0));
         assert_eq!(stock(rt.vesper(), kind), stock(&h.w, kind) + 2);
+        let mut receipt = [0; 28];
+        receipt[..7].copy_from_slice(&[0x564c_5231, 1, x, top, half[9], kind, 2]);
+        assert_eq!(rt.presentation_page(123), receipt);
         // Negative controls on disposable copies, never the played route.
         let mut blocked = h.w.clone();
         blocked.x = f64::from(x) + 2.5;
@@ -187,6 +191,7 @@ fn cairns_lead_to_once_only_supplies_on_foot() {
         }
         let total = stock(&h.w, kind);
         reopen(&mut h);
+        assert_eq!(h.w.roots_frame(123), receipt);
         let spent = h.w.roots_frame(104);
         assert_eq!((spent[7], spent[3]), (6, 0));
         assert!(!h.w.roots_use(h.sid, spent[1] as u32, TAKE));
@@ -201,6 +206,9 @@ fn cairns_lead_to_once_only_supplies_on_foot() {
         assert!(h.w.is_grounded());
         assert_eq!(h.w.roots_frame(104), [0; 28]);
         reopen(&mut h);
+        let closed = h.w.encode_save();
+        assert_eq!(h.w.roots_frame(123), receipt);
+        assert_eq!(h.w.encode_save(), closed);
         if kind == 3 {
             h.w.hearth_damage(100);
             reopen(&mut h);
@@ -209,6 +217,7 @@ fn cairns_lead_to_once_only_supplies_on_foot() {
             assert!(h.w.roots_use(h.sid, offer[1] as u32, 168));
             reopen(&mut h);
             assert_eq!(h.w.roots_frame(31)[1], 3);
+            assert_eq!(h.w.roots_frame(123), receipt);
             assert!(h.w.encode_save().windows(4).any(|v| v == b"VLT1"));
         }
         eprintln!(
