@@ -80,7 +80,8 @@ internal object RainwardInputChecks {
 
         // Replay a retained joystick and a second thumb through a handoff.
         val start=SystemClock.uptimeMillis()
-        fun send(action:Int,vararg fingers:Finger):WorldPoint? {
+        fun send(action:Int,vararg fingers:Finger,flags:Int=0,placing:Boolean=false,
+                 batchEnd:Finger?=null):WorldPoint? {
             val props=Array(fingers.size){ i -> MotionEvent.PointerProperties().apply {
                 id=fingers[i].id;toolType=MotionEvent.TOOL_TYPE_FINGER
             }}
@@ -88,9 +89,15 @@ internal object RainwardInputChecks {
                 x=fingers[i].x;y=fingers[i].y;pressure=1f;size=.1f
             }}
             val event=MotionEvent.obtain(start,SystemClock.uptimeMillis(),action,fingers.size,
-                props,coords,0,0,1f,1f,0,0,InputDevice.SOURCE_TOUCHSCREEN,0)
+                props,coords,0,0,1f,1f,0,0,InputDevice.SOURCE_TOUCHSCREEN,flags)
             try{
-                val tap=if(hud.accepts(event))cursor.touch(event,hud.cameraBoundary,false,false) else null
+                if(batchEnd!=null) {
+                    check(fingers.single().id==batchEnd.id && action==MotionEvent.ACTION_MOVE)
+                    coords[0].apply { x=batchEnd.x;y=batchEnd.y }
+                    event.addBatch(event.eventTime+1,coords,0)
+                    check(event.historySize==1)
+                }
+                val tap=if(hud.accepts(event))cursor.touch(event,hud.cameraBoundary,false,placing) else null
                 check(hud.handle(event))
                 return tap
             }finally{event.recycle()}
@@ -127,5 +134,49 @@ internal object RainwardInputChecks {
         check(send(drop,moved,upper)!=null)
         send(MotionEvent.ACTION_UP,moved)
         check(hud.intent.moveAxis==0.0 && !resolve(hunt).mineRequested)
+
+        // A grip starting or ending can carry the only sample of the
+        // world finger crossing a tile. Returning to the origin is a drag.
+        paint(field)
+        val west=upper.copy(x=w*.38f)
+        val east=upper.copy(x=w*.64f)
+        fun exact(f:Finger)=resolve(field).let {
+            it.aimActive && !it.smart && it.point==WorldPoint.project(f.x,f.y,w*.5f,h*.5f,.5,7.28,w/24f)
+        }
+        send(MotionEvent.ACTION_DOWN,upper)
+        send(add,west,left)
+        val onGrip=exact(west)
+        send(drop,east,moved)
+        val offGrip=exact(east)
+        val dragRelease=send(MotionEvent.ACTION_UP,upper,placing=true)
+
+        // A coalesced move can contain the whole out-and-back gesture.
+        send(MotionEvent.ACTION_DOWN,upper)
+        send(MotionEvent.ACTION_MOVE,west,batchEnd=upper)
+        check(exact(upper))
+        val batchRelease=send(MotionEvent.ACTION_UP,upper,placing=true)
+
+        // Palm rejection retires just the pointer flagged by Android.
+        // The walking thumb survives and a fresh touch can still place.
+        send(MotionEvent.ACTION_DOWN,left)
+        send(add,moved,upper)
+        val palm=send(drop,moved,upper,flags=MotionEvent.FLAG_CANCELED,placing=true)
+        check(!cursor.direct && hud.intent.moveAxis==walking)
+        send(add,moved,east)
+        check(send(drop,moved,east,placing=true)!=null)
+        send(MotionEvent.ACTION_UP,moved)
+        // A canceled single contact cannot leave a hidden target for Use.
+        send(MotionEvent.ACTION_DOWN,upper)
+        check(send(MotionEvent.ACTION_UP,upper,flags=MotionEvent.FLAG_CANCELED)==null)
+        check(!resolve(field).aimActive && !resolve(field).mineRequested)
+        // Conversely a canceled grip must leave the world finger intact.
+        send(MotionEvent.ACTION_DOWN,upper)
+        send(add,upper,left)
+        send(drop,upper,left,flags=MotionEvent.FLAG_CANCELED)
+        check(cursor.direct && exact(upper))
+        check(send(MotionEvent.ACTION_UP,upper,placing=true)!=null)
+        check(onGrip && offGrip && dragRelease==null && batchRelease==null && palm==null) {
+            "World aim grip down=$onGrip up=$offGrip drag=$dragRelease batch=$batchRelease palm=$palm"
+        }
     }
 }
