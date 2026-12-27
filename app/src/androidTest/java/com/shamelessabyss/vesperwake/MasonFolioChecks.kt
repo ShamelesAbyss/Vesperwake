@@ -30,6 +30,28 @@ internal object MasonFolioChecks {
             }
         })
         val desk=bank()
+        val bay=places[1]
+        val pin=HorizonMark(1,12,-44,3,true,false,0)
+        fun recovered(sign:HorizonMark=pin,current:NightHeading?=bay)=MasonFolio.recover(
+            SiteSurvey(2,current,listOf(bay)),listOf(sign)).single()
+        check(recovered(current=null).lamps(desk)==null)
+        check(recovered(pin.copy(x=11)).lamps(desk)==null)
+        check(recovered(pin.copy(y=11)).lamps(desk)==null)
+        check(recovered(pin.copy(known=false)).lamps(desk)==null)
+        val plan=recovered()
+        val pair=checkNotNull(plan.lamps(desk))
+        val edits=desk.plan(pair,10,8)
+        check(edits==listOf(10,14).map { (4 shl 10) or desk.index(it,8) })
+        check(desk.preview(edits).counts[4]==2 && pair.cost()[4]==2)
+        for(side in listOf(10,14)){
+            val one=bank(side,8,4 or 512)
+            val rest=checkNotNull(plan.lamps(one))
+            check(rest.cost()[4]==1 && one.plan(rest,10,8).single()==((4 shl 10) or one.index(24-side,8)))
+            check(plan.lamps(bank(side,8,3))==null)
+            check(plan.lamps(bank(side,8,4 shl 19))==null)
+            check(plan.lamps(bank(side,10,1))==null)
+        }
+        check(plan.lamps(bank(12,11,0))==null)
         val drawings=mutableSetOf<List<BuildPattern.Cell>>()
         for(i in 0..8) {
             val study=example(i,-1)

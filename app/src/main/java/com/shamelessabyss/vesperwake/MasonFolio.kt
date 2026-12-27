@@ -3,7 +3,30 @@ package com.shamelessabyss.vesperwake
 
 /** The expedition owns discoveries. Plans are suggestions for ordinary,
  * paid ARC1 edits. Sharing a drawing cannot grant a pin or a refuge. */
-internal class MasonPlan(val origin:NightHeading,val drawing:BuildPattern,private val hand:Int) {
+internal class MasonPlan(val origin:NightHeading,val drawing:BuildPattern,private val hand:Int,
+                         private val chapel:Boolean=false) {
+    // The Honey stair belongs to the surface. The secondary drawing uses
+    // WAY1's underground floor, never the height of the HZN1 pennant.
+    fun lamps(window:BuildWindow):BuildPattern? {
+        if(!chapel)return null
+        val x=origin.x
+        val y=origin.y
+        if(window.existing(window.index(x,y),3) !in 3..4)return null
+        for(dx in -2..2)for(up in 1..2){
+            if(window.existing(window.index(x+dx,y-up),3)!=0)return null
+        }
+        val west=window.index(x-2,y-3)
+        val east=window.index(x+2,y-3)
+        for(i in intArrayOf(west,east))when(window.existing(i,4)){
+            4 -> Unit // ARC1 conceals natural ore.
+            0 -> if(window.status(i,4) !in listOf(0,2,3))return null
+            else -> return null
+        }
+        return BuildPattern.capture("Twin lamps",5,1){ col,_->
+            if((col==0 || col==4) && window.existing(west+col,4)==0)4 else 0
+        }
+    }
+
     // A missing floor may be rebuilt one column at a time. FIT1 comes
     // from the same dry-bay and load-bearing checks as the Rust cabin.
     fun foundation(window:BuildWindow):BuildPattern? {
@@ -25,6 +48,10 @@ internal class MasonPlan(val origin:NightHeading,val drawing:BuildPattern,privat
         return BuildPattern.capture("Inland bay",5,2) { col,_ -> if(col==2+2*hand)6 else 0 }
     }
     fun guidance(window:BuildWindow):String? {
+        if(chapel && window.index(origin.x,origin.y)>=0){
+            return if(lamps(window)!=null)"Preview the empty brackets above the keepers with Twin lamps. Review the Lumen cost before Set."
+            else "Leave two rows clear under the lamps. Rest between the keepers when both are lit and the chamber is quiet."
+        }
         if(hand==0 || window.index(origin.x,origin.y)<0)return null
         return when {
             origin.code in "45" && unstable(window) -> {
@@ -136,7 +163,10 @@ internal object MasonFolio {
                 it.slot==i && it.known && it.x==place.x && it.y==place.y
             }?.socket?.takeIf { it==-1 || it==1 } ?: 0 else 0
             val plan=studies[i]
-            MasonPlan(place,if(hand>0)plan.mirrored() else plan,hand)
+            val chamber=i==1 && survey.current==place && marks.singleOrNull {
+                it.slot==1 && it.known && it.x==place.x && it.y<place.y
+            }!=null
+            MasonPlan(place,if(hand>0)plan.mirrored() else plan,hand,chamber)
         }
     }
 }

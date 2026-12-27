@@ -7,7 +7,7 @@ import kotlin.math.abs
 /** A fresh production world through the Android bridge. All resources come
  * from two trees, three purchases and a moss cut. No edits to player slots. */
 internal object LanternHouseJourney {
-    fun verify(rt:EidolithNativeRuntime) {
+    fun verify(rt:EidolithNativeRuntime):String {
         val id=UUID(0x1c1c1c1c1c1c1c1cL,0x1c1c1c1c1c1c1c1cL)
         val start=checkNotNull(rt.forgeBirth(541L,id,0,1,null,IntArray(24),0))
         var sid=rt.worldDecode(start)
@@ -166,7 +166,10 @@ internal object LanternHouseJourney {
             val j=i*16
             check(batch.floats[j] in 270f..540f && batch.floats[j+2] in 270f..540f)
         }
-        android.util.Log.i("WorldForge","HOM1_JNI_PASS seed=541 boards=4 lumen=2 east_quads=$quads")
-        android.util.Log.i("WorldForge","HOUSE_JNI_PASS seed=541 copper=249 health=100 lamps=29")
+        val roof="HOM1_JNI_PASS seed=541 boards=4 lumen=2 east_quads=$quads"
+        val shop="HOUSE_JNI_PASS seed=541 copper=249 health=100 lamps=29"
+        android.util.Log.i("WorldForge",roof)
+        android.util.Log.i("WorldForge",shop)
+        return roof+"\n"+shop
     }
 }

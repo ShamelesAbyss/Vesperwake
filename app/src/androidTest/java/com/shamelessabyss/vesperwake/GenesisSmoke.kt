@@ -4243,7 +4243,7 @@ class GenesisSmoke : Instrumentation() {
                 runOnMainSync { HotbarViewChecks.verify(targetContext) }
                 ArchitectJourney.verify(this)
                 runOnMainSync { BuildCanvasChecks.verify(targetContext) }
-                ForgeJourney.verify(this)
+                val houseReport=ForgeJourney.verify(this)
                 OwlJourney.verify(this)
                 IrrigationJourney.verify(this)
                 SeedkinJourney.verify(this)
@@ -4253,7 +4253,7 @@ class GenesisSmoke : Instrumentation() {
                 verifyKilnJourney()
                 verifyDrystoneJourney()
                 nightThumbs()
-                result.putString("stream","\n$siteReport\nRAINWARD_FLIGHT_JNI_PASS seeds=50,-58\nROOT_BANK_JNI_PASS seed=541\nKINROOT_JNI_PASS seed=50 guide=170,7 cycle=2280,1520 cold=1\nAION_GROVE_JNI_PASS seed=541 boards=11\nCONVERGENCE_JNI_PASS seed=541 masks=64,192 paid=3\nNIGHT_THUMBS_PASS\n")
+                result.putString("stream","\n$houseReport\n$siteReport\nRAINWARD_FLIGHT_JNI_PASS seeds=50,-58\nROOT_BANK_JNI_PASS seed=541\nKINROOT_JNI_PASS seed=50 guide=170,7 cycle=2280,1520 cold=1\nAION_GROVE_JNI_PASS seed=541 boards=11\nCONVERGENCE_JNI_PASS seed=541 masks=64,192 paid=3\nNIGHT_THUMBS_PASS\n")
                 finish(Activity.RESULT_OK,result); return
             }
             if(scenario=="riverLodge") {

@@ -18,7 +18,7 @@ A registered, intact surface cabin within six columns and two rows of one of tho
 
 ### The twin lamps
 
-At the Honey Saint, follow the vertical shaft to a pair of hooded keepers. A single paid lamp throws light across the chamber. To restore the chapel, stand between the keepers and aim above each gold bracket, two tiles left and right, three tiles above the floor. Leave both rows underneath clear. The middle remains open for the ascent. A pair of green lights on the surface crown recalls the change when you travel back.
+At the Honey Saint, follow the vertical shaft to a pair of hooded keepers. A single paid lamp throws light across the chamber. To restore the chapel, stand between the keepers and aim above each gold bracket, two tiles left and right, three tiles above the floor. For a guided preview at the chamber, open **Build → Plans → Twin lamps** on the Honey stair card. Check the missing blocks before pressing **Set**. The original **Aim** tool remains available. Leave both rows underneath clear. The middle remains open for the ascent. A pair of green lights on the surface crown recalls the change when you travel back.
 
 Both lamps belong to the world. Mining either reclaims one Lumen and breaks the link. Installs survive reopening. Natural ore, a drawing or a single lamp cannot light the crown. Once both lamps are in place, rest on the middle stone when the chamber is safe to recover a point every 120 ticks, up to 60 health. A trial or nearby fight suspends recovery.
 
@@ -82,6 +82,8 @@ On Tiny seed 12, start Lantern Supper. Take the supplies at the landing, craft t
 | Reopened, expanded | [Before](horizon/hearth-bank-reopen.png) | [After](horizon/horizon-bank-reopen.png) |
 
 These are unedited emulator frames on the same route. Timing, weather and idle creatures can vary. The squat roof behind the fishing bank is regional scenery. Both journeys produced NIGHT_FISH_PASS and 22 matching capture digests each. In Horizon the compact prompt kept the bait advice but the visible balance went away with the old panel. The subsequent Quay change adds it to the ordinary bank hint. These frames predate that fix.
+
+The [Haven Android 15 journey](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52102799995/job/161107452955) passed the native household route including a paid lamp, reopen and walk west. All 22 capture digests matched. That test logged the roof count to logcat only. A later change returns the count to the archived instrumentation stream as well.
 
 ## Render comparisons
 

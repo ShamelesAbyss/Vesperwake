@@ -74,10 +74,28 @@ internal object TwinLampJourney {
             check(meta[0]==3770L && rt.worldReadSnapshot(pose,inv,meta)==0 && inv[4]==6)
             for(x in listOf(299,303)){
                 step()
-                check(rt.worldPlace(sid,meta[0],x,73,4)==0)
+                val sites=checkNotNull(SitePage().sample(sid,meta[0]){
+                    read(SitePage.PAGE).copyInto(it);true
+                })
+                val flags=HorizonWindow().sample(sid,meta[0],301,meta[1],sites.mask){
+                    read(HorizonWindow.PAGE).copyInto(it);true
+                }
+                val study=MasonFolio.recover(sites,flags).single { it.origin.code=='2' }
+                val desk=checkNotNull(BuildWindow.read(::read))
+                val missing=checkNotNull(study.lamps(desk))
+                val quote=desk.preview(desk.plan(missing,299,73))
+                check(quote.counts[4]==if(x==299)2 else 1)
+                if(x==299)check(rt.worldPlace(sid,meta[0],x,73,4)==0)
+                else {
+                    val word=quote.words.single()
+                    check(word==((4 shl 10) or desk.index(x,73)))
+                    val out=IntArray(28)
+                    check(rt.waterRoad(sid,desk.revision,BuildWindow.EDIT,word,out)==1)
+                    check(rt.waterRoad(sid,desk.revision,BuildWindow.EDIT,word,out)==0)
+                }
                 survey(if(x==299)5 else 4,x==303)
             }
-            val bytes=checkNotNull(rt.worldEncode())
+            val bytes=checkNotNull(rt.worldEncode()) // includes the paid east socket
             runner.runOnMainSync { rt.close() }
             rt=EidolithNativeRuntime()
             check(rt.start())
