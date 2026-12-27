@@ -24,6 +24,12 @@
 
 [PR 222](https://github.com/ShamelesAbyss/Vesperwake/pull/222) passed 40 checks. Signed Android 14 preserved two saves across the upgrade and captured the guide and shop. The separate Android 15 journey exercised the household trade and reload. See the [release record](../release/v0.0.28.md).
 
+### Starwell · the pilot’s star
+
+[Four approaches](horizon.md#the-pilots-star) · [Candidate](../release/v0.0.41.md). Paid Lumen, exact floor, discovery, live grounded pose, no trial, mount or grapple. No new save field. Field staff users get the existing word 24 on page 96. The low byte carries focus, kind 6 is unchanged and bit 13 means Starwell. A hunt owns its own word. The staff check fired three simultaneous bolts from the primary attack, spent the remainder via the skill and checked recovery, jump and death. The separate west bank journey reached the fourth field cast on ticks 40 and 20 in the dark and light. The starter skill is a command probe. Ordinary mobile players use the equipped staff’s Attack button.
+
+Tiny −33 passed on a desktop JVM with the Rust library and extracted JNI calls, including two cold starts. This host route substitutes the Android lifecycle. Six HUD layouts and four dial sizes passed API 34 Canvas checks under Robolectric. The eight new profiles fit their allocations with a measured maximum of 95 of 96 records. Combined Android, production signing and signed update checks remain open. Physical gesture cancellation, screen reader speech, sustained frame time and heat are unmeasured.
+
 ### Glint · steady aim and protected footing
 
 [HUD crops](horizon.md#reading-the-shield) · [Candidate](../release/v0.0.40.md). HZN1 word 27 bit 10 is actual protection at the player. Bit 9 is still the link. An airborne transition while linked requests a fresh page. A missed read cannot retain the previous guard. The portrait and boss controls retain their own bounds. On a desktop JVM with no-op graphics and escape analysis disabled, the unchanged field update and draw fell from 992 allocated bytes per iteration to zero over 20,000 samples. Android performance remains unmeasured.

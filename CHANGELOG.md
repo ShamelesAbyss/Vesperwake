@@ -1,5 +1,11 @@
 # Changelog
 
+## In development · [Starwell 0.0.41](release/v0.0.41.md)
+
+- Light Auroral Net to recover field focus twice as fast on the marked bank. Four navigation instruments give the observatories eight profiles.
+- See two charges on the remapped Attack button while wielding a staff. The existing Hook control remains available in the field.
+- Keep aim live during a valid press and cancel a held hunt skill when the displayed action changes.
+
 ## In development · [Glint 0.0.40](release/v0.0.40.md)
 
 - Read the small teal shield on the life plaque to tell when your footing is protected. The crossing itself can stay lit while you are below it.
