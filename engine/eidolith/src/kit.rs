@@ -16,6 +16,22 @@ const STAFF: u8 = 28;
 const LAST: u8 = STAFF;
 pub(crate) const LOADOUT: i32 = 280;
 const BOWS: u32 = bit(2) | bit(23) | bit(WINDLASS);
+
+/// Quote one primary attack from the equipped hand and loaded stack. A
+/// Windlass pair shares a single attack's power across two independent hits.
+#[derive(Clone, Copy)]
+pub(crate) struct BowDraw {
+    pub shafts: u8,
+    pub windlass: bool,
+    power: u32,
+    yew: u32,
+}
+impl BowDraw {
+    pub(crate) fn per_shaft(self) -> f32 {
+        self.power as f32 / (self.yew as f32 * f32::from(self.shafts))
+    }
+}
+
 // The three non-equipment rows have no active sibling. Each lends its
 // high byte to a new hand pattern on RRT1 page 7. See KitPanel.kt.
 const EXTENSION_ROWS: [u8; 3] = [12, 17, 20];
@@ -403,6 +419,21 @@ impl Kit {
             _ => 5,
         }
     }
+    pub(crate) fn bow_draw(&self) -> Option<BowDraw> {
+        let bow = self.active(BOWS);
+        let n = self.active(ARROWS);
+        if bow == 0 || n == 0 {
+            return None;
+        }
+        let pair = bow == WINDLASS && self.ammo[usize::from(n - 3)] >= 2;
+        let yew = 115 + u32::from(n - 3) * 25;
+        Some(BowDraw {
+            shafts: if pair { 2 } else { 1 },
+            windlass: bow == WINDLASS,
+            power: yew + if pair { 40 } else if bow == 23 { 30 } else { 0 },
+            yew,
+        })
+    }
     pub(crate) fn strike(&mut self, base: u32) -> u32 {
         let scale = match self.active(HAND) {
             1 => 125,
@@ -412,21 +443,10 @@ impl Kit {
             16 => 190,
             SICKLE => 80,
             STAFF => 130,
-            bow @ (2 | 23 | WINDLASS) if self.active(ARROWS) != 0 => {
-                let n = self.active(ARROWS);
-                // Fire a single ordinary shaft if only one remains. Never
-                // charge for an empty shot or strand one arrow in the stack.
-                let volley = bow == WINDLASS && self.ammo[usize::from(n - 3)] >= 2;
-                self.spend_arrows(n, if volley { 2 } else { 1 });
-                let power = if volley {
-                    155
-                } else if bow == 23 {
-                    145
-                } else {
-                    115
-                };
-                power + u32::from(n - 3) * 25
-            }
+            2 | 23 | WINDLASS => self.bow_draw().map_or(100, |draw| {
+                self.spend_arrows(self.active(ARROWS), draw.shafts);
+                draw.power
+            }),
             _ => 100,
         };
         // Multiplicative bonus for all four distinct armor slots. Calculate
@@ -961,6 +981,20 @@ mod tests {
         let worn = &w.roots.kit;
         assert_eq!(worn.stock, [0; 4]);
         assert!(worn.wearing(22) && worn.wearing(23));
+        // Marrow carries the same 30-point improvement over the equipped
+        // grade into the field, without asking for a second arrow.
+        for (n, base) in [(3, 115), (4, 140), (5, 165)] {
+            let mut kit = worn.clone();
+            kit.owned |= bit(n);
+            kit.ammo[usize::from(n - 3)] = 1;
+            kit.equip(n);
+            let draw = kit.bow_draw().unwrap();
+            assert_eq!(draw.shafts, 1);
+            assert!(!draw.windlass);
+            assert_eq!(draw.per_shaft(), (base + 30) as f32 / base as f32);
+            assert_eq!(kit.strike(100), base + 30);
+            assert!(kit.bow_draw().is_none());
+        }
     }
 
     #[test]
