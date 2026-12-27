@@ -131,6 +131,7 @@ internal object TrailJournalChecks {
         LandmarkPaintChecks.verify()
         HighboughPaintChecks.verify()
         PrismwayPaintChecks.verify()
+        StarwellPaintChecks.verify()
         // Unified Tiny −55, paid lamps at (13,2) and (27,2). Trip the
         // beam without losing either lamp or the other household flags.
         val fen=HorizonWindow()

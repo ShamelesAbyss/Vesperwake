@@ -15,6 +15,27 @@ internal fun huntCastPoint(wild:IntArray?,axis:Boolean,point:WorldPoint?):WorldP
 internal fun guardCue(phase:Int,remaining:Int,rest:Int):Int =
     if(phase in 1..2 && rest==0 && remaining in 1..24) remaining else 0
 
+/** The shared Hook / hunt button can change jobs under a stationary thumb.
+ * Keep the displayed identity, never the bearing. Motion and the countdown
+ * remain live, and a dim press cannot bank a cast for the next opening. */
+internal class HookPress(val pointer:Int,private val generation:Long,shown:WaterRoad) {
+    private val session=shown.session
+    private val hunt=shown.duel
+    private val revision=shown.wild?.get(10)
+    private val boss=shown.wild?.get(11)
+    private val phase=shown.wild?.get(14)
+    private val kind=shown.scenery?.skillKind
+    private val lit=shown.scenery?.skillReady
+
+    fun admits(road:WaterRoad,controls:Long):Boolean {
+        if(controls!=generation || road.session!=session || road.duel!=hunt)return false
+        if(!hunt)return true
+        val w=road.wild ?: return false
+        return w[10]==revision && w[11]==boss && w[14]==phase &&
+            road.scenery?.skillKind==kind && road.scenery?.skillReady==lit
+    }
+}
+
 /** Only transient UI data. A tap made on a lit return can never turn
  * into a weapon skill on the next windup, or vice versa. WLD1 revision
  * remains stable as the target and countdown move within a phase. */

@@ -396,7 +396,7 @@ impl VesperWorld {
                 .continental_cell(x, y)
                 .is_some_and(|c| matches!(c.matter, Matter::Water | Matter::Lava))
     }
-    fn hearth_stand(&self, x: i32, y: i32) -> bool {
+    pub(crate) fn hearth_stand(&self, x: i32, y: i32) -> bool {
         !matches!(self.tile(x, y), TILE_AIR | TILE_BEDROCK)
             && self.dry_air(x, y - 1)
             && self.dry_air(x, y - 2)

@@ -758,6 +758,22 @@ impl VesperWorld {
         }
     }
 
+    // Page 96 has always carried the hunt focus word. Outside a hunt a
+    // drawn staff can now read its own live field pool without allocating
+    // a Leviathan session. The rim reports charge, not aim or pool space.
+    pub(crate) fn field_staff_word(&self) -> i32 {
+        if !self.roots.kit.channeling()
+            || self.wild.hunt.is_some()
+            || self.bell.view.site.is_some()
+            || self.road.down()
+            || self.roots.hearth.hp <= 0
+        {
+            return 0;
+        }
+        let focus = self.leviathan.get().map_or(120, |s| s.focus);
+        i32::from(focus) | (6 << 8) | (i32::from(self.starwell_active()) << 13)
+    }
+
     pub(crate) fn field_attack(&mut self, dx: i32, dy: i32, cast: bool) -> bool {
         if self.road.down() || self.bell.view.site.is_some() || self.roots.hearth.hp <= 0 {
             return false;
@@ -859,7 +875,10 @@ impl VesperWorld {
         let on_trail =
             self.wild.hunt.is_none() && self.bell.view.site.is_none() && !self.road.down();
         if let Some(s) = cell.get_mut() {
-            s.focus = s.focus.saturating_add(1).min(120);
+            if s.focus < 120 {
+                let charge = 1 + u8::from(on_trail && self.starwell_active());
+                s.focus = (s.focus + charge).min(120);
+            }
             s.hit_grace = s.hit_grace.saturating_sub(1);
             s.player_combat.x = px;
             s.player_combat.y = py;

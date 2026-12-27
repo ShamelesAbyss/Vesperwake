@@ -385,3 +385,22 @@ The line between two lamps means the road is lit. The small teal shield above th
 ![Life plaque with and without protection on four layouts](horizon/glint-guard.png)
 
 The four pairs use Android API 34 Canvas under Robolectric. The input is a controlled pair of site reports. The separate hero portrait is omitted. The comparison covers a narrow cover screen, large controls, a foldable layout and compact landscape. A custom layout with no space left around the plaque can hide the shield.
+
+## The pilot’s star
+
+Look for a forked flag above the navigators’ gallery. The shoreward post marks solid ground. The outer leg drops into the sea. Stand at the mark with moss and choose **Market → Cast line**. Reel at the first bite for two Lumen. Fit one in the square socket above the dry side of the bank. A lavender star lights beneath the gallery.
+
+![Coastal observatory restorations and three studio profiles](horizon/starwell.png)
+
+The two upper rows use the game’s Kotlin submissions and exported Rust terrain on Tiny −33 and 83, drawn offscreen with software Vulkan. Light and sky are fixed. Water effects, actors and the HUD are omitted. The bottom row compares synthetic profiles. The columns and instruments are scenery. The bank, payment, mark, removable lamp, staff energy and saved restoration are real.
+
+| Unified Tiny | Approach | Original bank and floor | Socket | Arrival tick |
+|---|---|---|---|---|
+| −33 | West | −384, 8 | −382, 4 | 547 |
+| 83 | East | 384, 8 | 382, 4 | 701 |
+| 122 | Two cliffs | 384, 8 | 382, 4 | 3,225 |
+| −493865373 | Additional east coast | 384, 8 | Follow the gold ring | 1,117 |
+
+On −33, take the moss at −328, 4 before walking west. On 122, keep four earth blocks and four moss from the landing. Jump and build up the first cliff at column 255. Use another block at 301 to cross the second. The walking tests reeled 120 world ticks after casting. These times describe a repeatable simulation, with no deadline for reaching the bank.
+
+With a staff drawn, each complete arc inside Attack holds enough focus for one three-bolt volley. Gold endpoints show the faster current. Jumping, grappling, mounting or leaving the original floor returns the charge rate to normal. A platform over the mark will not work. A mined lamp stops the current and can be fitted again. Focus is separate from the ordinary healing radius and from a boss’s return window.
