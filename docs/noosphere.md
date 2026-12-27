@@ -58,7 +58,7 @@ The test-only observer described above remains a comparison tool. These later de
 | Subsystem | Active behavior | Boundaries |
 | --- | --- | --- |
 | HYPERION | Two-worker cold strip generation. Rainward also skips untouched columns in the existing terrain journal during composition. | Journal composition remains serial. Narrow pans use the local cache. |
-| BIOSPHERE II | Grazing, planting deadlines, wheel-fed root beds and Rainward owl flights to measured fresh growth. | A 13-column projection plus up to four wheel beds. Existing catchments own flowing water. The survey never creates extra liquid. |
+| BIOSPHERE II | Grazing, planting deadlines, wheel-fed root beds, Watersign channels fed from the live catchment and Rainward owl flights to measured fresh growth. | A 13-column projection plus up to four wheel beds. Existing catchments own flowing water. The survey never creates extra liquid. |
 | CORTEX | Drystone uses one bounded 4 → 3 → 3 evaluator to score visible forage for eligible daytime grazers. | The 7-route comparison measured p95 22.4 → 22.8 µs. Aiming and boss flanks use deterministic rules. No widespread neural inference or training. |
 | HEREDITAS | Founder drive by habitat and home, then an inherited juvenile trait from two suitable grazers after a deliberate moss offering. | One family in a Unified world. No global generational evolution. |
 | MNEMOSYNE | A Cloudpine owl recalls eligible stumps. Two quiet visits to a young grazer restore a relationship and unlock leading to food. | Countermark also uses two temporary associations to read alternating lateral escapes in two hunts. The optional BRD1 family and BND1 visit records require Seedkin and Pathlight respectively. |

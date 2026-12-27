@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.0.24 · [Watersign](release/v0.0.24.md)
+
+- Channel pond water to an exposed moss root to shorten a new planting. Drain the bank to restore the dry planting rate.
+- See long-session frame gaps, Android thermal severity and a heap snapshot in the Field report.
+- Reopen without changing the growth deadline or adding a new save record.
+
 ## v0.0.23 · [Countermark](release/v0.0.23.md)
 
 - Teach the Reed Regent and Tempest Scribe a pattern, then counter from the one-tile gap.
