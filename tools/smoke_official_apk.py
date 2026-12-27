@@ -108,6 +108,21 @@ def verified_discovery_row(wait, prefix, affliction=None):
     return int(count[1])
 
 
+def launcher_wait(tree):
+    """Recognize only the stock English Pixel Launcher stall on an isolated AVD."""
+    items = list(tree.iter("node"))
+    if not items or any(n.get("package") != "android" for n in items):
+        return None
+    titles = [n for n in items if n.get("resource-id") == "android:id/alertTitle"]
+    waits = [n for n in items if n.get("resource-id") == "android:id/aerr_wait"]
+    if (len(titles) == len(waits) == 1 and
+            titles[0].get("text") == "Pixel Launcher isn't responding" and
+            waits[0].get("text") == "Wait" and waits[0].get("enabled") == "true" and
+            waits[0].get("clickable") == "true"):
+        return waits[0]
+    return None
+
+
 def run(args):
     need(re.fullmatch(r"[a-f0-9]{40}", args.source_commit) and re.fullmatch(r"[1-9][0-9]*", args.workflow_run),
          "Expected exact source revision and workflow ID")
@@ -124,8 +139,9 @@ def run(args):
             raise RuntimeError(f"adb {a[:3]} failed: {p.stderr} {p.stdout if not binary else b''}")
         return p.stdout
     permission_events=0
+    waited_for_launcher=False
     def nodes():
-        nonlocal permission_events
+        nonlocal permission_events, waited_for_launcher
         remote = "/data/local/tmp/vesperwake-signed-ui.xml"
         # A failed dump can leave a previous XML file behind on Android. Never use it.
         adb("shell","rm","-f",remote)
@@ -138,6 +154,16 @@ def run(args):
         # Android's first immersive-mode explanation can temporarily own focus.
         # Dismiss this one system affordance on the verified disposable AVD only.
         if nightfall or getattr(args,"verify_upgrade",False):
+            # The launcher can stall at emulator boot and cover the baseline.
+            # Wait once. Keep the original deadline and every gameplay check.
+            if not waited_for_launcher:
+                action=launcher_wait(tree)
+                if action is not None:
+                    l,t,r,b=xy(action)
+                    stage("Waiting once for the emulator's Pixel Launcher")
+                    waited_for_launcher=True
+                    adb("shell","input","tap",(l+r)//2,(t+b)//2)
+                    return []
             # Some AOSP images ask for the keyboard's contacts permission
             # when a text field first receives focus. Keep the test offline
             # and deny only this specific IME request on the disposable AVD.
