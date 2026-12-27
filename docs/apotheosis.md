@@ -24,6 +24,10 @@
 
 [PR 222](https://github.com/ShamelesAbyss/Vesperwake/pull/222) passed 40 checks. Signed Android 14 preserved two saves across the upgrade and captured the guide and shop. The separate Android 15 journey exercised the household trade and reload. See the [release record](../release/v0.0.28.md).
 
+### Sightglass · the Dreadtide winch
+
+[Walk and render comparisons](horizon.md#the-drowned-beacon) cover the two coasts. TRL1 action 68 on a paid, clear Atlas beacon reuses the swept lift. RRT1 Market word 27 bit 26 is a live waiver for that exact bank. The revision covers price changes even when the player can afford either fare. Rust checks both supports, the light and the living water before payment. Host routes passed on Tiny 51, 70, 117 and 5. The Kotlin review and receipt checks passed. Android still needs to confirm the two cold restarts and copper on seed 51.
+
 ### Bellfoundry · the Aetherstone ascent
 
 [Wind Bells](horizon.md#the-five-wind-bells) connects the existing Unified shelves. Rust reuses the original sky socket and the physical vane. TRL1 HIGH word 24 reports the tier, words 21 and 22 guide the crossing, and the high word of 6 carries the next ring’s live support flags within 80 rows. Fits and gusts still use commands 63 and 64. The fifth shelf refuses another launch. The legacy v4 path and the three new public walks passed. On Large 1430 the journey needed four midair catches. Each walk reopens and rejects duplicate and stale commands.
