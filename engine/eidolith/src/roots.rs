@@ -150,6 +150,7 @@ impl VesperWorld {
             108 => return self.bond_frame(),
             109 => return self.flight_frame(),
             110 => return self.commission_page(),
+            112 | 192..=212 => return self.architect_page(page),
             128..=191 => return self.grove_view_page((page - 160) * 4),
             _ => return p,
         }
@@ -210,6 +211,7 @@ impl VesperWorld {
             return false;
         }
         let page = match v {
+            278 => 112,
             275..=277 if rune == 0 => 110,
             274 if rune == 0 => 108,
             273 if rune == 0 => 106,
@@ -226,7 +228,7 @@ impl VesperWorld {
             _ => return false,
         };
         let p = self.roots_frame(page);
-        let offered = if matches!(page, 106 | 108) {
+        let offered = if matches!(page, 106 | 108 | 112) {
             p[3] == v
         } else if v == crate::kit::LOADOUT {
             // The full kit must match the observed index before validating fit.
@@ -256,6 +258,7 @@ impl VesperWorld {
             106 => self.raise_young(&p),
             108 => self.quiet_visit(&p),
             110 => self.commission_use(&p, v),
+            112 => self.architect_use(&p, rune),
             _ => self.hearth_use(v),
         };
         if ok {

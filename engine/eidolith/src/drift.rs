@@ -7,6 +7,7 @@ use crate::{
     worldforge::world_plan::{BackgroundId, DeepMaterialId, ReservationKind, UndergroundBiomeId},
 };
 use std::collections::{BTreeMap, BTreeSet};
+mod build;
 mod delve;
 mod loft;
 mod span;
