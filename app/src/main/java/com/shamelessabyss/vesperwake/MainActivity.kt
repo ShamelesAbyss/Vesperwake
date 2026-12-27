@@ -5008,6 +5008,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             val n=a.cols*a.rows
             if(continentalRasterScratch.size<2*n) continentalRasterScratch=ByteArray(2*n)
             if(nativeWorldRuntime?.worldSampleViewport(left,top,a.cols,a.rows,continentalRasterScratch,geological=true)!=n) return
+            g.observeContinentalField(left,top,a.cols,a.rows,continentalRasterScratch)
             // A published frame may outlive the next query. Never share scratch.
             var tagged=false
             val tiles=IntArray(n) { i ->
