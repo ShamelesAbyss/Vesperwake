@@ -172,7 +172,29 @@ impl<const HELD: bool> Hike<HELD> {
     }
     fn walk(&mut self, x: i32) {
         let target = f64::from(x) + 0.5;
+        let mut first = None;
+        let mut previous = None;
         for _ in 0..self.limit {
+            let col = self.col();
+            if col.abs_diff(x) <= 128 && previous != Some(col) {
+                previous = Some(col);
+                let h = self.w.roots_frame(119);
+                if let Some(slot) = (0..9).find(|&s| h[1] & (1 << s) != 0 && h[4 + 2*s] == x) {
+                    let pose = (slot, h[5 + 2*slot], (h[3] >> (3*slot)) & 7);
+                    if let Some(old) = first {
+                        assert_eq!(old,pose,"landmark moved while walking");
+                    } else {
+                        println!("SIGHT slot={slot} at={col} goal={x} variant={} discovered={}",pose.2,h[24] & (1<<slot)!=0);
+                        first = Some(pose);
+                    }
+                    assert_eq!(h[25] & (1 << slot) != 0, x < col);
+                    if h[24] & (1 << slot) == 0 {
+                        assert_eq!(&self.w.roots_frame(98)[3+2*slot..5+2*slot], &[0,0]);
+                    }
+                } else {
+                    assert!(first.is_none(),"destination dropped out of a visible approach");
+                }
+            }
             let delta = target - self.w.x;
             if delta.abs() < 0.07 {
                 self.rest();
@@ -276,6 +298,16 @@ impl<const HELD: bool> Hike<HELD> {
         panic!("descent exceeded bound")
     }
     fn visit(&mut self, i: usize) {
+        let skyline = self.w.roots_frame(119);
+        assert_eq!(skyline[0], 0x485a4e31);
+        assert_ne!(skyline[1] & (1 << i), 0);
+        assert_ne!(skyline[24] & (1 << i), 0);
+        assert_eq!(skyline[4 + 2*i], self.w.roots_frame(98)[3 + 2*i]);
+        if i == 1 || i == 7 {
+            assert!(skyline[5 + 2*i] < self.w.roots_frame(98)[4 + 2*i]);
+        } else {
+            assert_eq!(skyline[5 + 2*i], self.w.roots_frame(98)[4 + 2*i]);
+        }
         assert_eq!(
             self.w.roots_frame(98)[2],
             1 + i as i32,
@@ -342,6 +374,7 @@ impl<const HELD: bool> Hike<HELD> {
             pose
         );
         assert_eq!(self.w.roots_frame(31), binding);
+        assert_eq!(self.w.roots_frame(119), skyline);
         assert_eq!(self.w.tool_tier, 2);
         println!(
             "REOPEN site {i} at {},{} mask {:03x}",
