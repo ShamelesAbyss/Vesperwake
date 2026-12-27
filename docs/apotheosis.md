@@ -38,6 +38,8 @@ At a discovered Lantern Supper, a real installed lamp now halves the wait for a 
 
 ### Bedrock · qualification
 
+The new Android 15 journey on `5554b6f5` rejected both unsafe taps, charged once in the clear and reopened twice. All 99 files in the classic, bloom and horizon archives matched their manifests. A follow-up closes a separate window during mounted jumps and tethered ascents. The Continental export limits only the saved upward speed to the existing jump limit. A slot change now waits for the departing writable expedition to confirm a checkpoint.
+
 The first signed candidate at `20f04513` was withheld. On Tiny 52 a westward nudge at either wind bell let a paid brace occupy the hero’s body. The next two writes could leave neither generation readable. Windguard checks the socket before offering and performing the repair. Native export now applies the reader’s pose validation before the save lane can rotate either file. The regression walks from spawn, rejects stale and current taps at the edge, then pays once in the clear and reopens.
 
 The [vault gallery and routes](horizon.md#read-the-walls-of-a-mineral-vault) cover earned timber, mining, physical construction and a return to an empty vault. VLR1 page 123 reads a maximum of three already-paid sector candidates from the VLT1 ledger. Guide, Journal and the Build desk reuse that read. No extra claim action, new marker or cloud data. The wall pass reserves 384 foreground records and uses at most 64 quads. Six software Vulkan comparisons matched wall coverage and left ore visible.
