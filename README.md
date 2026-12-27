@@ -33,6 +33,8 @@ Play as the **Surveyor** or choose a **Hero**. Cut a staircase into a cliff, bui
 
 Open the Bestiary in **Pack → Field report** to study nearby animals. See the illustrations you collected in **Journal → Discoveries → Field album**.
 
+[Crossroads 0.0.33](release/v0.0.33.md) is in development. [Ask the keeper](docs/horizon.md#ask-the-keeper) for a road you haven’t walked.
+
 <details>
 <summary>Earlier releases and expedition tips</summary>
 

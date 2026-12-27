@@ -3481,8 +3481,13 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         WorldLane.worker.execute {
             if(!live())return@execute
             val page=IntArray(28)
-            if(nativeWorldRuntime?.waterRoad(sid,WayfireKiln.PAGE,0,RootsPanel.QUERY,page)==0)
-                WayfireKiln.read(page)?.let { q -> post { if(live())deliver(q) } }
+            val runtime=nativeWorldRuntime ?: return@execute
+            if(runtime.waterRoad(sid,WayfireKiln.PAGE,0,RootsPanel.QUERY,page)==0) {
+                val letter=if(page[27]==1)IntArray(28).takeIf {
+                    runtime.waterRoad(sid,KeeperLetter.PAGE,0,RootsPanel.QUERY,it)==0
+                } else null
+                WayfireKiln.read(page,letter)?.let { q -> post { if(live())deliver(q) } }
+            }
         }
     }
     fun fireKiln(quote:WayfireKiln,item:WayfireKiln.Offer):Boolean {

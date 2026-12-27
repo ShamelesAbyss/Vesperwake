@@ -49,6 +49,26 @@ Each image above uses an actual reopened Rust world and Kotlin art in offscreen 
 
 Open **Map → Guide → Field notes** at a cleared arch or in its terrace. The current tile and guild choose the inscription. Marsh ferry families, millers and high-pass archers remember different crossings. The next line reads the current room. A missing panel shows its coordinate and the remaining bill. A blocked floor takes precedence. No entry stays in the book when the watch leaves the local survey.
 
+#### Ask the keeper
+
+![Stonecutter’s bay, ferryman’s wheel and rigger’s high windows before and after the guild fitted the room](horizon/crossroads-guilds.png)
+
+After restoring a gatehouse, step inside and open **Pack → Kiln → Ask for directions**. Nera remembers the shafts. Orrin knows the waterways and Siv knows the high trails. They can recommend a place you haven’t visited yet, even if you’ve already spent the patrol bounty. Asking never spends an item or uses a map pin. When all nine are in the book, you get to tell the story.
+
+In Unified Tiny −150, clear the watch at 91 and finish the room at 88. Nera sends you a short way west. A raised block at 86 prevents an ordinary jump out under the low roof. Mine the lip from inside. The warning goes away without losing your keeper. Follow the pennant to the crane, cut down to First Light Below and check the Journal. The walking test reached (60, 12), closed the world and recovered the same map entry. This route includes the earlier flint cuts for the roof, so the first few cells of the shaft are already open.
+
+The read-only BILL report on page 124 is bound to the current kiln quote. It checks at most nine real sites, excludes visited entries and gives the local trade preference over a detour of less than 128 columns. It returns a sign, a broad distance band and a flag if either of the two spaces just outside the low eave is blocked. It contains no destination coordinates. It cannot promise an open route across terrain a player may have changed. An invalid report leaves the kiln usable. Only normal arrival updates WAY1.
+
+The gallery uses the existing front wall renderer with a host Vulkan replay. The three trades each use 38 foreground records. Unbuilt and damaged views stayed identical in the 21 corresponding comparisons.
+
+#### A roof you can recognise
+
+![Home skyline before and after the guild work](horizon/crossroads-roofs.png)
+
+The high-detail skyline reads adjacent roof heights from the same connected home survey. A tall tower carries long ribs where a short wing has vents. A coastal terrace stands on piles. Glass bays catch the light on the Vitrial Road. Real roof heights and lamp positions still belong to the build.
+
+[Wings and towers](horizon/crossroads-towers.png) · [Controlled rain](horizon/crossroads-rain.png). Top rows show the previous view. The images use archived HOM1 pages, a reference sky and offscreen Vulkan. The two lowest tiers keep their existing geometry. The 5,120-frame host suite peaked at 69, 110, 143, 143 and 143 records by tier. These numbers count the house alone.
+
 #### On the way home
 
 ![The missing timber behind the stone roof and the corrected room](horizon/waykeeper-timber.png)

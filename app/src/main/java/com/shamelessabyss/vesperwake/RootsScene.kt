@@ -42,6 +42,7 @@ internal fun RootsPanel.soil(b:LumenQuadBatch,mx:Float,my:Float,cx:Double,cy:Dou
     }
     // At most three indices in three nine-bit fields, zero denotes empty.
     var roofs=0
+    var clad=0
     for(i in geology.indices){
         val value=geology[i]
         if(value==0)continue
@@ -79,6 +80,21 @@ internal fun RootsPanel.soil(b:LumenQuadBatch,mx:Float,my:Float,cx:Double,cy:Dou
                 // installed backing, independent of the foreground tile.
                 val c=col-left
                 val r=row-top
+                // Keep the roof queue above intact even when one continuous
+                // paid frontage replaces six individual timber panels.
+                if(rooms.isNotEmpty() && field!=null) {
+                    val id=GuildTimber.bay(rooms,col,row)
+                    if(id>=0) {
+                        val bit=1 shl id
+                        if(clad and bit!=0)continue
+                        val room=rooms[id]
+                        if(col==room.center-1 && row==room.floor-2 &&
+                            GuildTimber.draw(b,room.kind,geology,c,r,tiles,field,cols,rows,tx,ty,x,y,u)) {
+                            clad=clad or bit
+                            continue
+                        }
+                    }
+                }
                 val post=!panel(c-1,r) || !panel(c+1,r)
                 val head=!panel(c,r-1)
                 b.gradient(x,y,x+u,y+u,0xff864433.toInt(),0xff532e31.toInt())

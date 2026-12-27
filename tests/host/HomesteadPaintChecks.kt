@@ -76,6 +76,30 @@ private fun survey() {
     check((1..8).map {picture(home(region=it)).floats.contentHashCode()}.toSet().size==8)
 }
 
+private fun roofTrim() {
+    // Compare shape alone. The marker, stocked boards and every lit
+    // bay keep the same positions even when the roof materials differ.
+    val roof=intArrayOf(0,0,0,3,6,4,5,4,6,3,0,0,0)
+    fun profile(region:Int,lamps:IntArray=IntArray(13))=home(6,region,roof,lamps)
+    fun shape(b:LumenQuadBatch)=(0 until b.count).map { p ->
+        List(4){ b.floats[16*p+it] }
+    }
+    val lit=IntArray(13){if(roof[it]>0)3 else 0}
+    fun forms(budget:Int,d:Double=42.0,lights:IntArray=IntArray(13))=(1..8).map{
+        shape(picture(profile(it,lights),budget=budget,distance=d,room=528))
+    }.distinct().size
+    check(forms(800)==1 && forms(1600)==1)
+    check(forms(2048)==4 && forms(8192,82.0)==1 && forms(8192,lights=lit)==1)
+    for(region in 1..8){
+        val full=picture(profile(region),tick=47,rain=true,room=528)
+        val paid=picture(profile(region,lit),tick=47,rain=true,room=528)
+        check((0 until full.count).none { full.floats[16*it+8]==1f && full.floats[16*it+9]==241/255f })
+        check((0 until paid.count).count { paid.floats[16*it+8]==1f && paid.floats[16*it+9]==241/255f }==7)
+        val blocked=picture(profile(region),room=527)
+        check(same(blocked,picture(profile(region),budget=1600)))
+    }
+}
+
 private fun limits() {
     val h=home()
     for(f in listOf(null,home(boards=7),home(region=0),home(roof=IntArray(12)),home(lamps=IntArray(14)),
@@ -102,6 +126,7 @@ private fun limits() {
 
 fun main() {
     survey()
+    roofTrim()
     limits()
     val saw=home(6,4,IntArray(13){if(it%2==0)11 else 3},IntArray(13){12})
     val shutters=home(6,4,IntArray(13){11},IntArray(13))

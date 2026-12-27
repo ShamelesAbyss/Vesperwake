@@ -118,15 +118,58 @@ internal object HomesteadPaint {
                 val lower=if(i==left)0f else roof[i-1]*8f
                 if(lower<h)cut(a,max(1f,lower),a+1.1f,h-2,fade(oak,glaze))
                 else cut(a,h-3.2f,a+8,h-2,fade(shade,glaze))
-                // Trade the four unused lamp strokes on an unlit column
-                // for a shuttered loft and a broken line of roof tiles.
+                // Spend only the four unused lamp strokes. The registered
+                // site's climate and the two connected shoulders shape the
+                // trim, even when the player is in a different biome.
                 if(lamps[i]==0 && h>=24){
-                    cut(a+1,h-1.7f,a+3.5f,h-.7f,fade(cap,glaze))
-                    if(h>=32){
-                        val sill=h-11
-                        cut(a+2,sill,a+6,sill+6,fade(shade,glaze))
-                        cut(a+3,sill,a+5,sill+4.5f,fade(beam,glaze))
-                        cut(a+1,sill-1,a+7,sill,fade(oak,glaze))
+                    val eastHeight=if(i==right)0f else roof[i+1]*8f
+                    val tower=h>max(lower,eastHeight)
+                    val inset=fade(shade,glaze)
+                    val trim=fade(rim,glaze)
+                    val eave=fade(cap,glaze)
+                    if(h==24f) {
+                        // Reserve the stock and door bays. On low outlying
+                        // wetland walls the single available stroke is a pile.
+                        if((house.region==1 || house.region>=7) && i !in 5..6)
+                            cut(a+1,1f,a+3,h-2,trim,eave)
+                        else cut(a+1,h-4,a+7,h-2,eave)
+                    } else if(h<min(lower,eastHeight)) {
+                        // Recessed bays vent sideways under their neighbours.
+                        cut(a+1,h-12,a+7,h-3,inset)
+                        cut(a+1,h-11,a+7,h-9,eave)
+                        cut(a+1,h-8,a+7,h-6,eave)
+                        cut(a+1,h-5,a+7,h-3,trim,eave)
+                    } else when(house.region){
+                        1,7,8 -> { // Tidal piles and a lashed, stepped rail.
+                            val post=a+if(lower<h)1f else 5f
+                            val start=if(i in 5..6)18f else 1f
+                            cut(post,start,post+2,h-2,inset)
+                            cut(post,start,post+1,h-3,trim,eave)
+                            cut(a,start+4,a+8,start+6,eave)
+                            cut(a,h-4,a+8,h-2,if(tower)trim else eave)
+                        }
+                        2,5 -> { // Grain vents and sunshades under fired clay.
+                            val sill=max(19f,h-(if(tower)21f else 12f))
+                            cut(a+1,sill,a+7,h-3,inset)
+                            if(tower)cut(a+3,sill,a+5,h-3,eave)
+                            else cut(a+1,h-9,a+7,h-7,eave)
+                            cut(a,h-5,a+8,h-3,trim,eave)
+                            cut(a+1,sill-1,a+7,sill,fade(oak,glaze))
+                        }
+                        3,4 -> { // Ridge timbers step down towards the eaves.
+                            val post=a+when{tower->3f;lower>eastHeight->1f;else->5f}
+                            cut(a,h-5,a+8,h-2,eave,inset)
+                            cut(post-1,18f,post+3,h-4,inset)
+                            cut(post,18f,post+2,h-3,trim,eave)
+                            cut(post-1,h-7,post+3,h-5,fade(oak,glaze))
+                        }
+                        else -> { // Vitrial. Slender cut-glass insets.
+                            val sill=max(19f,h-(if(tower)24f else 14f))
+                            cut(a+1,sill,a+7,h-3,inset)
+                            cut(a+2,sill+1,a+6,h-4,eave,trim)
+                            cut(a+3,sill-1,a+5,h-2,trim,eave)
+                            cut(a+1,sill,a+7,sill+1,trim)
+                        }
                     }
                 }
             }

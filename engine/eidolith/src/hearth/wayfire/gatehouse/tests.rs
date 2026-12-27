@@ -163,6 +163,7 @@ fn build(g: &mut EidolithRuntime, sid: u64, x: i32, c: i32, y: i32, status: i32)
         let f = row(g, x);
         assert_eq!(f[5], (1 << i) - 1);
         assert_eq!(f[7], status);
+        assert_eq!(g.presentation_page(124), [0; 28]);
         assert_eq!(g.vesper().roots_frame(102)[27], 0);
         set(
             g,
@@ -194,8 +195,24 @@ fn run(seed: i64, x: i32) {
     let ready = [x, y, hand, kind, 2, 511, 0, 3];
     assert_eq!(row(&g, x), ready);
     let old = quote(&g);
+    let original = g.vesper().encode_save();
+    let letter = g.presentation_page(124);
+    assert_eq!(original, g.vesper().encode_save());
+    assert_eq!(&letter[..3], &[0x42494c4c, old[1], kind]);
+    assert!(letter[7..].iter().all(|&n| n == 0));
+    let i = (letter[3] - 1) as usize;
+    assert_eq!(g.presentation_page(98)[1] & (1 << i), 0);
+    let land = g.vesper().world_plan().unwrap().watershed.as_ref().unwrap();
+    let (tx, ty) = land.atlas.as_ref().unwrap().places[i];
+    let delta = tx - x;
+    assert_eq!(letter[4], if delta.abs() <= 6 { 0 } else { delta.signum() });
+    println!(
+        "WAYBILL seed={seed} watch={x} guild={kind} clue={i} area={} destination=({tx},{ty})",
+        letter[5]
+    );
     g.vesper_step_tick(0., true);
     assert_eq!(row(&g, x)[7], 4);
+    assert_eq!(g.presentation_page(124), [0; 28]);
     assert_eq!(&g.vesper().roots_frame(102)[26..], [4, 0]);
     assert!(!g.road_use(sid, old[1] as u32, 270, 0));
     wait(&mut g, 30);
@@ -210,12 +227,14 @@ fn run(seed: i64, x: i32) {
     walk(&mut g, c);
     let sid = reopen(&mut g);
     assert_eq!(row(&g, x), ready);
+    assert_eq!(&g.presentation_page(124)[2..6], &letter[2..6]);
     let rev = quote(&g)[1] as u32;
     // Removing just one panel or stone suspends the service. Neither releasing
     // its value nor rebuilding grants another patrol payment.
     for (h, lift, put, missing) in [(1, 7, 6, 2), (3, 8, 3, 128)] {
         set(&mut g, sid, c, y - h, lift);
         assert_eq!(&row(&g, x)[5..], [511 - missing, 0, 1]);
+        assert_eq!(g.presentation_page(124), [0; 28]);
         assert!(!g.road_use(sid, rev, 270, 0));
         set(&mut g, sid, c, y - h, put);
         assert_eq!(row(&g, x), ready);
@@ -241,6 +260,59 @@ fn run(seed: i64, x: i32) {
         (paid[10], paid[14], paid[17]),
         (coins - 8, p[14] - 2, p[17] + 6)
     );
+    if seed == -150 {
+        assert_eq!(&letter[3..6], &[8, -1, 1]);
+        assert_eq!(tx, 60);
+        // The terrace rises just beyond the low west eave. Clear a
+        // two-high doorway in the bank without dismantling the keeper.
+        let sid = reopen(&mut g);
+        walk(&mut g, c - 1);
+        assert_eq!(g.presentation_page(124)[6], 1);
+        for h in [2, 1] {
+            let cell = (c - 2, y - h);
+            if g.vesper().tile(cell.0, cell.1) == TILE_AIR {
+                continue;
+            }
+            for _ in 0..60 {
+                wait(&mut g, 1);
+                let code = g.vesper_work_mine(sid, g.vesper().clock_ticks as u64, cell.0, cell.1);
+                if code == MINE_MINED {
+                    break;
+                }
+                assert_eq!(code, MINE_WORKING);
+            }
+        }
+        assert_eq!(&g.presentation_page(124)[3..7], &[8, -1, 1, 0]);
+        walk(&mut g, tx);
+        let sid = reopen(&mut g);
+        for _ in 0..40 {
+            let foot = (g.vesper().y + 0.72).round() as i32;
+            let page = g.presentation_page(98);
+            if page[1] & 128 != 0 && page[18] == foot {
+                break;
+            }
+            for _ in 0..60 {
+                wait(&mut g, 1);
+                let code = g.vesper_work_mine(sid, g.vesper().clock_ticks as u64, tx, foot);
+                if code == MINE_MINED {
+                    break;
+                }
+                assert_eq!(code, MINE_WORKING, "shaft {tx},{foot}");
+            }
+            wait(&mut g, 35);
+        }
+        let record = g.presentation_page(98);
+        assert_ne!(record[1] & 128, 0);
+        assert_eq!(record[17], 60);
+        assert_eq!((g.vesper().y + 0.72).round() as i32, record[18]);
+        reopen(&mut g);
+        assert_eq!(g.presentation_page(98), record);
+        println!(
+            "BILL_REACHED floor={} tick={}",
+            record[18],
+            g.vesper().clock_ticks
+        );
+    }
 }
 
 #[test]
