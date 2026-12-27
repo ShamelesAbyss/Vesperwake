@@ -31,6 +31,21 @@ impl VesperWorld {
         side != 0 && self.edits.get(&(x + 2 * side, y - 4)) == Some(&TILE_LUMEN)
     }
 
+    // A cast belongs to an exact standing tile. The four-tile discovery
+    // radius would also admit neighbouring banks and player-built shelves.
+    pub(crate) fn supper_lit(&self, bank: (i32, i32)) -> bool {
+        const SUPPER: usize = 3;
+        if self.roots.discoveries & (1 << SUPPER) == 0 {
+            return false;
+        }
+        let Some((atlas, offset)) = self.atlas() else {
+            return false;
+        };
+        let (x, surface) = atlas.places[SUPPER];
+        bank == (x, surface - offset)
+            && self.lamp_installed(x, bank.1, self.lamp_shoulder(x, bank.1))
+    }
+
     pub(super) fn horizon_frame(&self) -> [i32; 28] {
         let mut p = [0; 28];
         let Some((atlas, offset)) = self.atlas() else {

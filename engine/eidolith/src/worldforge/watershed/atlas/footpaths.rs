@@ -599,6 +599,8 @@ fn public_route(size: Size, seed: i64, style: usize) {
     while h.floor() > lip {
         assert!(h.climb(lip));
     }
+    let check_bank = size == Size::Tiny && style == 0;
+    let mut lit = false;
     let mut sign = None;
     let mut direction = if h.col() < 0 { -1 } else { 1 };
     let mut mask = h.w.roots_frame(98)[1];
@@ -668,6 +670,10 @@ fn public_route(size: Size, seed: i64, style: usize) {
             println!("SURFACE_SIGN x={center} y={y} direction={direction}");
         }
         let seen = h.w.roots_frame(98);
+        if !lit && check_bank && seen[1] & 8 != 0 && x == seen[9] && y == seen[10] {
+            h.light_the_bank(seed);
+            lit = true;
+        }
         if seen[1] != mask {
             println!(
                 "SCOUT_MAP x={} y={y} mask={:03x} ticks={}",
@@ -690,6 +696,10 @@ fn public_route(size: Size, seed: i64, style: usize) {
         mask, 0x1fd,
         "surface sweep missed sites {size:?} {seed} mask={mask:03x}"
     );
+    assert!(
+        !check_bank || lit,
+        "walk missed the exact Lantern Supper bank"
+    );
     let shaft = sign.expect("no exposed seven-stone cap between both coasts");
     h.walk(shaft);
     h.dig_to_discovery(1);
@@ -702,6 +712,71 @@ fn public_route(size: Size, seed: i64, style: usize) {
 }
 
 impl<const HELD: bool> Hike<HELD> {
+    // Branch the existing coast-to-coast walk at the recorded bank. All
+    // mining, casting, placement and reloading below use the earned state.
+    // Keep the main route unchanged so the same walker can test both coasts.
+    fn light_the_bank(&self, seed: i64) {
+        use crate::vesper_world::{TILE_LUMEN, TILE_MOSS};
+        let mut h = Hike::<true> {
+            w: self.w.clone(),
+            sid: self.sid,
+            event: self.event,
+            steps: self.steps,
+            limit: self.limit,
+            jumps: self.jumps,
+            dug: self.dug,
+            placed: self.placed,
+        };
+        let (x, y) = (h.col(), h.floor());
+        let before = h.w.roots_frame(119);
+        assert_eq!(before[23] & before[24] & 8, 8);
+        assert_eq!(before[2] & 8, 0);
+        let hand = if before[22] & 8 == 0 { -1 } else { 1 };
+        let post = (x + hand * 2, y - 4);
+        let moss = TILE_MOSS as usize;
+        let lamp = TILE_LUMEN as usize;
+        let stock = h.w.inventory;
+        for dx in [1, 2] {
+            assert_eq!(h.w.tile(x - dx, y), TILE_MOSS);
+            assert!(h.mine(x - dx, y));
+        }
+        assert_eq!(h.w.inventory[moss], stock[moss] + 2);
+        let reel = |h: &mut Hike<true>, lit: bool| {
+            let offer = h.w.roots_frame(3);
+            assert!(offer[3..7].contains(&169));
+            assert_eq!(offer[27] & (1 << 25) != 0, lit);
+            let wait = if h.w.weather_is_rain(x) { 60 } else { 120 };
+            let delay = if lit { wait / 2 } else { wait };
+            assert!(h.w.roots_use(h.sid, offer[1] as u32, 169));
+            for _ in 0..delay {
+                assert_eq!(h.w.roots_frame(3)[27] & 1024, 0);
+                h.step(0., false);
+            }
+            let bite = h.w.roots_frame(3);
+            assert_ne!(bite[27] & 1024, 0);
+            assert!(h.w.roots_use(h.sid, bite[1] as u32, 170));
+            assert!(!h.w.roots_use(h.sid, bite[1] as u32, 170));
+            delay
+        };
+        let first = reel(&mut h, false);
+        assert_eq!(h.w.inventory[lamp], stock[lamp] + 1);
+        h.event += 1;
+        assert_eq!(
+            h.w.place(h.sid, h.event, post.0, post.1, TILE_LUMEN),
+            PLACE_READY
+        );
+        assert_eq!(h.w.inventory[lamp], stock[lamp]);
+        let bytes = h.w.encode_save();
+        h.sid += 1;
+        h.w = VesperWorld::decode_save(&bytes, h.sid).unwrap();
+        assert_eq!(h.w.encode_save(), bytes);
+        assert_ne!(h.w.roots_frame(119)[2] & 8, 0);
+        let second = reel(&mut h, true);
+        assert_eq!(h.w.inventory[moss], stock[moss]);
+        assert_eq!(h.w.inventory[lamp], stock[lamp] + 1);
+        println!("LIT_BANK seed={seed} at {x},{y} lamp={post:?} arrival={} waits={first},{second} earned=1", self.steps);
+    }
+
     fn earn_pick(&mut self, bore: i32, depth: i32) {
         // First Light Below has flint in its cap, then copper on the
         // west wall. Earn the pick before going down to Honey Saint.
