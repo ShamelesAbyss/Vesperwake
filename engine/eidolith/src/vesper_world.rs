@@ -59,7 +59,7 @@ pub const BELL_RETREATED: i32 = 8;
 pub const HZ: i64 = 60;
 pub const MAX_EDITS: usize = 8192;
 /// Reserved independently from build edits, when a natural ore cell is first cut.
-pub const MAX_DEPLETED_VEINS: usize = 8192;
+pub const MAX_DEPLETED_VEINS: usize = 20_480;
 pub const SWITCHBACK_STONE_COST: i32 = 3;
 pub const CAMP_MOSS_COST: i32 = 2;
 pub const CAMP_STONE_COST: i32 = 1;
@@ -1529,7 +1529,7 @@ impl VesperWorld {
             3u32
         };
         let cap = match version {
-            6 => 104 + 5 * self.edits.len() + 4 * self.depleted_veins.len(),
+            6 => vein_save::size(self.edits.len(), self.depleted_veins.len()),
             5 => 104 + 9 * self.edits.len(),
             4 => 90 + 9 * self.edits.len(),
             _ => 74 + 9 * self.edits.len(),
@@ -1672,19 +1672,20 @@ impl VesperWorld {
             4 => 90usize,
             _ => 104usize,
         };
-        let (n, veins, stride) = if version == 6 {
-            ((counts & 0xffff) as usize, (counts >> 16) as usize, 5)
+        let (n, veins) = if version == 6 {
+            ((counts & 0xffff) as usize, (counts >> 16) as usize)
         } else {
-            (counts as usize, 0, 9)
+            (counts as usize, 0)
         };
         if n > MAX_EDITS || veins > MAX_DEPLETED_VEINS || (version == 6 && veins == 0)
-            || bytes.len() != header_and_tail + n * stride + veins * 4
+            || bytes.len() != if version == 6 { vein_save::size(n, veins) } else { header_and_tail + n * 9 }
         {
             return Err("edit count mismatch");
         }
+        let mut positions = vein_save::Positions::read(body, &mut cur, if version == 6 { n } else { 0 })?;
         for _ in 0..n {
             let (tx, ty) = if version == 6 {
-                let p = w.unpack_cell(read_u32(&mut cur)?)?;
+                let p = w.unpack_cell(positions.next(body, &mut cur)?)?;
                 if w.edits.last_key_value().is_some_and(|(last, _)| *last >= p) {
                     return Err("unsorted edit journal");
                 }
@@ -1713,8 +1714,7 @@ impl VesperWorld {
             }
         }
         if version == 6 {
-            w.read_vein_journal(&body[cur..cur + veins * 4])?;
-            cur += veins * 4;
+            w.read_vein_journal(body, &mut cur, veins)?;
         }
         if version >= 2 {
             w.clock_ticks = read_i64(&mut cur)?;

@@ -71,14 +71,14 @@ class Sandbox(val seed: Long) {
         const val SWITCHBACK_STONE_COST = 3
         const val HZ = 60
         const val MAX_EDITS = 8192
-        private const val MAX_DEPLETED_VEINS = 8192
+        private const val MAX_DEPLETED_VEINS = 20480
         private val continentalHeights = intArrayOf(512, 768, 1024, 1536, 2048, 3072, 4096)
 
         internal fun validVeinFrame(counts: Int, length: Int): Boolean {
             val edits = counts and 65535
             val veins = counts ushr 16
             return edits <= MAX_EDITS && veins in 1..MAX_DEPLETED_VEINS &&
-                length == 104 + 5 * edits + 4 * veins
+                length == VeinPositions.size(edits, veins)
         }
         const val DAY_TICKS = 14_400L
         const val WEATHER_TICKS = 1_800L
@@ -141,11 +141,12 @@ class Sandbox(val seed: Long) {
             if (version == 6) require(validVeinFrame(counts, bytes.size))
             else require(n in 0..MAX_EDITS && bytes.size == (when(version) { 1 -> 65; 2 -> 73; 3 -> 74; 4 -> 90; else -> 104 }) + n * 9)
             var previous = -1
+            val positions = if (version == 6) VeinPositions(b, n) else null
             repeat(n) {
                 val x: Int
                 val y: Int
-                if (version == 6) {
-                    val word = b.int
+                if (positions != null) {
+                    val word = positions.read()
                     require(word > previous)
                     previous = word
                     val pos = world.unpackCell(word, size)
@@ -167,8 +168,9 @@ class Sandbox(val seed: Long) {
             if (version == 6) {
                 previous = -1
                 var restored = false
+                val markers = VeinPositions(b, spent)
                 repeat(spent) {
-                    val word = b.int
+                    val word = markers.read()
                     require(word > previous)
                     previous = word
                     val pos = world.unpackCell(word, size)
@@ -1032,17 +1034,24 @@ class Sandbox(val seed: Long) {
             roadJournal != null -> 4
             else -> 3
         }
-        val extra = when (version) { 5, 6 -> 30; 4 -> 16; else -> 0 }
-        val records = if (version == 6) 5 * edits.size + 4 * depleted.size else 9 * edits.size
-        val bytes = ByteArray(74 + extra + records)
+        val bytes = ByteArray(when (version) {
+            6 -> VeinPositions.size(edits.size, depleted.size)
+            5 -> 104 + 9 * edits.size
+            4 -> 90 + 9 * edits.size
+            else -> 74 + 9 * edits.size
+        })
         val b = ByteBuffer.wrap(bytes)
         b.putInt(MAGIC).putInt(version).putLong(seed).putDouble(x).putDouble(y).putDouble(vy).put((if (jumpHeld) 1 else 0).toByte())
         for (i in Tile.MOSS.ordinal..Tile.LUMEN.ordinal) b.putInt(inventory[i])
         if (version == 6) {
             b.putInt((depleted.size shl 16) or edits.size)
-            for ((k, v) in edits.entries.sortedBy { packClassic(it.key) })
-                b.putInt(packClassic(k)).put(v.ordinal.toByte())
-            for (word in depleted) b.putInt(word)
+            val positions = VeinPositions(b, edits.size, writing = true)
+            for ((k, v) in edits.entries.sortedBy { packClassic(it.key) }) {
+                positions.write(packClassic(k))
+                b.put(v.ordinal.toByte())
+            }
+            val markers = VeinPositions(b, depleted.size, writing = true)
+            for (word in depleted) markers.write(word)
         } else {
             b.putInt(edits.size)
             for ((k, v) in edits.toSortedMap()) b.putInt((k shr 32).toInt()).putInt(k.toInt()).put(v.ordinal.toByte())

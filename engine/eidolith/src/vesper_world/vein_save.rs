@@ -1,11 +1,96 @@
 //! VSPR v6 changes only the edit section. Its two u16 counts (depleted, edits)
-//! precede sorted (cell:u32, tile:u8) edits and sorted depleted cells (u32).
+//! precede sorted (cell, tile:u8) edits and sorted depleted cells.
 //! All occupied deposits are included, so even a structural reader can enforce
 //! both independent limits. The v5 inventory, pose, tail and CRC are unchanged.
 use super::{VesperWorld, MAX_DEPLETED_VEINS, MAX_EDITS, MAX_SAVE_LENGTH};
 use crate::materials::CanonicalMaterial;
 
-const _: () = assert!(104 + 5 * MAX_EDITS + 4 * MAX_DEPLETED_VEINS <= MAX_SAVE_LENGTH);
+// Up to 2048 records, write each position verbatim. Larger sorted lists
+// split the 30-bit position at bit 16 (Elias–Fano). Store bit i + high[i]
+// for record i, then the low u16 of each position in its original row.
+// The bitmap has exactly n set bits. No escape codes or variable loops
+// controlled by unchecked save data. All bytes remain under the VSPR CRC.
+const LAST_HIGH: usize = (1 << 14) - 1;
+const fn bitmap_len(n: usize) -> usize {
+    if n <= 2048 {
+        0
+    } else {
+        (LAST_HIGH + n + 7) / 8
+    }
+}
+
+const fn coords(n: usize) -> usize {
+    if n <= 2048 {
+        n * 4
+    } else {
+        n * 2 + bitmap_len(n)
+    }
+}
+
+pub(super) const fn size(edits: usize, veins: usize) -> usize {
+    104 + edits + coords(edits) + coords(veins)
+}
+
+const _: () = assert!(size(MAX_EDITS, MAX_DEPLETED_VEINS) <= MAX_SAVE_LENGTH);
+
+fn reserve_map(out: &mut Vec<u8>, n: usize) -> Option<usize> {
+    let start = out.len();
+    let len = bitmap_len(n);
+    out.resize(start + len, 0);
+    (len > 0).then_some(start)
+}
+
+fn write_position(out: &mut Vec<u8>, map: Option<usize>, index: usize, word: u32) {
+    if let Some(start) = map {
+        let bit = index + (word >> 16) as usize;
+        out[start + bit / 8] |= 1 << (bit % 8);
+        out.extend_from_slice(&(word as u16).to_be_bytes());
+    } else {
+        out.extend_from_slice(&word.to_be_bytes());
+    }
+}
+
+pub(super) struct Positions<'a> {
+    map: &'a [u8],
+    bit: usize,
+    index: usize,
+}
+
+impl<'a> Positions<'a> {
+    pub(super) fn read(bytes: &'a [u8], cur: &mut usize, n: usize) -> Result<Self, &'static str> {
+        let end = *cur + bitmap_len(n);
+        let map = bytes.get(*cur..end).ok_or("short coordinate bitmap")?;
+        if !map.is_empty() && map.iter().map(|b| b.count_ones() as usize).sum::<usize>() != n {
+            return Err("invalid coordinate bitmap");
+        }
+        *cur = end;
+        Ok(Self {
+            map,
+            bit: 0,
+            index: 0,
+        })
+    }
+
+    pub(super) fn next(&mut self, bytes: &[u8], cur: &mut usize) -> Result<u32, &'static str> {
+        if self.map.is_empty() {
+            let word = bytes.get(*cur..*cur + 4).ok_or("short position")?;
+            *cur += 4;
+            return Ok(u32::from_be_bytes(word.try_into().unwrap()));
+        }
+        while self.map.get(self.bit / 8).ok_or("missing position")? & (1 << (self.bit % 8)) == 0 {
+            self.bit += 1;
+        }
+        let high = self.bit - self.index;
+        if high > LAST_HIGH {
+            return Err("nonzero coordinate padding");
+        }
+        self.bit += 1;
+        self.index += 1;
+        let low = bytes.get(*cur..*cur + 2).ok_or("short low position")?;
+        *cur += 2;
+        Ok(((high as u32) << 16) | u32::from(u16::from_be_bytes(low.try_into().unwrap())))
+    }
+}
 
 impl VesperWorld {
     pub(super) fn ore(mat: CanonicalMaterial) -> bool {
@@ -47,26 +132,33 @@ impl VesperWorld {
     pub(super) fn write_vein_journal(&self, out: &mut Vec<u8>) {
         out.extend_from_slice(&(self.depleted_veins.len() as u16).to_be_bytes());
         out.extend_from_slice(&(self.edits.len() as u16).to_be_bytes());
-        for (&pos, &tile) in &self.edits {
-            out.extend_from_slice(&self.pack_cell(pos).to_be_bytes());
+        let map = reserve_map(out, self.edits.len());
+        for (index, (&pos, &tile)) in self.edits.iter().enumerate() {
+            write_position(out, map, index, self.pack_cell(pos));
             out.push(tile);
         }
-        for &pos in &self.depleted_veins {
-            out.extend_from_slice(&self.pack_cell(pos).to_be_bytes());
+        let map = reserve_map(out, self.depleted_veins.len());
+        for (index, &pos) in self.depleted_veins.iter().enumerate() {
+            write_position(out, map, index, self.pack_cell(pos));
         }
     }
 
-    pub(super) fn read_vein_journal(&mut self, bytes: &[u8]) -> Result<(), &'static str> {
+    pub(super) fn read_vein_journal(
+        &mut self,
+        bytes: &[u8],
+        cur: &mut usize,
+        total: usize,
+    ) -> Result<(), &'static str> {
         // The caller already inferred every spent deposit still covered by an
         // edit. Require those exact coordinates in the explicit list as well.
         let implicit = self.depleted_veins.len();
-        let total = bytes.len() / 4;
         if total <= implicit {
             return Err("no restored vein");
         }
         let mut previous = None;
-        for bytes in bytes.chunks_exact(4) {
-            let pos = self.unpack_cell(u32::from_be_bytes(bytes.try_into().unwrap()))?;
+        let mut positions = Positions::read(bytes, cur, total)?;
+        for _ in 0..total {
+            let pos = self.unpack_cell(positions.next(bytes, cur)?)?;
             if previous.is_some_and(|p| p >= pos) {
                 return Err("unsorted vein journal");
             }
@@ -107,7 +199,8 @@ mod tests {
         }
         w.inventory[TILE_STONE as usize] = 1;
         let bytes = w.encode_save();
-        assert_eq!(bytes.len(), MAX_SAVE_LENGTH);
+        assert_eq!(bytes.len(), 73_320);
+        assert!(bytes.len() <= MAX_SAVE_LENGTH);
         let mut w = VesperWorld::decode_save(&bytes, 2).unwrap();
         assert_eq!(w.encode_save(), bytes);
         let pose = (w.x, w.y);

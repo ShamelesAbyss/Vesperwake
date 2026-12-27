@@ -61,8 +61,8 @@ internal fun checkVeinReadback(dir: SlotDirectory) {
         reject(bad)
     }
     reject(restored.copyOf().also { it[end - 1] = (it[end - 1].toInt() xor 1).toByte() })
-    check(Sandbox.validVeinFrame(0x20002000, Sandbox.MAX_SAVE_LENGTH))
-    check(!Sandbox.validVeinFrame(0x20012000, Sandbox.MAX_SAVE_LENGTH + 4))
-    check(!Sandbox.validVeinFrame(0x20002001, Sandbox.MAX_SAVE_LENGTH + 5))
+    check(Sandbox.validVeinFrame(0x50002000, 73320) && 73320 <= Sandbox.MAX_SAVE_LENGTH)
+    check(!Sandbox.validVeinFrame(0x50012000, VeinPositions.size(8192, 20481)))
+    check(!Sandbox.validVeinFrame(0x50002001, VeinPositions.size(8193, 20480)))
     println("VEIN_SAVE_PASS v5 -> v6 same-world commit, verified slots, Classic portable, malformed journals")
 }
