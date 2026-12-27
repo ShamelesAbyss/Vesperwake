@@ -4,6 +4,7 @@ package com.shamelessabyss.vesperwake
 /** Wire validation. The native tests supply live animals, payment and replay checks. */
 internal object SeedkinChecks {
     fun verify() {
+        FieldBestiaryChecks.verify()
         val flight=intArrayOf(0x464c5431,1,20,8,9,-8,12,8,12,8,144,100,60,6).copyOf(28)
         val moth=checkNotNull(FlightReading.read(flight))
         check("Mirror moth" in moth.heading && "Dreadtide" in moth.detail)

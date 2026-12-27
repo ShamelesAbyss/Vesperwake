@@ -4,7 +4,8 @@ package com.shamelessabyss.vesperwake
 /** Read-only observations from one paused world. Only a current, complete
  * offer can cross back into the world lane. Rust validates it again there. */
 internal class FieldFamily private constructor(
-    val heading:String, val message:String, val revision:Int, val ready:Boolean, val nest:NightStores.Location?
+    val heading:String, val message:String, val revision:Int, val ready:Boolean, val nest:NightStores.Location?,
+    val kind:Int
 ) {
     companion object {
         const val PAGE=106
@@ -43,7 +44,7 @@ internal class FieldFamily private constructor(
             }
             val home=if(stage>=5 && NightHeading.inBounds(p[10],p[11]-1))
                 NightStores.Location("Nest",p[10],p[11]-1) else null
-            return FieldFamily(name?.let { "$it   ·   Family" } ?: "Nesting ground",message,p[1],stage==4,home)
+            return FieldFamily(name?.let { "$it   ·   Family" } ?: "Nesting ground",message,p[1],stage==4,home,if(stage>=3)p[6] else 0)
         }
     }
 }
