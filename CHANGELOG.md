@@ -1,5 +1,12 @@
 # Changelog
 
+## In development · [Horizon 0.0.30](release/v0.0.30.md)
+
+- Follow nine Atlas pennants to real places. Earn local plans, restore shelters and light the Honey Saint chapel.
+- Draw paid rooms, bridges and stairs. See a registered roof from a distance.
+- Customize the belt and field prompts, inspect offers before paying and follow mineral receipts back to the workshop.
+- Track the seasonal skyline, positional cues, shared-region transition fix and Continental lamp correction in the [Horizon evidence](docs/horizon.md).
+
 ## v0.0.29 · [Kinroot](release/v0.0.29.md)
 
 - Follow a young grazer to a stump. Plant with its help and keep the growth deadline across saves.

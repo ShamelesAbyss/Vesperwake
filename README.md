@@ -23,6 +23,8 @@ Play as the **Surveyor** or choose a **Hero**. Cut a staircase into a cliff, bui
 
 Open the Bestiary in **Pack → Field report** to study nearby animals. See the illustrations you collected in **Journal → Discoveries → Field album**.
 
+[Horizon 0.0.30](release/v0.0.30.md) is in development. Its forked pennants point to real Atlas destinations. [See the gallery and replay notes](docs/horizon.md).
+
 [Kinroot 0.0.29](release/v0.0.29.md) is in development. Follow a young grazer to a stump, or open **Pack → House plan** to check a cabin before you build.
 
 [Hearth 0.0.28](release/v0.0.28.md) is in qualification. Its merchants offer Lumen, healing and copper at registered homes.
