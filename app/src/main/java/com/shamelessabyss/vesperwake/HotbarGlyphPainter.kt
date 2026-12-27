@@ -3,22 +3,53 @@ package com.shamelessabyss.vesperwake
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.drawable.Drawable
 import com.shamelessabyss.vesperwake.core.HotbarGlyph
 
 /** Visual cell only. Input layout owns hit zones and accessibility nodes. */
 internal class HotbarGlyphPainter {
     private val path=Path()
     private val p=Paint(Paint.ANTI_ALIAS_FLAG)
-    fun draw(c:Canvas,left:Float,top:Float,size:Float,glyph:HotbarGlyph,selected:Boolean,unavailable:Boolean,focused:Boolean=false) {
+    fun draw(c:Canvas,left:Float,top:Float,size:Float,glyph:HotbarGlyph,selected:Boolean,unavailable:Boolean,
+             focused:Boolean=false,badge:Drawable?=null,weapon:Boolean=false) {
         if(!size.isFinite() || size<=0f || !left.isFinite() || !top.isFinite()) return
         val edge=size*.075f
         p.style=Paint.Style.FILL
-        p.color=0xd0201831.toInt()
+        val quiet=badge!=null && unavailable && !selected && !focused
+        p.color=when {
+            quiet -> 0x6a211d32
+            selected -> 0xef342747.toInt()
+            else -> 0xd0201831.toInt()
+        }
         c.drawRoundRect(left,top,left+size,top+size,size*.16f,size*.16f,p)
-        p.color=if(selected) 0xffffd6a5.toInt() else 0xaa9b83b3.toInt()
+        p.color=if(selected) 0xffffd6a5.toInt() else if(quiet)0x587e6a91 else 0xaa9b83b3.toInt()
         p.style=Paint.Style.STROKE
         p.strokeWidth=size*(if(selected) .07f else .025f)
         c.drawRoundRect(left+edge,top+edge,left+size-edge,top+size-edge,size*.15f,size*.15f,p)
+        if(badge!=null) {
+            // Shared illustrated Pack badges. Keep the counter and active
+            // chevron clear of the central silhouette even at 48 dp.
+            val focus=if(quiet).48f else if(weapon).78f else .68f
+            val shift=if(glyph==HotbarGlyph.PICK)0f else -.055f
+            val x=left+size*(.5f-focus/2)
+            val y=top+size*(.5f-focus/2+shift)
+            val span=(size*focus).toInt()
+            badge.setBounds(x.toInt(),y.toInt(),x.toInt()+span,y.toInt()+span)
+            badge.alpha=if(quiet)128 else 255
+            badge.draw(c)
+            if(selected) {
+                p.style=Paint.Style.FILL
+                p.color=0xffffce79.toInt()
+                val cx=left+size*.5f
+                for(i in 0..2) {
+                    val half=size*(.095f-i*.031f)
+                    val ty=top+size*(.055f+i*.03f)
+                    c.drawRect(cx-half,ty,cx+half,ty+size*.032f,p)
+                }
+            }
+            if(focused)drawFocus(c,left,top,size)
+            return
+        }
         val inset=size*.20f
         val span=size-2*inset
         path.rewind()
