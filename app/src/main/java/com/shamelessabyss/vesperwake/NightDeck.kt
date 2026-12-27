@@ -138,6 +138,33 @@ internal class NightDeck(context:Context,private val portrait:HeroPreview,privat
     }
     // Rings use measured child bounds, including mirrored, resized and
     // individually moved buttons. No touch layer and no animation clock.
+    private var cue=""
+    private val caption=Paint(Paint.ANTI_ALIAS_FLAG).apply{
+        textAlign=Paint.Align.CENTER
+        typeface=android.graphics.Typeface.create(android.graphics.Typeface.SERIF,android.graphics.Typeface.BOLD)
+    }
+    fun contextual(label:String){
+        if(cue==label)return
+        cue=label
+        interact.contentDescription=if(cue.isEmpty())"Interact" else "Interact · $label"
+        interact.tooltipText=if(cue.isEmpty())"Hold for actions" else "$label · hold for actions"
+        invalidate()
+    }
+    private fun drawCue(c:Canvas){
+        if(cue.isEmpty() || interact.visibility!=VISIBLE || interact.width==0)return
+        val d=resources.displayMetrics.density
+        val x=interact.left+interact.width*.5f
+        val y=(interact.bottom+11*d).coerceAtMost(height-10*d)
+        caption.textSize=minOf(13*d,interact.width*.24f)
+        val half=caption.measureText(cue)*.5f+6*d
+        val cx=x.coerceIn(half,maxOf(half,width-half))
+        caption.color=0xe61c1832.toInt()
+        caption.alpha=(interact.alpha*222).toInt()
+        c.drawRoundRect(cx-half,y-10*d,cx+half,y+10*d,6*d,6*d,caption)
+        caption.color=0xffffdd9b.toInt()
+        caption.alpha=(interact.alpha*255).toInt()
+        c.drawText(cue,cx,y-(caption.ascent()+caption.descent())*.5f,caption)
+    }
     private fun rim(c:Canvas,v:Button,progress:Float=0f,ink:Int=0xff8bf8de.toInt()) {
         if(v.visibility!=VISIBLE || v.width<=0 || v.height<=0)return
         val x=v.left+v.width*.5f
@@ -231,6 +258,7 @@ internal class NightDeck(context:Context,private val portrait:HeroPreview,privat
         } else rim(canvas,use,recovery.toFloat()/recoveryMax,0xffffc675.toInt())
         dial.draw(canvas,use)
         rim(canvas,interact)
+        drawCue(canvas)
     }
     private var deckBounds:NightLayout?=null
     init {

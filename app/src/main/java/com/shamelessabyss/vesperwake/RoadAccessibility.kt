@@ -33,7 +33,7 @@ internal class RoadAccessibility(
     private var focused = 0
     private var hovered = 0
 
-    fun publish(state: WaterRoad?, x: Float = 0f, y: Float = 0f, w: Float = 0f, h: Float = 0f, compact:Boolean=false) {
+    fun publish(state: WaterRoad?, x: Float = 0f, y: Float = 0f, w: Float = 0f, h: Float = 0f, compact:Boolean=false,ribbon:FieldRibbon?=null) {
         val previous = zones
         val last = published
         val sameStyle=compact==shortcutsShown
@@ -60,7 +60,12 @@ internal class RoadAccessibility(
             fun zone(start: Float, end: Float, side: Int, label: String = road.prompt()) =
                 Zone(road.verb * 4 + side, label,
                     Rect((x + w * start).roundToInt(), t, (x + w * end).roundToInt(), b), side)
-            if(compact && road.quietTrail) {
+            if(ribbon!=null){
+                val count=ribbon.items.size
+                zones=ribbon.items.mapIndexed { i,key->
+                    Zone(key.id,key.label,Rect((x+w*i/count).roundToInt(),t,(x+w*(i+1)/count).roundToInt(),b),key.side)
+                } + listOfNotNull(road.roots?.let { Zone(45000,it.title+"  "+it.detail+"  "+it.status,Rect(strip),0) })
+            } else if(compact && road.quietTrail) {
                 val n=road.shortcutCount
                 zones=List(n) { i ->
                     val side=road.shortcut(i)
@@ -75,7 +80,7 @@ internal class RoadAccessibility(
                         Rect((x+w*(side-3)/3).roundToInt(),b,(x+w*(side-2)/3).roundToInt(),(y+h*2).roundToInt()),side)
                 } else emptyList()
                 val roots=road.roots
-                val menu=if(roots!=null)(6 until 10+roots.tabCount).mapNotNull{ side->
+                val menu=if(roots!=null && roots.dead)(6 until 10+roots.tabCount).mapNotNull{ side->
                     val target=roots.navigation(side)
                     if(!roots.enabled(target))null else {
                         val count=if(side>=10)roots.tabCount else 4
