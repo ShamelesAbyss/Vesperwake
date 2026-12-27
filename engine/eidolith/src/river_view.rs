@@ -11,6 +11,8 @@ use crate::{
 use std::sync::Mutex;
 
 mod hyperion;
+#[cfg(test)]
+mod pan_routes;
 
 #[derive(Default)]
 pub(crate) struct RiverView(Mutex<Option<Window>>);
@@ -168,11 +170,22 @@ impl VesperWorld {
         s.counts[3] += after.cells_reused - before.cells_reused;
         s.counts[4] += after.strip_updates - before.strip_updates;
         s.counts[6] += after.no_op_hits - before.no_op_hits;
-        // O(visible columns × log edits + visible edits). Never traverse an
-        // arbitrarily long excavated shaft just because its x coordinate fits.
+        // The journal is ordered by (column, row). Keep the same cursor
+        // through visible entries, skipping untouched columns for free.
+        // Seek over the rest of a buried shaft or an overhead tower:
+        // each seek advances the lower bound by at least one column.
+        // This needs at most w seeks, even through solid excavation.
         if !self.edits.is_empty() {
-            for x in left..=right {
-                for (&(_, y), &tile) in self.edits.range((x, top)..=(x, bottom)) {
+            let end = (right, bottom);
+            let mut edits = self.edits.range((left, top)..=end);
+            while let Some((&(x, y), &tile)) = edits.next() {
+                if y < top {
+                    edits = self.edits.range((x, top)..=end);
+                } else if y > bottom {
+                    // At the final column the upper bound already excludes
+                    // this case, so x + 1 always fits even at i32::MAX.
+                    edits = self.edits.range((x + 1, top)..=end);
+                } else {
                     out[(y - top) as usize * w + (x - left) as usize] = tile;
                     s.counts[7] += 1;
                 }
