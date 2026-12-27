@@ -39,7 +39,7 @@ jobs:
           (cd tools && python3 -m unittest test_nightfall_upgrade)
           sdkmanager "build-tools;35.0.0"
           curl -fLsS --retry 3 -O https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.32/Vesperwake-v0.0.32-android.apk
-          echo 'bb47f1eae63e295913386c643035d1e96f5274c536834288d247e973330afde0  Vesperwake-v0.0.32-android.apk' | sha256sum -c -
+          echo 'b95a0936cb1ac0c1cdcd31f8872a06829ebd3bad44d6cc2a3dd6c1bf33099c4a  Vesperwake-v0.0.32-android.apk' | sha256sum -c -
           python3 tools/verify_apk.py Vesperwake-v0.0.32-android.apk --kind release --build-tools "$ANDROID_HOME/build-tools/35.0.0" --owner-cert 4a7206a2417cbe0369b512351d5523f12bd4766003e2646587770a4438b3b47f --result baseline-identity.json
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
