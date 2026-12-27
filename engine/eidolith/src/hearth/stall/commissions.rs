@@ -26,7 +26,7 @@ impl VesperWorld {
         let Some(stall) = self.occupied_stall() else {
             return p;
         };
-        let (x, y) = self.home();
+        let (x, y) = self.stall_position();
         if !self.hearth_reach((x, y - 1)) {
             return p;
         }

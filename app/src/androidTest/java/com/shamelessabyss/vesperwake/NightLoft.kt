@@ -15,7 +15,8 @@ internal object NightLoft {
         start: DrawnPrisma,
         hit: (String) -> Unit,
         labels: () -> List<String>,
-        photo: (String) -> Unit
+        photo: (String) -> Unit,
+        openFromVerifiedStall: (() -> Unit)? = null
     ) {
         check(route == "camp" || route == "homecheck")
         check(start.nativeSeed == 2047400137L && start.profile == 0 &&
@@ -48,11 +49,14 @@ internal object NightLoft {
             photo("loft-$name")
         }
 
-        hit("Market")
-        requireScreen("the active home stall with unchanged copper") { strip ->
-            "Loft" in strip && strip.any { "Home stall" in it && "80C" in it }
+        if (openFromVerifiedStall != null) openFromVerifiedStall()
+        else {
+            hit("Market")
+            requireScreen("the active home stall with unchanged copper") { strip ->
+                "Loft" in strip && strip.any { "Home stall" in it && "80C" in it }
+            }
+            hit("Loft")
         }
-        hit("Loft")
         if (route == "camp") {
             receipt("empty", 0)
             hit("Stow 1W")

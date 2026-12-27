@@ -13,8 +13,13 @@ internal object SeamGarden {
     // In Convergence the global choice is permanent. The current seam
     // can shift between territories without a change to the world identity.
     fun echo(p:IntArray)=p[24]==1 || p[24]==3 && p[19] and 0x8000==0
-    fun contested(p:IntArray)=present(p) && p[24]==3 && p[25] in 0..60 && p[15]==3
+    fun contested(p:IntArray)=present(p) && p[24]==3 && p[25] in 0..60 && (p[15]==3 || p[15]==7 && restored(p))
     fun sheltered(p:IntArray)=present(p) && p[19] and 7!=5
+
+    // Restored light is reported by Rust for one protected, unbroken seam.
+    // During Sundering, word 15 is instead a signed world coordinate.
+    fun restored(p:IntArray)=sheltered(p) && p[25] in 0..60 && p[23]>=6 &&
+        p[22] and 1!=0 && p[19] and 8192!=0 && (p[15]==4 || p[24]==3 && p[15]==7)
 
     // Never treat boss phases, a Sundering anchor or the local conflict
     // marker as a bearing. Rust only publishes a band, never a buried tile.
@@ -38,6 +43,8 @@ internal object SeamGarden {
         return when {
             p[16] in 97..98->"Guard ready   /   Mine the lamp to challenge"
             p[16] in 100..119->"Dressing active   /   Mine the lamp to challenge"
+            restored(p) && p[26] in 97..98->if(p[22] and 16!=0)"Heal 20   /   Ward 8s   /   Boss life 90s"
+                else "Heal 20   /   Ward 8s   /   Boss life 60s"
             p[26]==97->"Higher lift and one boss life for "+seconds
             p[26]==98->"Heal up to 20 and gain one boss life for "+seconds
             p[19] and 16384!=0->if(echo(p))"Bring 3 stone   /   Keep 2 for Choir"
@@ -62,15 +69,31 @@ internal object SeamGarden {
         val center=mx+(col+.5-cx).toFloat()*u
         val habitat=code ushr 3 and 31
         val wave=(tick%240)*.02617994f
-        val deep=if(echo)0xff36224e.toInt() else 0xff612733.toInt()
+        val renewal=restored(p)
+        val deep=if(renewal)0xff194250.toInt() else if(echo)0xff36224e.toInt() else 0xff612733.toInt()
         val bloom=when {
+            renewal->0xff7bf1c5.toInt()
             echo && lit->0xff90d8fe.toInt()
             echo->0xffad7fdf.toInt()
             lit->0xffffd471.toInt()
             else->0xffdf692e.toInt()
         }
         val light=if(echo)0xffeeeaff.toInt() else 0xfffff1b8.toInt()
-        if(lit){
+        if(renewal) {
+            // Two crossing fireflies and a hinged pair of leaves take the
+            // normal seven light records. Root them on the restored face.
+            val crown=ground-(1.52f+.09f*sin(wave))*u
+            b.fen(FenArt.HALO,0,center-1.4f*u,crown-1.3f*u,2.8f*u,2.8f*u,0x6056edcd)
+            for(side in -1..1 step 2) {
+                val ray=center+side*(.26f+.05f*sin(wave))*u
+                b.gradient(ray-.04f*u,crown-.42f*u,ray+.04f*u,crown+.67f*u,0,bloom)
+                val spark=center+side*.48f*cos(wave)*u
+                val sy=crown+.16f*sin(wave*2)*u
+                b.rect(spark-.046f*u,sy,spark+.046f*u,sy+.092f*u,light)
+                val leaf=center+side*.119f*u
+                b.rect(leaf-.085f*u,crown+.2f*u,leaf+.085f*u,crown+.31f*u,bloom)
+            }
+        } else if(lit){
             val x=center+((code and 7)-2)*u
             val halo=if(echo)0x7062b6ee else 0x70ffa550
             b.fen(FenArt.HALO,0,x-1.45f*u,ground-1.95f*u,2.9f*u,2.8f*u,halo)

@@ -1,0 +1,49 @@
+// SPDX-License-Identifier: Apache-2.0
+package com.shamelessabyss.vesperwake
+
+/** Immutable projection of an intact, registered surface cabin. Never a map
+ * pin or a recipe. Its lifetime ends with the world session. */
+internal class Homestead(val x:Int,val y:Int,val boards:Int,val region:Int,
+                         val roof:IntArray,val lamps:IntArray)
+
+internal class HomesteadWindow {
+    companion object {
+        const val PAGE=120
+        const val MAGIC=0x484f4d31
+    }
+    private val words=IntArray(28)
+    private val last=IntArray(28)
+    private var session=0L
+    private var tick=-1L
+    private var epoch=0L
+    private var house:Homestead?=null
+    // World lane only. Never key residency to camera pans. Re-read paid edits
+    // immediately. Recheck loft / designation changes at most 12 ticks later.
+    inline fun sample(sid:Long,time:Long,revision:Long,read:(IntArray)->Boolean):Homestead? {
+        if(sid<=0L || time<0L || session!=sid || time<tick) {
+            house=null
+            session=sid
+            tick=-1L
+            if(sid<=0L || time<0L)return null
+        }
+        if(tick>=0 && revision==epoch && time-tick<12)return house
+        tick=time
+        epoch=revision
+        words.fill(0)
+        if(!read(words) || words[0]!=MAGIC)house=null
+        else if(house==null || !words.contentEquals(last))house=decode()
+        return house
+    }
+
+    private fun decode():Homestead? {
+        if(!NightHeading.inBounds(words[1],words[2]) || words[3] !in 1..8 || words[4] !in 0..6)return null
+        for(i in 5..17) {
+            val height=words[i] and 15
+            if(height>12 || (words[i] ushr 4)>12 || i in 10..12 && height<3)return null
+        }
+        for(i in 18..27)if(words[i]!=0)return null
+        words.copyInto(last)
+        return Homestead(words[1],words[2],words[4],words[3],
+            IntArray(13){words[it+5] and 15},IntArray(13){words[it+5] ushr 4})
+    }
+}

@@ -1,0 +1,652 @@
+// SPDX-License-Identifier: Apache-2.0
+package com.shamelessabyss.vesperwake
+
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.exp
+import kotlin.math.min
+import kotlin.math.sin
+
+/**
+ * One view of each ATLAS place, from the distant skyline down to the actual floor.
+ * The frame owns discovery, position, restoration and socket eligibility. No camera
+ * history, inventory probes, random rolls or alternate copy of a TRL1 mechanism.
+ */
+internal object LandmarkPaint {
+    private const val SITES = 9
+    private const val BASE = 44
+    private const val DETAIL = 66
+    private const val FINE = 96
+    private const val LIMIT = 396
+    // A building may sit directly behind an Atlas flag. Always leave room
+    // for the original detail tier, even when all nine bearings coincide.
+    fun reservation(count:Int,budget:Int)=min(LIMIT,count.coerceIn(0,SITES)*when {
+        budget>=2048 -> FINE
+        budget>=1600 -> DETAIL
+        else -> BASE
+    })
+    private val brushes = object : ThreadLocal<Brush>() {
+        override fun initialValue() = Brush()
+    }
+
+    fun draw(b:LumenQuadBatch, marks:List<HorizonMark>, mx:Float, my:Float, cx:Double, cy:Double,
+             u:Float, tick:Long, day:Float, rain:Boolean, budget:Int, wheelRunning:Boolean=false, playerX:Double=cx) {
+        if (marks.isEmpty() || mx <= 0f || my <= 0f || u <= 0f || !b.canFitScene(BASE)) return
+        brushes.get()!!.draw(b,marks,mx,my,cx,cy,u,tick,day.coerceIn(0f,1f),rain,budget,wheelRunning,playerX)
+    }
+
+    private fun ease(value:Float):Float {
+        val t = value.coerceIn(0f,1f)
+        return t*t*(3f-2f*t)
+    }
+
+    // Follow the true bearing at contact. Blend into a shallow, still positive
+    // slope instead of piling all distant landmarks onto a clamped screen edge.
+    private fun bearing(d:Float, half:Float, scale:Float):Float {
+        val near = min(8f,half*.45f)
+        if (d <= near) return d
+        // Keep a share of the angular travel for the receding outer edge.
+        // Otherwise a pennant mounted to one side of a shrinking roof drifts
+        // briefly backwards on a narrow display.
+        val outer = min(2.75f,(half*.89f-near)*.78f)
+        val room = half*.89f-near-outer*.78f
+        val shoulder = room*.34f
+        val slope = (room-shoulder)/(128f-near)
+        val run = d-near
+        return near+run*slope+shoulder*(1f-exp(-run*(1f-slope)/shoulder))+outer*(1f-scale)
+    }
+
+    private class Brush {
+        private val order = IntArray(SITES)
+        private val costs = IntArray(SITES)
+        private val distance = FloatArray(SITES)
+        private val side = FloatArray(SITES)
+        private val retreat = FloatArray(SITES)
+        private val scale = FloatArray(SITES)
+        private var target:LumenQuadBatch? = null
+        private val batch get() = target!!
+        private var baseX = 0f
+        private var baseY = 0f
+        private var headroom = 0f
+        private var step = 0f
+        private var detail = false
+        private var fine = false
+        private var tick = 0L
+        private var wet = false
+        private var wind = 0f
+        private var detailFade = 1f
+        private var fineFade = 1f
+        private var wash = 1f
+        private var dark = 0
+        private var wall = 0
+        private var edge = 0
+        private var trim = 0
+        private var roof = 0
+        private var light = 0
+        private var household=false
+        private var cloth = 0
+        private var braid = 0
+        private var fog = 0
+        private var haze = 0f
+        private var alpha = 0
+
+        fun draw(b:LumenQuadBatch, marks:List<HorizonMark>, mx:Float, my:Float, cx:Double, cy:Double,
+                 u:Float, clock:Long, day:Float, rain:Boolean, budget:Int, wheelRunning:Boolean, playerX:Double) {
+            var n = 0
+            for (i in 0 until min(marks.size,SITES)) {
+                val m = marks[i]
+                val d = abs(m.x+.5-cx).toFloat()
+                if (d >= 128f || m.slot !in 0 until SITES) continue
+                var j = n
+                while (j>0 && distance[j-1]>d) {
+                    order[j] = order[j-1]
+                    distance[j] = distance[j-1]
+                    j--
+                }
+                order[j] = i
+                distance[j] = d
+                n++
+            }
+            // Admit whole silhouettes nearest first. Reserve their full cost
+            // before adding any decorative courses. Paint distant roofs first.
+            while (n>0 && !b.canFitScene(n*BASE)) n--
+            if (n==0) return
+            var reserved = n*BASE
+            for (i in 0 until n) {
+                val d = distance[i]
+                val cost = when {
+                    budget>=2048 && d<72 && reserved+FINE-BASE<=LIMIT && b.canFitScene(reserved+FINE-BASE) -> FINE
+                    budget>=1600 && d<92 && reserved+DETAIL-BASE<=LIMIT && b.canFitScene(reserved+DETAIL-BASE) -> DETAIL
+                    else -> BASE
+                }
+                costs[i] = cost
+                reserved += cost-BASE
+            }
+            project(marks,n,mx/u,cx)
+            target = b
+            headroom = my*.3f
+            wet = rain
+            tick = clock
+            wind = if (clock==0L) 0f else sin((clock%144)*(Math.PI/72)).toFloat()*(if(wet).95f else .55f)
+            for (i in n-1 downTo 0) {
+                val mark = marks[order[i]]
+                val d = distance[i]
+                val dx = mark.x+.5-cx
+                val far = retreat[i]
+                val ground = (mark.y-cy).toFloat()*u
+                val air = min(my*.24f,u*3f)
+                val skyline = (ground*.16f).coerceIn(-air*.6f,air*.6f) -
+                    air*(.18f+.63f*d/128f + if(mark.slot==8).45f else 0f)
+                baseX = mx+side[i]*u
+                baseY = my+ground*(1f-far)+skyline*far
+                step = u*.25f*scale[i]
+                if (baseY+step*9<0 || baseY-step*42>my*2) continue
+                detail = costs[i]>=DETAIL
+                fine = costs[i]>=FINE
+                detailFade = ease((92f-d)/18f)
+                fineFade = ease((72f-d)/16f)
+                // Peeking moves the camera up to seven columns past the explorer.
+                // Fade at both boundaries without changing the projected bearing.
+                palette(mark,day,maxOf(d,abs(mark.x+.5-playerX).toFloat()),far)
+                if (alpha==0) continue
+                // The projected bank recedes into the panorama. Foreground
+                // terrain and the physical ruin are still drawn over this layer.
+                if (far>0f) {
+                    val foot = faded(dark,.61f*far)
+                    val bottom = maxOf(my+2*u,baseY+step*4)
+                    b.gradient(baseX-14*step,baseY,baseX+14*step,bottom,foot,foot and 0xffffff)
+                    b.gradient(baseX-17*step,baseY+step,baseX+17*step,bottom,faded(foot,.45f),foot and 0xffffff)
+                    box(-14,-1,28,1,foot)
+                }
+                when(mark.slot) {
+                    0 -> roost(mark.variant)
+                    1 -> honey(mark.variant,mark.known && mark.restored)
+                    2 -> wheel(mark.variant,wheelRunning)
+                    3 -> lanterns(mark.variant)
+                    4 -> net(mark.variant)
+                    5 -> wreck(mark.variant,mark.restored)
+                    6 -> bells(mark.variant)
+                    7 -> crane(mark.variant)
+                    8 -> viaduct(mark.variant)
+                }
+                if (mark.socket!=0 && d<12) {
+                    val x=mx+dx.toFloat()*u
+                    val y=my+ground
+                    val opacity=ease((12f-d)*.25f)
+                    if(!mark.restored)socket(mark.socket,x,y,u,opacity)
+                    // The flag can be on either roof. Mark the actual center
+                    // column on the ground, even when the lamp is occupied.
+                    b.rect(x-.42f*u,y-.14f*u,x+.42f*u,y,faded(light,opacity))
+                }
+            }
+            target = null
+        }
+
+        // Lantern Supper and Vitrial Road are only ten tiles apart. Reserve a
+        // little angular space for silhouettes on the same shore. The entering
+        // mark has zero influence at the horizon and a nearby one stays fixed.
+        private fun project(marks:List<HorizonMark>,n:Int,half:Float,cx:Double) {
+            val near = min(8f,half*.45f)
+            for (i in 0 until n) {
+                val d = distance[i]
+                val sign = if (marks[order[i]].x+.5 < cx) -1f else 1f
+                retreat[i] = ease((d-near)/(12f+half*.7f))
+                scale[i] = 1f-retreat[i]*(.58f+.2f*d/128f)
+                side[i] = sign*bearing(d,half,scale[i])
+                for (j in 0 until i) {
+                    if (side[j]*sign<=0f || d<=near) continue
+                    val gap = 4f*(scale[i]+scale[j])+.32f-(side[i]-side[j])*sign
+                    if (gap<=0f) continue
+                    val outer = (half-side[i]*sign-2.9f*scale[i]).coerceAtLeast(0f)
+                    val inner = (side[j]*sign-2f).coerceAtLeast(0f)*ease((distance[j]-near)/6f)
+                    val push = min(outer,maxOf(gap*.5f,gap-inner))
+                    side[i] += sign*push
+                    side[j] -= sign*min(inner,gap-push)*ease((128f-d)/24f)
+                }
+            }
+        }
+
+        private fun mix(a:Int,b:Int,t:Float):Int {
+            val k = (256*t).toInt()
+            val rb = ((a and 0xff00ff)*(256-k)+(b and 0xff00ff)*k) ushr 8
+            val g = ((a and 0xff00)*(256-k)+(b and 0xff00)*k) ushr 8
+            return (rb and 0xff00ff) or (g and 0xff00)
+        }
+
+        private fun color(a:Int,b:Int,t:Float) = alpha or mix(mix(a,b,t),fog,haze)
+        private fun faded(c:Int,t:Float) = (c and 0xffffff) or (((c ushr 24)*t).toInt() shl 24)
+
+        private fun palette(m:HorizonMark,day:Float,d:Float,far:Float) {
+            val sun = if(wet) day*.58f else day
+            fog = mix(0x525174,if(wet)0x7a91a8 else 0xb4a1af,day)
+            haze = far*(if(wet).50f else .35f)
+            alpha = ((255f-42f*far)*ease((128f-d)/24f)).toInt() shl 24
+            dark = color(0x15172f,0x352641,sun)
+            wall = color(0x333158,0x945760,sun)
+            trim = color(0x98626c,0xf5b46b,sun)
+            edge = color(0x786186,0xd2886d,sun)
+            roof = color(0x363460,when(m.slot) {
+                0,2 -> 0x28737b
+                1,7 -> 0xc85b44
+                3,4 -> 0x644474
+                5 -> 0xa23c4d
+                6 -> 0x7a96c5
+                else -> 0x4691a6
+            },sun)
+            light = if (m.restored && (m.slot!=1 || m.known)) color(0x95ffe1,0x95ffe1,sun) else color(0xffc56b,0xffdf90,sun)
+            // Consistent wayfinding colours, even at dusk. Discovered sites
+            // receive a gold finial without changing either stripe.
+            cloth = alpha or mix(0xff7151,fog,haze*.22f)
+            braid = alpha or mix(0x81ffe4,fog,haze*.22f)
+            household=m.home
+            finial = if(m.home) alpha or 0xffd05c else if (m.known) light else trim
+        }
+
+        private var finial = 0
+
+        // Four architectural units per world cell, with +y above the footing.
+        private fun box(x:Int,y:Int,w:Int,h:Int,c:Int,base:Int=c) =
+            shape(x.toFloat(),y.toFloat(),w.toFloat(),h.toFloat(),c,base)
+
+        private fun shape(x:Float,y:Float,w:Float,h:Float,c:Int,base:Int=c) {
+            batch.gradient(baseX+x*step,baseY-(y+h)*step,baseX+(x+w)*step,baseY-y*step,
+                if(wash==1f) c else faded(c,wash),if(wash==1f) base else faded(base,wash))
+        }
+
+        private inline fun detail(paint:()->Unit) {
+            if(!detail) return
+            val old = wash
+            wash = min(old,detailFade)
+            paint()
+            wash = old
+        }
+
+        private inline fun fine(paint:()->Unit) {
+            if(!fine) return
+            val old = wash
+            wash = min(old,fineFade)
+            paint()
+            wash = old
+        }
+
+        private fun flag(x:Int,y:Int) {
+            // A close camera on a short display may crop the crown entirely.
+            // Fly from the same support lower down until the crown is visible.
+            val foot = min(y.toFloat(),maxOf(2f,(baseY-headroom)/step-9))
+            shape(x-1f,foot,1f,8f,dark)
+            if(household) shape(x-3f,foot+8f,7f,1.5f,finial) else shape(x-1f,foot+8f,1f,1f,finial)
+            shape(x.toFloat(),foot+5f,6f,2f,cloth)
+            shape(x.toFloat(),foot+3f,6f,2f,braid)
+            shape(x+6f,foot+6f+wind,2f,1f,cloth)
+            shape(x+6f,foot+3f+wind,2f,1f,braid)
+        }
+
+        // The socket belongs to the real grid, never the distant projection.
+        private fun socket(side:Int,x:Float,y:Float,u:Float,opacity:Float) {
+            val left = x+(side*2-.5f)*u
+            val top = y-4*u
+            val c = faded(light,opacity)
+            val stroke = u*.10f
+            batch.rect(left,top,left+u,top+stroke,c)
+            batch.rect(left,top+u-stroke,left+u,top+u,c)
+            batch.rect(left,top+stroke,left+stroke,top+u-stroke,c)
+            batch.rect(left+u-stroke,top+stroke,left+u,top+u-stroke,c)
+        }
+
+        // Low eaves over a long shadow. The cap position changes with the seed.
+        private fun gable(x:Int,y:Int,r:Int,lean:Int) {
+            box(x-r,y,r*2,1,dark)
+            box(x-r,y+1,r*2,2,roof)
+            box(x-r+2,y+3,r*2-4,2,roof)
+            box(x-r+4+lean,y+5,r*2-8,2,roof)
+            box(x+lean-2,y+7,4,1,trim)
+            detail {
+                box(x-r,y+2,2,2,edge)
+                box(x+r-2,y+2,2,2,edge)
+                box(x-r+2,y+4,3,1,edge)
+                box(x-r+4+lean,y+6,3,1,trim)
+            }
+            fine {
+                for(i in -1..1) {
+                    shape(x-1f+i*2,y+2.75f,1.65f,.35f,dark)
+                    shape(x-1.2f+i*2,y+1.25f,.8f,.45f,edge)
+                    shape(x-1f+i*2,y-.5f,.7f,1.1f,wall)
+                }
+            }
+        }
+
+        private fun window(x:Int,y:Int) {
+            box(x,y,3,4,dark)
+            box(x,y+1,2,2,light,trim)
+            fine {
+                shape(x+.25f,y+1f,.3f,2f,light)
+                shape(x+.9f,y+.5f,.3f,3f,dark)
+                shape(x-.25f,y+.5f,3.5f,.5f,edge)
+            }
+        }
+
+        private fun lantern(x:Int,y:Int,len:Int) {
+            box(x,y-len,1,len,dark)
+            box(x-1,y-len-3,3,3,light,trim)
+            detail {
+                box(x-1,y-len,3,1,trim)
+                box(x,y-len-4,1,1,dark)
+                box(x-2,y-len-4,5,5,faded(light,.16f))
+            }
+        }
+
+        // Twin firs are actual harvestable trees. The crown bridge stays
+        // above the trunks and the middle of the grove remains open.
+        private fun roost(v:Int) {
+            val deck = 10+(v and 3)
+            for (s in -1..1 step 2) {
+                val x = s*11
+                box(x-1,0,2,deck+8,dark)
+                box(x-4,deck-1,8,2,wall,dark)
+                box(x-3,deck+1,6,5,edge,wall)
+                window(x-1,deck+1)
+                gable(x,deck+6,6,(v shr 2)*s)
+            }
+            for (i in -2..2) {
+                val y = deck-2+abs(i)
+                box(i*4-2,y,5,1,dark)
+                detail { shape(i*4-2f,y+3f,4.8f,.6f,trim) }
+                fine {
+                    box(i*4-2,y+1,1,2,wall)
+                    box(i*4-2,y-1,2,1,edge)
+                }
+            }
+            lantern(0,deck-2,2)
+            flag(-10,deck+14)
+        }
+
+        // Corbelled sun temple. The stepped vault frames the bore, with
+        // bands of amber rather than indicating a second mineral seam.
+        private fun honey(v:Int,lit:Boolean) {
+            val cap = 12+(v and 3)
+            for (s in -1..1 step 2) {
+                val x = if(s<0) -10 else 5
+                box(x,0,5,cap,edge,wall)
+                box(x+4,0,1,cap,dark)
+                box(x-1,cap,7,2,trim,wall)
+                box(x-1,0,7,3,wall,dark)
+                box(x-1+3*s,0,7,6,edge,wall)
+                box(x-1+5*s,0,7,3,wall,dark)
+                detail {
+                    box(x+1,4,2,cap-6,wall)
+                    for(j in 5 until cap-1 step 3) box(x+1,j,1,1,light)
+                }
+                fine {
+                    for (j in 1..5) {
+                        box(x+1+3*s,j,2,1,if(j%2==0)edge else wall)
+                        box(x+3*s,j,1,1,dark)
+                        shape(x+1f,j*1.8f+2f,2.8f,.27f,trim)
+                        shape(x+.2f,j*1.8f+1.8f,.65f,.4f,dark)
+                    }
+                }
+            }
+            box(-9,cap+2,18,2,dark)
+            box(-10,cap+4,20,2,edge,wall)
+            box(-7,cap+6,14,2,trim,roof)
+            box(-5,cap+8,10,2,roof)
+            // Two lights break the outline of the cornice even at low detail.
+            // Keep the pennant and both pillars anchored to the same bore.
+            box(-3,cap+10,6,2,if(lit)light else trim)
+            box(-2,cap+2,4,5,light,trim)
+            box(-1,cap+3,2,3,if(lit)light else roof)
+            if(lit)for(s in -1..1 step 2){
+                box(9*s-1,cap+6,2,3,light,trim)
+                detail { box(9*s-2,cap+7,4,1,light) }
+            }
+            detail { for (i in -2..2) box(i*3,cap+7,1,1,dark) }
+            flag(if (v<4) 0 else -6,cap+if(v<4)12 else 7)
+        }
+
+        // Spring Hollow. Only restoration sets the paddles in motion. The
+        // wheel rim, sluice and watercourse share one fixed axle position.
+        private fun wheel(v:Int,turning:Boolean) {
+            val eaves = 12+(v and 3)
+            val axle = 5+(v shr 2)
+            box(-12,0,11,eaves,edge,wall)
+            box(-12,0,2,eaves,dark)
+            box(-3,0,2,eaves,dark)
+            box(-13,eaves-7,13,1,wall)
+            window(-8,eaves-5)
+            gable(-7,eaves,8,if (v<4) -1 else 1)
+            box(-1,13,15,2,wall,dark)
+            box(12,0,2,13,dark)
+            box(11,0,1,13,if(turning) braid else roof,roof)
+            // Eight stepped felloe segments and a cutout centre.
+            for (i in -1..1 step 2) {
+                box(axle-3,if(i<0) 0 else 11,6,1,trim)
+                box(if(i<0) axle-6 else axle+5,3,1,6,trim)
+                box(axle+i*4-1,1,2,2,edge)
+                box(axle+i*4-1,9,2,2,edge)
+            }
+            val a = if (turning) (tick%180)*(.03490658503988659) else 0.0
+            var dx = cos(a).toFloat()
+            var dy = sin(a).toFloat()
+            for (i in 0 until 6) {
+                shape(axle-1f+dx*5,5f+dy*5,2f,2f,if(i==0) light else wall)
+                detail {
+                    for (j in 2..3) shape(axle-.8f+dx*j,5.2f+dy*j,1.6f,1.6f,edge)
+                }
+                fine {
+                    shape(axle-.65f+dx*5,5.35f+dy*5,1.3f,1.3f,trim)
+                    shape(axle-.5f+dx*4,5.5f+dy*4,1f,1f,dark)
+                    if(turning) {
+                        val drop = ((tick+17*i)%54).toFloat()/54f
+                        shape(10.75f+(i%2)*.6f,11f-11*drop,.35f,1f,light)
+                    }
+                }
+                val nx = dx*.5f-dy*.8660254f
+                dy = dy*.5f+dx*.8660254f
+                dx = nx
+            }
+            box(axle-2,4,4,4,dark)
+            box(axle-1,5,2,2,light)
+            flag(-7,eaves+8)
+        }
+
+        private fun lanterns(v:Int) {
+            val deck = 4+(v and 3)
+            box(-14,deck,28,2,edge,dark)
+            for (i in -2..2) {
+                box(i*6-1,-3,2,deck+3,wall,dark)
+                fine {
+                    box(i*6-2,deck-1,4,1,trim)
+                    box(i*6-1,-3,1,deck,edge,wall)
+                }
+            }
+            box(-11,deck+2,13,7,wall,dark)
+            window(-9,deck+4)
+            window(-4,deck+4)
+            gable(-5,deck+9,9,v shr 2)
+            box(11,deck+2,1,12,wall)
+            box(2,deck+10,11,1,dark)
+            lantern(5,deck+10,2)
+            lantern(9,deck+10,4)
+            detail {
+                box(-11,deck+2,13,1,trim)
+                box(-11,deck+2,1,7,edge)
+                box(1,deck+2,1,7,edge)
+            }
+            flag(-5,deck+17)
+        }
+
+        // The net hangs over the tide from a high asymmetric lateen yard.
+        private fun net(v:Int) {
+            val mast = if(v<4) -4 else -2
+            val boom = 17+(v and 3)
+            box(-14,3,28,2,wall,dark)
+            box(-11,1,22,2,roof,dark)
+            box(-9,0,18,1,trim)
+            box(mast,5,1,boom-1,wall)
+            box(mast-8,boom,21,1,dark)
+            for (i in 0 until 6) {
+                box(mast+1,boom-i*2-2,2+i*2,2,if(i==4) roof else trim,edge)
+                detail { box(mast-3-i,boom-i*2-2,2+i,2,roof,wall) }
+                fine {
+                    box(mast+1+i*2,boom-i*2-2,2,1,light)
+                    box(mast-9+i,6,1,1,trim)
+                }
+            }
+            for(i in 0..4) {
+                val h = 8-abs(i-2)
+                box(2+i*2,5,1,h-5,dark)
+                box(2+i*2,h,2,1,braid)
+            }
+            detail { for (i in 0..4) box(i*2-12,4,1,1,trim) }
+            fine {
+                for (i in 0..5) {
+                    shape(i*2f-11f,1.3f,.8f,.8f,trim)
+                    shape(mast+1f,boom-i*2-1.9f,1.7f+2*i,.28f,roof)
+                    shape(1f+i*2,4f,1f,1f,light)
+                }
+            }
+            flag(mast+1,boom+4)
+        }
+
+        // Shoreward breakwater. The drowned beacon and its supports remain
+        // strictly owned by TRL1, three columns offshore on the seabed.
+        private fun wreck(v:Int,lit:Boolean) {
+            val top = 19+(v and 3)
+            val x = if(v<4) -6 else -4
+            box(x-5,-2,10,7,wall,dark)
+            box(x-4,5,8,7,edge,wall)
+            box(x-3,12,7,top-12,wall,dark)
+            box(x-2,12,6,3,roof)
+            box(x-4,5,2,7,trim,edge)
+            box(x-5,top,11,2,trim,dark)
+            box(x-3,top+2,7,4,dark)
+            box(x-2,top+2,5,4,if(lit) light else edge,if(lit) braid else roof)
+            box(x-4,top+6,9,1,roof)
+            box(x-2,top+7,5,2,trim,roof)
+            // Broken keel and listing mast.
+            box(0,0,11,2,wall,dark)
+            box(6,2,8,2,roof,wall)
+            box(11,4,5,2,edge,dark)
+            for (i in 0..4) box(3+i,2+2*i,2,2,edge,wall)
+            box(5,9,8,1,dark)
+            box(10,6,2,3,roof)
+            detail {
+                window(x,7)
+                box(x+1,top+2,1,4,dark)
+                for(i in 0..3) {
+                    box(i*3+2,1+i/2,1,1,trim)
+                    box(x-2,15+i,1,1,edge)
+                }
+                if(lit) box(x-5,top+1,11,7,faded(light,.2f))
+            }
+            fine {
+                for (i in 0 until 7) {
+                    box(x-3+i,top+2,1,1,trim)
+                    box(x-2+i,1+i%3,1,1,edge)
+                    box(1+i*2,1+i/2,1,1,dark)
+                }
+                if(lit) box(x-8,top,17,9,faded(light,.09f))
+            }
+            flag(x+1,top+9)
+        }
+
+        // A low vane over the wind-bell precinct. Leave the TRL1 supports,
+        // bell and moving orrery an open centre, even on the smallest variant.
+        private fun bells(v:Int) {
+            val tall = 29+(v and 3)
+            for (s in -1..1 step 2) {
+                val x = s*9
+                box(x-1,-3,3,tall+3,wall,dark)
+                box(x-1,0,1,tall,edge,wall)
+                box(x-2,-2,5,6,roof,dark)
+                box(x-2,tall-5,5,2,trim)
+                box(x-3,tall+1,7,2,roof,dark)
+                box(x-2+s*3,tall+3,4,2,trim)
+                box(x-1,tall-12,2,5,cloth,roof)
+                detail {
+                    box(x-1,tall-6,2,1,trim)
+                    box(x-2,tall-12,4,1,trim)
+                    for (i in 0..2) box(x,tall-11+i,1,1,light)
+                }
+                fine {
+                    for (i in 0..6) {
+                        shape(x-1f,5.5f+i*3,3f,.5f,dark)
+                        shape(x-1f,6.1f+i*3,.55f,.7f,trim)
+                    }
+                }
+            }
+            box(-12,tall-1,24,2,roof,dark)
+            box(-10,tall+1,20,1,trim)
+            box(-6,tall+2,12,1,edge)
+            box(-1,tall-2,2,6,light,trim)
+            box(-5,tall+4,11,1,trim)
+            box(-6,tall+3,2,3,roof)
+            detail { box(5,tall+3,2,3,light) }
+            flag(if(v<4) -9 else 10,tall+2)
+        }
+
+        // Mine headgear on the shoulder of the shaft. An open bucket hangs
+        // clear of the physical guide rings and ladder at First Light.
+        private fun crane(v:Int) {
+            val y = 21+(v and 3)
+            box(-13,0,3,y,wall,dark)
+            box(-8,0,2,y,wall,dark)
+            box(-14,3,9,3,roof,dark)
+            box(-14,y,26,2,trim,wall)
+            box(-12,y+2,6,3,roof)
+            for (i in 0..4) {
+                box(-11+i*3,y-2-i*2,4,2,wall,dark)
+                detail { box(-12,i*4+1,5,1,edge) }
+                fine {
+                    box(-12,i*4+1,1,2,trim)
+                    box(-10+i*3,y-2-i*2,1,1,edge)
+                    box(-8+i*3,y,2,1,dark)
+                }
+            }
+            box(8,y-1,3,4,wall)
+            box(9,y,1,1,light)
+            box(9,8,1,y-8,dark)
+            box(7,6,5,4,edge,dark)
+            box(6,10,7,1,trim)
+            detail {
+                box(8,8,3,1,wall)
+                box(9,9,1,1,light)
+                lantern(-4,y,1)
+            }
+            flag(if(v<4) -10 else -6,y+5)
+        }
+
+        // Faceted glass route gate. Split rising spires shelter three arches.
+        private fun viaduct(v:Int) {
+            val side = if(v<4) -1 else 1
+            box(-15,6,30,2,roof,wall)
+            box(-16,8,32,1,trim)
+            for (i in -3..3 step 2) {
+                val x = i*4
+                box(x-1,0,3,5,wall,dark)
+                box(x-2,5,5,1,edge)
+                detail { box(x-1,1,1,4,roof,wall) }
+                fine {
+                    box(x-1,4,3,1,trim)
+                    box(x-2,0,5,1,edge)
+                    box(x-1,6,2,1,wall)
+                }
+            }
+            for(s in -1..1 step 2) {
+                val h = 8+(v and 3)+if(s==side)7 else 0
+                val x = s*8
+                box(x-3,9,6,h,roof,dark)
+                box(x-2,9+h,4,3,braid,roof)
+                box(x-1,12+h,2,3,light,braid)
+                box(x-2,9,1,h,braid,roof)
+                box(x-2+s*4,9,3,5,roof,wall)
+                detail {
+                    box(x-1+s*4,14,1,3,light,roof)
+                    box(x,9,2,h,roof,wall)
+                    box(x-4,9,8,2,edge,wall)
+                }
+                fine { for(i in 0..4) box(x+i-2,h+4+i,1,2,braid) }
+            }
+            flag(-side*8+1,23+(v and 3))
+        }
+    }
+}

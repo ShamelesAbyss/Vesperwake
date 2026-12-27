@@ -231,7 +231,13 @@ internal class GlassSound(context: Context, private val titleOnly:Boolean=false)
     /** Confirmed world cue; dx/dy are source minus listener in world tiles, not screen pixels. */
     fun playAt(cue: GlassCue, dx: Double, dy: Double) = playWithRate(cue, 1f, PositionalAudio.gains(dx, dy))
 
-    private fun playWithRate(cue: GlassCue, rate: Float, weights: StereoGains = StereoGains.UNITY) {
+    /** An optional scenic cue cannot acquire focus, displace player feedback,
+     * or consume the throttle slot for a subsequent action on the same sound. */
+    fun landmark(cue:HorizonSound.Cue,gain:Float) =
+        playWithRate(cue.fallback,1f,cue.weights(gain),scenic=true)
+
+    private fun playWithRate(cue: GlassCue, rate: Float, weights: StereoGains = StereoGains.UNITY,
+                             scenic:Boolean=false) {
         assertMain()
         // Inaudible/invalid offsets must not claim focus, a voice, or the cue's throttle slot.
         if (weights == StereoGains.SILENT) return
@@ -243,13 +249,14 @@ internal class GlassSound(context: Context, private val titleOnly:Boolean=false)
         val interval = when (group) { GlassCue.STEP -> 110L; GlassCue.UI, GlassCue.UI_BACK -> 70L; else -> 45L }
         val previous = lastCue[group.ordinal]
         if (previous != Long.MIN_VALUE && now - previous < interval) return
-        if (!ensureFocus()) return
+        if (scenic && !policy.canPlay || !ensureFocus()) return
         pruneEffects()
+        if (scenic && liveEffects.size >= MAX_EFFECTS-1) return
         if (liveEffects.size >= MAX_EFFECTS) pool.stop(liveEffects.removeAt(0).id)
         val gain = settings.effective(AudioChannel.SFX) * .55f * policy.routeGain
         val stream = pool.play(sound, weights.leftAt(gain), weights.rightAt(gain), 1, 0, rate.coerceIn(.5f, 2f))
         if (stream != 0) {
-            lastCue[group.ordinal] = now
+            if(!scenic) lastCue[group.ordinal] = now
             liveEffects.add(Effect(stream, now + (cue.frames * 1000f / ChimeSynthesis.RATE / rate).toLong() + 50, weights))
             scheduleIdleFocus()
         }

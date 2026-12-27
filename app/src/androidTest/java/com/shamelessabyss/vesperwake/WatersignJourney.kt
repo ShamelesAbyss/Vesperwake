@@ -8,8 +8,9 @@ import kotlin.math.abs
 
 /** Detached Tiny 541 expedition. All checkpoints stay in memory. */
 internal object WatersignJourney {
-    fun verify(runner: Instrumentation) {
-        if (!BuildConfig.EIDOLITH_NATIVE) return
+    fun verify(runner: Instrumentation):String {
+        if(!BuildConfig.EIDOLITH_NATIVE)return ""
+        val refuge=MasonJourney.verify(runner)+"\n"+TwinLampJourney.verify(runner)
         var runtime = EidolithNativeRuntime()
         try {
             check(runtime.start())
@@ -75,7 +76,27 @@ internal object WatersignJourney {
                 check(PlantingWindow.read(page) != null)
             }
 
+            fun skyline():IntArray {
+                read(HorizonWindow.PAGE)
+                val f=page.copyOf()
+                check(f[0]==HorizonWindow.MAGIC && f[1]!=0)
+                read(SitePage.PAGE)
+                check(page[0]==SitePage.MAGIC && page[1] and f[1]==f[24])
+                val marks=HorizonWindow().sample(sid,meta[0],kotlin.math.floor(pose[0]).toInt(),0L,page[1]) {
+                    f.copyInto(it)
+                    true
+                }
+                check(marks.size==Integer.bitCount(f[1]))
+                for(mark in marks) {
+                    val i=3+mark.slot*2
+                    if(mark.known)check(page[i]==mark.x)
+                    else check(page[i]==0 && page[i+1]==0)
+                }
+                return f
+            }
             waitTicks(30)
+            val landing=skyline()
+            check(landing[1] and 128!=0 && landing[24] and 128==0)
             for (verb in 120..123) grove(verb)
             fun walk(target:Double) {
                 var stuck = 0
@@ -138,7 +159,11 @@ internal object WatersignJourney {
             val before=page[8]
             walk(69.5)
             waitTicks((remoteSurvey-meta[0]-1).toInt())
+            val beforeReload=skyline()
             reopen(checkNotNull(runtime.worldEncode()))
+            check(skyline().contentEquals(beforeReload))
+            val skylineReceipt="HORIZON_JNI_PASS seed=541 landing="+landing[1]+" at69="+beforeReload[1]+" known="+beforeReload[24]
+            Log.i("Horizon",skylineReceipt)
             step()
             check(meta[0]==remoteSurvey)
             read(1)
@@ -164,6 +189,37 @@ internal object WatersignJourney {
 
             Log.i("Watersign", "AION_GROVE_JNI_PASS seed=541 boards=11 mature=$remoteSurvey x=69")
 
+            // Spend one of the eleven boards the player just harvested.
+            // A full close and decode must restore the same one-way lip.
+            fun desk()=checkNotNull(BuildWindow.read { n->
+                IntArray(28).takeIf { runtime.waterRoad(sid,n,0,RootsPanel.QUERY,it)==0 }
+            })
+            val site=desk()
+            val i=(0 until BuildWindow.W*BuildWindow.H).first { site.status(it,9)==0 }
+            val debit=(9 shl 10) or i
+            val refund=(10 shl 10) or i
+            check(site.stock[6]==before+11)
+            fun edit(rev:Int,word:Int)=runtime.waterRoad(sid,rev,BuildWindow.EDIT,word,scratch)
+            check(edit(site.revision,debit)==1)
+            val deck=checkNotNull(runtime.worldEncode())
+            check(edit(site.revision,refund)!=1 && deck.contentEquals(runtime.worldEncode()))
+            reopen(deck)
+            val old=desk()
+            check(old.stock[6]==before+10 && old.status(i,10)==0)
+            val bx=old.left+i%BuildWindow.W
+            val by=old.top+i/BuildWindow.W
+            check(old.capture(bx,by)==9)
+            val deckPlan=checkNotNull(BuildPattern.capture("Grove footbridge",1,1){_,_->old.capture(bx,by)})
+            val copied=checkNotNull(BuildPattern.parse(deckPlan.share()))
+            check(old.preview(old.plan(copied,bx,by)).matched==1)
+            check(edit(old.revision,refund)==1)
+            val returned=desk()
+            check(returned.stock[6]==before+11 && returned.status(i,9)==0)
+            check(edit(returned.revision,refund)!=1 && desk().stock[6]==before+11)
+            val payment="PLATFORM_JNI_PASS seed=541 debit="+(site.stock[6]-old.stock[6])+
+                " refund="+(returned.stock[6]-old.stock[6])+" captured="+old.capture(bx,by)
+            Log.i("Timber",payment)
+
             // Same wet save, this time drain before spending the seed.
             reopen(wet)
             waitTicks(30)
@@ -173,6 +229,7 @@ internal object WatersignJourney {
             water(false)
             timing(false)
             Log.i("Watersign", "ROOT_BANK_JNI_PASS seed=541 root=36,-17 dry=2700 wet=2025 mature=$survey")
+            return skylineReceipt+"\n"+payment+"\n"+refuge
         } finally {
             runner.runOnMainSync { runtime.close() }
         }

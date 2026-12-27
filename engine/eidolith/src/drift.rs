@@ -7,8 +7,10 @@ use crate::{
     worldforge::world_plan::{BackgroundId, DeepMaterialId, ReservationKind, UndergroundBiomeId},
 };
 use std::collections::{BTreeMap, BTreeSet};
+mod build;
 mod delve;
 mod loft;
+mod rooms;
 mod span;
 type Pos = (i32, i32);
 const DECK: u8 = 16;

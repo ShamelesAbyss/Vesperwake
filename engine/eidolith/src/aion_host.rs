@@ -13,12 +13,51 @@ use std::time::Instant;
 pub const AION: i32 = 0x41494f31;
 const SAMPLE: u32 = 1 << 28;
 const RESIZE: u32 = 1 << 30;
+// Optional preceding frame observation, consumed by exactly one sample.
+// 10 + 10 cost bits at 64 us, 7 battery bits, two charging state bits.
+const COST: u32 = 1 << 29;
+#[derive(Default)]
+struct RenderCost {
+    cpu: Option<u64>,
+    gpu: Option<u64>,
+    charge: Option<u8>,
+    battery: Option<bool>,
+}
+impl RenderCost {
+    fn decode(word: u32) -> Option<Self> {
+        if word >> 29 != 1 {
+            return None;
+        }
+        let read = |v| match v & 1023u32 {
+            0 => None,
+            n => Some(u64::from(n) * 64),
+        };
+        let charge = match (word >> 20) & 127 {
+            127 => None,
+            n @ 0..=100 => Some(n as u8),
+            _ => return None,
+        };
+        let battery = match (word >> 27) & 3 {
+            0 => None,
+            1 => Some(false),
+            2 => Some(true),
+            _ => return None,
+        };
+        Some(Self {
+            cpu: read(word),
+            gpu: read(word >> 10),
+            charge,
+            battery,
+        })
+    }
+}
 const RING: usize = 64;
 
 pub(crate) struct Director {
     engine: NexusEngine,
     governor: AegisGovernor,
     recorder: OracleProfiler,
+    cost: RenderCost,
     epoch: Instant,
     size: (u32, u32),
     hz: u32,
@@ -49,6 +88,7 @@ impl Director {
             engine,
             governor: AegisGovernor::new(profile, host),
             recorder: OracleProfiler::new(true, RING, 1).ok()?,
+            cost: RenderCost::default(),
             epoch: Instant::now(),
             size: (1, 1),
             hz,
@@ -93,6 +133,7 @@ impl Director {
                 .on_display_resize(self.size.0, self.size.1, hz);
         }
         self.governor.set_profile(profile);
+        let cost = std::mem::take(&mut self.cost);
         self.governor.evaluate(
             now,
             Some(HostTelemetryInput {
@@ -107,7 +148,11 @@ impl Director {
                     _ => None,
                 },
                 memory_pressure_permille: (pressure <= 100).then_some((pressure * 10) as u16),
-                ..Default::default()
+                cpu_time_us: cost.cpu,
+                gpu_time_us: cost.gpu,
+                battery_pct: cost.charge,
+                on_battery: cost.battery,
+                display_size: Some(self.size),
             }),
             0,
             0,
@@ -133,6 +178,20 @@ impl Director {
             self.size.1 as i32,
             self.hz as i32,
         ]);
+        // Landscapes are discretionary work. Keep the SDK's original LUMEN
+        // decision intact, but retire premium vistas under lighter pressure.
+        let cap = match d.pressure_level {
+            0 => 4,
+            1 => 2,
+            2 => 1,
+            _ => 0,
+        };
+        v[25] = if d.lumen_tier == 3 && d.profile as u8 == 3 {
+            4
+        } else {
+            i32::from(d.lumen_tier)
+        }
+        .min(cap);
         if detailed {
             let s = self.recorder.summarize();
             v[12..19].copy_from_slice(&[
@@ -185,6 +244,14 @@ pub(crate) fn observe(
     if d.engine.check_thread_affinity().is_err() {
         return empty;
     }
+    if input & 0xe000_0000 == COST {
+        let Some(cost) = RenderCost::decode(input) else {
+            d.cost = RenderCost::default();
+            return empty;
+        };
+        d.cost = cost;
+        return empty;
+    }
     if sample {
         d.update(profile, hz, (input >> 2) & 7, pressure);
     } else if input & 0xc000_0000 == RESIZE {
@@ -197,6 +264,7 @@ pub(crate) fn observe(
             d.governor.on_display_resize(size.0, size.1, d.hz);
         }
     } else if input == 0 {
+        d.cost = RenderCost::default();
         if d.engine.pause().is_ok() {
             d.governor.on_pause();
         }
@@ -220,6 +288,48 @@ mod tests {
         SAMPLE | (120 << 12) | (memory << 5) | (heat << 2) | profile
     }
 
+    #[test]
+    fn scenery_costs_are_optional_single_use_and_save_neutral() {
+        let mut r = EidolithRuntime::new(EngineConfig::default()).unwrap();
+        r.vesper_begin_continental(WorldKey {
+            seed: 541,
+            size: Size::Tiny,
+            id: [7; 16],
+        })
+        .unwrap();
+        let before = r.vesper_encode();
+        assert_eq!(r.aion_host(sample(3, 0, 25))[6], 3);
+        let word = COST | (2 << 27) | (14 << 20) | (28 << 10) | 46;
+        let decoded = RenderCost::decode(word).unwrap();
+        assert_eq!(
+            (decoded.cpu, decoded.gpu, decoded.charge, decoded.battery),
+            (Some(2944), Some(1792), Some(14), Some(true))
+        );
+        assert!(RenderCost::decode(COST | (115 << 20)).is_none());
+        assert!(RenderCost::decode(COST | (3 << 27)).is_none());
+        assert!(RenderCost::decode(COST | (127 << 20))
+            .unwrap()
+            .gpu
+            .is_none());
+        for _ in 0..24 {
+            r.aion_host(word);
+            r.aion_host(sample(3, 0, 25));
+        }
+        let low = r.aion_host(1);
+        assert_eq!((low[3], low[4], low[25]), (2, 6, 1));
+        for _ in 0..200 {
+            r.aion_host(sample(3, 0, 25));
+        }
+        assert_eq!(r.aion_host(1)[3], 0);
+        for _ in 0..24 {
+            r.aion_host(COST | (127 << 20) | (800 << 10));
+            r.aion_host(sample(3, 0, 25));
+        }
+        assert!(r.aion_host(1)[3] > 0);
+        let critical = r.aion_host(sample(3, 4, 28));
+        assert_eq!((critical[6], critical[25]), (0, 0));
+        assert_eq!(r.vesper_encode(), before);
+    }
     #[test]
     fn governor_affects_only_spare_work_and_presentation() {
         let mut stable = EidolithRuntime::new(EngineConfig::default()).unwrap();
@@ -277,9 +387,9 @@ mod tests {
         assert_eq!(varied.aion_host(1), [0; 28]);
         assert_eq!(varied.vesper_encode(), save);
         varied.aion_host(sample(1, 0, 33));
-        assert!(varied.aion_host(1)[24]>=0);
+        assert!(varied.aion_host(1)[24] >= 0);
         varied.shutdown();
-        assert_eq!(varied.aion_host(sample(3, 0, 33)), [0;28]);
+        assert_eq!(varied.aion_host(sample(3, 0, 33)), [0; 28]);
     }
 
     #[test]

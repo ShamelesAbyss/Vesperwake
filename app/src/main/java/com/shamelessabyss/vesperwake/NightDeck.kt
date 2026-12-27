@@ -27,12 +27,19 @@ internal class NightDeck(context:Context,private val portrait:HeroPreview,privat
     private var mirror=false
     private var key=""
     private var defaults:NightLayout?=null
+    val notices=FieldNotices(this)
+    override fun onDetachedFromWindow(){
+        notices.flush()
+        super.onDetachedFromWindow()
+    }
     private val health=AureliaHud()
     private val dial=AureliaDial()
     private val weapons=intArrayOf(1,2,13,14,15,16,23,26,27,28)
     private var shownKit=-1
     private var opacity=100
 
+    private var appearance=HudStyle.recommended
+    fun appearance(activity:Activity)=hudStyleSheet(activity,this,prefs,key)
     fun editor(activity:Activity)=editAurelia(activity,this,prefs,key,checkNotNull(defaults),
         checkNotNull(deckBounds),opacity)
     private val stroke=Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -98,6 +105,7 @@ internal class NightDeck(context:Context,private val portrait:HeroPreview,privat
             mode.ordinal in 1..4 -> 100+mode.ordinal
             else -> 0
         }
+        tray.combat(action,left,recoveryMax)
         if(shownKit!=action || cueChanged){
             shownKit=action
             use.background.level=action
@@ -138,6 +146,34 @@ internal class NightDeck(context:Context,private val portrait:HeroPreview,privat
     }
     // Rings use measured child bounds, including mirrored, resized and
     // individually moved buttons. No touch layer and no animation clock.
+    private var cue=""
+    private val caption=Paint(Paint.ANTI_ALIAS_FLAG).apply{
+        textAlign=Paint.Align.CENTER
+        typeface=android.graphics.Typeface.create(android.graphics.Typeface.SERIF,android.graphics.Typeface.BOLD)
+    }
+    fun contextual(label:String){
+        if(cue==label)return
+        cue=label
+        interact.contentDescription=if(cue.isEmpty())"Interact" else "Interact · $label"
+        interact.tooltipText=if(cue.isEmpty())"Hold for actions" else "$label · hold for actions"
+        invalidate()
+    }
+    private fun drawCue(c:Canvas){
+        if(appearance.prompt==0 || cue.isEmpty() || interact.visibility!=VISIBLE || interact.width==0)return
+        val d=resources.displayMetrics.density
+        val x=interact.left+interact.width*.5f
+        val y=(if(appearance.prompt==2)interact.top-11*d else interact.bottom+11*d)
+            .coerceIn(10*d,maxOf(10*d,height-10*d))
+        caption.textSize=minOf(13*d,interact.width*.24f)
+        val half=caption.measureText(cue)*.5f+6*d
+        val cx=x.coerceIn(half,maxOf(half,width-half))
+        caption.color=0xe61c1832.toInt()
+        caption.alpha=(appearance.promptAlpha*2.22f).toInt()
+        c.drawRoundRect(cx-half,y-10*d,cx+half,y+10*d,6*d,6*d,caption)
+        caption.color=0xffffdd9b.toInt()
+        caption.alpha=(appearance.promptAlpha*2.55f).toInt()
+        c.drawText(cue,cx,y-(caption.ascent()+caption.descent())*.5f,caption)
+    }
     private fun rim(c:Canvas,v:Button,progress:Float=0f,ink:Int=0xff8bf8de.toInt()) {
         if(v.visibility!=VISIBLE || v.width<=0 || v.height<=0)return
         val x=v.left+v.width*.5f
@@ -191,7 +227,7 @@ internal class NightDeck(context:Context,private val portrait:HeroPreview,privat
         },.039f)
     }
     override fun dispatchDraw(canvas:Canvas) {
-        deckBounds?.let { health.draw(canvas,it) }
+        deckBounds?.let { health.draw(canvas,it);notices.draw(canvas,it) }
         super.dispatchDraw(canvas)
         rim(canvas,guard,guardTime.toFloat()/guardMax,if(guard.isActivated)0xff8bf8de.toInt() else 0xffffa76c.toInt())
         rim(canvas,ward,lightTime/600f,0xffecadff.toInt())
@@ -231,6 +267,7 @@ internal class NightDeck(context:Context,private val portrait:HeroPreview,privat
         } else rim(canvas,use,recovery.toFloat()/recoveryMax,0xffffc675.toInt())
         dial.draw(canvas,use)
         rim(canvas,interact)
+        drawCue(canvas)
     }
     private var deckBounds:NightLayout?=null
     init {
@@ -255,10 +292,13 @@ internal class NightDeck(context:Context,private val portrait:HeroPreview,privat
         val bounds=spec.restore(prefs.getString(key,null),kotlin.math.ceil(48*density).toInt())
         val hidden=prefs.getInt(key+"_hidden",0)
         deckBounds=bounds
+        appearance=HudStyle.read(prefs,key)
+        notices.style(appearance.noticeMs,appearance.noticeAlpha)
+        tray.configure(appearance.slots,appearance.size,appearance.belt,appearance.trim,appearance.tuck)
         for(i in 0 until childCount) {
             val box=bounds.boxes[i]
             if(i>=12)getChildAt(i).visibility=if(box.w==0 || hidden and (1 shl i)!=0) INVISIBLE else VISIBLE
-            if(i>=2)getChildAt(i).alpha=opacity/100f
+            if(i>=2)getChildAt(i).alpha=(if(i in 2..3)appearance.maps else opacity)/100f
             getChildAt(i).measure(MeasureSpec.makeMeasureSpec(box.w,MeasureSpec.EXACTLY),
                 MeasureSpec.makeMeasureSpec(box.h,MeasureSpec.EXACTLY))
         }

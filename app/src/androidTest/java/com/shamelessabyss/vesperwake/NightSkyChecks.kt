@@ -178,6 +178,43 @@ internal object NightSkyChecks {
         check(red()==38)
         draw(9.0,dawn,world=83)
         check(red()==158)
+        // The same mesa is a minority on both sides of a three-region seam.
+        // Composite in draw order so a retained command hidden by a new,
+        // opaque foreground does not count as visible.
+        fun mesa():Double {
+            var seen=0.0
+            for(i in 0 until batch.count)if(batch.flags[i]==11) {
+                val inverse=batch.floats[i*16+13].toDouble()
+                seen=seen*inverse+if(batch.floats[i*16+6]==5f)1.0-inverse else 0.0
+            }
+            return seen
+        }
+        val pineEdge=road(3,5,46)
+        val frostEdge=road(4,5,46)
+        for(step in listOf(.5,1.0,2.0)) {
+            var t=0.0
+            var previous=0.0
+            while(t<=200.0) {
+                // Interrupt the return leg while both layers are still in use.
+                val returning=t in 137.0..145.0
+                draw(t,if(t<40.0 || returning)pineEdge else frostEdge,
+                    x=if(t<=130)t*.25 else (260-t)*.25,wide=t.toInt()%3==0,wet=t>=30)
+                val contribution=mesa()
+                if(t>=40.0)check(contribution>.42 && kotlin.math.abs(contribution-previous)<.05*step)
+                previous=contribution
+                t+=step
+            }
+            check(sky.starts==2 && previous in .42.. .46 && coverage(4)>.5f)
+            val pineFringe=road(3,5,2)
+            val frostFringe=road(4,5,2)
+            t=0.0
+            while(t<=136.0) {
+                draw(t,if(t<40.0)pineFringe else frostFringe)
+                check(mesa()<.002)
+                t+=step
+            }
+            check(coverage(4)>.99f && mesa()>0.0)
+        }
         // Classic still sends its original private command.
         batch.clear()
         ClassicVista.steppe(batch,720,1420,28f,0.0,20.0,20,7L,.7f,0,true)

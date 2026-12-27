@@ -12,6 +12,7 @@
 #include <cstddef>
 #include <cstdio>
 #include <cstring>
+#include <fstream>
 #include <stdexcept>
 #include <vector>
 
@@ -33,9 +34,6 @@ constexpr int sky[]={23,16,41};
 constexpr VkFormat rgba=VK_FORMAT_R8G8B8A8_UNORM;
 constexpr VkImageSubresourceRange color{VK_IMAGE_ASPECT_COLOR_BIT,0,1,0,1};
 constexpr VkDeviceSize vertices=rock::width*rock::height*4;
-constexpr VkDeviceSize readback=vertices+n*sizeof(Quad);
-constexpr VkDeviceSize total=readback+w*h*4;
-static_assert(readback%4==0 && w<2048 && h<2048);
 
 void check(VkResult result,const char* what) {
     if(result!=VK_SUCCESS) {
@@ -178,7 +176,13 @@ struct Fixture {
 };
 
 struct Texture { VkImage image{}; VkDeviceMemory memory{}; VkImageView view{}; };
+template<uint32_t Width=w,uint32_t Height=h,uint32_t Slots=n>
 struct Probe {
+    static constexpr uint32_t w=Width,h=Height;
+    static constexpr VkDeviceSize readback=vertices+Slots*sizeof(Quad);
+    static constexpr VkDeviceSize total=readback+w*h*4;
+    static_assert(readback%4==0 && w<2048 && h<2048);
+    uint32_t submitted=0;
     VkInstance instance{};
     VkPhysicalDevice cpu{};
     uint32_t family{};
@@ -281,6 +285,8 @@ struct Probe {
         check(vkCreateImageView(device,&vi,nullptr,&texture.view),"image view");
     }
     void resources(const Fixture& fixture){
+        if(fixture.quads.size()>Slots)throw std::runtime_error("panorama exceeds probe capacity");
+        submitted=uint32_t(fixture.quads.size());
         image(atlas,{rock::width,rock::height,1},VK_IMAGE_USAGE_SAMPLED_BIT|VK_IMAGE_USAGE_TRANSFER_DST_BIT);
         image(target,{w,h,1},VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT|VK_IMAGE_USAGE_TRANSFER_SRC_BIT);
         VkBufferCreateInfo bc{VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO,nullptr,0,total,
@@ -292,7 +298,7 @@ struct Probe {
         check(vkBindBufferMemory(device,buffer,host,0),"bind host memory");
         check(vkMapMemory(device,host,0,total,0,&mapped),"map");
         std::memcpy(mapped,fixture.page.data(),vertices);
-        std::memcpy(static_cast<uint8_t*>(mapped)+vertices,fixture.quads.data(),n*sizeof(Quad));
+        std::memcpy(static_cast<uint8_t*>(mapped)+vertices,fixture.quads.data(),submitted*sizeof(Quad));
         VkSamplerCreateInfo sci{VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO};
         sci.minFilter=sci.magFilter=VK_FILTER_NEAREST;
         sci.addressModeU=sci.addressModeV=sci.addressModeW=VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
@@ -396,7 +402,7 @@ struct Probe {
         vkCmdBindDescriptorSets(cmd,VK_PIPELINE_BIND_POINT_GRAPHICS,layout,0,1,&set,0,nullptr);
         const float push[]={float(w),float(h),0,0,1,0,0,1};
         vkCmdPushConstants(cmd,layout,VK_SHADER_STAGE_VERTEX_BIT,0,sizeof(push),push);
-        vkCmdDraw(cmd,6,n,0,0);
+        vkCmdDraw(cmd,6,submitted,0,0);
         vkCmdEndRenderPass(cmd);
         barrier(target.image,VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
             VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,VK_ACCESS_TRANSFER_READ_BIT,VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
@@ -441,7 +447,6 @@ void skyline(Fixture& fixture) {
         }
     }
     if(fixture.quads.size()>n) throw std::runtime_error("panoramas exceed readback size");
-    fixture.quads.resize(n);
 }
 
 void verifySkyline(const uint8_t* data) {
@@ -461,22 +466,122 @@ void verifySkyline(const uint8_t* data) {
         throw std::runtime_error("sandstone window is filled or missing");
     std::printf("LUMEN_SKYLINE_PASS 2 regions, glacial shelf and sandstone opening\n");
 }
+
+// Render one four-panel contact sheet from command 11. This exercises the
+// shipped Vulkan pipeline on the CPU. It does not measure gameplay FPS or
+// substitute for an Android capture. Each panorama uses a full 640x580
+// camera, with only its upper 336 rows selected for the comparison.
+int vistaTier(const char* tier,const char* path,bool caves,int atlas=-1,int variant=0) {
+    using namespace eidolith::lumen;
+    const unsigned cap=!std::strcmp(tier,"800")?800:!std::strcmp(tier,"1600")?1600:
+        !std::strcmp(tier,"2048")?2048:!std::strcmp(tier,"4096")?4096:
+        !std::strcmp(tier,"8192")?8192:0;
+    if(!cap)throw std::runtime_error("expected 800, 1600, 2048, 4096 or 8192");
+    constexpr unsigned wide=640,tall=336;
+    using Sheet=Probe<2*wide,2*tall,(kVistaMaximum+1)*4>;
+    constexpr unsigned upper[]={0xff473662,0xff173059,0xff195288,0xff873e60};
+    constexpr unsigned lower[]={0xffffc572,0xff95d8b5,0xffadf1f3,0xffffb757};
+    // Two seeds separated by 85 keep the skyline's site projection fixed.
+    // The third pass is the first seed at night in a heavy storm.
+    constexpr unsigned otherSky[]={0xff282048,0xff274977,0xff100d2b,0xff125378};
+    constexpr unsigned otherLand[]={0xffd39386,0xffa1e2dc,0xff37698a,0xff89f1e3};
+    constexpr unsigned dusk[]={0xffb76c74,0xff567993,0xff476494,0xffb75656};
+    constexpr unsigned otherDusk[]={0xffd39386,0xffa370a5,0xff37698a,0xff485aa2};
+    constexpr int otherStyles[]={0,1,7,8};
+    const bool storm=variant==2;
+    const float seed=variant==1?223.f:138.f;
+    const float day=storm?.12f:.65f,rain=storm?.85f:.1f;
+    Fixture fixture;
+    fixture.quads.clear();
+    std::vector<Quad> rows(cap);
+    for(int i=0;i<4;++i) {
+        using vitrial::channel;
+        const auto region=atlas==1?otherStyles[i]:(caves?10:2)+i;
+        const bool enclosed=atlas==1 && (region==0 || region==7);
+        const auto clearSky=atlas==1?otherSky[i]:upper[i];
+        const auto noon=atlas==1?otherLand[i]:lower[i];
+        const auto land=storm?(atlas==1?otherDusk[i]:dusk[i]):noon;
+        const auto a=enclosed?clearSky:vitrial::blend(storm?0xff090f30:clearSky,0xff171d3e,rain);
+        const auto b=enclosed?land:vitrial::blend(land,0xff8faabb,rain);
+        const float x=float(wide*(i%2)),y=float(tall*(i/2));
+        fixture.quads.push_back({x,y,x+wide,y+327,0,0,0,0,channel(a,16),channel(a,8),channel(a,0),1,
+                                 channel(b,16),channel(b,8),channel(b,0),1,0});
+        const Quad cmd{121,327,20,145,day,0,float(region),seed,0,.87f,.68f,.74f,rain,0,1,1,kVistaCommand};
+        VistaStats stats{};
+        const auto count=drawVitrial(cmd,rows.data(),cap,wide,580,{},&stats);
+        if(!count || count>cap || count!=stats.emitted || stats.dropped || stats.deferred)
+            throw std::runtime_error("incomplete vista");
+        std::printf("region %d attempted %u culled %u emitted %u\n",
+                    region,stats.attempted,stats.culled,stats.emitted);
+        for(unsigned j=0;j<count;++j) {
+            auto q=rows[j];
+            if(q.y0>=tall || q.y1<=0 || q.x0>=wide || q.x1<=0)continue;
+            // Clip the four views before batching. Keep each vertical
+            // gradient identical to the one in the uncropped scene.
+            const float top=std::max(0.f,q.y0),bottom=std::min(float(tall),q.y1);
+            const float start=(top-q.y0)/(q.y1-q.y0),end=(bottom-q.y0)/(q.y1-q.y0);
+            auto trim=[&](float& from,float& to) {
+                const float d=to-from;
+                to=from+d*end;
+                from+=d*start;
+            };
+            trim(q.tr,q.br);trim(q.tg,q.bg);trim(q.tb,q.bb);trim(q.ta,q.ba);
+            q.x0=x+std::max(0.f,q.x0);q.x1=x+std::min(float(wide),q.x1);
+            q.y0=y+top;q.y1=y+bottom;
+            fixture.quads.push_back(q);
+        }
+    }
+    Sheet probe;
+    probe.init();
+    probe.resources(fixture);
+    probe.graphics();
+    probe.execute();
+    const auto pixels=static_cast<const uint8_t*>(probe.mapped)+Sheet::readback;
+    std::ofstream file(path,std::ios::binary);
+    file.exceptions(std::ios::failbit|std::ios::badbit);
+    file<<"P6\n"<<Sheet::w<<" "<<Sheet::h<<"\n255\n";
+    std::array<uint8_t,Sheet::w*3> row{};
+    unsigned digest=2166136261u;
+    for(unsigned y=0;y<Sheet::h;++y) {
+        for(unsigned x=0;x<Sheet::w;++x) {
+            const auto at=pixels+4*(y*Sheet::w+x);
+            for(unsigned c=0;c<3;++c) {
+                row[x*3+c]=at[c];
+                digest=(digest^at[c])*16777619u;
+            }
+        }
+        file.write(reinterpret_cast<const char*>(row.data()),row.size());
+    }
+    file.close();
+    std::printf("LUMEN_VISTA_CAPTURE cap %u seed %.0f eye 121 tick 145 day %.2f rain %.2f "
+                "instances %u draws 1 RGB digest %08x\n",cap,seed,day,rain,probe.submitted,digest);
+    return 0;
+}
 } // namespace
 
 int main(int argc,char** argv) try {
+    if(argc==6 && !std::strcmp(argv[1],"--horizon")) {
+        const int atlas=!std::strcmp(argv[4],"inland")?0:!std::strcmp(argv[4],"outer")?1:-1;
+        const int variant=!std::strcmp(argv[5],"first")?0:!std::strcmp(argv[5],"second")?1:
+                          !std::strcmp(argv[5],"storm")?2:-1;
+        if(atlas<0 || variant<0)throw std::runtime_error("--horizon CAP output.ppm inland|outer first|second|storm");
+        return vistaTier(argv[2],argv[3],false,atlas,variant);
+    }
+    if((argc==4 || (argc==5 && !std::strcmp(argv[4],"--grotto"))) && !std::strcmp(argv[1],"--vista-tier"))
+        return vistaTier(argv[2],argv[3],argc==5);
     Fixture fixture;
     const bool panorama=argc==2 && std::strcmp(argv[1],"--skyline")==0;
     if(panorama) skyline(fixture);
     else if(argc==2 && std::strcmp(argv[1],"--wrong-uv")==0){
         fixture.quads[0].v0=0;
         fixture.quads[0].v1=.01f;
-    } else if(argc!=1)throw std::runtime_error("usage: vulkan-lumen-materials [--wrong-uv | --skyline]");
-    Probe probe;
+    } else if(argc!=1)throw std::runtime_error("usage: vulkan-lumen-materials [--wrong-uv | --skyline | --vista-tier CAP output.ppm [--grotto]]");
+    Probe<> probe;
     probe.init();
     probe.resources(fixture);
     probe.graphics();
     probe.execute();
-    const auto pixels=static_cast<const uint8_t*>(probe.mapped)+readback;
+    const auto pixels=static_cast<const uint8_t*>(probe.mapped)+Probe<>::readback;
     if(panorama) verifySkyline(pixels);
     else fixture.compare(pixels);
     return 0;

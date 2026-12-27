@@ -33,8 +33,44 @@ private fun stars() {
     }
 }
 
+// Exercise the actual unweighted TRL1 fallback. One foreign column in
+// every six is crossed in two ticks. A sustained crossing must still finish.
+private fun isolatedColumns() {
+    val b=LumenQuadBatch(256)
+    val a=IntArray(28).apply { this[16]=20;this[27]=0x54524c31 }
+    val road=WaterRoad(a,42L)
+    val tiles=IntArray(0)
+    for(step in listOf(.5,1.0,2.0)) {
+        val scene=SkyTransit()
+        var records=0
+        var peak=0
+        var time=0.0
+        while(time<=288.0) {
+            val column=(time*.5).toInt()
+            a[10]=if(column%6==1 || time>=240.0)5 else 3
+            b.clear()
+            scene.draw(b,if(column%2==0)720 else 1450,860,28f,time*.5,20.0,0,0,48,
+                tiles,road,8,20,Biome.VITRIAL_STEPPE,true,.7f,time.toLong(),time%1.0,true,time>30)
+            val passes=(0 until b.count).filter { b.flags[it]==11 }
+            check(passes.size in 1..2 && b.dropped==0)
+            if(time<240.0) {
+                records+=b.count
+                peak=maxOf(peak,b.count)
+            }
+            when {
+                time<246.0 -> check(scene.starts==0 && b.floats[passes.single()*16+6]==3f)
+                time in 250.0..278.0 -> check(scene.starts==1 && passes.size==2)
+                time>=286.0 -> check(scene.starts==1 && b.floats[passes.single()*16+6]==5f)
+            }
+            time+=step
+        }
+        println("SKY_LOCAL_PASS step=$step 120 columns, 20 outliers, $records records, peak $peak")
+    }
+}
+
 fun main() {
     stars()
+    isolatedColumns()
     val b=LumenQuadBatch(1024)
     val scene=SkyTransit()
     val a=IntArray(28)

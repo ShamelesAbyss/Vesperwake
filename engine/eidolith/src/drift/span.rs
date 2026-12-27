@@ -1,10 +1,36 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Timber spans. A lip is a downward contact plane, never a solid tile.
-//! Only Camp can buy or reclaim boards. Solids and mine receipts retain
+//! Camp and the free builder share paid boards. Solids and mine receipts retain
 //! their ordinary rules when a player builds over a platform.
 use super::*;
 
 impl VesperWorld {
+    /// RRT1 pages 117/118 project each half of the 64-column field from
+    /// the same marks as the contact probe. Kotlin clips against the current
+    /// raster and hides planks covered by solids. No geological sampling.
+    pub(crate) fn platform_view(&self, page: i32) -> [i32; 28] {
+        let mut out = [0; 28];
+        let marks = &self.roots.drift.marks;
+        if marks.is_empty() || !matches!(page, 117 | 118) {
+            return out;
+        }
+        let x = self.x.floor() as i32;
+        let y = self.y.floor() as i32;
+        let left = x.saturating_add(if page == 117 { -32 } else { 0 });
+        let top = y.saturating_sub(12);
+        let end = left.saturating_add(31);
+        for (&(i, j), &bits) in marks.range((left, i32::MIN)..=(end, i32::MAX)) {
+            if bits & DECK == 0 {
+                continue;
+            }
+            let row = j.wrapping_sub(top);
+            if (0..28).contains(&row) {
+                out[row as usize] |= 1i32 << (i - left);
+            }
+        }
+        out
+    }
+
     /// Four swept substeps per tick, each shorter than one tile. Probe the
     /// same horizontal footprint as blocked(), including negative columns.
     pub(crate) fn deck_crossing(&self, step: f64) -> Option<i32> {

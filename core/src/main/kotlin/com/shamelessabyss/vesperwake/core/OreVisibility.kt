@@ -7,7 +7,7 @@ object OreVisibility {
     const val INSTALLED: Byte = 2
 
     fun appearance(world: Sandbox, light: LightField, x: Int, y: Int): Byte =
-        classify(x,y,world.isPlacedLumen(x,y),world::tile,
+        classify(x,y,world.isPlacedLumen(x,y),world::appearanceTile,
             { a,b -> b < world.groundDatum(a) }, { a,b -> light.at(a,b) > 0 })
 
     fun glyph(world: Sandbox, light: LightField, x: Int, y: Int): Boolean =

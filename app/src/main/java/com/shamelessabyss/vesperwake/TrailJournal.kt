@@ -46,6 +46,7 @@ internal class TrailJournal private constructor(
     private val stoneIcon=nightToolArt(Tile.STONE)
     private val mossIcon=nightToolArt(Tile.MOSS)
     private val lampIcon=nightToolArt(Tile.LUMEN)
+    private val flags=road.landmarks.filter { it.known || road.regionId in 1..8 }
     private val survey=road.sites?.takeIf { it.mask in 0..511 }
     private val known=survey?.let { sheet ->
         sheet.places.filter { it.code in '1'..'9' && sheet.mask and (1 shl (it.code-'1'))!=0 }.distinctBy { it.code }
@@ -123,6 +124,13 @@ internal class TrailJournal private constructor(
             }
             add(Note("The two territories",text,if(7 in open)22 else 23,open.map { Link.Hunt(it) }))
         }
+        if(river && p[23]>=6 && (guide.claimed(7) || guide.claimed(8))) {
+            val span=if(claim!=null)"90" else "60"
+            add(Note(if(SeamGarden.restored(p))"Dawnwell   ·   Lit" else "Build a Dawnwell",
+                "Find a seam whose regional relic you hold. Stand on its natural floor and place a lamp on each side at foot height, one or two tiles away. Keep the light paths open. " +
+                "Brew on Trail for up to 20 health, an 8-second impact ward and an extra boss life if you call within $span seconds. Mine the lamps to return the seam to the wild.",
+                lampIcon,listOf(Link.Work(0))))
+        }
         if(river)guide.harvest()?.let { add(Note("The ripe seam",it,if(guide.claimed(7))18 else 19,listOf(Link.Work(5)))) }
         stores?.dropped?.let { pack ->
             add(Note("Lost pack","A pack waits at ${pack.x}, ${pack.y}. Stand beside it and open Market to check recovery.",0,listOf(Link.Map,Link.Work(3))))
@@ -144,6 +152,8 @@ internal class TrailJournal private constructor(
     }
 
     private fun guidebook()=buildList {
+        if(flags.isNotEmpty())add(Note("Forked pennants",
+            "The coral and sea-glass flags mark places you can reach. Follow them until you reach the ground beneath the flag. A shaft can lead much deeper. Check Discoveries for signs and lamp sockets.",mossIcon))
         val timber=panel.p[8]
         val axe=when {
             panel.page !in 0..1->"Open Grove on solid ground."
@@ -153,6 +163,9 @@ internal class TrailJournal private constructor(
         }
         add(Note("Fell and replant   ·   $timber timber","$axe Chop near a trunk. Let it fall and take the logs. Plant on open ground, then stand clear as the seedling grows.",mossIcon,listOf(Link.Work(1))))
         add(Note("A naturalist’s sketchbook","When an animal appears on Trail, open Pack → Field report → Bestiary. Watch for feeding, shelter or a lunge. Opening the book records your observations. Find them again under Discoveries → Field album.",mossIcon))
+        if(river)add(Note("Following a young grazer",
+            "Make two quiet visits to a settled family. Carry a seed back to a stump on its moss bank in dry daylight. Let the herd settle after the axe. When the young one reaches the stump, check Field report and plant through Grove. A working wheel takes priority.",
+            mossIcon,listOf(Link.Work(1))))
         val home=stores?.home
         val shelter=when(home?.label) {
             "Home"->"Your home is at ${home.x}, ${home.y}. Use one timber to rest. Add one moss for stew."
@@ -188,8 +201,20 @@ internal class TrailJournal private constructor(
         }
         add(Note("Your expedition",milestones.joinToString("\n").ifEmpty { "Your first Chime and relics will appear here." },lampIcon))
         if(survey!=null) {
-            val places=known.joinToString("\n") { "${it.title}   ·   ${it.x}, ${it.y}" }
-            add(Note("Places found   ·   ${known.size} of 9",places.ifEmpty { "Walk into a landmark to record it on your map." },mossIcon,if(known.isEmpty())emptyList() else listOf(Link.Map)))
+            val studies=MasonFolio.recover(survey,flags).associate { it.origin.code to it.drawing.name }
+            val places=known.joinToString("\n") { place ->
+                val plan=studies[place.code]?.let { "  ·  "+it }.orEmpty()
+                "${place.title}   ·   ${place.x}, ${place.y}$plan"
+            }
+            val hint=if(known.isEmpty())"" else "\nBuild → Plans holds your drawings. At a refuge, use Fit here to line up the lamp. Review the cost before Set."
+            add(Note("Places found   ·   ${known.size} of 9",places.ifEmpty { "Walk into a landmark to record it on your map." }+hint,mossIcon,if(known.isEmpty())emptyList() else listOf(Link.Map)))
+        }
+        for(mark in flags) {
+            val found=known.firstOrNull { it.code=='1'+mark.slot }
+            val name=found?.title ?: mark.clue.sign
+            val title=if(mark.restored)"$name   ·   Restored" else "$name   ·   "+mark.direction
+            add(Note(title,mark.account(),if(mark.restored)lampIcon else mossIcon,
+                if(found!=null)listOf(Link.Map) else emptyList()))
         }
         for(hunt in HuntNotes.routes)if(guide.claimed(hunt.id))
             add(Note(hunt.relic+"   ·   "+hunt.title,hunt.benefit,1,listOf(Link.Hunt(hunt.id))))

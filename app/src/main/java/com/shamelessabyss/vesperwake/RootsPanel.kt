@@ -11,7 +11,7 @@ internal class RootsPanel(val page:Int,val p:IntArray,val forest:IntArray,val ge
     val riding:Boolean=false,val guarding:Int=0,val ward:Int=0,val guardRest:Int=0,
     val hooked:Boolean=false,val hookX:Int=0,val hookY:Int=0,val hasStag:Boolean=false,
     val focusWord:Int=0,val castX:Int=0,val castY:Int=0,val castWord:Int=0,val cord:IntArray?=null,
-    val blight:IntArray?=null,val crouched:Boolean=false){
+    val blight:IntArray?=null,val crouched:Boolean=false,val siteHint:Int=0,val deckRows:LongArray?=null){
     val skillKind get()=(focusWord ushr 8) and 15
     val skillReady get()=focusWord and 4096!=0
     val skillName get()=when(skillKind){
@@ -173,6 +173,9 @@ internal class RootsPanel(val page:Int,val p:IntArray,val forest:IntArray,val ge
         page==2->"Shaft X "+p[21]+"   Floor "+p[22]+"   Soil "+p[24]
         else->""+p[15]+"G  "+p[16]+"S  "+p[17]+"B  "+p[18]+"C"
     }
+    // Use the same balance words as the market. A live bite or hazard keeps
+    // the whole line. No additional panel or touch target on the field.
+    private fun bankLine(hint:String):String = if(copper<0)hint else "$copper copper  /  $hint"
     val status get()=when{
         page==8->when{
             p[13]==0->"Build a cabin and set it as home"
@@ -222,7 +225,8 @@ internal class RootsPanel(val page:Int,val p:IntArray,val forest:IntArray,val ge
         page==3 && (3..6).any { p[it]==173 }->"Sell cooked fish for 1 moss and 1 wood"
         page==3 && p[27] and 1024!=0->"Reel for lamp oil   /   Cooking also costs 1 wood"
         page==3 && p[27] and 512!=0->"Wait for the bite   /   Pay 1 moss on the catch"
-        page==3 && p[27] and 256!=0 && p[27] and 2048==0->"Bring 1 moss for bait"
+        page==3 && p[27] and 256!=0 && p[27] and 2048==0->bankLine("Bring 1 moss for bait")
+        page==3 && p[27] and 256!=0 && (3..6).any { p[it]==169 }->bankLine("1 moss per catch, faster in rain")
         page==3 && (3..6).any { p[it]==169 }->"Catch with 1 moss   /   Rain brings quicker bites"
         homeMarket->LanternHouse.next(boards)
         page==3 && p[27] and 128!=0->"Loft stores timber   /   Healer charges 20 copper"
