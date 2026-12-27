@@ -4251,6 +4251,7 @@ class GenesisSmoke : Instrumentation() {
                 FieldRibbonChecks.verify()
                 FieldNoticesChecks.verify()
                 HotbarChecks.verify()
+                AureliaHudChecks.verify()
                 runOnMainSync { HotbarViewChecks.verify(targetContext) }
                 ArchitectJourney.verify(this)
                 runOnMainSync { BuildCanvasChecks.verify(targetContext) }

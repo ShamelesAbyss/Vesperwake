@@ -1,5 +1,11 @@
 # Changelog
 
+## In development · [Glint 0.0.40](release/v0.0.40.md)
+
+- Read the small teal shield on the life plaque to tell when your footing is protected. The crossing itself can stay lit while you are below it.
+- Correct a Steady Touch drag that could keep the previous tile selected while walking.
+- Reuse the HUD layout between changes. Preserve remapped controls and keep the shield clear of the boss display.
+
 ## In development · [Prismway 0.0.39](release/v0.0.39.md)
 
 - Restore both lamps to connect Lantern Supper and Vitrial Road. One obstruction breaks the line. Clearing it brings the light back.

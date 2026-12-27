@@ -3658,7 +3658,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             rt.waterRoad(sid,EmberWindow.PAGE,0,RootsPanel.QUERY,rootsScratch)==0)
             EmberWindow.read(rootsScratch,wild) else null
         val marks=if(sites==null)emptyList() else world?.let { g ->
-            horizonWindow.sample(sid,g.clockTicks,floor(g.x).toInt(),g.terrainEpoch,sites.mask) { out ->
+            horizonWindow.sample(sid,g.clockTicks,floor(g.x).toInt(),g.terrainEpoch,sites.mask,g.isGrounded) { out ->
                 rt.waterRoad(sid,HorizonWindow.PAGE,0,RootsPanel.QUERY,out)==0
             }
         }.orEmpty()

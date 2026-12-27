@@ -185,6 +185,8 @@ private fun checkSteadyTouch() {
         val point=start(col,floor,100)
         val px=touch.x
         val py=touch.y
+        val startX=game.x
+        val startY=game.y
         repeat(6){tick->
             game.tick(Input(move=-1))
             // MOVE packets repeat the world finger while the other thumb walks.
@@ -193,6 +195,30 @@ private fun checkSteadyTouch() {
             check(touch.project(0,mx,my,game.x,game.y,u)===point)
         }
         check(WorldPoint.project(px,py,mx,my,game.x,game.y,u)?.column==col-1)
+        // A slow swipe through the tap radius must retarget just like a
+        // single MOVE, even if Android batches the last two samples.
+        val last=mx-if(u>=67f)kotlin.math.floor(u*.2f) else .195f*u
+        val end=if(u>=67f)last-1f else mx-.205f*u
+        val expected=checkNotNull(WorldPoint.project(end,py,mx,my,game.x,game.y,u))
+        check(expected.column==col)
+        for(history in 0..2){
+            val drag=WorldContact()
+            check(drag.down(9,mx,py,100,steady=true,allowUse=history!=2))
+            val old=checkNotNull(drag.project(0,mx,my,startX,startY,u))
+            check(ToolRay.exact(game.x,game.y,old,true,game::tile)==ToolRay.Cell(col+1,floor))
+            if(history!=0){
+                check(drag.move(9,last,py,u))
+                if(history==2)check(drag.project(0,mx,my,game.x,game.y,u)===old)
+            }
+            check(drag.move(9,end,py,u))
+            val next=checkNotNull(drag.project(0,mx,my,game.x,game.y,u))
+            check(next==expected){"$width x $height history $history targeted $next instead of $expected"}
+            check(ToolRay.exact(game.x,game.y,next,true,game::tile)==ToolRay.Cell(col,floor))
+            check(drag.move(9,end-.005f*u,py,u))
+            check(drag.project(0,mx,my,game.x-.4,game.y,u)===next)
+            check(drag.holdingUse(300)==(history!=2))
+            check(!drag.up(9,310,placeOnRelease=true))
+        }
         // A visible pin confers neither extra reach nor wall penetration.
         check(ToolRay.exact(game.x+8,game.y,point,true,game::tile)==null)
         check(ToolRay.exact(point.x+3,point.y,point,true){x,_->if(x==col+1 || x==col)Tile.STONE else Tile.AIR}==null)
@@ -251,5 +277,5 @@ private fun checkSteadyTouch() {
         touch.cancel()
         check(!touch.up(12,375,true))
     }
-    println("STEADY_TOUCH_PASS 7 layouts, walking mine, earned placement and reopen, 4 offsets, drag, pinch and viewport reset")
+    println("STEADY_TOUCH_PASS 7 layouts, walking mine, earned placement and reopen, 4 offsets, slow drag history, pinch and viewport reset")
 }

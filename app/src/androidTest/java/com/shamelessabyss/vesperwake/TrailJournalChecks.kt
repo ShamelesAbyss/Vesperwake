@@ -152,6 +152,28 @@ internal object TrailJournalChecks {
         check(banks(791)===occluded)
         pair[20]=25
         check(banks(794).last().linked)
+        // The column stays fixed while taking off and landing. Only Rust
+        // can arm the glint. Never carry protection through a failed read.
+        var guardReads=0
+        fun standing(time:Long,grounded:Boolean,ok:Boolean=true)=
+            fen.sample(55,time,25,794,264,grounded) {
+                guardReads++
+                pair.copyInto(it)
+                ok
+            }
+        pair[27]=1536
+        check(standing(795,true).count { it.guarded }==2)
+        check(standing(796,true).last().guarded && guardReads==1)
+        pair[27]=512
+        check(standing(797,false).none { it.guarded } && guardReads==2)
+        pair[27]=1536
+        val landed=standing(798,true)
+        check(landed.last().guarded && !landed.last().forPage(false).guarded)
+        check(standing(799,false,false).none { it.guarded })
+        check(standing(800,true).last().guarded)
+        pair[27]=1024
+        check(standing(801,false).none { it.guarded })
+        check(fen.sample(56,1,25,0,0,true) { false }.isEmpty())
         BellPaintChecks.verify()
         WreckPaintChecks.verify()
         WindCrossingChecks.verify()

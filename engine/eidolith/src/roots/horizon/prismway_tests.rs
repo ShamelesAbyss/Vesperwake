@@ -38,6 +38,7 @@ fn check(w: &VesperWorld, posts: i32, paired: bool, guarded: bool) {
     let page = w.roots_frame(119);
     assert_eq!(page[2] & BOTH, posts);
     assert_eq!(page[27] & (1 << 9) != 0, paired);
+    assert_eq!(page[27] & (1 << 10) != 0, guarded);
     assert_eq!(w.prismway_guard(), guarded);
 }
 
