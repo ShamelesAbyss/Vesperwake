@@ -1,0 +1,154 @@
+// SPDX-License-Identifier: Apache-2.0
+package com.shamelessabyss.vesperwake
+
+import com.shamelessabyss.vesperwake.core.BackpackCatalog
+
+/** The same idle, pre-warning and duel word layout read by the live HUD. */
+internal object AfflictionChecks {
+    private val stock=BackpackCatalog.fromStock(1,0,2,0,false)
+    private val trail=IntArray(28).apply { this[27]=0x54524c31 }
+    private val panel=RootsPanel(0,IntArray(28).apply { this[7]=100 },
+        IntArray(0),IntArray(0),IntArray(28).apply { this[9]=3 })
+    private fun idle(kind:Int)=IntArray(28).apply { this[0]=0x574c4431;this[24]=kind }
+    private fun road(p:IntArray,s:SiteSurvey?=null)=WaterRoad(trail,6,p,panel,s)
+    private fun guide(p:IntArray,s:SiteSurvey?=null)=HuntGuide(road(p,s),stock)
+
+    fun verify() {
+        val choir=HuntNotes.routes[6]
+        val saint=HuntNotes.routes[7]
+        val old=idle(0).apply { this[9]=81;this[26]=82 }
+        check(road(old).command(4)=="Chime / Null" && road(old).command(5)=="Chime / Rot")
+        check("permanent" in guide(old).objective())
+        check("Chime / Null" in guide(old).directions(choir))
+        check("Chime / Rot" in guide(old).directions(saint))
+        for(kind in 1..3) {
+            val p=idle(kind)
+            check(!road(p).permits(4) && "3 stone" in road(p).status().orEmpty())
+            p[9]=99
+            val copy=p.copyOf()
+            val r=road(p)
+            check(r.slot(4)==99 && r.command(4)=="Awaken Chime" && r.permits(4))
+            check(r.shortcutCount==2 && r.shortcut(1)==4)
+            check("3 stone" in r.status().orEmpty())
+            check(SeamGarden.name(kind) in guide(p).heading())
+            check("short 2" in guide(p).supplies(HuntNotes.routes.first()).single())
+            check("choose" !in guide(p).heading())
+            check(!guide(p).absent(7)==(kind!=2) && !guide(p).absent(8)==(kind!=1))
+            check(guide(p).alternative(22)==if(kind==2)23 else 0)
+            check(guide(p).alternative(23)==if(kind==1)22 else 0)
+            check(p.contentEquals(copy))
+            p[9]=81;p[26]=82
+            check(!road(p).permits(4) && !road(p).permits(5))
+            p[9]=99;p[26]=0;p[22]=1
+            check(!road(p).permits(4))
+        }
+        check(NightSound.accepted(99,0)==EidolithNativeRuntime.SOUND_BELL)
+        val p=idle(3).apply { this[9]=92; this[12]=7; this[22]=1; this[23]=3 }
+        check(guide(p).missingHunt(22)==choir && guide(p).missingHunt(23)==saint)
+        val grove=NightHeading("Moonfir Grove",'1',-19,-1,0)
+        val shaft=NightHeading("Honey Saint",'2',72,8,0)
+        val one=SiteSurvey(1,grove,listOf(grove))
+        check(guide(p,one).landmark(choir)==null)
+        check(guide(p,one).landmark(saint)?.x==-19)
+        val both=SiteSurvey(3,shaft,listOf(grove,shaft))
+        val paired=road(p,both).sites!!
+        check(paired===road(p,both).sites && paired.current?.title=="Crystal Chamber")
+        check(guide(p,both).landmark(choir)?.x==72)
+        check(guide(p,both).landmark(saint)?.title=="Amber Orchard")
+        check(both.current===shaft && both.places.first()===grove)
+        p[13]=-9;p[15]=1
+        check(guide(p).next==choir && "9 tiles west" in guide(p).directions(choir))
+        check("W 9" in road(p).status().orEmpty())
+        p[12]=0x47;p[23]=4
+        check(guide(p).missingHunt(22)==null && SeamGarden.bearingTarget(p)==0)
+        p[13]=13;p[15]=2
+        check(guide(p).next==saint && "13 tiles east" in guide(p).directions(saint))
+        check("E 13" in road(p).status().orEmpty())
+        for((index,value) in listOf(11 to 8,14 to 1,25 to 61,26 to 90,15 to 3,13 to Int.MIN_VALUE)) {
+            check(SeamGarden.bearingTarget(p.copyOf().apply { this[index]=value })==0)
+        }
+        val done=idle(3).apply { this[12]=0x3ff;this[22]=17;this[23]=8 }
+        val ending=checkNotNull(NightfallEnding.read(done))
+        check(ending==NightfallEnding.CONVERGENCE && "eight seals" in ending.story)
+        check("All ten" in guide(done).heading() && guide(done).next==null)
+        check((1..10).all { guide(done).claimed(it) })
+        for(id in 1..10) {
+            val missing=done.copyOf()
+            missing[12]=missing[12] xor (1 shl (id-1))
+            if(id<=8)missing[23]--
+            check(NightfallEnding.read(missing)==null && guide(missing).next?.id==id)
+        }
+        for((index,value) in listOf(23 to 7,14 to 1,26 to 90,22 to 1,24 to 2)) {
+            check(NightfallEnding.read(done.copyOf().apply { this[index]=value })==null)
+        }
+        val kit=IntArray(28).apply {this[25]=13;this[13]=2}
+        val page=RootsPanel(5,kit,IntArray(0),IntArray(0))
+        for(id in 21..25) {
+            kit[15]=id
+            check(HuntNotes.routes[dawnHunt(id)-1].title in page.kitStatus())
+        }
+        checkTiny541()
+        checkSeams()
+        println("AFFLICTIONS_PASS Chime, directions, two local palettes, contested tips, eight seals, both relic gates")
+    }
+
+    // Reproduce observed fields on the native Tiny 541 Convergence journey.
+    // The center of the same bank can switch while the global world stays 3.
+    private fun checkTiny541() {
+        val p=idle(3).apply { this[22]=1;this[13]=16;this[15]=1 }
+        check("16 tiles east" in guide(p).directions(HuntNotes.routes[6]))
+        p[12]=0x40;p[23]=1;p[13]=0;p[15]=3
+        p[19]=0x42578401;p[26]=98
+        check(guide(p).claimed(7) && !guide(p).claimed(8))
+        check(SeamGarden.contested(p) && !SeamGarden.echo(p))
+        check(road(p).prompt()=="Contested Rot" && "Heal" in road(p).status().orEmpty())
+        p[19]=0x42574403;p[26]=0
+        check(SeamGarden.contested(p) && SeamGarden.echo(p))
+        check(road(p).prompt()=="Contested Nullbloom" && "Keep 2" in road(p).status().orEmpty())
+        p[19]=0;p[15]=0;p[12]=0xc0;p[23]=2
+        check(guide(p).claimed(7) && guide(p).claimed(8))
+        check(guide(p).missingHunt(22)==null && guide(p).missingHunt(23)==null)
+    }
+
+    private fun checkSeams() {
+        fun encode(p:IntArray,room:Int=47):FloatArray {
+            val batch=LumenQuadBatch(room)
+            SeamGarden.draw(p,batch,128f,96f,87.0,-18.0,16f,87.5,-18.72,12L)
+            val expected=if(room<47 || !SeamGarden.present(p))0 else if(SeamGarden.sheltered(p))47 else 40
+            check(batch.count==expected && batch.dropped==0)
+            return batch.floats
+        }
+        for(local in 1..2)for(lamp in listOf(1,5)) {
+            val single=idle(local).apply {
+                this[19]=0x42571f00 or lamp
+                this[22]=1
+                if(lamp==5)this[11]=6+local else this[26]=96+local
+            }
+            val both=single.copyOf().apply {
+                this[24]=3
+                if(local==2)this[19]=this[19] or 0x8000
+            }
+            check(encode(single).contentEquals(encode(both)))
+            check(road(single).prompt()==road(both).prompt())
+            if(lamp==1) {
+                check("30s" in road(both).status().orEmpty())
+                both[26]=0
+                both[19]=both[19] or 16384
+                check((if(local==1)"Keep 2 for Choir" else "Keep 1 for Saint") in road(both).status().orEmpty())
+                both[19]=both[19] and 16384.inv()
+                both[22]=0
+                check("before brewing" in road(both).status().orEmpty())
+            }
+            both[15]=3
+            check(SeamGarden.contested(both) && "Contested" in road(both).prompt())
+            check(!encode(single).contentEquals(encode(both)))
+            check(encode(both).contentEquals(encode(both)))
+            encode(both,46)
+            both[25]=61
+            check(!SeamGarden.contested(both))
+            both[26]=90
+            check(!SeamGarden.present(both))
+            encode(both)
+        }
+    }
+}

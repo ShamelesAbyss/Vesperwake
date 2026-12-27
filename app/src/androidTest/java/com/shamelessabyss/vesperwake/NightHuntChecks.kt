@@ -407,6 +407,7 @@ internal object NightHuntChecks {
     }
 
     fun verify() {
+        AfflictionChecks.verify()
         verifyEmbers()
         WayfireChecks.verify()
         verifyWayfires()

@@ -39,6 +39,7 @@ internal object NightSound {
         else -> EidolithNativeRuntime.SOUND_FOOTSTEP
     }
     fun accepted(verb:Int,worn:Int):Int?=when(verb) {
+        99 -> EidolithNativeRuntime.SOUND_BELL
         86,87 -> PARRY
         88 -> if(worn and ((1 shl 1) or (1 shl 22) or (1 shl 25))!=0 &&
             worn and ((1 shl 2) or (1 shl 3) or (1 shl 4))!=0) BOW else SWING

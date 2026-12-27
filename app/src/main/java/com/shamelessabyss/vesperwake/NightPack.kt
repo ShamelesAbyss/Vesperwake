@@ -874,7 +874,10 @@ internal class NightPack(
             else -> if(chosen==null) {
                 content.full(heading("Hunter’s field guide"))
                 content.full(text(guide.heading(),teal,15f,true))
-                content.full(text("One blight per world. Null opens the Choir and Rot opens the Saint. Collect seven compatible seals and both late relics for the ending.",white))
+                content.full(text(guide.objective(),white))
+                guide.next?.let { next ->
+                    content.full(button("Next hunt · "+next.title) { showHuntPage(id=next.id) })
+                }
                 content.full(text("Stay by an open seam and watch for a glint. Mine a ripe stone orchid for a ward or a vine on soil for health. Both grow faster after the sixth seal. A placed Lumen contains the seam within two tiles.",teal))
                 val ordered=HuntNotes.routes.sortedByDescending { it.id==guide.station }
                 val choices=ordered.map { route ->
@@ -894,7 +897,13 @@ internal class NightPack(
                 val route=chosen
                 val status=guide.status(route.id)
                 content.full(heading(route.title+if(status.isEmpty()) "" else " · $status"))
-                note(route.habitat,route.route)
+                note(route.habitat,guide.directions(route))
+                if(guide.absent(route.id)) {
+                    val other=if(route.id==7)8 else 7
+                    content.full(button("View "+HuntNotes.routes[other-1].title) { showHuntPage(id=other) })
+                    content.full(button("All routes"){ showHuntPage() })
+                    return
+                }
                 guide.landmark(route)?.let { point ->
                     content.full(button("Map · ${point.title} · ${point.x}, ${point.y}") {
                         onAction(Action.MAP)
@@ -1599,7 +1608,23 @@ internal class NightPack(
             4 -> detail.full(button("Check lamp prices"){openLeaf(Leaf.SHOP)})
             7 -> work("Tool upgrades · River",4)
             10 -> station(12)
-            11,13 -> detail.full(button("Hunt guide"){showHuntPage()})
+            11 -> detail.full(button("Hunt guide"){showHuntPage()})
+            13 -> {
+                val hunt=guide.missingHunt(row.id)
+                val other=guide.alternative(row.id)
+                when {
+                    other!=0 -> {
+                        detail.full(text(guide.directions(HuntNotes.routes[dawnHunt(row.id)-1]),white))
+                        station(other)
+                    }
+                    hunt!=null -> detail.full(button("Find "+hunt.title){showHuntPage(id=hunt.id)})
+                    else -> {
+                        station(17)
+                        if(row.id==22)station(18)
+                        if(row.id==23)station(19)
+                    }
+                }
+            }
             12 -> station(20)
             15 -> if(row.id==27 || row.id==28) {
                 val hunt=HuntNotes.routes.first { it.id==row.id-26 }

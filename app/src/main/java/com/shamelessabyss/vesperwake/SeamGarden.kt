@@ -6,11 +6,32 @@ import kotlin.math.*
 /** Projection of the idle WLD1 seam. Only Rust admits faces and anchors. */
 internal object SeamGarden {
     fun present(p:IntArray)=p.size==28 && p[0]==0x574c4431 &&
-        p[14]==0 && p[26]!=90 && p[24] in 1..2 &&
+        p[14]==0 && p[26]!=90 && p[24] in 1..3 &&
         p[19] ushr 16==0x4257 && p[19] and 7 in 0..5 &&
         p[19] and 7!=2 && p[19] and 1024!=0
 
+    // In Convergence the global choice is permanent. The current seam
+    // can shift between territories without a change to the world identity.
+    fun echo(p:IntArray)=p[24]==1 || p[24]==3 && p[19] and 0x8000==0
+    fun contested(p:IntArray)=present(p) && p[24]==3 && p[25] in 0..60 && p[15]==3
     fun sheltered(p:IntArray)=present(p) && p[19] and 7!=5
+
+    // Never treat boss phases, a Sundering anchor or the local conflict
+    // marker as a bearing. Rust only publishes a band, never a buried tile.
+    fun bearingTarget(p:IntArray):Int {
+        if(p.size!=28 || p[0]!=0x574c4431 || p[24]!=3 || p[22] and 1==0 ||
+            p[11]!=0 || p[14]!=0 || p[26]==90 || p[25] !in 0..60 ||
+            p[19] ushr 16==0x4257 || p[15] !in 1..2 || p[13]==Int.MIN_VALUE) return 0
+        val boss=6+p[15]
+        return if(p[12] and (1 shl (boss-1))==0) boss else 0
+    }
+
+    fun name(kind:Int)=when(kind) {
+        1->"Nullbloom"
+        2->"Gilded Rot"
+        3->"Convergence"
+        else->""
+    }
 
     fun hint(p:IntArray):String {
         val seconds=if(p[19] and 8192!=0)"45s" else "30s"
@@ -19,7 +40,7 @@ internal object SeamGarden {
             p[16] in 100..119->"Dressing active   /   Mine the lamp to challenge"
             p[26]==97->"Higher lift and one boss life for "+seconds
             p[26]==98->"Heal up to 20 and gain one boss life for "+seconds
-            p[19] and 16384!=0->if(p[24]==1)"Bring 3 stone   /   Keep 2 for Choir"
+            p[19] and 16384!=0->if(echo(p))"Bring 3 stone   /   Keep 2 for Choir"
                 else "Bring 2 moss   /   Keep 1 for Saint"
             p[26]==93->"Forge the drill or mine the lamp to challenge"
             else->"Mine the placed lamp to wake the seam"
@@ -33,7 +54,8 @@ internal object SeamGarden {
         if(!present(p) || u<=0f || !b.canFitScene(47))return
         val code=p[19]
         val lit=code and 7!=5
-        val echo=p[24]==1
+        val echo=echo(p)
+        val crossing=contested(p)
         val victory=code and 8192!=0
         val ground=my+(round(py+.72)-cy).toFloat()*u
         val col=floor(px).toInt()
@@ -71,6 +93,10 @@ internal object SeamGarden {
             val height=(.25f+h*.016f+if(lit).18f else 0f)*u
             val top=ground-height
             b.rect(x-.22f*u,ground-.035f*u,x+.22f*u,ground+.05f*u,deep)
+            // Alternating amber/violet tips mark a contested bank. The
+            // silhouette and base keep the current local species readable.
+            val tipColor=if(!crossing || h and 1==0)light
+                else if(echo)0xffffb43e.toInt() else 0xffbd92ff.toInt()
             if(echo){
                 // Violet splinters soften into a pair of silver chimes.
                 b.gradient(x-.048f*u,top,x+.048f*u,ground,bloom,deep)
@@ -81,7 +107,7 @@ internal object SeamGarden {
                     b.rect(a-.026f*u,tip-.056f*u,a+.026f*u,tip+.14f*u,bloom)
                 }
                 val note=top-(if(lit).13f+.045f*pulse else .025f)*u
-                b.rect(x-.055f*u,note,x+.055f*u,note+.11f*u,light)
+                b.rect(x-.055f*u,note,x+.055f*u,note+.11f*u,tipColor)
                 b.rect(x-.13f*u,top+.12f*u,x+.13f*u,top+.17f*u,bloom)
             } else {
                 // A resin seam weeps wax, then opens into a gilded blossom.
@@ -93,7 +119,7 @@ internal object SeamGarden {
                     b.rect(a-.068f*u,top-.024f*u,a+.068f*u,top+.11f*u,bloom)
                 }
                 val bead=top+(.08f+.036f*pulse)*u
-                b.rect(x-.09f*u,bead,x+.09f*u,bead+.16f*u,if(lit)light else bloom)
+                b.rect(x-.09f*u,bead,x+.09f*u,bead+.16f*u,if(lit || crossing)tipColor else bloom)
                 b.rect(x-.06f*u,top-.09f*u,x+.06f*u,top+.04f*u,light)
             }
         }

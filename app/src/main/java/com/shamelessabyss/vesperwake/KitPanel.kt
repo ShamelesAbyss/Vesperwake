@@ -39,6 +39,14 @@ private val patterns = arrayOf(
 internal const val KIT_LAST = 28
 internal val kitBows = setOf(2, 23, 26)
 internal val kitTwoHanded = kitBows + setOf(14, 15, 16, 28)
+internal fun dawnHunt(item:Int)=when(item) {
+    21->4
+    22->7
+    23->8
+    24->3
+    25->5
+    else->0
+}
 private fun relicGate(id:Int) = if(id==27) "Defeat the Reed Regent" else "Defeat the Unstruck Bell"
 
 internal fun RootsPanel.kitLabel(v: Int): String = when (v) {
@@ -110,12 +118,12 @@ internal fun RootsPanel.kitStatus(): String {
         12 -> return "Build Dawn Forge at 20 first"
         13 -> when (p[13]) {
             1 -> return if (n == 22) "Nullbloom only   /   Try Marrow Bow" else "Gilded Rot only   /   Try Hollow Mail"
-            2 -> return "Defeat " + when (n) {
-                21 -> "Storm Kite"
-                22 -> "Hollow Choir"
-                23 -> "Honey Saint"
-                24 -> "Pearl Widow"
-                else -> "Kiln Heart"
+            2 -> return "Defeat " + when (dawnHunt(n)) {
+                4 -> "Tempest Scribe"
+                7 -> "Hollow Choir"
+                8 -> "Saint of Wax"
+                3 -> "Pearl Widow"
+                else -> "Walking Furnace"
             } + " to unlock"
         }
         14 -> if (p[14] == 0) return "Find fresh rock   /   Stand beside a seam"
@@ -203,6 +211,8 @@ internal fun describeKit(page:IntArray,query:String,filter:Int):List<KitListing>
         val compare=if(active!=0 && active!=id) "Equipped · "+item(active).name+" · "+item(active).effect else ""
         val p=item(id)
         val role=when(id) {
+            22 -> "Nullbloom • Hollow Choir • Void Chord"
+            23 -> "Gilded Rot • Saint of Wax • Golden Marrow"
             26 -> "Crossbow • forged"
             27 -> "Reed Regent relic • one hand"
             28 -> "Unstruck Bell relic • resists push"
