@@ -207,3 +207,27 @@ fn mossbound_halves_work_after_tool_and_capacity_gates() {
         (baseline.copper, baseline.inventory)
     );
 }
+
+#[test]
+fn restored_wall_cannot_pay_or_gain_hoist_speed_twice() {
+    let (mut w, x, y) = reach(142, false);
+    assert_eq!((x, y), (42, 17));
+    rig(&mut w, x, y);
+    w = reopen(&w);
+    assert!(w.craft_mineral_tool(RECIPE_FLINT_KNIFE));
+    cut(&mut w, x - 4, y - 1, 8);
+    assert_eq!(w.copper, 1);
+    walk(&mut w, x - 3);
+    let stock = w.inventory[STONE];
+    for _ in 0..2 {
+        wait(&mut w, 1);
+        build(&mut w, x - 4, y - 1, TILE_STONE);
+        assert_eq!(w.inventory[STONE], stock - 1);
+        assert_eq!(&w.encode_save()[42..46], &6u32.to_be_bytes());
+        w = reopen(&w);
+        assert_eq!(w.roots_frame(119)[2] & HOIST, HOIST);
+        assert_eq!(w.mineral_at(x - 4, y - 1), CanonicalMaterial::Stone);
+        cut(&mut w, x - 4, y - 1, 15);
+        assert_eq!((w.copper, w.inventory[STONE]), (1, stock));
+    }
+}
