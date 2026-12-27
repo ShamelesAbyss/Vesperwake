@@ -16,11 +16,17 @@ pub(super) const SHOAL: i32 = 174;
 pub(super) const DREDGE: i32 = 175;
 #[cfg(test)]
 mod lantern_tests;
+#[cfg(test)]
+mod wreck_tests;
 
 const BITE_WINDOW: i64 = 300;
 // RRT1 Market word 27. Bits 22..24 remain the stall board count.
 // This flag follows the offered or active cast, never just the scenery.
 const FEN_LIGHT: i32 = 1 << 25;
+// RRT1 Market bit 26. Changes to the light reprice a haul immediately.
+// This word participates in the existing revision hash, including when
+// both tariffs are affordable and the offered verbs stay identical.
+const WRECK_LIGHT: i32 = 1 << 26;
 // Market flags above the two signed float offsets. Only a real wet column
 // in a marine habitat can publish these. The coast can swap sides by seed.
 const AURORA: i32 = 1 << 17;
@@ -146,8 +152,12 @@ impl VesperWorld {
         let oil = bait && lamps < SLOT;
         let sea = self.sea_catch(site.1);
         *flags |= sea;
-        if sea == DREAD && lamps == 0 {
-            *flags |= DARK;
+        if sea == DREAD {
+            if self.salvage_lit(site.0) {
+                *flags |= WRECK_LIGHT;
+            } else if lamps == 0 {
+                *flags |= DARK;
+            }
         }
         if sea == AURORA && lamps > SLOT - 2 || sea == DREAD && self.copper >= SLOT {
             *flags |= FULL;
@@ -197,7 +207,7 @@ impl VesperWorld {
 
     // Called only after session, revision, capacity, bank, shelter, and
     // the current bite window were checked by hearth_use.
-    pub(super) fn serve(&mut self, verb: i32, healing: i32) -> bool {
+    pub(super) fn serve(&mut self, verb: i32, healing: i32, flags: i32) -> bool {
         match verb {
             CAST => {
                 let Some((bank, float)) = self.catch_site() else {
@@ -227,7 +237,9 @@ impl VesperWorld {
                     OIL => self.inventory[TILE_LUMEN as usize] += 1,
                     SHOAL => self.inventory[TILE_LUMEN as usize] += 2,
                     DREDGE => {
-                        self.inventory[TILE_LUMEN as usize] -= 1;
+                        if flags & WRECK_LIGHT == 0 {
+                            self.inventory[TILE_LUMEN as usize] -= 1;
+                        }
                         self.copper += 1;
                     }
                     _ => {

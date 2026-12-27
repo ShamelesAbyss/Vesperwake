@@ -532,8 +532,9 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
         65 -> "Split stair   /   dig down"
         66 -> "Take Mossbound pick"
         67 -> "Moth waking   /   watch"
-        68 -> "Ride echo   /   move aside"
+        68 -> if(a[2]==3)"Pearl winch   /   Ride up" else "Ride echo   /   move aside"
         69 -> when {
+            a[2]==3 -> if(a[3]<0)"Steer east to shore" else "Steer west to shore"
             skyNotice && a[20]==0x534b02 -> "Wind belfry   /   Rising"
             skyNotice && a[20]==0x534b03 && a[24] in 1..4 -> "Sky bell "+a[24]+"   /   Rising"
             else -> "Rise   /   steer to the rim"

@@ -357,6 +357,13 @@ impl VesperWorld {
         } else if paid {
             if s.kind == 1 {
                 64
+            } else if self.watershed_rules() && s.kind == 3
+                && (4..=6).contains(&(y - s.detail))
+                && (1..=y - s.detail + 2).all(|dy| !self.blocked(self.x, self.y - f64::from(dy)))
+            {
+                // The Atlas beacon stands three columns offshore. Its paid
+                // line lifts a diver high enough to steer back to the bank.
+                68
             } else {
                 74
             }
@@ -444,6 +451,10 @@ impl VesperWorld {
             64 | 68 => {
                 self.lift_ticks = if verb == 64 {
                     belfry::ride(&f)
+                } else if f[2] == 3 {
+                    // Leave steering with the player. step_tick sweeps all
+                    // four substeps, including edits added during the ride.
+                    (((f[4] - f[6] + 2) * 10 + 2) / 3).clamp(1, 30) as u8
                 } else {
                     ((f[9] * 10 + 2) / 3).clamp(1, 90) as u8
                 };

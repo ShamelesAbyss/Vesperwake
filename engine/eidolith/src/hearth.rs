@@ -676,7 +676,7 @@ impl VesperWorld {
         let stall = stall::Stall::from_flags(p[27]);
         self.hearth_anchor();
         match v {
-            shore::CAST..=shore::DREDGE => return self.serve(v, stall.healing()),
+            shore::CAST..=shore::DREDGE => return self.serve(v, stall.healing(), p[27]),
             RETURN | SUCCESSOR => {
                 let Some((x, y)) = self.hearth_return() else {
                     return false;

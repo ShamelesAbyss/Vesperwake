@@ -103,7 +103,7 @@ internal enum class SiteClue(val code:Char,val sign:String,val short:String,val 
     DAWN('5',"The dawn shore","Dawn sea",
         "Fish with moss from a shallow ocean shelf. Net the first bite for two Lumen. If you see a drowned beacon, try the opposite coast."),
     WRECK('6',"A drowned beacon","Beacon",
-        "Bind the pearl at the drowned beacon with one earth for two Lumen. Fish with moss from the bank. A late haul spends one Lumen to raise copper."),
+        "Dive under the broken mast. Bind the pearl with one earth for two Lumen. Return to the marked bank and haul copper on the late bite. Bring moss. A green line saves one Lumen."),
     WIND('7',"The low vane","Rimepeak",
         "Search the high snowy ridge for a low bell. Brace the vane with one block, then ride the gust toward the floating shelves."),
     VAULT('2',"The chambered shaft","Sunscar",
