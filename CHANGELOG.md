@@ -1,5 +1,11 @@
 # Changelog
 
+## In development · [Highbough 0.0.38](release/v0.0.38.md)
+
+- Follow the pennant to a fir pavilion, needle watch or seedpod lodge at Moonfir Grove.
+- Restore the lamp to lower a rescue hammock. Empty either orchard pile under its light to collect two seeds while space lasts.
+- Read the actual timber and seed gains after a Smart Cursor or Grove pickup. Partial loads leave the remaining pile in place.
+
 ## In development · [Hearthward 0.0.37](release/v0.0.37.md)
 
 - Designate a cleared and restored guild room as a home from Camp.
