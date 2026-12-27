@@ -181,6 +181,32 @@ private fun checkWaypoints(dir: SlotDirectory) {
         bad[off+delta]=(bad[off+delta].toInt() xor 0x40).toByte()
         check(ContinentalSlotSave.verifiedHunts(bad)==null)
     }
+    check(actual.savedAffliction==0 && mirror.savedAffliction==0 && Sandbox(-1).savedAffliction==null)
+    fun marked(flag:Int,tools:Int=0,bits:Int=0):ByteArray=seal(hard.copyOf().also {
+        it[off+37]=flag.toByte()
+        it[off+38]=bits.toByte()
+        it[off+39]=(bits ushr 8).toByte()
+        ByteBuffer.wrap(it).putInt(off+46,tools)
+    })
+    for(flag in 1..3) {
+        val born=marked(128+flag)
+        val awakened=marked(128+flag,1)
+        for(bytes in listOf(born,awakened)) {
+            val label=Sandbox.decodeNativeSlotMirror(bytes)
+            check(label.savedAffliction==flag && label.savedHunts==(2 to 0))
+            check(label.encodeOrNull()==null)
+        }
+        check(ContinentalSlotSave.sameVerifiedWorld(born,awakened))
+        check(!ContinentalSlotSave.sameVerifiedWorld(hard,born))
+        check(!ContinentalSlotSave.sameVerifiedWorld(born,marked(129+flag%3)))
+    }
+    for(flag in 1..2) {
+        check(Sandbox.decodeNativeSlotMirror(marked(flag,1)).savedAffliction==flag)
+        check(ContinentalSlotSave.sameVerifiedWorld(hard,marked(flag,1)))
+    }
+    check(Sandbox.decodeNativeSlotMirror(marked(131,3,1023)).savedHunts==(2 to 10))
+    for(bad in listOf(marked(128),marked(132),marked(255),marked(129,2),marked(129,3),
+        marked(130,0,1),marked(130,1,64),marked(129,1,128),marked(131,1,256)))reject(bad)
     check(Sandbox(-1).savedHunts==null)
     println("UNIFIED_WAY1_SAVE_PASS WLD1 initial difficulty, identity, victory count and legacy fallback")
 }

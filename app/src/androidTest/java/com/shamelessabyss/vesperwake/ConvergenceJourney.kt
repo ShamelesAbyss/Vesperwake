@@ -1,0 +1,138 @@
+// SPDX-License-Identifier: Apache-2.0
+package com.shamelessabyss.vesperwake
+
+import android.app.Instrumentation
+import com.shamelessabyss.vesperwake.core.SlotDirectory
+import com.shamelessabyss.vesperwake.core.WorldCreationStatus
+import com.shamelessabyss.vesperwake.core.WorldSlot
+import java.nio.file.Files
+import java.util.UUID
+import kotlin.math.abs
+
+/** Production JNI, default equipment, no grants or teleportation. The four
+ * temporary directories never share files or preferences with a player's slots. */
+internal object ConvergenceJourney {
+    fun verify(runner:Instrumentation, rt:EidolithNativeRuntime) {
+        val id=UUID(0x1a1a1a1a1a1a1a1aL,0x1a1a1a1a1a1a1a1aL)
+        val settings=IntArray(24)
+        val seed=541L
+        var sid=0L
+        val page=IntArray(28)
+        val result=IntArray(28)
+        val pose=DoubleArray(3)
+        val meta=LongArray(3)
+        val stock=IntArray(6)
+        fun read() {
+            check(rt.waterRoad(sid,0,0,0x574c4431,page)==0 && page[0]==0x574c4431)
+        }
+        fun saved(bytes:ByteArray) {
+            sid=rt.worldDecode(bytes)
+            check(sid>0 && bytes.contentEquals(rt.worldEncode()))
+            check(rt.worldReadSnapshot(pose,stock,LongArray(16))>=0)
+            read()
+        }
+        fun reopen()=saved(checkNotNull(rt.worldEncode()))
+        fun command(verb:Int) {
+            check(verb==page[8] || verb==page[9] || verb==page[26]) { "Missing $verb in ${page.contentToString()}" }
+            val revision=page[10]
+            val rune=when(verb) {page[8]->3; page[9]->4; else->5}
+            check(rt.waterRoad(sid,revision,verb,rune,result)==1)
+            check(rt.waterRoad(sid,revision,verb,rune,result)==0)
+            read()
+        }
+        fun step(axis:Double=0.0,jump:Boolean=false) {
+            check(rt.worldStepTick(axis,jump,pose,meta)>=0)
+        }
+        fun dig(x:Int,y:Int) {
+            repeat(32) {
+                step()
+                when(val code=rt.worldWorkMine(sid,meta[0],x,y)) {
+                    2->Unit
+                    3->return
+                    else->error("Mine ($x,$y) returned $code")
+                }
+            }
+            error("Mining timeout")
+        }
+        fun walk(x:Int) {
+            var stuck=0
+            repeat(800) {
+                val before=pose[0]
+                val dx=x+0.5-before
+                val grounded=(meta[2] and 1L)!=0L
+                if(abs(dx)<.03 && grounded) { read(); return }
+                if(stuck>12 && grounded) {
+                    read()
+                    if(page[9]==83) { command(83); stuck=0 }
+                }
+                step((dx/.11).coerceIn(-1.0,1.0),stuck>3 && grounded)
+                stuck=if(before==pose[0])stuck+1 else 0
+            }
+            error("Blocked at ${pose[0]} toward $x")
+        }
+        fun defeat(boss:Int) {
+            check(page[11]==boss)
+            val original=page[12]
+            command(85)
+            var strikes=0
+            repeat(4800) {
+                step()
+                read()
+                when(page[14]) {
+                    1->command(if(page[19]%2==1)86 else 87)
+                    3->if(page[8]==88) { command(88); strikes++ }
+                    4->{
+                        command(89)
+                        check(strikes>0 && page[12]==(original or (1 shl (boss-1))))
+                        reopen()
+                        check(page[24]==3 && page[12]==(original or (1 shl (boss-1))))
+                        return
+                    }
+                    5->error("Lost hunt $boss")
+                }
+            }
+            error("Hunt timeout")
+        }
+        check(rt.forgeBirth(seed,id,0,1,null,settings,-1)==null)
+        check(rt.forgeBirth(seed,id,0,1,null,settings,4)==null)
+        check(NativeAffliction.resolve(seed,0)==2)
+        for(choice in 0..3) {
+            val expected=NativeAffliction.resolve(seed,choice)
+            val hero=if(choice==1)UUID(1,53) else null
+            val bytes=checkNotNull(rt.forgeBirth(seed,id,0,1,hero,settings,choice))
+            saved(bytes)
+            check(page[24]==expected && page[22] and 1==0 && page[12]==0)
+            val oath=IntArray(28)
+            check(rt.waterRoad(sid,31,0,RootsPanel.QUERY,oath)==0)
+            check(HeroOath.read(oath)?.hero==hero)
+            val root=Files.createTempDirectory(runner.targetContext.cacheDir.toPath(),"born")
+            try {
+                val dir=SlotDirectory(root)
+                val receipt=dir.createContinentalWithReceipt(WorldSlot.ONE,bytes,5)
+                check(receipt.status==WorldCreationStatus.CREATED)
+                val slot=dir.open(WorldSlot.ONE)
+                check(slot.mayAutosave && slot.world?.savedAffliction==expected)
+                check(bytes.contentEquals(dir.files(WorldSlot.ONE).primary.bytes))
+            } finally {
+                root.toFile().deleteRecursively()
+            }
+        }
+        repeat(30) {step()}
+        for(x in 68 downTo 66)for(y in -18..(if(x==66)-16 else -15))dig(x,y)
+        check(rt.worldCraft(0,1))
+        read()
+        check(page[9]==99 && page[24]==3)
+        for(verb in listOf(81,82))check(rt.waterRoad(sid,page[10],verb,4,result)==0)
+        command(99)
+        reopen()
+        check(page[24]==3 && page[22] and 1==1 && stock[3]==3)
+        walk(85)
+        defeat(7)
+        walk(87)
+        check(page[15]==3)
+        walk(89)
+        defeat(8)
+        check(page[12]==192 && page[23]==2 && stock.slice(1..4)==listOf(6,0,0,2))
+        android.util.Log.i("WorldForge","CONVERGENCE_JNI_PASS seed=541 masks=64,192 paid=3")
+    }
+}

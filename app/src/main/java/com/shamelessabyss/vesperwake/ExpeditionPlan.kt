@@ -34,7 +34,7 @@ internal data class ExpeditionPlan(val seed:String,val continentalSize:Int?,val 
         val custom=config.any { it!=0 }
         fun declined()=WorldCreation(WorldCreationStatus.NOT_CREATED,slotDirectory.open(slot))
         if(!permit.available || !ForgeSpec.valid(config) ||
-            custom && (!unified || continentalSize==null || !(overdrive || watershed)))return declined()
+            affliction !in 0..3 || (custom || affliction!=0) && (!unified || continentalSize==null || !(overdrive || watershed)))return declined()
         val wardrobe=HeroWardrobe(activity)
         val eidolithRuntime=EidolithNativeRuntime() // detached encoder, never started
         progress(CreationStep.CHECK)
@@ -54,7 +54,7 @@ internal data class ExpeditionPlan(val seed:String,val continentalSize:Int?,val 
                     progress(CreationStep.FORGE)
                     if(!permit.available)return declined()
                     val encoded=when {
-                        custom -> eidolithRuntime.forgeCreate(parsed,id,continentalSize,difficulty,oath?.id,config)
+                        unified -> eidolithRuntime.forgeBirth(parsed,id,continentalSize,difficulty,oath?.id,config,affliction)
                         watershed || overdrive -> eidolithRuntime.createWatershed(parsed,id,continentalSize,difficulty,
                             oath?.id,overdrive,unified=unified)
                         oath==null -> eidolithRuntime.createContinentalSave(parsed,id.mostSignificantBits,id.leastSignificantBits,continentalSize,difficulty)
@@ -182,7 +182,7 @@ private fun planFixture(activity:Activity,slot:WorldSlot,replaceDialog:(AlertDia
         FieldworkSkin.craftButton(this,primary=true)
     }
     val grove=routeButton("Moonfir Grove · forest camp")
-    val quarry=routeButton("Honey Saint · the deep quarry")
+    val quarry=routeButton("Crystal Chamber · the deep quarry")
     val basin=routeButton("Spring Hollow · a living reservoir")
     val supper=routeButton("Lantern Supper · prune, fish and cook")
     val aurora=routeButton("Auroral Net · catch the first bite")

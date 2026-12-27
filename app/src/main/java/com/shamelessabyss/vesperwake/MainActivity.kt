@@ -3288,7 +3288,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         val shotY=rootsScratch[26];val shot=rootsScratch[27]
         val cord=if(hooked && read(99) && Mooring.accepts(rootsScratch,anchorX,anchorY))
             rootsScratch.copyOf() else null
-        val blight=if(wild.getOrNull(24) in 1..2 && read(100) && rootsScratch[0]==0x43524231 &&
+        val blight=if(wild.getOrNull(24) in 1..3 && read(100) && rootsScratch[0]==0x43524231 &&
+            rootsScratch[1] in 1..2 && (wild[24]==3 || wild[24]==rootsScratch[1]) &&
             rootsScratch[3] in 1..7) rootsScratch.copyOf() else null
         val trees=groveWindow.read(sid,left,cols,groveKey) { id,out,offset ->
             if(!read(id))false else { rootsScratch.copyInto(out,offset); true }
@@ -4152,7 +4153,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                         83,92,120,121,122,126,153 -> GlassCue.STEP
                         86,87 -> GlassCue.GUARD
                         88,124,144,145,149 -> GlassCue.HIT
-                        89,81,82,125,160,161,162,163,164,165,166,167 -> GlassCue.LUMEN
+                        89,81,82,99,125,160,161,162,163,164,165,166,167 -> GlassCue.LUMEN
                         11 -> GlassCue.GUARD
                         12 -> GlassCue.HIT
                         43 -> GlassCue.STEP

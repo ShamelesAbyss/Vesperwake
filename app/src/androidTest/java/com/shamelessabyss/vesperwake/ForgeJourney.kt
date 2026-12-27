@@ -84,6 +84,7 @@ internal object ForgeJourney {
                 check(page.all { it==0 })
             }
             terrainAndPasture(rt)
+            ConvergenceJourney.verify(runner,rt)
         } finally {
             runner.runOnMainSync { rt.close() }
         }

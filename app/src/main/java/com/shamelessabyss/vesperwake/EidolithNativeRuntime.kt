@@ -254,6 +254,12 @@ internal class EidolithNativeRuntime : AutoCloseable {
                 hero!=null,hero?.mostSignificantBits?:0L,hero?.leastSignificantBits?:0L,config)
         }.getOrNull() else null
 
+    fun forgeBirth(seed:Long,world:java.util.UUID,size:Int,difficulty:Int,hero:java.util.UUID?,config:IntArray,choice:Int):ByteArray? =
+        if(nativeLoaded) runCatching {
+            nativeForgeCreateV2(seed,world.mostSignificantBits,world.leastSignificantBits,size,difficulty,
+                hero!=null,hero?.mostSignificantBits?:0L,hero?.leastSignificantBits?:0L,config,choice)
+        }.getOrNull() else null
+
     fun createWatershed(seed:Long,world:java.util.UUID,size:Int,difficulty:Int,hero:java.util.UUID?,overdrive:Boolean=false,unified:Boolean=false):ByteArray? =
         if(nativeLoaded) runCatching {
             nativeCreateWatershed(seed,world.mostSignificantBits,world.leastSignificantBits,size,difficulty,
@@ -489,6 +495,10 @@ internal class EidolithNativeRuntime : AutoCloseable {
         @JvmStatic private external fun nativeCreateContinentalSave(seed: Long, idHigh: Long, idLow: Long, size: Int,difficulty:Int): ByteArray?
         @JvmStatic private external fun nativeForgePreview(seed:Long,size:Int,config:IntArray):IntArray?
         @JvmStatic private external fun nativeForgeCreate(seed:Long,high:Long,low:Long,size:Int,difficulty:Int,sworn:Boolean,heroHigh:Long,heroLow:Long,config:IntArray):ByteArray?
+        @JvmStatic private external fun nativeForgeCreateV2(seed:Long,high:Long,low:Long,size:Int,difficulty:Int,sworn:Boolean,heroHigh:Long,heroLow:Long,config:IntArray,choice:Int):ByteArray?
+        @JvmStatic private external fun nativeForgeAffliction(seed:Long,choice:Int):Int
+        fun forgeAffliction(seed:Long,choice:Int):Int =
+            if(nativeLoaded) runCatching { nativeForgeAffliction(seed,choice) }.getOrDefault(0) else 0
         @JvmStatic private external fun nativeCreateWatershed(seed:Long,high:Long,low:Long,size:Int,difficulty:Int,sworn:Boolean,heroHigh:Long,heroLow:Long,overdrive:Boolean,unified:Boolean):ByteArray?
         @JvmStatic private external fun nativeCreateOathSave(seed:Long,high:Long,low:Long,size:Int,difficulty:Int,heroHigh:Long,heroLow:Long):ByteArray?
         @JvmStatic private external fun nativeWorldIsContinental(handle: Long): Boolean

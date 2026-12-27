@@ -42,9 +42,27 @@ internal object ContinentalSlotSave {
             ByteBuffer.wrap(bytes).getInt(bytes.size - FOOTER - Int.SIZE_BYTES).countOneBits()
         else null
 
-    /** Read-only library labels after innerSnapshot. The Rust writer omits
-     * WLD1 for a new Medium world. No inferred victory or unlock can enter
-     * gameplay from this mirror. Skip a card if its history is unfamiliar. */
+    // Only the tagged generation choice is immutable. Old saves can gain
+    // WLD1 later and must keep their legitimate pre-Chime recovery copies.
+    private fun birth(bytes:ByteArray):Int {
+        val b=ByteBuffer.wrap(bytes)
+        val page=HEADER+b.getInt(34)
+        if(page+50>bytes.size-FOOTER || b.getInt(page)!=0x574c4431)return 0
+        return (bytes[page+37].toInt() and 255).takeIf { it in 0x81..0x83 } ?: 0
+    }
+
+    /** Verified library metadata only. An unlit legacy Hard world already
+     * carries difficulty and a placeholder rune, never a chosen affliction. */
+    fun verifiedAffliction(bytes:ByteArray):Int? {
+        if(verifiedHunts(bytes)==null)return null
+        val b=ByteBuffer.wrap(bytes)
+        val page=HEADER+b.getInt(34)
+        if(page+50>bytes.size-FOOTER || b.getInt(page)!=0x574c4431)return 0
+        val flag=bytes[page+37].toInt() and 255
+        return if(flag>=0x80 || b.getInt(page+46) and 1!=0)flag and 127 else 0
+    }
+
+    /** No inferred victory or unlock can enter gameplay from this mirror. */
     fun verifiedHunts(bytes:ByteArray):Pair<Int,Int>? {
         val b=ByteBuffer.wrap(bytes)
         val page=HEADER+b.getInt(34)
@@ -53,16 +71,26 @@ internal object ContinentalSlotSave {
             bytes[page+8].toInt()!=1 || bytes[page+9].toInt()!=1 || bytes[page+10].toInt()!=0 ||
             (0..15).any { bytes[page+11+it]!=bytes[23-it] } ||
             (0..7).any { bytes[page+27+it]!=bytes[31-it] } ||
-            bytes[page+35]!=bytes[32] || bytes[page+37].toInt() !in 1..2) return null
+            bytes[page+35]!=bytes[32])return null
+        val flag=bytes[page+37].toInt() and 255
+        if(flag !in 1..2 && (flag !in 0x81..0x83 || verifiedProfile(bytes)!=UNIFIED))return null
         val mode=bytes[page+36].toInt()
         val mask=java.lang.Long.reverseBytes(b.getLong(page+38))
         if(mode !in 0..2 || mask !in 0L..1023L)return null
+        if(flag>=0x80) {
+            val tools=b.getInt(page+46)
+            val ascended=(mask and 255L).countOneBits()>=6
+            if(tools !in 0..1 && !(tools==3 && ascended))return null
+            if(tools==0 && mask!=0L || !ascended && mask and 768L!=0L)return null
+            if(flag==0x81 && mask and 128L!=0L || flag==0x82 && mask and 64L!=0L)return null
+            if(mask and 512L!=0L && mask and 16L==0L)return null
+        }
         return mode to mask.countOneBits()
     }
 
     /** Call only after both envelopes have independently passed structural checks. */
     fun sameVerifiedWorld(first:ByteArray, second:ByteArray):Boolean =
-        (6..33).all { first[it] == second[it] } &&
+        birth(first)==birth(second) && (6..33).all { first[it] == second[it] } &&
             (first[33].toInt() != 'F'.code || (1..FORGE_BYTES).all {
                 first[first.size-FOOTER-WAY_BYTES-it] == second[second.size-FOOTER-WAY_BYTES-it]
             })
@@ -103,6 +131,11 @@ internal object ContinentalSlotSave {
         var page=HEADER+inner
         if(version==2 || version>=3 && page+4<=tail && b.getInt(page)==0x574c4431){
             require(page+50<=tail && b.getInt(page)==0x574c4431)
+            // Native WLD1 cannot be downgraded, assigned an unknown type or
+            // transplanted onto another profile. Legacy pages keep their
+            // existing structural validation and Rust's final authority.
+            val flag=bytes[page+37].toInt() and 255
+            if(flag>=0x80)require(verifiedHunts(bytes)!=null)
             page+=50
         }
         if(version==5){
