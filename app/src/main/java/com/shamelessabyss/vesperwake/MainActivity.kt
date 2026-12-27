@@ -1940,6 +1940,7 @@ class MainActivity : Activity(), MenuSaveOwner {
         val extras=linkedMapOf<Int,String>()
         if(!page.open){
             if(road.actionable)extras[21]=road.prompt()
+            if(FieldChoice.fishingHere(page))extras[22]="Fish"
             for(i in 3..5)if(road.slot(i)!=0)extras[20+i]=road.command(i)
         }
         val prefs=controls.read()
@@ -1952,6 +1953,7 @@ class MainActivity : Activity(), MenuSaveOwner {
                     9->openBuildDesk()
                     10,11,13->showNightPack(destination=id)
                     12->showNightMap()
+                    22->owner.navigatePackTab(road.session,3)
                     in 21..25->owner.chooseExtra(road,id-20)
                     else->owner.navigatePackTab(road.session,id)
                 }
