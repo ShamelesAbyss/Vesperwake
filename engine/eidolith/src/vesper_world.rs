@@ -917,12 +917,33 @@ impl VesperWorld {
         self.vy >= 0.0 && (self.blocked(self.x, self.y + 0.04) || self.deck_crossing(0.04).is_some())
     }
 
-    /// Apply the same pose gate before returning bytes to the Android save
-    /// lane and after restoring all terrain edits in the reader.
+    /// A reader must validate the actual wire velocity, never repair it.
     pub fn save_pose_valid(&self) -> bool {
+        self.valid_pose_with_velocity(self.vy)
+    }
+
+    /// Check the exact pose that encode_vspr will write, including terrain.
+    pub fn export_pose_valid(&self) -> bool {
+        self.valid_pose_with_velocity(self.snapshot_vy())
+    }
+
+    fn valid_pose_with_velocity(&self, vy: f64) -> bool {
         self.pose_in_bounds()
-            && (-0.30..=0.42).contains(&self.vy)
+            && (-0.30..=0.42).contains(&vy)
             && !self.blocked(self.x, self.y)
+    }
+
+    // Mount and tether are transient Continental actions. Their upward
+    // momentum can outlast release, down to step_tick's -0.42 limit. The
+    // VSPR readers in Rust and Kotlin only accept an ordinary jump on
+    // reopen. Limit that one saved component before both checksums, never
+    // move the hero, advance the clock or change the live trajectory.
+    fn snapshot_vy(&self) -> f64 {
+        if self.continental.is_some() && (-0.42..-0.30).contains(&self.vy) {
+            -0.30
+        } else {
+            self.vy
+        }
     }
 
     // Save readers select the generator before validating position or edits.
@@ -1582,7 +1603,7 @@ impl VesperWorld {
         out.extend_from_slice(&self.seed.to_be_bytes());
         out.extend_from_slice(&self.x.to_be_bytes());
         out.extend_from_slice(&self.y.to_be_bytes());
-        out.extend_from_slice(&self.vy.to_be_bytes());
+        out.extend_from_slice(&self.snapshot_vy().to_be_bytes());
         out.push(u8::from(self.jump_held));
         for &item in &self.inventory[(TILE_MOSS as usize)..=(TILE_LUMEN as usize)] {
             out.extend_from_slice(&item.to_be_bytes());

@@ -1,5 +1,17 @@
 # Changelog
 
+## In development · [Sightglass 0.0.36](release/v0.0.36.md)
+
+- Find the seaward wreck in eight Dreadtide silhouettes.
+- Raise the diver with a repaired winch, then follow the green fishing line to haul copper without spending a Lumen.
+- Check the actual price before hauling. Losing the beacon cancels a stale discount.
+
+## In development · [Bellfoundry 0.0.35](release/v0.0.35.md)
+
+- Use five earned braces to reach the star seal in Unified worlds.
+- Read the next ledge, steer across the gap and catch long gusts with a short tap.
+- See the state of the real pier in each ring. An intact arrival can sound a directional chime.
+
 ## In development · [Capstan 0.0.34](release/v0.0.34.md)
 
 - Light the Lantern Supper bank with the first catch to draw the next fish sooner.
@@ -20,6 +32,7 @@
 - Read distinct stonework on the vault walls. Use Workshop to find a missing tool.
 - Preserve exhausted seams through stone backfill. VSPR v6 saves require Bedrock or later. An older generation can open read-only after native rejection in an eligible ordinary slot.
 - Block a repair while the new vane support would overlap the hero and leave an unreadable save. Center under the bell to pay once.
+- Checkpoint before switching worlds. Allow saving on a fast mounted or grappling ascent without changing live physics.
 - Share projected column boundaries across the Vulkan terrain pass.
 
 ## [Waykeeper 0.0.31](release/v0.0.31.md)
