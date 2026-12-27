@@ -9,7 +9,8 @@ import android.widget.*
 import kotlin.math.*
 
 /** A workbench over the paused world. No free stock, NPCs or contents cross the plan shelf. */
-internal class BuildDesk(context:Context,private val send:(BuildWindow,IntArray)->Unit,close:()->Unit):LinearLayout(context) {
+internal class BuildDesk(context:Context,private val send:(BuildWindow,IntArray)->Unit,
+                         private val studies:List<MasonPlan> = emptyList(),close:()->Unit):LinearLayout(context) {
     private val view=BuildCanvas(context)
     private val palette=LinearLayout(context)
     private val tools=LinearLayout(context)
@@ -277,7 +278,12 @@ internal class BuildDesk(context:Context,private val send:(BuildWindow,IntArray)
             addView(text("Only the design travels."),LayoutParams(0,-2,1f))
         },LayoutParams(-1,-2))
         val custom=storage.list()
-        for(p in custom+BuildPattern.builtIns){
+        val learned=studies.associateBy { it.drawing }
+        for(p in custom+learned.keys+BuildPattern.builtIns){
+            val study=learned[p]
+            val fit=study?.let { snapshot?.let(it::anchor) }
+            val footing=study?.let { snapshot?.let(it::foundation) }
+            val bay=study?.let { snapshot?.let(it::sideRoom) }
             if(p.hasPlatforms && snapshot?.platforms!=true && p !in custom)continue
             val card=LinearLayout(context).apply{gravity=Gravity.CENTER_VERTICAL}
             val thumb=BuildCanvas.thumbnail(context,p.width,p.height,tiles(p))
@@ -287,9 +293,29 @@ internal class BuildDesk(context:Context,private val send:(BuildWindow,IntArray)
                 add(text(p.name+" · "+p.width+" × "+p.height).apply{
                     setTypeface(Typeface.SERIF,Typeface.BOLD);setTextColor(0xfff6cf86.toInt())
                 })
+                if(study!=null)add(text("Found at "+study.origin.title).apply{setTextColor(0xff97e7df.toInt())})
                 add(text(bill(p.cost())+if(p.hasPlatforms)" · Jump up, Down to drop" else ""))
+                study?.let { snapshot?.let(it::guidance) }?.let { add(text(it)) }
                 rail(LinearLayout(context).apply{
-                    add(button("Aim",true){choose(p)}.apply{
+                    if(footing!=null)add(button("Footing",true){
+                        this@BuildDesk.x=study.origin.x
+                        this@BuildDesk.y=study.origin.y
+                        view.cursor(study.origin.x,study.origin.y)
+                        choose(footing)
+                    }.apply { contentDescription="Preview footing. Cost "+bill(footing.cost()) })
+                    if(fit!=null)add(button("Fit here",true){
+                        this@BuildDesk.x=fit.first
+                        this@BuildDesk.y=fit.second
+                        view.cursor(fit.first,fit.second)
+                        choose(p)
+                    }.apply { contentDescription="Preview "+p.name+" at the refuge. Review the cost before Set." })
+                    if(bay!=null && fit!=null)add(button("Inland bay"){
+                        this@BuildDesk.x=fit.first
+                        this@BuildDesk.y=fit.second
+                        view.cursor(fit.first,fit.second)
+                        choose(bay)
+                    }.apply { contentDescription="Preview the two rear panels below the lamp. Review the timber cost before Set." })
+                    add(button("Aim",fit==null){choose(p)}.apply{
                         contentDescription="Aim ${p.name}. Cost ${bill(p.cost())}"
                     })
                     add(button("Copy"){copy(p)})

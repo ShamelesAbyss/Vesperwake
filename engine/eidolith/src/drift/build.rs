@@ -56,6 +56,8 @@ impl VesperWorld {
         }
         if page == 112 {
             p[12] = SPAN;
+            // Only the Build desk asks for the optional footing inspection.
+            self.refuge_footings(&mut p);
         } else {
             p[2] = page - 192;
             let y = top + p[2];
@@ -83,6 +85,50 @@ impl VesperWorld {
             }
         }
         p
+    }
+
+    // FIT1 is a read-only hint for already discovered, nearby sites.
+    // Bit 3 allows alignment. Bit 4 warns that water or loose ground
+    // prevents a home. Only quote floor gaps on sound, dry banks.
+    fn refuge_footings(&self, p: &mut [i32; 28]) {
+        p[13] = 0x46495431;
+        let way = self.roots_frame(98);
+        if way[0] != 0x57415931 {
+            return;
+        }
+        'site: for i in [0, 3, 4, 8] {
+            if way[1] & (1 << i) == 0 {
+                continue;
+            }
+            let x = way[3 + i * 2];
+            let y = way[4 + i * 2];
+            if !(1..WIDTH - 1).contains(&(x - p[10])) || !(4..HEIGHT).contains(&(y - p[11])) {
+                continue;
+            }
+            let mut footing = 8;
+            for j in 0..3 {
+                let col = x - 1 + j;
+                for d in 1..=2 {
+                    let q = (col, y - d);
+                    if self.tile(q.0, q.1) != TILE_AIR || self.roots.drift.flags(q) & DECK != 0 {
+                        continue 'site;
+                    }
+                    if self.wet(q) {
+                        footing |= 16;
+                    }
+                }
+                if !self.load_bearing(col, y) {
+                    if !self.open_dry((col, y)) {
+                        footing |= 16;
+                    } else if self.roots.drift.flags((col, y)) == 0 {
+                        footing |= 1 << j;
+                    } else {
+                        continue 'site;
+                    }
+                }
+            }
+            p[14 + i] = if footing & 16 != 0 { 24 } else { footing };
+        }
     }
 
     fn architect_check(&self, q: Pos, op: i32) -> i32 {
@@ -189,6 +235,52 @@ mod tests {
         let token = w.roots_frame(112)[1] as u32;
         w.roots_command(w.world_session_id, token, 278, (op << 10) | index)
     }
+    #[test]
+    fn refuge_footings_follow_discovery_and_paid_repairs() {
+        use crate::worldforge::watershed::UNIFIED;
+        let mut w = VesperWorld::begin_continental_versioned(
+            WorldKey {
+                id: [61; 16],
+                seed: 142,
+                size: Size::Tiny,
+            },
+            UNIFIED,
+            91,
+        )
+        .unwrap();
+        w.roots.active = true;
+        let map = w.world_plan().unwrap();
+        let atlas = map.watershed.as_ref().unwrap().atlas.as_deref().unwrap();
+        let sites = atlas.places.map(|(x, y)| (x, y - map.y_offset));
+        for slot in [0, 3, 4, 8] {
+            let (x, y) = sites[slot];
+            w.x = f64::from(x) + 0.5;
+            w.y = f64::from(y) - 0.72;
+            assert_eq!(w.roots_frame(112)[14 + slot], 0);
+            w.discover_sites();
+            let saved = w.encode_save();
+            let p = w.roots_frame(112);
+            assert_eq!(p[13], 0x46495431);
+            assert_eq!(saved, w.encode_save());
+            let opened = VesperWorld::decode_save(&saved, 92).unwrap();
+            assert_eq!(opened.roots_frame(112)[14 + slot], p[14 + slot]);
+            if slot == 3 || slot == 4 {
+                assert_eq!(p[14 + slot], 24);
+            }
+            if slot == 0 {
+                assert_eq!(p[14], 8);
+                assert!(w.mine(91, 1, x + 1, y));
+                assert_eq!(w.roots_frame(112)[14], 12);
+                w.inventory[3] = 1;
+                let index = (y - p[11]) * WIDTH + (x + 1 - p[10]);
+                assert!(set(&mut w, 3, index));
+                assert_eq!(w.inventory[3], 0);
+                assert_eq!(w.roots_frame(112)[14], 8);
+                assert!(!set(&mut w, 3, index));
+            }
+        }
+    }
+
     #[test]
     fn independent_layers_refund_only_once_and_reject_stale_or_forged_strokes() {
         let mut w = workshop();

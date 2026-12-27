@@ -33,6 +33,7 @@ internal object BuildWindowChecks {
         check(!a.platforms && a.plan(bridge,-14,-25).isEmpty())
         check(a.status(4,9)==1 && a.status(4,10)==1)
         spans()
+        MasonFolioChecks.verify()
     }
 
     // A deterministic 25 × 21 ARC1 window. Mode 9/10 is encoded once

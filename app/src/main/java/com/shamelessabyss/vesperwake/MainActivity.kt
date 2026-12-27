@@ -1997,7 +1997,7 @@ class MainActivity : Activity(), MenuSaveOwner {
 
     private fun openBuildDesk() {
         val owner=field
-        if(owner.packRoad()?.let{ it.expedition && !it.duel && !it.fighting && it.roots?.dead==false }!=true)return
+        val road=owner.packRoad()?.takeIf { it.expedition && !it.duel && !it.fighting && it.roots?.dead==false } ?: return
         hardware.reset()
         val lease=AtomicBoolean(true)
         lateinit var window:AlertDialog
@@ -2007,7 +2007,7 @@ class MainActivity : Activity(), MenuSaveOwner {
                 if(owner===field && ownsModal(window))desk.refresh(site,receipt)
             }
         }
-        desk=BuildDesk(this,::update){window.dismiss()}
+        desk=BuildDesk(this,::update,MasonFolio.recover(road.sites,road.landmarks)){window.dismiss()}
         desk.addOnAttachStateChangeListener(object:View.OnAttachStateChangeListener{
             override fun onViewAttachedToWindow(v:View)=Unit
             override fun onViewDetachedFromWindow(v:View){lease.set(false)}

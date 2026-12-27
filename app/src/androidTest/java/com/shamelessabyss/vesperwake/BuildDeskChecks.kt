@@ -22,7 +22,7 @@ internal object BuildDeskChecks {
             // The general paint preference must never spend or lift a board.
             prefs.edit().putBoolean("paint_cover",true).putBoolean("paint_open",true).apply()
             val sent=mutableListOf<IntArray>()
-            val desk=BuildDesk(context,{a,edits->check(a.revision==374);sent.add(edits)}){}
+            val desk=BuildDesk(context,{a,edits->check(a.revision==374);sent.add(edits)},listOf(MasonFolioChecks.example(0,1))){}
             val d=context.resources.displayMetrics.density
             fun layout(){
                 val w=(320*d).toInt()
@@ -31,9 +31,12 @@ internal object BuildDeskChecks {
                     View.MeasureSpec.makeMeasureSpec(h,View.MeasureSpec.EXACTLY))
                 desk.layout(0,0,w,h)
             }
-            fun show(marks:Map<Int,Int> = emptyMap(),supported:Boolean=true){
+            fun show(marks:Map<Int,Int> = emptyMap(),supported:Boolean=true,bank:Boolean=false){
                 val site=BuildWindow.read { page->
-                    BuildWindowChecks.frame(page,8,marks)?.apply{if(!supported && page==112)this[12]=0}
+                    BuildWindowChecks.frame(page,8,marks)?.apply{if(!supported && page==112)this[12]=0
+                        if(bank && page==112){this[13]=0x46495431;this[14]=8}
+                        if(bank && page==203)for(i in 3..27)this[i]=3
+                    }
                 }
                 desk.refresh(checkNotNull(site),"")
                 layout()
@@ -103,6 +106,12 @@ internal object BuildDeskChecks {
             click("Aim once")
             click("Mirror")
             check(button("Set 8")!=null && sent.size==4)
+            show(bank=true)
+            click("Plans")
+            click("Fit here")
+            check(sent.size==4) // preview only, even when paint-on-release is active
+            click("Set 8")
+            check(sent.size==5 && sent.last().all { it ushr 10==6 })
         }finally {owner.deleteSharedPreferences(key)}
     }
 }
