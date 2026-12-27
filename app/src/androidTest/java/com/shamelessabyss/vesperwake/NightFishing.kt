@@ -213,7 +213,16 @@ internal class NightFishing(
             } else {
                 menus.sellSupper(::photo)
                 advance(7)
-                if (find(true) { it == "Trail" } == null) tap("Interact · Fish")
+                // Closing Market can leave Fish open. Until the dialog has
+                // actually relinquished focus, neither field node exists.
+                // A single empty accessibility read cannot select a route.
+                var resume: Label? = null
+                until("fishing controls after Market") {
+                    resume = find(true) { it == "Trail" || it == "Interact · Fish" }
+                    resume != null
+                }
+                if (checkNotNull(resume).name == "Interact · Fish") tap("Interact · Fish")
+                prompt("Trail")
                 text("1B  25C")
             }
             until("accepted $action") { frame().moss == 1 - index && frame().lumen == 1 }
