@@ -19,6 +19,7 @@ internal object ForgeVistaChecks {
         check(base.seed==19L && base.values==listOf(4,40,240,0,0,95))
         check(changed.values==listOf(4,40,240,640,40,95))
         check(base.values[3]==0 && base.title=="Continental")
+        pinRoundTrip(base)
         val habitats=ForgePreview(142L,4096,1024,320,
             List(160){ ForgeColumn(305,305,it/8,0,-1,0,0,0) })
         val atlas=ForgeVistaArt(habitats,VistaLayer.BIOMES,480,176)
@@ -44,6 +45,42 @@ internal object ForgeVistaChecks {
                 List(160){ ForgeColumn(170,170,7,0,-1,0,0,0) })
             val edge=ForgeVistaArt(flat,layer,480,96)
             check(edge.draw().size==480*96 && edge.x(159)<480 && edge.surface(0)==edge.surface(159))
+        }
+    }
+
+    private fun pinRoundTrip(sample:ForgeSurvey) {
+        val hero=HeroIdentity.newHero().copy(name="Wren")
+        val draft=ForgeChoice(19L,hero)
+        val custom=IntArray(ForgeSpec.COUNT){ it%7-3 }
+        for(settings in ForgeSpec.presets.map { it.values }+listOf(custom)) {
+            settings.copyInto(draft.values)
+            draft.size=0
+            draft.difficulty=2
+            val code=checkNotNull(draft.share(""))
+            for(layer in VistaLayer.values())for(index in listOf(-1,0,97,159)) {
+                val point=VistaPoint(layer,index)
+                val raw=checkNotNull(ForgePin.capture(code,point,sample)).encode()
+                val pin=checkNotNull(ForgePin.decode(raw))
+                check(pin.point==point && pin.code==code && pin.values==sample.values)
+                check(pin.encode()==raw && hero.name !in raw && hero.id.toString() !in raw)
+                draft.values.fill(1)
+                draft.difficulty=0
+                draft.size=4
+                draft.oath=true
+                check(draft.recall(pin.code)=="19" && draft.share("")==code)
+                check(!draft.oath && draft.hero==hero && draft.values.contentEquals(settings))
+            }
+        }
+        val code=checkNotNull(draft.share(""))
+        val point=VistaPoint(VistaLayer.DEPTHS,0)
+        check(ForgePin.capture(checkNotNull(draft.share("20")),point,sample)==null)
+        check(ForgePin.capture(code,point.copy(index=160),sample)==null)
+        val raw=checkNotNull(ForgePin.capture(code,point,sample)).encode()
+        for(bad in listOf(null,"",code,raw.repeat(4),"$raw|",raw.dropLast(4),
+                raw.replace("VWF1","VWF2"),raw.replace("DEPTHS","OTHER"),
+                raw.replace("|0|","|-2|"),raw.replace("|0|","|160|"),
+                raw.replace(",240,",",801,"),raw.replace(",240,",",bad,"))) {
+            check(ForgePin.decode(bad)==null)
         }
     }
 }
