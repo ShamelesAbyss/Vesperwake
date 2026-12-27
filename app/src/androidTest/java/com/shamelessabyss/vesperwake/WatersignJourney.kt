@@ -10,6 +10,7 @@ import kotlin.math.abs
 internal object WatersignJourney {
     fun verify(runner: Instrumentation):String {
         if(!BuildConfig.EIDOLITH_NATIVE)return ""
+        val refuge=MasonJourney.verify(runner)
         var runtime = EidolithNativeRuntime()
         try {
             check(runtime.start())
@@ -228,7 +229,7 @@ internal object WatersignJourney {
             water(false)
             timing(false)
             Log.i("Watersign", "ROOT_BANK_JNI_PASS seed=541 root=36,-17 dry=2700 wet=2025 mature=$survey")
-            return skylineReceipt+"\n"+payment
+            return skylineReceipt+"\n"+payment+"\n"+refuge
         } finally {
             runner.runOnMainSync { runtime.close() }
         }
