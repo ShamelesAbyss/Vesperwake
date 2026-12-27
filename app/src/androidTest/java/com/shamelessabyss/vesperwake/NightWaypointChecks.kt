@@ -352,9 +352,11 @@ internal object NightWaypointChecks {
         check(chart.pinCairn(next)?.slot==1)
         see(4,Drystone(2,0,2,6))
         check(chart.cairn==null && chart.pinCairn(next)==null)
-        see(5,Drystone(99,0,2,1))
+        see(5,Drystone(2,0,2,9))
         check(chart.cairn==null && chart.waypoint(0)===first)
-        see(6,null,4,4)
+        see(6,Drystone(99,0,2,1))
+        check(chart.cairn==null && chart.waypoint(0)===first)
+        see(7,null,4,4)
         check(chart.waypoint(0)==null && chart.cairnSlot(next)==null)
     }
     private fun seamSightings() {

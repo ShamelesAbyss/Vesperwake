@@ -206,7 +206,11 @@ kotlin -classpath "app/build/vault-gallery.jar:$app:$core" com.shamelessabyss.ve
 
 After collecting a vault, **Journal → Discoveries** remembers the nearest claimed shaft, the depth of its seal, the materials it held and the total number claimed in the world. **Map → Guide → Drystone cairn · empty** points to the original entrance. The address survives rebuilding, so check the ground before dropping in. The guide leaves your three pins free. If a different cairn becomes nearest on a new map reading, choose the new bearing yourself.
 
-Bring timber down the shaft. Stand under the original opening and choose **Build → Plans → Shaft steps**. Check the cost and press **Set**. Each platform costs one timber. Jump onto the boards and open Plans again as you climb. Each batch reaches up to six tiles higher and leaves existing platforms in place. Dry clearance matters. A solid face or a reserved cell can shorten a batch. Use Down to retrace the journey.
+Bring timber down the shaft. Stand under the original opening and choose **Build → Plans → Shaft steps**. Check the cost and press **Set**. Each platform costs one timber. Jump onto the boards and open Plans again as you climb. Each batch reaches up to six tiles higher and leaves existing platforms in place. Dry clearance matters. A solid face or a reserved cell can shorten a batch. Use Down to retrace the journey. When the whole shaft is dry and clear, a guild lamp stands over the top platform. Keep the floor intact and the gaps between boards at two tiles or less. Removing an interior step can put the lamp out. Replace the step to relight it.
+
+![Original cairns and working flint, copper and iron entrances at three scales](horizon/vault-steps.png)
+
+This host replay reads the actual LUMEN commands for the three entrances and their timber decks. Motion is disabled. The flint gable, copper windlass and twin iron spires keep their distinct profiles even in the low-detail row.
 
 | Unified Tiny seed | From landing | Entrance | Floor | Harvest | Cost | Batches |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -215,6 +219,10 @@ Bring timber down the shaft. Stand under the original opening and choose **Build
 | −716092311 | East | −41, −21 | 5 | 22 timber | 13 | 5 |
 
 Run `cargo test --manifest-path engine/eidolith/Cargo.toml --locked --lib vault_platforms_return_to_the_surface_with_grove_timber -- --nocapture`. The Rust journey makes a hatchet, harvests both landing trees, mines the shaft and claims the vault. It reopens after each batch, jumps to the surface, descends again and rejects a second claim. The Android plan uses the same platform quotes. The host run does not exercise touchscreen controls.
+
+### Terrain projection cost
+
+The native terrain pass now projects the visible column edges once per frame. A Windows host comparison matched all 84,568,070 submitted records across 6,376 frames. In an alternating order run of 1,672 pairs at the 8,192 tier, median preparation moved from 789.4 to 734.7 microseconds and p95 from 976.9 to 931.5. A separate process run showed p99 rising from 1,014.6 to 1,136.4. The distribution tails need Android measurement. No frame rate result follows from the CPU comparison. The integrated `tests/host/vista_stress.py` replay includes 84 edge and fractional-camera checks, with peak demand of 40,757 out of 71,253 instances on this revision.
 
 ## Replay and bounds
 

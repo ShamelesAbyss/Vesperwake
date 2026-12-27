@@ -16,6 +16,8 @@
 
 The [vault gallery and routes](horizon.md#read-the-walls-of-a-mineral-vault) cover earned timber, mining, physical construction and a return to an empty vault. VLR1 page 123 reads a maximum of three already-paid sector candidates from the VLT1 ledger. Guide, Journal and the Build desk reuse that read. No extra claim action, new marker or cloud data. The wall pass reserves 384 foreground records and uses at most 64 quads. Six software Vulkan comparisons matched wall coverage and left ore visible.
 
+The stage 9 guild lamp reads the entire excavated column only at a nearby paid and visible entrance. The VLT1 survey checks dry clearance, footing and board intervals up to two tiles. The route removes an interior platform, confirms the lamp goes out and pays to restore it. VLR1 remains the immutable claim receipt. Host tests cover 4,320 glyph states.
+
 The VSPR v6 writer preserves depleted veins that would otherwise be lost on exact stone refill. Historical slots keep their older encoding until that evidence is necessary. Older clients cannot read a v6 slot. An older world that already lost the evidence cannot be reconstructed. Keep native refusal, older-generation recovery, permanent death, identity and read-only checks in qualification. Android runtime and production qualification are outstanding.
 
 ### Waykeeper · 0.0.31 in development

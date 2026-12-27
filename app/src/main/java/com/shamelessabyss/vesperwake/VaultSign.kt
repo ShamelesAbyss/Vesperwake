@@ -23,7 +23,7 @@ internal class VaultSign private constructor(
         private val materials=listOf("flint","copper ore","iron ore")
         fun read(p:IntArray):VaultSign? {
             if(p.size!=28 || p[0]!=0x564c5431 || p[1]<0 || p[2] !in 1..3 ||
-                p[7] !in 1..8 || p[8] !in -65536..65535 || p[9] !in -4096..4096 ||
+                p[7] !in 1..9 || p[8] !in -65536..65535 || p[9] !in -4096..4096 ||
                 p[10]!=p[2]-1 || p[11]!=2 || p[12] !in 0..3 ||
                 p[3]!=(if(p[7]==4) TAKE else 0) ||
                 (4..6).any { p[it]!=0 } || (14..27).any { p[it]!=0 })return null
@@ -46,9 +46,10 @@ internal class VaultSign private constructor(
                 5 -> "Pouch full   /   Make room for $name"
                 6 -> "Vault emptied   /   Check Build → Plans"
                 7 -> "Vault   /   Workshop → ${checkNotNull(tool).goal.title} · Tier ${p[10]}"
+                9 -> "Guild lamp   /   Down to follow the steps"
                 else -> "Vault   /   Stand on dry ground on foot"
             }
-            return VaultSign(Drystone(p[8],p[9],p[2],stage),p[1],p[3],hint,reward,tool)
+            return VaultSign(Drystone(p[8],p[9],p[2],stage),p[1],p[3],hint,if(stage==9)"" else reward,tool)
         }
     }
 }

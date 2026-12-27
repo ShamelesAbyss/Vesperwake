@@ -206,6 +206,35 @@ impl VesperWorld {
         out
     }
 
+    // Only a claimed vault with a continuous run of paid boards gets a
+    // guild lamp. This is a reading of the current shaft, never a saved flag.
+    fn vault_steps(&self, s: Site) -> bool {
+        let x = s.x;
+        if !self.has_platform(x, s.surface)
+            || !self.vault_view(x, s.surface - 1)
+            || !self.vault_view(x, s.surface - 2)
+            || !self.open_dry((x, s.surface - 1))
+            || !self.open_dry((x, s.surface - 2))
+            || self.tile(x, s.seal + 1) == TILE_AIR
+        {
+            return false;
+        }
+        // These original cells were solid and dry at generation. Water after
+        // excavation only comes from a live pool. At most 28 edited cells.
+        let mut last = s.surface;
+        for y in s.surface..=s.seal {
+            if self.edits.get(&(x, y)) != Some(&TILE_AIR) || self.flowing(x, y) {
+                return false;
+            }
+            if self.has_platform(x, y) {
+                last = y;
+            } else if y - last >= 2 {
+                return false;
+            }
+        }
+        true
+    }
+
     pub(crate) fn vault_frame(&self) -> [i32; 28] {
         let mut p = [0; 28];
         if self.roots.hearth.hp <= 0
@@ -234,7 +263,9 @@ impl VesperWorld {
         };
         let mined = |y| self.edits.get(&(x, y)) == Some(&TILE_AIR) && self.tile(x, y) == TILE_AIR;
         let remaining = 2 - i32::from(mined(s.seal - 1)) - i32::from(mined(s.seal));
-        let (stage, y) = if remaining == 0 {
+        let (stage, y) = if spent && remaining == 0 && self.vault_steps(s) {
+            (9, s.surface)
+        } else if remaining == 0 {
             // Both original faces must have been physically cut. A resealed
             // wall, a neighbouring tunnel or changed footing cannot collect.
             if !self.hearth_reach((x, s.seal)) || !self.vault_view(x, s.seal - 1) {

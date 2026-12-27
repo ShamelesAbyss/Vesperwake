@@ -3265,6 +3265,10 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             }
             val result=when {
                 accepted>0->{
+                    // Boards and backing can change without advancing the
+                    // foreground terrain epoch or the paused simulation.
+                    vaultReader.invalidate()
+                    wayfireReader.invalidate()
                     world?.syncFromNativeSnapshot()
                     if(!save())"Changed $accepted · save unconfirmed, stay here and retry"
                     else if(accepted==edits.size)"Saved · $accepted edits"
@@ -5212,7 +5216,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 nativeWorldRuntime?.waterRoad(road.session,VaultSign.PAGE,0,RootsPanel.QUERY,out)==0
             }?.takeIf { sign ->
                 val mark=sign.art
-                lit.at(mark.x,mark.y-1)>0 || mark.stage!=1 && lit.at(mark.x,mark.y)>0
+                if(mark.stage==9)lit.at(mark.x,mark.y-1)>0 && lit.at(mark.x,mark.y-2)>0
+                else lit.at(mark.x,mark.y-1)>0 || mark.stage!=1 && lit.at(mark.x,mark.y)>0
             } else null
         if(vault?.verb==VaultSign.TAKE && vault!==previous?.vault)post {
             if(active && latest?.vault===vault && !menuGate.open)announceForAccessibility(vault.hint)

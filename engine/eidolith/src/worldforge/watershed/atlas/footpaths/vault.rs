@@ -143,6 +143,22 @@ fn return_by_boards(paid: &Hike) {
             crate::materials::CanonicalMaterial::Air
         );
     }
+    let signal = h.w.roots_frame(104);
+    assert_eq!((signal[7], signal[8], signal[9]), (9, x, top));
+    assert_eq!(signal[3], 0);
+    assert!(!h.w.roots_use(h.sid, signal[1] as u32, TAKE));
+    // Relieve an interior board. The light has to go dark even with the
+    // original entrance still planked. A paid repair restores it.
+    let mut repair = h.w.clone();
+    for (op, stage) in [(10, 0), (9, 9)] {
+        let q = repair.roots_frame(112);
+        let row = rows[rows.len() - 2];
+        let cell = (row - q[11]) * 25 + x - q[10];
+        assert!(repair.roots_command(h.sid, q[1] as u32, 278, (op << 10) | cell));
+        assert_eq!(repair.roots_frame(104)[7], stage);
+        assert_eq!(repair.roots_frame(123), receipt);
+        assert_eq!(repair.roots.timber, timber - cost + i32::from(op == 10));
+    }
     // Descend a separate copy of the finished save via the Android Down verb.
     // This checks every persisted board, including rows outside the surface view,
     // and probes the original seal within reach rather than from the surface.

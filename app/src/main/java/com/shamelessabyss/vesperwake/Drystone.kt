@@ -27,11 +27,11 @@ internal class Drystone(val x:Int,val y:Int,val family:Int,val stage:Int) {
     }
 
     fun draw(b:LumenQuadBatch,cx:Double,cy:Double,mx:Float,my:Float,u:Float,tick:Long,animate:Boolean) {
-        if(family !in 1..3 || stage !in 1..8 || !b.canFitScene(SIMPLE) ||
+        if(family !in 1..3 || stage !in 1..9 || !b.canFitScene(SIMPLE) ||
             u !in 1f..4096f || !cx.isFinite() || !cy.isFinite() ||
             !mx.isFinite() || !my.isFinite() || mx<=0 || my<=0)return
         val left=mx+(x-cx).toFloat()*u
-        val floor=my+(y+(if(stage==1)0.0 else 1.0)-cy).toFloat()*u
+        val floor=my+(y+(if(stage==1 || stage==9)0.0 else 1.0)-cy).toFloat()*u
         if(left+u<=0f || left>=2*mx || floor<=0f || floor-(if(stage<4)u else 2*u)>=2*my)return
         val p=u/16
         val cut=stone[family-1]
@@ -52,6 +52,110 @@ internal class Drystone(val x:Int,val y:Int,val family:Int,val stage:Int) {
             slab(7,z,2,1,color,color,glow)
         }
 
+        if(stage==9) {
+            // The deck owns the contact plane at y. Leave the middle ten
+            // pixels clear to standing height, even on the last short rise.
+            for(i in 0..1) {
+                val post=13*i
+                slab(post,0,3,24,cut.shadow,INK)
+                slab(14*i,3,2,20,cut.edge,cut.shadow)
+                slab(post,0,3,4,cut.face,INK)
+                if(fine) {
+                    val pin=post+1
+                    slab(15*i,5,1,14,cut.shadow,INK)
+                    slab(pin,5,1,16,cut.face,BRONZE)
+                    slab(post,3,3,2,cut.edge,cut.shadow)
+                    slab(pin,1,1,2,BRASS,BRONZE)
+                    slab(post,18,3,4,INK)
+                    slab(post,21,3,1,BRASS)
+                    slab(post,18,3,1,cut.face)
+                    slab(pin,19,1,2,cut.spark,cut.inlay)
+                    slab(post,8,3,2,cut.shadow,INK)
+                    slab(pin,9,1,1,GOLD)
+                    val link=if(animate) (phase/2+i*4) and 7 else 3
+                    slab(pin,10+link,1,1,cut.edge)
+                }
+            }
+            when(family) {
+                1 -> { // Flint. A stepped chalk gable shelters a sea-glass lantern.
+                    for(i in 0..2) {
+                        val z=23+2*i
+                        slab(2*i,z,4,3,cut.edge,cut.shadow)
+                        slab(12-2*i,z,4,3,cut.edge,cut.shadow)
+                    }
+                    slab(6,29,4,3,cut.edge,cut.shadow)
+                    slab(6,23,4,6,INK)
+                    slab(7,23,2,6,BRASS,BRONZE)
+                    slab(6,24,4,3,shine,cut.inlay,glow)
+                    slab(5,27,6,1,cut.edge,cut.shadow)
+                    if(fine) {
+                        for(i in 0..2) {
+                            slab(2*i,25+2*i,3,1,cut.edge)
+                            slab(13-2*i,25+2*i,3,1,cut.edge)
+                        }
+                        slab(7,30,2,2,cut.spark,cut.inlay)
+                        slab(5,24,1,3,BRONZE,INK)
+                        slab(10,24,1,3,BRONZE,INK)
+                        slab(7,25,2,2,DAWN,shine)
+                        slab(6,23,4,1,BRASS,BRONZE)
+                    }
+                }
+                2 -> { // Copper. A flanged winding drum between two low stops.
+                    slab(0,23,16,4,cut.shadow,INK)
+                    slab(0,25,16,1,cut.edge,cut.face)
+                    for(i in 0..1) {
+                        slab(13*i,27,3,2,cut.edge,cut.shadow)
+                        slab(1+12*i,23,2,2,GOLD,BRONZE)
+                    }
+                    slab(4,25,8,5,INK)
+                    slab(6,23,4,9,INK)
+                    slab(5,25,6,5,cut.edge,cut.shadow)
+                    slab(6,24,4,7,cut.edge,cut.face)
+                    slab(6,26,4,3,CAVE)
+                    slab(7,26,2,3,shine,cut.inlay,glow)
+                    if(fine) {
+                        for(i in 0..1) {
+                            slab(13*i,26,3,1,cut.face)
+                            slab(1+13*i,27,1,1,DAWN)
+                            slab(2+9*i,25,3,1,BRASS)
+                            slab(4+7*i,26,1,3,cut.face,BRONZE)
+                            slab(5+5*i,25,1,5,cut.edge,BRONZE)
+                            slab(7,24+i*6,2,1,GOLD,BRONZE)
+                        }
+                        slab(6,30,4,1,cut.edge)
+                        slab(7,27,2,1,DAWN)
+                        val tooth=if(animate) phase/4 else 1
+                        slab(6+tooth,30,1,1,DAWN)
+                    }
+                }
+                else -> { // Iron. Twin amethyst pinnacles and a suspended keel.
+                    slab(0,26,16,2,cut.edge,cut.shadow)
+                    slab(4,25,8,2,cut.face,cut.shadow)
+                    slab(6,24,4,3,shine,cut.inlay,glow)
+                    slab(7,23,2,2,cut.inlay,cut.shadow)
+                    for(i in 0..1) {
+                        val l=12*i
+                        slab(l,23,4,7,cut.edge,cut.shadow)
+                        slab(l+1,29,2,3,cut.spark,cut.inlay)
+                        slab(l,23,4,2,BRASS,BRONZE)
+                        slab(l+1,25,2,4,cut.shadow,INK)
+                        if(fine) {
+                            slab(l,28,4,1,cut.edge)
+                            slab(l+1,25,2,2,cut.inlay,cut.shadow)
+                            slab(l+1+i,30,1,2,DAWN,cut.spark)
+                            slab(l+1,24,2,1,GOLD)
+                            slab(4+i*6,24,2,1,cut.face,cut.shadow)
+                        }
+                    }
+                    if(fine) {
+                        slab(7,25,2,2,DAWN,shine)
+                        slab(6,27,4,1,BRASS)
+                        slab(7,28,2,1,cut.edge,cut.face)
+                    }
+                }
+            }
+            return
+        }
         if(stage==1) {
             // One tile of air over the marked floor. The split arrow stays
             // visible even when the animation and the glints are disabled.

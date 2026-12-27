@@ -310,7 +310,7 @@ internal class NightChart(private val announce:(String)->Unit={}) {
             home=null; pack=null; nest=null; claimedMouth=null
             session=sid
         }
-        val mark=stone?.takeIf { road?.session==sid && road.expedition && it.stage!=6 &&
+        val mark=stone?.takeIf { road?.session==sid && road.expedition && it.stage!=6 && it.stage!=9 &&
             it.x-left in 0 until cols && it.y-top in 0 until rows }
         visibleStone=mark
         val nearby=watch?.takeIf { road?.session==sid && road.expedition }

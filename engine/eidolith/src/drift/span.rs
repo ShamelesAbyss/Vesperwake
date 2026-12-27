@@ -31,6 +31,11 @@ impl VesperWorld {
         out
     }
 
+    /// A physical platform, independently of solid tiles that may cover it.
+    pub(crate) fn has_platform(&self, x: i32, y: i32) -> bool {
+        self.roots.drift.flags((x, y)) & DECK != 0
+    }
+
     /// Four swept substeps per tick, each shorter than one tile. Probe the
     /// same horizontal footprint as blocked(), including negative columns.
     pub(crate) fn deck_crossing(&self, step: f64) -> Option<i32> {

@@ -16,7 +16,7 @@ internal object VaultSignChecks {
             this[12]=if(stage==7)0 else 2
             this[13]=when(stage){1,2->2;3->1;else->0}
         }
-        for(family in 1..3)for(stage in 1..8){
+        for(family in 1..3)for(stage in 1..9){
             val words=page(stage,family)
             val s=VaultSign.read(words)
             if(family==1 && stage==7) { check(s==null);continue }
@@ -24,6 +24,7 @@ internal object VaultSignChecks {
             words.fill(-1)
             check(s.art.x == -41 && s.art.y==4 && s.hint.isNotBlank())
             check((s.tool!=null)==(stage==7))
+            if(stage==9)check(s.verb==0 && s.reward.isEmpty() && s.hint.contains("Down"))
             if(stage==7) {
                 val title=if(family==2)"Flint Knife" else "Copper Pick"
                 check(s.hint.contains("Workshop → $title") && s.hint.contains("Tier ${family-1}"))
@@ -64,6 +65,9 @@ internal object VaultSignChecks {
         check(sample(4,x=8,epoch=2,sid=2)!=null && reads==6)
         stage=7
         check(sample(5,x=8,epoch=3,sid=2)?.tool?.goal==MineralTool.KNIFE)
+        stage=9
+        reader.invalidate()
+        check(sample(5,x=8,epoch=3,sid=2)?.art?.stage==9)
         reader.invalidate()
         check(reader.sample(2,5,2,8,1){false}==null)
     }
