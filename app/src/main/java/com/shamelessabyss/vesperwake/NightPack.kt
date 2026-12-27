@@ -986,12 +986,15 @@ internal class NightPack(
         }))
         if(journalPage==TrailJournal.Page.RECORD)
             content.full(FieldBestiary(owner,null,null))
+        val ink by lazy(LazyThreadSafetyMode.NONE) { LandmarkInk() }
         for(note in entries.entries(journalPage)) content.full(stack().apply {
             setPadding(dp(6),dp(4),dp(6),dp(8))
             background=VesperSurface(owner,VesperSurface.Kind.PAGE)
             full(heading(note.title).apply {
                 if(android.os.Build.VERSION.SDK_INT>=28)isAccessibilityHeading=true
-                setCompoundDrawablesRelative(icons.badge(note.badge,dp(26)),null,null,null)
+                val badge=note.illustration?.let { ink.badge(resources,it,dp(42)) }
+                    ?: icons.badge(note.badge,dp(26))
+                setCompoundDrawablesRelative(badge,null,null,null)
                 compoundDrawablePadding=dp(8)
             })
             full(text(note.text,white,15f))

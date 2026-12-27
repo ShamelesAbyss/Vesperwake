@@ -4132,6 +4132,14 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                         override fun projectedTile(x:Int,y:Int):Tile? = if(continental) Tile.entries.getOrNull(nrt.worldTile(x,y)) else null
                         override fun stepTick(moveAxis: Double, jumpPressed: Boolean, outPose3: DoubleArray, outMeta3: LongArray): Int =
                             nrt.worldStepTick(moveAxis, jumpPressed, outPose3, outMeta3)
+                        private val strike=IntArray(28)
+                        override fun stoneProgress(tx:Int,ty:Int):Int {
+                            if(!continental || !horizonWindow.hasHoist(sid))return 0
+                            if(nrt.waterRoad(sid,121,0,RootsPanel.QUERY,strike)!=0)return 0
+                            if(strike[0]!=0x4d494e31 || strike[1]!=tx || strike[2]!=ty ||
+                                strike[3]!=Tile.STONE.ordinal)return 0
+                            return strike[4]
+                        }
                         override fun workMine(tx: Int, ty: Int): Int {
                             localEventId++
                             return nrt.worldWorkMine(sid, localEventId, tx, ty)
