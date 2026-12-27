@@ -31,6 +31,8 @@ Play as the **Surveyor** or choose a **Hero**. Cut a staircase into a cliff, bui
 
 Open the Bestiary in **Pack → Field report** to study nearby animals. See the illustrations you collected in **Journal → Discoveries → Field album**.
 
+[Sightglass 0.0.36](release/v0.0.36.md) is in development. [Follow the broken mast](docs/horizon.md#the-drowned-beacon) below the Dreadtide waterline. Return to shore with a winch and fish by the beacon’s light.
+
 [Bellfoundry 0.0.35](release/v0.0.35.md) is in development. [Follow the five wind bells](docs/horizon.md#the-five-wind-bells) from a ridge to the Astral Frontier.
 
 [Capstan 0.0.34](release/v0.0.34.md) is in development. [Find the boatkeeper](docs/horizon.md#reading-the-boathouse-and-the-hoist), fish for lamp oil and light a refuge.

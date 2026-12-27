@@ -1,5 +1,11 @@
 # Changelog
 
+## In development · [Sightglass 0.0.36](release/v0.0.36.md)
+
+- Find the seaward wreck in eight Dreadtide silhouettes.
+- Raise the diver with a repaired winch, then follow the green fishing line to haul copper without spending a Lumen.
+- Check the actual price before hauling. Losing the beacon cancels a stale discount.
+
 ## In development · [Bellfoundry 0.0.35](release/v0.0.35.md)
 
 - Use five earned braces to reach the star seal in Unified worlds.
