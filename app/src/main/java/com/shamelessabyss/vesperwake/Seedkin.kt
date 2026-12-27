@@ -66,7 +66,7 @@ internal class PlantingWindow private constructor(val heading:String,val message
                 else->"≈"+String.format(java.util.Locale.ROOT,"%.2f",n/60.0)
             }
             val note=when(p[1]) {
-                1->"Fresh soil   ·   New roots take hold sooner here."
+                1->"Fresh soil   ·   A deep channel beside warm moss roots at maturity can yield two extra timber. Leave six clear, dry tiles above."
                 2->"Irrigated soil   ·   Plant while the waterwheel is running."
                 else->"Ordinary soil   ·   Cut a pond bed and lead water to the side of a moss root. Keep the top dry. A working waterwheel can halve the wait downstream."
             }
