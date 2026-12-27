@@ -1155,7 +1155,18 @@ internal class WaterJourney(
                             until(6000,"preview cancelled with bow still worn") { wornBow()!=null }
                             button("Close")
                             waitTicks(5)
+                            // Closing Gear should keep the selected Kit page, even after
+                            // a long preview. Do not reopen it or reselect the bow.
                             prompt("Stow")
+                            if(!oldStrip) {
+                                until(4500,"same worn Yew bow after cancelling its preview") {
+                                    val kit=labels()
+                                    kit.any { it.enabled && it.label=="Stow" } &&
+                                        kit.any { !it.enabled && it.label.startsWith("2/") &&
+                                            "Yew bow  Worn" in it.label }
+                                }
+                                photo("bow-retained")
+                            }
                         }
                     }
                 }
