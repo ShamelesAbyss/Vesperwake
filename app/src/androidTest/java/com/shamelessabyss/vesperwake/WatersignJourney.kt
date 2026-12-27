@@ -126,21 +126,31 @@ internal object WatersignJourney {
             // Keep the inlet open. Travel 33 columns and restart one tick
             // before maturity. There must be no passive timber award.
             reopen(wet)
+            // The pasture survey is intentionally transient. The basin is
+            // already wet, but a fresh 30-tick survey must verify the bank.
+            water(true)
+            timing(false)
+            waitTicks(30)
+            timing(true)
+            val remoteSurvey=(meta[0]+2025+29)/30*30
             grove(126)
             read(1)
             val before=page[8]
             walk(69.5)
-            waitTicks((survey-meta[0]-1).toInt())
+            waitTicks((remoteSurvey-meta[0]-1).toInt())
             reopen(checkNotNull(runtime.worldEncode()))
             step()
-            check(meta[0]==survey)
+            check(meta[0]==remoteSurvey)
             read(1)
             check(page[8]==before && page[25]==0)
             fun stats(word:Int)=IntArray(28).also {
                 check(runtime.waterRoad(sid,word,0,AionView.TAG,it)==0 && AionView.valid(it))
             }
             stats(AionView.word(1,0,20,60))
-            check(stats(1).slice(19..22)==listOf(1,0,1,1))
+            val report=stats(1)
+            check(report.slice(19..22)==listOf(1,0,1,1)) {
+                "Wickwillow at $remoteSurvey · ${report.contentToString()}"
+            }
             reopen(checkNotNull(runtime.worldEncode()))
             walk(37.5)
             read(1)
@@ -151,6 +161,8 @@ internal object WatersignJourney {
             reopen(checkNotNull(runtime.worldEncode()))
             read(1)
             check(page[8]==before+11 && page[25]==1 && 125 !in page.slice(3..6))
+
+            Log.i("Watersign", "AION_GROVE_JNI_PASS seed=541 boards=11 mature=$remoteSurvey x=69")
 
             // Same wet save, this time drain before spending the seed.
             reopen(wet)

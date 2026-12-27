@@ -26,10 +26,14 @@ fn atlas_negative_coords_rebasing_coalescing_reversal_and_stale_rejection() {
     atlas.advance_epoch_and_cancel_stale();
     let dest = AtlasRegionKey::from_tile(100, 100);
     assert!(atlas.request_region(dest, AtlasRequestPriority::CriticalVisible).unwrap());
-    std::thread::sleep(Duration::from_millis(10));
-    let _ = atlas.poll(16);
+    let start = std::time::Instant::now();
+    while !atlas.is_resident(dest) && start.elapsed() < Duration::from_secs(5) {
+        atlas.poll(16);
+        std::thread::yield_now();
+    }
     assert!(atlas.is_resident(dest));
-    assert!(atlas.metrics.stale_jobs_rejected >= 1);
+    assert!(!atlas.is_resident(neg_key));
+    assert_eq!(atlas.metrics.stale_jobs_rejected, 1);
 }
 
 #[test]
