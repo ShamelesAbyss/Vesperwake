@@ -24,7 +24,9 @@ internal object WindCrossingChecks {
             wild[14]=duel
             val road=WaterRoad(a,1L,wild)
             val text=road.status().orEmpty()
-            if(duel!=0)check(!road.skyNotice && !road.displaysSkyGuide(text))
+            check(!road.displaysSkyGuide(text,fullStrip=false))
+            if(duel!=0)check(!road.skyNotice && !road.displaysSkyGuide(text,fullStrip=true))
+            else check(road.displaysSkyGuide(text,fullStrip=true))
             return text
         }
         for(tier in 1..4) {
