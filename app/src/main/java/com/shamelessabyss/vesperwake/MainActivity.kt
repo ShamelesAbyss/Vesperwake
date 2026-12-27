@@ -3278,7 +3278,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 val shrines=read(WayfirePage.PAGE)?.let { WayfirePage.decode(it) }
                 val rooms=if(shrines==null)emptyList()
                     else read(Gatehouse.PAGE)?.let { Gatehouse.read(it,shrines.sites) }.orEmpty()
-                BuildWindow.read(rooms,::read)
+                val cairn=NightStores.ClaimedCairn.read(read(NightStores.ClaimedCairn.PAGE))
+                BuildWindow.read(rooms,cairn,::read)
             } else null
             post { if(live()){
                 if(accepted>0)tactile()

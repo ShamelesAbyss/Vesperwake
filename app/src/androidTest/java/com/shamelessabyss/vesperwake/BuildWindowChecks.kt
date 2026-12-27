@@ -33,6 +33,7 @@ internal object BuildWindowChecks {
         check(!a.platforms && a.plan(bridge,-14,-25).isEmpty())
         check(a.status(4,9)==1 && a.status(4,10)==1)
         spans()
+        shaftSteps()
         MasonFolioChecks.verify()
     }
 
@@ -56,6 +57,36 @@ internal object BuildWindowChecks {
                 else->error("Unexpected page $page")
             }
         }
+    }
+
+    private fun shaftSteps(){
+        fun board(row:Int)=row*BuildWindow.W+12
+        fun run(rise:Int,marks:Map<Int,Int> = emptyMap(),col:Int=12,stock:Int=8):BuildWindow {
+            val paid=checkNotNull(NightStores.ClaimedCairn.read(IntArray(28).apply {
+                this[0]=0x564c5231;this[1]=1;this[2]=col;this[3]=11-rise
+                this[4]=this[3]+27;this[5]=1;this[6]=2
+            }))
+            return checkNotNull(BuildWindow.read(emptyList(),paid){frame(it,stock,marks)})
+        }
+        fun preview(s:BuildWindow):BuildWindow.Stage {
+            val c=checkNotNull(s.shaftSteps())
+            return s.preview(s.plan(c.drawing,c.x,c.bottom-c.drawing.height+1))
+        }
+        check(BuildWindow.read{frame(it)}?.shaftSteps()==null)
+        check(run(0).shaftSteps()==null && run(29).shaftSteps()==null && run(20,col=11).shaftSteps()==null)
+        for(rise in 1..28){
+            val s=run(rise)
+            val p=preview(s)
+            val expected=(1..minOf(3,(rise+1)/2)).map{board(11-minOf(rise,2*it))}
+            check(p.words.map{it and 1023}==expected && p.counts[6]==expected.size)
+            check(p.words.all{it ushr 10==BuildWindow.PLATFORM})
+            check(run(rise,expected.associateWith{8}).shaftSteps()==null)
+        }
+        val half=preview(run(12,mapOf(board(9) to 8,board(5) to 4)))
+        check(half.words.single() and 1023==board(7) && half.counts[6]==1)
+        check(run(12,mapOf(board(9) to 4)).shaftSteps()==null)
+        val short=preview(run(12,mapOf(board(9) to 3),stock=0))
+        check(short.words.isEmpty() && short.short==3 && short.remaining[6]==3)
     }
 
     private fun spans(){

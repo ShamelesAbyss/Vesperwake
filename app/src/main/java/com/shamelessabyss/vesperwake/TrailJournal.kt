@@ -204,7 +204,8 @@ internal class TrailJournal private constructor(
         val mouth=record.mouth
         val text="$story\nOriginal cairn at ${mouth.x}, ${mouth.y}   ·   Seal ${record.depth} tiles below\n"+
             "This vault yielded ${record.amount} $ore. It stays empty on return.\n"+
-            "Vaults claimed in this world   ·   ${record.total}\nMap → Guide → ${mouth.label}"
+            "Vaults claimed in this world   ·   ${record.total}\nMap → Guide → ${mouth.label}\n"+
+            "In the open shaft use Build → Plans → Shaft steps to climb back on timber platforms."
         return Note("$region   ·   Nearest claimed vault",text,stoneIcon,listOf(Link.Map))
     }
 

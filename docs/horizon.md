@@ -202,6 +202,20 @@ kotlinc -jvm-target 17 -classpath "$app:$core" -Xfriend-paths="$app,$core" \
 kotlin -classpath "app/build/vault-gallery.jar:$app:$core" com.shamelessabyss.vesperwake.VaultGalleryKt
 ```
 
+### Back to the cairn
+
+After collecting a vault, **Journal → Discoveries** remembers the nearest claimed shaft, the depth of its seal, the materials it held and the total number claimed in the world. **Map → Guide → Drystone cairn · empty** points to the original entrance. The address survives rebuilding, so check the ground before dropping in. The guide leaves your three pins free. If a different cairn becomes nearest on a new map reading, choose the new bearing yourself.
+
+Bring timber down the shaft. Stand under the original opening and choose **Build → Plans → Shaft steps**. Check the cost and press **Set**. Each platform costs one timber. Jump onto the boards and open Plans again as you climb. Each batch reaches up to six tiles higher and leaves existing platforms in place. Dry clearance matters. A solid face or a reserved cell can shorten a batch. Use Down to retrace the journey.
+
+| Unified Tiny seed | From landing | Entrance | Floor | Harvest | Cost | Batches |
+| --- | --- | --- | --- | --- | --- | --- |
+| 101 | West | 25, −5 | 16 | 20 timber | 11 | 4 |
+| 142 | East | 111, 5 | 26 | 22 timber | 11 | 4 |
+| −716092311 | East | −41, −21 | 5 | 22 timber | 13 | 5 |
+
+Run `cargo test --manifest-path engine/eidolith/Cargo.toml --locked --lib vault_platforms_return_to_the_surface_with_grove_timber -- --nocapture`. The Rust journey makes a hatchet, harvests both landing trees, mines the shaft and claims the vault. It reopens after each batch, jumps to the surface, descends again and rejects a second claim. The Android plan uses the same platform quotes. The host run does not exercise touchscreen controls.
+
 ## Replay and bounds
 
 Run from the repo root with the normal Rust toolchain.

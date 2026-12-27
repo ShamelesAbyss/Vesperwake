@@ -34,8 +34,155 @@ fn stock(w: &VesperWorld, family: i32) -> i32 {
     [w.flint, w.copper, w.iron][family as usize - 1]
 }
 
+// Reach both landing trees, make the hatchet and collect paid timber before
+// looking for a cairn. The shaft depth is not known on the surface.
+fn harvest_boards(h: &mut Hike) {
+    fn grove(h: &mut Hike, verb: i32) {
+        let p = h.w.roots_frame(1);
+        assert!(
+            p[3..7].contains(&verb),
+            "seed {} verb {verb} {p:?}",
+            h.w.seed
+        );
+        assert!(h.w.roots_use(h.sid, p[1] as u32, verb));
+    }
+    h.rest();
+    let spawn = h.col();
+    assert_eq!(h.w.roots.timber, 0);
+    for v in 120..=123 {
+        grove(h, v);
+    }
+    for x in [spawn - 4, spawn + 4] {
+        h.walk(x);
+        for _ in 0..h.w.roots_frame(1)[19] {
+            grove(h, 124);
+            for _ in 0..20 {
+                h.step(0., false);
+            }
+        }
+        grove(h, 125);
+    }
+    h.walk(spawn);
+}
+
+// Fork the paid, reopened slot. Every board needs a fresh ARC1 quote,
+// a real timber debit and a downward crossing after the next jump.
+fn return_by_boards(paid: &Hike) {
+    let receipt = paid.w.roots_frame(123);
+    let (x, top) = (receipt[2], receipt[3]);
+    let mut h = Hike::<false> {
+        w: paid.w.clone(),
+        ..*paid
+    };
+    let bottom = h.floor();
+    assert_eq!((h.col(), bottom), (x, receipt[4] + 1));
+    assert_eq!(top, h.w.surface(x));
+    let cost = (bottom - top + 1) / 2;
+    let timber = h.w.roots.timber;
+    assert!(cost > 0 && timber >= cost);
+    let inventory = h.w.inventory;
+    let ores = [h.w.flint, h.w.copper, h.w.iron];
+    let mut rows = Vec::new();
+    let mut batches = 0;
+    while h.floor() > top {
+        let floor = h.floor();
+        let n = 3.min((floor - top + 1) / 2);
+        batches += 1;
+        for step in 1..=n {
+            assert!(h.w.is_grounded());
+            let row = top.max(floor - 2 * step);
+            let q = h.w.roots_frame(112);
+            assert_eq!((q[0], q[3], q[12]), (0x41524331, 278, 0x5350414e));
+            let cell = (row - q[11]) * 25 + x - q[10];
+            assert!((0..525).contains(&cell));
+            let span = h.w.roots_frame(114 + cell / 200);
+            assert_eq!(&span[..3], &[q[12], q[1], cell / 200]);
+            let nibble = (span[3 + (cell % 200 / 8) as usize] >> (4 * (cell % 8))) & 15;
+            assert_eq!(nibble, 0, "seed {} floor {floor} -> {row}", h.w.seed);
+            let rune = (9 << 10) | cell;
+            assert!(h.w.roots_command(h.sid, q[1] as u32, 278, rune));
+            assert!(!h.w.roots_command(h.sid, q[1] as u32, 278, rune));
+            rows.push(row);
+            assert_eq!(h.w.roots.timber, q[9] - 1);
+            assert_eq!(h.w.tile(x, row), TILE_AIR);
+        }
+        reopen(&mut h);
+        for &row in &rows[rows.len() - n as usize..] {
+            assert!(h.w.is_grounded());
+            assert!((1..=2).contains(&(h.floor() - row)));
+            h.step(0., true);
+            assert!(h.w.vy < 0.);
+            for _ in 0..60 {
+                h.step(0., false);
+                if h.w.grounded_last_tick {
+                    break;
+                }
+            }
+            assert!(h.w.grounded_last_tick && h.w.is_grounded());
+            assert_eq!((h.col(), h.floor()), (x, row));
+            assert_eq!(h.w.deck_crossing(0.04), Some(row));
+            assert_eq!(h.w.roots_frame(118)[13] & 1, 1);
+            assert_eq!(h.w.roots_frame(123), receipt);
+            let vault = h.w.roots_frame(104);
+            assert_eq!(vault[3], 0);
+            assert!(!h.w.roots_use(h.sid, vault[1] as u32, TAKE));
+        }
+    }
+    assert_eq!(h.floor(), top);
+    assert_eq!(h.jumps - paid.jumps, cost as u32);
+    reopen(&mut h);
+    assert!(h.w.is_grounded());
+    assert_eq!(h.w.deck_crossing(0.04), Some(top));
+    assert_eq!(h.w.roots_frame(112)[9], timber - cost);
+    assert_eq!(h.w.inventory, inventory);
+    assert_eq!([h.w.flint, h.w.copper, h.w.iron], ores);
+    assert_eq!(h.w.roots_frame(123), receipt);
+    for y in top..bottom {
+        assert_eq!(
+            h.w.mineral_at(x, y),
+            crate::materials::CanonicalMaterial::Air
+        );
+    }
+    // Descend a separate copy of the finished save via the Android Down verb.
+    // This checks every persisted board, including rows outside the surface view,
+    // and probes the original seal within reach rather than from the surface.
+    let mut rt = crate::runtime::EidolithRuntime::new(Default::default()).unwrap();
+    let sid = rt.vesper_decode(&h.w.encode_save()).unwrap();
+    for &row in rows.iter().rev() {
+        assert_eq!(rt.vesper().deck_crossing(0.04), Some(row));
+        assert!(rt.road_use(sid, rt.vesper().clock_ticks as u32, 264, 1));
+        for _ in 0..36 {
+            rt.vesper_step_tick(0., false);
+        }
+    }
+    let spent = rt.presentation_page(104);
+    assert_eq!((spent[7], spent[3]), (6, 0));
+    assert!(!rt.road_use(sid, spent[1] as u32, TAKE, 0));
+    assert_eq!(rt.presentation_page(123), receipt);
+    let w = rt.vesper();
+    assert!(w.is_grounded() && (w.y + 0.72).round() as i32 == bottom);
+    assert_eq!(w.roots.timber, timber - cost);
+    assert_eq!([w.flint, w.copper, w.iron], ores);
+    eprintln!(
+        "BOARD_RETURN seed={} x={x} {bottom}->{top} rows={rows:?} harvested={timber} \
+         spent={cost} batches={batches} jumps={} ticks={}",
+        h.w.seed,
+        h.jumps - paid.jumps,
+        h.steps - paid.steps
+    );
+}
+
 #[test]
 fn cairns_lead_to_once_only_supplies_on_foot() {
+    paid_routes(false);
+}
+
+#[test]
+fn vault_platforms_return_to_the_surface_with_grove_timber() {
+    paid_routes(true);
+}
+
+fn paid_routes(boards: bool) {
     for (seed, dir, kind) in [(101, -1, 1), (142, 1, 2), (HOLDOUT, 1, 3)] {
         let size = Size::Tiny;
         let key = WorldKey {
@@ -60,6 +207,9 @@ fn cairns_lead_to_once_only_supplies_on_foot() {
             placed: 0,
         };
         assert_eq!(h.w.roots_frame(104), [0; 28]);
+        if boards {
+            harvest_boards(&mut h);
+        }
         if kind > 1 {
             let seam = h.w.roots_frame(4)[21];
             h.walk(seam);
@@ -196,6 +346,9 @@ fn cairns_lead_to_once_only_supplies_on_foot() {
         assert_eq!((spent[7], spent[3]), (6, 0));
         assert!(!h.w.roots_use(h.sid, spent[1] as u32, TAKE));
         assert_eq!(stock(&h.w, kind), total);
+        if boards {
+            return_by_boards(&h);
+        }
         // A second excavation is still empty. Reuse rubble to leave the shaft.
         assert!(h.climb(seal[9]));
         cut(&mut h, x, seal[9]);

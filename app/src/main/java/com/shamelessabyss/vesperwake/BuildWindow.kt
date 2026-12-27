@@ -5,7 +5,8 @@ package com.shamelessabyss.vesperwake
  * preview. Rust rechecks the edit envelope and pays per accepted cell. */
 internal class BuildWindow private constructor(val revision:Int,val left:Int,val top:Int,
     val stock:IntArray,private val data:IntArray,val room:IntArray?,private val spans:ByteArray?,
-    private val footings:IntArray?,val gatehouses:List<Gatehouse>) {
+    private val footings:IntArray?,val gatehouses:List<Gatehouse>,
+    private val cairn:NightStores.ClaimedCairn?) {
     fun unstable(slot:Int)=footings?.getOrNull(slot)==24
     fun footing(slot:Int):Int?=footings?.getOrNull(slot)?.takeIf { it in 8..15 }?.and(7)
     val platforms:Boolean get()=spans!=null
@@ -20,7 +21,8 @@ internal class BuildWindow private constructor(val revision:Int,val left:Int,val
         const val RECLAIM=10
         const val DECK_MARK=1024 // cutaway bit, distinct from ARC1's edit marker
         fun read(get:(Int)->IntArray?)=read(emptyList(),get)
-        fun read(rooms:List<Gatehouse>,get:(Int)->IntArray?):BuildWindow? {
+        fun read(rooms:List<Gatehouse>,get:(Int)->IntArray?)=read(rooms,null,get)
+        fun read(rooms:List<Gatehouse>,cairn:NightStores.ClaimedCairn?,get:(Int)->IntArray?):BuildWindow? {
             val head=get(PAGE)?.takeIf { it.size==28 && it[0]==TAG && it[3]==EDIT } ?: return null
             val cells=IntArray(W*H)
             for(row in 0 until H){
@@ -47,7 +49,7 @@ internal class BuildWindow private constructor(val revision:Int,val left:Int,val
             }
             return BuildWindow(head[1],head[10],head[11],IntArray(7){if(it==0)0 else head[it+3]},
                 cells,get(111)?.takeIf { it.size==28 && it[0]==0x524f4d31 },spans,
-                if(head[13]==0x46495431)head.copyOfRange(14,23) else null,rooms)
+                if(head[13]==0x46495431)head.copyOfRange(14,23) else null,rooms,cairn)
         }
         /** Geometry only. A bridge keeps the starting level. Stairs use
          * each endpoint and never put two steps in the same column. */
@@ -79,6 +81,36 @@ internal class BuildWindow private constructor(val revision:Int,val left:Int,val
             return out
         }
     }
+    /** A return to the original mouth, in batches within ordinary reach.
+     * Only offer the contiguous part the Rust ARC1 survey can actually fit.
+     * Empty stock still allows a quote. Set never spends a second time. */
+    class Ascent(val x:Int,val bottom:Int,val heightLeft:Int,val drawing:BuildPattern)
+    fun shaftSteps():Ascent? {
+        val claim=cairn ?: return null
+        val x=left+W/2
+        val floor=top+1+H/2
+        val rise=floor-claim.mouth.y
+        if(!platforms || x!=claim.mouth.x || rise !in 1..claim.depth+1)return null
+        val rows=ArrayList<Int>(3)
+        for(level in 1..3) {
+            val delta=minOf(level*2,rise)
+            val row=floor-delta
+            val i=index(x,row)
+            // Existing boards bridge this part of the climb. A solid
+            // face, wall, fluid or reservation must end the current run.
+            if(existing(i,PLATFORM)!=PLATFORM) {
+                val check=status(i,PLATFORM)
+                if(check!=0 && check!=3)break
+                rows.add(row)
+            }
+            if(delta==rise)break
+        }
+        if(rows.isEmpty())return null
+        val highest=rows.last()
+        val parts=rows.map { BuildPattern.Cell(0,it-highest,PLATFORM) }
+        return Ascent(x,rows.first(),rise,BuildPattern("Shaft steps",1,rows.first()-highest+1,parts))
+    }
+
     fun index(x:Int,y:Int)=if(x-left in 0 until W && y-top in 0 until H)(y-top)*W+x-left else -1
     private fun deck(i:Int)=(spans?.get(i)?.toInt() ?: 0) and 8!=0
     fun terrain()=IntArray(data.size){(data[it] and 511) or if(deck(it))DECK_MARK else 0}

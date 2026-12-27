@@ -44,7 +44,7 @@ internal class VaultSign private constructor(
                 3 -> "Vault   /   Cut the last seal"
                 4 -> "Interact   /   Collect $reward"
                 5 -> "Pouch full   /   Make room for $name"
-                6 -> "Vault emptied"
+                6 -> "Vault emptied   /   Check Build → Plans"
                 7 -> "Vault   /   Workshop → ${checkNotNull(tool).goal.title} · Tier ${p[10]}"
                 else -> "Vault   /   Stand on dry ground on foot"
             }
