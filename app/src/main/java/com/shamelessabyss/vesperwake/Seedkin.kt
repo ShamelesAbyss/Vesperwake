@@ -68,7 +68,7 @@ internal class PlantingWindow private constructor(val heading:String,val message
             val note=when(p[1]) {
                 1->"Fresh soil   ·   New roots take hold sooner here."
                 2->"Irrigated soil   ·   Plant while the waterwheel is running."
-                else->"Ordinary soil   ·   Try planting below a working waterwheel."
+                else->"Ordinary soil   ·   Cut a pond bed and lead water to the side of a moss root. Keep the top dry. A working waterwheel can halve the wait downstream."
             }
             return PlantingWindow("$name   ·   Grove", "$note\nPlant now at ${p[2]}   ·   ${seconds(due)} s to maturity"+
                 if(due==full)"" else "\nUsual growth time   ·   ${seconds(full)} s")

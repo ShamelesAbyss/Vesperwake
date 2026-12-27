@@ -1969,7 +1969,9 @@ class MainActivity : Activity(), MenuSaveOwner {
         sheet.fieldArmed=owner.fieldArmed
         sheet.kilnAvailable=owner.hasKiln()
         if(owner.packRoad()?.expedition==true)sheet.onFieldReport={
-            if(live())owner.readFieldReport { if(live())sheet.showFieldReport(it,owner.displayReading()) }
+            if(live())owner.readFieldReport { report,memory ->
+                if(live())sheet.showFieldReport(report,owner.displayReading(),memory)
+            }
         }
         sheet.onQuietVisit={ quote ->
             if(live() && owner.offerVisit(quote))win.dismiss()
@@ -2554,7 +2556,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 readLifecycleState()==StallFlightLog.LIFECYCLE_ACTIVE_PLAY) {
                 playTiming.record(frameTimeNanos,nativeWorldSessionId,proof,vulkanSubmittedFrames,
                     lastKotlinPrepUs,lastJniSubmitUs,sceneRegion,sceneDepth,sceneRain,
-                    sceneBuilderUs,(context as? MainActivity)?.liveDisplayHz ?: 0,width,height)
+                    sceneBuilderUs,(context as? MainActivity)?.liveDisplayHz ?: 0,width,height,
+                    quality.rawStatus ?: -1)
             } else playTiming.interrupt()
             val cbExitNs=android.os.SystemClock.elapsedRealtimeNanos()
             stallFlightLog?.let { log ->
@@ -3106,8 +3109,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     fun hasKiln()=latest?.fires!=null && packRoad()?.let{ !it.duel && it.roots?.dead==false }==true
     // Read UI-owned counters only when the report is opened. A display
     // refresh rate and a callback interval do not measure presented FPS.
-    fun displayReading():String {
-        val heat=when(quality.rawStatus){
+    fun displayReading():Pair<String,String> {
+        fun severity(level:Int?)=when(level){
             0->"Normal"
             1->"Light"
             2->"Moderate"
@@ -3117,6 +3120,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             6->"Shutdown"
             else->"Unavailable"
         }
+        val heat=severity(quality.rawStatus)
         val rate=(context as? MainActivity)?.liveDisplayHz ?: 0
         val hz=rate.takeIf { it>0 }?.let { "  ·  $it Hz display" }.orEmpty()
         val current=playTiming.display
@@ -3131,10 +3135,19 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         val nearby=playTiming.biome
         val crossing=if(nearby.crossings==0L)"" else
             "\nBiome crossings  ${nearby.crossings}   ·   Gaps over 50 ms within 400 ms  ${nearby.gaps}"
-        return "${width} × ${height}$hz\nThermal status  ·  $heat\n$readings$comparison$crossing" +
+        fun history(title:String,view:DisplayWindow):String {
+            if(!view.valid || view.intervals<2)return ""
+            return "$title  ·  ${view.width} × ${view.height} at ${view.hz} Hz\n"+
+                "${view.intervals} intervals  ·  ${view.longGaps} over 50 ms\n"+
+                "Longest ${view.longestNs/1_000_000L} ms  ·  Peak heat ${severity(view.peakSeverity)}\n"+
+                "Unchanged Vulkan counter  ${view.unchanged}\n"
+        }
+        val totals=history("Latest",current)+history("Previous",last)
+        val summary="${width} × ${height}$hz\nThermal status  ·  $heat\n$readings$comparison$crossing" +
             "\nTerrain surveys  ${terrainRoom.surveys}   ·   Over budget  ${terrainRoom.overruns}"
+        return summary to totals
     }
-    fun readFieldReport(deliver:(FieldReading?)->Unit) {
+    fun readFieldReport(deliver:(FieldReading?,String)->Unit) {
         val sid=nativeWorldSessionId
         val opened=menuGate
         fun live()=active && opened.open && menuGate===opened && sid>0 && sid==nativeWorldSessionId
@@ -3150,7 +3163,14 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     page(QuietVisit.PAGE)?.let { QuietVisit.read(it) },
                     page(FlightReading.PAGE)?.let { FlightReading.read(it) })
             }
-            post { if(live())deliver(report) }
+            // Paused menu only. No allocator inspection in the frame callback.
+            val memory=runCatching {
+                val vm=Runtime.getRuntime()
+                val used=(vm.totalMemory()-vm.freeMemory()).coerceAtLeast(0L)
+                val native=android.os.Debug.getNativeHeapAllocatedSize()
+                "Heap now  ·  JVM ${used shr 20} MiB  ·  Native ${native shr 20} MiB"
+            }.getOrDefault("Heap reading unavailable")
+            post { if(live())deliver(report,memory) }
         }
     }
     fun offerNest(quote:FieldFamily)=quote.ready && queueVisit(quote.revision,false)

@@ -78,7 +78,7 @@ class PlayIntervals {
     }
 
     fun record(vsyncNs:Long, session:Long, proof:LongArray, frame:Long, prepUs:Long, jniUs:Long,
-               region:Int=0, below:Int=0, wet:Int=0, builderUs:Long=-1L, hz:Int=0, width:Int=0, height:Int=0) {
+               region:Int=0, below:Int=0, wet:Int=0, builderUs:Long=-1L, hz:Int=0, width:Int=0, height:Int=0, thermal:Int=-1) {
         if (proof.size < 4 || proof[0] != 1L || proof[2] == 0L || proof[3] <= 0L) {
             interrupt()
             return
@@ -100,7 +100,7 @@ class PlayIntervals {
                 if (!change && !dive && !storm)
                     steady.record(gap,repeated,hz,builderUs,lastBuilderUs,lastPrep,lastJni)
             } else forgetEdges()
-            if(sameDisplay && display.valid)display.recent.duration(gap)
+            if(sameDisplay && display.valid)display.observe(gap,repeated,thermal)
             recent.duration(gap)
             pairs++
             if (lastPresent == proof[3]) repeatedPresent++
@@ -138,7 +138,27 @@ class DisplayWindow {
     var hz=0; private set
     val valid get()=width>0 && height>0 && hz>0
     fun matches(w:Int,h:Int,rate:Int)=width==w && height==h && hz==rate
+    // Long play totals for this one geometry survive the 240-interval ring.
+    // Keep only aggregates, with no frame object or unbounded event list.
+    var intervals=0L; private set
+    var unchanged=0L; private set
+    var longGaps=0L; private set
+    var longestNs=0L; private set
+    var peakSeverity=-1; private set
+    internal fun observe(gap:Long,repeated:Boolean,thermal:Int) {
+        recent.duration(gap)
+        intervals++
+        if(repeated)unchanged++
+        if(gap>50_000_000L)longGaps++
+        if(gap>longestNs)longestNs=gap
+        if(thermal in 0..6 && thermal>peakSeverity)peakSeverity=thermal
+    }
     internal fun clear(w:Int=0,h:Int=0,rate:Int=0) {
+        intervals=0L
+        unchanged=0L
+        longGaps=0L
+        longestNs=0L
+        peakSeverity=-1
         recent.reset()
         width=w
         height=h

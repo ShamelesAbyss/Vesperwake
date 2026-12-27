@@ -4206,10 +4206,11 @@ class GenesisSmoke : Instrumentation() {
                 SeedkinJourney.verify(this)
                 PathlightJourney.verify(this)
                 RainwardFlightJourney.verify(this)
+                WatersignJourney.verify(this)
                 verifyKilnJourney()
                 verifyDrystoneJourney()
                 nightThumbs()
-                result.putString("stream","\nRAINWARD_FLIGHT_JNI_PASS seeds=50,-58\nNIGHT_THUMBS_PASS\n")
+                result.putString("stream","\nRAINWARD_FLIGHT_JNI_PASS seeds=50,-58\nROOT_BANK_JNI_PASS seed=541\nNIGHT_THUMBS_PASS\n")
                 finish(Activity.RESULT_OK,result); return
             }
             if(scenario=="riverLodge") {

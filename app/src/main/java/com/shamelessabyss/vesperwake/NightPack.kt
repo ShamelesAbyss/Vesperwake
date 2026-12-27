@@ -313,10 +313,12 @@ internal class NightPack(
     private var fieldReading:FieldReading?=null
     private var waitingForReport=false
     private var displayStats=""
-    fun showFieldReport(snapshot:FieldReading?,display:String) {
+    private var displayHistory=""
+    fun showFieldReport(snapshot:FieldReading?,display:Pair<String,String>,memory:String) {
         if(!window.isShowing || leaf!=Leaf.PULSE)return
         fieldReading=snapshot
-        displayStats=display
+        displayStats=display.first
+        displayHistory=display.second+memory
         waitingForReport=false
         rebuild()
     }
@@ -396,6 +398,27 @@ internal class NightPack(
         entry("SYNAPSE  ·  World simulation",observation.cost+"\n"+observation.age)
         entry("Display and pacing",displayStats)
         content.full(text("Each view counts up to 240 active callbacks at one display size and refresh rate. Biome crossings cover the play session. The display rate is the screen setting. The world timer samples one Rust step every 30 ticks. Timing excludes rendering. The record clears when the world reopens.",teal,14f))
+        val detail=stack().apply {
+            visibility=View.GONE
+            setPadding(dp(8),dp(5),dp(8),dp(9))
+            background=VesperSurface(owner,VesperSurface.Kind.PAGE)
+            full(text(displayHistory,white,15f))
+            full(text("Totals cover active play at each size and refresh rate. Two callbacks can see one Vulkan update. This does not count dropped frames. Heat uses Android severity levels. These heap readings do not measure GPU or total process memory.",teal,14f))
+        }
+        val show="Show performance details"
+        lateinit var toggle:Button
+        toggle=button(show) {
+            if(fieldReading!==observation)return@button
+            val open=detail.visibility!=View.VISIBLE
+            detail.visibility=if(open)View.VISIBLE else View.GONE
+            toggle.text=if(open)"Hide performance details" else show
+            if(open)toggle.post {
+                if(detail.isAttachedToWindow && detail.isShown)
+                    detail.requestRectangleOnScreen(android.graphics.Rect(0,0,detail.width,detail.height))
+            }
+        }
+        content.full(toggle)
+        content.full(detail)
     }
 
     private fun drawKiln() {
