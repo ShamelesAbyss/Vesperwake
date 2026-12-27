@@ -2,7 +2,11 @@
 
 ## APOTHEOSIS progress ledger
 
-**Current checkpoint** · [Twinroot 0.0.26](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.26) is stable. [Source](https://github.com/ShamelesAbyss/Vesperwake/commit/83d73c14060859497305cc8149319b046a150910) · [Signing](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52082873760) · [Signed upgrade from Stardrift](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52083501582). Local, public and Drive ARM64 SHA-256 is `8c17754f4cffafbed6ddefa5eec4517ded1a189f7e9247cb46d8304b823ab1c8`. [AION integration and limits](aion.md) · EIDOLITH `2fd856309ec4ab59da8cbd4d62896404790d1c62`.
+**Current checkpoint** · [Glasswake 0.0.27](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.27) is stable. [Source](https://github.com/ShamelesAbyss/Vesperwake/commit/1b98b52c0af15f42f0f9269724d03eb8237c2cd2) · [Signing](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52089647896) · [Signed upgrade from Twinroot](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52091278957). Local, public and Drive ARM64 SHA-256 is `454129387a9967b6e9be6de6c31656589a54a99a2a74e561eb83e505d74c1335`. [AION integration and limits](aion.md) · EIDOLITH `2fd856309ec4ab59da8cbd4d62896404790d1c62`.
+
+### Twinroot · milestones and evidence
+
+[Twinroot 0.0.26](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.26) was the previous release. [Source](https://github.com/ShamelesAbyss/Vesperwake/commit/83d73c14060859497305cc8149319b046a150910) · [Signing](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52082873760) · [Signed upgrade from Stardrift](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52083501582). Local, public and Drive ARM64 SHA-256 is `8c17754f4cffafbed6ddefa5eec4517ded1a189f7e9247cb46d8304b823ab1c8`. [AION integration and limits](aion.md) · EIDOLITH `2fd856309ec4ab59da8cbd4d62896404790d1c62`.
 
 ### Stardrift · milestones and evidence
 
@@ -36,7 +40,7 @@
 
 ### Hearth · home and field work after Glasswake
 
-- Isolated development branch `astra/apotheosis-hearth28` through `0231aef4`. Work in progress. The included Glasswake combined test run passed all 37 host cases across six suites with the local test JVM in interpreter mode.
+- Branch `astra/apotheosis-hearth28` includes the Glasswake merge, version 28 and a pinned production upgrade from the published Glasswake APK. The local ARM64 assembly completed 116 tasks. All 126 Python regressions passed under Linux with LF script bytes from Git. The included Glasswake combined test run passed all 37 host cases across six suites with the local test JVM in interpreter mode.
 - `4da3e13a` and `346d618d` connect the real household roster, 80-second shifts, quotes and consent to Rust. From a safe registered home open Pack → Market, choose a resident and review the request. Confirm a single order. The simulation rechecks the home, resident, shift, injury, stock and capacity. On Tiny Fatebound seed 541 the host command route traded supplies for copper, bought three lights and recovered to 100 HP. At tick 426 it reopened with a net gain of 249 copper and 29 lamps. No new save fields.
 - `18c9d102` aligns equipment with six new guard, strike and dodge poses and corrects grounded feet. `1ae81fe0` identifies exposed rock and actual pickups. Tool recipes scroll on small screens and explain shortages. The tier-zero message groups copper and iron as Metal. The renderer has no separate hint for these tool denials.
 - Integration passed 640 Rust tests, the 15 extended checks, 20 FFI tests, Clippy, 184 save comparisons and 11 local Android UI tests. Instrumentation compiled. Host Vulkan rendering checked the dressed poses. The Android household journey still needs a runtime result. Next, finish the version chain after Glasswake, check official upgrades and review the parallel home planner, trusted wildlife and sky layers.

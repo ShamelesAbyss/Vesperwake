@@ -1,6 +1,14 @@
 # Changelog
 
+## v0.0.28 · [Hearth](release/v0.0.28.md)
+
+- Review rotating household offers from Wick, Ivy and Bran at a registered home. Rust checks the quote again at confirmation.
+- Read exposed rock and pickup hints, scroll compact tool recipes and see equipped gear follow the new poses.
+- Keep existing saves and household data. The standard Android build uses version code 28.
+
 ## v0.0.27 · [Glasswake](release/v0.0.27.md)
+
+[Signed ARM64 release and upgrade evidence](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.27)
 
 - Interrupt a patrol with the tip of the Reed Spear. Time a Wire Sword slash to turn its shot.
 - See the sky along pool edges, light below the waterline and the color of a ripe bloom.
