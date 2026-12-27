@@ -25,6 +25,34 @@ class SnapshotTests(unittest.TestCase):
         self.assertEqual(out["heap_mib"]["native"],55)
         self.assertNotIn("Private",json.dumps(out))
 
+    def test_only_previous_after_resize(self):
+        out = parse(xml(ROW.replace("Latest","Previous")+HEAPS))
+        self.assertEqual(out["previous"]["intervals"],760)
+        self.assertNotIn("latest",out)
+        self.assertNotIn("different_dimensions",out)
+        self.assertEqual(out["heap_mib"]["managed"],29)
+
+    def test_context_counts_can_span_several_views(self):
+        row = ("720 × 1200  ·  120 Hz display\nThermal status  ·  Light\n"
+               "Callbacks  ·  2 samples\nMedian 8 ms   ·   p95 9 ms\n"
+               "Biome crossings  2   ·   Gaps over 50 ms within 400 ms  3\n"
+               "Terrain surveys  457   ·   Over budget  5")
+        out = parse(xml(row))
+        self.assertEqual(out["biome"],{"crossings":2,"gaps_over_50ms_within_400ms":3})
+        self.assertEqual(out["terrain"],{"surveys":457,"over_budget":5})
+
+    @patch("fold_snapshot.subprocess.run")
+    def test_refuse_ambiguous_focus(self,run):
+        focus = f"mCurrentFocus=Window{{abc u0 {PKG}/.Main}}"
+        other = "mCurrentFocus=Window{def u0 other.app/.Main}"
+        for value in (focus+"\n  "+other,focus+"\nmCurrentFocus=null",
+                      focus.replace("u0 ","u0 other.app/.Main "), "title "+focus):
+            run.reset_mock()
+            run.return_value.stdout = value.encode()
+            with self.assertRaises(ValueError):
+                read_visible("test-device")
+            self.assertEqual(run.call_count,1)
+
     def test_rate_only(self):
         old = ROW.replace("Latest","Previous").replace("120 Hz","60 Hz")
         self.assertFalse(parse(xml(ROW+old+HEAPS))["different_dimensions"])

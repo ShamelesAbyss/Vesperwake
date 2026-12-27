@@ -4,11 +4,11 @@
 
 <h1 align="center">Vesperwake</h1>
 <p align="center"><em>The moon left memories in the stone.</em></p>
-<p align="center"><strong>Offline survival sandbox for Android &nbsp; ✦ &nbsp; v0.0.23 Countermark &nbsp; ✦ &nbsp; EIDOLITH 0.5.0</strong></p>
+<p align="center"><strong>Offline survival sandbox for Android &nbsp; ✦ &nbsp; v0.0.24 Watersign &nbsp; ✦ &nbsp; EIDOLITH 0.5.0</strong></p>
 
 <p align="center">
-  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.23/Vesperwake-v0.0.23-android.apk"><strong>Download Countermark · Signed ARM64 APK</strong></a><br>
-  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.23">Release notes</a> &nbsp; · &nbsp; <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.23/SHA256SUMS.txt">Checksums</a> &nbsp; · &nbsp; <a href="soundtrack/runtime/well-of-stars.ogg">Listen to the opening theme</a>
+  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.24/Vesperwake-v0.0.24-android.apk"><strong>Download Watersign · Signed ARM64 APK</strong></a><br>
+  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.24">Release notes</a> &nbsp; · &nbsp; <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.24/SHA256SUMS.txt">Checksums</a> &nbsp; · &nbsp; <a href="soundtrack/runtime/well-of-stars.ogg">Listen to the opening theme</a>
 </p>
 
 On the road to Dreadtide, you can hear the ocean before you see it. Follow the shoreline until you find the drowned beacon. Leave a lamp at the entrance. When you come back at dusk, a Mirror Moth might have found it first.
@@ -19,7 +19,12 @@ Play as the **Surveyor** or choose a **Hero**. Cut a staircase into a cliff, bui
   <a href="#first-expedition">Start playing</a> &nbsp; · &nbsp; <a href="#gallery">Screenshots</a> &nbsp; · &nbsp; <a href="#the-parallax-chronicle">Combat</a> &nbsp; · &nbsp; <a href="#the-aurelia-deck">Controls</a> &nbsp; · &nbsp; <a href="#the-world-remembers">Nine destinations</a> &nbsp; · &nbsp; <a href="#soundtrack">Music</a> &nbsp; · &nbsp; <a href="#eidolith">Engine</a> &nbsp; · &nbsp; <a href="#build">Build</a> &nbsp; · &nbsp; <a href="#in-memory">In memory</a>
 </p>
 
-**[Countermark · v0.0.23](release/v0.0.23.md) is available.** Pin a landscape in World Forge and swap it with the current draft. In the Regent and Scribe hunts, bait the fourth warning and slip through the gap.
+**[Watersign · v0.0.24](release/v0.0.24.md) is available.** Cut a shallow channel to feed a moss root. On Tiny Continental seed 541, the wickwillow at (36, −17) can mature in 33.75 seconds instead of 45. Check **Pack → Field report** before planting.
+
+<details>
+<summary>Earlier releases and expedition tips</summary>
+
+**[Countermark · v0.0.23](release/v0.0.23.md)** · Pin a landscape in World Forge and swap it with the current draft. In the Regent and Scribe hunts, bait the fourth warning and slip through the gap.
 
 **[Rainward · v0.0.22](release/v0.0.22.md)** · Follow a tuft owl or mirror moth across a biome boundary. The Field report shows the actual flight and food. Held attacks now stop when a hunt ends.
 
@@ -53,6 +58,8 @@ Play as the **Surveyor** or choose a **Hero**. Cut a staircase into a cliff, bui
 
 **[Heartstrike](release/v0.0.7.md)** · Pick in hand, follow the gold mark with the right stick while you move. Jump clear of the Regent’s roots just before they strike. Counter as the crown falls, claim the relic and take two wood and one moss to a Field bench for your first Fen sickle.
 
+</details>
+
 <p align="center"><strong>✦ &nbsp; EXPLORE · FORGE · SURVIVE · ASCEND &nbsp; ✦</strong></p>
 
 | Living world | Art of combat | Your expedition |
@@ -64,14 +71,16 @@ Play as the **Surveyor** or choose a **Hero**. Cut a staircase into a cliff, bui
 
 ## Gallery
 
+[Continental survey](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.24/v24-forge-continental.png) · [Archipelago survey](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.24/v24-forge-islands.png) · [Landscape pin](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.24/v24-forge-pin.png) · [Performance details](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.24/v24-detail.png)
+
 <p align="center">
-  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.23/v23-drawn.png"><img src="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.23/v23-drawn.png" width="40%" alt="The Hero draws a weapon by holding Target lock on the trail"></a>
-  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.23/v23-reopened.png"><img src="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.23/v23-reopened.png" width="40%" alt="Lark returns to the same spot after mining and restarting"></a>
+  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.24/v24-drawn.png"><img src="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.24/v24-drawn.png" width="40%" alt="The Hero draws a weapon by holding Target lock on the trail"></a>
+  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.24/v24-reopened.png"><img src="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.24/v24-reopened.png" width="40%" alt="Lark returns to the same spot after mining and restarting"></a>
 </p>
 
-<p align="center"><sub>COUNTERMARK · Signed ARM64 upgrade on hosted Android</sub></p>
+<p align="center"><sub>WATERSIGN · Signed ARM64 upgrade on hosted Android</sub></p>
 
-The [continuity run](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52040686711) checked that drawing and sheathing left the pack untouched. It also reopened two expeditions and verified the resized attack button. The field parry route is covered separately by the [native tests](engine/eidolith/tests/leviathan_vesperwake.rs).
+The [continuity run](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52045692588) checked that drawing and sheathing left the pack untouched. It also reopened two expeditions and verified the resized attack button. The field parry route is covered separately by the [native tests](engine/eidolith/tests/leviathan_vesperwake.rs).
 
 <p align="center">
   <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.14/v14-play.png"><img src="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.14/v14-play.png" width="40%" alt="A mining trip with the Skystep movement guide and action controls"></a>
@@ -220,7 +229,7 @@ Open **Pause → Edit HUD layout** or **Pause → Targeting profile**. Direct to
 
 ## First expedition
 
-**Android 8.0 or newer · ARM64 · Vulkan.** Play offline without an account. Install Countermark directly over the official v0.0.22 build to keep your saves. **Uninstalling can erase local worlds.** River QA uses a separate app and saves.
+**Android 8.0 or newer · ARM64 · Vulkan.** Play offline without an account. Install Watersign directly over the official v0.0.23 build to keep your saves. **Uninstalling can erase local worlds.** River QA uses a separate app and saves.
 
 1. Open **New expedition** and choose an empty slot. For a short first trip, pick **Nightfall**, **Tiny**, **Medium** difficulty and seed **142**. Leave Permanent Death off.
 2. Walk west to the flint at column **42**. Drag on the left to move and aim on the right. Gather two flint and one stone for a knife.
@@ -304,6 +313,7 @@ Rainline also fixes a texture error that could put part of an animal in a tree. 
 
 | Version | Milestone |
 | --- | --- |
+| [**0.0.24 · Watersign**](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.24) | Dig feeder channels and inspect long-session pacing. |
 | [**0.0.23 · Countermark**](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.23) | Recall a landscape and counter two bosses that learn your escapes. |
 | [**0.0.22 · Rainward**](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.22) | Track feeding flights and release held attacks between hunts. |
 | [**0.0.21 · Pathlight**](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.21) | Befriend young grazers and dodge predictive patrol shots. |
@@ -340,16 +350,16 @@ Rainline also fixes a texture error that could put part of an animal in a tree. 
 
 ## Release qualification
 
-| Evidence | Countermark |
+| Evidence | Watersign |
 | --- | --- |
-| Release | Stable signed ARM64 APK · version code 23 |
-| Source | [6c06d1245](https://github.com/ShamelesAbyss/Vesperwake/commit/6c06d124597fe43a2fb8fbf154c4fd60086fc12f) |
-| Review | [PR #214](https://github.com/ShamelesAbyss/Vesperwake/pull/214) |
-| Production signing | [Signing run](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52039981747) |
-| Save continuity | [Signed Android 14 upgrade](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52040686711) |
-| Integrity | [SHA-256 checksums](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.23/SHA256SUMS.txt) · [Qualification manifest](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.23/APK-QUALIFICATION.json) |
+| Release | Stable signed ARM64 APK · version code 24 |
+| Source | [7c72f7a9a](https://github.com/ShamelesAbyss/Vesperwake/commit/7c72f7a9abe252d518628b64d33beee3cc716d13) |
+| Review | [PR #215](https://github.com/ShamelesAbyss/Vesperwake/pull/215) |
+| Production signing | [Signing run](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52045155947) |
+| Save continuity | [Signed Android 14 upgrade](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52045692588) |
+| Integrity | [SHA-256 checksums](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.24/SHA256SUMS.txt) · [Qualification manifest](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.24/APK-QUALIFICATION.json) |
 
-The [Wayfire record](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.16) preserves the previous build and evidence. Physical Fold frame pacing, long-session thermals and hardware haptics remain unmeasured.
+The [Countermark record](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.23) preserves the previous build and evidence. The [engine audit](docs/noosphere.md) separates host benchmarks from runtime behavior. Physical Fold frame pacing, long-session thermals and hardware haptics remain unmeasured. See the [Fold test route](docs/fold-validation.md).
 
 ## Build
 

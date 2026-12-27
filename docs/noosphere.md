@@ -69,3 +69,9 @@ The test-only observer described above remains a comparison tool. These later de
 The journal benchmark in `river_view::pan_routes` used eight alternating runs per build and 1,536 measured pans per case. All 12 raster fingerprints matched. With 1,024 edits and a 52 × 54 view, the median fell from 16.25 to 11.00 µs for terrain alone and from 63.8 to 57.9 µs with lighting. For 78 × 62 the corresponding medians were 26.45 to 18.4 and 119.45 to 109.15 µs. The 52 × 54 no-edit terrain median was unchanged at 10.8 µs. The 4,096-edit lit view without spare work had a p99 increase from 317.05 to 328.15 µs. This measures composition and view assembly, separate from worker dispatch.
 
 With crossings disabled and enabled over 12,960 simulation ticks per mode, the host p95 stayed at 25 µs. Wildlife-bearing ticks changed from 7.6 to 9.0 µs at the median and 38.6 to 38.8 µs at p95. Reading an active flight cost 3.5 µs at p95. Neither fixture establishes a physical phone frame rate.
+
+### Watersign on hosted Android
+
+The [signed upgrade](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52045692588) returned to Lark on Android 14. The [recent window](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.24/v24-pacing.png) at 1080 × 2264 and 60 Hz showed a 16 ms median and 33 ms p95 for 240 callback intervals. One optional terrain survey stayed within budget. One terrain rebuild ran locally. None ran in parallel in this view.
+
+The [expanded report](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.24/v24-detail.png) recorded 1,314 active intervals. Of those, 27 exceeded 50 ms and the longest measured 216 ms. The Vulkan counter was unchanged on 1,197 intervals. The paused heap reading was 5 MiB managed and 39 MiB native. These counters do not establish frame delivery, dropped frames, GPU usage or thermal stability on hardware. The [two-screen route](fold-validation.md) keeps those checks separate.

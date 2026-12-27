@@ -20,6 +20,10 @@ TOTAL = re.compile(
     r"\s+(\d+) intervals\s+·\s+(\d+) over 50 ms\s+Longest (\d+) ms\s+·\s+Peak heat " +
     SEVERITY + r"\s+Unchanged Vulkan counter\s+(\d+)"
 )
+CROSSING = re.compile(
+    r"Biome crossings\s+(\d+)\s+·\s+Gaps over 50 ms within 400 ms\s+(\d+)"
+)
+SURVEY = re.compile(r"Terrain surveys\s+(\d+)\s+·\s+Over budget\s+(\d+)")
 HEAP = re.compile(r"Heap now\s+·\s+JVM (\d+) MiB\s+·\s+Native (\d+) MiB")
 
 
@@ -34,12 +38,18 @@ def parse(data):
     out = {}
     for text in visible:
         if match := RECENT.match(text):
+            if "recent" in out:
+                raise ValueError("Ambiguous interval window")
             w,h,hz,level,n,median,p95 = match.groups()
             if not 2 <= int(n) <= 240 or int(median.rstrip("+")) > int(p95.rstrip("+")):
                 raise ValueError("Invalid interval window")
             out["recent"] = dict(width=int(w),height=int(h),hz=int(hz),thermal=level,
                                  samples=int(n),median_ms=median,p95_ms=p95)
-        if not text.startswith("Latest "):
+            if edge := CROSSING.search(text):
+                out["biome"] = dict(crossings=int(edge[1]),gaps_over_50ms_within_400ms=int(edge[2]))
+            if work := SURVEY.search(text):
+                out["terrain"] = dict(surveys=int(work[1]),over_budget=int(work[2]))
+        if not text.startswith(("Latest ", "Previous ")):
             continue
         for row in TOTAL.finditer(text):
             name,w,h,hz,n,slow,longest,peak,repeated = row.groups()
@@ -51,7 +61,7 @@ def parse(data):
                             unchanged_present=int(repeated))
         if mem := HEAP.search(text):
             out["heap_mib"] = dict(managed=int(mem[1]),native=int(mem[2]))
-    if "latest" not in out and "recent" not in out:
+    if not out.keys() & {"latest","previous","recent"}:
         raise ValueError("Open Pack > Field report and scroll to Display and pacing")
     if "latest" in out and "previous" in out:
         # A refresh-rate switch alone never demonstrates a change in geometry.
@@ -70,7 +80,10 @@ def read_visible(serial):
                               stdout=subprocess.PIPE,stderr=subprocess.PIPE).stdout
     def focused():
         lines = adb("shell","dumpsys","window","windows").decode(errors="replace").splitlines()
-        return any("mCurrentFocus=Window{" in s and " "+PKG+"/" in s for s in lines)
+        windows = [s.strip() for s in lines if s.strip().startswith("mCurrentFocus=")]
+        return len(windows) == 1 and re.fullmatch(
+            r"mCurrentFocus=Window\{[0-9a-fA-F]+ u\d+ " + re.escape(PKG) +
+            r"/[\w.$]+\}",windows[0]) is not None
     if not focused():
         raise ValueError("Vesperwake must be in the foreground")
     data = adb("exec-out","uiautomator","dump","/dev/tty")
