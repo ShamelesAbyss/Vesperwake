@@ -4006,7 +4006,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     rt.worldReadSnapshot(outPose3, outInv6, outMeta4)
             }
         }
-        val outcome=sessionLoader.loadSlot(
+        val outcome=sessionLoader.loadStoredSlot(
+            directory = slotDirectory,
             slot = slot,
             files = files,
             provenance = provenance,
@@ -4014,6 +4015,13 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             backend = backend,
         )
         oath=null
+        // An older generation cannot authorize play for an oath-bound Hero.
+        // Do not offer a read-only restore the field would have to refuse.
+        if(outcome is SessionLoadOutcome.Failed && outcome.reason=="native_world_decode_failed" &&
+            outcome.recoverableBackup && !files.backup.exists &&
+            runCatching { !HeroWardrobe(context).ordinary(slot) }.getOrDefault(true))
+            return outcome.copy(recoverableBackup=false,
+                notice="The latest save for this Hero could not open. Retry the original world. No files were changed.")
         if(outcome is SessionLoadOutcome.Ready && nrt!=null && nrt.worldIsContinental()){
             val verified=runCatching {
                 val record=readOath(nrt,outcome.sessionId)

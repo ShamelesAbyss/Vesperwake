@@ -60,6 +60,49 @@ class WorldSessionLoader(private val nextToken: AtomicLong = AtomicLong(0L)) {
 
     fun isTokenCurrent(token: Long): Boolean = token != 0L && token == currentLoadToken
 
+    private data class VerifiedOffer(
+        val slot: WorldSlot, val token: Long, val primary: ByteArray, val backup: ByteArray,
+    )
+    private var verifiedOffer: VerifiedOffer? = null
+
+    /** Ordered world lane. A native rejection may reveal a previous generation, but
+     * only a separate, explicit RESTORE can decode it. Never promote it to primary. */
+    fun loadStoredSlot(
+        directory: SlotDirectory,
+        slot: WorldSlot,
+        files: SlotFiles,
+        provenance: WorldLoadProvenance,
+        newSeed: Long? = null,
+        backend: NativeSessionBackend?,
+    ): SessionLoadOutcome {
+        val offer = verifiedOffer
+        verifiedOffer = null
+        if (provenance == WorldLoadProvenance.RESTORE && offer != null) {
+            val evidence = directory.verifiedAfterRejection(slot, files)
+            val primary = evidence?.primary?.bytes
+            val backup = evidence?.backup?.bytes
+            if (offer.slot != slot || !isTokenCurrent(offer.token) || primary == null || backup == null ||
+                !offer.primary.contentEquals(sha256(primary)) || !offer.backup.contentEquals(sha256(backup))) {
+                return SessionLoadOutcome.Failed(slot, provenance, issueToken(), "verified_offer_changed",
+                    true, false, "The save or backup changed. Retry the original world. No files were changed.")
+            }
+            // Keep the normal owner, native snapshot and read-only checks. Any
+            // failure consumes this offer. Retry starts with the original again.
+            val result = loadSlot(slot, evidence, provenance, backend = backend)
+            return if (result is SessionLoadOutcome.Failed) result.copy(recoverableBackup = false) else result
+        }
+        val result = loadSlot(slot, files, provenance, newSeed, backend)
+        if (result !is SessionLoadOutcome.Failed || result.reason != "native_world_decode_failed" ||
+            result.recoverableBackup || !isTokenCurrent(result.loadToken) ||
+            (provenance != WorldLoadProvenance.OPEN && provenance != WorldLoadProvenance.RETRY)) return result
+        val evidence = directory.verifiedAfterRejection(slot, files) ?: return result
+        val primary = evidence.primary.bytes ?: return result
+        val backup = evidence.backup.bytes ?: return result
+        verifiedOffer = VerifiedOffer(slot, result.loadToken, sha256(primary), sha256(backup))
+        return result.copy(recoverableBackup = true,
+            notice = "The latest world could not open. You can try an earlier save read-only. No files were changed.")
+    }
+
     fun loadSlot(
         slot: WorldSlot,
         files: SlotFiles,

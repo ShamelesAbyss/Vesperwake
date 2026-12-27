@@ -1,6 +1,7 @@
 package com.shamelessabyss.vesperwake.core
 
 import java.nio.ByteBuffer
+import java.nio.file.Files
 import java.util.zip.CRC32
 
 /** These exact bytes also run in the Rust authority's tests/vein_save.rs. */
@@ -62,6 +63,25 @@ internal fun checkVeinReadback(dir: SlotDirectory) {
         reject(bad)
     }
     reject(restored.copyOf().also { it[end - 1] = (it[end - 1].toInt() xor 1).toByte() })
+    // Same resealed non-deposit as Rust continental_checks_actual_deposit_and_both_crcs.
+    // The slot is structurally valid. Only the native generator knows its geology.
+    val nonOre = restored.copyOf()
+    ByteBuffer.wrap(nonOre).putInt(marker, 0x20001000)
+    seal(nonOre, start, end)
+    seal(nonOre)
+    val beforeEnd = start + ByteBuffer.wrap(shaft).getInt(34)
+    val otherOwner = shaft.copyOf().also {
+        it[8] = 0x24
+        it[beforeEnd + 4] = 0x24 // matching RRT1
+        seal(it)
+    }
+    val otherGeneration = shaft.copyOf().also { it[33] = 'U'.code.toByte(); seal(it) }
+    val future = shaft.copyOf().also {
+        ByteBuffer.wrap(it).putLong(start + 61 + 13 * 9, after.clockTicks + 1)
+        seal(it, start, beforeEnd)
+        seal(it)
+    }
+    checkVeinRecovery(nonOre, shaft, restored, listOf(otherOwner, otherGeneration, future))
     for (continental in listOf(false, true)) {
         val size = if (continental) 73344 else 73328
         check(Sandbox.validVeinFrame(0x50002000, size, continental) && size <= Sandbox.MAX_SAVE_LENGTH)
@@ -69,4 +89,99 @@ internal fun checkVeinReadback(dir: SlotDirectory) {
         check(!Sandbox.validVeinFrame(0x50002001, VeinPositions.size(8193, 20480, continental), continental))
     }
     println("VEIN_SAVE_PASS v5 -> v6 same-world commit, verified slots, Classic portable, malformed journals")
+}
+
+private fun checkVeinRecovery(rejected: ByteArray, previous: ByteArray, latest: ByteArray, unsafe: List<ByteArray>) {
+    val root = Files.createTempDirectory("vein-recovery")
+    val slot = WorldSlot.ONE
+    val dir = SlotDirectory(root)
+    val primary = root.resolve(slot.basename)
+    val verified = root.resolve(slot.basename + ".verified")
+    val staged = root.resolve(slot.basename + ".new")
+    val platform = root.resolve(slot.basename + ".bak")
+    val seen = mutableListOf<ByteArray>()
+    val backend = object : NativeSessionBackend {
+        override val isActive = true
+        var refusePrevious = false
+        override fun worldBegin(seed: Long): Long = error("no new worlds in recovery")
+        override fun worldEncode(): ByteArray = error("no writes in recovery")
+        override fun worldDecode(bytes: ByteArray): Long {
+            seen.add(bytes)
+            return when {
+                bytes.contentEquals(rejected) -> 0
+                bytes.contentEquals(previous) -> if (refusePrevious) 0 else 7
+                bytes.contentEquals(latest) -> 8
+                else -> error("unexpected recovery candidate")
+            }
+        }
+        override fun readSnapshot(outPose3: DoubleArray, outInv6: IntArray, outMeta4: LongArray): Int {
+            val world = Sandbox.decodeNativeSlotMirror(seen.last())
+            outPose3[0] = world.x
+            outPose3[1] = world.y
+            outMeta4[0] = world.clockTicks
+            for (tile in Tile.entries) outInv6[tile.ordinal] = world.count(tile)
+            return 0
+        }
+    }
+    val loader = WorldSessionLoader()
+    fun load(intent: WorldLoadProvenance) =
+        loader.loadStoredSlot(dir, slot, dir.files(slot), intent, backend = backend)
+    fun offer(available: Boolean = true) {
+        seen.clear()
+        val failed = load(WorldLoadProvenance.OPEN)
+        check(failed is SessionLoadOutcome.Failed && failed.reason == "native_world_decode_failed")
+        check(failed.originalPreserved && failed.recoverableBackup == available)
+        check(seen.single().contentEquals(rejected))
+    }
+    fun deny() {
+        seen.clear()
+        val failed = load(WorldLoadProvenance.RESTORE)
+        check(failed is SessionLoadOutcome.Failed && failed.originalPreserved && !failed.recoverableBackup)
+        check(seen.isEmpty())
+    }
+    try {
+        check(dir.createContinentalWithReceipt(slot, previous).status == WorldCreationStatus.CREATED)
+        check(dir.commitCurrent(slot, previous, latest))
+        Files.write(primary, rejected) // external damage after a legitimate rotating commit
+        check(dir.open(slot).state == SlotState.READY && !dir.files(slot).backup.exists)
+        deny() // No prior native refusal.
+        offer()
+        val ready = load(WorldLoadProvenance.RESTORE)
+        check(ready is SessionLoadOutcome.Ready && !ready.mayAutosave && ready.sessionId == 7L)
+        check(seen.size == 2 && seen.last().contentEquals(previous))
+        check(Files.readAllBytes(primary).contentEquals(rejected) && Files.readAllBytes(verified).contentEquals(previous))
+        deny() // One confirmation per offer.
+        offer()
+        loader.issueToken()
+        deny()
+        offer()
+        Files.write(primary, latest)
+        deny()
+        val healthy = load(WorldLoadProvenance.RETRY)
+        check(healthy is SessionLoadOutcome.Ready && healthy.mayAutosave && healthy.sessionId == 8L)
+        Files.write(primary, rejected)
+        offer()
+        Files.write(verified, latest) // Different bytes, still same owner, clock and generation.
+        deny()
+        for (bytes in unsafe) {
+            Sandbox.decodeNativeSlotMirror(bytes)
+            Files.write(verified, bytes)
+            offer(false)
+        }
+        Files.write(verified, previous)
+        for (file in listOf(staged, platform)) {
+            Files.write(file, byteArrayOf(1))
+            offer(false)
+            Files.delete(file)
+        }
+        offer()
+        backend.refusePrevious = true
+        val blocked = load(WorldLoadProvenance.RESTORE)
+        check(blocked is SessionLoadOutcome.Failed && blocked.reason == "native_world_decode_failed")
+        check(!blocked.recoverableBackup && seen.size == 2 && seen.last().contentEquals(previous))
+        check(Files.readAllBytes(primary).contentEquals(rejected) && Files.readAllBytes(verified).contentEquals(previous))
+        println("VEIN_NATIVE_RECOVERY_PASS explicit read-only, owner, generation, clock, file and token checks")
+    } finally {
+        for (file in listOf(staged, platform, verified, primary, root)) Files.deleteIfExists(file)
+    }
 }

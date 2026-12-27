@@ -77,6 +77,27 @@ class SlotDirectory(private val root:Path) {
         return SlotFiles(primary,backup,exists(staged(slot)))
     }
 
+    /** Only for a structurally valid Continental vein journal that native refused.
+     * Do not expose .verified to ordinary opens, library previews or copy/export. */
+    internal fun verifiedAfterRejection(slot:WorldSlot, files:SlotFiles):SlotFiles? {
+        val primary=files.primary.bytes ?: return null
+        if(!files.primary.exists || files.backup.exists || files.uncommitted ||
+            !ContinentalSlotSave.matches(primary)) return null
+        return try {
+            if(exists(previous(slot)) || exists(staged(slot)) ||
+                candidate(base(slot)).bytes?.contentEquals(primary)!=true) return null
+            val backup=candidate(lastGood(slot))
+            val prior=backup.bytes ?: return null
+            if(!ContinentalSlotSave.matches(prior) || primary.contentEquals(prior) ||
+                ByteBuffer.wrap(ContinentalSlotSave.innerSnapshot(primary)).getInt(4)!=6) return null
+            val current=Sandbox.decodeNativeSlotMirror(primary)
+            val older=Sandbox.decodeNativeSlotMirror(prior)
+            if(older.clockTicks>current.clockTicks ||
+                !ContinentalSlotSave.sameVerifiedWorld(primary,prior)) return null
+            files.copy(backup=backup)
+        } catch(_:Exception) { null }
+    }
+
     /** Called on WorldLane only. An older Field cannot overwrite a successor,
      * even when both sessions used the same seed and native session counter. */
     fun commitCurrent(slot:WorldSlot,expected:ByteArray?,snapshot:ByteArray):Boolean {
