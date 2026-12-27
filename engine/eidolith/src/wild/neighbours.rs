@@ -525,19 +525,25 @@ impl VesperWorld {
             }
         }
         if rain && mode != Travel::Water && (0..=6).contains(&(self.surface(x) - y)) {
-            let columns = self.trees_frame(x - self.x.floor() as i32 - 2);
-            let under_tree = columns
-                .chunks_exact(7)
-                .filter(|t| matches!(t[2], 2 | 3) && (1..=5).contains(&(t[1] - y)))
-                .min_by_key(|t| t[0].abs_diff(x))
-                .map(|t| t[0]);
-            if let Some(col) = under_tree {
-                if self.visible_neighbour(v.kind, (x, y), (col, y)) {
-                    return Some((SHELTER, (center(col), center(y))));
+            if v.variant == brood::YOUNG {
+                if let Some(shelter) = self.young_refuge(v) {
+                    return Some(shelter);
                 }
-            }
-            if (1..=3).any(|dy| self.tile(x, y - dy) != 0) {
-                return Some((SHELTER, (v.actor.x, v.actor.y)));
+            } else {
+                let columns = self.trees_frame(x - self.x.floor() as i32 - 2);
+                let under_tree = columns
+                    .chunks_exact(7)
+                    .filter(|t| matches!(t[2], 2 | 3) && (1..=5).contains(&(t[1] - y)))
+                    .min_by_key(|t| t[0].abs_diff(x))
+                    .map(|t| t[0]);
+                if let Some(col) = under_tree {
+                    if self.visible_neighbour(v.kind, (x, y), (col, y)) {
+                        return Some((SHELTER, (center(col), center(y))));
+                    }
+                }
+                if (1..=3).any(|dy| self.tile(x, y - dy) != 0) {
+                    return Some((SHELTER, (v.actor.x, v.actor.y)));
+                }
             }
         }
         if night

@@ -1,5 +1,6 @@
 use super::*;
 use crate::{genesis::Size, vesper_world::MINE_MINED, worldforge::watershed::ForgeConfig};
+mod refuge;
 mod visits;
 fn begin(seed: i64, cfg: ForgeConfig) -> VesperWorld {
     VesperWorld::begin_forged(
