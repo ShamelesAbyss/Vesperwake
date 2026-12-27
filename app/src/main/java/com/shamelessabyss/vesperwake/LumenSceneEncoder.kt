@@ -26,6 +26,8 @@ internal class LumenQuadBatch(val maxQuads: Int = MAX_QUADS, private val reserve
     var artReady=true
     var attempted=0
         private set
+    var criticalDrops=0
+        private set
     var dropped=0
         private set
     var culled=0
@@ -41,6 +43,7 @@ internal class LumenQuadBatch(val maxQuads: Int = MAX_QUADS, private val reserve
         attempted++
         val critical=flags and FLAG_CRITICAL!=0
         if(count>=maxQuads || (!critical && count-criticalCount>=maxQuads-reserveForHud)) {
+            if(critical)criticalDrops++
             dropped++
             return false
         }
@@ -56,6 +59,7 @@ internal class LumenQuadBatch(val maxQuads: Int = MAX_QUADS, private val reserve
         criticalCount=0
         attempted=0
         dropped=0
+        criticalDrops=0
         culled=0
         count = 0
     }

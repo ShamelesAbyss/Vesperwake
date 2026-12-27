@@ -2531,7 +2531,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             // Single frame scheduler drives LUMEN Vulkan submission directly —
             // completely independent of Android View invalidation.
             val sampleCosts=stallFlightLog!=null && intervalUs>StallFlightLog.ACTIVE_FREEZE_THRESHOLD_US
-            val proof=if(sampleCosts) proofWithCosts else proofOnly
+            val proof=if(sampleCosts || BuildConfig.NIGHTFALL && vulkanSubmittedFrames%6L==0L) proofWithCosts else proofOnly
             // A missing frame or revoked native handle cannot donate old timings.
             proof[0]=0L
             sceneRegion=0
@@ -2540,6 +2540,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 val timed=drawWall.shouldTime(active && viewportPlaying && !menuGate.open && isShown && hasWindowFocus())
                 val began=if(timed) android.os.SystemClock.elapsedRealtimeNanos() else 0L
                 renderWorldFrameVulkan(p,proof)
+                if(BuildConfig.NIGHTFALL && proof===proofWithCosts && gameplayAllowed)aion.presented(proof,lastKotlinPrepUs)
                 vulkanSubmittedFrames++
                 if(timed) drawWall.record(began,android.os.SystemClock.elapsedRealtimeNanos())
                 drawTimes.frame(frameTimeNanos)
@@ -3242,7 +3243,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 val native=android.os.Debug.getNativeHeapAllocatedSize()
                 "Heap now  ·  JVM ${used shr 20} MiB  ·  Native ${native shr 20} MiB"
             }.getOrDefault("Heap reading unavailable")
-            val profile=aion.details(nativeWorldRuntime,sid)?.let(AionView::describe)
+            val profile=aion.details(nativeWorldRuntime,sid)?.let { AionView.describe(it)+"\n\n"+aion.viewReport(nativeWorldRuntime)+
+                "\nField encoding losses · cumulative · critical $lostCritical · cosmetic $lostCosmetic" }
             post { if(live())deliver(report,if(profile==null)memory else memory+"\n\n"+profile) }
         }
     }
@@ -5398,6 +5400,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     override fun onDraw(c: Canvas) {
         onDrawCalls++
     }
+    @Volatile private var lostCritical=0L
+    @Volatile private var lostCosmetic=0L
     private fun renderWorldFrameVulkan(p:Frame,vkProofBuf:LongArray) {
         sceneRevision++
         val daylight = ((sin(2.0*PI*p.day)+1.0)*.5)
@@ -5435,7 +5439,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             val canAnimateField=motionContextCurrent && p.clockTicks<Long.MAX_VALUE && !reduceAmbientMotion
             if(BuildConfig.NIGHTFALL)
                 vkBgBatch.rect(p.left.toFloat(),p.top.toFloat(),
-                    if(canAnimateField && !weatherMotionReduced)(p.clockTicks%1440L).toFloat() else 0f,0f,0,12)
+                    if(canAnimateField && !weatherMotionReduced)(p.clockTicks%1440L).toFloat() else 0f,(detail?.vista ?: 800).toFloat(),0,12)
             if(p.x!=p.x0) playerFacesLeft=p.x<p.x0
 
             // BG layer: moon, stars, parallax skyline, strata cave backing
@@ -5458,7 +5462,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                         if(canAnimateField && !weatherMotionReduced) p.clockTicks else 0L)
                 }
                 p.road?.horizon(vkBgBatch,mx,my,cx,cy,u,if(canAnimateField && !weatherMotionReduced)p.clockTicks else 0L,skyDrawn=true)
-                p.road?.verge(vkBgBatch,skyTransit,mx,my,cx,cy,u,p.left,p.top,cols,rows,terrainCells,p.seed,if(canAnimateField && !weatherMotionReduced)p.clockTicks else 0L)
+                p.road?.verge(vkBgBatch,skyTransit,mx,my,cx,cy,u,p.left,p.top,cols,rows,terrainCells,p.seed,if(canAnimateField && !weatherMotionReduced)p.clockTicks else 0L,detail?.mist ?: 2)
                 p.road?.scenery?.canopy(vkBgBatch,mx,my,cx,cy,u,if(canAnimateField && !weatherMotionReduced)p.clockTicks else 0L)
                 p.fires?.sites?.forEach { it.draw(vkBgBatch,cx,cy,mx,my,u,p.clockTicks,canAnimateField && !weatherMotionReduced) }
                 p.road?.animal(vkBgBatch,mx,my,cx,cy,u,canAnimateField && !weatherMotionReduced,nativeField=true,
@@ -5691,7 +5695,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 val rainStreaks=detail?.drops(cosmeticTier,weatherMotionReduced)
                     ?: cosmeticTier.rainStreaks(weatherMotionReduced)
                 Lanternfen.rain(vkFgBatch,p.rainWindow,p.index,rainStreaks,width,height,scale,
-                    p.clockTicks,cx,cy,u,p.left,p.top)
+                    p.clockTicks,cx,cy,u,p.left,p.top,detail?.rainInk ?: 2)
                 // Mining chips
                 if(canAnimateField && atPlayerCamera()) p.miningChips?.let { burst ->
                     val age=burst.ageAt(p.clockTicks,controlsGeneration,buildModeRevision)
@@ -5945,6 +5949,12 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 lumenOverlay.encode(vkFgBatch,gAtlas,width,height,scale)
             }
 
+            val missed=vkBgBatch.dropped+vkFgBatch.dropped
+            if(missed>0){
+                val critical=vkBgBatch.criticalDrops+vkFgBatch.criticalDrops
+                lostCritical+=critical
+                lostCosmetic+=missed-critical
+            }
             val jniStartNs=android.os.SystemClock.elapsedRealtimeNanos()
             lastKotlinPrepUs=(jniStartNs-prepStartNs)/1000L
             lastSubmittedQuadCount=vkBgBatch.count+vkFgBatch.count

@@ -4200,6 +4200,8 @@ class GenesisSmoke : Instrumentation() {
                 VaultSignChecks.verify()
                 DrystoneChecks.verify()
                 SeedkinChecks.verify()
+                VistaPolicyChecks.verify()
+                SurfaceAtmosphereChecks.verify()
                 BuildPatternChecks.verify()
                 BuildWindowChecks.verify()
                 runOnMainSync { BuildCanvasChecks.verify(targetContext) }
