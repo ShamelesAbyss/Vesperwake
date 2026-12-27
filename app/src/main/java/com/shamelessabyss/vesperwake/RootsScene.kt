@@ -27,6 +27,8 @@ internal fun RootsPanel.soil(b:LumenQuadBatch,mx:Float,my:Float,cx:Double,cy:Dou
     b.waylights.stage(tiles,natural,cols,rows,ox,oy,px,py,tick)
     val left=floor(px).toInt()-8
     val top=floor(py).toInt()-12
+    // Reserve real one-way contact surfaces before distant cosmetic soil.
+    b.deckPaint.paint(b,geology,deckRows,left,top,tiles,cols,rows,ox,oy,mx,my,cx,cy,u)
     // The immutable C4 field aligns with the same masked Prisma raster.
     // Its first byte plane alone identifies the existing wet and natural
     // faces. Never ask a live world to resolve a foreground decoration.
@@ -47,7 +49,7 @@ internal fun RootsPanel.soil(b:LumenQuadBatch,mx:Float,my:Float,cx:Double,cy:Dou
         for(j in 0..3){
             val face=(value ushr (j*8)) and 255
             val mat=if(face in 19..22)18 else face
-            if(mat !in 1..18 && mat!=23)continue
+            if(mat !in 1..18)continue
             val row=top+i%7*4+j
             val y=my+(row-cy).toFloat()*u
             val h=((col*21377) xor (row*9389)) and 255
@@ -55,18 +57,6 @@ internal fun RootsPanel.soil(b:LumenQuadBatch,mx:Float,my:Float,cx:Double,cy:Dou
             val ty=row-oy
             if(tx !in 0 until cols || ty !in 0 until rows)continue
             val cell=ty*cols+tx
-            if(mat==23) {
-                // Gold edge at the exact support plane. Keep the space below
-                // open so a one-way lip reads differently from a cabin wall.
-                if(tiles[cell]==0) {
-                    b.gradient(x,y,x+u,y+.24f*u,0xffb26a48.toInt(),0xff452439.toInt())
-                    b.rect(x,y,x+u,y+.063f*u,0xffffcf81.toInt())
-                    b.rect(x+.08f*u,y+.06f*u,x+.22f*u,y+.33f*u,0xff513148.toInt())
-                    b.rect(x+.10f*u,y+.08f*u,x+.20f*u,y+.19f*u,0xff88e6cd.toInt())
-                    b.rect(x+.33f*u,y+.12f*u,x+(.67f+(h and 3)*.06f)*u,y+.17f*u,0xff703546.toInt())
-                }
-                continue
-            }
             if(tiles[cell]==4)continue
             val bed=((field?.get(cell)?.toInt() ?: 0) and 255) ushr 3
             // Installed backing and braces stay visible. Earth and hollow
