@@ -12,6 +12,14 @@
 - Next release actions include full integrated checks, Android journeys, signed in-place upgrade from Watersign, gameplay captures and public binary and checksum checks. Use the existing Android signer and 16 KiB verifier.
 - Wave II is proceeding separately on generation-time afflictions, preservation of older Chime choices, two contested regions and clearer guidance. Prepare the native factory, slot reader and a reproducible four-choice Android route. Continue with journal, recipe and map guidance, Foundry assets and character motion, HUD, controls, weapon handling and boss progression, building and settlement life, genetics, regional ecology, fluid interactions and endgame. No global population evolution or whole-game completion claimed.
 
+### Twinroot · World Forge and field guidance
+
+- On `astra/apotheosis-fate26`, Rust owns the choice and the preview forecast. `d07f4d76` adds the V2 factory for all modern drafts. V1 stays available for legacy fixtures. Fatebound version 1 uses an isolated NEXUS stream, producing 32,594 Nullbloom and 32,942 Gilded Rot worlds on seeds −32,768 to 32,767. Explicit generation and cold decoding were exercised across all seven sizes. WLD1 stays 50 bytes. Tags 0x81–0x83 mark the generation choice. Old flags and unchosen worlds keep their original Chime behavior. Earlier binaries cannot open the new tags.
+- New worlds pay three stone to awaken the Chime. Follow violet stone to the Choir, gold soil to the Saint, or track both in Convergence. `6f0a12ee` adds harvests gated by those actual victories. Tiny Continental 541 has the Choir at X85, a contested border at X87 and the Saint at X89. The Rust test starts empty, excavates, crafts, fights both and reopens after each reward. Full traversal on larger sizes remains open.
+- `cda65c57` connects Pack → Craft → Crafting Codex and the Journal. Host navigation tests used synthetic snapshots. `3b756f40` makes the next signed upgrade verify both an older unawakened expedition and Wren’s sworn Convergence world. Cold signed results are pending.
+
+- On top of the first integrated test run (624 Rust, 20 FFI, Clippy, 96 tools and 113 Gradle tasks), `a44a59e0` brings the Windlass pair and Marrow draw bonus into patrol combat. `577910ad` fixes stale world targeting when another finger lands or lifts and filters cancelled palms and batched drag returns. Repeat all suites on the combined source. A later branch is exploring illustrated field observations.
+
 ### Deferred hardware validation
 
 - Physical Pixel 10 Pro Fold thermals, power, display cadence, live folding, haptics and sound are **UNMEASURED**. These are optional and do not block release or development. No personal debugging connection is required. The [two-screen route](fold-validation.md) remains available. The separate Horizon Lab APK is outside Vesperwake signing.

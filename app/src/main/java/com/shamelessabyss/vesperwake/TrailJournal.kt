@@ -173,6 +173,7 @@ internal class TrailJournal private constructor(
             add(Note("A line in the water","At a fishing bank, open Market and cast. Wait for a bite. The catch costs one moss. Keep one log for Cook or reel for Lumen.",mossIcon,listOf(Link.Work(3))))
             add(Note("A first weapon","In Kit, one timber and one stone make a reed spear. Equip it for reach. Draw your weapon to face patrols and sheathe it to mine again.",1,listOf(Link.Work(5),Link.Defense)))
         }
+        add(Note("A break in the warning","Draw the Windlass and attack during a patrol’s amber warning. The paired bolts spend two arrows and can stop the shot. Your last arrow flies alone. Use the skill for one aimed arrow.",1,listOf(Link.Work(5))))
         add(Note("When the core opens","Move clear of the painted warning or follow Deflect or Ground on Trail. Strike the exposed core, then move close to the call site to take the relic.",6,listOf(Link.Defense)))
     }
 
