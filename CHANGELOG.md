@@ -1,5 +1,11 @@
 # Changelog
 
+## In development · [Hearthward 0.0.37](release/v0.0.37.md)
+
+- Designate a cleared and restored guild room as a home from Camp.
+- See masonry, tide and clifftop towers with different crown silhouettes, lights and pennants.
+- Rest to 80 life on a safe floor. Removing a panel or roof stone ends the extra shelter.
+
 ## In development · [Sightglass 0.0.36](release/v0.0.36.md)
 
 - Find the seaward wreck in eight Dreadtide silhouettes.

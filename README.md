@@ -31,6 +31,8 @@ Play as the **Surveyor** or choose a **Hero**. Cut a staircase into a cliff, bui
 
 Open the Bestiary in **Pack → Field report** to study nearby animals. See the illustrations you collected in **Journal → Discoveries → Field album**.
 
+[Hearthward 0.0.37](release/v0.0.37.md) is in development. [Make a guild watch your home](docs/horizon.md#a-keep-of-your-own). Its banner, hearth and return point depend on the house you actually built.
+
 [Sightglass 0.0.36](release/v0.0.36.md) is in development. [Follow the broken mast](docs/horizon.md#the-drowned-beacon) below the Dreadtide waterline. Return to shore with a winch and fish by the beacon’s light.
 
 [Bellfoundry 0.0.35](release/v0.0.35.md) is in development. [Follow the five wind bells](docs/horizon.md#the-five-wind-bells) from a ridge to the Astral Frontier.
