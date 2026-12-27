@@ -16,6 +16,22 @@ const STAFF: u8 = 28;
 const LAST: u8 = STAFF;
 pub(crate) const LOADOUT: i32 = 280;
 const BOWS: u32 = bit(2) | bit(23) | bit(WINDLASS);
+
+/// Quote one primary attack from the equipped hand and loaded stack. A
+/// Windlass pair shares a single attack's power across two independent hits.
+#[derive(Clone, Copy)]
+pub(crate) struct BowDraw {
+    pub shafts: u8,
+    pub windlass: bool,
+    power: u32,
+    yew: u32,
+}
+impl BowDraw {
+    pub(crate) fn per_shaft(self) -> f32 {
+        self.power as f32 / (self.yew as f32 * f32::from(self.shafts))
+    }
+}
+
 // The three non-equipment rows have no active sibling. Each lends its
 // high byte to a new hand pattern on RRT1 page 7. See KitPanel.kt.
 const EXTENSION_ROWS: [u8; 3] = [12, 17, 20];
@@ -194,8 +210,19 @@ impl Kit {
         let Some(h) = w.wild.history.as_ref() else {
             return false;
         };
-        if h.identity() != crate::wild::identity(key) || h.age() != Age::Ascension {
+        if h.identity() != crate::wild::identity(key) {
             return false;
+        }
+        // A native seal lets the player gather its own stock ahead of the
+        // Sundering. Ores, the forge and all its patterns still require it.
+        if h.age() == Age::Awakening {
+            return h.is_native()
+                && w.wild.tools == 1
+                && self.seams.is_empty()
+                && self.stock[..2] == [0, 0]
+                && !self.has(20)
+                && (self.stock[2] == 0 || h.has(Boss::HollowChoir))
+                && (self.stock[3] == 0 || h.has(Boss::HoneySaint));
         }
         let mut s = Stock {
             crystal: 5,
@@ -392,6 +419,21 @@ impl Kit {
             _ => 5,
         }
     }
+    pub(crate) fn bow_draw(&self) -> Option<BowDraw> {
+        let bow = self.active(BOWS);
+        let n = self.active(ARROWS);
+        if bow == 0 || n == 0 {
+            return None;
+        }
+        let pair = bow == WINDLASS && self.ammo[usize::from(n - 3)] >= 2;
+        let yew = 115 + u32::from(n - 3) * 25;
+        Some(BowDraw {
+            shafts: if pair { 2 } else { 1 },
+            windlass: bow == WINDLASS,
+            power: yew + if pair { 40 } else if bow == 23 { 30 } else { 0 },
+            yew,
+        })
+    }
     pub(crate) fn strike(&mut self, base: u32) -> u32 {
         let scale = match self.active(HAND) {
             1 => 125,
@@ -401,21 +443,10 @@ impl Kit {
             16 => 190,
             SICKLE => 80,
             STAFF => 130,
-            bow @ (2 | 23 | WINDLASS) if self.active(ARROWS) != 0 => {
-                let n = self.active(ARROWS);
-                // Fire a single ordinary shaft if only one remains. Never
-                // charge for an empty shot or strand one arrow in the stack.
-                let volley = bow == WINDLASS && self.ammo[usize::from(n - 3)] >= 2;
-                self.spend_arrows(n, if volley { 2 } else { 1 });
-                let power = if volley {
-                    155
-                } else if bow == 23 {
-                    145
-                } else {
-                    115
-                };
-                power + u32::from(n - 3) * 25
-            }
+            2 | 23 | WINDLASS => self.bow_draw().map_or(100, |draw| {
+                self.spend_arrows(self.active(ARROWS), draw.shafts);
+                draw.power
+            }),
             _ => 100,
         };
         // Multiplicative bonus for all four distinct armor slots. Calculate
@@ -442,6 +473,30 @@ impl Kit {
 }
 
 impl VesperWorld {
+    pub(crate) fn harvest_relic_stock(&mut self, kind: Blight, contested: bool) {
+        let Some(h) = self.wild.history.as_ref() else {
+            return;
+        };
+        if !h.is_native() || self.wild.tools & 1 == 0 || !h.blight().includes(kind) {
+            return;
+        }
+        let choir = h.has(Boss::HollowChoir);
+        let saint = h.has(Boss::HoneySaint);
+        let both = contested && h.blight() == Blight::Convergence && choir && saint;
+        let stock = &mut self.roots.kit.stock;
+        let before = *stock;
+        if choir && (kind == Blight::Nullbloom || both) {
+            stock[2] = (stock[2] + 1).min(5);
+        }
+        if saint && (kind == Blight::GildedRot || both) {
+            stock[3] = (stock[3] + 1).min(5);
+        }
+        if *stock != before {
+            self.roots.active = true;
+            self.roots.serial = self.roots.serial.wrapping_add(1);
+        }
+    }
+
     fn kit_unlocked(&self, n: u8) -> bool {
         let Some(boss) = trophy(n) else { return true };
         self.continental_key().is_some_and(|key| {
@@ -570,10 +625,9 @@ impl VesperWorld {
                     amber: 5,
                     forge: k.has(20),
                 };
-                let reason = if matches!(
-                    (n, h.blight()),
-                    (22, Blight::GildedRot) | (23, Blight::Nullbloom)
-                ) {
+                let reason = if (n == 22 && !h.blight().includes(Blight::Nullbloom))
+                    || (n == 23 && !h.blight().includes(Blight::GildedRot))
+                {
                     1
                 } else if !supply.craft(h, LATE[usize::from(n - 20)]) {
                     2
@@ -823,6 +877,125 @@ impl VesperWorld {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn early_relic_stock_requires_the_correct_native_seal_and_stays_bounded() {
+        use crate::{cataclysm::Difficulty, genesis::Size, worldforge::WorldKey};
+        let key = WorldKey {
+            seed: 541,
+            size: Size::Tiny,
+            id: [26; 16],
+        };
+        let mut w = VesperWorld::begin_forged(key, 1, Default::default()).unwrap();
+        let identity = crate::wild::identity(key);
+        let mut h = History::native(identity, Difficulty::Medium, Blight::Convergence);
+        w.wild.tools = 1;
+        w.wild.history = Some(h.clone());
+        let mut kit = Kit::default();
+        kit.stock[2] = 1;
+        assert!(!kit.valid_for(&w));
+        h.defeat(Boss::HollowChoir).unwrap();
+        w.wild.history = Some(h.clone());
+        assert!(kit.valid_for(&w));
+        kit.stock[3] = 1;
+        assert!(!kit.valid_for(&w));
+        for _ in 0..10 {
+            w.harvest_relic_stock(Blight::GildedRot, true);
+        }
+        assert_eq!(w.roots.kit.stock, [0; 4]);
+        for _ in 0..10 {
+            w.harvest_relic_stock(Blight::Nullbloom, true);
+        }
+        assert_eq!(w.roots.kit.stock, [0, 0, 5, 0]);
+        let mut legacy = History::new(identity, Difficulty::Medium, Blight::Nullbloom);
+        legacy.defeat(Boss::HollowChoir).unwrap();
+        w.wild.history = Some(legacy);
+        assert!(!w.roots.kit.valid_for(&w));
+        h.defeat(Boss::HoneySaint).unwrap();
+        w.wild.history = Some(h);
+        let revision = w.roots.serial;
+        for _ in 0..10 {
+            w.harvest_relic_stock(Blight::Nullbloom, true);
+        }
+        assert_eq!(w.roots.serial, revision.wrapping_add(5));
+        assert_eq!(w.roots.kit.stock, [0, 0, 5, 5]);
+        assert!(Kit::read(&w.roots.kit.encode()).unwrap().valid_for(&w));
+        assert_eq!(w.kit_need(22).0, 11);
+        kit.stock[0] = 1;
+        kit.seams.insert((1, 2));
+        assert!(!Kit::read(&kit.encode()).unwrap().valid_for(&w));
+        kit.stock[3] = 6;
+        assert!(Kit::read(&kit.encode()).is_err());
+    }
+
+    #[test]
+    fn convergence_replays_both_relic_patterns_against_one_seam_inventory() {
+        use crate::{cataclysm::Difficulty, genesis::Size, worldforge::WorldKey};
+        let key = WorldKey {
+            seed: 541,
+            size: Size::Tiny,
+            id: [26; 16],
+        };
+        let mut w = VesperWorld::begin_forged(key, 1, Default::default()).unwrap();
+        let mut history = History::native(
+            crate::wild::identity(key),
+            Difficulty::Medium,
+            Blight::Convergence,
+        );
+        for boss in Boss::ALL {
+            history.defeat(boss).unwrap();
+        }
+        // Provenance fixture only. Use actual admitted stone coordinates
+        // for a full 20 silver / 13 slag purse, then replay all six crafts.
+        let mut kit = Kit::default();
+        let offset = w.world_plan().unwrap().y_offset;
+        'search: for y in (0..512).rev() {
+            for x in -160..160 {
+                let Some(ore) = history.deposit(x, y, false) else {
+                    continue;
+                };
+                let i = usize::from(ore == Mineral::Dawnslag);
+                if kit.stock[i] < [20, 13][i] && w.kit_rock(x, y - offset) {
+                    kit.seams.insert((x, y - offset));
+                    kit.stock[i] += 1;
+                }
+                if kit.stock[..2] == [20, 13] {
+                    break 'search;
+                }
+            }
+        }
+        assert_eq!(kit.seams.len(), 33);
+        kit.stock[2..].fill(5);
+        w.wild.history = Some(history);
+        w.wild.tools = 1;
+        w.roots.kit = kit;
+        for n in 20..=25 {
+            assert!(w.kit_use(229 + n));
+            assert!(w.kit_use(212));
+            assert!(!w.kit_use(212));
+            if matches!(n, 22 | 23) {
+                assert!(w.kit_use(213));
+            }
+            assert!(Kit::read(&w.roots.kit.encode()).unwrap().valid_for(&w));
+        }
+        let worn = &w.roots.kit;
+        assert_eq!(worn.stock, [0; 4]);
+        assert!(worn.wearing(22) && worn.wearing(23));
+        // Marrow carries the same 30-point improvement over the equipped
+        // grade into the field, without asking for a second arrow.
+        for (n, base) in [(3, 115), (4, 140), (5, 165)] {
+            let mut kit = worn.clone();
+            kit.owned |= bit(n);
+            kit.ammo[usize::from(n - 3)] = 1;
+            kit.equip(n);
+            let draw = kit.bow_draw().unwrap();
+            assert_eq!(draw.shafts, 1);
+            assert!(!draw.windlass);
+            assert_eq!(draw.per_shaft(), (base + 30) as f32 / base as f32);
+            assert_eq!(kit.strike(100), base + 30);
+            assert!(kit.bow_draw().is_none());
+        }
+    }
 
     #[test]
     fn melee_arcs_trade_width_for_recovery_and_shields_need_a_free_hand() {

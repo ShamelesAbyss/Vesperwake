@@ -1,0 +1,77 @@
+// SPDX-License-Identifier: Apache-2.0
+package com.shamelessabyss.vesperwake
+
+import java.io.File
+
+internal object FieldBestiaryChecks {
+    private fun road(w:IntArray,session:Long=5)=WaterRoad(
+        IntArray(28).apply {this[27]=0x54524c31},session,w,
+        RootsPanel(0,IntArray(28).apply {this[0]=RootsPanel.QUERY;this[7]=100},IntArray(0),IntArray(0)))
+    private fun report()=intArrayOf(0x53594e31,1,3,0,0,0,0,0,0,-1,-1,18).copyOf(28)
+    private fun focus(kind:Int)=intArrayOf(0x574c4431,kind,-12,10,-1,1,0,12).copyOf(28)
+
+    fun verify() {
+        val empty=checkNotNull(FieldReading.read(report()))
+        check(FieldStudy.sightings(empty,null).isEmpty())
+        for(kind in 4..43) {
+            val r=road(focus(kind))
+            val s=FieldStudy.sightings(empty,r).single()
+            check(s.kind==kind && s.name==localSpecies(kind))
+        }
+        val pair=focus(18).apply { this[5]=13;this[6]=16 }
+        check(FieldStudy.sightings(empty,road(pair)).map {it.kind}==listOf(18,19))
+        check(FieldStudy.sightings(empty,road(pair,0)).isEmpty())
+        for((index,value) in listOf(0 to 0,1 to 3,1 to 44,2 to Int.MAX_VALUE,4 to 0,5 to 14,
+            6 to -1,7 to 240,14 to 1,26 to 90))
+            check(FieldStudy.sightings(empty,road(pair.copyOf().apply {this[index]=value})).isEmpty())
+        val p=report().apply { this[19]=33;this[20]=26;this[21]=2;this[22]=1;this[24]=4 }
+        val flight=FlightReading.read(intArrayOf(0x464c5431,1,20,8,9,-8,12,8,12,8,144,100,60,6).copyOf(28))
+        val family=FieldFamily.read(intArrayOf(0x42524431,7,5,0,0,2,26,1,5,3,169,7,167,7,174,7,2704,104).copyOf(28))
+        val b=intArrayOf(0x424e4431,118,6,0,2,2,26,0,164,-15).copyOf(28).apply {this[15]=20}
+        fun observed()=FieldStudy.sightings(checkNotNull(FieldReading.read(p,family,null,QuietVisit.read(b),flight)),road(focus(26)))
+        val snapshot=p.copyOf()
+        val result=observed()
+        check(result.map {it.kind}==listOf(26,20))
+        check(result[0].evidence.size==3 && result[0].evidence.any { "Two quiet visits" in it })
+        check(result[1].evidence.single().contains("Flight"))
+        check(snapshot.contentEquals(p))
+        b[6]=24
+        check(observed()[0].evidence.none { "visits" in it })
+        p[20]=25
+        check(observed().none { it.kind in 24..25 })
+        check(FieldStudy.sightings(empty,road(focus(26))).single().evidence.size==1)
+        println("BESTIARY_PASS 40 focus IDs, reed pair, flight, forage, nest, mismatched visits, de-duplication and stale frames")
+    }
+
+    @JvmStatic fun main(args:Array<String>) {
+        verify()
+        val bytes=File("app/src/main/assets",StudyClip.ASSET).readBytes()
+        check(bytes.size<=240168)
+        var total=0
+        var peak=0
+        for(id in 4..43) {
+            val clip=checkNotNull(StudyClip.read(id){bytes.inputStream()})
+            check(clip.contact in 1..clip.height)
+            var start=0
+            for((i,frame) in clip.frames.withIndex()) {
+                check(clip.index(start.toLong())==i && clip.index(frame.until-1L)==i)
+                check(frame.pixels.any { it ushr 24 > 128 })
+                check(frame.pixels.size==frame.width*frame.height)
+                check(-frame.ox>=clip.left && frame.width-frame.ox<=clip.left+clip.width)
+                check(-frame.oy>=clip.top && frame.height-frame.oy<=clip.top+clip.height)
+                start=frame.until
+                total++
+            }
+            check(clip.index(clip.period.toLong())==0 && clip.index(-1L)==0)
+            check(clip.frames.drop(1).any { !it.pixels.contentEquals(clip.frames.first().pixels) })
+            peak=maxOf(peak,clip.frames.sumOf { it.pixels.size*4 })
+        }
+        for(kind in listOf(-1,3,44,Int.MAX_VALUE))check(StudyClip.read(kind){error("bad ID attempted a read")}==null)
+        for(size in listOf(0,2,168,bytes.size-1))check(StudyClip.read(43){bytes.copyOf(size).inputStream()}==null)
+        for(at in listOf(0,4,170,bytes.lastIndex)) {
+            val corrupt=bytes.clone().apply { this[at]=(this[at].toInt() xor 1).toByte() }
+            check(StudyClip.read(if(at==bytes.lastIndex)43 else 4){corrupt.inputStream()}==null)
+        }
+        println("STUDY_CLIPS_PASS $total timed frames, peak $peak pixel bytes per species, clipped and corrupt data rejected")
+    }
+}

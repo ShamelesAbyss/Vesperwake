@@ -54,6 +54,7 @@ internal class ForgePin private constructor(
             if(values.size!=ranges.size || values.indices.any { values[it] !in ranges[it] })return null
             val style=ForgeSpec.presets.firstOrNull { it.values.contentEquals(entry.settings) }?.name ?: "Custom"
             val label="$style · ${ForgeChoice.scales[entry.size]} · ${ForgeChoice.levels[entry.difficulty]}"+
+                " · ${ForgeChoice.afflictions[entry.affliction]}"+
                 "\nSeed ${entry.seed} · ${point.layer.label}"+
                 if(point.index<0)" overview" else " ${point.index+1}/160"
             return ForgePin(code,point,values.toList(),label)

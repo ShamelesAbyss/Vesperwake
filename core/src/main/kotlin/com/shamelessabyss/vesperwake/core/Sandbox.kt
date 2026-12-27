@@ -107,6 +107,7 @@ class Sandbox(val seed: Long) {
                     it.savedForge=ContinentalSlotSave.verifiedForge(bytes)
                     it.savedTerrainProfile=ContinentalSlotSave.verifiedProfile(bytes)
                     it.savedDiscoveryCount=ContinentalSlotSave.verifiedDiscoveryCount(bytes)
+                    it.savedAffliction=ContinentalSlotSave.verifiedAffliction(bytes)
                     it.savedHunts=ContinentalSlotSave.verifiedHunts(bytes)
                 }
             else decode(bytes)
@@ -176,6 +177,8 @@ class Sandbox(val seed: Long) {
             return world
         }
     }
+    var savedAffliction:Int? = null
+        private set
     var savedForge:List<Int>? = null
         private set
     var savedTerrainProfile: Int = 0
@@ -228,6 +231,7 @@ class Sandbox(val seed: Long) {
         val bytes = na.encode() ?: return
         val decoded = decodeNativeSlotMirror(bytes)
         continentalMirror = decoded.continentalMirror
+        savedAffliction = decoded.savedAffliction
         savedForge = decoded.savedForge
         savedTerrainProfile = decoded.savedTerrainProfile
         savedDiscoveryCount = decoded.savedDiscoveryCount

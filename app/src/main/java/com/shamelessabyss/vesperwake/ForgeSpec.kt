@@ -4,13 +4,13 @@ package com.shamelessabyss.vesperwake
 internal class ForgeColumn(val surface:Int,val water:Int,val habitat:Int,val canopy:Int,
                            val sky:Int,val caves:Int,val moisture:Int,val heat:Int)
 internal class ForgePreview(val seed:Long,val width:Int,val height:Int,val sea:Int,val columns:List<ForgeColumn>)
-internal class ForgeCode(val seed:Long,val size:Int,val difficulty:Int,val settings:IntArray)
+internal class ForgeCode(val seed:Long,val size:Int,val difficulty:Int,val settings:IntArray,val affliction:Int=0)
 internal class ForgePreset(val name:String,val detail:String,initial:IntArray) {
     private val stored=initial.copyOf()
     val values get()=stored.copyOf()
 }
 
-/** The share code includes terrain and difficulty, never the slot, Hero or oath.
+/** The share code includes terrain, difficulty and affliction, never the slot, Hero or oath.
  * Values are signed deviations. Only the Rust builder interprets their effects. */
 internal object ForgeSpec {
     const val COUNT=24
@@ -40,18 +40,26 @@ internal object ForgeSpec {
         style("Masons' Road","Frequent kilns, accessible deposits and wooded slopes.",7 to 2,15 to 1,22 to -2,23 to 3),
         style("Cold Expanse","Sparse watchfires, deep ore and cold desert winds.",8 to 2,10 to 1,15 to -2,18 to 3,22 to 2,23 to -2))
     fun valid(settings:IntArray)=settings.size==COUNT && settings.all { it in -3..3 }
-    fun share(seed:Long,size:Int,difficulty:Int,settings:IntArray):String {
-        require(size in 0..6 && difficulty in 0..2 && valid(settings))
-        return "VWF1/$seed/$size/$difficulty/"+settings.joinToString(""){(it+3).toString()}
+    // An unmodified VWF1 is a seed-led world. Keep those codes, cached
+    // surveys, favorites and pins byte-identical. Older builds must reject
+    // an explicit choice rather than silently create a different world.
+    fun share(seed:Long,size:Int,difficulty:Int,settings:IntArray,affliction:Int=0):String {
+        require(size in 0..6 && difficulty in 0..2 && valid(settings) && affliction in 0..3)
+        val payload="$seed/$size/$difficulty/"+settings.joinToString(""){(it+3).toString()}
+        return if(affliction==0)"VWF1/$payload" else "VWF2/$payload/$affliction"
     }
     fun parse(text:String):ForgeCode? {
         if(text.length !in 1..80)return null
         val parts=text.trim().split('/')
-        if(parts.size!=5 || parts[0]!="VWF1")return null
+        val affliction=when {
+            parts.size==5 && parts[0]=="VWF1" -> 0
+            parts.size==6 && parts[0]=="VWF2" && parts[5].length==1 && parts[5][0] in '1'..'3' -> parts[5][0]-'0'
+            else -> return null
+        }
         val seed=parts[1].toLongOrNull() ?: return null
         val size=parts[2].toIntOrNull() ?: return null
         val difficulty=parts[3].toIntOrNull() ?: return null
         if(size !in 0..6 || difficulty !in 0..2 || parts[4].length!=COUNT || parts[4].any { it !in '0'..'6' })return null
-        return ForgeCode(seed,size,difficulty,IntArray(COUNT){parts[4][it]-'3'})
+        return ForgeCode(seed,size,difficulty,IntArray(COUNT){parts[4][it]-'3'},affliction)
     }
 }

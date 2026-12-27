@@ -1,4 +1,4 @@
-"""Black-box v3 -> v4 or v4 -> v5 or v5 -> v6 or v6 -> v7 or v7 -> v8 or v8 -> v9 or v9 -> v10 or v10 -> v11 or v11 -> v12 or v12 -> v13 or v13 -> v14 or v14 -> v15 or v15 -> v16 or v16 -> v17 or v17 -> v18 or v18 -> v19 or v19 -> v20 or v20 -> v21 or v21 -> v22 or v22 -> v23 or v23 -> v24 or v24 -> v25. Only entered from smoke_official_apk on a clean verified emulator."""
+"""Black-box v3 -> v4 or v4 -> v5 or v5 -> v6 or v6 -> v7 or v7 -> v8 or v8 -> v9 or v9 -> v10 or v10 -> v11 or v11 -> v12 or v12 -> v13 or v13 -> v14 or v14 -> v15 or v15 -> v16 or v16 -> v17 or v17 -> v18 or v18 -> v19 or v19 -> v20 or v20 -> v21 or v21 -> v22 or v22 -> v23 or v23 -> v24 or v24 -> v25 or v25 -> v26. Only entered from smoke_official_apk on a clean verified emulator."""
 import hashlib
 import json
 import re
@@ -7,7 +7,7 @@ import time
 import xml.etree.ElementTree as ET
 from smoke_official_apk import PKG, find, enter_hero_name, need, stage, verified_discovery_row, xy
 
-from verify_nightfall_upgrade import CONVERGENCE as BASELINE, OVERDRIVE, WAYFARER, RAINLINE, HEARTSTRIKE, AURELIA, PARALLAX, SPELLFLIGHT, AFTERCURRENT, RAINFORGE, MOONREACH, SKYSTEP, COUNTERLIGHT, WAYFIRE, KILNFALL, STARWEAVE, DRYSTONE, SEEDKIN, PATHLIGHT, RAINWARD, COUNTERMARK, WATERSIGN
+from verify_nightfall_upgrade import CONVERGENCE as BASELINE, OVERDRIVE, WAYFARER, RAINLINE, HEARTSTRIKE, AURELIA, PARALLAX, SPELLFLIGHT, AFTERCURRENT, RAINFORGE, MOONREACH, SKYSTEP, COUNTERLIGHT, WAYFIRE, KILNFALL, STARWEAVE, DRYSTONE, SEEDKIN, PATHLIGHT, RAINWARD, COUNTERMARK, WATERSIGN, STARDRIFT
 
 
 def digest(path):
@@ -19,7 +19,7 @@ def mine_behind(baseline, adb, wait, stock, radial=False):
     # Mine a block behind the planned eastward walk. Empty hotbars cannot
     # establish whether inventory was preserved or reset to its defaults.
     l,t,r,b = xy(wait("Vesperwake world",prefix=True))
-    _,dock,_,_ = xy(wait("Jump" if baseline in (OVERDRIVE,WAYFARER,RAINLINE,HEARTSTRIKE,AURELIA,PARALLAX,SPELLFLIGHT,AFTERCURRENT,RAINFORGE,MOONREACH,SKYSTEP,COUNTERLIGHT,WAYFIRE,KILNFALL,STARWEAVE,DRYSTONE,SEEDKIN,PATHLIGHT,RAINWARD,COUNTERMARK,WATERSIGN) else "Vesperwake inventory hotbar"))
+    _,dock,_,_ = xy(wait("Jump" if baseline in (OVERDRIVE,WAYFARER,RAINLINE,HEARTSTRIKE,AURELIA,PARALLAX,SPELLFLIGHT,AFTERCURRENT,RAINFORGE,MOONREACH,SKYSTEP,COUNTERLIGHT,WAYFIRE,KILNFALL,STARWEAVE,DRYSTONE,SEEDKIN,PATHLIGHT,RAINWARD,COUNTERMARK,WATERSIGN,STARDRIFT) else "Vesperwake inventory hotbar"))
     width,height = r-l, min(dock,b)-t
     initial = sum(stock().values())
     if radial:
@@ -75,8 +75,8 @@ def read_field(nodes, adb, label, prefix=False):
 def exercise(args, adb, wait, tap, tap_id, nodes, position, stock, png, tap_setting):
     old = args.previous or args.apk
     baseline=digest(old)
-    first = {BASELINE:3, OVERDRIVE:4, WAYFARER:5, RAINLINE:6, HEARTSTRIKE:7, AURELIA:8, PARALLAX:9, SPELLFLIGHT:10, AFTERCURRENT:11, RAINFORGE:12, MOONREACH:13, SKYSTEP:14, COUNTERLIGHT:15, WAYFIRE:16, KILNFALL:17, STARWEAVE:18, DRYSTONE:19, SEEDKIN:20, PATHLIGHT:21, RAINWARD:22, COUNTERMARK:23, WATERSIGN:24}.get(baseline)
-    need(baseline in (BASELINE,OVERDRIVE,WAYFARER,RAINLINE,HEARTSTRIKE,AURELIA,PARALLAX,SPELLFLIGHT,AFTERCURRENT,RAINFORGE,MOONREACH,SKYSTEP,COUNTERLIGHT,WAYFIRE,KILNFALL,STARWEAVE,DRYSTONE,SEEDKIN,PATHLIGHT,RAINWARD,COUNTERMARK,WATERSIGN), "Unexpected official baseline artifact")
+    first = {BASELINE:3, OVERDRIVE:4, WAYFARER:5, RAINLINE:6, HEARTSTRIKE:7, AURELIA:8, PARALLAX:9, SPELLFLIGHT:10, AFTERCURRENT:11, RAINFORGE:12, MOONREACH:13, SKYSTEP:14, COUNTERLIGHT:15, WAYFIRE:16, KILNFALL:17, STARWEAVE:18, DRYSTONE:19, SEEDKIN:20, PATHLIGHT:21, RAINWARD:22, COUNTERMARK:23, WATERSIGN:24, STARDRIFT:25}.get(baseline)
+    need(baseline in (BASELINE,OVERDRIVE,WAYFARER,RAINLINE,HEARTSTRIKE,AURELIA,PARALLAX,SPELLFLIGHT,AFTERCURRENT,RAINFORGE,MOONREACH,SKYSTEP,COUNTERLIGHT,WAYFIRE,KILNFALL,STARWEAVE,DRYSTONE,SEEDKIN,PATHLIGHT,RAINWARD,COUNTERMARK,WATERSIGN,STARDRIFT), "Unexpected official baseline artifact")
     if args.previous and baseline == BASELINE:
         need(digest(args.apk) == OVERDRIVE, "Expected the exact published Overdrive update")
     abi = adb("shell", "getprop", "ro.product.cpu.abilist").strip()
@@ -117,7 +117,7 @@ def exercise(args, adb, wait, tap, tap_id, nodes, position, stock, png, tap_sett
 
     def move(number, before):
         left,top,right,bottom = xy(wait("Vesperwake world",prefix=True))
-        _,dock,_,_ = xy(wait("Jump" if baseline in (OVERDRIVE,WAYFARER,RAINLINE,HEARTSTRIKE,AURELIA,PARALLAX,SPELLFLIGHT,AFTERCURRENT,RAINFORGE,MOONREACH,SKYSTEP,COUNTERLIGHT,WAYFIRE,KILNFALL,STARWEAVE,DRYSTONE,SEEDKIN,PATHLIGHT,RAINWARD,COUNTERMARK,WATERSIGN) or "candidate" in report else "Vesperwake inventory hotbar"))
+        _,dock,_,_ = xy(wait("Jump" if baseline in (OVERDRIVE,WAYFARER,RAINLINE,HEARTSTRIKE,AURELIA,PARALLAX,SPELLFLIGHT,AFTERCURRENT,RAINFORGE,MOONREACH,SKYSTEP,COUNTERLIGHT,WAYFIRE,KILNFALL,STARWEAVE,DRYSTONE,SEEDKIN,PATHLIGHT,RAINWARD,COUNTERMARK,WATERSIGN,STARDRIFT) or "candidate" in report else "Vesperwake inventory hotbar"))
         y = top + int((min(bottom,dock)-top)*.76)
         adb("shell","input","touchscreen","swipe",left+int((right-left)*.16),y,
             left+int((right-left)*.35),y,1150,limit=20)
@@ -128,7 +128,7 @@ def exercise(args, adb, wait, tap, tap_id, nodes, position, stock, png, tap_sett
             # Seed 142 has a ledge east of spawn. A player straddling its
             # edge has no markable footing. Take one more real step and
             # require the same missing mark, never infer a coordinate.
-            if baseline not in (OVERDRIVE,WAYFARER,RAINLINE,HEARTSTRIKE,AURELIA,PARALLAX,SPELLFLIGHT,AFTERCURRENT,RAINFORGE,MOONREACH,SKYSTEP,COUNTERLIGHT,WAYFIRE,KILNFALL,STARWEAVE,DRYSTONE,SEEDKIN,PATHLIGHT,RAINWARD,COUNTERMARK,WATERSIGN) or str(error)!=f"Fresh world never reported trailmark {number}":
+            if baseline not in (OVERDRIVE,WAYFARER,RAINLINE,HEARTSTRIKE,AURELIA,PARALLAX,SPELLFLIGHT,AFTERCURRENT,RAINFORGE,MOONREACH,SKYSTEP,COUNTERLIGHT,WAYFIRE,KILNFALL,STARWEAVE,DRYSTONE,SEEDKIN,PATHLIGHT,RAINWARD,COUNTERMARK,WATERSIGN,STARDRIFT) or str(error)!=f"Fresh world never reported trailmark {number}":
                 raise
             png(f"v{first}-step.png")
             adb("shell","input","touchscreen","swipe",left+int((right-left)*.16),y,
@@ -224,6 +224,18 @@ def exercise(args, adb, wait, tap, tap_id, nodes, position, stock, png, tap_sett
                     need(survey_summary(wait)==islands,"Return swap changed island terrain")
                     wait(name)
                     wait("142")
+                if first>=25:
+                    tap_setting("World Affliction. Fatebound · Nullbloom")
+                    wait("World Affliction")
+                    option="Convergence. Advanced · Both spread in separate lands. Seek the boundary where they meet."
+                    read_field(nodes,adb,option)
+                    checkpoint(f"v{first+1}-afflictions",seed=142,fate="Nullbloom")
+                    tap_setting(option)
+                    wait("Archipelago · Nightfall")
+                    read_field(nodes,adb,"World Affliction. Convergence · Both afflictions")
+                    need(survey_summary(wait)==islands,"An affliction selection changed geography")
+                    wait("142")
+                    wait(name)
             tap_setting("Advanced settings")
             tap_setting("Permanent Death for "+sworn)
             need(wait("Permanent Death for "+sworn).get("checked")=="true","Oath checkbox was not set")
@@ -271,7 +283,9 @@ def exercise(args, adb, wait, tap, tap_id, nodes, position, stock, png, tap_sett
         wait("Equipment · Lark")
         list_worlds()
         active="World 1 · Starfall · Continental · Nightfall · seed 142 · active"
-        known=verified_discovery_row(wait,active)
+        prior_omen="Nullbloom" if first>=26 else None
+        saved_omen="Unawakened" if first==25 else prior_omen
+        known=verified_discovery_row(wait,active,prior_omen)
         checkpoint(f"v{first}-reopened",position=saved,inventory=inventory,discovered=known)
         if not args.previous:
             stage("BASELINE_ONLY_PASS")
@@ -295,7 +309,7 @@ def exercise(args, adb, wait, tap, tap_id, nodes, position, stock, png, tap_sett
         need((position(1),stock())==(saved,inventory),"Update changed pose or inventory")
         checkpoint(f"v{first+1}-upgraded",hero="Lark",uid=uid,position=saved,inventory=inventory,presentation=presentation())
         list_worlds()
-        need(verified_discovery_row(wait,active)==known,"Lost discoveries")
+        need(verified_discovery_row(wait,active,saved_omen)==known,"Lost discoveries or changed prior affliction")
         checkpoint(f"v{first+1}-worlds",discovered=known)
         close()
         need(resume()==(saved,inventory),"Update failed to reopen after upgrade")
@@ -389,7 +403,10 @@ def exercise(args, adb, wait, tap, tap_id, nodes, position, stock, png, tap_sett
         checkpoint(f"v{first+1}-oath-reopened",hero="Wren",position=oath_start[0],inventory=oath_start[1])
         list_worlds()
         world_style="Archipelago" if first>=17 else "Continental"
-        verified_discovery_row(wait,f"World 2 · Stillwater · {world_style} · Nightfall · seed 142 · active")
+        verified_discovery_row(wait,f"World 2 · Stillwater · {world_style} · Nightfall · seed 142 · active",
+                               "Convergence" if first>=25 else None)
+        if first>=25:
+            checkpoint(f"v{first+1}-convergence",seed=142,hero="Wren",affliction="Convergence")
         original="World 1 · Starfall · Continental · Nightfall · seed 142"
         wait(original,prefix=True)
         tap(original,prefix=True)
@@ -399,9 +416,37 @@ def exercise(args, adb, wait, tap, tap_id, nodes, position, stock, png, tap_sett
         checkpoint(f"v{first+1}-original-return",hero="Lark",position=saved,inventory=more)
         if first>=17:
             tap("Pack")
+            if first>=25:
+                # The upgraded save is unawakened. Follow its own guidance,
+                # then inspect the Codex without spending the preserved stock.
+                tap_setting("First steps · The Chime")
+                wait("Expedition Journal")
+                wait("Next step")
+                wait("Field guide")
+                checkpoint(f"v{first+1}-journal",hero="Lark")
+                tap("Back")
+                wait("First steps · The Chime")
+                if find(nodes(),"Craft") is None:
+                    tap("More")
+                tap("Craft")
+                tap("Crafting Codex")
+                wait("Craftable now")
+                wait("All stations")
+                checkpoint(f"v{first+1}-codex",hero="Lark")
+                tap("Back")
+                wait("Crafting Codex")
+                if find(nodes(),"Pack") is None:
+                    tap("More")
+                tap("Pack")
+                wait("First steps · The Chime")
             tap_setting("Field report")
-            wait("Wildlife nearby")
-            wait("Sky and shelter")
+            if first>=25:
+                tap("Bestiary",prefix=True)
+                wait("Close bestiary")
+                checkpoint(f"v{first+1}-bestiary",hero="Lark")
+                tap("Close bestiary")
+            read_field(nodes,adb,"Wildlife nearby")
+            read_field(nodes,adb,"Sky and shelter")
             terrain=read_field(nodes,adb,"Rebuilds",prefix=True).get("text","")
             need("parallel" in terrain and "Pans" in terrain,"Missing terrain reading "+terrain)
             checkpoint(f"v{first+1}-field-report",terrain=terrain)
@@ -428,7 +473,7 @@ def exercise(args, adb, wait, tap, tap_id, nodes, position, stock, png, tap_sett
                         checkpoint(f"v{first+1}-detail",history=totals)
                 else:
                     checkpoint(f"v{first+1}-pacing")
-        stage("SIGNED_STARDRIFT_UPGRADE_PASS" if first==24 else "SIGNED_WATERSIGN_UPGRADE_PASS" if first==23 else "SIGNED_COUNTERMARK_UPGRADE_PASS" if first==22 else "SIGNED_RAINWARD_UPGRADE_PASS" if first==21 else "SIGNED_PATHLIGHT_UPGRADE_PASS" if first==20 else "SIGNED_SEEDKIN_UPGRADE_PASS" if first==19 else "SIGNED_DRYSTONE_UPGRADE_PASS" if first==18 else "SIGNED_STARWEAVE_UPGRADE_PASS" if first==17 else "SIGNED_KILNFALL_UPGRADE_PASS" if first==16 else "SIGNED_WAYFIRE_UPGRADE_PASS" if first==15 else "SIGNED_COUNTERLIGHT_UPGRADE_PASS" if first==14 else "SIGNED_SKYSTEP_UPGRADE_PASS" if first==13 else "SIGNED_MOONREACH_UPGRADE_PASS" if first==12 else "SIGNED_RAINFORGE_UPGRADE_PASS" if first==11 else "SIGNED_AFTERCURRENT_UPGRADE_PASS" if first==10 else "SIGNED_SPELLFLIGHT_UPGRADE_PASS" if first==9 else "SIGNED_PARALLAX_UPGRADE_PASS" if first==8 else "SIGNED_AURELIA_UPGRADE_PASS" if first==7 else "SIGNED_HEARTSTRIKE_UPGRADE_PASS" if first==6 else "SIGNED_RAINLINE_UPGRADE_PASS")
+        stage("SIGNED_TWINROOT_UPGRADE_PASS" if first==25 else "SIGNED_STARDRIFT_UPGRADE_PASS" if first==24 else "SIGNED_WATERSIGN_UPGRADE_PASS" if first==23 else "SIGNED_COUNTERMARK_UPGRADE_PASS" if first==22 else "SIGNED_RAINWARD_UPGRADE_PASS" if first==21 else "SIGNED_PATHLIGHT_UPGRADE_PASS" if first==20 else "SIGNED_SEEDKIN_UPGRADE_PASS" if first==19 else "SIGNED_DRYSTONE_UPGRADE_PASS" if first==18 else "SIGNED_STARWEAVE_UPGRADE_PASS" if first==17 else "SIGNED_KILNFALL_UPGRADE_PASS" if first==16 else "SIGNED_WAYFIRE_UPGRADE_PASS" if first==15 else "SIGNED_COUNTERLIGHT_UPGRADE_PASS" if first==14 else "SIGNED_SKYSTEP_UPGRADE_PASS" if first==13 else "SIGNED_MOONREACH_UPGRADE_PASS" if first==12 else "SIGNED_RAINFORGE_UPGRADE_PASS" if first==11 else "SIGNED_AFTERCURRENT_UPGRADE_PASS" if first==10 else "SIGNED_SPELLFLIGHT_UPGRADE_PASS" if first==9 else "SIGNED_PARALLAX_UPGRADE_PASS" if first==8 else "SIGNED_AURELIA_UPGRADE_PASS" if first==7 else "SIGNED_HEARTSTRIKE_UPGRADE_PASS" if first==6 else "SIGNED_RAINLINE_UPGRADE_PASS")
 
     def upgrade_overdrive():
         uid=install(old,4)
@@ -480,7 +525,7 @@ def exercise(args, adb, wait, tap, tap_id, nodes, position, stock, png, tap_sett
 
     adb("shell","input","keyevent","KEYCODE_WAKEUP")
     adb("shell","wm","dismiss-keyguard")
-    if baseline in (WAYFARER,RAINLINE,HEARTSTRIKE,AURELIA,PARALLAX,SPELLFLIGHT,AFTERCURRENT,RAINFORGE,MOONREACH,SKYSTEP,COUNTERLIGHT,WAYFIRE,KILNFALL,STARWEAVE,DRYSTONE,SEEDKIN,PATHLIGHT,RAINWARD,COUNTERMARK,WATERSIGN):
+    if baseline in (WAYFARER,RAINLINE,HEARTSTRIKE,AURELIA,PARALLAX,SPELLFLIGHT,AFTERCURRENT,RAINFORGE,MOONREACH,SKYSTEP,COUNTERLIGHT,WAYFIRE,KILNFALL,STARWEAVE,DRYSTONE,SEEDKIN,PATHLIGHT,RAINWARD,COUNTERMARK,WATERSIGN,STARDRIFT):
         return upgrade_nightfall()
     if baseline==OVERDRIVE:
         return upgrade_overdrive()

@@ -25,7 +25,7 @@ impl VesperWorld {
 
     pub(super) fn publish_seam(&self, x: i32, y: i32, p: &mut [i32; 28]) {
         if self.terrain_version() < COSMO_RIVER
-            || !matches!(p[24], 1 | 2)
+            || !matches!(p[24], 1..=3)
             || !self.is_grounded()
             || p[20] < 0
         {
@@ -33,6 +33,7 @@ impl VesperWorld {
         }
         let lamp = match p[11] {
             7 | 8 => None,
+            0 if self.wild.tools & 1 == 0 && self.seam(x, y) => None,
             0 if self.lamp_count > 0 && self.seam_band(x, y) => {
                 let Some(dx) = self.resonator_offset(x, y) else {
                     return;
@@ -44,6 +45,9 @@ impl VesperWorld {
         let Some(cell) = self.continental_cell(x, y) else {
             return;
         };
+        let Some((kind, contested)) = self.local_blight(x, y) else {
+            return;
+        };
         // Only adjacent exposed faces in the same continuous row. Stop at
         // a cut, obstruction, boundary of the band, or edge of this light.
         let mut bed = 1 << 2;
@@ -51,6 +55,9 @@ impl VesperWorld {
             for i in 1..=2 {
                 let d = sign * i;
                 if self.tile(x + d, y - 1) != TILE_AIR
+                    || !self
+                        .local_blight(x + d, y)
+                        .is_some_and(|(face, _)| face == kind)
                     || !match lamp {
                         Some(dx) => (dx - d).abs() <= 2 && self.seam_band(x + d, y),
                         None => self.seam(x + d, y),
@@ -61,7 +68,7 @@ impl VesperWorld {
                 bed |= 1 << (d + 2);
             }
         }
-        let relic = if p[24] == 1 {
+        let relic = if kind == Blight::Nullbloom {
             Boss::HollowChoir
         } else {
             Boss::HoneySaint
@@ -73,11 +80,15 @@ impl VesperWorld {
             | lamp.map_or(OPEN, |dx| dx + 2)
             | ((cell.habitat as i32) << 3)
             | (bed << 8)
-            | (i32::from(mature) << 13);
-        if lamp.is_some() && p[16] == 0 && matches!(p[26], 0 | 94) {
+            | (i32::from(mature) << 13)
+            | (i32::from(p[24] == 3 && kind == Blight::GildedRot) << 15);
+        if p[24] == 3 && p[25] <= 60 {
+            p[15] = if contested { 3 } else { 0 };
+        }
+        if self.wild.tools & 1 != 0 && lamp.is_some() && p[16] == 0 && matches!(p[26], 0 | 94) {
             // Reserve the corresponding offering even on old slots whose
             // only moss was meant for a return visit to the Honey Saint.
-            let (brew, item) = if p[24] == 1 {
+            let (brew, item) = if kind == Blight::Nullbloom {
                 (97, TILE_STONE as usize)
             } else {
                 (98, TILE_MOSS as usize)

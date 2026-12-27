@@ -100,9 +100,10 @@ def close_keyboard(adb):
         raise RuntimeError("Keyboard still covers the confirmation sheet")
 
 
-def verified_discovery_row(wait, prefix):
+def verified_discovery_row(wait, prefix, affliction=None):
     row=wait(prefix,prefix=True,enabled=False).get("text","")
-    count=re.fullmatch(re.escape(prefix)+r" · ([0-9])/9 discovered",row)
+    suffix="" if affliction is None else " · "+affliction
+    count=re.fullmatch(re.escape(prefix)+r" · ([0-9])/9 discovered"+re.escape(suffix),row)
     need(count is not None,f"Missing verified discovery count: {row!r}")
     return int(count[1])
 
@@ -434,7 +435,10 @@ def run(args):
             stage("nightfall-permanent-death-entered")
             wait("Pack"); wait("Survey"); wait("Jump")
             world_menu()
-            discovered=verified_discovery_row(wait,"World 2 · Starfall · Continental · Nightfall · seed 142 · active")
+            # A fresh standard Forge draft now resolves Fatebound before
+            # entry. A migrated, undecided slot is checked separately by
+            # nightfall_upgrade. Do not allow a legacy or wrong fate here.
+            discovered=verified_discovery_row(wait,"World 2 · Starfall · Continental · Nightfall · seed 142 · active","Nullbloom")
             wait("World 1 · Classic · seed 8")
             tap("Close"); wait("Survey")
             png("signed-nightfall-world.png")

@@ -43,7 +43,7 @@ internal class FieldReading private constructor(
 }
 
 /** Last evaluated sprig choice, distinct from the animal's subsequent movement. */
-internal class ForageReading private constructor(val title:String,val trail:String,val trace:String) {
+internal class ForageReading private constructor(val title:String,val trail:String,val trace:String,val kind:Int) {
     companion object {
         fun decode(p:IntArray):ForageReading? {
             if(p.size!=28 || p[19]<=0 || p[21] !in 1..5 || p[22] !in 0..2 ||
@@ -65,7 +65,7 @@ internal class ForageReading private constructor(val title:String,val trail:Stri
             }
             val output=if(p[27]<0)"" else "   ·   Score "+String.format(java.util.Locale.ROOT,"%.3f",p[27]/1000.0)
             return ForageReading("$name   ·   $pace","$action   ·   $sky   ·   $age\nSprigs in reach (tiles)   $choices",
-                "CORTEX   ·   ${p[19]} choices$output")
+                "CORTEX   ·   ${p[19]} choices$output",p[20])
         }
     }
 }

@@ -4,7 +4,7 @@ from unittest.mock import Mock, call, patch
 from nightfall_upgrade import mine_behind, read_field, survey_summary
 from smoke_official_apk import close_keyboard, enter_hero_name, verified_discovery_row
 
-from verify_nightfall_upgrade import compare, CONVERGENCE, OVERDRIVE, WAYFARER, RAINLINE, HEARTSTRIKE, AURELIA, PARALLAX, SPELLFLIGHT, AFTERCURRENT, RAINFORGE, MOONREACH, SKYSTEP, COUNTERLIGHT, WAYFIRE, KILNFALL, STARWEAVE, DRYSTONE, SEEDKIN, PATHLIGHT, RAINWARD, COUNTERMARK, WATERSIGN, PKG, OWNER_CERT, NATIVE_RELEASE_MEMBER
+from verify_nightfall_upgrade import compare, CONVERGENCE, OVERDRIVE, WAYFARER, RAINLINE, HEARTSTRIKE, AURELIA, PARALLAX, SPELLFLIGHT, AFTERCURRENT, RAINFORGE, MOONREACH, SKYSTEP, COUNTERLIGHT, WAYFIRE, KILNFALL, STARWEAVE, DRYSTONE, SEEDKIN, PATHLIGHT, RAINWARD, COUNTERMARK, WATERSIGN, STARDRIFT, PKG, OWNER_CERT, NATIVE_RELEASE_MEMBER
 
 
 class ViewportTests(unittest.TestCase):
@@ -40,6 +40,18 @@ class UpgradeGateTests(unittest.TestCase):
                         native_library=NATIVE_RELEASE_MEMBER, native_load_alignment_min_bytes=16384)
         self.new = dict(self.old, version_code=4, version_name="0.0.4", sha256=OVERDRIVE)
         self.wayfarer = dict(self.new, version_code=5, version_name="0.0.5", sha256=WAYFARER)
+
+    def test_twinroot_requires_exact_stardrift(self):
+        old = dict(self.wayfarer, version_name="0.0.25", version_code=25, sha256=STARDRIFT)
+        current = dict(old, version_name="0.0.26", version_code=26, sha256="c"*64)
+        self.assertTrue(compare(old, current)["package_upgrade_identity_valid"])
+        for change in (dict(version_code=25), dict(version_name="0.0.26-qa"),
+                       dict(sha256=STARDRIFT), dict(native_abis=["x86_64"]),
+                       dict(certificate_sha256="e"*64), dict(debuggable=True)):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                compare(old, dict(current, **change))
+        with self.assertRaises(ValueError):
+            compare(dict(old, sha256="b"*64), current)
 
     def test_stardrift_requires_exact_watersign(self):
         old = dict(self.wayfarer, version_name="0.0.24", version_code=24, sha256=WATERSIGN)
@@ -386,6 +398,11 @@ class ConfirmationControlTests(unittest.TestCase):
             row=Mock(return_value={"text":label+f" · {n}/9 discovered"})
             self.assertEqual(verified_discovery_row(row,label),n)
             row.assert_called_once_with(label,prefix=True,enabled=False)
+        for kind in ("Unawakened","Nullbloom","Gilded Rot","Convergence"):
+            row=Mock(return_value={"text":label+" · 7/9 discovered · "+kind})
+            self.assertEqual(verified_discovery_row(row,label,kind),7)
+            with self.assertRaises(RuntimeError):
+                verified_discovery_row(row,label,"Convergence" if kind!="Convergence" else "Unawakened")
         for text in (label, label+" · 10/9 discovered", label.replace("142","1426")+" · 1/9 discovered"):
             with self.assertRaises(RuntimeError):
                 verified_discovery_row(Mock(return_value={"text":text}),label)

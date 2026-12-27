@@ -46,11 +46,11 @@ internal object HuntNotes {
             "Abyss Lens","Protects against Silence.","2 moss and 1 Lumen",
             listOf(5,4,3),"Trench Break","Undertow covers a wider span and pulls seaward. Make dry ground before impact, then wait for the surge to pass.",'6'),
         HuntRoute(7,"Hollow Choir","Nullbloom seam","Broken Name",listOf(stone,stone),
-            "Choose Null at the Chime. Follow violet spires beyond the starting ground. Keep the original floor intact and lamps more than two tiles away to call.",
+            "Follow violet spires beyond the starting ground. Keep the original floor intact and lamps more than two tiles away to call.",
             "Void Chord","Lengthens attack warnings. Enables the Hollow Mail recipe at the Dawn Forge.","2 Lumen and 1 copper ore",
             listOf(4,9,1),"Binding Hymn","After calling, set Lumen one or two tiles to your side with open air between. Stand beside it for Fracture. The weak point switches sides mid-warning.",'2'),
         HuntRoute(8,"Saint of Wax","Gilded Rot seam","Amber Host",listOf(stone,moss,earth),
-            "Choose Rot at the Chime. Find amber buds beyond the starting ground. Leave the natural floor uncut and keep lamps more than two tiles away.",
+            "Find amber buds beyond the starting ground. Leave the natural floor uncut and keep lamps more than two tiles away.",
             "Golden Marrow","Keeps active remedies on summoning. Enables the Marrow Bow recipe at the Dawn Forge.","4 moss",
             listOf(10,1,8),"Waxfire","Stand on moss for Spores. Escape the broad snare, then wait for the orbiting core to settle.",'2'),
         HuntRoute(9,"Star Keeper","Astral Frontier","Winged Dial",listOf(stone,stone,light),
@@ -84,32 +84,128 @@ internal class HuntGuide(road:WaterRoad?,private val stock:BackpackCatalog.Snaps
     private val idle=field?.wild?.takeIf { it.size==28 && it[0]==0x574c4431 && it[14]==0 && it[26]!=90 }
     private val legacy=field?.scenery?.tabCount==4
     private val chime=idle!=null && idle[22] and 1==0
-    private val blight=if(chime) 0 else idle?.get(24) ?: 0
-    private val seals=if(blight in 1..2) idle?.let { RootsPanel.victoryMask(it) } ?: 0 else 0
+    private val blight=idle?.get(24) ?: 0
+    private val seals=if(!chime && blight in 1..3) idle?.let { RootsPanel.victoryMask(it) } ?: 0 else 0
     private val count=Integer.bitCount(seals and 255)
     val station=idle?.get(11)?.takeIf { it in 1..10 } ?: 0
     private val ending=NightfallEnding.read(idle)
     fun claimed(id:Int)=id in 1..10 && seals and (1 shl (id-1))!=0
     fun heading()=when {
         idle==null -> "Continental field notes · return to the trail for live progress"
-        chime -> "Start with the Chime · collect 3 stone, then choose Null or Rot on Trail."
-        blight !in 1..2 -> "Return to the trail for live progress"
-        ending!=null -> "All nine relics · "+ending.title
-        else -> (if(blight==1) "Nullbloom" else "Gilded Rot")+" · $count of 7 seals"+
+        chime && blight==0 -> "Start with the Chime · collect 3 stone, then choose Null or Rot on Trail."
+        blight !in 1..3 -> "Return to the trail for live progress"
+        chime -> SeamGarden.name(blight)+" · Awaken Chime on Trail for 3 stone"
+        ending!=null -> (if(blight==3) "All ten relics" else "All nine relics")+" · "+ending.title
+        else -> SeamGarden.name(blight)+" · $count of "+(if(blight==3)8 else 7)+" seals"+
             (if(count>=6) " · Ascension" else " · Six open Ascension")
+    }
+
+    fun absent(id:Int)=id==7 && blight==2 || id==8 && blight==1
+    fun objective():String {
+        if(ending!=null)return "Open Pause to read your ending. All your rematches carry its gift."
+        val opening=when {
+            idle==null -> return "Back on Trail, open Hunts to check this world’s seals and the nearest call site."
+            chime && blight==0 -> "The first Chime choice in this older world is permanent. Null leads to the Choir. Rot leads to the Saint."
+            chime -> "Gather stone underground or press two earth into one stone in Craft. The Chime unlocks lift and boss calls."
+            SeamGarden.contested(idle) -> "This bank is contested. Rain or water draws out the Saint. Dry ground calls the Choir."
+            else -> ""
+        }
+        val goal=when(blight) {
+            1->"Follow violet spires to the Hollow Choir."
+            2->"Follow amber buds to the Saint of Wax."
+            3->"Hunt both the Hollow Choir and the Saint of Wax. The crystal chamber and the orchard keep their own colors even in rain."
+            else->""
+        }
+        val finish=when {
+            blight==3 -> "Claim eight seals, the Star Mantle and Oracle Glass."
+            else -> "Claim seven seals, the Star Mantle and Oracle Glass."
+        }
+        return listOf(opening,goal,finish).filter(String::isNotBlank).joinToString(" ")
+    }
+
+    val next:HuntRoute? get() {
+        val p=idle ?: return null
+        if(ending!=null || blight !in 0..3) return null
+        fun eligible(id:Int)=!absent(id) && !claimed(id) && (id<9 || count>=6) && (id!=10 || claimed(5))
+        val suggested=when {
+            station!=0 && eligible(station)->station
+            !claimed(1)->1
+            !claimed(2)->2
+            SeamGarden.bearingTarget(p)!=0->SeamGarden.bearingTarget(p)
+            else->HuntNotes.routes.firstOrNull { eligible(it.id) }?.id ?: return null
+        }
+        return HuntNotes.routes[suggested-1]
+    }
+
+    fun band(route:HuntRoute):String? {
+        if(idle==null || SeamGarden.bearingTarget(idle)!=route.id)return null
+        val dx=idle[13]
+        return when {
+            dx==0->"You are in the band."
+            dx<0->"The band is ${-dx} tiles west."
+            else->"The band is $dx tiles east."
+        }
+    }
+
+    fun harvest():String? {
+        if(idle==null || idle[22] and 8==0)return null
+        val violet=claimed(7) && !absent(7)
+        val gold=claimed(8) && !absent(8)
+        if(!violet && !gold)return null
+        return buildList {
+            if(violet)add("Mine a ripe violet orchid in stone for one crystal.")
+            if(gold)add("Mine a ripe gold vine in soil for one amber.")
+            if(violet && gold && blight==3)add("A ripe surface bloom on a contested bank gives both.")
+            add("Kit holds five of each. Leave space before you mine.")
+        }.joinToString(" ")
+    }
+
+    fun directions(route:HuntRoute):String {
+        if(absent(route.id))return if(route.id==7)
+            "This world has Gilded Rot. Track the Saint of Wax for Golden Marrow and the Marrow Bow."
+            else "This world has Nullbloom. Track the Hollow Choir for Void Chord and Hollow Mail."
+        val prep=when {
+            !chime->""
+            blight!=0->"First, spend 3 stone on Awaken Chime in Trail. "
+            route.id==7->"Choose Chime / Null on Trail for 3 stone. "
+            route.id==8->"Choose Chime / Rot on Trail for 3 stone. "
+            else->"First, spend 3 stone on either Chime choice in Trail. "
+        }
+        val band=band(route)?.plus(" ").orEmpty()
+        val refuge=when {
+            blight!=3 -> ""
+            route.id==7 -> "In Convergence, seek the crystal chamber or a dry contested bank. "
+            route.id==8 -> "In Convergence, seek the orchard or a wet contested bank. "
+            else -> ""
+        }
+        return prep+band+refuge+route.route
+    }
+
+    // A missing relic and a shortage share one Kit index reason. Use
+    // checked idle history to decide where to send the player.
+    fun missingHunt(item:Int):HuntRoute? {
+        val boss=dawnHunt(item)
+        return if(idle!=null && boss>0 && !claimed(boss) && !absent(boss))
+            HuntNotes.routes[boss-1] else null
+    }
+    fun alternative(item:Int)=when {
+        item==22 && blight==2->23
+        item==23 && blight==1->22
+        else->0
     }
     fun status(id:Int)=when {
         idle==null -> ""
+        absent(id) -> "Other blight"
         id==station && idle[26]==85 -> if(claimed(id)) "Rematch here" else "Call here"
         claimed(id) -> "Relic held"
-        id==7 && blight==2 || id==8 && blight==1 -> "Other blight"
         id>=9 && count<6 -> "Needs six seals"
         id==10 && !claimed(5) -> "Defeat Furnace"
         id==station -> "Site found"
         else -> ""
     }
     fun landmark(route:HuntRoute):NightHeading? {
-        val code=route.site ?: return null
+        if(absent(route.id))return null
+        val code=if(blight==3 && route.id==8) '1' else route.site ?: return null
         val sites=field?.sites ?: return null
         if(idle==null || sites.mask and (1 shl (code-'1'))==0) return null
         return sites.places.firstOrNull { it.code==code }

@@ -25,7 +25,8 @@ import java.util.Date
 
 internal data class SlotSummary(val item:WorldListing,val state:SlotState,val seed:Long?,val notice:String?,
                                 val terrain:String,val discoveries:String,val bytes:Long,val ticks:Long?,
-                                val card:TrailCard?=null,val hunts:Pair<Int,Int>?=null,val forge:List<Int>?=null) {
+                                val card:TrailCard?=null,val hunts:Pair<Int,Int>?=null,val forge:List<Int>?=null,
+                                val affliction:Int?=null) {
     val slot get()=item.slot
     val displayName get()=if(state==SlotState.READY)item.caption else slot.displayName
 }
@@ -110,7 +111,8 @@ internal class ExpeditionLibrary(
         if(x.state==SlotState.VACANT)wardrobe.releaseVacant(item.slot)
         return SlotSummary(item,x.state,x.seed,x.notice,x.terrainLabel(),x.discoveryLabel(),
             directory.storageBytes(item.slot),x.world?.clockTicks,
-            if(x.state==SlotState.READY)TrailCard.load(activity.cacheDir,item) else null,x.world?.savedHunts,x.world?.savedForge)
+            if(x.state==SlotState.READY)TrailCard.load(activity.cacheDir,item) else null,x.world?.savedHunts,x.world?.savedForge,
+            x.world?.savedAffliction)
     }
 
     private fun load() {
@@ -139,9 +141,10 @@ internal class ExpeditionLibrary(
             SlotState.DAMAGED -> if(current==null)"damaged · kept" else "damaged, preserved"
             SlotState.INTERRUPTED -> if(current==null)"interrupted · kept" else "interrupted, preserved"
         }
-        if(current==null)return "${row.displayName}${row.terrain}${row.discoveries} · $state"
+        val omen=ForgeChoice.savedAffliction(row.affliction)?.let { " · $it" }.orEmpty()
+        if(current==null)return "${row.displayName}${row.terrain}${row.discoveries} · $state$omen"
         val here=if(current==row.slot)" · active" else ""
-        return "${row.displayName}${row.terrain} · $state$here${row.discoveries}"
+        return "${row.displayName}${row.terrain} · $state$here${row.discoveries}$omen"
     }
 
     private fun header(stillVisible:()->Boolean):View {
@@ -282,6 +285,7 @@ internal class ExpeditionLibrary(
             val size=identity.getOrNull(4)?.toIntOrNull()?.let(sizes::getOrNull)
             details.add("$size · Generator ${identity[1]}${row.discoveries}")
         }
+        ForgeChoice.savedAffliction(row.affliction)?.let { details.add("World affliction  $it") }
         row.hunts?.let { (initial,cleared)->
             val tier=when(initial) {0->"Easy";1->"Medium";else->"Hard"}
             details.add("Initial difficulty  $tier · Boss victories  $cleared")
@@ -306,12 +310,14 @@ internal class ExpeditionLibrary(
             val scale=identity.getOrNull(4)?.toIntOrNull()
             val difficulty=row.hunts?.first
             val code=if(row.forge!=null && row.seed!=null && scale!=null && difficulty!=null)
-                ForgeSpec.share(row.seed,scale,difficulty,row.forge.toIntArray()) else null
-            if(code!=null)details.add("The Forge code includes seed, landscape, size and difficulty. Progress and Hero stay here.")
+                ForgeSpec.share(row.seed,scale,difficulty,row.forge.toIntArray(),row.affliction ?: 0) else null
+            if(code!=null)details.add("Share the landscape, seed, size and difficulty. "+
+                if(row.affliction in 1..3)"The code keeps this affliction. Progress and Hero stay here."
+                else "A new world with this code uses Fatebound. Progress and Hero stay here.")
             if(code!=null)actions["Copy Forge code"]={
                 activity.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(
                     ClipData.newPlainText("Vesperwake Forge code",code))
-                message("Copied seed, landscape, size and difficulty")
+                message("Copied Forge code")
                 manage(row)
             }
             actions["Copy seed"]={

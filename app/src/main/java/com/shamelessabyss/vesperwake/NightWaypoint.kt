@@ -97,6 +97,9 @@ internal data class NightHeading(val title:String,val code:Char,val x:Int,val y:
 
     /** Three by five large, outlined map letters. */
     val glyph get()=when(code) {
+        'G' -> 0b111_100_101_101_111
+        'V' -> 0b101_101_101_101_010
+        'X' -> 0b101_101_010_101_101
         'A' -> 0b010_101_111_101_101
         'B' -> 0b110_101_110_101_110
         'C' -> 0b011_100_100_100_011

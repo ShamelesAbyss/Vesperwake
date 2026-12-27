@@ -344,7 +344,44 @@ internal object NightWaypointChecks {
         see(6,null,4,4)
         check(chart.waypoint(0)==null && chart.cairnSlot(next)==null)
     }
+    private fun seamSightings() {
+        val chart=NightChart()
+        val cells=IntArray(27*17){ Tile.AIR.ordinal }
+        val road=IntArray(28).apply { this[27]=0x54524c31 }
+        val words=IntArray(28).apply { this[0]=0x574c4431; this[24]=3; this[19]=0x42571f01 }
+        fun see(x:Int,sid:Long=2,source:Long=sid) {
+            chart.observe(sid,600L+x,x+.25,20.1,1,x-13,12,27,17,cells,null,null,null,null,
+                emptyList(),null,WaterRoad(road,source,words),Biome.LANTERNFEN,24f,16f)
+        }
+        see(0,source=3)
+        words[14]=1
+        see(1)
+        check(chart.seamNotes.isEmpty())
+        words[14]=0
+        see(3)
+        val violet=chart.seamNotes.single()
+        check(violet.x==3 && violet.code=='V' && !chart.guideToSite(violet.copy()))
+        check(chart.guideToSite(violet))
+        see(13)
+        check(chart.guidance===violet && chart.seamNotes.single()===violet)
+        chart.follow(null)
+        words[19]=words[19] or 0x8000
+        see(14)
+        words[15]=3
+        see(22)
+        words[25]=61
+        see(32)
+        check(chart.seamNotes.map { it.code }==listOf('V','G','X'))
+        check(chart.seamNotes.all { it.glyph!=0 && chart.cell(it.x,it.y)==NightChart.TRACK })
+        check(chart.sites.isEmpty() && chart.seamNotes.last().x==22)
+        val ink=chart.pixels(160,90,NightChart.Viewport(17,20,.25f))
+        check(chart.seamNotes.all { it.color in ink })
+        see(33,sid=4)
+        check(chart.seamNotes.isEmpty() && !chart.guideToSite(violet))
+    }
+
     fun verify() {
+        seamSightings()
         cairnPins()
         WaylightChecks.verify()
         BlightChecks.verify()

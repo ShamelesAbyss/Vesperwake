@@ -28,13 +28,13 @@ internal fun SlotOpening.discoveryLabel():String =
 /** A plan has no side effects until Create. Commit on WorldLane only. */
 internal data class ExpeditionPlan(val seed:String,val continentalSize:Int?,val difficulty:Int,
     val oath:HeroIdentity?,val watershed:Boolean,val overdrive:Boolean,val unified:Boolean=false,val name:String="",
-    val selection:ExpeditionHero?=null,val forge:IntArray=IntArray(ForgeSpec.COUNT)) {
+    val selection:ExpeditionHero?=null,val forge:IntArray=IntArray(ForgeSpec.COUNT),val affliction:Int=0) {
     fun commit(activity:Activity,slotDirectory:SlotDirectory,slot:WorldSlot,permit:CreationPermit=CreationPermit(),progress:(CreationStep)->Unit={}):WorldCreation {
         val config=forge.copyOf()
         val custom=config.any { it!=0 }
         fun declined()=WorldCreation(WorldCreationStatus.NOT_CREATED,slotDirectory.open(slot))
         if(!permit.available || !ForgeSpec.valid(config) ||
-            custom && (!unified || continentalSize==null || !(overdrive || watershed)))return declined()
+            affliction !in 0..3 || (custom || affliction!=0) && (!unified || continentalSize==null || !(overdrive || watershed)))return declined()
         val wardrobe=HeroWardrobe(activity)
         val eidolithRuntime=EidolithNativeRuntime() // detached encoder, never started
         progress(CreationStep.CHECK)
@@ -54,7 +54,7 @@ internal data class ExpeditionPlan(val seed:String,val continentalSize:Int?,val 
                     progress(CreationStep.FORGE)
                     if(!permit.available)return declined()
                     val encoded=when {
-                        custom -> eidolithRuntime.forgeCreate(parsed,id,continentalSize,difficulty,oath?.id,config)
+                        unified -> eidolithRuntime.forgeBirth(parsed,id,continentalSize,difficulty,oath?.id,config,affliction)
                         watershed || overdrive -> eidolithRuntime.createWatershed(parsed,id,continentalSize,difficulty,
                             oath?.id,overdrive,unified=unified)
                         oath==null -> eidolithRuntime.createContinentalSave(parsed,id.mostSignificantBits,id.leastSignificantBits,continentalSize,difficulty)

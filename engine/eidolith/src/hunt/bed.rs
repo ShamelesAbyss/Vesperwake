@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 //! One living seam under observation. The native frontier owns germination,
-//! propagation and harvest. Only lamps, excavations and earned health persist.
+//! propagation and harvest. Lamps, excavations, stock and earned health persist.
 //! A reopen or leaving the bed for another expedition starts fresh growth.
 use super::*;
 use crate::{
@@ -16,6 +16,7 @@ const WIDTH: i32 = 7;
 #[derive(Clone, Debug)]
 pub(crate) struct Bed {
     field: Field,
+    kind: Blight,
     left: i32,
     y: i32,
     epoch: i64,
@@ -48,7 +49,12 @@ impl VesperWorld {
         Some(Ground {
             material,
             protected: false,
-            damp: wet || self.pool_depth(x, y - 1).is_some(),
+            damp: wet
+                || if self.wild.history.as_ref().is_some_and(History::is_native) {
+                    self.damp_front(x, y)
+                } else {
+                    self.pool_depth(x, y - 1).is_some()
+                },
             ward: Ward::None,
         })
     }
@@ -56,7 +62,6 @@ impl VesperWorld {
     pub(crate) fn advance_seam(&mut self) {
         if self.clock_ticks % HZ != 0
             || self.terrain_version() < COSMO_RIVER
-            || self.wild.tools & 1 == 0
             || self.wild.hunt.is_some()
             || self.roots.hearth.hp == 0
         {
@@ -65,22 +70,32 @@ impl VesperWorld {
         let Some(history) = self.wild.history.as_ref() else {
             return;
         };
+        if self.wild.tools & 1 == 0 && !history.is_native() {
+            return;
+        }
         let (x, y) = self.foot();
-        let mut bed = self
-            .wild
-            .bed
-            .take()
-            .filter(|b| x.abs_diff(b.left + 3) <= 10 && y.abs_diff(b.y) <= 5);
+        let mut bed = self.wild.bed.take().filter(|b| {
+            x.abs_diff(b.left + 3) <= 10
+                && y.abs_diff(b.y) <= 5
+                && (!self.seam(x, y)
+                    || self
+                        .local_blight(x, y)
+                        .is_some_and(|(kind, _)| kind == b.kind))
+        });
         if bed.is_none() {
             if !self.is_grounded() || !self.seam(x, y) {
                 return;
             }
             let key = Chunk::from_world(x, self.absolute(y));
-            let Some(field) = Field::empty(history, key) else {
+            let Some((kind, _)) = self.local_blight(x, y) else {
+                return;
+            };
+            let Some(field) = Field::in_territory(history, key, kind) else {
                 return;
             };
             bed = Some(Box::new(Bed {
                 field,
+                kind,
                 left: x - 3,
                 y,
                 epoch: self.terrain_epoch,
@@ -92,8 +107,11 @@ impl VesperWorld {
         let rain = self.weather_is_rain(b.left + 3);
         // Cache at most seven terrain queries. Never scan a chunk's terrain
         // from the frontier loop, never advance dormant or unrelated tiles.
-        let faces: [_; WIDTH as usize] =
-            std::array::from_fn(|i| self.bed_ground(b.left + i as i32, b.y, rain));
+        let faces: [_; WIDTH as usize] = std::array::from_fn(|i| {
+            let cx = b.left + i as i32;
+            let cap = self.bed_ground(cx, b.y, rain)?;
+            (self.local_blight(cx, b.y)?.0 == b.kind).then_some(cap)
+        });
         let face = |cx: i32, cy: i32| {
             if cy == row {
                 faces.get((cx - b.left) as usize).copied().flatten()
@@ -134,7 +152,7 @@ impl VesperWorld {
         b.page = [0; 28];
         b.page[..3].copy_from_slice(&[
             BLOOM,
-            history.blight() as i32,
+            b.kind as i32,
             i32::from(history.age() == Age::Ascension),
         ]);
         for cx in b.left..b.left + WIDTH {
@@ -163,9 +181,9 @@ impl VesperWorld {
             .map_or([0; 28], |b| b.page)
     }
 
-    // Validate against the very same cap as the ordinary tool check. No
-    // extra command, material, unlimited inventory grant or history flag.
-    pub(crate) fn ripe_cap(&self, x: i32, y: i32) -> Option<Ground> {
+    // Capture contested status before the normal mining commit changes the
+    // substrate. No payout unless the tool actually removes that tile.
+    pub(crate) fn ripe_cap(&self, x: i32, y: i32) -> Option<(Ground, bool)> {
         let b = self.wild.bed.as_ref()?;
         if b.y != y
             || !self.reachable(x, y)
@@ -174,22 +192,30 @@ impl VesperWorld {
         {
             return None;
         }
-        self.bed_ground(x, y, false)
+        let (kind, contested) = self.local_blight(x, y)?;
+        if kind != b.kind {
+            return None;
+        }
+        Some((self.bed_ground(x, y, false)?, contested))
     }
-    pub(crate) fn reap_cap(&mut self, x: i32, y: i32, g: Ground) {
+    pub(crate) fn reap_cap(&mut self, x: i32, y: i32, (g, contested): (Ground, bool)) {
         let row = self.absolute(y);
         let Some(b) = self.wild.bed.as_mut() else {
             return;
         };
         let late = b.page[2] != 0;
-        match b.field.harvest(x, row, g) {
-            Some(Blight::Nullbloom) => {
+        let Some(kind) = b.field.harvest(x, row, g) else {
+            return;
+        };
+        match kind {
+            Blight::Nullbloom => {
                 self.wild.action.ward = self.wild.action.ward.max(if late { 480 } else { 240 })
             }
-            Some(Blight::GildedRot) if self.roots.hearth.hp > 0 => {
+            Blight::GildedRot if self.roots.hearth.hp > 0 => {
                 self.roots.hearth.hp = (self.roots.hearth.hp + if late { 16 } else { 8 }).min(100)
             }
-            _ => {}
+            _ => return,
         }
+        self.harvest_relic_stock(kind, contested);
     }
 }

@@ -318,6 +318,18 @@ internal class AureliaCursor(private val context:Context,private val beforeChang
         lastTouch=now
         return aim
     }
+    /** Android can deliver a world drag entirely between MOVE callbacks.
+     * Preserve the tap slop history, but project only the newest position. */
+    private fun steerOwner(e:MotionEvent,now:Long) {
+        val owner=contact.owner
+        if(owner<0)return
+        val p=e.findPointerIndex(owner)
+        if(p<0)return
+        for(h in 0 until e.historySize)
+            contact.move(owner,e.getHistoricalX(p,h),e.getHistoricalY(p,h),unit)
+        contact.move(owner,e.getX(p),e.getY(p),unit)
+        sample(now)
+    }
     fun touch(e:MotionEvent,top:Float,offset:Boolean,placing:Boolean):WorldPoint? {
         val i=e.actionIndex
         val id=e.getPointerId(i)
@@ -325,7 +337,11 @@ internal class AureliaCursor(private val context:Context,private val beforeChang
         when(e.actionMasked){
             MotionEvent.ACTION_DOWN,MotionEvent.ACTION_POINTER_DOWN -> {
                 if(e.actionMasked==MotionEvent.ACTION_DOWN){contact.cancel();direct=false}
-                if(e.getY(i)>=top)return null
+                if(e.getY(i)>=top) {
+                    // A grip joining can carry a new world position too.
+                    steerOwner(e,now)
+                    return null
+                }
                 if(unit<=0f || dragging){
                     contact.reserve(id)
                     return null
@@ -338,14 +354,14 @@ internal class AureliaCursor(private val context:Context,private val beforeChang
                 direct=true
                 sample(now)
             }
-            MotionEvent.ACTION_MOVE -> if(contact.owner>=0){
-                val p=e.findPointerIndex(contact.owner)
-                if(p>=0){
-                    contact.move(contact.owner,e.getX(p),e.getY(p),unit)
-                    sample(now)
-                }
-            }
+            MotionEvent.ACTION_MOVE -> steerOwner(e,now)
             MotionEvent.ACTION_UP,MotionEvent.ACTION_POINTER_UP -> {
+                if(id!=contact.owner)steerOwner(e,now)
+                else if(e.flags and MotionEvent.FLAG_CANCELED!=0) {
+                    // Palm rejection is per pointer. Retire only this aim,
+                    // keeping other fingers and the pinch fence intact.
+                    contact.retire();memory.clear();pinned=false;direct=false
+                }
                 val released=if(id==contact.owner){
                     contact.move(id,e.getX(i),e.getY(i),unit)
                     val point=sample(now)

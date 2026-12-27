@@ -285,6 +285,7 @@ internal class NightMap(private val owner:Activity, private val chart:NightChart
             follow(heading) { chart.guideTo(loc) }
         }
         chart.fires?.bearings?.forEach { point -> follow(point) { chart.guideToSite(point) } }
+        for(note in chart.seamNotes) follow(note) { chart.guideToSite(note) }
         for(site in chart.sites) follow(site) { chart.guideToSite(site) }
         for(index in slots.indices) {
             val mark=chart.waypoint(index) ?: continue
@@ -450,6 +451,7 @@ internal class NightMap(private val owner:Activity, private val chart:NightChart
         for(loc in chart.destinations) NightHeading.location(loc)?.let {
             add(loc.label,loc.x,loc.y,it.color)
         }
+        for(note in chart.seamNotes) add("Seen  ·  "+note.title,note.x,note.y,note.color)
         for(site in chart.sites) add("${site.code}  ${site.title}",site.x,site.y,site.color)
         for(pin in chart.flags) add((if(chart.bearing==pin) "★ " else "")+"M${pin.id}",
             pin.x,pin.y,0xffd898ff.toInt())
@@ -498,7 +500,7 @@ internal class NightMap(private val owner:Activity, private val chart:NightChart
         raster.setPixels(chart.pixels(w,h,frame,hits,flagScale),0,w,0,0,w,h)
         image.invalidate()
         val active=chart.guidance
-        val available=chart.ready && (chart.cairn!=null || !chart.fires?.bearings.isNullOrEmpty() || chart.tracksSites || chart.destinations.isNotEmpty() ||
+        val available=chart.ready && (chart.seamNotes.isNotEmpty() || chart.cairn!=null || !chart.fires?.bearings.isNullOrEmpty() || chart.tracksSites || chart.destinations.isNotEmpty() ||
             slots.indices.any { chart.waypoint(it)!=null })
         guide.visibility=if(available) View.VISIBLE else View.GONE
         guide.setTextColor(active?.color ?: FieldworkSkin.amber)

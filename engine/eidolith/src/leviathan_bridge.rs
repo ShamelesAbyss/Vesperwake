@@ -16,6 +16,7 @@ use crate::ecosystem::{
     EcoEntityDesc, EcologyState, EcosystemWorld2D, LocomotionKind, SpeciesRole,
 };
 use crate::kinetics_v2::{TerrainQuery2D, TileSurface2D};
+use crate::kit::BowDraw;
 use crate::living_terrain::LivingTerrainWorld2D;
 use crate::lumen_v2::{LumenLightGrid2D, LumenParticleSystem2D, LumenQualityPreset};
 use crate::projectiles::{
@@ -32,6 +33,7 @@ pub const LEVIATHAN_FRAME_MAX_ECO: usize = 32;
 
 const RIPOSTE_TICKS: u16 = 90;
 const RECOIL_TICKS: u8 = 10;
+const WINDLASS_POISE: f32 = 20.;
 
 #[derive(Clone, Copy, Default)]
 struct Recoil {
@@ -305,6 +307,16 @@ impl LeviathanSession {
         dy: f32,
         kind_code: i32,
     ) -> bool {
+        self.launch((x, y), (dx, dy), kind_code, None)
+    }
+
+    fn launch(
+        &mut self,
+        (x, y): (f32, f32),
+        (dx, dy): (f32, f32),
+        kind_code: i32,
+        draw: Option<BowDraw>,
+    ) -> bool {
         let len = (dx * dx + dy * dy).sqrt();
         if !len.is_finite() || len < 1e-4 {
             return false;
@@ -320,25 +332,37 @@ impl LeviathanSession {
             6 => (ProjectileKind::MagicBolt, 13.2),
             _ => (ProjectileKind::Arrow, 18.0),
         };
-        let spec = ProjectileSpec::preset(pkind, 1, 0, x, y, ux * speed, uy * speed);
-        // Keep every admitted volley visible and leave room for the patrol response.
-        let count = if kind_code == 6 { 3 } else { 1 };
-        if self.projectiles.active_count() + count > LEVIATHAN_FRAME_MAX_PROJS - 8 {
+        // The whole fan must fit, including both shafts of a Windlass.
+        // Check before any spawn and reserve space for the patrol response.
+        let count = if kind_code == 6 { 3 } else { draw.map_or(1, |d| d.shafts) };
+        let limit = self.projectiles.capacity().min(LEVIATHAN_FRAME_MAX_PROJS);
+        if self.projectiles.active_count() + usize::from(count) > limit.saturating_sub(8) {
             return false;
         }
-        let ok = if kind_code == 6 {
+        let windlass = draw.is_some_and(|d| d.windlass);
+        let speed = if windlass { 25.6 } else { speed };
+        let mut spec = ProjectileSpec::preset(pkind, 1, 0, x, y, ux * speed, uy * speed);
+        if let Some(draw) = draw {
+            // Keep the element, wall checks and status of the actual ammunition.
+            spec.damage *= draw.per_shaft();
+            if windlass {
+                spec.poise_damage = WINDLASS_POISE;
+            }
+        }
+        let ok = if count > 1 {
             crate::projectiles::spawn_formation(
                 &mut self.projectiles,
                 ProjectileFormation::AimedFan {
-                    count: 3,
-                    spread_rad: 0.32,
+                    count: u16::from(count),
+                    // At ten tiles the two bolts bracket the aim by half a tile.
+                    spread_rad: if windlass { 0.10 } else { 0.32 },
                     speed,
                     aim_rad: dy.atan2(dx),
                 },
                 spec,
                 x,
                 y,
-            ) == 3
+            ) == usize::from(count)
         } else {
             self.projectiles.spawn(spec).is_some()
         };
@@ -730,8 +754,16 @@ impl VesperWorld {
             self.leviathan = cell;
             return false;
         }
+        // The precision skill remains a single shaft. Only a primary draw
+        // commits the loaded weapon's volley, after checking pool capacity.
+        let draw = if cast { None } else { kit.bow_draw() };
         let ok = if ranged {
-            s.spawn_player_projectile(self.x as f32, self.y as f32, dx as f32, dy as f32, kind)
+            s.launch(
+                (self.x as f32, self.y as f32),
+                (dx as f32, dy as f32),
+                kind,
+                draw,
+            )
         } else {
             true
         };
@@ -751,7 +783,9 @@ impl VesperWorld {
             }
             s.next_strike = tick + kit.handling().1 as u64;
             if ranged {
-                self.roots.kit.loose_special();
+                for _ in 0..draw.map_or(1, |d| d.shafts) {
+                    self.roots.kit.loose_special();
+                }
             }
             self.wild.serial = (self.wild.serial + 1) % 100000;
         }
@@ -835,8 +869,8 @@ impl VesperWorld {
             let dt = 1.0 / 60.0;
             let mut reflected = false;
             s.projectiles.step(dt, &q, &s.target_scratch);
-            for ev in &s.projectiles.events {
-                match *ev {
+            for event in 0..s.projectiles.events.len() {
+                match s.projectiles.events[event] {
                     ProjectileEvent::ParryReflected {
                         x, y, new_owner_id, ..
                     } => {
@@ -851,6 +885,8 @@ impl VesperWorld {
                     }
                     ProjectileEvent::HitTarget {
                         target_id,
+                        owner_id,
+                        poise_damage,
                         damage,
                         x,
                         y,
@@ -866,6 +902,14 @@ impl VesperWorld {
                             s.ecosystem.record_damage_threat(ei, 1, px, py, damage);
                             if s.ecosystem.hp[ei] <= 0.0 {
                                 s.ecosystem.alive[ei] = false;
+                            } else if on_trail
+                                && owner_id == 1
+                                && poise_damage >= WINDLASS_POISE
+                                && s.ecosystem.state[ei] == EcologyState::Telegraph
+                            {
+                                // Only a live warning can be interrupted. A
+                                // second impact cannot extend the recovery.
+                                s.interrupt_windup(ei);
                             }
                             s.last_combat_hits = s.last_combat_hits.saturating_add(1);
                         }

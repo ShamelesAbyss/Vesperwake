@@ -7,7 +7,20 @@ internal class SiteSurvey(
     val mask:Int,
     val current:NightHeading?,
     val places:List<NightHeading>
-)
+) {
+    // Only rename already disclosed entries. This projection is shared
+    // by all camera publications for this immutable survey snapshot.
+    val convergence:SiteSurvey by lazy(LazyThreadSafetyMode.NONE) {
+        if(mask and 3==0) this else {
+            val named=places.map { place -> when(place.code) {
+                '1' -> place.copy(title="Amber Orchard")
+                '2' -> place.copy(title="Crystal Chamber")
+                else -> place
+            } }
+            SiteSurvey(mask,named.firstOrNull { it.code==current?.code },named)
+        }
+    }
+}
 
 /** World lane only. The mutable JNI page never crosses into the UI.
  * At rest one scratch array and the last immutable report are sufficient. */
@@ -94,5 +107,5 @@ internal enum class SiteClue(val code:Char,val sign:String,val short:String,val 
     WIND('7',"The low vane","Rimepeak",
         "Search the high snowy ridge for a low bell. Brace the vane with one block, then ride the gust toward the floating shelves."),
     VAULT('2',"The chambered shaft","Sunscar",
-        "Walk across seven stone faces edged with sand. The guide remembers their middle on this journey. Dig there with a copper pick, past roots and spores to the crystal chamber. The Chime decides who answers.")
+        "Walk across seven stone faces edged with sand. The guide remembers their middle on this journey. Dig there with a copper pick, past roots and spores to the crystal chamber. Awaken the Chime to call a hunt there.")
 }

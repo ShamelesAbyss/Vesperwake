@@ -85,6 +85,12 @@ impl Wild {
         if tools & !15 != 0 {
             return Err("unsupported Wild equipment");
         }
+        if h.is_native()
+            && !(matches!(tools, 0 | 1)
+                || (tools == 3 && h.age() == crate::cataclysm::Age::Ascension))
+        {
+            return Err("invalid native Chime progression");
+        }
         // A pre-Chime history can carry a difficulty, never victories.
         // Otherwise choosing a blight would silently erase an earned mask.
         if tools & 1 == 0 && h.count() != 0 {

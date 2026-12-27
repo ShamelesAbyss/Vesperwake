@@ -3,7 +3,7 @@ package com.shamelessabyss.vesperwake
 
 /** A one-shot, paused observation. No paths, clocks or trust are inferred on Android. */
 internal class QuietVisit private constructor(
-    val heading:String, val detail:String, val revision:Int, val ready:Boolean, val visits:Int
+    val heading:String, val detail:String, val revision:Int, val ready:Boolean, val visits:Int, val kind:Int
 ) {
     val first get()=visits==0
     companion object {
@@ -45,7 +45,7 @@ internal class QuietVisit private constructor(
                     "$verb   ·   $direction   ·   ${p[10]}, ${p[11]}\n$source"
                 }
             }
-            return QuietVisit(title,note,p[1],stage==5,visits)
+            return QuietVisit(title,note,p[1],stage==5,visits,p[6])
         }
     }
 }

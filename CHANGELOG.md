@@ -1,6 +1,15 @@
 # Changelog
 
+## v0.0.26 · [Twinroot](release/v0.0.26.md)
+
+- Choose Fatebound, Nullbloom, Gilded Rot or Convergence in World Forge. Share and pin explicit choices with the terrain. Existing worlds keep their history.
+- Earn both regional seals in Convergence and gather purple and gold ingredients from the same contested bank.
+- Read the Journal, look up station and material costs in the Crafting Codex, and follow visited seams on the map. Meet local wildlife in an illustrated Bestiary.
+- Interrupt patrols with the Windlass, shoot stronger Marrow arrows and keep targeting steady as other fingers lift.
+
 ## v0.0.25 · [Stardrift](release/v0.0.25.md)
+
+[Stable ARM64 release and signed upgrade evidence](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.25)
 
 - Keep an irrigated channel open for tall wood, even when travelling beyond the grove. Give young grazers a quiet place to shelter from rain.
 - Smooth regional light, water, fog and equivalent music cues. Cache signed terrain pages and look ahead while moving diagonally.

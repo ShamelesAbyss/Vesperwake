@@ -47,7 +47,8 @@ internal class NightPack(
 
     private enum class Tab { PACK, GEAR, CRAFT, STORAGE, HUNTS }
     private enum class Leaf(val title:String) {
-        MORE("Destinations"),SHELVES("Categories"),SPELLS("Hunt skills"),SHOP("Market"),KILN("Wayfire kiln"),PULSE("Field report")
+        JOURNAL("Expedition Journal"),
+        MORE("Destinations"),SHELVES("Categories"),SPELLS("Hunt skills"),SHOP("Market"),KILN("Wayfire kiln"),PULSE("Field report"),CODEX("Crafting Codex")
     }
     private var leaf:Leaf?=null
     private var leafScroll=0
@@ -57,6 +58,7 @@ internal class NightPack(
         get()=shelves[tab] ?: PackShelf.ALL
         set(value){shelves[tab]=value}
     private val canVisit get()=road?.expedition==true && !road.duel && page?.dead==false
+    private val codex by lazy(LazyThreadSafetyMode.NONE) { CraftingCodex(owner,stock) }
     private val guide by lazy(LazyThreadSafetyMode.NONE) { HuntGuide(road,stock) }
     private var huntPage=0
     private var huntRoute=0
@@ -206,7 +208,7 @@ internal class NightPack(
             nav.add(next)
         }
         nav.add(button("Map"){ onAction(Action.MAP) })
-        nav.add(button("Journal"){ onAction(Action.JOURNAL) })
+        nav.add(button("Journal"){ showExpeditionJournal() })
         nav.add(button("Links"){ if(leaf!=null)closeLeaf(); assigning=null; showLinks=!showLinks; drawLinks() })
         root.full(header)
         root.full(rail(shortcuts).apply { isFillViewport=true })
@@ -304,7 +306,7 @@ internal class NightPack(
     fun showKiln(snapshot:WayfireKiln) {
         if(!window.isShowing || !canVisit)return
         kiln=snapshot
-        if(leaf==Leaf.KILN)rebuild()
+        if(leaf==Leaf.KILN || leaf==Leaf.CODEX)rebuild()
     }
 
     var onLeaveMoss:(FieldFamily)->Unit={}
@@ -337,6 +339,7 @@ internal class NightPack(
                 full(text(body,white,15f))
             })
         }
+        content.full(FieldBestiary(owner,observation,road))
         entry("Wildlife nearby",observation.wildlife)
         entry("Sky and shelter",observation.weather)
         observation.flight?.let { flight ->
@@ -483,10 +486,18 @@ internal class NightPack(
                 }
                 if(counts.isEmpty())content.full(text("Clear your other filters to see more items.",teal))
             }
+            Leaf.JOURNAL -> drawJournal()
             Leaf.SPELLS -> drawArts()
             Leaf.SHOP -> drawMarket()
             Leaf.KILN -> drawKiln()
             Leaf.PULSE -> drawReport()
+            Leaf.CODEX -> content.full(codex.view(book,stores,canVisit,kiln,page?.dead!=true && onMake!=null) { key ->
+                if(window.isShowing && leaf==Leaf.CODEX)when {
+                    key.startsWith("kiln.") -> openLeaf(Leaf.KILN)
+                    key.startsWith("river.") -> if(canVisit)onRoad(checkNotNull(road).session,4)
+                    else -> linked(key)?.let { inspect(it) }
+                }
+            })
         }
         body.scrollTo(0,0)
     }
@@ -638,7 +649,12 @@ internal class NightPack(
     fun showStores(snapshot:NightStores) {
         if(!window.isShowing) return
         stores=snapshot
-        if(tab==Tab.STORAGE || leaf==Leaf.SHOP) rebuild()
+        if(leaf==Leaf.JOURNAL) {
+            val scroll=body.scrollY
+            val seen=journalPage
+            rebuild()
+            body.post { if(window.isShowing && leaf==Leaf.JOURNAL && journalPage==seen)body.scrollTo(0,scroll) }
+        } else if(tab==Tab.STORAGE || leaf==Leaf.SHOP || leaf==Leaf.CODEX) rebuild()
     }
 
     private fun drawStorage() {
@@ -775,12 +791,15 @@ internal class NightPack(
             body.scrollTo(0,0)
             return
         }
+        if(tab==Tab.PACK && journal()?.introduction==true)
+            listColumn.full(badgeButton("First steps · The Chime",nightToolArt(Tile.STONE)){ showExpeditionJournal() })
         if(tab==Tab.PACK && !split && page!=null) listColumn.full(text(supplies(page),teal))
         val topFilters=tab==Tab.GEAR && hasBook && !split
         if(topFilters) content.full(filters())
         if(tab==Tab.GEAR && !hasBook) {
             listColumn.full(text("Tools and building materials",teal,15f,true))
         } else if(!topFilters) listColumn.full(filters())
+        if(tab==Tab.CRAFT)listColumn.full(button(codex.launchLabel(),true){openLeaf(Leaf.CODEX)})
         if(tab==Tab.CRAFT) listColumn.full(line().apply {
             val field=search()
             share(field)
@@ -804,6 +823,60 @@ internal class NightPack(
         drawCards()
         if(split || tab==Tab.GEAR) drawHero()
         body.scrollTo(0,0)
+    }
+
+    private var journalPage=TrailJournal.Page.NOW
+    private fun journal()=TrailJournal.read(road,stock,stores,guide)
+
+    fun showExpeditionJournal() {
+        if(journal()==null) {
+            onAction(Action.JOURNAL)
+            return
+        }
+        journalPage=TrailJournal.Page.NOW
+        openLeaf(Leaf.JOURNAL)
+    }
+
+    private fun drawJournal() {
+        val entries=journal() ?: return
+        content.full(text(entries.line,teal,15f,true))
+        content.full(wrapActions(line().apply {
+            for(section in TrailJournal.Page.entries) addView(button(section.title,section==journalPage) {
+                journalPage=section
+                rebuild()
+            })
+            addView(button("Field notes"){ onAction(Action.JOURNAL) }.apply {
+                contentDescription="Open the original field journal, echoes and workshop notes."
+            })
+        }))
+        for(note in entries.entries(journalPage)) content.full(stack().apply {
+            setPadding(dp(6),dp(4),dp(6),dp(8))
+            background=VesperSurface(owner,VesperSurface.Kind.PAGE)
+            full(heading(note.title).apply {
+                if(android.os.Build.VERSION.SDK_INT>=28)isAccessibilityHeading=true
+                setCompoundDrawablesRelative(icons.badge(note.badge,dp(26)),null,null,null)
+                compoundDrawablePadding=dp(8)
+            })
+            full(text(note.text,white,15f))
+            if(note.links.isNotEmpty())full(wrapActions(line().apply {
+                for(link in note.links)when(link) {
+                    is TrailJournal.Link.Work->if(road!=null && canVisit && page!=null &&
+                        (link.tab in 0 until page.tabCount || link.tab==6)) {
+                        val label=if(link.tab==6)"Camp" else RootsPanel.tabs[link.tab]
+                        addView(button("Open $label"){ onRoad(road.session,link.tab) })
+                    }
+                    is TrailJournal.Link.Recipe->stock.formula(link.plan.key)?.let {
+                        val item=formula(it)
+                        addView(button("Recipe · "+item.name){ inspect(item) })
+                    }
+                    is TrailJournal.Link.Hunt->addView(button("Hunt · "+HuntNotes.routes[link.id-1].title) {
+                        showHuntPage(id=link.id)
+                    })
+                    TrailJournal.Link.Defense->addView(button("Defense"){ showHuntPage(1) })
+                    TrailJournal.Link.Map->addView(button("Map"){ onAction(Action.MAP) })
+                }
+            }))
+        })
     }
 
     private fun showHuntPage(section:Int=0,id:Int=0) {
@@ -874,8 +947,12 @@ internal class NightPack(
             else -> if(chosen==null) {
                 content.full(heading("Hunter’s field guide"))
                 content.full(text(guide.heading(),teal,15f,true))
-                content.full(text("One blight per world. Null opens the Choir and Rot opens the Saint. Collect seven compatible seals and both late relics for the ending.",white))
+                content.full(text(guide.objective(),white))
+                guide.next?.let { next ->
+                    content.full(button("Next hunt · "+next.title) { showHuntPage(id=next.id) })
+                }
                 content.full(text("Stay by an open seam and watch for a glint. Mine a ripe stone orchid for a ward or a vine on soil for health. Both grow faster after the sixth seal. A placed Lumen contains the seam within two tiles.",teal))
+                guide.harvest()?.let { content.full(text(it,golden)) }
                 val ordered=HuntNotes.routes.sortedByDescending { it.id==guide.station }
                 val choices=ordered.map { route ->
                     val state=guide.status(route.id)
@@ -894,7 +971,13 @@ internal class NightPack(
                 val route=chosen
                 val status=guide.status(route.id)
                 content.full(heading(route.title+if(status.isEmpty()) "" else " · $status"))
-                note(route.habitat,route.route)
+                note(route.habitat,guide.directions(route))
+                if(guide.absent(route.id)) {
+                    val other=if(route.id==7)8 else 7
+                    content.full(button("View "+HuntNotes.routes[other-1].title) { showHuntPage(id=other) })
+                    content.full(button("All routes"){ showHuntPage() })
+                    return
+                }
                 guide.landmark(route)?.let { point ->
                     content.full(button("Map · ${point.title} · ${point.x}, ${point.y}") {
                         onAction(Action.MAP)
@@ -1599,7 +1682,23 @@ internal class NightPack(
             4 -> detail.full(button("Check lamp prices"){openLeaf(Leaf.SHOP)})
             7 -> work("Tool upgrades · River",4)
             10 -> station(12)
-            11,13 -> detail.full(button("Hunt guide"){showHuntPage()})
+            11 -> detail.full(button("Hunt guide"){showHuntPage()})
+            13 -> {
+                val hunt=guide.missingHunt(row.id)
+                val other=guide.alternative(row.id)
+                when {
+                    other!=0 -> {
+                        detail.full(text(guide.directions(HuntNotes.routes[dawnHunt(row.id)-1]),white))
+                        station(other)
+                    }
+                    hunt!=null -> detail.full(button("Find "+hunt.title){showHuntPage(id=hunt.id)})
+                    else -> {
+                        station(17)
+                        if(row.id==22)station(18)
+                        if(row.id==23)station(19)
+                    }
+                }
+            }
             12 -> station(20)
             15 -> if(row.id==27 || row.id==28) {
                 val hunt=HuntNotes.routes.first { it.id==row.id-26 }

@@ -201,11 +201,17 @@ pub(super) fn unwrap(bytes: &[u8]) -> Result<Snapshot<'_>, &'static str> {
         Default::default()
     };
     roots.discoveries = discoveries;
+    let wild = crate::wild::Wild::read(key, &extra[..n])?;
+    if terrain_version != crate::worldforge::watershed::UNIFIED
+        && wild.history.as_ref().is_some_and(|h| h.is_native())
+    {
+        return Err("native affliction outside Unified terrain");
+    }
     Ok((
         key,
         terrain_version,
         body,
-        crate::wild::Wild::read(key, &extra[..n])?,
+        wild,
         roots,
         config,
     ))

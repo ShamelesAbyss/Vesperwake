@@ -68,10 +68,11 @@ private val fauna=arrayOf(
 
 /** Immutable per published frame. The Rust v1 contract owns all decisions. */
 internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntArray?=null,
-                        val scenery:RootsPanel?=null,val sites:SiteSurvey?=null,
+                        val scenery:RootsPanel?=null,sites:SiteSurvey?=null,
                         val ember:EmberWindow?=null) {
     // Keep scenery and river telemetry on screen during combat. Only the
     // action surface changes ownership while the boss controls the strip.
+    val sites=if(wild?.getOrNull(24)==3)sites?.convergence else sites
     val roots=scenery?.takeIf { wild==null || wild[14]==0 }
     init { require(a.size==28) }
     fun matches(sid:Long,words:IntArray)=session==sid && a.contentEquals(words)
@@ -131,7 +132,16 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
     fun occupies(x:Int,y:Int)=!expedition && x in spring-5..spring+1 && a[17+x-spring+5]==y
     val duel get()=(wild?.get(14) ?: 0)>0
     val extra get()=wild!=null
-    fun slot(side:Int):Int=wild?.get(when(side){3->8;4->9;else->26})?:0
+    fun slot(side:Int):Int {
+        val p=wild ?: return 0
+        val verb=p[when(side) { 3->8; 4->9; else->26 }]
+        if(verb==99 || verb==81 || verb==82) {
+            if(p[0]!=0x574c4431 || p[14]!=0 || p[26]==90 || p[22] and 1!=0)return 0
+            if(verb==99 && (side!=4 || p[24] !in 1..3))return 0
+            if(verb!=99 && p[24]!=0)return 0
+        }
+        return verb
+    }
     // UI navigation only. Never submit this value as a world verb.
     val quietTrail get()=expedition && a[2]==0 && !actionable && !duel &&
         roots?.page==0 && !roots.dead && wild?.get(11)==0 && wild[19] ushr 16 != 0x4257
@@ -235,6 +245,7 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
         97->"Echo -1 stone";98->"Wax -1 moss"
         80->if(wild!![22] and 2!=0)"Core drill" else "Cut down"
         81->"Chime / Null";82->"Chime / Rot";83->"Chime lift"
+        99->"Awaken Chime"
         84->if(side==3 && oracleGate(wild!!)) "Cut "+bearing(wild[13]) else "Cut alcove"
         85->"Call "+boss();86->"Deflect";87->"Ground";88->"Strike"
         89->"Take relic";90->"Withdraw";91->"Recover";92->"Tongue lift";93->"Core drill"
@@ -258,8 +269,9 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
         4->if(p[8]==89)"Quiet   /   Claim relic" else "Return to core"
         5->"Fallen   /   Chime kept"
         else->when {
-            SeamGarden.sheltered(p)->if(p[24]==1)"Quiet Choir" else "Wax garden"
-            SeamGarden.present(p)->if(p[24]==1)"Nullbloom seam" else "Gilded seam"
+            SeamGarden.contested(p)->if(SeamGarden.echo(p))"Contested Nullbloom" else "Contested Rot"
+            SeamGarden.sheltered(p)->if(SeamGarden.echo(p))"Quiet Choir" else "Wax garden"
+            SeamGarden.present(p)->if(SeamGarden.echo(p))"Nullbloom seam" else "Gilded seam"
             oracleGate(p) && abs(p[13])==1->"Oracle passage"
             deepTrail(p)->"Infernum descent"
             p[11]>0 && a[2]==0->boss()
@@ -332,7 +344,8 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
         duel->boss()+" "+p[12]+(if(p[13]==3 && p[12]>0)"  /  Rage" else "  /  Life "+p[16])
         p[25]>60 && p[23]==6->"Sundering   /   Ascension"
         p[20]<0->"Sand shifting / wait"
-        SeamGarden.sheltered(p)->if(p[24]==1)"Quiet Choir   /   Resonator" else "Golden sanctuary   /   Living wax"
+        slot(4)==99->SeamGarden.name(p[24])+"   /   Chime ready"
+        SeamGarden.sheltered(p)->if(SeamGarden.echo(p))"Quiet Choir   /   Resonator" else "Golden sanctuary   /   Living wax"
         skyNotice && p[11]==0->windGuide()
         p[8]==96->if(p[11]==7)"Nullbloom / lamp seals" else "Gilded Rot / lamp seals"
         oracleGate(p) && abs(p[13])==1->"Rematch / "+offering(5)
@@ -341,11 +354,13 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
         p[26] in 100..119->"Cut the sprig / +1 life"
         p[16] in 100..119->herb(p[16])+" / +1 life"
         p[9]==81->"3 stone / choose blight"
+        p[24] in 1..3 && p[22] and 1==0->SeamGarden.name(p[24])+"   /   Dig for 3 stone"
         p[26]==84->"Echo slate / widen sides"
         p[26]==93->"12 stone / 1 Lumen"
         p[25]>0->if(p[20]>0)"Hollow / "+p[20]+" away" else "Solid / muted"
         p[1] in 4..43 -> fauna[p[1]-4].name+"   /   "+region
         p[21]>18->"Depth "+p[21]+"  /  Seals "+p[23]
+        p[24]==3 && p[23]>=6->"Ascended   /   "+p[23]+" of 8 seals"
         p[23]>=6->"Ascended / Hard"
         p[22]!=0->"Seals "+p[23]+" of 6"
         a[2]==0->"Dig for 3 stone"
@@ -380,11 +395,18 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
             p[14]!=0->if(p[7]!=0)"Avoid both marks   /   The gap is safe" else "Hold your stance"
             p[25]>60 && p[23]==6->"Six seals   /   Ascended to Hard   /   Act to skip"
             p[20]<0->"Loose footing   /   Move to stone or wait"
+            slot(4)==99->"Awaken Chime   /   3 stone opens hunts and lift"
+            SeamGarden.sheltered(p) && p[22] and 1==0 && p[26] !in 97..98 && p[19] and 16384==0->
+                "Gather 3 stone   /   Awaken the Chime before brewing"
             SeamGarden.sheltered(p)->SeamGarden.hint(p)
             skyNotice && (p[11]==0 || a[9]<0)->windGuide()
             p[16]==97 && p[11]==0->"Echo   /   Higher lift and one extra boss life"
             p[16]==98 && p[11]==0->"Wax   /   One extra boss life"
             p[9]==81->"Echo Chime   /   3 stone   /   permanent choice"
+            p[24] in 1..3 && p[22] and 1==0 && p[11]==0 && p[26]!=90->
+                "Gather 3 stone   /   Trail opens the Chime"
+            SeamGarden.contested(p) && p[11] in 7..8 && p[12] and (1 shl (p[11]-1))==0 && p[26]!=85->
+                (if(SeamGarden.echo(p))"Dry   /   Choir" else "Wet   /   Saint")+"   /   "+offering(p[11])
             oracleGate(p)->oracleHint(p)
             deepTrail(p)->when {
                 p[8]==95->"Center before cutting deeper"
@@ -410,6 +432,13 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
             }
             roots?.tabCount==6 && p[9]==92->when {
                 p[12] and 4==0->"Pearl Widow   /   wet footing in Auroral Sea"
+                SeamGarden.bearingTarget(p)==7->"Nullbloom   /   "+bearing(p[13])+"   /   Unlit stone"
+                SeamGarden.bearingTarget(p)==8->"Gilded Rot   /   "+bearing(p[13])+"   /   Seek moss"
+                p[24]==3 && p[12] and 192!=192->when(p[12] and 192) {
+                    64->"Seek the Saint in the amber orchard"
+                    128->"Seek the Choir in the crystal chamber"
+                    else->"Seek violet stone or amber moss on natural ground"
+                }
                 p[12] and 192==0->when {
                     p[13]==0->"Seek an unlit fracture on natural ground"
                     p[24]==1->"Nullbloom band   /   "+bearing(p[13])+"   /   Unlit stone"
@@ -426,6 +455,7 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
             p[9]==92->"Bell Tongue   /   lift through open stone"
             p[21]>12->"Listen below   /   a wide chamber can answer"
             p[22]==0->"Cut down for stone   /   keep the way up clear"
+            p[24]==3 && p[23]>=6->"Seals "+p[23]+" of 8   /   See Pack, Hunts"
             else->"Seals "+p[23]+" of 6   /   seek a change in terrain"
         }
     }

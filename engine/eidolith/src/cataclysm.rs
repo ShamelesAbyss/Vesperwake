@@ -66,6 +66,13 @@ impl Tuning {
 pub enum Blight {
     Nullbloom = 1,
     GildedRot = 2,
+    Convergence = 3,
+}
+impl Blight {
+    /// Convergence describes the whole world, never an individual colony.
+    pub(crate) fn includes(self, local: Self) -> bool {
+        local != Self::Convergence && (self == Self::Convergence || self == local)
+    }
 }
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Age {
@@ -112,10 +119,11 @@ impl Boss {
         !matches!(self, Self::StarWarden | Self::CinderOracle)
     }
     fn compatible(self, b: Blight) -> bool {
-        !matches!(
-            (self, b),
-            (Self::HollowChoir, Blight::GildedRot) | (Self::HoneySaint, Blight::Nullbloom)
-        )
+        match self {
+            Self::HollowChoir => b.includes(Blight::Nullbloom),
+            Self::HoneySaint => b.includes(Blight::GildedRot),
+            _ => true,
+        }
     }
 }
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -129,6 +137,7 @@ pub struct History {
     id: Identity,
     initial: Difficulty,
     blight: Blight,
+    native: bool,
     defeated: u64,
 }
 impl History {
@@ -137,8 +146,20 @@ impl History {
             id,
             initial,
             blight,
+            native: blight == Blight::Convergence,
             defeated: 0,
         }
+    }
+    /// Set only by generation. Legacy histories still encode the original
+    /// untagged choice, even after the bearer rings their first Chime.
+    pub fn native(id: Identity, initial: Difficulty, blight: Blight) -> Self {
+        Self {
+            native: true,
+            ..Self::new(id, initial, blight)
+        }
+    }
+    pub fn is_native(&self) -> bool {
+        self.native
     }
     pub fn identity(&self) -> Identity {
         self.id
@@ -162,14 +183,14 @@ impl History {
             Age::Awakening
         }
     }
-    /// The sixth seal starts Hard. The story closes only after all seven
+    /// The sixth seal starts Hard. The story closes only after all
     /// compatible seals and both late relics. Derive it on every read so
     /// already completed saves gain their ending without a new history bit.
     pub fn ending(&self) -> Option<Blight> {
         (self.has(Boss::StarWarden)
             && self.has(Boss::CinderOracle)
-            && self.count() == 7)
-            .then_some(self.blight)
+            && self.count() == 7 + usize::from(self.blight == Blight::Convergence))
+        .then_some(self.blight)
     }
     pub fn difficulty(&self) -> Difficulty {
         if self.age() == Age::Ascension {
@@ -231,7 +252,10 @@ impl History {
         v.extend(self.id.slot_id.to_le_bytes());
         v.extend(self.id.world.seed.to_le_bytes());
         v.push(self.id.world.size as u8);
-        v.extend([self.initial as u8, self.blight as u8]);
+        v.extend([
+            self.initial as u8,
+            self.blight as u8 | (u8::from(self.native) << 7),
+        ]);
         v.extend(self.defeated.to_le_bytes());
         v
     }
@@ -243,11 +267,13 @@ impl History {
         let initial =
             *[Difficulty::Easy, Difficulty::Medium, Difficulty::Hard].get(bytes[32] as usize)?;
         let blight = match bytes[33] {
-            1 => Blight::Nullbloom,
-            2 => Blight::GildedRot,
+            1 | 0x81 => Blight::Nullbloom,
+            2 | 0x82 => Blight::GildedRot,
+            0x83 => Blight::Convergence,
             _ => return None,
         };
         let mut h = Self::new(id, initial, blight);
+        h.native = bytes[33] & 0x80 != 0;
         let mask = u64::from_le_bytes(bytes[34..].try_into().ok()?);
         for b in Boss::ALL {
             if mask & b.bit() != 0 {

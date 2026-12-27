@@ -14,6 +14,8 @@ internal class ForgeChoice(val rolled:Long,initial:HeroIdentity?) {
         set(value) { field=value && hero!=null && !classic }
     var size=2
     var difficulty=1
+    var affliction=0
+        set(value) { require(value in 0..3); field=value }
     val values=IntArray(ForgeSpec.COUNT)
     val style get()=ForgeSpec.presets.indexOfFirst { it.values.contentEquals(values) }
     val title get()=if(classic)"Classic · original terrain" else
@@ -22,13 +24,14 @@ internal class ForgeChoice(val rolled:Long,initial:HeroIdentity?) {
     fun share(input:String):String? {
         if(classic)return null
         val value=seed(input) ?: return null
-        return ForgeSpec.share(value,size,difficulty,values)
+        return ForgeSpec.share(value,size,difficulty,values,affliction)
     }
     fun recall(text:String):String? {
         val code=ForgeSpec.parse(text) ?: return null
         code.settings.copyInto(values)
         size=code.size
         difficulty=code.difficulty
+        affliction=code.affliction
         classic=false
         oath=false
         return code.seed.toString()
@@ -41,11 +44,18 @@ internal class ForgeChoice(val rolled:Long,initial:HeroIdentity?) {
         return ExpeditionPlan(value.toString(),size.takeIf { modern },difficulty,
             oath=hero?.takeIf { modern && oath },watershed=false,overdrive=modern,
             unified=modern,name=name,selection=ExpeditionHero(hero),
-            forge=if(modern)values.copyOf() else IntArray(ForgeSpec.COUNT))
+            forge=if(modern)values.copyOf() else IntArray(ForgeSpec.COUNT),
+            affliction=if(modern)affliction else 0)
     }
 
     companion object {
         const val FAVORITES=6
+        val afflictions=listOf("Fatebound","Nullbloom","Gilded Rot","Convergence")
+        fun savedAffliction(id:Int?):String?=when(id) {
+            0 -> "Unawakened"
+            1,2,3 -> afflictions[id]
+            else -> null
+        }
         val scales=listOf("Tiny","Small","Medium","Large","Vast","Colossal","Titanic")
         val travel=listOf("The shortest crossings and lightest generation.",
             "Short routes for a quicker first outing.","Room for a long trek between shores.",
