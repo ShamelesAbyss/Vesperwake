@@ -7,7 +7,8 @@ internal class WayfireKiln private constructor(
     val supplies:String,val offers:List<Offer>
 ) {
     class Offer(val title:String,val effect:String,val badge:Int,val price:String,
-                val reason:String?,val verb:Int,val result:String)
+                val reason:String?,val verb:Int,val result:String,
+                val material:String,val held:Int,val needed:Int,val fee:Int,val lights:Int)
 
     val hint get()=when(access) {
         0 -> "Find a wayfire in Map → Guide. Stand beneath its arch."
@@ -62,7 +63,8 @@ internal class WayfireKiln private constructor(
                 }
                 offers+=Offer(names[i],"$result  ·  $effect",badges[i],
                     "$need ${materials[material]}  +  $fee copper",reason,verb,
-                    if(i==0)"Restored $output HP" else "Made $result")
+                    if(i==0)"Restored $output HP" else "Made $result",
+                    materials[material],p[11+material],need,fee,lights)
             }
             val title=when(p[2]) {
                 0 -> "Stone gate  ·  Half price masonry"

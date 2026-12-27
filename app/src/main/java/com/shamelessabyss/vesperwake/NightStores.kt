@@ -5,8 +5,14 @@ package com.shamelessabyss.vesperwake
  * live Roots page but never stores or submits the verbs or their revisions. */
 internal class NightStores private constructor(
     val supplies:List<String>, val market:List<String>, val recovery:List<String>,
-    val cabin:List<String>, val home:Location?, val dropped:Location?, val stall:Stall?
+    val cabin:List<String>, val home:Location?, val dropped:Location?, val stall:Stall?,
+    val suppliesAtHand:Carried
 ) {
+    /** Parallel display data from the very same paused pages. A missing
+     * page must never be mistaken for an empty stack. No edit or revision. */
+    data class Carried(val timber:Int?,val tier:Int?,val flint:Int?,val copperOre:Int?,val iron:Int?,
+                       val silver:Int?,val slag:Int?,val crystal:Int?,val amber:Int?,val river:RiverOffer?)
+    enum class RiverOffer { FLINT, COPPER, NONE }
     data class Location(val label:String,val x:Int,val y:Int)
     enum class Trader(val label:String,val boards:Int,val specialty:String) {
         WICK("Wick",1,"Lampwright"),IVY("Ivy",2,"Healer"),BRAN("Bran",4,"Builder")
@@ -24,14 +30,14 @@ internal class NightStores private constructor(
                 return if(rt.waterRoad(sid,id,0,RootsPanel.QUERY,p)==0) p else null
             }
             val ore=IntArray(4).takeIf { rt.isActive && rt.worldMineralState(it) }
-            return from(frame(3),frame(6),if(kit) frame(5) else null,ore)
+            return from(frame(3),frame(6),if(kit)frame(5) else null,ore,if(kit)frame(4) else null)
         }
 
         private fun validate(p:IntArray?)=p?.takeIf {
             it.size==28 && it[0]==RootsPanel.QUERY && it[7] in 0..100 && it[8] in 0..999
         }
 
-        fun from(hearth:IntArray?,camp:IntArray?,kit:IntArray?,ore:IntArray?):NightStores {
+        fun from(hearth:IntArray?,camp:IntArray?,kit:IntArray?,ore:IntArray?,river:IntArray?=null):NightStores {
             val carried=mutableListOf<String>()
             val market=mutableListOf<String>()
             val recovery=mutableListOf<String>()
@@ -132,12 +138,28 @@ internal class NightStores private constructor(
                         "At home  ·  Open Market, then Loft, to house workers."
                     p[17]==1 -> "At home"
                     p[27]==1 -> "Cabin ready here"
-                    p[22]>=0 && p[23]>=0 -> "Cabin here  ·  ${p[22]} timber + ${p[23]} stone"
+                    p[22]>=0 && p[23]>=0 -> "Cabin here  ·  ${p[22]} timber + ${p[23]} earth"
                     p[21]!=0 -> "Under cover"
                     else -> "Open sky"
                 }
             }
-            return NightStores(carried,market,recovery,cabin,home,pack,stall)
+            val tools=ore?.takeIf { it.size==4 && it[0] in 0..2 && it.all { value -> value>=0 } }
+            val pattern=validate(kit)?.takeIf { it[27]==25 || it[27]==KIT_LAST }
+            val assay=pattern?.get(9)
+            val upgraded=validate(river)?.takeIf { tools!=null && it[22]==tools[1] && it[23]==tools[0] }?.let {
+                // Another action such as fitting a grate can occupy this
+                // slot. Only the visible River offer counts as ready.
+                when(it[5]) {
+                    204 -> RiverOffer.FLINT
+                    205 -> RiverOffer.COPPER
+                    else -> RiverOffer.NONE
+                }
+            }
+            val held=Carried(validate(hearth)?.get(8) ?: pattern?.get(8),tools?.get(0),
+                tools?.get(1),tools?.get(2),tools?.get(3),assay?.ushr(24),
+                assay?.let { it ushr 16 and 255 },assay?.let { it ushr 8 and 255 },
+                assay?.let { it and 255 },upgraded)
+            return NightStores(carried,market,recovery,cabin,home,pack,stall,held)
         }
     }
 }
