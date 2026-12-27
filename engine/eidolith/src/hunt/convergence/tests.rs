@@ -511,3 +511,86 @@ fn opposition_shifts_with_rain_and_real_ward_positions() {
         assert_eq!(front(true, rock, false, true), Some(Blight::Nullbloom));
     }
 }
+
+#[test]
+fn paired_gardens_need_local_victory_and_open_light_on_both_sides() {
+    use crate::vesper_world::{PLACE_READY, TILE_LUMEN};
+    for kind in [Blight::Nullbloom, Blight::GildedRot, Blight::Convergence] {
+        let mut w = world(541, Size::Tiny, kind);
+        w.wild.tools = 1;
+        walk(&mut w, 87);
+        assert_eq!(w.foot(), (87, -20));
+        w.inventory[1..=4].copy_from_slice(&[5, 0, 5, 2]);
+        w.hearth_damage(48);
+        assert_eq!(w.roots.hearth.hp, 52);
+        let post = |w: &mut VesperWorld, x| {
+            let sid = w.world_session_id;
+            assert_eq!(
+                w.place(sid, w.clock_ticks as u64, x, -21, TILE_LUMEN),
+                PLACE_READY
+            );
+        };
+        let active = |w: &VesperWorld| matches!(w.wild_frame()[15], 4 | 7);
+        post(&mut w, 86);
+        wait(&mut w, 15);
+        let mut single = w.clone();
+        post(&mut w, 88);
+        assert!(!active(&w));
+        let mut early = w.clone();
+        for boss in [Boss::HollowChoir, Boss::HoneySaint] {
+            early.wild.history.as_mut().unwrap().defeat(boss);
+        }
+        assert!(!active(&early));
+        for boss in Boss::ALL.into_iter().take(6) {
+            w.wild.history.as_mut().unwrap().defeat(boss).unwrap();
+        }
+        assert!(!active(&w));
+        for boss in [Boss::HollowChoir, Boss::HoneySaint] {
+            w.wild.history.as_mut().unwrap().defeat(boss);
+        }
+        single.wild.history.clone_from(&w.wild.history);
+        assert!(!active(&single));
+        reopen(&mut w);
+        assert!(active(&w), "{kind:?} {:?}", w.wild_frame());
+        let mut blocked = w.clone();
+        dig(&mut blocked, 88, -21);
+        assert!(!active(&blocked));
+        let old = w.wild_frame();
+        let v = old[26];
+        assert!(matches!(v, 97 | 98));
+        assert!(!blocked.wild_use(blocked.world_session_id, old[10] as u32, v));
+        let mut restored = w.clone();
+        let item = if v == 97 { 3 } else { 1 };
+        let reserve = if v == 97 { 2 } else { 1 };
+        w.inventory[item] = reserve;
+        assert_ne!(w.wild_frame()[26], v);
+        assert!(!w.wild_use(w.world_session_id, old[10] as u32, v));
+        let mut pulse = restored.clone();
+        pulse.wild.sundering = Some((87, 4));
+        pulse.wild.pulse = 61;
+        assert_eq!(pulse.wild_frame()[15], 4);
+        command(&mut pulse, v);
+        assert_eq!(pulse.wild.remedy, Some((v, pulse.clock_ticks + 45 * 60)));
+        let mut end = restored.clone();
+        command(&mut restored, v);
+        assert_eq!(
+            restored.wild.remedy,
+            Some((v, restored.clock_ticks + 60 * 60))
+        );
+        assert_eq!(restored.roots.hearth.hp, 72);
+        assert_eq!(restored.inventory[item], 4);
+        assert_eq!(restored.wild.action.ward, 480);
+        reopen(&mut restored);
+        assert!(active(&restored));
+        assert_eq!(restored.roots.hearth.hp, 72);
+        assert!(restored.wild.remedy.is_none());
+        assert_eq!(restored.wild.action.ward, 0);
+        for boss in [Boss::StarWarden, Boss::CinderOracle] {
+            end.wild.history.as_mut().unwrap().defeat(boss).unwrap();
+        }
+        end.wild.action.ward = 600;
+        command(&mut end, v);
+        assert_eq!(end.wild.remedy, Some((v, end.clock_ticks + 90 * 60)));
+        assert_eq!(end.wild.action.ward, 600);
+    }
+}

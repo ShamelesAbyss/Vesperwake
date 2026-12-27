@@ -512,6 +512,7 @@ fn restore_seam(w: &mut VesperWorld, x: i32, y: i32, boss: i32, brew: i32) {
         let p = w.wild_frame();
         assert_eq!((p[0], p[19] >> 16), (0x574c4431, 0x4257));
         assert_eq!((p[11], p[12], p[16], p[26]), (0, 0x3ff, 0, brew));
+        assert_eq!(p[15], if x == 87 { 7 } else { 4 });
         assert_ne!(p[19] & (1 << 13), 0);
         assert_eq!(p[19] & (1 << 14), 0);
     };
@@ -524,7 +525,7 @@ fn restore_seam(w: &mut VesperWorld, x: i32, y: i32, boss: i32, brew: i32) {
     pack[item as usize] -= 1;
     assert_eq!(w.inventory, pack);
     let treated = w.wild_frame();
-    assert_ne!(treated[16], 0);
+    assert_eq!(treated[16], brew);
     assert!(!w.wild_use(w.world_session_id, treated[10] as u32, brew));
     reopen(w);
     assert_eq!(w.inventory, pack);

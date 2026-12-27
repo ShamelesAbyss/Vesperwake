@@ -271,6 +271,7 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
         4->if(p[8]==89)"Quiet   /   Claim relic" else "Return to core"
         5->"Fallen   /   Chime kept"
         else->when {
+            SeamGarden.restored(p)->if(SeamGarden.contested(p))"Twinroot Dawnwell" else "Dawnwell"
             SeamGarden.contested(p)->if(SeamGarden.echo(p))"Contested Nullbloom" else "Contested Rot"
             SeamGarden.sheltered(p)->if(SeamGarden.echo(p))"Quiet Choir" else "Wax garden"
             SeamGarden.present(p)->if(SeamGarden.echo(p))"Nullbloom seam" else "Gilded seam"
@@ -347,6 +348,7 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
         p[25]>60 && p[23]==6->"Sundering   /   Ascension"
         p[20]<0->"Sand shifting / wait"
         slot(4)==99->SeamGarden.name(p[24])+"   /   Chime ready"
+        SeamGarden.restored(p)->if(SeamGarden.echo(p))"Dawnwell   /   Silver echo" else "Dawnwell   /   Golden wax"
         SeamGarden.sheltered(p)->if(SeamGarden.echo(p))"Quiet Choir   /   Resonator" else "Golden sanctuary   /   Living wax"
         skyNotice && p[11]==0->windGuide()
         p[8]==96->if(p[11]==7)"Nullbloom / lamp seals" else "Gilded Rot / lamp seals"

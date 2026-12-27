@@ -123,6 +123,13 @@ internal class TrailJournal private constructor(
             }
             add(Note("The two territories",text,if(7 in open)22 else 23,open.map { Link.Hunt(it) }))
         }
+        if(river && p[23]>=6 && (guide.claimed(7) || guide.claimed(8))) {
+            val span=if(claim!=null)"90" else "60"
+            add(Note(if(SeamGarden.restored(p))"Dawnwell   ·   Lit" else "Build a Dawnwell",
+                "Find a seam whose regional relic you hold. Stand on its natural floor and place a lamp on each side at foot height, one or two tiles away. Keep the light paths open. " +
+                "Brew on Trail for up to 20 health, an 8-second impact ward and an extra boss life if you call within $span seconds. Mine the lamps to return the seam to the wild.",
+                lampIcon,listOf(Link.Work(0))))
+        }
         if(river)guide.harvest()?.let { add(Note("The ripe seam",it,if(guide.claimed(7))18 else 19,listOf(Link.Work(5)))) }
         stores?.dropped?.let { pack ->
             add(Note("Lost pack","A pack waits at ${pack.x}, ${pack.y}. Stand beside it and open Market to check recovery.",0,listOf(Link.Map,Link.Work(3))))
@@ -153,6 +160,9 @@ internal class TrailJournal private constructor(
         }
         add(Note("Fell and replant   ·   $timber timber","$axe Chop near a trunk. Let it fall and take the logs. Plant on open ground, then stand clear as the seedling grows.",mossIcon,listOf(Link.Work(1))))
         add(Note("A naturalist’s sketchbook","When an animal appears on Trail, open Pack → Field report → Bestiary. Watch for feeding, shelter or a lunge. Opening the book records your observations. Find them again under Discoveries → Field album.",mossIcon))
+        if(river)add(Note("Following a young grazer",
+            "Make two quiet visits to a settled family. Carry a seed back to a stump on its moss bank in dry daylight. Let the herd settle after the axe. When the young one reaches the stump, check Field report and plant through Grove. A working wheel takes priority.",
+            mossIcon,listOf(Link.Work(1))))
         val home=stores?.home
         val shelter=when(home?.label) {
             "Home"->"Your home is at ${home.x}, ${home.y}. Use one timber to rest. Add one moss for stew."

@@ -556,6 +556,7 @@ impl VesperWorld {
         };
         p[10] = (x.wrapping_mul(173)
             ^ frontier
+            ^ if sanctuary::dawnwell(p) { 0x4457_4c31 } else { 0 }
             ^ face.wrapping_mul(486187739)
             ^ band.wrapping_mul(73856093)
             ^ p[17].wrapping_mul(16777619)
