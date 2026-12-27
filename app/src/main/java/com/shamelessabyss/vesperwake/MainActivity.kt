@@ -3273,7 +3273,12 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 else->""
             }
             if(!live())return@execute
-            val next=if(safe()) BuildWindow.read(::read) else null
+            val next=if(safe()) {
+                val shrines=read(WayfirePage.PAGE)?.let { WayfirePage.decode(it) }
+                val rooms=if(shrines==null)emptyList()
+                    else read(Gatehouse.PAGE)?.let { Gatehouse.read(it,shrines.sites) }.orEmpty()
+                BuildWindow.read(rooms,::read)
+            } else null
             post { if(live()){
                 if(accepted>0)tactile()
                 deliver(next,result)
@@ -5175,7 +5180,9 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         val wildScene=WildScene.read(nativeWorldRuntime,nativeWorldSessionId,road?.wild)
         val leviathan=if(BuildConfig.NIGHTFALL) leviathanReader.read(nativeWorldRuntime,nativeWorldSessionId,road) else null
         val fires=if(BuildConfig.NIGHTFALL && road?.expedition==true && road.session==nativeWorldSessionId)
-            wayfireReader.sample(road.session,g.clockTicks,rasterEpoch) { out ->
+            wayfireReader.sample(road.session,g.clockTicks,rasterEpoch,{ out ->
+                nativeWorldRuntime?.waterRoad(road.session,Gatehouse.PAGE,0,RootsPanel.QUERY,out)==0
+            }) { out ->
                 nativeWorldRuntime?.waterRoad(road.session,WayfirePage.PAGE,0,RootsPanel.QUERY,out)==0
             } else null
         val vault=if(BuildConfig.NIGHTFALL && road?.expedition==true && road.session==nativeWorldSessionId &&
@@ -5716,6 +5723,12 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 p.road?.horizon(vkBgBatch,mx,my,cx,cy,u,if(canAnimateField && !weatherMotionReduced)p.clockTicks else 0L,skyDrawn=true)
                 p.road?.verge(vkBgBatch,skyTransit,mx,my,cx,cy,u,p.left,p.top,cols,rows,terrainCells,p.seed,if(canAnimateField && !weatherMotionReduced)p.clockTicks else 0L,detail?.mist ?: 2)
                 p.road?.scenery?.canopy(vkBgBatch,mx,my,cx,cy,u,if(canAnimateField && !weatherMotionReduced)p.clockTicks else 0L)
+                if(sceneMatchesRaster && road?.duel==false && !road.fighting && road.surfaceVisible(p.y)) {
+                    p.fires?.rooms?.let { rooms ->
+                        GatehousePaint.draw(vkBgBatch,rooms,cx,cy,mx,my,u,p.clockTicks,
+                            canAnimateField && !weatherMotionReduced)
+                    }
+                }
                 p.fires?.sites?.forEach { it.draw(vkBgBatch,cx,cy,mx,my,u,p.clockTicks,canAnimateField && !weatherMotionReduced) }
                 p.road?.animal(vkBgBatch,mx,my,cx,cy,u,canAnimateField && !weatherMotionReduced,nativeField=true,
                     homeMark=p.wildScene?.focusMark ?: 0,young=p.wildScene?.focusYoung==true)
@@ -5739,7 +5752,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             val passEffects=(qaPassMask and 4)!=0
             val passHud=(qaPassMask and 8)!=0
             if(passActors)p.road?.scenery?.soil(vkFgBatch,mx,my,cx,cy,u,p.x,p.y,terrainCells,cols,rows,p.left,p.top,
-                if(canAnimateField && !weatherMotionReduced)p.clockTicks else 0L,p.geology)
+                if(canAnimateField && !weatherMotionReduced)p.clockTicks else 0L,p.geology,
+                if(sceneMatchesRaster)p.fires?.rooms.orEmpty() else emptyList())
             if(passActors) vkFgBatch.waylights.blight(p.road?.scenery?.blight)
             if(passEffects) Lanternfen.shadow(vkFgBatch,terrainCells,cols,p.left,p.top,p.lights,
                 strataRef,originX,originY,u,width,height)

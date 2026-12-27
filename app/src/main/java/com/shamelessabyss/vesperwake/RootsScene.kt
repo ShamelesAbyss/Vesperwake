@@ -21,7 +21,8 @@ internal fun RootsPanel.canopy(b:LumenQuadBatch,mx:Float,my:Float,cx:Double,cy:D
 }
 private val tint=intArrayOf(0,0x22578e5a,0x3a884637,0x386e4736,0x74412850,0x66544e68,0x98c15640.toInt(),0x98978491.toInt(),0x7ba9937c,0xf7e09349.toInt(),0x79956759,0x7651617a,0x63758394,0x7747446e,0xf0783732.toInt(),0xb44b3046.toInt(),0xc944334a.toInt(),0xbf373454.toInt(),0xff724234.toInt())
 internal fun RootsPanel.soil(b:LumenQuadBatch,mx:Float,my:Float,cx:Double,cy:Double,u:Float,px:Double,py:Double,
-                             tiles:IntArray,cols:Int,rows:Int,ox:Int,oy:Int,tick:Long,natural:ByteArray?=null){
+                             tiles:IntArray,cols:Int,rows:Int,ox:Int,oy:Int,tick:Long,natural:ByteArray?=null,
+                             rooms:List<Gatehouse> = emptyList()){
     b.waylights.clear()
     if(geology.size!=112 || cols<1 || rows<1 || tiles.size/cols<rows)return
     b.waylights.stage(tiles,natural,cols,rows,ox,oy,px,py,tick)
@@ -89,7 +90,8 @@ internal fun RootsPanel.soil(b:LumenQuadBatch,mx:Float,my:Float,cx:Double,cy:Dou
                     val xx=if(panel(c-1,r))x+.79f*u else x
                     b.gradient(xx,y,xx+.21f*u,y+u,0xffb87849.toInt(),0xff87462d.toInt())
                     b.rect(xx+.07f*u,y+.12f*u,xx+.16f*u,y+.21f*u,0xff312037.toInt())
-                }else if(head){
+                }else if(head && GatehousePaint.window(rooms,col,row)){
+                    // A broken upper panel must not move its window to the sill.
                     b.gradient(x+.14f*u,y+.22f*u,x+.86f*u,y+.85f*u,0xfffaac51.toInt(),0xffffdd89.toInt())
                     b.rect(x+.46f*u,y+.2f*u,x+.54f*u,y+.85f*u,0xff563139.toInt())
                     b.rect(x+.12f*u,y+.48f*u,x+.88f*u,y+.56f*u,0xff563139.toInt())
