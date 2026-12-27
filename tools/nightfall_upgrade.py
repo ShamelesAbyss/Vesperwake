@@ -416,9 +416,37 @@ def exercise(args, adb, wait, tap, tap_id, nodes, position, stock, png, tap_sett
         checkpoint(f"v{first+1}-original-return",hero="Lark",position=saved,inventory=more)
         if first>=17:
             tap("Pack")
+            if first>=25:
+                # The upgraded save is unawakened. Follow its own guidance,
+                # then inspect the Codex without spending the preserved stock.
+                tap_setting("First steps · The Chime")
+                wait("Expedition Journal")
+                wait("Next step")
+                wait("Field guide")
+                checkpoint(f"v{first+1}-journal",hero="Lark")
+                tap("Back")
+                wait("First steps · The Chime")
+                if find(nodes(),"Craft") is None:
+                    tap("More")
+                tap("Craft")
+                tap("Crafting Codex")
+                wait("Craftable now")
+                wait("All stations")
+                checkpoint(f"v{first+1}-codex",hero="Lark")
+                tap("Back")
+                wait("Crafting Codex")
+                if find(nodes(),"Pack") is None:
+                    tap("More")
+                tap("Pack")
+                wait("First steps · The Chime")
             tap_setting("Field report")
-            wait("Wildlife nearby")
-            wait("Sky and shelter")
+            if first>=25:
+                tap("Bestiary",prefix=True)
+                wait("Close bestiary")
+                checkpoint(f"v{first+1}-bestiary",hero="Lark")
+                tap("Close bestiary")
+            read_field(nodes,adb,"Wildlife nearby")
+            read_field(nodes,adb,"Sky and shelter")
             terrain=read_field(nodes,adb,"Rebuilds",prefix=True).get("text","")
             need("parallel" in terrain and "Pans" in terrain,"Missing terrain reading "+terrain)
             checkpoint(f"v{first+1}-field-report",terrain=terrain)
