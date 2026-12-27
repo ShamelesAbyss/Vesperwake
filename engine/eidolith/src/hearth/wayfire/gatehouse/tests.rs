@@ -379,3 +379,53 @@ fn surveying_only_uses_the_unified_terrace_and_never_writes() {
         assert_eq!(before, w.encode_save());
     }
 }
+
+#[test]
+fn the_occupied_watch_shelters_only_the_registered_household() {
+    let mut g = EidolithRuntime::new(Default::default()).unwrap();
+    let sid = g.vesper_decode(&start(-150).encode_save()).unwrap();
+    let x = 91;
+    let [_, y, hand, ..] = row(&g, x);
+    let c = x + hand * 3;
+    gather(&mut g, sid);
+    clear(&mut g, sid, x);
+    walk(&mut g, c);
+    wait(&mut g, 30);
+    build(&mut g, sid, x, c, y, 1);
+    let hp = |game: &EidolithRuntime| game.vesper().roots.hearth.hp;
+    g.vesper_mut().roots.hearth.hp = 78;
+    wait(&mut g, 120);
+    assert_eq!(hp(&g), 78);
+    let camp = g.vesper().roots_frame(6);
+    assert!(g.road_use(sid, camp[1] as u32, 218, 0));
+    let sid = reopen(&mut g);
+    let until = 120 - (g.vesper().clock_ticks % 120) as i32;
+    wait(&mut g, until - 1);
+    assert_eq!(hp(&g), 78);
+    wait(&mut g, 1);
+    assert_eq!(hp(&g), 79);
+    wait(&mut g, 240);
+    assert_eq!(hp(&g), 80);
+    g.vesper_mut().roots.hearth.hp = 65;
+    let until = 120 - (g.vesper().clock_ticks % 120) as i32;
+    wait(&mut g, until - 1);
+    g.vesper_step_tick(0., true);
+    assert_eq!(hp(&g), 65);
+    wait(&mut g, 60);
+    for (height, lift, refit) in [(1, 7, 6), (3, 8, 3)] {
+        set(&mut g, sid, c, y - height, lift);
+        assert_eq!(g.presentation_page(122)[26], 0);
+        wait(&mut g, 120);
+        assert_eq!(hp(&g), 65);
+        set(&mut g, sid, c, y - height, refit);
+        assert_ne!(g.presentation_page(122)[26], 0);
+    }
+    walk(&mut g, x);
+    wait(&mut g, 120);
+    assert_eq!(hp(&g), 65);
+    walk(&mut g, c);
+    let camp = g.vesper().roots_frame(6);
+    assert!(g.road_use(sid, camp[1] as u32, 219, 0));
+    wait(&mut g, 120);
+    assert_eq!(hp(&g), 65);
+}

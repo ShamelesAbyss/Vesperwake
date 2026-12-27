@@ -1,5 +1,53 @@
 # Changelog
 
+## In development · [Vellum 0.0.42](release/v0.0.42.md)
+
+- Keep a recognizable illustration, history and packing advice for visited landmarks beyond the skyline.
+- Follow a recorded place from Discoveries. The map can frame the traveler and destination together without consuming a pin or uncovering unknown terrain.
+- Check the current world and address again before following. Return to the site for a live account of repairs.
+
+## In development · [Starwell 0.0.41](release/v0.0.41.md)
+
+- Light Auroral Net to recover field focus twice as fast on the marked bank. Four navigation instruments give the observatories eight profiles.
+- See two charges on the remapped Attack button while wielding a staff. The existing Hook control remains available in the field.
+- Keep aim live during a valid press and cancel a held hunt skill when the displayed action changes.
+
+## In development · [Glint 0.0.40](release/v0.0.40.md)
+
+- Read the small teal shield on the life plaque to tell when your footing is protected. The crossing itself can stay lit while you are below it.
+- Correct a Steady Touch drag that could keep the previous tile selected while walking.
+- Reuse the HUD layout between changes. Preserve remapped controls and keep the shield clear of the boss display.
+
+## In development · [Prismway 0.0.39](release/v0.0.39.md)
+
+- Restore both lamps to connect Lantern Supper and Vitrial Road. One obstruction breaks the line. Clearing it brings the light back.
+- Soften patrol hits and wildlife lunges while standing at crossing level. The game checks the ground, lamps and intervening blocks when the attack lands.
+- Look for glass belfries, horns and tuned pipes. The Journal explains what the light protects.
+
+## In development · [Highbough 0.0.38](release/v0.0.38.md)
+
+- Follow the pennant to a fir pavilion, needle watch or seedpod lodge at Moonfir Grove.
+- Restore the lamp to lower a rescue hammock. Empty either orchard pile under its light to collect two seeds while space lasts.
+- Read the actual timber and seed gains after a Smart Cursor or Grove pickup. Partial loads leave the remaining pile in place.
+
+## In development · [Hearthward 0.0.37](release/v0.0.37.md)
+
+- Designate a cleared and restored guild room as a home from Camp.
+- See masonry, tide and clifftop towers with different crown silhouettes, lights and pennants.
+- Rest to 80 life on a safe floor. Removing a panel or roof stone ends the extra shelter.
+
+## In development · [Sightglass 0.0.36](release/v0.0.36.md)
+
+- Find the seaward wreck in eight Dreadtide silhouettes.
+- Raise the diver with a repaired winch, then follow the green fishing line to haul copper without spending a Lumen.
+- Check the actual price before hauling. Losing the beacon cancels a stale discount.
+
+## In development · [Bellfoundry 0.0.35](release/v0.0.35.md)
+
+- Use five earned braces to reach the star seal in Unified worlds.
+- Read the next ledge, steer across the gap and catch long gusts with a short tap.
+- See the state of the real pier in each ring. An intact arrival can sound a directional chime.
+
 ## In development · [Capstan 0.0.34](release/v0.0.34.md)
 
 - Light the Lantern Supper bank with the first catch to draw the next fish sooner.

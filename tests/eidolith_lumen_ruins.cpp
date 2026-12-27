@@ -11,8 +11,134 @@ struct Instance {
     float x0,y0,x1,y1,u0,v0,u1,v1,tr,tg,tb,ta,br,bg,bb,ba;
     unsigned flags;
 };
+
+static void skyShelves(){
+    using namespace eidolith::lumen;
+    constexpr unsigned limit=230;
+    using Pose=std::array<Instance,limit+1>;
+    using Mask=std::array<bool,140*88>;
+    std::array<Mask,6> outlines{};
+    Pose out{},origin{},legacy{},summit{};
+    unsigned peak=0,poses=0;
+    // At 20 px per tile the roof and both piers fit entirely. Rasterise
+    // the unlit exterior without tint, the dial, the haze or the piers.
+    for(int state=0;state<4;++state)for(int shelf=0;shelf<=5;++shelf) {
+        Instance q{70,170,20,0,1,-1,40,float(4+state),float(0x534b03),0,-75,180,float(shelf),0,0,0,7};
+        unsigned framesize=0;
+        for(int t=0;t<240;++t){
+            q.y1=float(t);
+            out[limit].flags=0xface;
+            const unsigned n=drawRuin(q,out.data(),limit,140,180);
+            assert(n>0 && n<limit && out[limit].flags==0xface);
+            peak=std::max(peak,n);
+            ++poses;
+            if(!t){
+                origin=out;
+                framesize=n;
+                if(!shelf)legacy=out;
+                if(state<2)assert(!std::memcmp(out.data(),legacy.data(),n*sizeof(Instance)));
+                if(state>=2){
+                    // Haze, both five-stone legs, the lintel and the
+                    // original pair of curved supports are unchanged.
+                    assert(n>78 && !std::memcmp(out.data(),legacy.data(),78*sizeof(Instance)));
+                    if(shelf==5){
+                        if(state==2)summit=out;
+                        else assert(!std::memcmp(out.data(),summit.data(),n*sizeof(Instance)));
+                    }
+                }
+            }
+            assert(n==framesize);
+            if(state!=3 || shelf==5)assert(!std::memcmp(out.data(),origin.data(),n*sizeof(Instance)));
+            else if(t==40)assert(std::memcmp(out.data(),origin.data(),n*sizeof(Instance))!=0);
+            for(unsigned j=0;j<n;++j){
+                const auto& a=out[j];
+                assert(!a.flags && a.x0<a.x1 && a.y0<a.y1 && a.ta>=0 && a.ta<=1 && a.ba>=0 && a.ba<=1);
+                // Only the existing translucent gust may cross the steering
+                // channel below the lintel. A summit has no outbound gust.
+                if(j>=78 && a.y1>120.f && a.x0<79.f && a.x1>61.f)
+                    assert(state==3 && shelf<5 && a.ta==0.f && a.ba<1.f);
+                if(t==0 && state==2 && j>=78) {
+                    for(int y=int(a.y0+.5f);y<std::min(88,int(a.y1+.5f));++y)
+                        for(int x=int(a.x0+.5f);x<int(a.x1+.5f);++x)
+                            if(x<36 || x>=104)outlines[shelf][y*140+x]=true;
+                }
+            }
+        }
+        for(float offset:{-42.f,0.f,140.f,179.f})for(unsigned cap:{0u,1u,33u,95u,229u,230u}){
+            q.x0=offset;
+            out[cap].flags=0xface;
+            assert(drawRuin(q,out.data(),cap,140,180)<=cap && out[cap].flags==0xface);
+        }
+    }
+    unsigned closest=140*88;
+    for(unsigned i=1;i<6;++i)for(unsigned j=0;j<i;++j){
+        unsigned difference=0;
+        for(unsigned k=0;k<outlines[i].size();++k)
+            difference+=outlines[i][k]!=outlines[j][k];
+        closest=std::min(closest,difference);
+    }
+    assert(closest>=100);
+    // The lower bell also carries a tier in some worlds. Do not restyle
+    // it. Unknown and fractional upper tags retain the round instrument.
+    for(float flags:{3.f,7.f,11.f}){
+        Instance q{70,170,20,40,1,-1,40,flags,0,0,0,0,0,0,0,0,7};
+        auto n=drawRuin(q,origin.data(),limit,140,180);
+        for(float tag:{-1.f,.5f,1.f,2.f,3.f,4.f,5.f,6.f,21.f}){
+            if(flags==7.f && tag>=1.f && tag<=5.f)continue;
+            q.br=tag;
+            assert(drawRuin(q,out.data(),limit,140,180)==n);
+            assert(!std::memcmp(origin.data(),out.data(),n*sizeof(Instance)));
+        }
+    }
+    printf("Sky shelves %u poses, %u / %u quads, closest outer profiles differ by %u pixels at 20px.\n",
+           poses,peak,limit,closest);
+}
+
+static void pearlBeacon(){
+    using namespace eidolith::lumen;
+    constexpr unsigned limit=170;
+    using Pose=std::array<Instance,limit+1>;
+    Pose out{},initial{},broken{};
+    unsigned peak=0,brokenSize=0;
+    for(int depth:{4,5,6})for(int side:{-1,1,0})for(int state=0;state<4;++state){
+        // side 0 fills the entire depth strip to exercise the upper bound.
+        Instance q{520,380,20,0,3,-1,-float(depth),float(state),0,0,0,0,0,0,0,0,7};
+        unsigned water=0;
+        float* packed[]={&q.tr,&q.tg,&q.tb,&q.ta,&q.br,&q.bg,&q.bb};
+        for(int j=0;j<14;++j)if(!side || (j-6)*side>-3){
+            *packed[j/2]+=float(depth<<((j%2)*8));
+            water+=5;
+        }
+        unsigned shell=0;
+        for(int tick=0;tick<240;++tick){
+            q.y1=float(tick);
+            out[limit].flags=0xfade;
+            const unsigned n=drawRuin(q,out.data(),limit,1040,850);
+            assert(n<limit && n>water && out[limit].flags==0xfade);
+            peak=std::max(peak,n);
+            if(!tick){
+                initial=out;
+                shell=n-water;
+                if(state==0){brokenSize=shell;broken=out;}
+                if(state==1){
+                    assert(shell==brokenSize);
+                    assert(!std::memcmp(broken.data(),out.data(),shell*sizeof(Instance)));
+                }
+            }
+            // Exclude the two haze quads and the independently moving sea.
+            assert(n==shell+water);
+            for(unsigned i=2;i<shell;++i)assert(out[i].x1<=520 || out[i].x0>520);
+            bool moved=std::memcmp(out.data(),initial.data(),shell*sizeof(Instance))!=0;
+            assert(moved==(state==3 && tick!=0));
+        }
+    }
+    printf("TRL1 pearl beacon peak %u / %u across both coasts and a full depth strip\n",peak,limit);
+}
+
 int main(){
     using namespace eidolith::lumen;
+    skyShelves();
+    pearlBeacon();
     std::array<Instance,kTrailAllowance+1> out{};
     // The second bell and its route pennant use the existing TRL1 budget.
     unsigned bellPeak=0;

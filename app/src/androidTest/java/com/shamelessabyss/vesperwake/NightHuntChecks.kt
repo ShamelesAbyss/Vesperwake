@@ -40,6 +40,22 @@ internal object NightHuntChecks {
         val answer=hunt(phase=2,revision=4602,timer=8)
         val opening=hunt(phase=3,kind=7,revision=4603)
         val bloom=SkillTap(263,19,5,opening)
+        // Check the gesture before a SkillTap is made from the release frame.
+        // Releasing Briar bloom on a new windup must never spend an arrow.
+        val held=HookPress(9,5,opening)
+        check(!held.admits(first,5) && !HookPress(9,5,first).admits(opening,5))
+        check(!held.admits(opening,6) && !HookPress(9,5,hunt(session=6)).admits(first,5))
+        val stick=HookPress(9,5,first)
+        check(!stick.admits(hunt(ready=false),5) && !HookPress(9,5,hunt(ready=false)).admits(first,5))
+        check(!stick.admits(hunt(kind=4),5) && !stick.admits(hunt(boss=2),5))
+        check(!stick.admits(hunt(revision=3602),5) && !stick.admits(hunt(phase=2),5))
+        val moved=hunt(timer=4).also { it.wild!![2]=100 }
+        check(stick.admits(moved,5) && huntCastPoint(moved.wild,false,null)==WorldPoint(6.25,4.75))
+        check(HookPress(-1,5,opening).admits(opening,5)) // TalkBack click
+        val field=hunt(phase=0,kind=6)
+        val hook=HookPress(9,5,field)
+        check(hook.admits(hunt(phase=0,kind=6,revision=3603,ready=false),5))
+        check(!hook.admits(first,5) && !stick.admits(field,5))
         check(spell.matches(hunt(timer=5)) && !spell.matches(answer))
         check(!spell.matches(hunt(kind=4)) && !spell.matches(hunt(revision=4601)))
         check(!spell.matches(hunt(ready=false)) && !spell.matches(hunt(boss=2)))

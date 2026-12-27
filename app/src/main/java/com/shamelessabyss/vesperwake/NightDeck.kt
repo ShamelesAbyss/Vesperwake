@@ -34,6 +34,7 @@ internal class NightDeck(context:Context,private val portrait:HeroPreview,privat
     }
     private val health=AureliaHud()
     private val dial=AureliaDial()
+    private val staff=StarwellDial()
     private val weapons=intArrayOf(1,2,13,14,15,16,23,26,27,28)
     private var shownKit=-1
     private var opacity=100
@@ -106,13 +107,15 @@ internal class NightDeck(context:Context,private val portrait:HeroPreview,privat
             else -> 0
         }
         tray.combat(action,left,recoveryMax)
-        if(shownKit!=action || cueChanged){
+        val oldCharge=staff.caption
+        if(staff.update(road,armed))invalidate()
+        if(shownKit!=action || cueChanged || oldCharge!=staff.caption){
             shownKit=action
             use.background.level=action
             use.tooltipText=when(action) {
                 0->"Use · Mine"
                 in 101..104->"Use · Place "+mode.name.lowercase()
-                else->if(opening==null)"Use · Attack" else "Attack · "+opening.instruction()
+                else->if(opening==null)staff.label else "Attack · "+opening.instruction()
             }
             // Preserve the accessible action name and announce its mode separately.
             if(android.os.Build.VERSION.SDK_INT>=30) use.stateDescription=use.tooltipText
@@ -265,6 +268,10 @@ internal class NightDeck(context:Context,private val portrait:HeroPreview,privat
                 canvas.drawArc(x-r,y-r,x+r,y+r,-90f,360f*recovery/recoveryMax,false,stroke)
             }
         } else rim(canvas,use,recovery.toFloat()/recoveryMax,0xffffc675.toInt())
+        if(use.visibility==VISIBLE && staff.energy>=0 && counter==0) {
+            staff.draw(canvas,use.left+use.width*.5f,use.top+use.height*.5f,
+                minOf(use.width,use.height).toFloat(),use.alpha)
+        }
         dial.draw(canvas,use)
         rim(canvas,interact)
         drawCue(canvas)

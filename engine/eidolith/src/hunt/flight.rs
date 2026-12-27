@@ -139,6 +139,7 @@ impl VesperWorld {
     // The same gate drives the lit skill on the Android deck and admission.
     pub(crate) fn flight_report(&self, out: &mut [i32; 28]) {
         let Some(a) = self.wild.hunt.as_ref().filter(|a| matches!(a.state, 1..=3)) else {
+            out[24] = self.field_staff_word();
             return;
         };
         let (kind, ready) = a.skill(self.roots.kit.cast_kind(), self.clock_ticks);

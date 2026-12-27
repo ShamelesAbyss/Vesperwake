@@ -1817,6 +1817,38 @@ class MainActivity : Activity(), MenuSaveOwner {
                 nativeControl("Cycle profile",""){field.cursor.cycle();deck?.requestLayout()})
             val mount=nativeControl("Mount","") { field.skill(260) }
             val saddle=SaddleButton(mount,field::saddlePress,field::requestEvade)
+            var heldHook:HookPress?=null
+            var releasedHook:HookPress?=null
+            val hook=nativeControl("Hook","") {
+                // Keyboard and accessibility clicks have no preceding touch.
+                field.skill(259,releasedHook ?: field.hookPress(-1))
+            }
+            val slop=ViewConfiguration.get(this).scaledTouchSlop
+            hook.setOnTouchListener { v,e ->
+                fun cancel() { heldHook=null;v.isPressed=false }
+                when(e.actionMasked) {
+                    MotionEvent.ACTION_DOWN -> {
+                        heldHook=field.hookPress(e.getPointerId(0))
+                        v.isPressed=heldHook!=null
+                    }
+                    MotionEvent.ACTION_CANCEL -> cancel()
+                    else -> heldHook?.let { stamp ->
+                        val i=e.findPointerIndex(stamp.pointer)
+                        if(i<0 || e.getX(i) !in -slop.toFloat()..(v.width+slop).toFloat() ||
+                            e.getY(i) !in -slop.toFloat()..(v.height+slop).toFloat())cancel()
+                        else if((e.actionMasked==MotionEvent.ACTION_UP || e.actionMasked==MotionEvent.ACTION_POINTER_UP) &&
+                            e.actionIndex==i) {
+                            val click=v.isPressed && e.flags and MotionEvent.FLAG_CANCELED==0
+                            cancel()
+                            if(click) {
+                                releasedHook=stamp
+                                try { v.performClick() } finally { releasedHook=null }
+                            }
+                        }
+                    }
+                }
+                true
+            }
             field.openActions={ kind->when(kind){
                 FieldChoice.BUILD->openBuildDesk()
                 FieldChoice.TRADE->showMerchant()
@@ -1831,7 +1863,7 @@ class MainActivity : Activity(), MenuSaveOwner {
                 nativeControl("Pack","▣") { showNightPack() },
                 nativeControl("Pause","Ⅱ") { showPanel(Panel.PAUSE) },
                 jumpButton,use,guardButton,
-                nativeControl("Hook","") { field.skill(259) },
+                hook,
                 mount,
                 nativeControl("Ward","") { field.skill(261) },
                 hand,aux,field.cursor) { field.arrangeDeck(it) }
@@ -1926,7 +1958,7 @@ class MainActivity : Activity(), MenuSaveOwner {
         }
         super.onSaveInstanceState(state)
     }
-    private fun showNightMap() {
+    private fun showNightMap(follow:NightHeading?=null) {
         val owner=field
         if(dialog==null && !owner.gameplayAllowed) return
         releaseModalReads()
@@ -1944,7 +1976,7 @@ class MainActivity : Activity(), MenuSaveOwner {
         playCue(GlassCue.UI)
         presentModal(win,Panel.SURVEY)
         if(live()) {
-            map.place()
+            map.place(follow)
             owner.readNightStores { stores ->
                 if(live()) { owner.nightChart.stores(stores); map.refresh() }
             }
@@ -2092,6 +2124,11 @@ class MainActivity : Activity(), MenuSaveOwner {
             NightPack.Action.JOURNAL -> showPanel(Panel.JOURNAL)
             NightPack.Action.CRAFT -> showPanel(Panel.WORKSHOP)
         } }
+        sheet.onFollow={ session,place ->
+            val accepted=live() && owner.nightChart.followJournal(session,owner.packRoad(),place)
+            if(accepted)showNightMap(place)
+            accepted
+        }
         sheet.onRoad={ session,page -> if(live()) {
             if(page==3)showMerchant() else {
                 owner.navigatePackTab(session,page)
@@ -2857,11 +2894,18 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         else if(cursor.finish(dx,dy,mode==Tile.AIR))requestUse()
         cursor.release()
     }
-    fun skill(verb:Int) {
+    private var drawnHook:WaterRoad?=null
+    fun hookPress(pointer:Int):HookPress? {
+        val shown=drawnHook ?: return null
+        if(!gameplayAllowed || !atPlayerCamera() || shown.session!=nativeWorldSessionId)return null
+        return HookPress(pointer,controlsGeneration,shown)
+    }
+    fun skill(verb:Int,press:HookPress?=null) {
         if(!gameplayAllowed || !atPlayerCamera())return
         val hero=latest
         if(verb==262 && hero?.road?.duel!=true){guard.set(1);return}
         val road=hero?.road ?: return
+        if(verb==259 && press?.admits(road,controlsGeneration)!=true)return
         val action=if(verb==259 && road.duel)263 else verb
         val input=resolvedControls(if(action==263) hero else null)
         val vector=when {
@@ -3658,7 +3702,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             rt.waterRoad(sid,EmberWindow.PAGE,0,RootsPanel.QUERY,rootsScratch)==0)
             EmberWindow.read(rootsScratch,wild) else null
         val marks=if(sites==null)emptyList() else world?.let { g ->
-            horizonWindow.sample(sid,g.clockTicks,floor(g.x).toInt(),g.terrainEpoch,sites.mask) { out ->
+            horizonWindow.sample(sid,g.clockTicks,floor(g.x).toInt(),g.terrainEpoch,sites.mask,g.isGrounded) { out ->
                 rt.waterRoad(sid,HorizonWindow.PAGE,0,RootsPanel.QUERY,out)==0
             }
         }.orEmpty()
@@ -4517,8 +4561,13 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     }
                     // Only acknowledge an accepted, paid command. The worker owns
                     // expiry so pausing cannot consume the time to read it.
-                    receiptPage=when(verb) { 155,156 -> 2; 265,266 -> 6; else -> 3 }
+                    receiptPage=when(verb) { 125 -> 1; 155,156 -> 2; 265,266 -> 6; else -> 3 }
                     coastReceipt=when(verb) {
+                        125 -> action.roots?.takeIf { it.page==1 }?.let {
+                            if(nativeWorldRuntime?.waterRoad(action.session,1,0,RootsPanel.QUERY,roadBuffer)==0)
+                                RootsPanel.logReceipt(it.p,roadBuffer)
+                            else null
+                        }
                         265 -> "Span raised   /   Jump up, press down to drop"
                         266 -> "Span reclaimed   /   +3 timber"
                         155,156 -> "Seam fired   /   +"+kotlin.math.abs(action.roots!!.p[9])+" Lumen"
@@ -5330,7 +5379,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         cursor.cancel();attackTap.set(null);presentedBuild=null;ability.clear()
         evadeRequest.set(null)
         overlayPointer=-1
-        promptOwner=null; roadDown=null; roadTarget=null; roadPointer=-1; roadTap.set(null)
+        promptOwner=null; drawnHook=null; roadDown=null; roadTarget=null; roadPointer=-1; roadTap.set(null)
         clearSwitchback()
         newBuildAim()
         revokeWispInput()
@@ -6277,6 +6326,11 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                             cursor.patrol!=null -> "Tracking   /   Guard as the bolt arrives"
                             else -> "Weapon drawn   /   Hold lock to sheathe"
                         } else null
+                    // The manual Trail view and live encounter controls expire independently
+                    // of player motion. Blank space in ordinary exploration has no touch region.
+                    val trail=road?.roots?.page==0 && (road.actionable || road.fieldNotice ||
+                        android.os.SystemClock.uptimeMillis()<trailOpenUntil)
+                    val quiet=road?.roots?.dead==false && !trail
                     val status=(p.saveNotice ?: fire?.receipt ?: stance ?: note?.visual ?: watchHint ?: bearing ?: wetHint ?: road?.takeIf {
                         it.roots?.open==true || it.duel || it.fighting || it.fieldNotice || it.skyNotice
                     }?.let { activeRoad ->
@@ -6284,17 +6338,12 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                         if(activeRoad.duel || (activeRoad.wild?.get(5) ?: 0) in 8..9) line
                         else p.coastReceipt ?: line?.takeUnless {
                             (activeRoad.roots?.open==true && it==activeRoad.roots.detail) ||
-                                (activeRoad.displaysSkyGuide(it) && !p.exhausted && p.bell?.site==null &&
+                                (activeRoad.displaysSkyGuide(it,!quiet) && !p.exhausted && p.bell?.site==null &&
                                     motionContextCurrent && atPlayerCamera() && !lumenOverlay.isOpen)
                         }
                     }
                         ?: statusLine.takeIf { p.target!=null || building!=null || p.mineNotice!=null ||
                             p.exhausted || wispArmed || committed!=null || lastStepHint!=null || shownCamp!=null }).orEmpty().take(62)
-                    // The manual Trail view and live encounter controls expire independently
-                    // of player motion. Blank space in ordinary exploration has no touch region.
-                    val trail=road?.roots?.page==0 && (road.actionable || road.fieldNotice ||
-                        android.os.SystemClock.uptimeMillis()<trailOpenUntil)
-                    val quiet=road?.roots?.dead==false && !trail
                     val rt=if(spec?.upper==true) edge*2+gap*3 else edge+gap*2
                     if(BuildConfig.NIGHTFALL && age>=250 && !p.exhausted && p.warning==null &&
                         p.bell?.site==null && road?.duel!=true && p.target==null && building==null &&
@@ -6414,12 +6463,13 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             cursor.camera(cx,cy,mx,my,u,p.road)
             onPortraitKit?.invoke(p.road?.scenery)
             presentedChoice(p.road,p)
+            drawnHook=p.road
             onCombatHud?.invoke(p.road,p.resolve,p.lumen,p.leviathan,shownAim)
             if(BuildConfig.NIGHTFALL && p.road?.session==nativeWorldSessionId && gameplayAllowed &&
                 p.wildlifeLifecycle==wildlifeLifecycle && p.wildlifeMenu==menuGate.revision &&
                 p.wildlifeViewport==viewportGate.revision && hasWindowFocus() && isShown &&
                 p.bell==null && p.warning==null && !p.exhausted && !lumenOverlay.isOpen && atPlayerCamera())
-                horizonSound.approach(p.road,p.clockTicks,p.x,p.y,p.leviathan,p.fires?.rooms.orEmpty(),shownDrum)?.let(onLandmarkSound)
+                horizonSound.approach(p.road,p.clockTicks,p.x,p.y,p.leviathan,p.fires?.rooms.orEmpty(),shownDrum,p.grounded)?.let(onLandmarkSound)
             notices?.present(oath?.world ?: noticeWorld,p.seed,p.road,p.clockTicks,p.earth,p.moss,p.lumen,p.stone,p.seamNote)
             if(BuildConfig.NIGHTFALL && active && !menuGate.open && viewportPlaying && atPlayerCamera())
                 nightChart.observe(nativeWorldSessionId,p.clockTicks,p.x,p.y,p.rasterEpoch,

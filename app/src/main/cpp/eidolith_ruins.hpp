@@ -87,8 +87,14 @@ template<class Q> unsigned drawRuin(const Q& q,Q* dst,unsigned room,float width,
         pier(-1,0,intact?5:2);
         pier(1,0,intact?5:1);
         if(!intact)return used;
+        // WaterRoad.horizon copies TRL1[20..26] into floats 8..14. Only
+        // the upper bell owns a shelf number in word 24. Older poses and
+        // unrecognised tags retain the original round instrument.
+        const int shelf=q.br>=1.f && q.br<=5.f && std::floor(q.br)==q.br?int(q.br):0;
+        const bool summit=shelf==5;
+        const bool turning=lit && !summit;
         const unsigned moon=0xffb4cdff, silver=0xffede9ff;
-        const float turn=lit?t:0.f;
+        const float turn=turning?t:0.f;
         rect(-1.33f,-2.88f,2.66f,.29f,dark);
         rect(-1.24f,-2.84f,2.48f,.06f,moon);
         for(int side:{-1,1}) {
@@ -101,24 +107,132 @@ template<class Q> unsigned drawRuin(const Q& q,Q* dst,unsigned room,float width,
             rect(side*.81f-.04f,-6,.08f,1.3f,moon);
         }
         const float ox=0,oy=-5.35f;
-        for(int i=0;i<40;++i) {
-            float a=i*.15707963f;
-            float x=ox+1.4f*std::cos(a), y=oy+1.4f*std::sin(a);
-            rect(x-.13f,y-.13f,.26f,.26f,dark);
-            rect(x-.07f,y-.07f,.14f,.14f,i%5?moon:brass);
+        if(!shelf) {
+            for(int i=0;i<40;++i) {
+                float a=i*.15707963f;
+                float x=ox+1.4f*std::cos(a), y=oy+1.4f*std::sin(a);
+                rect(x-.13f,y-.13f,.26f,.26f,dark);
+                rect(x-.07f,y-.07f,.14f,.14f,i%5?moon:brass);
+            }
+        } else {
+            // Ten architectural pixels to a tile, measured from the axle.
+            // Keep the steering lane below the dial open. The two sides
+            // spend at most 30 strokes and the four cast quarters use 56.
+            constexpr unsigned jade=0xff438c82, bud=0xffff94b1, sky=0xff62c8eb,
+                violet=0xff855ac5, gold=0xffce784c;
+            const unsigned gem=turning?blue:brass;
+            auto cut=[&](int x,int y,int w,int h,unsigned c,unsigned end=0u) {
+                rect(x*.10f,oy-(y+h)*.10f,w*.10f,h*.10f,c,end);
+            };
+            for(int s:{-1,1}) {
+                auto flank=[&](int x,int y,int w,int h,unsigned c,unsigned end=0u) {
+                    cut(s<0?-x-w:x,y,w,h,c,end);
+                };
+                switch(shelf) {
+                    case 1: // Cloudgardens. Flowering vines cup the dial.
+                        flank(13,-8,5,18,jade,dark);
+                        for(int i=0;i<3;++i) {
+                            int a=15+i*3,b=-8+5*i;
+                            flank(a,b,5,3,jade,dark);
+                            flank(a+2,b+2,5,3,blue,jade);
+                            flank(a+5,b+4,3,2,0xffbfef87,jade);
+                        }
+                        flank(14,8,3,6,jade);
+                        flank(12,13,7,3,bud,gold);
+                        flank(14,12,3,6,silver,bud);
+                        flank(14,14,3,2,gem);
+                        flank(13,-10,3,3,bud,jade);
+                        break;
+                    case 2: // Zephyr Isles. Lift feathers with bronze shafts.
+                        for(int i=0;i<4;++i) {
+                            int h=7-4*i,w=16-2*i;
+                            flank(12,h,w,4,rock,dark);
+                            flank(13,h+1,w-1,3,i%2?moon:silver,sky);
+                            flank(12+w,h+2,4,3,silver,sky);
+                        }
+                        flank(13,-7,3,13,brass,gold);
+                        flank(12,0,5,4,rock,dark);
+                        flank(13,1,3,2,gem);
+                        break;
+                    case 3: // Empyrean Cities. A pair of arcaded observatories.
+                        flank(12,-9,12,3,brass,rock);
+                        flank(14,-6,8,19,0xff9e6170,dark);
+                        flank(14,-6,2,19,gold,rock);
+                        flank(13,12,10,3,silver,gold);
+                        flank(15,15,6,3,brass,gold);
+                        flank(17,18,2,5,silver,gold);
+                        for(int i=0;i<3;++i) {
+                            flank(16,-5+i*6,4,5,dark);
+                            flank(17,-5+i*6,2,4,gem,gold);
+                            flank(16,-6+i*6,4,1,brass);
+                        }
+                        break;
+                    case 4: // Thunderwreath. Forks of cobalt between iron teeth.
+                        flank(14,-8,5,17,violet,dark);
+                        for(int i=0;i<4;++i) {
+                            int x=17+2*i;
+                            flank(x,5+3*i,4,6,rock,dark);
+                            flank(x,7+3*i,2,4,moon,violet);
+                            flank(16+2*i,-4-2*i,4,4,violet,dark);
+                        }
+                        flank(15,0,10,2,silver,sky);
+                        flank(22,1,5,2,sky,violet);
+                        break;
+                    default: // Astral Frontier. The still seal of the summit.
+                        flank(11,-1,18,2,silver,brass);
+                        flank(13,-3,7,6,brass,violet);
+                        flank(24,-2,3,4,silver);
+                        for(int i=0;i<4;++i) {
+                            flank(10+2*i,8+2*i,3,4,moon,violet);
+                            flank(10+2*i,-11-2*i,3,4,violet,moon);
+                        }
+                        flank(17,15,5,1,silver);
+                        flank(19,13,1,5,brass);
+                        flank(18,-15,3,1,silver);
+                        flank(19,-16,1,3,brass);
+                        break;
+                }
+            }
+            struct Course { int x,y,w,h; };
+            // A hand-stepped arch, with two wider shoulders on the city
+            // tiers. Omit coincidence at the horizontal and vertical axes.
+            constexpr Course arc[]={{0,14,5,1},{5,13,2,1},{7,12,2,1},{9,10,2,2},
+                                    {11,8,2,2},{13,5,1,3},{14,0,1,5}};
+            constexpr Course keystone[]={{0,14,8,1},{8,13,2,1},{10,12,2,1},{12,10,1,2},
+                                         {13,8,1,2},{14,4,1,4},{14,0,1,4}};
+            const auto* courses=shelf==3 || shelf==5?keystone:arc;
+            const unsigned rim=shelf==1?0xffb4e797:shelf==2?sky:shelf==3?brass:shelf==4?0xffbd9eff:silver;
+            for(int pass:{0,1})for(int i=0;i<7;++i) {
+                auto p=courses[i];
+                int pad=1-pass;
+                for(int s:{-1,1})for(int j:{-1,1}) {
+                    cut((s<0?-p.x-p.w:p.x)-pad,(j<0?-p.y-p.h:p.y)-pad,p.w+2*pad,p.h+2*pad,
+                        !pass?dark:i==3?gem:rim);
+                }
+            }
         }
-        for(int i=0;i<28;++i) {
+        if(!summit)for(int i=0;i<28;++i) {
             float a=turn+i*.22439948f;
             float x=std::cos(a)*1.24f, y=std::sin(a)*.43f;
             rect(x-.075f,oy+y-.32f*x-.06f,.15f,.12f,i==0?brass:0xff8277bd);
         }
-        orb(0,oy,lit?blue:edge);
-        float satellite=turn+.9f;
-        orb(1.4f*std::cos(satellite),oy+1.4f*std::sin(satellite),lit?brass:moon);
+        if(summit) {
+            for(int s:{-1,1})for(int j:{-1,1})for(int i=0;i<8;++i) {
+                float x=s*(.15f+.12f*i),y=j*(.99f-.12f*i);
+                rect(x-.095f,oy+y-.095f,.19f,.19f,i%2?brass:silver);
+            }
+            rect(-.09f,oy-2.25f,.18f,3.6f,silver,brass);
+            rect(-.69f,oy-.08f,1.38f,.16f,brass);
+            orb(0,oy,silver);
+        } else {
+            orb(0,oy,lit?blue:edge);
+            float satellite=turn+.9f;
+            orb(1.4f*std::cos(satellite),oy+1.4f*std::sin(satellite),lit?brass:moon);
+        }
         rect(-.05f,-4,.10f,.79f,brass);
-        rect(-.28f,-3.52f,.56f,.32f,rock,lit?brass:moon);
-        rect(-.35f,-3.21f,.7f,.14f,lit?silver:edge);
-        if(lit)for(int i=0;i<12;++i){
+        rect(-.28f,-3.52f,.56f,.32f,rock,turning?brass:moon);
+        rect(-.35f,-3.21f,.7f,.14f,turning?silver:edge);
+        if(turning)for(int i=0;i<12;++i){
             float p=std::fmod(phase*2+i/12.f,1.f);
             rect(std::sin(turn+i)*.55f,-p*7,.065f,.37f,0x0084edff,0xcab0f9ff);
         }
@@ -189,11 +303,32 @@ template<class Q> unsigned drawRuin(const Q& q,Q* dst,unsigned room,float width,
         const float sea=q.u1;
         pier(-1,q.v0+1,intact?11:3);pier(1.7f,0,5);
         if(intact){
-            float y=q.v0-4.8f;
-            rect(-1.7f,y-.8f,1.4f,.74f,dark);
-            rect(-1.43f,y-.7f,.86f,.51f,lit?brass:rock);
-            for(int i=0;i<5;++i)rect(-1.99f+i*.16f,y-.83f-i*.14f,2.f-.32f*i,.17f,0xff24616b);
-            if(lit)orb(-1,y-.5f,brass);
+            // Offshore lantern. The keeper's cage rises from the real
+            // western pier, clear of the centre where the diver stands.
+            const float y=q.v0-4.8f;
+            constexpr unsigned verdigris=0xff36767b;
+            rect(-1.68f,y-.35f,1.36f,.65f,dark);
+            rect(-1.83f,y+.01f,1.66f,.16f,verdigris,dark);
+            rect(-1.89f,y-.09f,1.78f,.1f,brass,edge);
+            rect(-1.72f,y-1.09f,1.44f,1.f,dark);
+            rect(-1.52f,y-.99f,1.04f,.8f,lit?blue:verdigris,lit?verdigris:dark);
+            for(int side:{-1,1}){
+                rect(-1.05f+side*.62f,y-1.02f,.1f,.9f,brass,edge);
+                rect(-1.07f+side*.79f,y-1.59f,.14f,.52f,verdigris,dark);
+                rect(-1.08f+side*.79f,y-1.62f,.16f,.13f,brass);
+            }
+            for(int i=0;i<5;++i){
+                const float x=-1.98f+i*.16f, top=y-1.2f-i*.14f;
+                rect(x,top,1.96f-.32f*i,.18f,verdigris,0xff193950);
+                rect(x,top,.19f,.09f,i%2?edge:brass);
+            }
+            rect(-1.06f,y-2.1f,.12f,.36f,dark);
+            rect(-1.16f,y-2.16f,.32f,.17f,brass,edge);
+            if(lit){
+                const float lens=-1.f+.29f*std::cos(t);
+                orb(lens,y-.59f,brass);
+                rect(lens-.045f,y-.97f,.09f,.76f,0xffffffff,0x87ffffbf);
+            }
         }
         for(int i=0;i<14;++i){
             const float depth=float((int(v[8+i/2])>>(8*(i%2)))&255);

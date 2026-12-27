@@ -171,6 +171,30 @@ Fit that first light into the empty ring two steps west and four above the groun
 
 **Tiny 142** · Repair First Light Below, reopen and work the west copper seam at (38, 16). A mint clutch and a lifting weight show which drum helps the pick. With reduced motion, look for the mint clutch alone. Breaking a support removes the assist. A quiet, visible drum can make one soft sound on the working side. Combat and other landmark sounds take priority. The sound shares the effects and ambience controls.
 
+## The five wind bells
+
+In Unified worlds, the forked flag at Wind Bells marks the start of a real ascent. Bring five blocks of earth, moss or stone. Center under the vane and use **Brace**. The repaired star moves. Ride the gust straight up and steer over the first lip. Stand in the center of each new ring, fit one block and ride again. A damaged three-stone pier needs a repair before the next launch. Pulling a brace back out disables the gust.
+
+Watch the short instruction under the compass. On long climbs, stay over the bell to catch another gust. **Edge** points you just outside the next lip. Wait there until **Steer** points you over the stone. Release the stick above the center. Your feet still need to clear the rock. A quiet chime can sound from the ring when you land, if the fight and other sounds leave room. The fifth paid launch takes you to a fixed star seal. There is no sixth fee. The higher ledges do not skip the Storm Kite or Star Warden progression requirements.
+
+| Fresh route | Vane | Cloudgardens | Zephyr Isles | Empyrean Cities | Thunderwreath | Astral Frontier |
+| --- | --- | --- | --- | --- | --- | --- |
+| Tiny 52 | 20, −7 | 17, −26 | 25, −54 | 13, −83 | 26, −111 | 15, −140 |
+| Tiny 108 | −25, −10 | −22, −28 | −30, −56 | −18, −84 | −31, −112 | −20, −140 |
+| Large 1430 | −981, −67 | −978, −92 | −986, −184 | −974, −276 | −987, −368 | −976, −460 |
+
+The public gameplay tests walk from the landing and mine the stock. Both Tiny routes reopen after each repair. Large needs four extra catches in the air. A save keeps the physical work. A gust stops when the session ends. Reopen from firm ground.
+
+![Three of eight wind precincts before and after restoration artwork](horizon/bellfoundry-wide.png)
+
+[Repair and star motion](horizon/bellfoundry-vane.png) · [View from the ridge](horizon/bellfoundry-far.png) · [Three tiers](horizon/bellfoundry-tier.png)
+
+![Cloudgardens leaves, Zephyr wings and Empyrean towers](horizon/bellfoundry-sky-early.png)
+
+![Thunderwreath forks, Astral star seal and the unchanged classic bell](horizon/bellfoundry-sky-late.png)
+
+The old drawings are above the new ones. These comparisons used controlled wind packets and the native ruin renderer on software Vulkan. The backgrounds isolate the architecture. [Broken supports](horizon/bellfoundry-sky-broken.png) · [Older terrain](horizon/bellfoundry-sky-legacy.png)
+
 ## Android 15 · a walk from the title screen
 
 On Tiny seed 12, start Lantern Supper. Take the supplies at the landing, craft the axe, fell and replant the fir. Wait for it to mature and prune for two moss. Walk east to the bank. Reel one catch for Lumen and sell a cooked fish for 125 copper. Save, close, reopen on the wider layout and check the balance and ten timber.
@@ -274,3 +298,121 @@ HZN1 is read-only RRT1 page 119. World identity plus Atlas slot identifies a sit
 The landmark renderer reserves whole shapes before decorating them and caps the pass at 396 quads. Regional remnants have a separate 224-quad limit and preserve 768 slots for subsequent field work. The field report counts actual submissions after distance culling. C++ scenery and Kotlin counters have different units and should be read separately.
 
 New castle interiors, permanent sighting history, city skylines and new boss loot remain future work. The nine existing sites provide the interactions listed above.
+
+## The drowned beacon
+
+The tall shore light marks a dry stance. The broken mast leans toward a real, submerged pearl three columns offshore. Follow the flag to Dreadtide Salvage and take one earth and one moss. Dive below the mast, move to the middle of the pier and wait for the ray to clear. **Bind pearl** fits a lamp in the western socket and leaves two Lumen in your pack. The light goes out if someone removes either support. The painted ribs and mast are scenery. The socket, floor, bank and water are world tiles.
+
+Use the **Pearl winch** to rise, then steer back to land. The winch needs a clear path overhead. At the original mark, cast into deep water. Wait for a late bite and check the line. Sea green means the light reaches the float. A late haul costs one moss and returns one copper ore. The neighboring bank charges the usual Lumen as well. Even with a bite on the line, a lost lamp cancels the old price. Check the new offer before hauling.
+
+| Tiny world | Marked bank | Binding | Back on shore | Copper haul |
+|---|---|---|---|---|
+| 51 | 384, 8 | East, five deep | 919 | 1,129 |
+| 70 | −384, 8 | West, four deep | 3,045 | 3,255 |
+| 117 | 384, 8 | East, six deep | 4,252 | 4,462 |
+
+The last two columns are simulation ticks in the automated walking test. On 51, harvest the moss and earth immediately west of the landing. On 117, keep two extra earth blocks for the ravine. On 5, the lamp can be picked back up from shore during a late bite. The original offer fails, the fresh one pays the full fare, and both results survive a cold reopen.
+
+![West coast at the working beacon](horizon/dreadtide-wide-pair.png)
+
+[East shore in portrait](horizon/dreadtide-tall-pair.png) · [Before and after repair](horizon/dreadtide-dives.png)
+
+These are offscreen Vulkan comparisons from the Rust routes on 51 and 70 with fixed daylight and a representative Surveyor. The HUD, canopy, animals and transition history are omitted. The wide dive crops the top of the tower. The body of the diver, pier and lamp remain readable. Terrain, lighting and foreground records matched across all 24 pairs.
+
+## A keep of your own
+
+A wayfire can become a home. Clear a patrol, follow the lamp beside the arch, and finish the room with six timber panels and a three-stone roof. Step onto the middle tile beneath the roof, open **Camp** and choose **Set home**. The banner rises over the household you selected. The crown is a landmark. The working room is the space you enclosed.
+
+![Three guild towers, an earned home, a broken wall and a restoration](horizon/guild-keeps.png)
+
+Walk back under the lamp to rest. Every two seconds of world time a safe room restores one life up to 80. The household must be on duty. Keep both feet on the floor, dismount and release the grapple. A broken arch, missing panel or roof stone suspends the service. A repaired room can serve again at its old address. Moving home transfers the designation. The kiln remains a service for visitors.
+
+| Tiny seed | Guild | Arch | Room center and floor |
+|---|---|---|---|
+| −150 | Stone | 91 | 88, −2 |
+| 81 | Tide | −107 | −110, 0 |
+| −155 | Cliff | 350 | 347, −9 |
+| −716092311 | Stone holdout | −16 | −13, −21 |
+
+The gallery comes from the first three restored Rust expeditions, rendered in desktop Vulkan with fixed skies and no actors or HUD. Removing a panel removed the crown without changing the original damaged room. In 36 paired views, the pixels outside the area above the roof stayed the same. The crown follows the active home while that room remains intact. The return point and Permanent Death rules still belong to the existing Camp and Hearth systems.
+
+## The seed keepers
+
+Follow the coral fork above the firs. A pair of high roofs faces the path. The shelters used to lower a litter to bring cold travelers off the pass.
+
+![Three canopy lodge families before and after restoration](horizon/moonfir-lodges.png)
+
+The top row shows the old crossing. The middle and lower rows show the same three variations before and after lighting. The gallery uses the field brush on desktop Vulkan with synthetic site states and a fixed sky. Terrain, tree sprites, the player and the HUD are omitted. The flag marks the real grove. The hanging bed and lodges tell its story. They have no separate collision or inventory.
+
+On Unified Tiny **21**, make a hatchet at the landing, cut the tree four steps west and take the logs. Return to the landing. Sell timber and buy one Lumen at Market. Walk west to Moonfir. Check **Journal → Discoveries**, stand on the gold mark and place Lumen in the ring two steps east and four up. The hammock lights up. Cut the tree just beyond the ring. Take the last logs while the lamp is still in place. Plant on the stump and keep the other seed for a second site.
+
+| Tiny seed | Grove center | Lamp | Harvest root | Timber in pile |
+|---|---|---|---|---|
+| 21 | −22, −9 | −20, −13 | −19, −9 | 11 |
+| 29 | 163, 2 | 161, −2 | 160, 2 | 11 |
+| 54 | −45, 6 | −43, 2 | −42, 6 | 13 |
+| 1278849332 | 149, 6 | 151, 2 | 152, 6 | 11 |
+
+The seed keepers cover both original surface roots, three steps left and right. The extra seed depends on the lamp when you finish the pile. Reclaim it earlier and the final pickup yields one seed. With a full timber pack, make room and finish later. The pouch holds 99 seeds. Planting spends one. An existing sapling keeps its own growth deadline across saves.
+
+## The glass crossing
+
+At Lantern Supper the boat builders left a line of sight across the water. On the east bank, glass chimes hang over Vitrial Road. Install both Lumen blocks and watch for a thin green thread. A roof can cross above it. A block in its path breaks the protection until you clear it.
+
+![The old and new crossing with two lamps, a shade, and one lamp removed](horizon/prismway.png)
+
+The first two rows use actual Tiny −55 site and terrain records. The lower row uses three synthetic profiles. Desktop Vulkan with a fixed sky and camera omits water effects, characters and HUD. The thread carries light. To build a walkable crossing, open **Build** and fit timber platforms in the upper water row at bank height. On Tiny −55, place three boards from the edge, step onto the third and lay three more. Each board costs one timber. Leave two rows of dry air above it. Drop through into the water or reclaim a board to open the gap again.
+
+### Two routes to the lamps
+
+- **Trade.** In Unified Tiny −55, make a hatchet and take the tree four steps east of the landing. Return, sell timber, buy two Lumen and take earth for construction. Head east to the fishing bank. Stand at 15 and set the first lamp two steps west and four up. Cross to the gate at 25 and set the second lamp two steps east and four up. Fill the space at 24, 2. Both lamps stay lit, but the line goes out. Reopen the world and mine the obstruction.
+- **Fishing.** In Unified Tiny 29, walk west to the bank at −288. Mine moss for bait. Use the first catch to light the bank. The wait drops from 60 ticks to 30. Use the second catch at −278 to light the road.
+
+| Tiny seed | Bank | Gate | Linked at replay tick |
+|---|---|---|---|
+| −55 | 15 | 25 | 788 |
+| −52 | −43 | −33 | 945 |
+| 30 | 154 | 164 | 845 |
+| −493865335 | −100 | −90 | 688 |
+| 29 | −288 | −278 | 3249 |
+
+A clear line protects a grounded hero at the original floor level between the two marks, including the endpoints. Dropping into the water, jumping or leaving the road loses protection. An unarmored patrol wound falls from two life to one. Armor already provides that reduction. Wildlife lunges lose half their damage, rounded up to the next whole point of damage. They remain nonlethal. Hunts and bell trials keep their own rules.
+
+## Reading the shield
+
+The line between two lamps means the road is lit. The small teal shield above the life plaque means **you** are standing in its protection. On the Tiny −55 bridge, walk out over the water and press down. The line stays on as you fall. The shield goes out. Jump back onto the boards and it returns.
+
+![Life plaque with and without protection on four layouts](horizon/glint-guard.png)
+
+The four pairs use Android API 34 Canvas under Robolectric. The input is a controlled pair of site reports. The separate hero portrait is omitted. The comparison covers a narrow cover screen, large controls, a foldable layout and compact landscape. A custom layout with no space left around the plaque can hide the shield.
+
+## The pilot’s star
+
+Look for a forked flag above the navigators’ gallery. The shoreward post marks solid ground. The outer leg drops into the sea. Stand at the mark with moss and choose **Market → Cast line**. Reel at the first bite for two Lumen. Fit one in the square socket above the dry side of the bank. A lavender star lights beneath the gallery.
+
+![Coastal observatory restorations and three studio profiles](horizon/starwell.png)
+
+The two upper rows use the game’s Kotlin submissions and exported Rust terrain on Tiny −33 and 83, drawn offscreen with software Vulkan. Light and sky are fixed. Water effects, actors and the HUD are omitted. The bottom row compares synthetic profiles. The columns and instruments are scenery. The bank, payment, mark, removable lamp, staff energy and saved restoration are real.
+
+| Unified Tiny | Approach | Original bank and floor | Socket | Arrival tick |
+|---|---|---|---|---|
+| −33 | West | −384, 8 | −382, 4 | 547 |
+| 83 | East | 384, 8 | 382, 4 | 701 |
+| 122 | Two cliffs | 384, 8 | 382, 4 | 3,225 |
+| −493865373 | Additional east coast | 384, 8 | Follow the gold ring | 1,117 |
+
+On −33, take the moss at −328, 4 before walking west. On 122, keep four earth blocks and four moss from the landing. Jump and build up the first cliff at column 255. Use another block at 301 to cross the second. The walking tests reeled 120 world ticks after casting. These times describe a repeatable simulation, with no deadline for reaching the bank.
+
+With a staff drawn, each complete arc inside Attack holds enough focus for one three-bolt volley. Gold endpoints show the faster current. Jumping, grappling, mounting or leaving the original floor returns the charge rate to normal. A platform over the mark will not work. A mined lamp stops the current and can be fitted again. Focus is separate from the ordinary healing radius and from a boss’s return window.
+
+## Travel sketches
+
+![The nine recorded destinations in their regional inks](horizon/vellum.png)
+
+A sighting gives you a shape and a direction. Reach the site and its name goes into **Pack → Journal → Discoveries**. Far from the site, a copper-edged drawing remembers the profile you saw. The pilots’ drums, a broken sextant or the paired mirrors can all stand for Auroral Net, depending on the world. The entry remembers the history and what to pack. It makes no promise that someone has kept the lamp burning. Approach again to see the live state.
+
+Choose **Follow on map** on a visited place. The chart frames both ends and leaves unseen ground hidden. It uses the existing guide, so you can keep every personal pin. The chart fits again when resized until you take over by panning or zooming. Nothing walks the route for you.
+
+[Compare sighted, nearby and remembered entries](horizon/vellum-states.png). These are enlarged host impressions from the game’s journal brush with synthetic map profiles. They show how to read the stamps. They are not device screenshots.
+
+In the Unified Tiny walking checks, −33 and 115 put the bank at −384. Seed 83 put it at 384. Fish, pay for the lamp, walk 129 columns inland and reopen. The skyline no longer carries the Net. Its sketch is still in the journal. On return the gallery is lit. Mining the lamp gives it back without erasing the drawing. The three designs are 5, 0 and 2 respectively.

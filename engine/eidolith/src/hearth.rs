@@ -396,7 +396,7 @@ impl VesperWorld {
                 .continental_cell(x, y)
                 .is_some_and(|c| matches!(c.matter, Matter::Water | Matter::Lava))
     }
-    fn hearth_stand(&self, x: i32, y: i32) -> bool {
+    pub(crate) fn hearth_stand(&self, x: i32, y: i32) -> bool {
         !matches!(self.tile(x, y), TILE_AIR | TILE_BEDROCK)
             && self.dry_air(x, y - 1)
             && self.dry_air(x, y - 2)
@@ -676,7 +676,7 @@ impl VesperWorld {
         let stall = stall::Stall::from_flags(p[27]);
         self.hearth_anchor();
         match v {
-            shore::CAST..=shore::DREDGE => return self.serve(v, stall.healing()),
+            shore::CAST..=shore::DREDGE => return self.serve(v, stall.healing(), p[27]),
             RETURN | SUCCESSOR => {
                 let Some((x, y)) = self.hearth_return() else {
                     return false;

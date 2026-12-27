@@ -129,6 +129,26 @@ impl VesperWorld {
         (door.abs_diff(x) <= 5 && self.gatehouse_row(site)?[7] >= 2).then_some(door)
     }
 
+    // Home is the existing Camp designation. Removal of a single panel,
+    // pier or roof stone cancels the benefit before the next world pulse.
+    fn guild_home(&self, row: &[i32; 8]) -> bool {
+        row[7] >= 2 && self.home() == (row[0] + 3 * row[2], row[1])
+            && self.home() != self.original_bank()
+    }
+
+    pub(crate) fn sheltered_at_watch(&self, col: i32, foot: i32) -> bool {
+        if self.terrain_version() != UNIFIED || self.roots.hearth.lights.0.is_empty() {
+            return false;
+        }
+        let home = self.home();
+        if home.0.abs_diff(col) > 1 || home.1 != foot {
+            return false;
+        }
+        self.watch_site(home.0.div_euclid(self.watch_span()))
+            .and_then(|site| self.gatehouse_row(site))
+            .is_some_and(|row| row[7] == 3 && self.guild_home(&row))
+    }
+
     pub(crate) fn gatehouse_frame(&self) -> [i32; 28] {
         let mut p = [0; 28];
         if self.terrain_version() != UNIFIED {
@@ -148,6 +168,10 @@ impl VesperWorld {
             if let Some(row) = self.gatehouse_row(site) {
                 let start = 2 + 8 * p[1] as usize;
                 p[start..start + 8].copy_from_slice(&row);
+                // GAT1[26] uses the visible row index, never the sector ID.
+                if self.guild_home(&row) {
+                    p[26] |= 1 << p[1];
+                }
                 p[1] += 1;
             }
         }

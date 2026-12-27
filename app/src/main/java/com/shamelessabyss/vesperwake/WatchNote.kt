@@ -77,10 +77,12 @@ internal class WatchNote(val title:String,val history:String,val advice:String) 
                 val start="Fit $part at ${center-1+first%3}, ${floor-1-first/3}. Finish with $bill in Build → Plans."
                 if(stone>0)"$start Fire earth into stone at the arch in Pack → Kiln." else start
             }
+            hearthward && service==2 -> "Your banner flies here. Return to the room at $center, ${floor-1} to rest."
             service==2 -> "Stand under the roof $side of the arch at $center, ${floor-1}. Check Pack → Kiln for the keeper’s rates."
             service==4 -> "Wait for danger to pass. Dismount, release your hook and stand on the floor under the roof."
-            lit==1 -> "Open Pack → Kiln for the keeper’s rates. Light a second Wayfire to unlock Lightglass."
-            else -> "The keeper halves every kiln fee. In Pack → Kiln, turn stone into Lightglass to place a lamp."
+            hearthward -> "Stay on the floor in safety to recover one life every two seconds, up to 80. The keeper still trades in Pack → Kiln."
+            lit==1 -> "At $center, ${floor-1}, choose Camp → Set home to raise your banner. Light a second Wayfire to unlock Lightglass."
+            else -> "Choose Camp → Set home at $center, ${floor-1} to raise your banner. The keeper halves kiln fees for lamp glass."
         }
     }
 }

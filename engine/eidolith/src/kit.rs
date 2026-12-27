@@ -887,6 +887,54 @@ mod tests {
     use super::*;
 
     #[test]
+    fn starwell_staff_readout_tracks_live_focus_not_an_inferred_timer() {
+        use crate::{genesis::Size, vesper_world::{PLACE_READY, TILE_LUMEN}, worldforge::WorldKey};
+        let key = WorldKey { seed: -33, size: Size::Tiny, id: [35; 16] };
+        let mut w = VesperWorld::begin_forged(key, 1, Default::default()).unwrap();
+        // Isolate the late-game weapon at a known lamp. The journey tests
+        // cover walking here, earning both lamps and saving the site.
+        w.x = -383.5;
+        w.y = 7.279;
+        w.step_tick(0., false);
+        assert_eq!(w.field_staff_word(), 0);
+        w.roots.kit.owned |= bit(STAFF);
+        w.roots.kit.equip(STAFF);
+        let sample = |w: &VesperWorld| {
+            let mut words = [0; 28];
+            w.action_report(&mut words);
+            assert_eq!(&words[25..], &[0; 3]);
+            words[24]
+        };
+        let plain = 6 << 8;
+        let charge = plain | (1 << 13);
+        assert_eq!(sample(&w), plain | 120);
+        w.inventory[TILE_LUMEN as usize] = 1;
+        assert_eq!(w.place(1, 1, -382, 4, TILE_LUMEN), PLACE_READY);
+        assert_eq!(sample(&w), charge | 120);
+        assert!(w.field_attack(0, -100, false));
+        assert_eq!(sample(&w), charge | 60);
+        assert_eq!(w.leviathan_stats().0, 3);
+        assert!(!w.field_attack(0, -100, false));
+        assert_eq!(sample(&w), charge | 60);
+        w.step_tick(0., false);
+        assert_eq!(sample(&w), charge | 62);
+        assert!(w.field_attack(0, -100, true));
+        assert_eq!(sample(&w), charge | 2);
+        for _ in 0..28 {
+            w.step_tick(0., false);
+        }
+        assert_eq!(sample(&w), charge | 58);
+        assert!(!w.field_attack(0, -100, false));
+        w.step_tick(0., false);
+        assert_eq!(sample(&w), charge | 60);
+        assert!(w.field_attack(0, -100, false));
+        w.step_tick(0., true);
+        assert_eq!(sample(&w), plain | 1);
+        w.roots.hearth.hp = 0;
+        assert_eq!(sample(&w), 0);
+    }
+
+    #[test]
     fn early_relic_stock_requires_the_correct_native_seal_and_stays_bounded() {
         use crate::{cataclysm::Difficulty, genesis::Size, worldforge::WorldKey};
         let key = WorldKey {

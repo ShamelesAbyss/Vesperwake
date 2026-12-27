@@ -4,7 +4,7 @@ package com.shamelessabyss.vesperwake
 /** Cross-reference of a GAT1 room with a matching FIR1 site. The site,
  * condition and price are Rust facts, never inferred from the artwork. */
 internal class Gatehouse(val watch:Int,val floor:Int,val hand:Int,val kind:Int,
-    val stage:Int,val fitted:Int,val faults:Int,val service:Int) {
+    val stage:Int,val fitted:Int,val faults:Int,val service:Int,val hearthward:Boolean=false) {
     val center get()=watch+3*hand
     val title get()=when(kind){0->"Masons’ gate";1->"Tidemender’s loft";else->"Fletcher’s eyrie"}
     val side get()=if(hand<0)"west" else "east"
@@ -17,7 +17,7 @@ internal class Gatehouse(val watch:Int,val floor:Int,val hand:Int,val kind:Int,
             else -> "Build → Plans   /   Repair the $side room"
         }
         2 -> "Enter the $side room   /   Keeper’s rates"
-        3 -> "Keeper on duty   /   Pack → Kiln"
+        3 -> if(hearthward)"Home   /   Rest to 80 life" else "Keeper on duty   /   Pack → Kiln"
         4 -> "Keeper waiting   /   Return on foot in safety"
         else -> null
     }
@@ -48,11 +48,13 @@ internal class Gatehouse(val watch:Int,val floor:Int,val hand:Int,val kind:Int,
         const val PAGE=122
         fun read(page:IntArray,sites:List<Wayfire>):List<Gatehouse> {
             if(page.size!=28 || page[0]!=0x47415431 || page[1] !in 1..3)return emptyList()
+            val homes=page[26]
+            if(homes !in 0 until (1 shl page[1]) || homes.countOneBits()>1)return emptyList()
             val result=ArrayList<Gatehouse>(page[1])
             for(i in 0 until page[1]) {
                 val n=2+8*i
                 val room=Gatehouse(page[n],page[n+1],page[n+2],page[n+3],
-                    page[n+4],page[n+5],page[n+6],page[n+7])
+                    page[n+4],page[n+5],page[n+6],page[n+7],homes and (1 shl i)!=0)
                 // A blocked or dug-out watch disappears from FIR1. Keep only
                 // the repair advice in this case, never a service or a waypoint.
                 val damaged=room.faults and 8!=0
@@ -61,6 +63,7 @@ internal class Gatehouse(val watch:Int,val floor:Int,val hand:Int,val kind:Int,
                     room.kind !in 0..2 || room.stage !in 0..2 ||
                     room.hand!=1 && room.hand!=-1 || room.fitted !in 0..511 ||
                     room.faults !in 0..15 || room.service !in 0..4 ||
+                    room.hearthward && room.service<2 ||
                     (room.service>0)!=(room.stage==2) ||
                     (room.service>=2)!=(room.stage==2 && room.fitted==511 && room.faults==0) ||
                     room.center !in -65535..65534 || result.any { it.watch==room.watch } ||

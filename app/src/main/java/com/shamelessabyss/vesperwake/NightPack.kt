@@ -42,6 +42,7 @@ internal class NightPack(
     var fieldArmed=false
     var onFieldWeapon:()->Unit={}
     var onAction:(Action)->Unit={}
+    var onFollow:(Long,NightHeading)->Boolean={_,_->false}
     var onEquip:(Tile)->Unit={}
     var onRecipe:(BackpackCatalog.Plan)->Unit={}
     var onMake:((BackpackCatalog.Plan,Int)->Unit)?=null
@@ -1020,6 +1021,8 @@ internal class NightPack(
                 compoundDrawablePadding=dp(8)
             })
             full(text(note.text,white,15f))
+            val card=this
+            var followWarning:TextView?=null
             if(note.links.isNotEmpty())full(wrapActions(line().apply {
                 for(link in note.links)when(link) {
                     is TrailJournal.Link.Work->if(road!=null && canVisit && page!=null &&
@@ -1036,6 +1039,17 @@ internal class NightPack(
                     })
                     TrailJournal.Link.Defense->addView(button("Defense"){ showHuntPage(1) })
                     TrailJournal.Link.Map->addView(button("Map"){ onAction(Action.MAP) })
+                    is TrailJournal.Link.Follow->if(road!=null) addView(button("Follow on map") {
+                        if(leaf==Leaf.JOURNAL && journalPage==TrailJournal.Page.RECORD &&
+                            !onFollow(road.session,link.place)) {
+                            val warning=followWarning ?: text("Map changed. Reopen the Pack and check Discoveries.",golden,15f)
+                                .also { followWarning=it; card.full(it) }
+                            warning.announceForAccessibility(warning.text)
+                        }
+                    }.apply {
+                        contentDescription="Follow on map · "+link.place.title
+                        setTextColor(teal)
+                    })
                 }
             }))
         })

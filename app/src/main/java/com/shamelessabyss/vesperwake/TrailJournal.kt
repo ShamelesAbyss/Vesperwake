@@ -16,6 +16,7 @@ internal class TrailJournal private constructor(
         data class Work(val tab:Int):Link
         data class Recipe(val plan:Plan):Link
         data class Hunt(val id:Int):Link
+        data class Follow(val place:NightHeading):Link
         data object Map:Link
         data object Defense:Link
     }
@@ -239,7 +240,15 @@ internal class TrailJournal private constructor(
             }
             val title=if(page.bearing==0)"$name   ·   $state" else "$name   ·   $state · "+page.direction
             add(Note(title,page.account(),if(page.restored)lampIcon else mossIcon,
-                if(found!=null)listOf(Link.Map) else emptyList(),page))
+                if(found!=null && page.known)listOf(Link.Follow(found)) else emptyList(),page))
+        }
+        // The live account wins. A remembered place has no compass arrow
+        // or status claim, even when the player last saw it restored.
+        for(place in known) {
+            if(flags.any { '1'+it.slot==place.code })continue
+            val page=survey?.sketch(place) ?: continue
+            add(Note(place.title+"   ·   Travel sketch",page.account(),mossIcon,
+                listOf(Link.Follow(place)),page))
         }
         for(hunt in HuntNotes.routes)if(guide.claimed(hunt.id))
             add(Note(hunt.relic+"   ·   "+hunt.title,hunt.benefit,1,listOf(Link.Hunt(hunt.id))))

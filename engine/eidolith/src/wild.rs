@@ -890,6 +890,7 @@ impl VesperWorld {
                 Some(crate::cataclysm::Difficulty::Hard) => 8,
                 _ => 5,
             };
+            let loss = if self.prismway_guard() { (loss + 1) / 2 } else { loss };
             self.hearth_damage(loss.min(self.roots.hearth.hp - 1));
             a.intent = RETREAT;
             a.goal = (center(rx), center(ry - 1));
@@ -1335,6 +1336,59 @@ mod grove_visitors {
             assert!(w.change_tile(lip, y, 0));
         }
     }
+    #[test]
+    fn a_clear_prismway_softens_a_real_lunge_without_frightening_the_predator() {
+        let mut w = VesperWorld::begin_forged(
+            WorldKey { seed: -55, size: Size::Tiny, id: [35; 16] },
+            1, Default::default(),
+        ).unwrap();
+        // Combat fixture on the dry approach to the gate. Both overhead
+        // lamps are outside the ordinary two-tile predator deterrent.
+        w.x = 23.5;
+        w.y = 5.28;
+        w.roots.active = true;
+        w.wild.tools = 1;
+        w.roots.discoveries |= 264;
+        assert!(w.change_tile(13, 2, 4));
+        assert!(w.change_tile(27, 2, 4));
+        assert!(w.prismway_guard());
+        assert!(!w.range_ward(23, 5));
+
+        let charge = |mut world: VesperWorld, hp| {
+            world.roots.hearth.hp = hp;
+            let mut v = Visitor {
+                kind: 19,
+                root: (25, 6),
+                variant: -1,
+                climb: None,
+                grazing: Default::default(),
+                actor: Animal {
+                    x: center(25),
+                    y: center(5),
+                    awake: true,
+                    facing: -1,
+                    ..Animal::default()
+                },
+            };
+            for _ in 0..58 {
+                world.range_tick(v);
+                v = world.wild.visitor.take().unwrap();
+                world.clock_ticks += 3;
+                if world.roots.hearth.hp != hp {
+                    assert_eq!(v.actor.intent, RETREAT);
+                    return world.roots.hearth.hp;
+                }
+            }
+            panic!("missing contact");
+        };
+        let mut blocked = w.clone();
+        assert!(blocked.change_tile(24, 2, 2));
+        assert!(!blocked.prismway_guard());
+        assert_eq!(charge(blocked, 100), 95);
+        assert_eq!(charge(w.clone(), 100), 97);
+        assert_eq!(charge(w, 2), 1);
+    }
+
     #[test]
     fn warning_locked_target_dodge_lamp_and_nonlethal_recovery() {
         let mut w = start(40101, Size::Tiny, 2);

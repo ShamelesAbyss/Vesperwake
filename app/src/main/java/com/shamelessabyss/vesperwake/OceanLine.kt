@@ -20,6 +20,10 @@ internal object OceanLine {
     // Market bit 25 comes from Rust. Bits 22..24 still describe the loft.
     fun lantern(f:Int)=f and BANK!=0 && f and (1 shl 25)!=0 && f and SEA==0
 
+    // Bit 26 is quoted by the exact surveyed bank when its two piers
+    // and the lamp are intact. No drawing state can grant the saving.
+    fun beacon(f:Int)=f and BANK!=0 && f and SEA==DREAD && f and DARK==0 && f and (1 shl 26)!=0
+
     fun present(f:Int)=f and BANK!=0 && (f and SEA==AURORA || f and SEA==DREAD)
 
     // Read the exact TerrainLayers word sent to Vulkan. In eidolith_beds.hpp
@@ -59,10 +63,12 @@ internal object OceanLine {
             f and FULL!=0 -> if(aurora)"Net needs room for 2 Lumen" else "No room for copper ore"
             f and DARK!=0 -> "Reel once for light, then cast again"
             (3..6).any { p[it]==174 } -> "Net the shoal now for 1 moss"
-            (3..6).any { p[it]==175 } -> "Haul copper ore for 1 moss + 1 Lumen"
+            (3..6).any { p[it]==175 } -> if(beacon(f))"Beacon lit   /   Haul for 1 moss"
+                else "Haul copper ore for 1 moss + 1 Lumen"
             f and BITE!=0 && aurora -> "Shoal gone   /   Reel for 1 Lumen"
             f and BITE!=0 && f and LATE!=0 -> "Check your pack before hauling"
             aurora -> "Net at first bite for 2 Lumen"
+            beacon(f) -> "Beacon lit   /   Wait for late bite"
             else -> "Wait for late bite   /   1 moss + 1 Lumen"
         }
     }
@@ -122,7 +128,11 @@ internal object OceanLine {
             val sway=sin(a*2f)*.07f
             val h=if(haul).76f else 1.49f
             val copper=if(haul)0xffff9563.toInt() else 0xff9c6263.toInt()
-            val line=if(lit)gold else 0xff897c93.toInt()
+            val line=when {
+                beacon(f) -> 0xff83ffe1.toInt()
+                lit -> gold
+                else -> 0xff897c93.toInt()
+            }
             // Weighted hook and riveted wreck plate, drawn without a new entity.
             repeat(5) { i->dot(-.026f+i*sway/4,.07f+i*(h-.10f)/5,.052f,(h-.10f)/5,line) }
             dot(-.22f+sway,h-.10f,.44f,.29f,deep)

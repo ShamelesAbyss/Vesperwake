@@ -84,6 +84,7 @@ internal class NightMap(private val owner:Activity, private val chart:NightChart
     private var slot=0
     private var frame=NightChart.Viewport(chart.x,chart.y,.25f)
     private var overview=true
+    private var journalFocus:NightHeading?=null
     private val spots=row()
     private val surveyTools=row()
     private val pinTools=row()
@@ -348,7 +349,7 @@ internal class NightMap(private val owner:Activity, private val chart:NightChart
         for(lead in SiteClue.entries) {
             val known=survey.places.firstOrNull { it.code==lead.code }
             val caption=if(known!=null) "Follow "+known.title else "Track "+lead.sign
-            val mark=chart.pennant(lead)?.forPage(known!=null)
+            val mark=chart.pennant(lead)?.forPage(known!=null) ?: survey.sketch(known)
             val description=if(known==null)chart.clueText(lead) else chart.spoken(known)+" "+(mark?.account() ?: lead.note)
             val choice=control(caption) {
                 val ok=if(known==null) chart.followClue(survey,lead) else chart.guideToSite(known)
@@ -449,14 +450,21 @@ internal class NightMap(private val owner:Activity, private val chart:NightChart
         showMini.setTextColor(if(chart.miniEnabled) FieldworkSkin.amber else FieldworkSkin.lilac)
     }
 
-    fun place() {
+    fun place(follow:NightHeading?=null) {
         val w=window.window ?: return
         w.setDimAmount(.2f)
         w.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
         w.setLayout(-1,-1)
         root.minimumHeight=(owner.window.decorView.height*.85f).roundToInt()
+        if(follow!=null && chart.guidance===follow) {
+            overview=false
+            journalFocus=follow
+        }
         refresh()
-        image.post { if(window.isShowing)draw() }
+        image.post { if(window.isShowing) {
+            draw()
+            if(follow!=null && chart.guidance===follow)image.announceForAccessibility(chart.spoken(follow))
+        } }
     }
 
     fun refresh() {
@@ -480,6 +488,7 @@ internal class NightMap(private val owner:Activity, private val chart:NightChart
     }
 
     private fun pan(x:Int,y:Int) {
+        journalFocus=null
         frame=frame.copy(x=x.coerceIn(-1_000_096,1_000_096),y=y.coerceIn(-NightHeading.VERTICAL,NightHeading.VERTICAL-1))
         overview=false
         draw()
@@ -489,6 +498,7 @@ internal class NightMap(private val owner:Activity, private val chart:NightChart
         pan(x,y)
     }
     private fun zoom(factor:Float) {
+        journalFocus=null
         overview=false
         frame=frame.copy(step=(frame.step*factor).coerceIn(.125f,200_000f))
         draw()
@@ -508,7 +518,10 @@ internal class NightMap(private val owner:Activity, private val chart:NightChart
         val ratio=max(width/400f,height/216f)
         val w=(width/ratio).roundToInt().coerceIn(32,400)
         val h=(height/ratio).roundToInt().coerceIn(32,216)
-        if(overview) frame=chart.fit(w,h)
+        // Refit on a fold until a manual pan, zoom or another guide takes over.
+        if(overview || journalFocus!==chart.guidance)journalFocus=null
+        if(overview)frame=chart.fit(w,h)
+        else journalFocus?.let { frame=chart.journalFrame(it,w,h) }
         val raster=pixels?.takeIf { it.width==w && it.height==h } ?:
             Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888).also {
                 pixels=it
