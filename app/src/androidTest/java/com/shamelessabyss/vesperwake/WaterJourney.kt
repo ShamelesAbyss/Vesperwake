@@ -854,6 +854,10 @@ internal class WaterJourney(
                 photo("stump")
                 if(labels().any{it.label=="Plant"}){hit("Plant");photo("sapling")}
                 if(args.containsKey("tree"))walk(0)
+                // Walking settles the stick, but the last hop may still
+                // be in flight. Opening the drawer pauses the world and
+                // correctly disables trade until the hero has landed.
+                until(7000,"solid footing at the timber stall"){frame().grounded}
                 selectTab("Market")
                 photo("offer")
                 if(oldStrip) {
