@@ -1,0 +1,603 @@
+// SPDX-License-Identifier: Apache-2.0
+#pragma once
+
+#include "eidolith_summits.hpp"
+#include "eidolith_underways.hpp"
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+
+namespace eidolith::lumen::horizon {
+using Ink=std::uint32_t;
+using summits::grain;
+using summits::Drift;
+inline Ink tone(Ink ink,unsigned alpha) noexcept {return (ink&0xffffffu)|(alpha<<24);}
+
+struct SkyPaint {Ink distant,bank,lee,rim,glow;};
+template<class S> SkyPaint colors(S& s) noexcept {
+    const bool warm=s.region==2 || s.region==5;
+    const bool ice=s.region==1 || s.region==4;
+    const bool sea=s.region==7 || s.region==8;
+    return {
+        s.wet(s.lit(0x8b464679,warm ? 0x97ad5472 : ice ? 0xb27c8cc4 : 0x93936f97),0xaa46557f),
+        s.wet(s.lit(0xd22c2c5b,warm ? 0xba8d4a65 : sea ? 0xb63f778d : 0xba43547c),0xc0424869),
+        s.wet(s.lit(0xe2202146,warm ? 0xdf633356 : 0xdf292f56),0xdf292744),
+        s.wet(s.lit(0xc58473b4,warm ? 0xe9ffb56c : ice ? 0xdce1f8fc : 0xd99cafce),0xb78684a6),
+        s.wet(s.lit(0xffffce76,ice ? 0xffbefffc : 0xffffdfa7),0xf2ffbe87)};
+}
+
+// Brush a distant row of broken ridgelines. The signed column is tied to
+// the center of the camera and shared by all surface climates at a seam.
+template<class S> void range(S& s,SkyPaint a,float d) noexcept {
+    const float step=std::max(s.w/144,d*.19f);
+    const Drift band(.046*s.eye,s.w,step);
+    const float high=s.base-(s.region==5?6.5f:7.6f)*d;
+    const float foot=s.base-4.2f*d;
+    const Ink fade=tone(a.distant,0);
+    s.group([&] {
+        unsigned key=0;
+        for(int i=0;i<=144;i++) {
+            const unsigned col=unsigned(band.first+i);
+            const auto j=col&31u;
+            if(!i || !j)key=grain((col>>5)^s.seed^0xad53u);
+            const float pivot=10.f+(key%13);
+            const float tilt=(j+.5f-pivot)/(j<pivot ? pivot : 32.f-pivot);
+            const float flank=1-std::abs(tilt);
+            const float cut=(key>>((j*3)%28))&7u;
+            const float shoulder=std::max(0.f,1.f-std::abs(tilt+(((key>>3)&1)?.54f:-.41f))*4.f);
+            const float rise=flank*(2.1f+.21f*((key>>6)%17))+.072f*cut+.89f*shoulder;
+            const float left=band.edge(i,step), right=band.edge(i+1,step);
+            const float y=high-rise*d;
+            s.wash(left,y,right,foot,a.distant,fade);
+            if(rise>1.64f && tilt<.32f) {
+                const float run=(.18f+.35f*flank+.055f*cut)*d;
+                s.wash(left,y,right,y+run,tone(tilt<=0 ? a.rim : a.bank,103),fade);
+            }
+        }
+    });
+}
+
+// Rising bank on the lee side. A cluster is drawn as an entire silhouette
+// with one unequal limb or shoulder and a crown specific to that climate.
+template<class S> void thickets(S& s,SkyPaint a,float d) noexcept {
+    const float step=std::max(s.w/29,d*.95f);
+    const Drift line(.16*s.eye,s.w,step);
+    for(int i=-1;i<=31;++i) {
+        const float x=line.edge(i,step);
+        if(x+step*1.4f<=0 || x-step>=s.w)continue;
+        const unsigned key=grain(unsigned(line.first+i)^s.seed^0x2783u);
+        const float y=s.base-(4.45f+.11f*(key%11))*d;
+        const float size=d*(1.26f+.145f*((key>>16)%23));
+        const float top=y-size;
+        const Ink shadow=tone(a.bank,139),mist=tone(a.bank,0);
+        s.group([&] {
+            s.wash(x,y,x+step,s.base-1.6f*d,a.bank,mist);
+            if(s.region==5 || s.region==18) {
+                for(int j=0;j<6;++j) {
+                    const float wear=.037f*((key>>(j+6))&3u);
+                    const float wide=step*(.35f+wear+.006f*j*j);
+                    const float l=x+.5f*step-wide;
+                    const float hi=top+.16666667f*size*j;
+                    const float low=top+.16666667f*size*(j+1);
+                    s.bar(l,hi,x+.5f*step+wide,low,shadow);
+                    s.bar(l,hi,l+wide*.34f,low,tone(a.rim,j==0 ? 131 : 57));
+                }
+            } else if(s.region==2 || s.region==0) {
+                const float sway=.045f*std::sin(2*s.t+float(key%17));
+                const float cx=x+step*(.4f+sway);
+                s.bar(cx-.08f*d,top,cx+.08f*d,y,shadow);
+                for(int j=0;j<4;++j) {
+                    const float spread=step*(.47f+.15f*j);
+                    const float h=top+.15f*d*j;
+                    s.bar(cx-spread,h,cx+spread,h+.15f*d,j==0 ? tone(a.rim,94) : shadow);
+                    s.bar(cx+.35f*step,h-.14f*d,cx+.77f*step,h,shadow);
+                }
+            } else {
+                const float cx=x+.5f*step;
+                s.wash(cx-.09f*d,top,cx+.11f*d,y,a.bank,a.lee);
+                const float sway=.17f*std::sin(2*s.t+float(key%11));
+                for(int j=0;j<6;++j) {
+                    const float h=top+size*j*.122f;
+                    const float wing=step*(.12f+.099f*j);
+                    const float turn=wing*sway;
+                    s.wash(cx-wing+turn,h,cx+wing+turn,h+size*.34f,shadow,a.bank);
+                    if(j<4)s.bar(cx-wing+turn,h,cx+turn,h+d*.088f,tone(a.rim,93));
+                }
+            }
+        });
+    }
+}
+
+template<class S> void palace(S& s,SkyPaint a,float x,float foot,float d,unsigned key) noexcept {
+    const Ink shade=tone(a.lee,223),edge=tone(a.rim,178);
+    const float roof=foot-3.82f*d;
+    const float unit=d*.125f;
+    // Drum with three lighted bays. The shades are separate from the
+    // windows so neither the crescent nor the real terrain is repainted.
+    s.bar(x-1.48f*d,roof,x+1.48f*d,foot,shade);
+    s.bar(x-1.49f*d,roof,x-1.21f*d,foot,edge);
+    for(int j=-1;j<2;j++) {
+        const float cx=x+j*.78f*d;
+        s.bar(cx-.23f*d,roof+.67f*d,cx+.23f*d,roof+2.38f*d,a.bank);
+        s.bar(cx-.12f*d,roof+.55f*d,cx+.11f*d,roof+.72f*d,shade);
+        s.wash(cx-.12f*d,roof+.72f*d,cx+.12f*d,roof+2.18f*d,a.glow,tone(a.glow,77));
+        s.bar(cx-.2f*d,roof+1.6f*d,cx+.2f*d,roof+1.69f*d,shade);
+    }
+    for(int j=0;j<3;++j) {
+        const float y=roof+d*(j==0?0.f:j==1?2.66f:3.1f);
+        s.bar(x-1.7f*d,y,x+1.7f*d,y+unit*2,a.bank);
+        s.bar(x-1.7f*d,y,x+1.68f*d,y+unit*.68f,edge);
+    }
+    // Scalloped observatory roof. The late tier adds a turning armillary.
+    constexpr int widths[]={3,5,8,10,11,12,13,13,13,13,12,12};
+    const float point=roof-12*unit;
+    for(int j=0;j<12;++j) {
+        const float y=point+j*unit;
+        const float r=widths[j]*unit;
+        s.bar(x-r,y,x+r,y+unit,shade);
+        s.bar(x-r,y,x-r*.31f,y+unit,a.bank);
+        s.bar(x-r,y,x-r+unit,y+unit,j<5?a.glow:edge);
+        s.bar(x+r*.51f,y,x+r*.58f,y+unit,edge);
+    }
+    s.bar(x-unit*.7f,point-d,x+unit*.7f,point,a.glow);
+    s.bar(x-unit*2,point-.63f*d,x+unit*2,point-.49f*d,edge);
+    if(s.quality>=4) {
+        const float tilt=.32f*std::sin(s.t*2);
+        for(int j=-22;j<=22;++j) {
+            const float k=j/23.f;
+            const float dx=k*d*2.64f;
+            const float dy=std::sqrt(1-k*k)*d*.39f;
+            const float y=point+dx*tilt;
+            s.bar(x+dx,y+dy,x+dx+d*.12f,y+dy+unit*.72f,a.glow);
+            if(j<-11 || j>11)s.bar(x+dx,y-dy,x+dx+d*.12f,y-dy+unit*.62f,edge);
+        }
+        const float angle=s.t*2+float(key%13);
+        const float dx=d*2.64f*std::cos(angle);
+        const float y=point+dx*tilt+d*.39f*std::sin(angle);
+        s.bar(x+dx-.32f*d,y-unit,x+dx+.32f*d,y+unit,a.glow);
+        s.bar(x+dx-unit,y-.32f*d,x+dx+unit,y+.32f*d,a.glow);
+    }
+    for(int side : {-1,1}) {
+        const float spire=x+side*2.18f*d;
+        const float top=roof+(.79f+.24f*((key>>(6+side))&3u))*d;
+        s.bar(spire-.42f*d,top,spire+.42f*d,foot,shade);
+        s.bar(spire-.27f*d,top+.22f*d,spire+.19f*d,top+.84f*d,a.glow);
+        s.bar(spire-unit*.4f,top,spire+unit*.4f,foot,shade);
+        for(int j=0;j<8;j++) {
+            const float w=(8-j)*unit*.59f;
+            const float y=top-j*unit;
+            s.bar(spire-w,y,spire+w,y+unit,shade);
+            s.bar(spire-w,y,spire-w+unit*.6f,y+unit,edge);
+        }
+        s.bar(spire-unit*.4f,top-d*1.98f,spire+unit*.4f,top-d*.83f,a.rim);
+        const float wind=std::sin(s.t*4+float(side))*.16f;
+        for(int j=0;j<6;++j) {
+            const float y=top-d*(1.91f+wind*j*.19f);
+            s.bar(spire+j*unit,y,spire+(j+1)*unit,y+(.43f-.04f*j)*d,j==0 ? a.glow : 0xdcdf7783);
+        }
+    }
+}
+
+// Near a weathered span the deck stops short of a missing keystone. The
+// broken side leaves open sky all the way to the actual distant foothills.
+template<class S> void aqueduct(S& s,SkyPaint a,float d) noexcept {
+    const float span=std::max(s.w/7.2f,d*6.65f);
+    const Drift road(.015*s.eye+double(s.seed%85)/85.,s.w,span);
+    const float deck=s.base-7.25f*d;
+    const Ink shade=tone(a.lee,194),base=tone(a.bank,0);
+    for(int i=0;i<=8;++i) {
+        const unsigned k=unsigned(road.first+i);
+        const float left=road.edge(i,span);
+        if(left>=s.w)continue;
+        const unsigned key=grain(k^s.seed);
+        const bool broken=((k+s.seed)&3u)==0;
+        s.group([&] {
+            for(int j=0;j<20;++j) {
+                if(broken && j>=5 && j<15)continue;
+                const float l=left+j*(span/20),r=left+(j+1)*(span/20);
+                const float t=std::abs(j-9.5f)/10;
+                const float wear=broken ? .13f*((key>>j)&3u) : 0.f;
+                const float y=deck+(.69f+2.74f*t*t*t)*d;
+                const float top=deck+wear*d;
+                s.bar(l,top,r,y,a.bank);
+                if(broken)s.bar(l,top,r,top+.12f*d,a.rim);
+                s.bar(l,y,r,y+.24f*d,shade);
+                if(j<2 || j>=18)s.wash(l,y,r,s.base-1.36f*d,shade,base);
+                if((j&1)==1)s.bar(l,top-.18f*d,l+.17f*d,top,a.bank);
+                if(s.quality>=4 && (j<5 || j>14))
+                    s.bar(l,top+.44f*d,r,top+.55f*d,shade);
+            }
+            // The unbroken rim crosses twenty equal cells. Its lower edge
+            // clears the arch trim, so one continuous inlay keeps coverage.
+            if(!broken)s.bar(left,deck,left+20*(span/20),deck+.12f*d,a.rim);
+            if(s.quality>=4 && key%3!=1) {
+                const float x=left+span*.12f;
+                const float bend=.2f*std::sin(4*s.t+float(k&7u));
+                for(int j=0;j<8;++j) {
+                    const float l=x+j*.095f*d;
+                    const float low=deck+(1.62f-.20f*((key>>j)&3u))*d;
+                    s.bar(l,deck,l+.095f*d,low+bend*d,j==0 || j==7 ? a.rim : 0xaeda6253);
+                }
+            }
+        });
+    }
+}
+
+template<class S> void windmill(S& s,SkyPaint a,float x,float floor,float d,unsigned key) noexcept {
+    const float y=floor-3.83f*d;
+    const float unit=.13f*d;
+    for(int j=0;j<14;++j) {
+        const float w=(6.f+.42f*j)*unit;
+        const float at=y+j*.28f*d;
+        s.bar(x-w,at,x+w,at+.28f*d,a.lee);
+        s.bar(x-w,at,x-w*.34f,at+.28f*d,a.bank);
+        if(j==3 || j==11)s.bar(x-w-unit,at,x+w+unit,at+unit,a.rim);
+    }
+    for(int j=0;j<8;++j) {
+        const float w=(9-j)*unit;
+        const float at=y-j*unit;
+        s.bar(x-w,at,x+w,at+unit,a.lee);
+        s.bar(x-w,at,x-w+unit,at+unit,a.rim);
+    }
+    for(int side : {-1,1}) {
+        const float l=x+side*.67f*d;
+        s.wash(l-unit,y+d*1.87f,l+unit,y+d*2.57f,a.glow,a.rim);
+    }
+    const float phase=s.t+float(key%13)*.17f;
+    const float bend=std::sin(phase),lean=std::cos(phase);
+    for(int i=0;i<4;i++) {
+        const float dx=i%2 ? bend : lean;
+        const float dy=i%2 ? -lean : bend;
+        const float sign=i<2?1.f:-1.f;
+        for(int j=0;j<20;++j) {
+            const float l=x+sign*dx*unit*j;
+            const float h=y+sign*dy*unit*j;
+            s.bar(l-unit*.6f,h-unit*.6f,l+unit*.6f,h+unit*.6f,a.lee);
+            if(j>6)for(int k=1;k<=4;++k) {
+                const float sx=l-sign*dy*k*unit;
+                const float sy=h+sign*dx*k*unit;
+                s.bar(sx-unit*.7f,sy-unit*.7f,sx+unit*.7f,sy+unit*.7f,k==1?a.glow:a.rim);
+            }
+        }
+    }
+    s.bar(x-unit*2,y-unit*2,x+unit*2,y+unit*2,a.lee);
+    s.bar(x-unit,y-unit,x+unit,y+unit,a.glow);
+}
+
+template<class S> void belfry(S& s,SkyPaint a,float x,float deck,float d,bool coast) noexcept {
+    const float y=deck-5.3f*d;
+    const float unit=.13f*d;
+    const auto stone=coast ? a.rim : a.bank;
+    for(int j=0;j<14;++j) {
+        const float w=(5.f+.44f*j)*unit;
+        const float line=deck-(14-j)*.25f*d;
+        s.bar(x-w,line,x+w,line+.25f*d,a.lee);
+        s.bar(x-w,line,x+.07f*d,line+.25f*d,coast && j%5<2?0xdd994862:stone);
+        if(!coast && j%6==1)s.bar(x-w,line,x+w,line+unit,a.rim);
+    }
+    for(int side : {-1,1}) {
+        const float at=x+side*.89f*d;
+        s.bar(at-unit,y,at+unit,y+2*d,a.lee);
+        s.bar(at-unit,y,at,y+2*d,a.rim);
+    }
+    for(int j=0;j<16;++j) {
+        const float cap=(coast?12.f-j*.73f:12.f/(1.f+j*.285f))*unit;
+        const float top=y-j*unit;
+        s.bar(x-cap,top,x+cap,top+unit,a.lee);
+        s.bar(x-cap,top,x-cap*.51f,top+unit,stone);
+    }
+    s.bar(x-1.35f*d,y,x+1.35f*d,y+unit,a.rim);
+    s.bar(x-1.28f*d,y+1.62f*d,x+1.28f*d,y+1.8f*d,a.lee);
+    s.bar(x-unit*.56f,y-2.85f*d,x+unit*.56f,y-1.6f*d,a.glow);
+    if(coast) {
+        s.wash(x-.63f*d,y+unit,x+.63f*d,y+1.6f*d,a.glow,a.rim);
+        const float beam=std::sin(2*s.t);
+        for(int j=0;j<30;++j) {
+            const float mid=x+beam*(j+1)*d*.37f;
+            s.bar(mid-.21f*d,y+(.64f-.031f*j)*d,mid+.21f*d,y+(1.04f+.031f*j)*d,tone(a.glow,44-j));
+        }
+    } else {
+        const float swing=.086f*std::sin(s.t*3);
+        s.bar(x-unit*.6f,y,x+unit*.6f,y+.48f*d,a.lee);
+        for(int j=0;j<7;++j) {
+            const float mid=x+j*unit*swing;
+            const float at=y+.34f*d+j*unit;
+            const float w=unit*(2.1f+.044f*j*j);
+            s.bar(mid-w,at,mid+w,at+unit,j==6?a.glow:a.rim);
+            s.bar(mid-w,at,mid-w*.47f,at+unit,a.glow);
+        }
+        s.bar(x-unit,y+1.29f*d,x+unit,y+1.41f*d,a.glow);
+    }
+}
+
+template<class S> void landmarks(S& s,SkyPaint a,float d) noexcept {
+    if(s.region==5) {aqueduct(s,a,d);return;}
+    if(s.region>=16)return;
+    const bool mill=s.region==2,forest=s.region==3 || s.region==0;
+    const bool coast=s.region==7 || s.region==8;
+    const float period=std::max(s.w*(mill?.96f:forest?1.11f:.84f),d*23.1f);
+    const double offset=mill?.11:forest?-.33:coast?.31:.065;
+    const Drift site(.0039*s.eye+double(s.seed%85)/85.+offset,s.w,period);
+    for(int i=0;i<=2;i++) {
+        const auto key=grain(unsigned(site.first+i)^s.seed);
+        const float x=site.edge(i,period);
+        const float radius=5.8f*d;
+        const float reach=coast?11.4f*d:radius;
+        if(x+reach<0 || x-reach>=s.w)continue;
+        const float deck=s.base-(mill?5.7f:forest?6.44f:coast?3.42f:7.25f)*d;
+        s.group([&] {
+            const float step=radius/24;
+            const bool falls=s.quality>=4 && !mill;
+            for(int j=-24;j<24;j++) {
+                const float left=x+j*step;
+                // The central terrace is flat from -11 through +11. Split
+                // after each spillway, leaving the next facade in front of
+                // the falling light in the original painter order.
+                if(j==-11)j=falls?1:11;
+                else if(j==2)j=11;
+                const float slope=std::max(0, std::abs(j)-11)*.075f;
+                const float top=deck+d*slope*(2.94f+.27f*((key>>(unsigned(j)&15))&3u));
+                const float right=x+(j+1)*step;
+                s.wash(left,top,right,s.base-d,tone(a.lee,225),tone(a.bank,0));
+                s.bar(left,top,right,top+.11f*d,a.rim);
+                if(falls && j%10==1) {
+                    const float l=x+j*step;
+                    // A trickle pierced by thin bands of falling light.
+                    for(int k=0;k<6;k++) {
+                        const float at=l+k*.085f*d;
+                        const float low=top+d*(3.7f+.06f*((key>>k)&7u));
+                        const float cycle=s.t*.47746483f+k*.254f;
+                        const float y=top+d*2.6f*(cycle-std::floor(cycle));
+                        s.wash(at,top,at+.086f*d,low,tone(a.rim,155),tone(a.rim,0));
+                        s.wash(at,y,at+.086f*d,y+d*.54f,tone(a.glow,151),tone(a.glow,0));
+                    }
+                }
+            }
+            if(mill)windmill(s,a,x,deck,d,key);
+            else if(forest || coast)belfry(s,a,x,deck,d,coast);
+            else palace(s,a,x,deck,d,key);
+        });
+    }
+}
+
+// Fine strips of high cloud catch the same prevailing light on either
+// side of a seam. Reduced motion simply holds the supplied phase.
+template<class S> void ribbons(S& s,SkyPaint a,float d) noexcept {
+    const float stride=std::max(s.w/4.7f,d*7.4f);
+    const Drift clouds(.007*s.eye+.214*std::sin(s.t),s.w,stride);
+    for(int i=-1;i<7;i++) {
+        const auto key=grain(unsigned(clouds.first+i)^s.seed^0x5112u);
+        const float x=clouds.edge(i,stride);
+        const float y=s.base-d*(11.9f+.25f*(key%15));
+        const float step=stride*.039f;
+        s.group([&] {
+            for(int j=0;j<27;j++) {
+                const float l=x+j*step;
+                const float r=x+(j+1)*step;
+                const float taper=1.f-std::abs(j-13)/14.f;
+                const float top=y-d*taper*(.76f+.15f*((key>>(j%22))&3u));
+                s.wash(l,top,r,y,tone(a.rim,47),tone(a.rim,13));
+            }
+            // Only the crown varies. The two lower runs have identical
+            // vertical profiles and disjoint, contiguous snapped edges.
+            const float end=x+17*step;
+            s.bar(x,y,end,y+.083f*d,tone(a.glow,82));
+            s.wash(x+5*step,y+.2f*d,end,y+.7f*d,tone(a.glow,36),tone(a.glow,0));
+        });
+    }
+}
+
+template<class S> void beyond(S& s) noexcept {
+    const auto a=colors(s);
+    const float d=std::min(s.u,s.base/16.f);
+    if(d<1)return;
+    if(s.quality>=4)ribbons(s,a,d);
+    range(s,a,d);
+    if(s.quality>=3)landmarks(s,a,d);
+    if(s.quality>=2)thickets(s,a,d);
+}
+
+// Diffuse motes in the local climate pigment. Dust, spray, ash and ice
+// use the same authoritative clock as the original weather animation.
+template<class S> void particles(S& s,float top,float depth,Ink ink,bool falling) noexcept {
+    const float step=std::max(s.w/18,s.u*1.42f);
+    const Drift bins(.17*s.eye,s.w,step);
+    const unsigned amount=1u<<(s.quality-1);
+    const float d=std::max(1.f,s.u*.05f);
+    for(int i=-1;i<=19;++i) {
+        const float left=bins.edge(i,step);
+        for(unsigned j=0;j<amount;++j) {
+            const auto key=grain(unsigned(bins.first+i)*293u^s.seed^(j*11621u));
+            const float cycle=(key%523)/523.f+s.t*.15915494f*(falling?3:1);
+            const float phase=cycle-std::floor(cycle);
+            const float x=left+step*((key>>9)%167/167.f+.19f*std::sin(2*s.t+float(key&31)));
+            const float y=top+depth*(falling ? phase : 1-phase);
+            const float glow=4*phase*(1-phase);
+            const auto alpha=unsigned(glow*(69+((key>>12)&63u)));
+            const float size=d*(1.f+.2f*(key%4));
+            if(alpha<5)continue;
+            s.group([&] {
+                if(s.quality>=3 && (key&3u)==0)
+                    s.bar(x-size,y-size,x+size*2,y+size*2,tone(ink,alpha/4));
+                s.bar(x,y,x+size,y+size*(falling?1.84f:1.f),tone(ink,alpha));
+            });
+        }
+    }
+}
+
+// High ceiling details only. These are on the distant parallax plane, with
+// no knowledge of which playable cells hold ores or undiscovered chambers.
+template<class S> void overhang(S& s,underways::Light a,float x,float roof,
+                                float d,unsigned key) noexcept {
+    const float y=roof+d*(3.03f+.29f*((key>>5)%7));
+    const float cycle=s.t*.318309886f+float(key%49)*.021f;
+    const float glow=.5f+.5f*std::sin(s.t*2+float(key&31u));
+    const auto gleam=tone(a.spark,139+unsigned(glow*56));
+    const auto rim=tone(a.border,165);
+    const auto dark=tone(a.shadow,183);
+    const float unit=.096f*d;
+    const bool lava=s.region>=14;
+    const bool root=s.region==9 || s.region==10;
+    const float cable=unit*(root?1.5f:lava?3.f:.61f);
+    s.wash(x-cable,roof,x+cable,y,rim,lava ? gleam : dark);
+    if(!lava && s.region!=12)for(int j=0;j<7;++j) {
+        const float at=roof+(y-roof)*(j/7.f);
+        if(root) {
+            const float leaf=x+((j&1)?-1.f:1.f)*.21f*d;
+            s.bar(leaf-unit,at,leaf+unit,at+3*unit,rim);
+            s.bar(leaf-unit,at,leaf+unit,at+unit,gleam);
+        } else s.bar(x-unit,at,x+unit,at+unit,dark);
+    }
+    for(int j=3;j>=1;--j) {
+        const float r=4*unit*j;
+        const float mid=y+unit*3;
+        s.bar(x-r,mid-r,x+r,mid+r,tone(a.spark,8+unsigned(glow*10)));
+    }
+    if(root) {
+        // Upside-down cup fungus, or a cluster of hanging seedpods.
+        const bool cap=s.region==10;
+        for(int j=0;j<6;++j) {
+            const float at=y+j*unit;
+            const float w=(cap ? 2.5f+j : 6.f-std::abs(2-j))*unit;
+            s.bar(x-w,at,x+w,at+unit,cap && j==5 ? gleam : dark);
+            s.bar(x-w,at,x-w+2*unit,at+unit,rim);
+        }
+        for(int j=-2;j<=2;++j) {
+            const float xx=x+j*unit*2.4f;
+            const float low=y+(8+((key>>(j+2))&3u))*unit;
+            s.wash(xx-unit*.65f,y+6*unit,xx+unit*.65f,low,gleam,dark);
+        }
+    } else if(s.region==11 || s.region==13) {
+        // A steady slate pendant vs a caged brass lamp.
+        const bool brass=s.region==13;
+        const float w=unit*(brass?5:2);
+        s.bar(x-w,y,x+w,y+9*unit,dark);
+        s.wash(x-w+unit,y+unit,x+w-unit,y+unit*8,gleam,rim);
+        if(brass) {
+            s.bar(x-unit*.7f,y,x+unit*.7f,y+unit*9,dark);
+            for(int j=0;j<3;++j) {
+                const float at=y+4*unit*j;
+                s.bar(x-w-unit,at,x+w+unit,at+unit,rim);
+            }
+            s.bar(x-unit,y+9*unit,x+unit,y+11*unit,gleam);
+        }
+    } else if(!lava) {
+        // Faceted violet cluster with one long, polished face.
+        for(int k : {-1,1,0}) {
+            const float xx=x+k*4*unit;
+            const int n=k==0?14:9;
+            for(int j=0;j<n;j++) {
+                const float w=unit*(.7f+.54f*std::min(j,n-j));
+                const float at=y+(j-2)*unit;
+                s.bar(xx-w,at,xx+w,at+unit,dark);
+                s.bar(xx-w,at,xx,at+unit,j>n-4?gleam:rim);
+            }
+        }
+    } else {
+        s.wash(x-unit,y-8*unit,x+unit,y+unit,gleam,rim);
+        s.wash(x-3*unit,y,x+3*unit,y+7*unit,gleam,tone(a.border,0));
+    }
+    if(s.quality<4)return;
+    // Offset the phases to avoid synchronised ribbons or abrupt wrap.
+    for(int j=0;j<(root ? 12 : 4);++j) {
+        const float u=cycle+j*.271f;
+        const float phase=u-std::floor(u);
+        const unsigned alpha=unsigned(phase*(1-phase)*497.f);
+        const float xx=x+unit*(root?9:2)*std::sin(s.t*2+j*1.86f+key%17);
+        const float at=y+d*(1.18f+phase*2.54f);
+        s.bar(xx,at,xx+unit,at+unit*(root ? .83f : lava ? 4.f : 1.8f),tone(a.spark,alpha));
+    }
+}
+
+template<class S> void grotto(S& s,float cameraY) noexcept {
+    const auto a=underways::ink[s.region-9];
+    const float d=std::min(s.u,s.w*.047f);
+    const float dy=d*std::sin(cameraY*.09817477f);
+    const float step=std::max(s.w/15,2.84f*d);
+    const Drift line(.081*s.eye,s.w,step);
+    for(int i=-1;i<=16;++i) {
+        const unsigned key=grain(unsigned(line.first+i)^s.seed^0x7321u^(s.region*15671u));
+        const float x=line.edge(i,step);
+        if(x+step<0 || x-step>=s.w)continue;
+        const float roof=(.12f+(key%10)*.013f)*s.h-dy;
+        s.group([&] {
+            // Jagged cold rock, suspended points with a luminous return.
+            const int n=s.quality>=2 ? 2+int((key>>18)&1) : 1;
+            for(int k=0;k<n;k++) {
+                const float mid=x+float(k)*step*(.21f+.025f*(key%5));
+                const float length=d*(1.6f+((key>>(5*k))&7u)*.21f);
+                const float wide=(.26f+.03f*((key>>k)&7u))*d;
+                s.wash(mid-wide,0,mid+wide,roof,tone(a.shadow,27),tone(a.stone,185));
+                for(int j=0;j<7;++j) {
+                    const float y=roof+length*j/7.f;
+                    const float rx=wide*(1.f-j/7.f);
+                    s.bar(mid-rx,y,mid+rx,roof+length*(j+1)/7.f,tone(a.stone,168));
+                    s.bar(mid-rx,y,mid-rx*.55f,roof+length*(j+1)/7.f,
+                          tone(j>4 ? a.spark : a.border,168));
+                }
+                s.wash(mid-.18f*d,roof+length,mid+.18f*d,roof+length+d*.74f,
+                       tone(a.spark,57),tone(a.spark,0));
+            }
+        });
+        if(s.quality<3 || !(key&1u))continue;
+        s.group([&] {
+            overhang(s,a,x,roof,d,key);
+        });
+    }
+    particles(s,s.h*.25f,s.h*.6f,a.spark,s.region==11);
+}
+
+template<class S> void nearby(S& s,float cameraY) noexcept {
+    if(s.region>=9 && s.region<=15) {
+        grotto(s,cameraY);
+        return;
+    }
+    const auto a=colors(s);
+    const float d=s.u;
+    const bool coast=s.region==7 || s.region==8;
+    const bool upper=s.region==19 || s.region==20;
+    const float base=coast ? std::clamp(s.base-d*2.45f,.1f*s.h,.77f*s.h) : s.base;
+    particles(s,base*.31f,base*.68f,a.glow,s.region==4 || s.region==19);
+    if(!coast && !upper && s.quality<4)return;
+    const float step=std::max(s.w/36,d*.64f);
+    const Drift trail(.21*s.eye,s.w,step);
+    for(int i=-1;i<=37;i++) {
+        const unsigned key=grain(unsigned(trail.first+i)^s.seed^137u);
+        const float x=trail.edge(i,step);
+        const float phase=float(key%29)+s.t*2;
+        const float swell=std::sin(phase);
+        if(coast) {
+            s.group([&] {
+                for(unsigned j=0;j<2*s.quality;j++) {
+                    const float y=base+d*(.25f+j*.5f+.12f*swell+.06f*((key>>(j*3))&7u));
+                    const float l=x+step*(j%2?.26f:.04f)*swell;
+                    const float size=std::max(1.f,d*.052f);
+                    const float length=step*(.3f+.04f*((key>>j)&7u));
+                    s.bar(l,y,l+length,y+size,tone(a.glow,96-8*j));
+                    s.bar(l+length*.16f,y+size,l+length*.7f,y+size*2,tone(a.bank,87));
+                }
+            });
+        } else if(upper) {
+            const float y=s.h*(.32f+.018f*(key%31));
+            s.group([&] {
+                const float radius=d*(.17f+((key>>8)&7u)*.04f);
+                const float offset=swell*radius;
+                for(unsigned j=0;j<s.quality*2;j++) {
+                    const float at=x+d*j*.15f;
+                    s.bar(at,y+offset,at+d*.13f,y+offset+radius,tone(a.rim,105-12*j));
+                }
+            });
+        } else {
+            // A soft, very low bank of wind-blown leaves, grains or snow
+            // in front of the panorama but behind the real surface.
+            const float y=base-d*(1.8f+.12f*(key%27)+.28f*swell);
+            const float mid=x+d*.74f*std::cos(phase);
+            const float size=std::max(1.f,d*.079f);
+            s.group([&] {
+                s.bar(mid,y,mid+size*2,y+size,tone(a.glow,163));
+                s.bar(mid-size,y+swell*size,mid,y+swell*size+size,tone(a.rim,161));
+            });
+        }
+    }
+}
+} // namespace eidolith::lumen::horizon

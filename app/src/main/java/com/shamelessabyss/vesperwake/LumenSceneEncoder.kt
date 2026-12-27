@@ -18,6 +18,14 @@ internal class LumenQuadBatch(val maxQuads: Int = MAX_QUADS, private val reserve
     init { require(reserveForHud in 0..maxQuads) }
     internal val waylights=Waylights()
     private var criticalCount=0
+    private var sceneLimit=maxQuads-reserveForHud
+
+    /** Bound earlier decoration without sorting translucent quads or borrowing
+     * from touch feedback. Leave the next paint phase its own headroom. */
+    internal fun holdForLater(n:Int) {
+        require(n in 0..(maxQuads-reserveForHud))
+        sceneLimit=maxQuads-reserveForHud-n
+    }
     val floats = FloatArray(maxQuads * 16)
     val flags = IntArray(maxQuads)
     var count: Int = 0
@@ -25,6 +33,8 @@ internal class LumenQuadBatch(val maxQuads: Int = MAX_QUADS, private val reserve
 
     var artReady=true
     var attempted=0
+        private set
+    var criticalDrops=0
         private set
     var dropped=0
         private set
@@ -35,12 +45,13 @@ internal class LumenQuadBatch(val maxQuads: Int = MAX_QUADS, private val reserve
 
     /** Preflight a complete, noncritical drawing without spending the HUD reserve. */
     internal fun canFitScene(n:Int):Boolean =
-        n>=0 && n<=maxQuads-count && n<=maxQuads-reserveForHud-(count-criticalCount)
+        n>=0 && n<=maxQuads-count && n<=sceneLimit-(count-criticalCount)
 
     private fun reserve(flags:Int):Boolean {
         attempted++
         val critical=flags and FLAG_CRITICAL!=0
-        if(count>=maxQuads || (!critical && count-criticalCount>=maxQuads-reserveForHud)) {
+        if(count>=maxQuads || (!critical && count-criticalCount>=sceneLimit)) {
+            if(critical)criticalDrops++
             dropped++
             return false
         }
@@ -54,8 +65,10 @@ internal class LumenQuadBatch(val maxQuads: Int = MAX_QUADS, private val reserve
     fun clear() {
         waylights.clear()
         criticalCount=0
+        sceneLimit=maxQuads-reserveForHud
         attempted=0
         dropped=0
+        criticalDrops=0
         culled=0
         count = 0
     }
@@ -321,6 +334,13 @@ internal class LumenQuadBatch(val maxQuads: Int = MAX_QUADS, private val reserve
 
     companion object {
         const val MAX_QUADS = 4096
+        // One-time CPU arrays. Native allocates 4096 records per input plane.
+        const val FIELD_BACK = 2048
+        const val FIELD_FRONT = 4096
+        const val HUD_RESERVE = 1024
+        const val ENCOUNTER_RESERVE = 1536
+        const val OUTFIT_RESERVE = 448
+        const val CURSOR_RESERVE = 32
         const val TEX_SOLID = 0
         const val TEX_TERRAIN = 1
         const val TEX_SURVEYOR = 2

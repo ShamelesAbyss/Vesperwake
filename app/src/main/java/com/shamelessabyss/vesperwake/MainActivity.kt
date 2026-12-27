@@ -1940,6 +1940,7 @@ class MainActivity : Activity(), MenuSaveOwner {
         val extras=linkedMapOf<Int,String>()
         if(!page.open){
             if(road.actionable)extras[21]=road.prompt()
+            if(FieldChoice.fishingHere(page))extras[22]="Fish"
             for(i in 3..5)if(road.slot(i)!=0)extras[20+i]=road.command(i)
         }
         val prefs=controls.read()
@@ -1952,6 +1953,7 @@ class MainActivity : Activity(), MenuSaveOwner {
                     9->openBuildDesk()
                     10,11,13->showNightPack(destination=id)
                     12->showNightMap()
+                    22->owner.navigatePackTab(road.session,3)
                     in 21..25->owner.chooseExtra(road,id-20)
                     else->owner.navigatePackTab(road.session,id)
                 }
@@ -2382,9 +2384,9 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private val isSaveIoActive:()->Boolean = { false },
     private val onSaveIoChanged:(Boolean)->Unit = {},
     private val inventoryChanged:(Stock)->Unit) : View(context) {
-    private val vkBgBatch=LumenQuadBatch(1024)
+    private val vkBgBatch=LumenQuadBatch(LumenQuadBatch.FIELD_BACK)
     private val skyTransit=SkyTransit()
-    private val vkFgBatch=LumenQuadBatch(1536,reserveForHud=320)
+    private val vkFgBatch=LumenQuadBatch(LumenQuadBatch.FIELD_FRONT,reserveForHud=LumenQuadBatch.HUD_RESERVE)
     val lumenOverlay=LumenOverlayMenu()
     private var uiAtlas:LumenUiAtlas?=null
     fun bindSceneAtlas(ready:Boolean) {
@@ -2616,7 +2618,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             // Single frame scheduler drives LUMEN Vulkan submission directly —
             // completely independent of Android View invalidation.
             val sampleCosts=stallFlightLog!=null && intervalUs>StallFlightLog.ACTIVE_FREEZE_THRESHOLD_US
-            val proof=if(sampleCosts) proofWithCosts else proofOnly
+            val proof=if(sampleCosts || BuildConfig.NIGHTFALL && vulkanSubmittedFrames%6L==0L) proofWithCosts else proofOnly
             // A missing frame or revoked native handle cannot donate old timings.
             proof[0]=0L
             sceneRegion=0
@@ -2625,17 +2627,22 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 val timed=drawWall.shouldTime(active && viewportPlaying && !menuGate.open && isShown && hasWindowFocus())
                 val began=if(timed) android.os.SystemClock.elapsedRealtimeNanos() else 0L
                 renderWorldFrameVulkan(p,proof)
+                if(BuildConfig.NIGHTFALL && proof===proofWithCosts && gameplayAllowed)aion.presented(proof,lastKotlinPrepUs)
                 vulkanSubmittedFrames++
                 if(timed) drawWall.record(began,android.os.SystemClock.elapsedRealtimeNanos())
                 drawTimes.frame(frameTimeNanos)
             }
             if(gameplayAllowed && isShown && hasWindowFocus() &&
                 readLifecycleState()==StallFlightLog.LIFECYCLE_ACTIVE_PLAY) {
+                if(BuildConfig.NIGHTFALL)aion.callback(intervalUs,(context as? MainActivity)?.liveDisplayHz ?: 0)
                 playTiming.record(frameTimeNanos,nativeWorldSessionId,proof,vulkanSubmittedFrames,
                     lastKotlinPrepUs,lastJniSubmitUs,sceneRegion,sceneDepth,sceneRain,
                     sceneBuilderUs,(context as? MainActivity)?.liveDisplayHz ?: 0,width,height,
                     quality.rawStatus ?: -1)
-            } else playTiming.interrupt()
+            } else {
+                if(BuildConfig.NIGHTFALL)aion.callback(0,0)
+                playTiming.interrupt()
+            }
             val cbExitNs=android.os.SystemClock.elapsedRealtimeNanos()
             stallFlightLog?.let { log ->
                 val gcNow=runCatching { android.os.Debug.getRuntimeStat("art.gc.gc-count")?.toLongOrNull() ?: lastGcCount }.getOrDefault(lastGcCount)
@@ -3025,6 +3032,9 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         synchronized(craftGate) {
             val old=menuGate
             if(old.open==open) return
+            // A paused Gear inspection must not use up the field drawer timeout.
+            // Publish the fresh deadline before the world lane sees the resume.
+            if(!open)touchPage()
             menuGate=MenuGate(open,old.revision+1)
         }
         if(open) resetControl()
@@ -3404,7 +3414,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 val native=android.os.Debug.getNativeHeapAllocatedSize()
                 "Heap now  ·  JVM ${used shr 20} MiB  ·  Native ${native shr 20} MiB"
             }.getOrDefault("Heap reading unavailable")
-            val profile=aion.details(nativeWorldRuntime,sid)?.let(AionView::describe)
+            val profile=aion.details(nativeWorldRuntime,sid)?.let { AionView.describe(it)+"\n\n"+aion.viewReport(nativeWorldRuntime)+
+                "\nField encoding losses · cumulative · critical $lostCritical · cosmetic $lostCosmetic" }
             post { if(live())deliver(report,if(profile==null)memory else memory+"\n\n"+profile) }
         }
     }
@@ -3486,7 +3497,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     @Volatile private var fringePrepared=0
     private fun rootsSnapshot(rt:EidolithNativeRuntime,sid:Long,wild:IntArray,left:Int,cols:Int):RootsPanel?{
         fun read(page:Int)=rt.waterRoad(sid,page,0,RootsPanel.QUERY,rootsScratch)==0
-        if(rootsTab!=0 && android.os.SystemClock.uptimeMillis()>pageActivityUntil && latest?.road?.roots?.dead!=true)rootsTab=0
+        if(rootsTab!=0 && !menuGate.open && android.os.SystemClock.uptimeMillis()>pageActivityUntil && latest?.road?.roots?.dead!=true)rootsTab=0
         var page=rootsTab
         if(!read(page.coerceAtLeast(1)) || rootsScratch[0]!=RootsPanel.QUERY)return null
         if(rootsScratch[7]==0 && page!=3){
@@ -4197,6 +4208,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 val message=if(accepted) {
                     changed=true
                     g.syncFromNativeSnapshot()
+                    touchPage()
                     rootsTab=when(job.verb) { 218->3; in 132..135->8; 154->2; else->6 }
                     if(save())job.success else "Work complete · Save unconfirmed"
                 } else "Site changed · Check the house plan again"
@@ -4271,6 +4283,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     nativeWorldRuntime?.waterRoad(fit.session,fit.revision,NightLoadouts.EQUIP,fit.mask,roadBuffer)==1
                 val label=if(accepted) {
                     changed=true
+                    touchPage()
                     rootsTab=5
                     if(save()) "Loadout equipped" else "Equipped · save not confirmed"
                 } else "Loadout unchanged · check Gear again"
@@ -4283,6 +4296,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 if(pick.session==nativeWorldSessionId && allowSave && !encounter.isExhausted &&
                     atPlayerCamera() && rustBellSite==null && (pick.selected ||
                         nativeWorldRuntime?.waterRoad(pick.session,pick.revision,229+pick.id,0,roadBuffer)==1)) {
+                    touchPage()
                     rootsTab=5
                     changed=true
                     if(!pick.selected) save()
@@ -4948,7 +4962,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         }
         if(active && !gate.open && BuildConfig.NIGHTFALL)
             aion.update(nativeWorldRuntime,nativeWorldSessionId,g.clockTicks,
-                (context as? MainActivity)?.liveDisplayHz ?: 60,quality.rawStatus)
+                (context as? MainActivity)?.liveDisplayHz ?: 60,quality.rawStatus,
+                terrainRoom.maySurvey(android.os.SystemClock.uptimeMillis()))
         // Classic cypresses can extend 3.5 tiles past their trunk. The
         // renderer also reads the adjacent slope, so keep six columns on
         // either side. Continental already owns the longer GroveWindow.
@@ -5189,6 +5204,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 fringePrepared=rootsScratch[1]
             }
         }
+        if(BuildConfig.NIGHTFALL && active && !gate.open)aion.worldWork(System.nanoTime()-now)
     }
     private fun miningCue(tile:Tile)=when(tile) {
         Tile.MOSS -> GlassCue.MOSS; Tile.EARTH -> GlassCue.EARTH
@@ -5571,6 +5587,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     override fun onDraw(c: Canvas) {
         onDrawCalls++
     }
+    @Volatile private var lostCritical=0L
+    @Volatile private var lostCosmetic=0L
     private fun renderWorldFrameVulkan(p:Frame,vkProofBuf:LongArray) {
         sceneRevision++
         val daylight = ((sin(2.0*PI*p.day)+1.0)*.5)
@@ -5597,6 +5615,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             if(terrainSame) vkTerrainCacheHits++ else vkTerrainCacheMisses++
             vkBgBatch.clear()
             vkFgBatch.clear()
+            vkFgBatch.holdForLater(LumenQuadBatch.ENCOUNTER_RESERVE)
             val strataRef=p.strata?.takeIf { it.first==p.left && it.columns==cols }
             val weatherMotionReduced=controlProfile.reduceWeatherMotion
             val cosmeticTier=quality.tier
@@ -5608,7 +5627,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             val canAnimateField=motionContextCurrent && p.clockTicks<Long.MAX_VALUE && !reduceAmbientMotion
             if(BuildConfig.NIGHTFALL)
                 vkBgBatch.rect(p.left.toFloat(),p.top.toFloat(),
-                    if(canAnimateField && !weatherMotionReduced)(p.clockTicks%1440L).toFloat() else 0f,0f,0,12)
+                    if(canAnimateField && !weatherMotionReduced)(p.clockTicks%1440L).toFloat() else 0f,(detail?.vista ?: 800).toFloat(),0,12)
             if(p.x!=p.x0) playerFacesLeft=p.x<p.x0
 
             // BG layer: moon, stars, parallax skyline, strata cave backing
@@ -5631,7 +5650,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                         if(canAnimateField && !weatherMotionReduced) p.clockTicks else 0L)
                 }
                 p.road?.horizon(vkBgBatch,mx,my,cx,cy,u,if(canAnimateField && !weatherMotionReduced)p.clockTicks else 0L,skyDrawn=true)
-                p.road?.verge(vkBgBatch,skyTransit,mx,my,cx,cy,u,p.left,p.top,cols,rows,terrainCells,p.seed,if(canAnimateField && !weatherMotionReduced)p.clockTicks else 0L)
+                p.road?.verge(vkBgBatch,skyTransit,mx,my,cx,cy,u,p.left,p.top,cols,rows,terrainCells,p.seed,if(canAnimateField && !weatherMotionReduced)p.clockTicks else 0L,detail?.mist ?: 2)
                 p.road?.scenery?.canopy(vkBgBatch,mx,my,cx,cy,u,if(canAnimateField && !weatherMotionReduced)p.clockTicks else 0L)
                 p.fires?.sites?.forEach { it.draw(vkBgBatch,cx,cy,mx,my,u,p.clockTicks,canAnimateField && !weatherMotionReduced) }
                 p.road?.animal(vkBgBatch,mx,my,cx,cy,u,canAnimateField && !weatherMotionReduced,nativeField=true,
@@ -5745,6 +5764,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                         }
                     }
                 }
+                vkFgBatch.holdForLater(LumenQuadBatch.OUTFIT_RESERVE)
                 // Wildlife (Mosskippers & Glassbacks)
                 if(p.road?.expedition!=true) for(animal in p.animals) {
                     val animOk=canAnimateField && (animal.species==Species.MOSSKIPPER || animal.species==Species.GLASSBACK)
@@ -5810,6 +5830,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     vkFgBatch.rect(x,y-u*0.8f,x+u*0.38f,y-u*0.48f,if(p.route?.mark==pin) 0xffffd880.toInt() else 0xff9ecae1.toInt())
                 }
                 p.vault?.art?.draw(vkFgBatch,cx,cy,mx,my,u,p.clockTicks,canAnimateField && !weatherMotionReduced)
+                vkFgBatch.holdForLater(LumenQuadBatch.CURSOR_RESERVE)
                 // Binding 1 keeps the same 32 × 48 character and feet anchor.
                 val kit=p.road?.scenery
                 val pose=TrailPose.choose(kit,p.grounded,p.progress>0,p.x!=p.x0,p.clockTicks,canAnimateField,
@@ -5860,11 +5881,12 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             }
             drawnHeldStamp=null
             if(passEffects) {
+                vkFgBatch.holdForLater(LumenQuadBatch.CURSOR_RESERVE)
                 // Rain streaks (sky-occluded per tile)
                 val rainStreaks=detail?.drops(cosmeticTier,weatherMotionReduced)
                     ?: cosmeticTier.rainStreaks(weatherMotionReduced)
                 Lanternfen.rain(vkFgBatch,p.rainWindow,p.index,rainStreaks,width,height,scale,
-                    p.clockTicks,cx,cy,u,p.left,p.top)
+                    p.clockTicks,cx,cy,u,p.left,p.top,detail?.rainInk ?: 2)
                 // Mining chips
                 if(canAnimateField && atPlayerCamera()) p.miningChips?.let { burst ->
                     val age=burst.ageAt(p.clockTicks,controlsGeneration,buildModeRevision)
@@ -5878,6 +5900,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                         }
                     }
                 }
+                vkFgBatch.holdForLater(0)
                 // Target reticle & mining progress bar
                 pickTarget?.takeUnless { stepBusy || campAction!=null }?.let { d ->
                     val x=mx+(d.x-cx).toFloat()*u; val y=my+(d.y-cy).toFloat()*u
@@ -5909,6 +5932,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 }
             }
 
+            vkFgBatch.holdForLater(0)
             // FG layer — HUD & STATUS BANNER (bit 3, cached glyph atlas binding 2)
             val buildStock=when(drawMode) {
                 Tile.EARTH->p.earth; Tile.MOSS->p.moss; Tile.STONE->p.stone; Tile.LUMEN->p.lumen; else->0
@@ -6124,6 +6148,12 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 lumenOverlay.encode(vkFgBatch,gAtlas,width,height,scale)
             }
 
+            val missed=vkBgBatch.dropped+vkFgBatch.dropped
+            if(missed>0){
+                val critical=vkBgBatch.criticalDrops+vkFgBatch.criticalDrops
+                lostCritical+=critical
+                lostCosmetic+=missed-critical
+            }
             val jniStartNs=android.os.SystemClock.elapsedRealtimeNanos()
             lastKotlinPrepUs=(jniStartNs-prepStartNs)/1000L
             lastSubmittedQuadCount=vkBgBatch.count+vkFgBatch.count

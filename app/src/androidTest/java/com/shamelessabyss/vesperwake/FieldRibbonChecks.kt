@@ -20,7 +20,21 @@ internal object FieldRibbonChecks {
         p[3]=163;p[4]=165;p[5]=169;p[6]=172
         check(FieldChoice.nearby(p)==FieldChoice.FISH)
         check(FieldRibbon.forPage(page(3))!!.items.map{it.side}==listOf(10,8))
+        p.fill(0,3,7)
+        p[27]=256
+        val bank=FieldChoice.nearby(p)
+        check(bank==FieldChoice.FISH)
+        check(!FieldChoice.fishingHere(page(0)) && !FieldChoice.fishingHere(page(1)))
+        val trail=RootsPanel(0,p,IntArray(0),IntArray(0),siteHint=bank)
+        check(FieldChoice.fishingHere(trail))
+        check(FieldRibbon.forPage(page(3))!!.items.map { it.label }==listOf("Trail"))
+        p[3]=173
+        check(FieldRibbon.forPage(page(3))!!.items.none { it.label.startsWith("Cook") })
+        p[3]=0
+        p[27]=1
+        check(FieldChoice.nearby(p)==FieldChoice.TRADE)
+        p[27]=256
         p[7]=0
-        check(FieldRibbon.forPage(page(3))==null && FieldChoice.nearby(p)==0)
+        check(FieldRibbon.forPage(page(3))==null && FieldChoice.nearby(p)==0 && !FieldChoice.fishingHere(trail))
     }
 }
