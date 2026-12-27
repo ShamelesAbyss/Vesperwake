@@ -1,13 +1,42 @@
 import unittest
 from unittest.mock import Mock, call, patch
 
-from nightfall_upgrade import inspect_hearth, inspect_house_plan, mine_behind, read_field, survey_summary
+from nightfall_upgrade import hud_style, require_hand, inspect_hearth, inspect_house_plan, mine_behind, read_field, survey_summary
 from smoke_official_apk import close_keyboard, enter_hero_name, verified_discovery_row
 
 from verify_nightfall_upgrade import compare, CONVERGENCE, OVERDRIVE, WAYFARER, RAINLINE, HEARTSTRIKE, AURELIA, PARALLAX, SPELLFLIGHT, AFTERCURRENT, RAINFORGE, MOONREACH, SKYSTEP, COUNTERLIGHT, WAYFIRE, KILNFALL, STARWEAVE, DRYSTONE, SEEDKIN, PATHLIGHT, RAINWARD, COUNTERMARK, WATERSIGN, STARDRIFT, TWINROOT, GLASSWAKE, HEARTH, PKG, OWNER_CERT, NATIVE_RELEASE_MEMBER
 
 
 class ViewportTests(unittest.TestCase):
+    def test_hand_needs_live_game_hold_and_visible_bounds(self):
+        hand = {"package": PKG, "class": "android.widget.Button", "enabled": "true",
+                "clickable": "true", "long-clickable": "true", "bounds": "[10,20][60,70]",
+                "content-desc": "Interact · Set home"}
+        require_hand(hand)
+        require_hand({**hand, "content-desc": "Interact"})
+        for key, value in (("class", "android.widget.TextView"), ("package", "android"),
+                           ("enabled", "false"), ("clickable", "false"), ("long-clickable", "false"),
+                           ("content-desc", "Interaction"), ("content-desc", "Interact · "),
+                           ("bounds", "[0,0][0,0]")):
+            with self.assertRaises(RuntimeError):
+                require_hand({**hand, key: value})
+
+    def test_hud_reads_saved_profile_before_reselection(self):
+        for scope in ("Compact", "Unfolded"):
+            title = "Expanded · " + scope + " layout"
+            wait, tap, setting, capture = Mock(return_value={"text":title}), Mock(), Mock(), Mock()
+            saved = hud_style(wait,tap,setting,capture)
+            self.assertEqual(saved,title)
+            hud_style(wait,tap,setting,capture,saved)
+            self.assertEqual(setting.call_args_list,[call("HUD style"),call("Expanded"),call("HUD style")])
+            self.assertEqual(tap.call_args_list,[call("Pause"),call("Apply"),call("Pause"),call("Cancel")])
+            self.assertEqual(capture.call_args_list,[call("v30-hud",profile=title),call("v30-hud-return",profile=title)])
+            for invalid in ("Minimal · Compact layout", "Expanded · Extra", "Expanded · " +
+                            ("Compact" if scope=="Unfolded" else "Unfolded") + " layout"):
+                wait.return_value = {"text": invalid}
+                with self.assertRaises(RuntimeError):
+                    hud_style(wait,tap,setting,capture,saved)
+
     def test_disposable_launcher_wait_cannot_hide_a_game_anr(self):
         from xml.etree import ElementTree as ET
         from smoke_official_apk import launcher_wait

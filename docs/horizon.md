@@ -16,6 +16,22 @@ At Moonfir Grove, Lantern Supper, Auroral Net or Vitrial Road, stand on the gold
 
 A registered, intact surface cabin within six columns and two rows of one of those flags receives a gold crossbar. The actual roof and six rear panels matter. Moving home or removing a wall takes the crossbar down. Spring Hollow, Dreadtide Salvage and Wind Bells reflect their existing water channel, beacon and vane mechanisms.
 
+### Illumination in the field book
+
+![Nine regional pennants as a silhouette, a visited place and a restored site](horizon/journal.png)
+
+The first row shows an approach. After a visit, warm light picks out the details. A sea-green frame marks working repairs. Follow the same shape in Map → Field notes and Pack → Journal → Discoveries. The initials are local. Leaving the horizon keeps the verified map address and recovered drawing, without promising a live reading for a distant room.
+
+These are enlarged host prints of the paused Journal brush with synthetic discovery states. They reuse the field geometry. Seventy-two combinations checked the nine identities at each of eight variant values. The first row conceals household and restoration details until the map and skyline agree about discovery.
+
+### First Light Below
+
+Open the paired flint shaft and leave a stair back up. Take four timber and two stone to the chamber. Standing at its center, open **Build → Plans → Pit hoist** to preview the missing supports, then review and set the pieces. For a hand build, go two steps each way. Leave the original stone footing in place. Install back panels one and two cells above it. Put a solid stone three cells up. Do this on both sides.
+
+A moving cradle on the skyline answers the repair. Stand in the chamber and hold Mine on the remaining copper along the west wall or iron on the east wall. Tool requirements and yields stay the same. A broken footing, missing panel or missing weight stops the assist. The hoist stands down during a hunt.
+
+On the host, Tiny 142 reached the floor at (42, 17) on tick 538. Kotlin quoted each remaining part from the real Rust construction pages. Six edits took timber from 12 to 8 and stone from 12 to 10. After reopening and crafting the flint knife, the west seam gave one copper on tick 546. Rust also replayed dismantling, failed tool checks and the Mossbound pick. Its read-only MIN1 count, page 121, describes unfinished work for one strike only. This journey has an Android counterpart in `PitJourney.kt`.
+
 ### The twin lamps
 
 At the Honey Saint, follow the vertical shaft to a pair of hooded keepers. A single paid lamp throws light across the chamber. To restore the chapel, stand between the keepers and aim above each gold bracket, two tiles left and right, three tiles above the floor. For a guided preview at the chamber, open **Build → Plans → Twin lamps** on the Honey stair card. Check the missing blocks before pressing **Set**. The original **Aim** tool remains available. Leave both rows underneath clear. The middle remains open for the ascent. A pair of green lights on the surface crown recalls the change when you travel back.
