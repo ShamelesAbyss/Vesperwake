@@ -343,6 +343,10 @@ impl VesperWorld {
             }
         } else if socket != 0 {
             75
+        } else if self.placement_overlaps_body(x - 1, s.seat) {
+            // Inside the interaction radius, the player's western edge may
+            // still cross the empty socket. Ask them to center before paying.
+            60
         } else if s.kind == 1 {
             if mat == 0 {
                 if upper.is_none() && (sw - y).abs() <= 2 && (1..=3).contains(&self.tile(x + 2, sw)) {
@@ -413,7 +417,13 @@ impl VesperWorld {
             63 | 72 => {
                 let material = if verb == 63 { f[11] as u8 } else { TILE_EARTH };
                 let tile = if verb == 63 { material } else { TILE_LUMEN };
-                if !self.reachable(x - 1, f[5]) || !self.change_tile(x - 1, f[5], tile) {
+                // The beacon spends earth and creates Lumen. A vane spends
+                // the actual block, so use full placement admission for it.
+                if self.placement_overlaps_body(x - 1, f[5])
+                    || (verb == 63 && self.placement_check(x - 1, f[5], tile) != PLACE_READY)
+                    || !self.reachable(x - 1, f[5])
+                    || !self.change_tile(x - 1, f[5], tile)
+                {
                     return false;
                 }
                 self.inventory[material as usize] -= 1;

@@ -150,6 +150,27 @@ fn two_paid_bells_and_a_steered_landing_survive_reload() {
                 Matter::Aetherstone
             );
         }
+        // Within the old 0.31 interaction allowance, 0.264 tiles off
+        // center puts the player's shoulder in the unfilled west socket.
+        let mut edge = w.clone();
+        for axis in [-1., -1., -0.4] {
+            edge.step_tick(axis, false);
+        }
+        let at = edge.x - f64::from(x);
+        assert!((0.19..0.28).contains(&at), "unexpected offset {at}");
+        let stock = edge.inventory;
+        let receipt = edge.field_frame();
+        assert_eq!((receipt[0], receipt[7]), (60, 0));
+        assert!(!edge.trail_use(edge.world_session_id, upper[1] as u32, 63));
+        assert!(!edge.trail_use(edge.world_session_id, receipt[1] as u32, 63));
+        assert_eq!(edge.inventory, stock);
+        assert!(!edge.blocked(edge.x, edge.y));
+        reopen(&mut edge);
+        edge.step_tick(1., false);
+        press(&mut edge, 63);
+        reopen(&mut edge);
+        assert_eq!(edge.inventory, [0; 6]);
+        assert_eq!(edge.field_frame()[7], 1);
         press(&mut w, 63);
         assert_eq!(w.inventory.iter().sum::<i32>(), 0);
         reopen(&mut w);
