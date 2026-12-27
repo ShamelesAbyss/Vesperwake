@@ -31,6 +31,8 @@ Play as the **Surveyor** or choose a **Hero**. Cut a staircase into a cliff, bui
 
 Open the Bestiary in **Pack → Field report** to study nearby animals. See the illustrations you collected in **Journal → Discoveries → Field album**.
 
+[Glint 0.0.40](release/v0.0.40.md) is in development. [Watch the shield above your hearts](docs/horizon.md#reading-the-shield) when you step onto the protected road. Slow drags now release the previous terrain target as the finger crosses the drag threshold.
+
 [Prismway 0.0.39](release/v0.0.39.md) is in development. [Follow a line of light across the fen](docs/horizon.md#the-glass-crossing). The lamps at Lantern Supper and Vitrial Road can protect the ground between them.
 
 [Highbough 0.0.38](release/v0.0.38.md) is in development. [Look for a hammock in the firs](docs/horizon.md#the-seed-keepers). Light a canopy refuge, replant the tree you cut and take a second seed with you.

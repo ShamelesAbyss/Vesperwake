@@ -377,3 +377,11 @@ The first two rows use actual Tiny −55 site and terrain records. The lower row
 | 29 | −288 | −278 | 3249 |
 
 A clear line protects a grounded hero at the original floor level between the two marks, including the endpoints. Dropping into the water, jumping or leaving the road loses protection. An unarmored patrol wound falls from two life to one. Armor already provides that reduction. Wildlife lunges lose half their damage, rounded up to the next whole point of damage. They remain nonlethal. Hunts and bell trials keep their own rules.
+
+## Reading the shield
+
+The line between two lamps means the road is lit. The small teal shield above the life plaque means **you** are standing in its protection. On the Tiny −55 bridge, walk out over the water and press down. The line stays on as you fall. The shield goes out. Jump back onto the boards and it returns.
+
+![Life plaque with and without protection on four layouts](horizon/glint-guard.png)
+
+The four pairs use Android API 34 Canvas under Robolectric. The input is a controlled pair of site reports. The separate hero portrait is omitted. The comparison covers a narrow cover screen, large controls, a foldable layout and compact landscape. A custom layout with no space left around the plaque can hide the shield.
