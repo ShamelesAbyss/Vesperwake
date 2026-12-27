@@ -5,6 +5,7 @@
 use super::{center, neighbours::REST, Visitor};
 use crate::{
     biosphere_v2::SideViewBiosphereAdapter,
+    fluid::LIQUID_MAX,
     living_terrain::{LivingCell, LivingTerrainWorld2D},
     vesper_world::{VesperWorld, TILE_AIR, TILE_MOSS},
     worldforge::{cosmogenesis::CosmoMatter, watershed::UNIFIED},
@@ -179,8 +180,16 @@ impl VesperWorld {
             // Available moisture is the fraction retained by warm roots.
             // A bank draws from live water, never the original lake after
             // drainage. Do not inject water or start a parallel fluid pass.
-            let wet =
-                self.weather_is_rain(x) || [-1, 1].iter().any(|d| self.meadow_water(x + d, y - 1));
+            // A cut channel can be below the rim and still wet the side
+            // of the root. Require wading depth on that face so a residual
+            // film cannot sustain it. Keep surface water and rain as before.
+            let wet = self.weather_is_rain(x)
+                || [-1, 1].into_iter().any(|d| {
+                    self.meadow_water(x + d, y - 1)
+                        || self
+                            .pool_depth(x + d, y)
+                            .is_some_and(|v| v >= LIQUID_MAX / 4)
+                });
             // Watershed is 12-bit. At normal warmth 2100/4095
             // reaches the engine's threshold, or 840 after rain.
             let available = u32::from(column.moisture) / 21 + 60 * u32::from(wet);
