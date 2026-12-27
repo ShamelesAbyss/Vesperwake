@@ -128,6 +128,8 @@ internal object LandmarkPaint {
             wet = rain
             tick = clock
             wind = if (clock==0L) 0f else sin((clock%144)*(Math.PI/72)).toFloat()*(if(wet).95f else .55f)
+            var supper:HorizonMark?=null
+            var road:HorizonMark?=null
             for (i in n-1 downTo 0) {
                 val mark = marks[order[i]]
                 val d = distance[i]
@@ -178,7 +180,14 @@ internal object LandmarkPaint {
                     // column on the ground, even when the lamp is occupied.
                     b.rect(x-.42f*u,y-.14f*u,x+.42f*u,y,faded(light,opacity))
                 }
+                if(mark.linked && mark.known && mark.restored && (mark.socket==-1 || mark.socket==1)) {
+                    if(mark.slot==3)supper=mark
+                    if(mark.slot==8)road=mark
+                }
             }
+            // Journal illustrations have only one mark. Both buildings must
+            // have been admitted, including their independent reservations.
+            if(supper!=null && road!=null)prismway(supper,road,mx,my,cx,cy,u)
             target = null
         }
 
@@ -907,38 +916,152 @@ internal object LandmarkPaint {
             flag(if(v<4) -10 else -6,y+5)
         }
 
-        // Faceted glass route gate. Split rising spires shelter three arches.
+        // Rust owns the ward. Connect its two paid lamp centres in physical
+        // space, never in the compressed skyline. The terrain pass draws the
+        // actual Lumen blocks over the ends. Even at BASE, a linked Supper
+        // and Road use at most 32 + 40 quads, leaving 16 for this light.
+        private fun prismway(a:HorizonMark,b:HorizonMark,mx:Float,my:Float,cx:Double,cy:Double,u:Float) {
+            if(a.y!=b.y || b.x.toLong()-a.x!=10L)return
+            val left=mx+(a.x+.5+2*a.socket-cx).toFloat()*u
+            val right=mx+(b.x+.5+2*b.socket-cx).toFloat()*u
+            val y=my+(a.y-3.5-cy).toFloat()*u
+            if(left>=2*mx || right<=0f || y+.47f*u<=0f || y-.47f*u>=2*my)return
+            val glow=0x775dffe0
+            val tip=0xffe6ffed.toInt()
+            batch.gradient(left,y-.46f*u,right,y,glow and 0xffffff,glow)
+            batch.gradient(left,y,right,y+.46f*u,glow,glow and 0xffffff)
+            batch.rect(left,y-.10f*u,right,y+.10f*u,0xd1263759.toInt())
+            batch.gradient(left,y-.05f*u,right,y+.05f*u,tip,0xff55eacf.toInt())
+            // Four suspended prisms breathe in sequence. Constant positions
+            // and a smooth closed cycle make pauses and camera pans independent.
+            val phase=(tick%240)*(Math.PI/120)
+            val p=if(tick==0L)0f else .5f*cos(phase).toFloat()
+            val q=if(tick==0L)0f else .5f*sin(phase).toFloat()
+            for(i in 0..3) {
+                val x=left+(right-left)*(.125f+.25f*i)
+                val shine=.5f+when(i){0->p;1->q;2->-p;else->-q}
+                val r=(.19f+.14f*shine)*u
+                batch.gradient(x-.065f*u,y-r,x+.065f*u,y+r,0xffffe094.toInt(),tip)
+                batch.rect(x-.15f*u,y-.13f*u,x+.15f*u,y+.13f*u,0xff215065.toInt())
+                batch.rect(x-.08f*u,y-.09f*u,x+.08f*u,y+.09f*u,
+                    0xff000000.toInt() or mix(0x8bffdc,0xffef98,shine))
+            }
+        }
+
+        // Three freely suspended glass chimes occupy the centre. Leave
+        // both sockets open at x=±8, 12..16 units above the road.
         private fun viaduct(v:Int) {
-            val side = if(v<4) -1 else 1
-            box(-15,6,30,2,roof,wall)
-            box(-16,8,32,1,trim)
-            for (i in -3..3 step 2) {
-                val x = i*4
-                box(x-1,0,3,5,wall,dark)
-                box(x-2,5,5,1,edge)
-                detail { box(x-1,1,1,4,roof,wall) }
-                fine {
-                    box(x-1,4,3,1,trim)
-                    box(x-2,0,5,1,edge)
-                    box(x-1,6,2,1,wall)
-                }
-            }
+            val side=if(v<4)-1 else 1
+            val order=v and 3
+            val face=alpha or mix(roof,0x79f9f5,.58f)
+            val shade=alpha or mix(dark,0x45478e,.66f)
+            val gilt=alpha or mix(trim,light,.39f)
+            val violet=alpha or mix(roof,0xd289ef,.55f)
             for(s in -1..1 step 2) {
-                val h = 8+(v and 3)+if(s==side)7 else 0
-                val x = s*8
-                box(x-3,9,6,h,roof,dark)
-                box(x-2,9+h,4,3,braid,roof)
-                box(x-1,12+h,2,3,light,braid)
-                box(x-2,9,1,h,braid,roof)
-                box(x-2+s*4,9,3,5,roof,wall)
-                detail {
-                    box(x-1+s*4,14,1,3,light,roof)
-                    box(x,9,2,h,roof,wall)
-                    box(x-4,9,8,2,edge,wall)
+                fun pane(x:Int,y:Int,w:Int,h:Int,c:Int,base:Int=c) =
+                    box(if(s<0)-x-w else x,y,w,h,c,base)
+                val high=s==side
+                val top=23+order+if(high)7 else 0
+                pane(10,0,3,18,shade,dark)
+                pane(9,0,5,4,roof,dark)
+                pane(4,0,2,9,shade,dark)
+                pane(3,8,11,2,face,shade)
+                pane(10,4,1,14,face,roof)
+                when(order) {
+                    0 -> { // Horns swept outwards from a sunken ridge.
+                        pane(5,20,9,2,roof,shade)
+                        pane(7,21,4,top-21,face,roof)
+                        pane(12,22,2,top-20,violet,shade)
+                        pane(14,top,2,5,face,roof)
+                        pane(15,top+4,1,2,light,trim)
+                    }
+                    1 -> { // Tapering shard, with a gold clasp around its foot.
+                        pane(4,20,11,2,shade,dark)
+                        pane(6,22,7,top-21,violet,shade)
+                        pane(7,top,4,3,face,roof)
+                        pane(8,top+3,2,3,light,face)
+                        pane(5,22,9,1,gilt,roof)
+                    }
+                    2 -> { // An array of tuned glass pipes.
+                        for(i in 0..4) {
+                            val h=top-20+if(i%2==0)4-i else -2
+                            pane(4+2*i,20,2,h,if(i%2==0)face else violet,shade)
+                        }
+                    }
+                    else -> { // Gilded belfry with fluted shoulders.
+                        pane(5,20,9,2,shade,roof)
+                        pane(4,22,3,top-22,face,shade)
+                        pane(12,22,3,top-22,face,shade)
+                        pane(5,top,9,2,violet,shade)
+                        pane(7,top+2,5,2,gilt,face)
+                    }
                 }
-                fine { for(i in 0..4) box(x+i-2,h+4+i,1,2,braid) }
+                detail {
+                    pane(4,6,3,2,roof,shade)
+                    pane(10,6,3,2,roof,shade)
+                    pane(4,9,9,1,gilt,roof)
+                    pane(11,11,1,6,dark)
+                    pane(9,16,5,2,roof,shade)
+                    pane(9,3,5,1,gilt,shade)
+                    pane(7,20,5,1,face,shade)
+                    pane(7,top-1,if(order==3)1 else 3,1,gilt,roof)
+                    if(order==3)pane(11,top-1,1,1,gilt,roof)
+                }
+                fine {
+                    pane(4,0,2,1,trim,roof)
+                    pane(5,2,1,4,roof,dark)
+                    pane(10,1,3,2,shade,dark)
+                    pane(11,12,1,1,light)
+                    pane(11,15,1,1,light)
+                    pane(10,17,3,1,gilt,roof)
+                    when(order) {
+                        0 -> {
+                            pane(13,22,1,top-20,gilt,shade)
+                            pane(14,top+1,1,3,light,face)
+                            pane(8,21,1,top-21,shade,roof)
+                            pane(9,top-2,1,2,light,face)
+                            pane(12,top,3,1,gilt,roof)
+                        }
+                        1 -> {
+                            pane(8,23,1,top-20,light,roof)
+                            pane(10,23,1,top-21,shade,roof)
+                            pane(6,21,7,1,face,roof)
+                            pane(12,23,1,top-22,face,roof)
+                            pane(8,top+3,1,2,gilt,shade)
+                        }
+                        2 -> {
+                            for(i in 0..2)pane(4+4*i,top+3-2*i,2,1,gilt,roof)
+                            pane(4,20,1,top-17,face,shade)
+                            pane(8,20,1,top-19,face,shade)
+                        }
+                        else -> {
+                            pane(5,22,1,top-22,violet,shade)
+                            pane(13,22,1,top-22,violet,shade)
+                            pane(9,top-2,1,2,dark,gilt)
+                            pane(8,top-4,3,2,light,violet)
+                            pane(9,top-5,1,1,gilt)
+                        }
+                    }
+                }
             }
-            flag(-side*8+1,23+(v and 3))
+            box(-13,18,26,2,roof,dark)
+            box(-14,19,28,1,gilt,face)
+            for(i in -1..1) {
+                val shift=wind*(.38f+.08f*i)
+                val x=4*i+shift
+                val y=if(i==0)10f else 12f+(order and 1)
+                shape(x-.31f,y+2,.62f,16-y,dark,gilt)
+                shape(x-1,y,2f,3f,if(i==0)light else face,shade)
+                detail {
+                    shape(x-.45f,y-1,.9f,2f,light,roof)
+                    shape(i*4-1f,17.5f,2f,1f,trim,shade)
+                }
+                fine {
+                    shape(x-.7f,y+1,.45f,2f,braid)
+                    shape(x-1.2f,y+2.7f,2.4f,.45f,dark)
+                }
+            }
+            flag(-side*8+1,23+order)
         }
     }
 }

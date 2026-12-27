@@ -55,6 +55,18 @@ impl VesperWorld {
             .then_some(row)
     }
 
+    // DECK is a contact plane, so a board across the original fishing
+    // cut can leave the water underneath intact. The two rows above the
+    // deck still need dry air. Other water and player-dug pools are unchanged.
+    pub(super) fn board_space(&self, x: i32, row: i32) -> bool {
+        self.open_dry((x, row - 2))
+            && self.open_dry((x, row - 1))
+            && self.tile(x, row) == TILE_AIR
+            && (!self.wet((x, row))
+                || self.fen_waterline(x, row)
+                    && self.continental_cell(x, row).is_some_and(|c| c.matter == Matter::Water))
+    }
+
     pub(super) fn span_offer(&self, x: i32, floor: i32) -> Option<i32> {
         let row = floor - 2;
         let d = &self.roots.drift;
@@ -74,7 +86,7 @@ impl VesperWorld {
         // Reserve the whole beam and standing headroom. A crossed support
         // or interior wall should never hide the new lip.
         span.clone()
-            .all(|i| d.flags((i, row)) == 0 && (row - 2..=row).all(|j| self.open_dry((i, j))))
+            .all(|i| d.flags((i, row)) == 0 && self.board_space(i, row))
             .then_some(265)
     }
 

@@ -130,6 +130,28 @@ internal object TrailJournalChecks {
         check(RootsPanel.logReceipt(full,full)==null)
         LandmarkPaintChecks.verify()
         HighboughPaintChecks.verify()
+        PrismwayPaintChecks.verify()
+        // Unified Tiny −55, paid lamps at (13,2) and (27,2). Trip the
+        // beam without losing either lamp or the other household flags.
+        val fen=HorizonWindow()
+        val pair=intArrayOf(HorizonWindow.MAGIC,392,264,119539712,0,0,0,0,0,0,15,6,
+            0,0,0,0,0,0,-48,6,25,6,256,264,264,136,256,512)
+        fun banks(tick:Long)=fen.sample(55,tick,25,tick,264) { pair.copyInto(it); true }
+        val clear=banks(788)
+        check(clear.filter { it.linked }.map { it.slot }==listOf(3,8))
+        check(clear.none { it.home })
+        check(clear.last().account().contains("Prismway lit") && !clear.last().forPage(false).linked)
+        pair[27]=256
+        val occluded=banks(789)
+        check(occluded.none { it.linked } && occluded.last().home && occluded.last().restored)
+        pair[27]=512
+        pair[2]=8
+        check(banks(790)===occluded)
+        pair[2]=264
+        pair[20]=26
+        check(banks(791)===occluded)
+        pair[20]=25
+        check(banks(794).last().linked)
         BellPaintChecks.verify()
         WreckPaintChecks.verify()
         WindCrossingChecks.verify()

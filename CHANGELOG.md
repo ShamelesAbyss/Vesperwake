@@ -1,5 +1,11 @@
 # Changelog
 
+## In development · [Prismway 0.0.39](release/v0.0.39.md)
+
+- Restore both lamps to connect Lantern Supper and Vitrial Road. One obstruction breaks the line. Clearing it brings the light back.
+- Soften patrol hits and wildlife lunges while standing at crossing level. The game checks the ground, lamps and intervening blocks when the attack lands.
+- Look for glass belfries, horns and tuned pipes. The Journal explains what the light protects.
+
 ## In development · [Highbough 0.0.38](release/v0.0.38.md)
 
 - Follow the pennant to a fir pavilion, needle watch or seedpod lodge at Moonfir Grove.
