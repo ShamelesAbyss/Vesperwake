@@ -113,6 +113,12 @@ Development branch `astra/apotheosis-vista32`. Inherits Hearthwright. See the [b
 - On [Horizon’s Android Supper run](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52096171332) the accessible bank text included the correct purse, but the visible hint after reloading only asked for bait. The quiet bank status now includes the Rust wallet total. Bites, line timing and coast prompts still take precedence. No new touch surface or transaction.
 - Check both receipt-coins and reopened-coins on seed 12 for 125 copper, no moss and one Lumen. Keep the original 1B 25C denomination assertion alongside the visible status. The suite must exercise the first compact screen and the second layout after reopening.
 
+### Horizon integration · 0.0.30 in development
+
+- The integration branch joins Kinroot with Dawnwell through Peal. The gameplay branch numbers are work identifiers. Review [#225](https://github.com/ShamelesAbyss/Vesperwake/pull/225) and the [landscape evidence](horizon.md). Production qualification remains separate and must start from the public Kinroot package.
+- 663 Rust checks, 15 extended journeys, 20 FFI tests, Clippy and both 92-save comparisons passed on Quay. Its ARM64 assembly and lint passed. A known room and its two paid Lumen edits power both the chamber and the distant roof signal. Reading a plan, hearing the bell or opening the map spends nothing.
+- The receipt tests from the production branch remain alongside the quiet field strip. The camping test retains both the inline quote and sheet controls. The rendering branch adds weather response at the high tiers. Recheck the combined application and the native Tiny 142 input tape before release.
+
 ### Deferred hardware validation
 
 - Physical Pixel 10 Pro Fold thermals, power, display cadence, live folding, haptics and sound are **UNMEASURED**. These are optional and do not block release or development. No personal debugging connection is required. The [two-screen route](fold-validation.md) remains available. The separate Horizon Lab APK is outside Vesperwake signing.

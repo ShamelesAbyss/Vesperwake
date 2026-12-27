@@ -97,6 +97,14 @@ The following are controlled host fixtures. The surface pairs use the game shade
 
 The seven deep regions from Rootlands through Infernum add fourteen background families at 1,600 records or above. The chained sluices and casting racks are scenery. Geological ribs still pass in front. The other fixed-cap cave path is unchanged. At 800 records the sampled geometry was identical across 1,120 commands. At 8,192 records a host run measured median CPU time rising from 63.6 to 66.6 microseconds, p95 from 81.2 to 84.7 and average quads from 1,340.6 to 1,405.9. These are geometry preparation costs on the Windows host. No on-device performance inference follows.
 
+### Weather on the skyline
+
+![Windgrass sails and shutters, Cloudpine moss, Rimepeak snow, Sunscar dust, Lanternfen runoff and Auroral Sea rain chains](horizon/weather.png)
+
+The first two columns use the same camera, weather and tick. The third changes the weather. The fourth shows rain 58 ticks later. These are offscreen LUMEN terrain tests using the native sky pass. Lanternfen huts use this rendering path only when the painted atlas is unavailable. The other examples also appear along ordinary routes. None creates a second Atlas marker.
+
+The C++ tests cover 110 weather cases, 4,096 signed returns and 2,400 tier projections. At 800, 1,600 and 2,048 the projection hashes matched. The two higher tiers averaged 3.3 and 3.6 extra records. At 8,192 the host sky p95 rose from 118.1 to 120.3 microseconds. In a deliberately saturated two-sky and terrain test, peak demand was 40,897 of 71,253 instances. Across three paired runs the median of the p95s rose from 923 to 1,107 microseconds. Keep monitoring that increase on device.
+
 ### Afflicted skylines
 
 [Before](horizon/seams-before.png) · [After](horizon/seams-after.png)
