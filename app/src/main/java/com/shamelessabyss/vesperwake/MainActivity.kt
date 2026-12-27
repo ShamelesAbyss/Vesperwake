@@ -4925,6 +4925,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 val outcome=mineralFeedback.work(g,was,aim.x,aim.y,mineInputGeneration,mineModeRevision)
                 mineNotice=when(outcome) {
                     MineResult.EDIT_LIMIT -> "Terrain journal full. Remove a placed block or restore a mined tile."
+                    MineResult.VEIN_LIMIT -> MineralFeedback.VEIN_LIMIT_HINT
                     MineResult.STOCK_LIMIT -> mineralFeedback.note?.visual ?: if(was==Tile.STONE &&
                         g.count(was)<Sandbox.MAX_EDITS)"Mineral stack full / Free space" else capacityNotice.read(g,was)
                     MineResult.INSUFFICIENT_TOOL -> mineralFeedback.note?.visual ?: "Metal seam / Check Workshop tools"

@@ -179,7 +179,7 @@ impl VesperWorld {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::vesper_world::{MINE_EDIT_LIMIT, PLACE_READY, TILE_AIR, TILE_STONE};
+    use crate::vesper_world::{MINE_VEIN_LIMIT, PLACE_READY, TILE_AIR, TILE_STONE};
 
     #[test]
     fn both_journals_fit_and_the_last_restoration_frees_an_edit() {
@@ -215,7 +215,7 @@ mod tests {
         w.x = fresh.0 as f64 + 0.5;
         w.y = fresh.1 as f64 - 2.;
         let previous = w.encode_save();
-        assert_eq!(w.work_mine(2, 4, fresh.0, fresh.1), MINE_EDIT_LIMIT);
+        assert_eq!(w.work_mine(2, 4, fresh.0, fresh.1), MINE_VEIN_LIMIT);
         assert!(!w.mine(2, 5, fresh.0, fresh.1));
         assert!(!w.mine_material(fresh.0, fresh.1));
         assert_eq!(w.encode_save(), previous);

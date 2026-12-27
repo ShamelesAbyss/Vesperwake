@@ -32,6 +32,7 @@ pub const MINE_MINED: i32 = 3;
 pub const MINE_EDIT_LIMIT: i32 = 4;
 pub const MINE_STOCK_LIMIT: i32 = 5;
 pub const MINE_INSUFFICIENT_TOOL: i32 = 6;
+pub const MINE_VEIN_LIMIT: i32 = 7;
 
 pub const PLACE_READY: i32 = 0;
 pub const PLACE_INVALID_MATERIAL: i32 = 1;
@@ -1097,6 +1098,10 @@ impl VesperWorld {
             return MINE_REJECTED;
         }
         let mat = self.mineral_at(x, y);
+        if self.depleted_veins.len() >= MAX_DEPLETED_VEINS && Self::ore(mat) {
+            self.cancel_mining();
+            return MINE_VEIN_LIMIT;
+        }
         let beh = crate::materials::material_behavior(mat);
         if matches!(
             mat,
@@ -1112,9 +1117,7 @@ impl VesperWorld {
             self.cancel_mining();
             return MINE_STOCK_LIMIT;
         }
-        if (self.edits.len() >= MAX_EDITS && !self.edits.contains_key(&(x, y)))
-            || (self.depleted_veins.len() >= MAX_DEPLETED_VEINS && Self::ore(mat))
-        {
+        if self.edits.len() >= MAX_EDITS && !self.edits.contains_key(&(x, y)) {
             self.cancel_mining();
             return MINE_EDIT_LIMIT;
         }

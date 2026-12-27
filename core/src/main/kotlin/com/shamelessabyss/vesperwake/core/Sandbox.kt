@@ -4,7 +4,7 @@ import java.nio.ByteBuffer
 import java.util.zip.CRC32
 import kotlin.math.floor
 
-enum class MineResult { REJECTED, ALREADY_WORKED, WORKING, MINED, EDIT_LIMIT, STOCK_LIMIT, INSUFFICIENT_TOOL }
+enum class MineResult { REJECTED, ALREADY_WORKED, WORKING, MINED, EDIT_LIMIT, STOCK_LIMIT, INSUFFICIENT_TOOL, VEIN_LIMIT }
 enum class Weather { CLEAR, RAIN }
 enum class Tile { AIR, MOSS, EARTH, STONE, LUMEN, BEDROCK }
 enum class LumenOrigin { NATURAL_ORE, INSTALLED_LAMP }
@@ -887,7 +887,8 @@ class Sandbox(val seed: Long) {
                 if (natural(x, y) == Tile.AIR) edits.remove(k) else edits[k] = Tile.AIR
                 syncFromNativeSnapshot()
                 onEditCommitted?.invoke(x, y, Tile.AIR)
-            } else if (res == MineResult.REJECTED || res == MineResult.STOCK_LIMIT || res == MineResult.EDIT_LIMIT) {
+            } else if (res == MineResult.REJECTED || res == MineResult.STOCK_LIMIT ||
+                res == MineResult.EDIT_LIMIT || res == MineResult.VEIN_LIMIT) {
                 cancelMining()
             } else if (res == MineResult.WORKING) {
                 val t = tile(x, y)
@@ -901,6 +902,11 @@ class Sandbox(val seed: Long) {
         val t=tile(x,y)
         val need=requiredMiningTicks(t)
         if(need==0) { cancelMining(); return MineResult.REJECTED }
+        if (!continentalMirror && depleted.size >= MAX_DEPLETED_VEINS && t == Tile.STONE &&
+            packClassic(x, y) !in depleted && classicVein(x, y)) {
+            cancelMining()
+            return MineResult.VEIN_LIMIT
+        }
         if(count(t)>=MAX_EDITS) { cancelMining(); return MineResult.STOCK_LIMIT }
         if(edits.size>=MAX_EDITS && !edits.containsKey(key(x,y))) { cancelMining(); return MineResult.EDIT_LIMIT }
         if(lastMiningTick==clockTicks) return MineResult.ALREADY_WORKED
