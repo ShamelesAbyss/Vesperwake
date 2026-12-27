@@ -21,7 +21,9 @@ template<class S> void peaks(S& s) noexcept {
     const float stride=std::max(w*.31f,d*9.1f);
     const float shift=s.eye*.10f*d/stride+float(s.seed%101)/101;
     const int start=int(std::floor(shift));
-    const bool night=s.day<.36f;
+    const Ink shadow=s.lit(0xff212853,0xff435981);
+    const Ink ice=s.lit(0xff446798,0xff6994b3);
+    const Ink snow=s.lit(0xff90c4df,0xffddf5fb);
     for(int i=0;i<5;i++){
         const unsigned key=grain(unsigned(start+i)^s.seed);
         const float x=(start+i-shift)*stride;
@@ -36,13 +38,10 @@ template<class S> void peaks(S& s) noexcept {
             const float tooth=float((key>>(j%16))&3u)*d*.11f;
             const float span=stride*(.048f+f*.99f)+tooth;
             const float ridge=center+stride*f*.18f-tooth;
-            const Ink shadow=night?0xff212853:0xff435981;
-            const Ink ice=night?0xff446798:0xff6994b3;
             s.bar(center-span,y,ridge,y+scale/25,ice);
             s.bar(ridge,y,center+span,y+scale/25,shadow);
             if(j<12){
                 const float a=std::min(1.f,j*.110f);
-                const Ink snow=night?0xff90c4df:0xffddf5fb;
                 s.bar(center-span,y,ridge-span*a,y+scale/25,snow);
                 s.bar(ridge-span*(1-a)*.28f,y,ridge,y+scale/25,snow);
                 if(j<6) s.bar(ridge,y,center+span,y+scale/25,0xffa6ccdf);

@@ -496,7 +496,16 @@ impl Score {
         if track == 0 {
             return;
         }
-        let key = scene & (REGION | DUEL) | (motif(scene) << 11) | (u32::from(track) << 16);
+        // Part::start has two arrangements for a region and one per boss.
+        // The Classic stripe may change the host cue (1↔2) under a steady
+        // continental sky. Keep both banks and the in-flight phrase intact.
+        let arrangement = match (scene & REGION, scene & DUEL, track) {
+            _ if scene & CLASSIC != 0 => track,
+            (0, _, _) => track,
+            (_, 0, 3 | 4) => 3,
+            _ => 1,
+        };
+        let key = scene & (REGION | DUEL) | (motif(scene) << 11) | (u32::from(arrangement) << 16);
         if key == self.active.key {
             return;
         }
@@ -1243,6 +1252,35 @@ mod tests {
             pcm(1, false, false, 92, true, true)
         );
     }
+    #[test]
+    fn equivalent_local_cues_cannot_restart_a_regional_phrase() {
+        let mut fixed = Score::default();
+        let mut crossed = Score::default();
+        let c = AudioChannel::<8>::new();
+        for (id, boss, cue) in [(5, 0, 1), (3, 0, 1), (5, 0, 1), (5, 0, 3), (5, 6, 1)] {
+            for block in 0..256 {
+                c.set_landscape(id, false, false, boss, Some((8, block as u8 % 49, 0)));
+                let scene = c.scene.load(Ordering::Acquire);
+                fixed.prepare(scene, cue, 48000.);
+                let stripe = if boss != 0 {
+                    block as u8 % 4 + 1
+                } else {
+                    block as u8 % 2 + cue
+                };
+                crossed.prepare(scene, stripe, 48000.);
+                for _ in 0..192 {
+                    assert_eq!(fixed.sample(), crossed.sample());
+                }
+            }
+            assert_eq!(crossed.active.key & REGION, u32::from(id));
+            assert_eq!(crossed.fade, 1.0);
+        }
+        c.set_classic_scene(false, false);
+        let classic = resolve(c.scene.load(Ordering::Acquire), BiomeId::Surface);
+        crossed.prepare(classic, 2, 48000.);
+        assert_eq!(crossed.active.key >> 16, 2);
+    }
+
     #[test]
     fn stepping_back_across_the_ridge_keeps_the_phrase() {
         let mut s = Score::default();

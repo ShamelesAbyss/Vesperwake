@@ -542,21 +542,21 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
             a[25]==a[10]-20 && a[26]==a[25]
 
     fun distant(b:LumenQuadBatch,width:Int,height:Int,cx:Double,cy:Double,u:Float,day:Float,
-                seed:Long,tick:Long,rain:Boolean,region:Int,datum:Double,cols:Int) {
+                seed:Long,tick:Long,rain:Boolean,region:Int,datum:Double,cols:Int,storm:Float,zenith:Int) {
         if(region==24) {
             shelves(b,width*.5f,height*.5f,cx,u,cols,seed,tick)
             return
         }
         // The trail's surface ID is independent of the WLD1 species and Classic stripe.
         if(expedition && (region in 2..20 || (region==1 && !b.artReady))) {
-            ClassicVista.landscape(b,width,height,u,cx,cy,datum,seed,day,tick,rain,region)
+            ClassicVista.landscape(b,width,height,u,cx,cy,datum,seed,day,tick,rain,region,storm,zenith)
             return
         }
         val base=height*.5f+((datum-cy)*u).toFloat().coerceIn(-height*.65f,height*.4f)
         val ocean=region==7 || region==8
         val ice=region==4
         val glow=when { ice->0xff85cde0.toInt(); ocean->0xff83bacd.toInt()
-            day>.6f->0xfff5ae7c.toInt();else->0xffa66791.toInt() }
+            else->ClassicVista.tint(0xffa66791,0xfff5ae7c,ClassicVista.fade((day-.48f)/.24f)) }
         val w=width.toFloat()
         b.gradient(0f,0f,w,height.toFloat(),0xff171434.toInt(),0xff363053.toInt())
         if(base<=0f)return

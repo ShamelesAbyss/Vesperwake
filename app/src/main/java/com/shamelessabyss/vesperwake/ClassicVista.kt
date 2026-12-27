@@ -12,9 +12,24 @@ internal object ClassicVista {
         landscape(b,w,h,u,cx,cy,datum.toDouble(),seed,day,tick,rain,if(glass) 6 else 1)
     }
 
+    internal fun fade(value:Float):Float {
+        val t=value.coerceIn(0f,1f)
+        return t*t*(3f-2f*t)
+    }
+    internal fun tint(a:Long,b:Long,f:Float):Int {
+        if(f<=0f)return a.toInt()
+        if(f>=1f)return b.toInt()
+        fun channel(shift:Int):Int {
+            val start=a.toInt() ushr shift and 255
+            val delta=(b.toInt() ushr shift and 255)-start
+            return (start+(delta*f).roundToInt()) shl shift
+        }
+        return 0xff000000.toInt() or channel(16) or channel(8) or channel(0)
+    }
+
     /** TRL1 region values. A sky city hangs well above the ground plane. */
     fun landscape(b:LumenQuadBatch,w:Int,h:Int,u:Float,cx:Double,cy:Double,datum:Double,
-                  seed:Long,day:Float,tick:Long,rain:Boolean,region:Int) {
+                  seed:Long,day:Float,tick:Long,rain:Boolean,region:Int,storm:Float=-1f,zenith:Int=0) {
         if(u<=0f || w<=0 || h<=0) return
         val ground=when(region) {
             in 9..15 -> h.toFloat()
@@ -23,14 +38,16 @@ internal object ClassicVista {
             else -> h*.5f+(datum-cy).toFloat()*u
         }
         if(ground<=0f) return
-        val sky=when {
+        // Modern weather and light never displace a geographic layer.
+        // Classic calls retain their original discrete bands and fade.
+        val sun=if(storm>=0f)fade((day-.24f)/.24f) else if(day<.36f)0f else 1f
+        val wet=if(storm>=0f)storm else if(rain)1f else 0f
+        val clear=when {
             region in 9..15 -> 0xff120e2a
             region==1 -> 0xff282048
             region==7 -> 0xff100d2b
             region==19 -> 0xff241938
             region==20 -> 0xff0a0a27
-            rain -> 0xff171d3e
-            day<.36f -> 0xff090f30
             region==2 -> 0xff473662
             region==3 -> 0xff173059
             region==4 -> 0xff195288
@@ -40,25 +57,26 @@ internal object ClassicVista {
             region==8 -> 0xff125378
             region==18 -> 0xff38205e
             else -> 0xff274977
-        }.toInt()
-        val glow=when {
+        }
+        val enclosed=region in 9..15 || region==1 || region==7 || region==19 || region==20
+        val sky=if(enclosed)clear.toInt() else tint(tint(0xff090f30,clear,sun).toLong(),0xff171d3e,wet)
+        val base=when {
             region in 9..15 -> 0xff403058
             region==1 -> 0xffd39386
             region==7 -> 0xff37698a
             region==19 -> 0xffab87d2
             region==20 -> 0xff432968
-            rain -> 0xff8faabb
-            region==2 -> if(day<.36f)0xffb76c74 else 0xffffc572
-            region==3 -> if(day<.36f)0xff567993 else 0xff95d8b5
-            region==4 -> if(day<.36f)0xff476494 else 0xffadf1f3
-            region==5 -> if(day<.36f)0xffb75656 else 0xffffb757
-            region==16 -> if(day<.36f)0xff4888a0 else 0xff95fff2
-            region==17 -> if(day<.36f)0xff956489 else 0xffffc49a
-            region==8 -> if(day<.36f)0xff485aa2 else 0xff89f1e3
-            region==18 -> if(day<.36f)0xff8d5798 else 0xfff69f9b
-            day<.36f -> 0xffa370a5
-            else -> 0xffa1e2dc
-        }.toInt()
+            region==2 -> tint(0xffb76c74,0xffffc572,sun).toLong()
+            region==3 -> tint(0xff567993,0xff95d8b5,sun).toLong()
+            region==4 -> tint(0xff476494,0xffadf1f3,sun).toLong()
+            region==5 -> tint(0xffb75656,0xffffb757,sun).toLong()
+            region==16 -> tint(0xff4888a0,0xff95fff2,sun).toLong()
+            region==17 -> tint(0xff956489,0xffffc49a,sun).toLong()
+            region==8 -> tint(0xff485aa2,0xff89f1e3,sun).toLong()
+            region==18 -> tint(0xff8d5798,0xfff69f9b,sun).toLong()
+            else -> tint(0xffa370a5,0xffa1e2dc,sun).toLong()
+        }
+        val glow=if(enclosed)base.toInt() else tint(base,0xff8faabb,wet)
         b.gradient(0f,0f,w.toFloat(),ground,sky,glow)
         if(region in 16..20) b.gradient(0f,ground,w.toFloat(),h.toFloat(),glow,sky)
         if(region !in 9..15) b.stars(w,h,(u/24f).coerceAtLeast(.65f),if(region==20)1f else 1f-day*.8f)
@@ -72,6 +90,15 @@ internal object ClassicVista {
         b.floats[cut+6]=when(region) { 6 -> 1f; 1 -> 0f; else -> region.toFloat() }
         b.floats[cut+7]=((seed xor (seed ushr 32)) and 65535L).toFloat()
         b.floats[cut+8]=(cy%1024.0).toFloat()
+        if(storm>=0f) {
+            // Private command 11 only. Slots 9–11 are regional light,
+            // 12 is cloud cover, 13 stays inverse coverage, 14 opts in.
+            b.floats[cut+9]=(zenith ushr 16 and 255)/255f
+            b.floats[cut+10]=(zenith ushr 8 and 255)/255f
+            b.floats[cut+11]=(zenith and 255)/255f
+            b.floats[cut+12]=wet
+            b.floats[cut+14]=1f
+        }
         b.floats[cut+15]=1f
     }
 
@@ -154,8 +181,8 @@ internal object ClassicVista {
 /**
  * One companion per Field. Keep the two region keys on a reversible fade,
  * never the terrain, actors, lights or a retired world. Both distant layers
- * are sampled at the current camera. The weather and the time-of-day bands
- * travel with their layer so crossing a threshold doesn't flash the sky.
+ * are sampled at the current camera. Classic carries bands with its layer,
+ * expeditions interpolate cloud cover and regional light independently.
  */
 internal class SkyTransit {
     private var seed=0L
@@ -166,6 +193,7 @@ internal class SkyTransit {
     private val exchange=SkyExchange()
     val starts get()=exchange.starts
     private var veil=0.0
+    private var cloud=0.0
     private var datum=0.0
     private var target=0.0
     private var continental=false
@@ -195,6 +223,10 @@ internal class SkyTransit {
     private var observedShare=0
     private var observedShade=0
     private var observedZenith=0
+    private var fromLight=0
+    private var toLight=0
+    private var zenith=0
+    private var lightAge=0.0
 
     fun draw(b:LumenQuadBatch,w:Int,h:Int,u:Float,cx:Double,cy:Double,
              left:Int,top:Int,cols:Int,tiles:IntArray,road:WaterRoad?,world:Long,
@@ -227,9 +259,9 @@ internal class SkyTransit {
             else -> 0
         }
         fun style(id:Int):Int {
+            if(continent)return id
             val band=when {
-                continent && id !in 2..20 -> if(day>.6f)1 else 0
-                !continent && id==1 -> if(day<.24f)0 else if(day>.68f)2 else 1
+                id==1 -> if(day<.24f)0 else if(day>.68f)2 else 1
                 else -> if(day<.36f)0 else 1
             }
             return id+(if(rain)32 else 0)+64*band
@@ -237,7 +269,13 @@ internal class SkyTransit {
         val key=style(region)
         val adjacent=if(recent && observedNeighbor in 1..23)observedNeighbor else region
         val shade=if(recent)observedShade.coerceIn(0,100)*.01 else 0.0
+        val storm=if(rain)1.0 else 0.0
+        val light=if(recent)observedZenith else 0
         if(reset) {
+            zenith=light
+            toLight=light
+            fromLight=light
+            cloud=storm
             exchange.reset(key)
             veil=shade
             datum=row
@@ -262,6 +300,20 @@ internal class SkyTransit {
                 (lower!=upper || region!=lower || adjacent!=region)
             exchange.advance(key,style(adjacent),if(recent)observedShare else 0,if(surface)dt*.5 else dt)
             veil+=(shade-veil).coerceIn(-.04*dt,.04*dt)
+            cloud+=(storm-cloud).coerceIn(-dt/24,dt/24)
+            // RRT1 updates every six ticks. Interpolate the final RGB
+            // between observations, starting each reversal at the displayed
+            // light. Zero means no page and must never become black haze.
+            if(toLight!=light) {
+                fromLight=zenith
+                toLight=light
+                lightAge=0.0
+            }
+            if(zenith!=toLight) {
+                lightAge+=dt
+                zenith=if(lightAge>=6.0 || toLight==0 || fromLight==0) toLight else
+                    ClassicVista.tint(fromLight.toLong(),toLight.toLong(),(lightAge/6).toFloat()) and 0xffffff
+            }
         }
         val weight=exchange.weight
         lastTime=now
@@ -272,10 +324,9 @@ internal class SkyTransit {
             if(layer==1 && weight<=0.0) break
             val layerKey=if(layer==0)exchange.lower else exchange.upper
             val id=layerKey and 31
-            val wet=layerKey and 32!=0
+            val wet=if(continent)rain else layerKey and 32!=0
             val sun=if(layerKey/64==style(id)/64) day else when {
-                continent && id !in 2..20 -> if(layerKey<64)day.coerceAtMost(.6f) else day.coerceAtLeast(.601f)
-                !continent && id==1 -> when(layerKey/64) {
+                id==1 -> when(layerKey/64) {
                     0 -> day.coerceAtMost(.239f)
                     1 -> day.coerceIn(.24f,.68f)
                     else -> day.coerceAtLeast(.681f)
@@ -284,7 +335,8 @@ internal class SkyTransit {
             }
             val start=b.count
             if(continent) {
-                road!!.distant(b,w,h,cx,cy,u,sun,world,time,wet,id,datum,cols)
+                road!!.distant(b,w,h,cx,cy,u,sun,world,time,wet,id,datum,cols,
+                    ClassicVista.fade(cloud.toFloat()),zenith)
                 if(id in 21..23)road.deepSky(b,h*.5f,cx,cy,u,time,id,datum)
             } else if(id==1) {
                 Lanternfen.vista(b,w,h,u,cx,cy,left,top,cols,tiles,world,flume,sun,tick,animate,wet)
@@ -313,7 +365,6 @@ internal class SkyTransit {
         // stay legible. No terrain read or extra texture is needed here.
         // One gradient in the existing Vulkan batch. The foreground, HUD
         // and light mask keep their unmodified contrast.
-        val zenith=if(recent)observedZenith else 0
         if(zenith!=0) b.gradient(0f,0f,w.toFloat(),h.toFloat(),0x29000000 or zenith,0x08000000 or zenith)
         if(veil>0.004) {
             val dusk=(veil*135).toInt() shl 24

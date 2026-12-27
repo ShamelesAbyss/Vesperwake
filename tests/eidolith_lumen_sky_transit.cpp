@@ -21,6 +21,10 @@ static unsigned scene(unsigned style,int position,float inverse,Q* out) {
         return drawRuin(packet,out,kDeepAllowance,1482,1340);
     }
     Q packet{eye,700,26,float(position%1440),.54f,1,float(style),237,12,0,0,0,0,inverse,0,1,kVistaCommand};
+    if(position%2) {
+        packet.tg=.14f;packet.tb=.35f;packet.ta=.61f;
+        packet.br=float(position%25)/24.f;packet.bb=1.f;
+    }
     return drawVitrial(packet,out,kVistaBudget,1482,1340);
 }
 int main() {

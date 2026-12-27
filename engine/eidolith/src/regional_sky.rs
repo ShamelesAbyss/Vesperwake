@@ -4,10 +4,15 @@
 use crate::{vesper_world::VesperWorld, worldforge::world_plan::UndergroundBiomeId};
 
 use crate::{
-    kinetic_bodies::raycast_tiles,
-    lumen_atmosphere::{AtmosphereBlender, BiomeAtmosphereWeights},
-    resonance_acoustics::trace_acoustic_path,
-    worldforge::cosmogenesis::CosmoMatter,
+    kinetic_bodies::raycast_tiles, lumen_atmosphere::BiomeAtmosphereWeights,
+    resonance_acoustics::trace_acoustic_path, worldforge::cosmogenesis::CosmoMatter,
+};
+
+#[cfg(feature = "lumen-render")]
+use crate::lumen_aion::{EnvWeights, RegionalEnvironmentKernel};
+#[cfg(not(feature = "lumen-render"))]
+use crate::lumen_atmosphere::{
+    AtmosphereBlender as RegionalEnvironmentKernel, BiomeAtmosphereWeights as EnvWeights,
 };
 
 // Read the live edit journal and water surface on the simulation thread.
@@ -71,8 +76,8 @@ const DEPTH_OFFSETS: [i32; 17] = [
 
 #[derive(Default)]
 pub(crate) struct RegionalSky {
-    atmosphere: Option<AtmosphereBlender>,
-    target: Option<BiomeAtmosphereWeights>,
+    atmosphere: Option<RegionalEnvironmentKernel>,
+    target: Option<EnvWeights>,
     zenith: i32,
     active: u8,
     candidate: u8,
@@ -146,19 +151,14 @@ impl RegionalSky {
         // intervening step, including the more expensive underground path.
         let key = (x.div_euclid(2), row, self.below, w.terrain_epoch);
         if self.observed != Some(key) {
-            if let Some(plan) = w
+            let climate = w
                 .world_plan()
                 .and_then(|p| p.watershed.as_ref())
                 .and_then(|land| land.forge_plan())
-            {
-                // The bank may have been graded after Cosmogenesis. Align
-                // depth to the actual walking surface, even on a terrace.
-                self.target = Some(BiomeAtmosphereWeights::sample_from_plan(
-                    plan,
-                    x,
-                    plan.surface_y(x) + depth,
-                ));
-            }
+                .map(|plan| {
+                    // Align the physical climate to the graded bank.
+                    BiomeAtmosphereWeights::sample_from_plan(plan, x, plan.surface_y(x) + depth)
+                });
             let center = x.div_euclid(2) * 2;
             let offsets: &[i32] = if row == i32::MIN {
                 &SURFACE_OFFSETS
@@ -190,12 +190,20 @@ impl RegionalSky {
                 self.samples[i] = id;
             }
             self.observed = Some(key);
+            #[cfg(feature = "lumen-render")]
+            {
+                self.target = Some(self.weighted_light(offsets, row == i32::MIN, climate));
+            }
+            #[cfg(not(feature = "lumen-render"))]
+            {
+                self.target = climate;
+            }
+        }
+        if self.last_x.is_some_and(|old| old.abs_diff(x) > 30) {
+            self.atmosphere = None;
         }
         if let Some(target) = self.target {
-            let blend = self
-                .atmosphere
-                .get_or_insert_with(|| AtmosphereBlender::new(target, 0.12));
-            let tint = blend.step_toward(target);
+            let tint = self.light(target);
             let time = w.clock_ticks.rem_euclid(14_400) as f32 / 14_400.0;
             let [red, green, blue] = tint.sky_zenith_rgb(time + 0.225);
             self.zenith = i32::from_be_bytes([0, red, green, blue]);
@@ -203,6 +211,105 @@ impl RegionalSky {
         }
         self.select(x);
     }
+    // Smooth the *observed* field, never a new set of terrain queries.
+    // These are lighting responses, not classifications. Light from the
+    // canopy is cool, an exposed fan is warm, flooded galleries stay blue.
+    #[cfg(feature = "lumen-render")]
+    fn weighted_light(
+        &self,
+        offsets: &[i32],
+        surface: bool,
+        climate: Option<BiomeAtmosphereWeights>,
+    ) -> EnvWeights {
+        let mut window = [EnvWeights::default(); SURFACE_OFFSETS.len()];
+        let mut used = 0;
+        let mut total = 0.0;
+        for (i, &dx) in offsets.iter().enumerate() {
+            let id = self.coherent_sample(i, offsets.len(), surface);
+            let [coastal, highland, arid, cavern, thermal] = match id {
+                1 => [0.72, 0.28, 0., 0., 0.],
+                2 => [0.12, 0.35, 0.53, 0., 0.],
+                3 | 4 | 16..=20 => [0., 1., 0., 0., 0.],
+                5 => [0., 0., 1., 0., 0.],
+                6 => [0.25, 0.32, 0.43, 0., 0.],
+                7 | 8 => [1., 0., 0., 0., 0.],
+                12 | 21 | 23 => [0.32, 0., 0., 0.68, 0.],
+                14 | 15 => [0., 0., 0., 0.18, 0.82],
+                9..=11 | 13 | 22 => [0., 0., 0., 1., 0.],
+                _ => continue,
+            };
+            // The AION sampler averages its input. Weight by distance
+            // first and divide by mean kernel mass after reduction.
+            let weight = Self::points(dx, surface) as f32 / 20.0;
+            window[used] = EnvWeights {
+                coastal: coastal * weight,
+                highland: highland * weight,
+                arid: arid * weight,
+                cavern: cavern * weight,
+                thermal: thermal * weight,
+            };
+            total += weight;
+            used += 1;
+        }
+        let avg = RegionalEnvironmentKernel::sample_weighted_window(&window[..used]);
+        let scale = if used > 0 { used as f32 / total } else { 1.0 };
+        let lit = |field: f32, plan: fn(BiomeAtmosphereWeights) -> f32| {
+            let light = field * scale;
+            climate
+                .map_or(light, |raw| light * 0.68 + plan(raw) * 0.32)
+                .clamp(0., 1.)
+        };
+        EnvWeights {
+            coastal: lit(avg.coastal, |w| w.coastal),
+            highland: lit(avg.highland, |w| w.highland),
+            arid: lit(avg.arid, |w| w.arid),
+            cavern: lit(avg.cavern, |w| w.cavern),
+            thermal: lit(avg.thermal, |w| w.thermal),
+        }
+    }
+
+    #[cfg(not(feature = "lumen-render"))]
+    fn light(&mut self, target: EnvWeights) -> BiomeAtmosphereWeights {
+        self.atmosphere
+            .get_or_insert_with(|| RegionalEnvironmentKernel::new(target, 0.12))
+            .step_toward(target)
+    }
+
+    #[cfg(feature = "lumen-render")]
+    fn light(&mut self, target: EnvWeights) -> BiomeAtmosphereWeights {
+        // Six game ticks at 60 Hz, independent of callback rate. Preserve
+        // AION's velocity through a mid-blend reversal or a third climate.
+        let kernel = self
+            .atmosphere
+            .get_or_insert_with(|| RegionalEnvironmentKernel::new(target, 0.18));
+        let e = kernel.step_toward(target, 0.1);
+        BiomeAtmosphereWeights {
+            coastal: e.coastal,
+            highland: e.highland,
+            arid: e.arid,
+            cavern: e.cavern,
+            thermal: e.thermal,
+        }
+    }
+
+    fn points(dx: i32, surface: bool) -> u32 {
+        (if surface { 20 } else { 12 }) - dx.unsigned_abs() / 2
+    }
+
+    fn coherent_sample(&self, index: usize, len: usize, surface: bool) -> u8 {
+        // Close a one-sample hole without changing the local habitat.
+        if surface
+            && index > 0
+            && index + 1 < len
+            && self.samples[index - 1] == self.samples[index + 1]
+            && self.samples[index - 1] != 0
+        {
+            self.samples[index - 1]
+        } else {
+            self.samples[index]
+        }
+    }
+
     fn shade(depth: i32, roof: bool) -> u8 {
         if roof {
             ((depth.clamp(3, 13) - 3) * 10) as u8
@@ -229,19 +336,8 @@ impl RegionalSky {
         };
         let center = offsets.len() / 2;
         let landed = self.last_x.replace(x).is_some_and(|p| p.abs_diff(x) > 30);
-        for (index, (&sample, &dx)) in self.samples.iter().zip(offsets).enumerate() {
-            // Close a one-sample hole in a regional run. Do not change the
-            // original observation, creature family, tile, or local cue.
-            let id = if surface
-                && index > 0
-                && index + 1 < offsets.len()
-                && self.samples[index - 1] == self.samples[index + 1]
-                && self.samples[index - 1] != 0
-            {
-                self.samples[index - 1]
-            } else {
-                sample
-            };
+        for (index, &dx) in offsets.iter().enumerate() {
+            let id = self.coherent_sample(index, offsets.len(), surface);
             if id == 0 {
                 last = 0;
                 continue;
@@ -261,7 +357,7 @@ impl RegionalSky {
                 run >= RUN && dx - start >= 8
             };
             extent[i] = extent[i].max(run);
-            let points = (if surface { 20 } else { 12 }) - dx.unsigned_abs() / 2;
+            let points = Self::points(dx, surface);
             weight[i] += points;
             total += points;
         }
@@ -556,6 +652,70 @@ mod tests {
         assert_eq!(RegionalSky::shade(3, true), 0);
         assert!(RegionalSky::shade(10, false) < RegionalSky::shade(10, true));
         assert_eq!(RegionalSky::shade(30, false), 100);
+    }
+
+    #[cfg(feature = "lumen-render")]
+    #[test]
+    fn regional_light_rejects_isolated_columns_and_keeps_velocity() {
+        let mut sky = RegionalSky::default();
+        sky.samples.fill(5);
+        let sun = sky.weighted_light(&SURFACE_OFFSETS, true, None);
+        assert!(sun.arid > 0.999);
+        for j in 0..SURFACE_OFFSETS.len() {
+            sky.samples[j] = 3;
+            let step = sky.weighted_light(&SURFACE_OFFSETS, true, None);
+            assert!(step.arid > 0.98 && step.highland < 0.02);
+            if (1..30).contains(&j) {
+                assert_eq!(step, sun);
+            }
+            sky.samples[j] = 5;
+        }
+        sky.samples[16..].fill(3);
+        let seam = sky.weighted_light(&SURFACE_OFFSETS, true, None);
+        assert!(seam.highland > 0.46 && seam.highland < 0.50);
+        sky.samples.fill(3);
+        let pine = sky.weighted_light(&SURFACE_OFFSETS, true, None);
+        let mut last = sky.light(sun);
+        for (target, steps) in [(pine, 6), (sun, 4), (seam, 3), (pine, 10), (sun, 50)] {
+            for _ in 0..steps {
+                let current = sky.light(target);
+                assert!((current.arid - last.arid).abs() < 0.15);
+                assert!((current.highland + current.arid - 1.).abs() < 0.001);
+                last = current;
+            }
+        }
+        assert!(last.arid > 0.998);
+    }
+
+    #[cfg(feature = "lumen-render")]
+    #[test]
+    fn aion_light_is_session_local_from_original_to_unified() {
+        use crate::{genesis::Size, worldforge::WorldKey};
+        for profile in 1..=5 {
+            let key = WorldKey {
+                seed: 142,
+                size: Size::Tiny,
+                id: [9; 16],
+            };
+            let w = VesperWorld::begin_continental_versioned(key, profile, 1).unwrap();
+            let original = w.encode_save();
+            let mut sky = RegionalSky::default();
+            let x = w.x.floor() as i32;
+            for step in (-45..=45).chain((-45..45).rev()) {
+                sky.observe(&w, x + step, w.surface(x + step));
+                let mut words = [0; 28];
+                sky.report(&mut words);
+                assert!((1..=23).contains(&words[6]));
+                assert!((1..=0xffffff).contains(&words[15]));
+                assert_eq!(words[16..], [0; 12]);
+            }
+            assert!(sky.reads <= 122);
+            assert_eq!(w.encode_save(), original);
+            let mut fresh = RegionalSky::default();
+            fresh.observe(&w, x + 90, w.surface(x + 90));
+            sky.observe(&w, x + 90, w.surface(x + 90));
+            assert_eq!(sky.zenith, fresh.zenith);
+        }
     }
 
     #[test]

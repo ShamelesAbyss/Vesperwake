@@ -15,6 +15,41 @@ static_assert(512+1536+400+224+352+3*88+kVistaBudget<=4096);
 Q marker(float eye,float ground,float unit,float tick,unsigned seed,bool glass,bool rain,float day) {
     return Q{eye,ground,unit,tick,day,float(rain),float(glass),float(seed),0,0,0,0,0,0,0,1,kVistaCommand};
 }
+static void modern(Q& q,float cover) {
+    q.tg=.19f;q.tb=.24f;q.ta=.55f;q.br=cover;q.bb=1.f;
+}
+static void continuity() {
+    Q first[kVistaBudget]{}, next[kVistaBudget]{};
+    auto q=marker(13,463,22,145,782,false,false,.3599f);
+    q.u1=4;
+    modern(q,.39f);
+    auto draw=[&](Q record,Q* out){return drawVitrial(record,out,kVistaBudget,1024,824);};
+    const auto n=draw(q,first);
+    assert(n>0);
+    // Rain boolean and the old twilight threshold may flip at a seam.
+    q.v0=1;
+    assert(draw(q,next)==n && std::memcmp(first,next,n*sizeof(Q))==0);
+    q.u0=.3601f;
+    assert(draw(q,next)==n);
+    for(unsigned i=0;i<n;++i) {
+        assert(first[i].x0==next[i].x0 && first[i].x1==next[i].x1 &&
+               first[i].y0==next[i].y0 && first[i].y1==next[i].y1);
+        for(float Q::*field:{&Q::tr,&Q::tg,&Q::tb,&Q::ta,&Q::br,&Q::bg,&Q::bb,&Q::ba})
+            assert(std::abs(first[i].*field-next[i].*field)<=2.01f/255);
+    }
+    q.u0=.3599f;
+    q.tg=.9f;
+    assert(draw(q,next)==n && std::memcmp(first,next,n*sizeof(Q))!=0);
+    modern(q,1.f);
+    assert(draw(q,next)!=n || std::memcmp(first,next,n*sizeof(Q))!=0);
+    for(float Q::*field:{&Q::tg,&Q::tb,&Q::ta,&Q::br,&Q::bb}) {
+        for(float bad:{-1.f,1.001f,std::numeric_limits<float>::quiet_NaN()}) {
+            auto invalid=q;
+            invalid.*field=bad;
+            assert(!draw(invalid,next));
+        }
+    }
+}
 static void galleries() {
     Q plain[kVistaBudget]{}, layered[kVistaBudget+1]{}, replay[kVistaBudget]{};
     layered[kVistaBudget].flags=241;
@@ -33,6 +68,7 @@ static void galleries() {
             levels[r*cols+c]=uint8_t(unsigned(r)>=roof ? 0x80u : 0u);
         }
         auto q=marker((i-140)*257.125f,base*u+oy,u,float(i*5),unsigned(i*103),false,false,.54f);
+        if(i%2)modern(q,.45f);
         for(int style=0;style<=8;++style){
             if(style==6) continue;
             q.u1=float(style);
@@ -130,6 +166,7 @@ static void glassworks() {
     std::printf("GLASSWORKS_PASS %u cases, peak %u/105 records\n",cases,peak);
 }
 int main() {
+    continuity();
     glassworks();
     galleries();
     Q out[kVistaBudget+1]{}, replay[kVistaBudget]{};
@@ -159,6 +196,7 @@ int main() {
         const float h= i%3==0 ? 1199.f : i%3==1 ? 1340.f : 890.f;
         auto record=marker((int(s)-64)*871.5f,h*(.22f+.008f*i),14.f+.58f*i,
                            float((s*443+i*17)%1440),(s*101+i*29)%65536,i%4!=0,i%2==0,i*.01f);
+        if(s%2)modern(record,float(i%25)/24.f);
         record.u1=float(style);
         record.tr=(int(i)-47)*11.1f;
         const unsigned n=drawVitrial(record,out,kVistaBudget,w,h);
