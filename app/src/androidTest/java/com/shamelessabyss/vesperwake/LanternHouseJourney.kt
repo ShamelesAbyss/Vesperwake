@@ -73,10 +73,21 @@ internal object LanternHouseJourney {
             }
         }
         walk(67)
-        act(6,215)
-        act(6,218)
-        check(receipt().offers.none {it.ready})
-        repeat(4){act(8,132)}
+        // Same paused receipt, single-use order and Rust command as Pack → House plan.
+        fun build(verb:Int) {
+            val site=checkNotNull(HomePlan.read(sid,11,page(6),page(8),null))
+            val quote=site.actions.single {it.verb==verb}
+            val orders=HomeOrders()
+            check(orders.queue(site,quote,sid,11) && !orders.queue(site,quote,sid,11))
+            val job=checkNotNull(orders.take(sid,12))
+            check(orders.take(sid,12)==null && rt.waterRoad(sid,job.revision,job.verb,0,result)==1)
+            job.afterMask?.let { check(page(8)[10]==it) }
+        }
+        build(215)
+        check(page(6)[27]==1)
+        build(218)
+        check(page(6)[17]==1 && receipt().offers.none {it.ready})
+        repeat(4){build(132)}
         reload()
         val initial=receipt()
         val wild=page(0,0x574c4431)

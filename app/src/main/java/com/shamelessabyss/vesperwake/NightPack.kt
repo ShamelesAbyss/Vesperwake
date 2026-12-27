@@ -48,7 +48,7 @@ internal class NightPack(
     private enum class Tab { PACK, GEAR, CRAFT, STORAGE, HUNTS }
     private enum class Leaf(val title:String) {
         JOURNAL("Expedition Journal"),
-        MORE("Destinations"),SHELVES("Categories"),SPELLS("Hunt skills"),SHOP("Market"),KILN("Wayfire kiln"),PULSE("Field report"),CODEX("Crafting Codex")
+        HOME("House plan"),MORE("Destinations"),SHELVES("Categories"),SPELLS("Hunt skills"),SHOP("Market"),KILN("Wayfire kiln"),PULSE("Field report"),CODEX("Crafting Codex")
     }
     private var leaf:Leaf?=null
     private var leafScroll=0
@@ -489,6 +489,7 @@ internal class NightPack(
             Leaf.JOURNAL -> drawJournal()
             Leaf.SPELLS -> drawArts()
             Leaf.SHOP -> drawMarket()
+            Leaf.HOME -> drawHome()
             Leaf.KILN -> drawKiln()
             Leaf.PULSE -> drawReport()
             Leaf.CODEX -> content.full(codex.view(book,stores,canVisit,kiln,page?.dead!=true && onMake!=null) { key ->
@@ -500,6 +501,94 @@ internal class NightPack(
             })
         }
         body.scrollTo(0,0)
+    }
+
+    var homePlan:HomePlan?=null
+    var onHomeWork:(HomePlan,HomePlan.Work)->Boolean={_,_->false}
+    private fun homeButton()=button("House plan",true){ openLeaf(Leaf.HOME) }
+
+    /** A single in-place review. Its first button always cancels when tapped twice.
+     * No card, restored focus or destination link submits a construction action. */
+    private fun drawHome() {
+        val plan=homePlan
+        if(plan==null || !canVisit || road?.session!=plan.session) {
+            content.full(text(if(stores==null)"Checking the site…" else "House plan unavailable here."))
+            return
+        }
+        val left=stack()
+        val right=if(split)stack() else left
+        left.full(text(plan.shelter,golden,17f,true))
+        left.full(text(plan.position,teal))
+        left.full(HomeCutaway(owner,plan))
+        if(plan.atHome && plan.loftMask!=null) {
+            left.full(text("Loft   ·   ${Integer.bitCount(plan.loftMask)} of 6 boards",golden,15f,true))
+            left.full(text("Gold slots hold boards. Wick needs 1, Ivy 2, Bran 4 and supply deliveries 6.",white))
+        } else left.full(text("Plan   ·   Three dry bays, six back panels and a solid roof.",lilac))
+        left.full(text(plan.supplies,teal,15f,true))
+        plan.cost?.let { left.full(text("To finish   ·   $it",white)) }
+        left.full(text(plan.next,if(plan.shortage!=null)golden else white,15f,true))
+        plan.returnHint?.let { left.full(text("${plan.home}   ·   $it",lilac)) }
+        var cancel:(()->Unit)?=null
+        if(plan.actions.isNotEmpty())right.full(text("Review work",teal,16f,true))
+        for(work in plan.actions) {
+            val card=stack().apply {
+                background=VesperSurface(owner,VesperSurface.Kind.PAGE)
+                setPadding(dp(6),dp(5),dp(6),dp(6))
+            }
+            val detail=stack().apply { visibility=View.GONE }
+            lateinit var review:Button
+            var touchAfter=0L
+            val title=work.title+"   ·   "+work.price
+            review=button(title) {
+                val reveal=detail.visibility!=View.VISIBLE
+                cancel?.invoke()
+                if(reveal) {
+                    touchAfter=android.os.SystemClock.uptimeMillis()+android.view.ViewConfiguration.getDoubleTapTimeout()
+                    review.text="Cancel   ·   "+work.title
+                    detail.visibility=View.VISIBLE
+                    cancel={
+                        detail.visibility=View.GONE
+                        review.text=title
+                        cancel=null
+                    }
+                    detail.post {
+                        if(detail.isShown)detail.requestRectangleOnScreen(
+                            android.graphics.Rect(0,0,detail.width,minOf(detail.height,body.height)),true)
+                    }
+                }
+            }
+            card.full(review)
+            if(work.afterMask!=null)detail.full(HomeCutaway(owner,plan,work.afterMask))
+            detail.full(text(work.detail,teal,15f,true))
+            detail.full(text(work.price+"   ·   Confirm to resume and save.",white))
+            detail.full(button("Confirm   ·   "+work.title,true){
+                if(leaf==Leaf.HOME && detail.isShown && homePlan===plan && plan.accepts(work) &&
+                    !onHomeWork(plan,work)) {
+                    val message="Site changed. Reopen the plan."
+                    review.announceForAccessibility(message)
+                    Toast.makeText(owner,message,Toast.LENGTH_SHORT).show()
+                }
+            }.apply {
+                contentDescription="Confirm ${work.title}. ${work.price}. ${work.detail} Resume and save."
+                // Revealing a low review can scroll Confirm under the same finger.
+                // Discard only that double tap, including a hold released later.
+                // Keyboard and accessibility clicks do not need to wait.
+                setOnTouchListener { _,event -> event.downTime<touchAfter }
+            })
+            card.full(detail)
+            right.full(card)
+        }
+        right.full(text("Field controls",teal,16f,true))
+        right.full(wrapActions(line().apply {
+            addView(button("Camp"){onRoad(plan.session,6)})
+            addView(button("Grove"){onRoad(plan.session,1)})
+            addView(button("Dig"){onRoad(plan.session,2)})
+            addView(button("Shop"){openLeaf(Leaf.SHOP)})
+            addView(button("Map"){onAction(Action.MAP)})
+        }))
+        if(plan.earth>0)right.full(button("Build with earth"){onEquip(Tile.EARTH)})
+        right.full(button("Equip pick"){onEquip(Tile.AIR)})
+        if(split)content.full(line().apply { share(left);share(right) }) else content.full(left)
     }
 
     var houseOrders:LanternOrders?=null
@@ -542,6 +631,7 @@ internal class NightPack(
     private fun drawMarket() {
         val snap=stores
         val stall=snap?.stall
+        if(canVisit && homePlan!=null)content.full(homeButton())
         if(stall==null)content.full(text(if(snap==null)"Checking the stall…" else "Stall unavailable"))
         else {
             val boards=stall.boards
@@ -693,7 +783,7 @@ internal class NightPack(
             val seen=journalPage
             rebuild()
             body.post { if(window.isShowing && leaf==Leaf.JOURNAL && journalPage==seen)body.scrollTo(0,scroll) }
-        } else if(tab==Tab.STORAGE || leaf==Leaf.SHOP || leaf==Leaf.CODEX) rebuild()
+        } else if(tab==Tab.STORAGE || leaf==Leaf.SHOP || leaf==Leaf.HOME || leaf==Leaf.CODEX) rebuild()
     }
 
     private fun drawStorage() {
@@ -712,6 +802,7 @@ internal class NightPack(
                 }
             })
         }
+        if(canVisit && homePlan!=null)left.full(homeButton())
         left.full(text("Tile stacks",golden,17f,true))
         for(entry in stock.materials) {
             val free=Sandbox.MAX_EDITS-entry.count
@@ -1172,6 +1263,7 @@ internal class NightPack(
             addView(button("Favorites",pinnedOnly) { swapping=null; pinnedOnly=!pinnedOnly; rebuild() })
             addView(categoryButton())
             if(canVisit)addView(button("Shop"){openLeaf(Leaf.SHOP)})
+            if(canVisit)addView(homeButton())
             if(hasBook)addView(button("Spells"){openLeaf(Leaf.SPELLS)})
         } else if(tab==Tab.CRAFT) {
             addView(button("Ready",readyOnly) { readyOnly=!readyOnly; rebuild() })
