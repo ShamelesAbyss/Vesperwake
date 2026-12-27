@@ -216,6 +216,7 @@ fun main() {
     try {
         checkWaypoints(SlotDirectory(Files.createDirectory(folder.resolve("unified"))))
         checkLeatReadback(SlotDirectory(Files.createDirectory(folder.resolve("leat"))))
+        checkVeinReadback(SlotDirectory(Files.createDirectory(folder.resolve("veins"))))
         val dir = SlotDirectory(folder)
         val seed = -764L
         val snapshot = Sandbox.begin(seed).encode()
@@ -268,7 +269,7 @@ fun main() {
         check(Sandbox.decode(ContinentalSlotSave.innerSnapshot(vpc5)).encode().contentEquals(v5Body))
         check(dir.createContinentalWithReceipt(WorldSlot.THREE, vpc5).status == WorldCreationStatus.CREATED)
 
-        // Reject VPC1(v6) with valid outer CRC.
+        // A version bump without a depletion journal is invalid even with both CRCs.
         val v6Body = v5Body.copyOf().also {
             ByteBuffer.wrap(it).putInt(4, 6)
             ByteBuffer.wrap(it).putInt(it.size - 4, CRC32().apply { update(it, 0, it.size - 4) }.value.toInt())

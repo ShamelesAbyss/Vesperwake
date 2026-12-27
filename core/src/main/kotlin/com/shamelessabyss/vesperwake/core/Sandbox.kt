@@ -71,6 +71,15 @@ class Sandbox(val seed: Long) {
         const val SWITCHBACK_STONE_COST = 3
         const val HZ = 60
         const val MAX_EDITS = 8192
+        private const val MAX_DEPLETED_VEINS = 8192
+        private val continentalHeights = intArrayOf(512, 768, 1024, 1536, 2048, 3072, 4096)
+
+        internal fun validVeinFrame(counts: Int, length: Int): Boolean {
+            val edits = counts and 65535
+            val veins = counts ushr 16
+            return edits <= MAX_EDITS && veins in 1..MAX_DEPLETED_VEINS &&
+                length == 104 + 5 * edits + 4 * veins
+        }
         const val DAY_TICKS = 14_400L
         const val WEATHER_TICKS = 1_800L
         const val MAX_SAVE_LENGTH = 104 + 9 * MAX_EDITS
@@ -103,7 +112,7 @@ class Sandbox(val seed: Long) {
 
         internal fun decodeNativeSlotMirror(bytes: ByteArray): Sandbox =
             if (ContinentalSlotSave.matches(bytes))
-                decodeSnapshot(ContinentalSlotSave.innerSnapshot(bytes), continentalMirror = true).also {
+                decodeSnapshot(ContinentalSlotSave.innerSnapshot(bytes), continentalMirror = true, size = bytes[32].toInt()).also {
                     it.savedForge=ContinentalSlotSave.verifiedForge(bytes)
                     it.savedTerrainProfile=ContinentalSlotSave.verifiedProfile(bytes)
                     it.savedDiscoveryCount=ContinentalSlotSave.verifiedDiscoveryCount(bytes)
@@ -112,12 +121,12 @@ class Sandbox(val seed: Long) {
                 }
             else decode(bytes)
 
-        private fun decodeSnapshot(bytes: ByteArray, continentalMirror: Boolean): Sandbox {
+        private fun decodeSnapshot(bytes: ByteArray, continentalMirror: Boolean, size: Int = -1): Sandbox {
             require(bytes.size in 65..MAX_SAVE_LENGTH)
             val b = ByteBuffer.wrap(bytes)
             require(b.getInt(bytes.size - 4) == crc(bytes, bytes.size - 4))
             require(b.int == MAGIC)
-            val version = b.int; require(version in 1..5)
+            val version = b.int; require(version in 1..6)
             val world = Sandbox(b.long)
             world.continentalMirror = continentalMirror
             world.x = b.double; world.y = b.double; world.vy = b.double
@@ -126,15 +135,51 @@ class Sandbox(val seed: Long) {
             for (i in Tile.MOSS.ordinal..Tile.LUMEN.ordinal) {
                 val count = b.int; require(count in 0..MAX_EDITS); world.inventory[i] = count
             }
-            val n = b.int
-            require(n in 0..MAX_EDITS && bytes.size == (when(version) { 1 -> 65; 2 -> 73; 3 -> 74; 4 -> 90; else -> 104 }) + n * 9)
+            val counts = b.int
+            val n = if (version == 6) counts and 65535 else counts
+            val spent = if (version == 6) counts ushr 16 else 0
+            if (version == 6) require(validVeinFrame(counts, bytes.size))
+            else require(n in 0..MAX_EDITS && bytes.size == (when(version) { 1 -> 65; 2 -> 73; 3 -> 74; 4 -> 90; else -> 104 }) + n * 9)
+            var previous = -1
             repeat(n) {
-                val x = b.int; val y = b.int; val t = b.get().toInt()
+                val x: Int
+                val y: Int
+                if (version == 6) {
+                    val word = b.int
+                    require(word > previous)
+                    previous = word
+                    val pos = world.unpackCell(word, size)
+                    x = (pos shr 32).toInt()
+                    y = pos.toInt()
+                } else {
+                    x = b.int
+                    y = b.int
+                }
+                val t = b.get().toInt()
                 require(t in 0..Tile.LUMEN.ordinal)
                 if (continentalMirror) require(x in -65536..65535 && y in -4096..4095)
                 else require(world.editable(x, y) && world.natural(x, y) != tiles[t])
                 require(world.edits.put(world.key(x, y), tiles[t]) == null)
                 if(tiles[t]==Tile.LUMEN) world.lampCount++
+                if (!continentalMirror && world.classicVein(x, y))
+                    world.depleted.add(world.packClassic(x, y))
+            }
+            if (version == 6) {
+                previous = -1
+                var restored = false
+                repeat(spent) {
+                    val word = b.int
+                    require(word > previous)
+                    previous = word
+                    val pos = world.unpackCell(word, size)
+                    if (pos !in world.edits) restored = true
+                    if (!continentalMirror) {
+                        require(world.classicVein((pos shr 32).toInt(), pos.toInt()))
+                        world.depleted.add(word)
+                        require(world.depleted.size <= spent)
+                    }
+                }
+                require(restored)
             }
             if (version >= 2) { world.clockTicks = b.long; require(world.clockTicks >= 0) }
             if (version >= 3) {
@@ -155,7 +200,7 @@ class Sandbox(val seed: Long) {
                     flags and 384 != 384)
                 world.roadJournal = bytes.copyOfRange(start, b.position())
             }
-            if (version == 5) {
+            if (version >= 5) {
                 // Validate and preserve the 14-byte Living Planet extension verbatim.
                 val lpStart = b.position()
                 val preset = b.get().toInt() and 0xFF
@@ -192,6 +237,35 @@ class Sandbox(val seed: Long) {
     val usesContinentalGenerator: Boolean get() = continentalMirror || nativeContinental
     private val inventory = IntArray(tiles.size)
     private val edits = mutableMapOf<Long, Tile>()
+    // Only detached Classic exports can be encoded in Kotlin. The native
+    // authority validates Continental mineral provenance and its exact datum.
+    private val depleted = java.util.TreeSet<Int>()
+    private fun packClassic(x: Int, y: Int) = ((x + 1048576) shl 8) or (y + 128)
+    private fun packClassic(pos: Long) = packClassic((pos shr 32).toInt(), pos.toInt())
+    private fun unpackCell(word: Int, size: Int): Long {
+        if (continentalMirror) {
+            val x = (word ushr 13) - 65536
+            val y = (word and 8191) - 4096
+            val half = if (size == 6) 65536 else 512 shl size
+            val height = continentalHeights[size]
+            require(x in -half until half && y in -height until height)
+            return key(x, y)
+        }
+        val x = (word ushr 8) - 1048576
+        val y = (word and 255) - 128
+        require(editable(x, y))
+        return key(x, y)
+    }
+
+    // Validate Classic VSPR records against the same immutable seed salts as
+    // VesperWorld::virgin_mineral. No gameplay grants are derived here.
+    private fun classicVein(x: Int, y: Int): Boolean {
+        if (natural(x, y) != Tile.STONE) return false
+        val depth = y - surface(x)
+        return (depth in 2..18 && hash(x, y, 0x464C4E54) % 13 == 0) ||
+            (depth >= 6 && hash(x, y, 0x434F5050) % 17 == 0) ||
+            (depth >= 12 && hash(x, y, 0x49524F4E) % 23 == 0)
+    }
     /** Optional pre-commit native authorization hook. When non-null, returning false blocks ALL mutation. */
     var editAuthorizer: ((tileX: Int, tileY: Int, newMaterial: Tile, playerX: Double, playerY: Double) -> Boolean)? = null
     /** Optional side-effect callback invoked strictly after a tile edit commits. */
@@ -246,6 +320,10 @@ class Sandbox(val seed: Long) {
         savedHunts = decoded.savedHunts
         edits.clear()
         edits.putAll(decoded.edits)
+        depleted.clear()
+        depleted.addAll(decoded.depleted)
+        roadJournal = decoded.roadJournal
+        livingPlanetTail = decoded.livingPlanetTail
         footingEpoch = -1L
         x = decoded.x
         y = decoded.y
@@ -762,6 +840,11 @@ class Sandbox(val seed: Long) {
         if (t == base) edits.remove(k)
         else {
             if (previous == null && edits.size >= MAX_EDITS) return false
+            if (!continentalMirror && previous == null && base == Tile.STONE && classicVein(x, y)) {
+                val cell = packClassic(x, y)
+                if (depleted.size == MAX_DEPLETED_VEINS && cell !in depleted) return false
+                depleted.add(cell)
+            }
             edits[k] = t
         }
         if(previous==Tile.LUMEN) lampCount--
@@ -857,14 +940,18 @@ class Sandbox(val seed: Long) {
         if(!reachable(farther,ty) || !editable(approach,ty) ||
             tile(approach,ty)!=Tile.AIR || tile(approach,ty-1)!=Tile.AIR) return false
         var finalEdits=edits.size
+        val cuts = mutableListOf<Int>()
         for(col in minOf(tx,farther)..maxOf(tx,farther)) {
             if(tile(col,ty)!=Tile.STONE || tile(col,ty-1)!=Tile.AIR) return false
             val foot=tile(col,ty+1)
             if(foot==Tile.AIR || foot==Tile.BEDROCK) return false
             if(edits.containsKey(key(col,ty))) finalEdits--
             if(natural(col,ty)!=Tile.AIR) finalEdits++
+            if (!continentalMirror && classicVein(col, ty) && packClassic(col, ty) !in depleted)
+                cuts.add(packClassic(col, ty))
         }
-        if(finalEdits>MAX_EDITS) return false
+        if(finalEdits>MAX_EDITS || depleted.size + cuts.size > MAX_DEPLETED_VEINS) return false
+        depleted.addAll(cuts)
         for(col in minOf(tx,farther)..maxOf(tx,farther)) {
             val k=key(col,ty)
             if(natural(col,ty)==Tile.AIR) edits.remove(k) else edits[k]=Tile.AIR
@@ -940,24 +1027,35 @@ class Sandbox(val seed: Long) {
     private var livingPlanetTail: ByteArray? = null
     private fun encodeKotlinSnapshot(): ByteArray {
         val version = when {
+            depleted.any { unpackCell(it, -1) !in edits } -> 6
             livingPlanetTail != null -> 5
             roadJournal != null -> 4
             else -> 3
         }
-        val extra = when (version) { 5 -> 30; 4 -> 16; else -> 0 }
-        val bytes = ByteArray(74 + extra + 9 * edits.size)
+        val extra = when (version) { 5, 6 -> 30; 4 -> 16; else -> 0 }
+        val records = if (version == 6) 5 * edits.size + 4 * depleted.size else 9 * edits.size
+        val bytes = ByteArray(74 + extra + records)
         val b = ByteBuffer.wrap(bytes)
         b.putInt(MAGIC).putInt(version).putLong(seed).putDouble(x).putDouble(y).putDouble(vy).put((if (jumpHeld) 1 else 0).toByte())
         for (i in Tile.MOSS.ordinal..Tile.LUMEN.ordinal) b.putInt(inventory[i])
-        b.putInt(edits.size)
-        for ((k, v) in edits.toSortedMap()) b.putInt((k shr 32).toInt()).putInt(k.toInt()).put(v.ordinal.toByte())
+        if (version == 6) {
+            b.putInt((depleted.size shl 16) or edits.size)
+            for ((k, v) in edits.entries.sortedBy { packClassic(it.key) })
+                b.putInt(packClassic(k)).put(v.ordinal.toByte())
+            for (word in depleted) b.putInt(word)
+        } else {
+            b.putInt(edits.size)
+            for ((k, v) in edits.toSortedMap()) b.putInt((k shr 32).toInt()).putInt(k.toInt()).put(v.ordinal.toByte())
+        }
         b.putLong(clockTicks).put((if(ownsMossboundPick) 1 else 0).toByte())
         if (version >= 4) {
             val rj = roadJournal
             if (rj != null) b.put(rj) else b.putInt(0).putInt(0).putLong(-1L)
         }
-        if (version == 5) {
-            b.put(livingPlanetTail!!)
+        if (version >= 5) {
+            val tail = livingPlanetTail
+            if (tail != null) b.put(tail)
+            else b.put(2.toByte()).put(0.toByte()).putInt(0).putInt(0).putInt(0)
         }
         b.putInt(crc(bytes, b.position()))
         return bytes
