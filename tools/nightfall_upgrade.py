@@ -224,6 +224,18 @@ def exercise(args, adb, wait, tap, tap_id, nodes, position, stock, png, tap_sett
                     need(survey_summary(wait)==islands,"Return swap changed island terrain")
                     wait(name)
                     wait("142")
+                if first>=25:
+                    tap_setting("World Affliction. Fatebound · Nullbloom")
+                    wait("World Affliction")
+                    option="Convergence. Advanced · Both spread in separate lands. Seek the boundary where they meet."
+                    read_field(nodes,adb,option)
+                    checkpoint(f"v{first+1}-afflictions",seed=142,fate="Nullbloom")
+                    tap_setting(option)
+                    wait("Archipelago · Nightfall")
+                    read_field(nodes,adb,"World Affliction. Convergence · Both afflictions")
+                    need(survey_summary(wait)==islands,"An affliction selection changed geography")
+                    wait("142")
+                    wait(name)
             tap_setting("Advanced settings")
             tap_setting("Permanent Death for "+sworn)
             need(wait("Permanent Death for "+sworn).get("checked")=="true","Oath checkbox was not set")
@@ -271,7 +283,9 @@ def exercise(args, adb, wait, tap, tap_id, nodes, position, stock, png, tap_sett
         wait("Equipment · Lark")
         list_worlds()
         active="World 1 · Starfall · Continental · Nightfall · seed 142 · active"
-        known=verified_discovery_row(wait,active)
+        prior_omen="Nullbloom" if first>=26 else None
+        saved_omen="Unawakened" if first==25 else prior_omen
+        known=verified_discovery_row(wait,active,prior_omen)
         checkpoint(f"v{first}-reopened",position=saved,inventory=inventory,discovered=known)
         if not args.previous:
             stage("BASELINE_ONLY_PASS")
@@ -295,7 +309,7 @@ def exercise(args, adb, wait, tap, tap_id, nodes, position, stock, png, tap_sett
         need((position(1),stock())==(saved,inventory),"Update changed pose or inventory")
         checkpoint(f"v{first+1}-upgraded",hero="Lark",uid=uid,position=saved,inventory=inventory,presentation=presentation())
         list_worlds()
-        need(verified_discovery_row(wait,active)==known,"Lost discoveries")
+        need(verified_discovery_row(wait,active,saved_omen)==known,"Lost discoveries or changed prior affliction")
         checkpoint(f"v{first+1}-worlds",discovered=known)
         close()
         need(resume()==(saved,inventory),"Update failed to reopen after upgrade")
@@ -389,7 +403,10 @@ def exercise(args, adb, wait, tap, tap_id, nodes, position, stock, png, tap_sett
         checkpoint(f"v{first+1}-oath-reopened",hero="Wren",position=oath_start[0],inventory=oath_start[1])
         list_worlds()
         world_style="Archipelago" if first>=17 else "Continental"
-        verified_discovery_row(wait,f"World 2 · Stillwater · {world_style} · Nightfall · seed 142 · active")
+        verified_discovery_row(wait,f"World 2 · Stillwater · {world_style} · Nightfall · seed 142 · active",
+                               "Convergence" if first>=25 else None)
+        if first>=25:
+            checkpoint(f"v{first+1}-convergence",seed=142,hero="Wren",affliction="Convergence")
         original="World 1 · Starfall · Continental · Nightfall · seed 142"
         wait(original,prefix=True)
         tap(original,prefix=True)

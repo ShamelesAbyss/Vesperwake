@@ -100,9 +100,10 @@ def close_keyboard(adb):
         raise RuntimeError("Keyboard still covers the confirmation sheet")
 
 
-def verified_discovery_row(wait, prefix):
+def verified_discovery_row(wait, prefix, affliction=None):
     row=wait(prefix,prefix=True,enabled=False).get("text","")
-    count=re.fullmatch(re.escape(prefix)+r" · ([0-9])/9 discovered",row)
+    suffix="" if affliction is None else " · "+affliction
+    count=re.fullmatch(re.escape(prefix)+r" · ([0-9])/9 discovered"+re.escape(suffix),row)
     need(count is not None,f"Missing verified discovery count: {row!r}")
     return int(count[1])
 

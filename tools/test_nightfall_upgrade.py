@@ -386,6 +386,11 @@ class ConfirmationControlTests(unittest.TestCase):
             row=Mock(return_value={"text":label+f" · {n}/9 discovered"})
             self.assertEqual(verified_discovery_row(row,label),n)
             row.assert_called_once_with(label,prefix=True,enabled=False)
+        for kind in ("Unawakened","Nullbloom","Gilded Rot","Convergence"):
+            row=Mock(return_value={"text":label+" · 7/9 discovered · "+kind})
+            self.assertEqual(verified_discovery_row(row,label,kind),7)
+            with self.assertRaises(RuntimeError):
+                verified_discovery_row(row,label,"Convergence" if kind!="Convergence" else "Unawakened")
         for text in (label, label+" · 10/9 discovered", label.replace("142","1426")+" · 1/9 discovered"):
             with self.assertRaises(RuntimeError):
                 verified_discovery_row(Mock(return_value={"text":text}),label)
