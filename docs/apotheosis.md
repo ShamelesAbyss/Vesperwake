@@ -18,6 +18,12 @@
 
 [PR 222](https://github.com/ShamelesAbyss/Vesperwake/pull/222) passed 40 checks. Signed Android 14 preserved two saves across the upgrade and captured the guide and shop. The separate Android 15 journey exercised the household trade and reload. See the [release record](../release/v0.0.28.md).
 
+### Bellfoundry · the Aetherstone ascent
+
+[Wind Bells](horizon.md#the-five-wind-bells) connects the existing Unified shelves. Rust reuses the original sky socket and the physical vane. TRL1 HIGH word 24 reports the tier, words 21 and 22 guide the crossing, and the high word of 6 carries the next ring’s live support flags within 80 rows. Fits and gusts still use commands 63 and 64. The fifth shelf refuses another launch. The legacy v4 path and the three new public walks passed. On Large 1430 the journey needed four midair catches. Each walk reopens and rejects duplicate and stale commands.
+
+The display selects one ruin per camera. Host checks covered camera reversals, all four crossings, a closed socket, five regional crowns and eight ground structures. Native geometry peaked at 221 of 230 records for the new sky ring across 5,760 poses. The 49,440 unaffected submissions matched the previous implementation. Landing on an adjacent higher shelf can play a spatial bell. A cold start, combat or a stale motion sample suppresses the cue. Host audio controls and the updated Rust projection checks passed. Android qualification and sustained physical measurements are still open.
+
 ### Capstan · in development
 
 [Boathouse comparisons and mine route](horizon.md#reading-the-boathouse-and-the-hoist). The Lantern Supper roof has eight outlines. The host replay preserved pennant and socket placement with 28, 41 and 66 records at contact before shared cues. All 11 paired software Vulkan sheets use controlled inputs.

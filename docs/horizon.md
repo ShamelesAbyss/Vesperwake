@@ -171,6 +171,30 @@ Fit that first light into the empty ring two steps west and four above the groun
 
 **Tiny 142** · Repair First Light Below, reopen and work the west copper seam at (38, 16). A mint clutch and a lifting weight show which drum helps the pick. With reduced motion, look for the mint clutch alone. Breaking a support removes the assist. A quiet, visible drum can make one soft sound on the working side. Combat and other landmark sounds take priority. The sound shares the effects and ambience controls.
 
+## The five wind bells
+
+In Unified worlds, the forked flag at Wind Bells marks the start of a real ascent. Bring five blocks of earth, moss or stone. Center under the vane and use **Brace**. The repaired star moves. Ride the gust straight up and steer over the first lip. Stand in the center of each new ring, fit one block and ride again. A damaged three-stone pier needs a repair before the next launch. Pulling a brace back out disables the gust.
+
+Watch the short instruction under the compass. On long climbs, stay over the bell to catch another gust. **Edge** points you just outside the next lip. Wait there until **Steer** points you over the stone. Release the stick above the center. Your feet still need to clear the rock. A quiet chime can sound from the ring when you land, if the fight and other sounds leave room. The fifth paid launch takes you to a fixed star seal. There is no sixth fee. The higher ledges do not skip the Storm Kite or Star Warden progression requirements.
+
+| Fresh route | Vane | Cloudgardens | Zephyr Isles | Empyrean Cities | Thunderwreath | Astral Frontier |
+| --- | --- | --- | --- | --- | --- | --- |
+| Tiny 52 | 20, −7 | 17, −26 | 25, −54 | 13, −83 | 26, −111 | 15, −140 |
+| Tiny 108 | −25, −10 | −22, −28 | −30, −56 | −18, −84 | −31, −112 | −20, −140 |
+| Large 1430 | −981, −67 | −978, −92 | −986, −184 | −974, −276 | −987, −368 | −976, −460 |
+
+The public gameplay tests walk from the landing and mine the stock. Both Tiny routes reopen after each repair. Large needs four extra catches in the air. A save keeps the physical work. A gust stops when the session ends. Reopen from firm ground.
+
+![Three of eight wind precincts before and after restoration artwork](horizon/bellfoundry-wide.png)
+
+[Repair and star motion](horizon/bellfoundry-vane.png) · [View from the ridge](horizon/bellfoundry-far.png) · [Three tiers](horizon/bellfoundry-tier.png)
+
+![Cloudgardens leaves, Zephyr wings and Empyrean towers](horizon/bellfoundry-sky-early.png)
+
+![Thunderwreath forks, Astral star seal and the unchanged classic bell](horizon/bellfoundry-sky-late.png)
+
+The old drawings are above the new ones. These comparisons used controlled wind packets and the native ruin renderer on software Vulkan. The backgrounds isolate the architecture. [Broken supports](horizon/bellfoundry-sky-broken.png) · [Older terrain](horizon/bellfoundry-sky-legacy.png)
+
 ## Android 15 · a walk from the title screen
 
 On Tiny seed 12, start Lantern Supper. Take the supplies at the landing, craft the axe, fell and replant the fir. Wait for it to mature and prune for two moss. Walk east to the bank. Reel one catch for Lumen and sell a cooked fish for 125 copper. Save, close, reopen on the wider layout and check the balance and ten timber.
