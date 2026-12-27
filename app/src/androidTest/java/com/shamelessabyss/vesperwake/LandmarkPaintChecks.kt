@@ -88,6 +88,20 @@ internal object LandmarkPaintChecks {
             check(variants.size==8) { "indistinguishable seed forms in slot $slot" }
         }
         check(forms.size==9)
+        val chapel=HorizonMark(1,267,-6,0,false,false,0)
+        check(chapel.account()==chapel.clue.note)
+        check(chapel.copy(known=true).account().contains("gold brackets"))
+        check(chapel.copy(known=true,restored=true).account().contains("60 health"))
+        for(tier in listOf(800,1600,2048,4096,8192))for(v in 0..7)for(dx in listOf(0.0,-46.0,107.0)){
+            val temple=chapel.copy(known=true,variant=v)
+            val old=frame(temple,dx,budget=tier)
+            val center=flagX()
+            val baseline=hash()
+            val cost=frame(temple.copy(restored=true),dx,budget=tier)
+            check(cost in old+2..LandmarkPaint.reservation(1,tier) && center==flagX() && baseline!=hash())
+            frame(temple,dx,budget=tier)
+            check(baseline==hash())
+        }
 
         // Inspect the actual gear body independently of the wind at the flag tip.
         frame(spring)

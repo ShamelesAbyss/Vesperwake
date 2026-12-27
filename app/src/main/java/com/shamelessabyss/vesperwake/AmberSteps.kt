@@ -8,7 +8,7 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /** The masons' third chapel. WAY1 supplies the discovered floor. HZN1 has
- * only its surface mouth. Nothing here registers a destination or a lamp. */
+ * its surface mouth and twin-lamp state. Art never places a block. */
 internal object AmberSteps {
     private const val KEEP=384
     private const val LOW=72
@@ -43,12 +43,18 @@ internal object AmberSteps {
         val violet=wild[24]==1 || wild[24]==3
         val awake=wild[24]!=0 && wild[22] and 1!=0
         val crowned=awake && RootsPanel.victoryMask(wild) and (if(violet)64 else 128)!=0
+        val centre=place.x-left
+        // A delayed page must never light empty or mined sockets. The C4
+        // first plane distinguishes installed Lumen from natural ore.
+        val sockets=(base-3)*cols+centre
+        val lit=mouth.restored && centre in 2 until cols-2 &&
+            cells[sockets-2]==4 && cells[sockets+2]==4 &&
+            field[sockets-2].toInt()==4 && field[sockets+2].toInt()==4
         val copper=if(violet)0xaf8adc else 0xd68755
         val flame=if(violet)0xafeaf1 else 0xffdc86
         val fine=budget>=1600 && b.canFitScene(KEEP+HIGH)
         val floor=oy+base*u
         val p=u/16
-        val centre=place.x-left
         for(offset in -2..2) {
             val col=centre+offset
             if(col !in 0 until cols)continue
@@ -68,7 +74,7 @@ internal object AmberSteps {
             val rock=alpha or 0x4d3a62
             val ash=alpha or 0x82617a
             val trim=alpha or copper
-            val glow=alpha or (if(awake)flame else copper)
+            val glow=alpha or (if(lit)0x8bf9dc else if(awake)flame else copper)
             val pale=alpha or (if(crowned)0xfff6dc else if(awake)flame else 0xe1ae87)
             // A 16-pixel cell mirrored around the central walkway.
             fun cut(l:Int,bottom:Int,r:Int,high:Int,c:Int,low:Int=c){
@@ -85,7 +91,7 @@ internal object AmberSteps {
                 cut(7,40,9,44,trim)
                 cut(5,38,11,41,dark)
                 cut(6,36,10,42,glow,trim)
-                cut(7,34,9,41,if(crowned)pale else dark)
+                cut(7,34,9,41,if(lit)0xffeafff2.toInt() else if(crowned)pale else dark)
                 if(fine){
                     cut(4,39,6,40,trim)
                     cut(10,39,12,40,trim)
@@ -109,11 +115,22 @@ internal object AmberSteps {
                     cut(1,14,7,15,trim)
                 }
                 if(rise==2){
-                    cut(4,15,10,19,rock)
-                    cut(5,19,9,24,trim,rock)
-                    cut(6,24,8,26,trim)
+                    // A toe under each empty socket. Never outline hidden,
+                    // wet or occupied cells. Stay below the lamp once placed.
+                    val socket=(base-3)*cols+col
+                    if(cells[socket]==0 && field[socket].toInt()==0){
+                        // The gold cradle sits in the two lit cells below
+                        // the block. Its lips point at the exact grid edges.
+                        val gold=alpha or 0xffcc60
+                        cut(5,15,9,30,trim,rock)
+                        cut(0,30,16,32,gold,trim)
+                    } else {
+                        cut(4,15,10,19,rock)
+                        cut(5,19,9,24,trim,rock)
+                        cut(6,24,8,26,if(lit)glow else trim)
+                    }
                     if(fine){
-                        cut(6,17,8,22,dark)
+                        cut(6,17,8,22,if(lit)glow else dark)
                         cut(2,15,12,16,trim)
                     }
                 }
@@ -149,7 +166,7 @@ internal object AmberSteps {
                 cut(5,15,11,17,ash)
                 cut(0,15,5,17,trim)
                 cut(1,17,4,18,glow)
-                if(awake)cut(2,18,3,20,pale)
+                if(awake || lit)cut(2,18,3,20,if(lit)glow else pale)
                 if(fine){
                     cut(12,16,14,19,rock)
                     cut(6,26,10,27,trim)

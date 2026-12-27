@@ -160,7 +160,7 @@ internal object LandmarkPaint {
                 }
                 when(mark.slot) {
                     0 -> roost(mark.variant)
-                    1 -> honey(mark.variant)
+                    1 -> honey(mark.variant,mark.known && mark.restored)
                     2 -> wheel(mark.variant,wheelRunning)
                     3 -> lanterns(mark.variant)
                     4 -> net(mark.variant)
@@ -233,7 +233,7 @@ internal object LandmarkPaint {
                 6 -> 0x7a96c5
                 else -> 0x4691a6
             },sun)
-            light = if (m.restored) color(0x95ffe1,0x95ffe1,sun) else color(0xffc56b,0xffdf90,sun)
+            light = if (m.restored && (m.slot!=1 || m.known)) color(0x95ffe1,0x95ffe1,sun) else color(0xffc56b,0xffdf90,sun)
             // Consistent wayfinding colours, even at dusk. Discovered sites
             // receive a gold finial without changing either stripe.
             cloth = alpha or mix(0xff7151,fog,haze*.22f)
@@ -362,7 +362,7 @@ internal object LandmarkPaint {
 
         // Corbelled sun temple. The stepped vault frames the bore, with
         // bands of amber rather than indicating a second mineral seam.
-        private fun honey(v:Int) {
+        private fun honey(v:Int,lit:Boolean) {
             val cap = 12+(v and 3)
             for (s in -1..1 step 2) {
                 val x = if(s<0) -10 else 5
@@ -389,9 +389,15 @@ internal object LandmarkPaint {
             box(-10,cap+4,20,2,edge,wall)
             box(-7,cap+6,14,2,trim,roof)
             box(-5,cap+8,10,2,roof)
-            box(-3,cap+10,6,2,trim)
+            // Two lights break the outline of the cornice even at low detail.
+            // Keep the pennant and both pillars anchored to the same bore.
+            box(-3,cap+10,6,2,if(lit)light else trim)
             box(-2,cap+2,4,5,light,trim)
-            box(-1,cap+3,2,3,roof)
+            box(-1,cap+3,2,3,if(lit)light else roof)
+            if(lit)for(s in -1..1 step 2){
+                box(9*s-1,cap+6,2,3,light,trim)
+                detail { box(9*s-2,cap+7,4,1,light) }
+            }
             detail { for (i in -2..2) box(i*3,cap+7,1,1,dark) }
             flag(if (v<4) 0 else -6,cap+if(v<4)12 else 7)
         }

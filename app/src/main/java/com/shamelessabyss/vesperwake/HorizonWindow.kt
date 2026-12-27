@@ -22,6 +22,8 @@ internal data class HorizonMark(val slot:Int,val x:Int,val y:Int,val variant:Int
         if(!known)return clue.note
         val house=if(home)"Your cabin flies the gold crossbar. " else ""
         return history+" "+house+when {
+            slot==1 && restored -> "Twin lamps lit. Stand on the stone between the keepers to recover up to 60 health when the chamber is safe. Mining either lamp ends the refuge."
+            slot==1 -> "Stand between the hooded keepers. Place two Lumen blocks in the gold brackets, three tiles above the stone floor, two steps left and right of center."
             socket!=0 && restored -> "Refuge lit. Rest on the ground within two steps of the green ground mark to recover up to 60 health outside trials. Mining the lamp ends its shelter."
             socket!=0 -> "Stand on the gold ground mark. Place a Lumen block in the gold ring, two tiles "+(if(socket<0)"west" else "east")+" and four above the ground. The lamp shelters wounded travelers."
             restored && slot==2 -> "The aqueduct is repaired. Check the gate and clear the channel if the wheel stops."
