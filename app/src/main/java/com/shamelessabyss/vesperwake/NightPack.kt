@@ -48,7 +48,7 @@ internal class NightPack(
     private enum class Tab { PACK, GEAR, CRAFT, STORAGE, HUNTS }
     private enum class Leaf(val title:String) {
         JOURNAL("Expedition Journal"),
-        MORE("Destinations"),SHELVES("Categories"),SPELLS("Hunt skills"),SHOP("Market"),KILN("Wayfire kiln"),PULSE("Field report")
+        MORE("Destinations"),SHELVES("Categories"),SPELLS("Hunt skills"),SHOP("Market"),KILN("Wayfire kiln"),PULSE("Field report"),CODEX("Crafting Codex")
     }
     private var leaf:Leaf?=null
     private var leafScroll=0
@@ -58,6 +58,7 @@ internal class NightPack(
         get()=shelves[tab] ?: PackShelf.ALL
         set(value){shelves[tab]=value}
     private val canVisit get()=road?.expedition==true && !road.duel && page?.dead==false
+    private val codex by lazy(LazyThreadSafetyMode.NONE) { CraftingCodex(owner,stock) }
     private val guide by lazy(LazyThreadSafetyMode.NONE) { HuntGuide(road,stock) }
     private var huntPage=0
     private var huntRoute=0
@@ -305,7 +306,7 @@ internal class NightPack(
     fun showKiln(snapshot:WayfireKiln) {
         if(!window.isShowing || !canVisit)return
         kiln=snapshot
-        if(leaf==Leaf.KILN)rebuild()
+        if(leaf==Leaf.KILN || leaf==Leaf.CODEX)rebuild()
     }
 
     var onLeaveMoss:(FieldFamily)->Unit={}
@@ -489,6 +490,13 @@ internal class NightPack(
             Leaf.SHOP -> drawMarket()
             Leaf.KILN -> drawKiln()
             Leaf.PULSE -> drawReport()
+            Leaf.CODEX -> content.full(codex.view(book,stores,canVisit,kiln,page?.dead!=true && onMake!=null) { key ->
+                if(window.isShowing && leaf==Leaf.CODEX)when {
+                    key.startsWith("kiln.") -> openLeaf(Leaf.KILN)
+                    key.startsWith("river.") -> if(canVisit)onRoad(checkNotNull(road).session,4)
+                    else -> linked(key)?.let { inspect(it) }
+                }
+            })
         }
         body.scrollTo(0,0)
     }
@@ -645,7 +653,7 @@ internal class NightPack(
             val seen=journalPage
             rebuild()
             body.post { if(window.isShowing && leaf==Leaf.JOURNAL && journalPage==seen)body.scrollTo(0,scroll) }
-        } else if(tab==Tab.STORAGE || leaf==Leaf.SHOP) rebuild()
+        } else if(tab==Tab.STORAGE || leaf==Leaf.SHOP || leaf==Leaf.CODEX) rebuild()
     }
 
     private fun drawStorage() {
@@ -790,6 +798,7 @@ internal class NightPack(
         if(tab==Tab.GEAR && !hasBook) {
             listColumn.full(text("Tools and building materials",teal,15f,true))
         } else if(!topFilters) listColumn.full(filters())
+        if(tab==Tab.CRAFT)listColumn.full(button(codex.launchLabel(),true){openLeaf(Leaf.CODEX)})
         if(tab==Tab.CRAFT) listColumn.full(line().apply {
             val field=search()
             share(field)

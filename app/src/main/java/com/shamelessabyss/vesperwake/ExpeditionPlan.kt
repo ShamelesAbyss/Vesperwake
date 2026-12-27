@@ -182,7 +182,7 @@ private fun planFixture(activity:Activity,slot:WorldSlot,replaceDialog:(AlertDia
         FieldworkSkin.craftButton(this,primary=true)
     }
     val grove=routeButton("Moonfir Grove · forest camp")
-    val quarry=routeButton("Crystal Chamber · the deep quarry")
+    val quarry=routeButton("Honey Saint · the deep quarry")
     val basin=routeButton("Spring Hollow · a living reservoir")
     val supper=routeButton("Lantern Supper · prune, fish and cook")
     val aurora=routeButton("Auroral Net · catch the first bite")
