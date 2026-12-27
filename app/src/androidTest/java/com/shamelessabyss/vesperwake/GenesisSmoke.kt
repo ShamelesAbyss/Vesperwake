@@ -1735,12 +1735,21 @@ class GenesisSmoke : Instrumentation() {
             check(unchanged.tile(tx+dx,ty+dy)==saved.tile(tx+dx,ty+dy)) { "Camera-only input changed nearby terrain" }
         checkpoint("camera-gestures-did-not-edit-save")
         launch(); waitForStableDock()
+        // The toolbar can settle while the new Vulkan surface is still
+        // starting. Field rejects DOWN until proof, and a later MOVE cannot
+        // acquire that lost pointer. Require this reopened world to advance.
+        waitForVulkanInputWitness()
+        val ready=requireRendered("fresh neutral viewport before modal movement") {
+            it[4]>unchanged.clockTicks && it[1]==0.0 && it[2]==0.0 && neutral(it)
+        }
         val visible=fieldRect(); val y=visible.top+.72f*visible.height()
         val x=visible.left+.17f*visible.width(); val step=visible.width()*.13f
         val pause=button("Pause")
         session().use { touch ->
             touch.down(3,x,y); touch.move(3 to (x+step to y))
-            requireRendered("movement before modal") { it[6]>0 && it[7]==0.0 }
+            requireRendered("movement before modal") {
+                it[4]>ready[4] && it[6]>0 && it[7]==0.0 && it[8]==0.0
+            }
             touch.down(15,pause.x,pause.y); touch.up(15)
             target("Expedition paused"); dialogAction("Controls")
             target("Mobile controls"); touch.up(3)
