@@ -25,7 +25,8 @@ internal object GatehousePaint {
     }
 
     fun draw(b:LumenQuadBatch,rooms:List<Gatehouse>,cx:Double,cy:Double,
-             mx:Float,my:Float,u:Float,tick:Long,animate:Boolean,allowance:Int=3*DETAIL) {
+             mx:Float,my:Float,u:Float,tick:Long,animate:Boolean,allowance:Int=3*DETAIL,
+             player:Double?=null,day:Float=0f,rain:Boolean=false,home:Int?=null) {
         if(rooms.isEmpty() || !u.isFinite() || u<1f || u>4096f || !cx.isFinite() || !cy.isFinite() ||
             mx<=0f || my<=0f || !mx.isFinite() || !my.isFinite())return
         // Even with a full regional strip (224), player home (144) and
@@ -36,9 +37,10 @@ internal object GatehousePaint {
             if(room.faults and 8!=0)continue
             val ox=mx+(room.center+.5-cx).toFloat()*u
             val ground=my+(room.floor-cy).toFloat()*u
-            if(ox+2*u<=0f || ox-2*u>=mx*2 || ground<=0 || ground-5*u>=my*2)continue
             val left=allowance-(b.count-start)
             if(left<SIMPLE || !b.canFitScene(KEEP+SIMPLE))return
+            if(ox+2*u<=0f || ox-2*u>=mx*2)continue
+            if(ground<=0 || ground-5*u>=my*2)continue
             val reserve=(rooms.lastIndex-i)*SIMPLE
             val fine=u>=10 && left>=DETAIL+reserve && b.canFitScene(KEEP+DETAIL+reserve)
             val unit=u/16f
@@ -72,6 +74,23 @@ internal object GatehousePaint {
                 }
                 continue
             }
+            // The detailed survey only spans player column −8…+7. Keep
+            // completed timber behind the real roof until all three bays
+            // have entered that survey. No extra tile or inferred wall.
+            val distant=room.service==2 && room.fitted==511 && room.faults==0 &&
+                player!=null && kotlin.math.abs(room.center+.5-player)>5.5
+            if(distant) {
+                panel(-24,0,48,32,0xff864433.toInt(),0xff532e31.toInt())
+                if(fine) {
+                    for(h in 1..5)panel(-24,h*32/6,48,1,0xff391f2c.toInt())
+                    for(j in 0..1)panel(-24+45*j,0,3,32,0xffb87849.toInt(),0xff87462d.toInt())
+                }
+                panel(-6,18,12,10,0xfffaac51.toInt(),0xffffdd89.toInt())
+                if(fine) {
+                    panel(-1,18,2,10,0xff563139.toInt())
+                    panel(-6,23,12,1,0xff563139.toInt())
+                }
+            }
             panel(-24,48,49,3,high,OAK)
             panel(-20,51,42,4,mid,SHADOW)
             when(room.kind) {
@@ -85,8 +104,10 @@ internal object GatehousePaint {
             panel(19,50,9,7,SHADOW)
             panel(20,51,7,5,if(live)SHELL else JADE,if(live)BRASS else TEAL)
             if(!fine)continue
-            for(j in 0..4)panel(-19+8*j,50,3,2,BRASS,OAK)
-            panel(22,49,3,2,BRASS);panel(23,52,1,4,SHELL)
+            if(!distant) {
+                for(j in 0..4)panel(-19+8*j,50,3,2,BRASS,OAK)
+                panel(22,49,3,2,BRASS);panel(23,52,1,4,SHELL)
+            }
             when(room.kind) {
                 0 -> {
                     for(j in 0..2) {
@@ -116,6 +137,14 @@ internal object GatehousePaint {
             panel(8,65+sway,3,1,mid)
             panel(-3,69,4,2,BRASS)
             if(live)panel(17,48,14,12,0x29ffe482,0x04ffb14f)
+        }
+        // Onscreen rooms always have first call on the shared reserve.
+        if(player==null)return
+        for(i in rooms.indices) {
+            if(allowance-(b.count-start)<SIMPLE)return
+            val room=rooms[i]
+            if(kotlin.math.abs(room.center+.5-cx)*u>=mx+2*u)
+                WatchSignal.draw(b,room,cx,cy,player,mx,my,u,day,rain,if(animate)tick else 0L,home)
         }
     }
 }
