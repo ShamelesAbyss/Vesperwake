@@ -121,11 +121,17 @@ def hud_style(wait, tap, tap_setting, checkpoint, saved=None):
     tap("Pause")
     tap_setting("HUD style")
     if saved is None:
+        initial = wait("Standard · ", prefix=True).get("text", "")
+        need(initial in ("Standard · Compact layout", "Standard · Unfolded layout"),
+             "Expected the default HUD on the upgraded expedition")
+        saved_scope = initial.replace("Standard · ", "Expanded · ", 1)
         tap_setting("Expanded")
+    else:
+        saved_scope = saved
     heading = wait("Expanded · ", prefix=True).get("text", "")
     need(heading in ("Expanded · Compact layout", "Expanded · Unfolded layout"),
          "HUD display scope missing")
-    need(saved is None or heading == saved, "HUD style or display scope changed")
+    need(heading == saved_scope, "HUD style or display scope changed")
     checkpoint("v30-hud-return" if saved else "v30-hud", profile=heading)
     tap("Cancel" if saved else "Apply")
     return heading
