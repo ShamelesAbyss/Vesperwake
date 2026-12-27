@@ -266,6 +266,12 @@ Keep this branch isolated from Starweave and Drystone qualification. The correct
 | Blocked on hardware | Physical 120 FPS, thermals, audio and haptic feel | Host and emulator results do not establish these. |
 | Next | Continue world progression, field targeting and equipment depth | Preserve one Rust simulation and both dedications. |
 
+## Horizon · development evidence
+
+- [Horizon #221](https://github.com/ShamelesAbyss/Vesperwake/pull/221) passed 37 checks. Read [the gallery and route ledger](horizon.md) for the distinction between scenic families and the nine real destinations.
+- [Mason #223](https://github.com/ShamelesAbyss/Vesperwake/pull/223) adds nine recoverable plans. Android 15 verified the walk to Moonfir, one discovery, an unpaid 20-cell drawing and a native cold reopen.
+- [Haven #224](https://github.com/ShamelesAbyss/Vesperwake/pull/224) projects paid cabin changes. ARM64 assembly and lint passed locally. Quay adds a bank balance and links two placed lamps to the Honey Saint. Its Android tape still needs execution. These changes are on development branches.
+
 ## Work continuing
 
 Priorities include reversible regional visuals and sound, world management with recovery, broad generation coverage across all supported sizes, Foundry art and character motion, further combat and equipment, and persistent settlements. Nine-destination accessibility and complete endgame play on every seed are still unverified. The existing evidence covers specific routes.

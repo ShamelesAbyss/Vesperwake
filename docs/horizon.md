@@ -16,6 +16,16 @@ At Moonfir Grove, Lantern Supper, Auroral Net or Vitrial Road, stand on the gold
 
 A registered, intact surface cabin within six columns and two rows of one of those flags receives a gold crossbar. The actual roof and six rear panels matter. Moving home or removing a wall takes the crossbar down. Spring Hollow, Dreadtide Salvage and Wind Bells reflect their existing water channel, beacon and vane mechanisms.
 
+### The twin lamps
+
+At the Honey Saint, follow the vertical shaft to a pair of hooded keepers. A single paid lamp throws light across the chamber. To restore the chapel, stand between the keepers and aim above each gold bracket, two tiles left and right, three tiles above the floor. Leave both rows underneath clear. The middle remains open for the ascent. A pair of green lights on the surface crown recalls the change when you travel back.
+
+Both lamps belong to the world. Mining either reclaims one Lumen and breaks the link. Installs survive reopening. Natural ore, a drawing or a single lamp cannot light the crown. Once both lamps are in place, rest on the middle stone when the chamber is safe to recover a point every 120 ticks, up to 60 health. A trial or nearby fight suspends recovery.
+
+![Amber chapel from arrival to installation, reopening and reclaim](horizon/twin-lamps.png)
+
+This is a fixed crop on software Vulkan with game terrain and Kotlin ornament, a reference backdrop and no actors. Frames 1–5 use reopened Tiny 12 saves from the walking route. The Hero reached the arch at tick 17,961 with six Lumen and had five after reclaim. Frame 6 adds a simulated Saint seal to the lit room for comparison. The peak of 134 counts the relief only. The ambient light field, terrain and existing lamp glyphs render separately.
+
 ## Recover a builder’s drawing
 
 After the map records a visit, see **Journal → Discoveries → Places found** for the name. Open **Pack → Build → Plans**. The folio recovers the drawing from the current world’s existing discovery record, even after traveling away. **Aim** lets you reuse the design anywhere. Copying a drawing transfers geometry alone. It cannot record a visit, reveal a new address or start a refuge.
@@ -90,6 +100,10 @@ The seven deep regions from Rootlands through Infernum add fourteen background f
 [Before](horizon/seams-before.png) · [After](horizon/seams-after.png)
 
 These controlled offscreen Vulkan comparisons use synthetic WLD1 records. The first row holds one climate steady for the fractured, amber, contested and repaired states. The second row samples other climates. The geometry responds only to an active local seam. It is scenery. This layer adds no new Atlas destinations or waypoints. The 800-record tier kept its previous geometry across the sampled views.
+
+## Android discovery replay
+
+The [Android 15 Mason run](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52100574335/job/161100312281) used the native game on the reviewed tree `9b07f5d58355421455b5787b11faee2fd94aff1e`. All 22 capture digests matched. The separate instrumented Tiny 21 expedition followed a westward bearing from column 45. At tick 616, four tiles east of the flag, it recorded one Moonfir discovery. At tick 656 the Fir bough lodge plan needed 20 supplies and no paid command was issued. The plan survived a fresh native runtime and a second approach without a duplicate notification. The assertion log verifies this journey. The capture archive covers the wider test run.
 
 ## Replay and bounds
 
