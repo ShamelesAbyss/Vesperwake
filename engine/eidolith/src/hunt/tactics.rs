@@ -1,5 +1,6 @@
 //! Transient, fixed-tick combat. Nothing here is a second actor or a save page.
 use super::*;
+mod cross_step;
 
 #[derive(Clone, Debug, Default)]
 pub(super) struct Tactics {
@@ -12,6 +13,8 @@ pub(super) struct Tactics {
     exit: i32,
     repeated: bool,
     watching: bool,
+    crossings: cross_step::Crossings,
+    baited: bool,
     pub(super) pierced: bool,
     pub stagger: bool,
     critical: bool,
@@ -28,7 +31,7 @@ impl Hunt {
     pub(super) fn observe_exit(&mut self, x: i32, y: i32, unguarded_escape: bool) {
         let lane = x - self.center;
         let t = &mut self.tactics;
-        // A guard, high jump or change of side breaks the pattern.
+        // A guard, high jump or hit breaks both patterns.
         // A response itself never charges another one.
         if !t.watching
             || !unguarded_escape
@@ -37,9 +40,13 @@ impl Hunt {
             || lane.abs() <= self.radius
         {
             t.exit = 0;
+            t.crossings = Default::default();
             return;
         }
         t.repeated = lane.signum() == t.exit.signum();
+        if t.exit != 0 && !t.repeated && matches!(self.boss, Boss::FenCrown | Boss::StormKite) {
+            t.crossings.learn(self.boss, self.cycle, t.exit, lane);
+        }
         t.exit = lane;
     }
 
@@ -67,25 +74,49 @@ impl Hunt {
             && self.timer >= 80
             && y >= self.floor - 1
             && (x - self.center).abs() <= self.radius;
-        let watching = inside && !self.tactics.repeated;
-        if inside && self.tactics.repeated {
+        let lane = self.tactics.exit;
+        let prediction = if self.tactics.repeated {
+            Some(lane.signum() * lane.abs().clamp(self.radius + 2, self.radius + 3))
+        } else {
+            self.tactics
+                .crossings
+                .next(self.boss, lane)
+                .map(|side| side * (self.radius + 2))
+        };
+        let watching = inside && prediction.is_none();
+        let mut baited = false;
+        if let Some(predicted) = prediction.filter(|_| inside) {
             // Replace at most one flank, fixed on the first warning frame.
             // Keep one clear tile and stay inside even Easy's pursuit range.
-            let lane = self.tactics.exit;
-            let predicted = lane.signum() * lane.abs().clamp(self.radius + 2, self.radius + 3);
             let landing = self.center + predicted;
             if (landing - self.x).abs() <= 8 && (landing - x).abs() <= 8 {
                 flank = predicted;
+                baited = !self.tactics.repeated;
             }
         }
         self.tactics = Tactics {
             watching,
             exit: if watching { self.tactics.exit } else { 0 },
+            crossings: if watching {
+                std::mem::take(&mut self.tactics.crossings)
+            } else {
+                Default::default()
+            },
+            baited,
             span: self.timer,
             last_danger: i32::MAX,
             flank,
             ..Tactics::default()
         };
+    }
+
+    // An unguarded step into the one-tile seam of a learned cross-step can
+    // be early. A jump over the mark or a fall down a shaft is not a step.
+    pub(super) fn split_cross_step(&self, x: i32, y: i32) -> bool {
+        self.tactics.baited
+            && self.answer == 0
+            && (y - self.floor).abs() <= 1
+            && x - self.center == self.tactics.flank.signum() * (self.radius + 1)
     }
 
     pub(super) fn in_danger(&self, x: i32, y: i32) -> bool {

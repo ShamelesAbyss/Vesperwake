@@ -19,11 +19,12 @@ internal object HuntNotes {
     private val moss=Tile.MOSS
     private val earth=Tile.EARTH
     private val light=Tile.LUMEN
+    private const val CROSS_STEP = "\nRiver and newer worlds · Step clear left, right, left or the reverse without guarding. Return to center after each impact. If the fourth warning splits, stand in the one-tile gap at impact. Even an early step earns a perfect dodge. If blocked, defend as usual."
     val routes=listOf(
         HuntRoute(1,"Reed Regent","Lanternfen","Wick Crown",listOf(stone),
             "Find a dry, level stretch of the fen. On a River shore, look for five tiles of even ground. In older Deep Country worlds, stand on the aqueduct span.",
             "Marsh Seal","One extra hunt life. Unlocks riding and the Fen sickle recipe.","3 moss",
-            listOf(1,2,10),"Briar Bloom","Snare pulls the mark toward the call site. Jump clear or deflect. Ground the Thorn Lash."),
+            listOf(1,2,10),"Briar Bloom","Snare pulls the mark toward the call site. Jump clear or deflect. Ground the Thorn Lash."+CROSS_STEP),
         HuntRoute(2,"Unstruck Bell","Hollow Deeps","Echo Chime",listOf(stone),
             "Dig down to Hollow Deeps. Wait for the floor to settle. Use Cut alcove to clear a space three tiles wide and two high above a solid floor.",
             "Bell Tongue","Longer lift, wider hollow detection and the Bell staff recipe.","3 copper ore",
@@ -35,7 +36,7 @@ internal object HuntNotes {
         HuntRoute(4,"Tempest Scribe","Thunderwreath","Storm Glass",listOf(stone,light),
             "Use Chime lift in open air. Climb high into Thunderwreath, more than eight tiles above the surface. Call while airborne.",
             "Quill","Extends high lifts. Correct storm defenses keep the core open longer.","4 Lumen",
-            listOf(6,7,11),"Star Squall","Lightning can revisit the previous mark. Leave it clear, then deflect the gust. Aim as the Scribe dives.",'7'),
+            listOf(6,7,11),"Star Squall","Lightning can revisit the previous mark. Leave it clear, then deflect the gust. Aim as the Scribe dives."+CROSS_STEP,'7'),
         HuntRoute(5,"Walking Furnace","Infernum","Cinder Key",listOf(stone,earth,earth),
             "Sink a shaft into Infernum. Leave a way out and stand on settled ground. Mark the landing for the Oracle.",
             "Crucible","Extends core drilling. Correct Ember defense prolongs the opening.","2 iron ore",
