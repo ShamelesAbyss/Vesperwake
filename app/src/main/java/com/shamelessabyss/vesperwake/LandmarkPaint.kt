@@ -165,7 +165,7 @@ internal object LandmarkPaint {
                     3 -> lanterns(mark.variant)
                     4 -> net(mark.variant)
                     5 -> wreck(mark.variant,mark.restored)
-                    6 -> bells(mark.variant)
+                    6 -> bells(mark.variant,mark.restored)
                     7 -> crane(mark.variant,mark.known && mark.restored)
                     8 -> viaduct(mark.variant)
                 }
@@ -597,39 +597,108 @@ internal object LandmarkPaint {
             flag(x+1,top+9)
         }
 
-        // A low vane over the wind-bell precinct. Leave the TRL1 supports,
-        // bell and moving orrery an open centre, even on the smallest variant.
-        private fun bells(v:Int) {
-            val tall = 29+(v and 3)
+        // The low vane's banner rises nearly eight tiles. Keep that entire
+        // throat clear for TRL1, including the sky bell's orbiting light.
+        private fun bells(v:Int,braced:Boolean) {
+            val order = v and 3
+            val westFlag = v<4
+            val ice = alpha or mix(roof,0xc5e5ff,.62f)
+            val brass = alpha or mix(trim,roof,.25f)
+            val dial = if(braced) light else brass
             for (s in -1..1 step 2) {
-                val x = s*9
-                box(x-1,-3,3,tall+3,wall,dark)
-                box(x-1,0,1,tall,edge,wall)
-                box(x-2,-2,5,6,roof,dark)
-                box(x-2,tall-5,5,2,trim)
-                box(x-3,tall+1,7,2,roof,dark)
-                box(x-2+s*3,tall+3,4,2,trim)
-                box(x-1,tall-12,2,5,cloth,roof)
+                // The choir side rises opposite the pennant. None of the
+                // four orders moves the two inner piers or the flagstaff.
+                val high = (s<0)!=westFlag
+                fun wing(r:Int,y:Int,w:Int,h:Int,c:Int,base:Int=c) =
+                    box(if(s<0)-r-w else r,y,w,h,c,base)
+                wing(8,-3,3,36,roof,dark)
+                wing(8,-2,6,6,wall,dark)
+                wing(8,4,5,2,brass,roof)
+                when(order) {
+                    0 -> { // Curved horns, with a high outward tip.
+                        wing(10,18,2,10,wall,roof)
+                        wing(8,26,6,2,trim,roof)
+                        wing(12,28,2,if(high)10 else 3,ice,roof)
+                    }
+                    1 -> { // Tiered snow eaves.
+                        wing(8,13,6,3,ice,roof)
+                        wing(8,22,5,3,ice,roof)
+                        wing(8,31,if(high)6 else 4,if(high)5 else 3,ice,roof)
+                    }
+                    2 -> { // An open lancet in each flying buttress.
+                        val sill=if(high)12 else 8
+                        val arch=if(high)34 else 25
+                        wing(8,6,6,sill-6,roof,wall)
+                        wing(13,sill,1,arch-sill,brass,wall)
+                        wing(8,arch,6,3,ice,roof)
+                    }
+                    else -> { // Paired domes over the star library.
+                        val dome=if(high)33 else 25
+                        wing(10,6,3,dome-6,wall,dark)
+                        wing(8,dome,6,3,roof,wall)
+                        wing(9,dome+3,4,2,ice,roof)
+                    }
+                }
+                wing(9,7,1,if(braced)21 else 5,dial,wall)
                 detail {
-                    box(x-1,tall-6,2,1,trim)
-                    box(x-2,tall-12,4,1,trim)
-                    for (i in 0..2) box(x,tall-11+i,1,1,light)
+                    wing(8,0,1,4,edge,wall)
+                    wing(8,5,5,1,ice)
+                    wing(8,27,3,2,brass,wall)
+                    wing(9,28,1,3,ice)
+                    wing(8,11,3,1,dial)
                 }
                 fine {
-                    for (i in 0..6) {
-                        shape(x-1f,5.5f+i*3,3f,.5f,dark)
-                        shape(x-1f,6.1f+i*3,.55f,.7f,trim)
+                    for (i in 0..2) {
+                        when(order) {
+                            0 -> { // Graduated pipes below the horns.
+                                val foot=13+i*3
+                                wing(8+i,foot,1,26-foot,if(i==1)dark else brass,roof)
+                                wing(8+i,foot,1,1,dial)
+                                wing(8+i,foot+1,1,1,dark)
+                            }
+                            2 -> { // Weights on chains in the open lancet.
+                                val length=5+3*i
+                                val y=(if(high)34 else 25)-length
+                                val x=if(s<0)-11.75f-i*.5f else 11.25f+i*.5f
+                                shape(x,y.toFloat(),.4f,length.toFloat(),wall,brass)
+                                shape(x-.3f,y-1.6f,1f,1.6f,roof,wall)
+                                shape(x-.3f,y-1.6f,1f,.55f,dial)
+                            }
+                            else -> {
+                                val y=if(order==1)9+i*9 else 10+i*5
+                                val w=if(order==1)3 else 5
+                                wing(8,y,w,3,dark,wall)
+                                wing(9,y,w-2,2,if(braced)light else brass,roof)
+                                wing(8,y-1,w,1,ice,roof)
+                            }
+                        }
                     }
                 }
             }
-            box(-12,tall-1,24,2,roof,dark)
-            box(-10,tall+1,20,1,trim)
-            box(-6,tall+2,12,1,edge)
-            box(-1,tall-2,2,6,light,trim)
-            box(-5,tall+4,11,1,trim)
-            box(-6,tall+3,2,3,roof)
-            detail { box(5,tall+3,2,3,light) }
-            flag(if(v<4) -9 else 10,tall+2)
+            // Brass armillary rail. With the vane braced, the star leaves
+            // its seat and tracks a shallow ellipse. The west pennant
+            // streams inward, so mount its rail three units to the east.
+            val hub = if(westFlag)3 else 0
+            val phase = if(braced && tick!=0L)(tick%240)*(Math.PI/120) else 0.0
+            val x = hub+if(braced)2.25f*cos(phase).toFloat() else 0f
+            val y = if(braced)36f+sin(phase).toFloat() else 34.5f
+            box(-11,32,22,2,roof,dark)
+            box(-8,33,16,1,trim,wall)
+            box(hub-3,34,6,1,brass,roof)
+            box(hub-1,34,2,3,ice,wall)
+            detail { box(hub-4,36,8,1,brass,roof) }
+            fine {
+                for(s in -1..1 step 2) {
+                    box(hub+s*3-1,34,2,1,ice)
+                    box(hub+if(s<0)-4 else 3,35,1,3,brass)
+                    box(hub+s*2-1,37,2,1,trim)
+                    box(hub+if(s<0)-3 else 0,38,3,1,ice)
+                    box(hub+s*2-1,35,2,1,roof)
+                }
+            }
+            shape(x-1.75f,y-.6f,3.5f,1.2f,dial,trim)
+            shape(x-.55f,y-1.5f,1.1f,3f,if(braced)light else ice)
+            flag(if(westFlag) -9 else 10,31+order)
         }
 
         // Mine headgear on the shoulder of the shaft. An open bucket hangs

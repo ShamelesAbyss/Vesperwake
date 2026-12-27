@@ -322,13 +322,41 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
     }
     val skyNotice get()=expedition && a[2]==1 && a[20] in 0x534b01..0x534b03 &&
         !duel && roots?.open!=true && (a[20]!=0x534b01 || a[8]==0) && (a[9]<=1 || a[20]==0x534b03)
+    // Read the pier and destination from the same TRL1 receipt. The tip
+    // changes before the lip, leaving room to steer a wider crossing.
+    private fun crossing(tier:Int,destination:String):String {
+        val name=when(tier) {
+            1 -> "Zephyr"
+            2 -> "Empyrean"
+            3 -> "Thunderwreath"
+            else -> "Astral"
+        }
+        val remaining=a[4]+a[9]-a[22]
+        return when {
+            a[9]==0 && a[8]!=0 -> "Bell "+tier+"   /   Stand "+bearing(a[8])
+            a[7]==0 && a[9]!=0 -> "Land under ring "+tier+"   /   "+bearing(a[8])
+            a[7]==0 && a[11]==0 -> "Bring one block for bell "+tier
+            a[7]==0 -> "Fit one block   /   Next "+name
+            verb==64 && a[9]<0 -> "Catch the gust   /   Stay centered"
+            a[9]>=0 -> "Ride to "+name+"   /   "+destination
+            remaining>14 -> "Rise straight   /   Next "+name
+            remaining> -2 -> {
+                val lip=a[21]-a[3]+a[8]-(a[21]-a[3]).sign*3
+                if(lip==0)"Wait for the rim   /   "+name else "Edge "+bearing(lip)+"   /   "+name
+            }
+            a[21]-a[3]+a[8]==0 -> "Release to land   /   "+name
+            else -> "Steer "+destination+"   /   "+name
+        }
+    }
     private fun windGuide():String {
         val high=a[20]==0x534b03
         val destination=bearing(a[21]-a[3]+a[8])
         return when {
+            high && a[24]==5 -> "Astral Frontier   /   Star Warden at Ascension"
             a[13]==0 -> "Repair the stone under the bell"
             verb==75 -> "Clear the socket left of the bell"
             verb==60 && a[8]==0 && a[9]==0 -> "Stand in the middle of the bell"
+            high && a[24] in 1..4 -> crossing(a[24],destination)
             high && a[9] in -2..10 && a[8]!=0 && verb==69 -> "Climb straight until above the ledge"
             high && a[8]!=0 -> "Steer "+bearing(a[8])+"   /   Land under the ring"
             high && a[9]<0 && a[7]==0 -> "Release the stick to land"
@@ -488,7 +516,10 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
     }
     fun prompt():String=wild?.let { wildTitle(it) } ?: trailTitle()
     private fun trailTitle():String=when(verb) {
-        60 -> (if(skyNotice && a[20]==0x534b03)"Sky bell" else landmark)+"   /   "+bearing(a[8])
+        60 -> if(skyNotice && a[20]==0x534b03 && a[24]==5)"Astral landing"
+            else if(skyNotice && a[20]==0x534b03 && a[24] in 1..4 && a[9]<0 && a[7]==1)
+            "Crossing   /   "+bearing(a[21]-a[3]+a[8])
+            else (if(skyNotice && a[20]==0x534b03)"Sky bell" else landmark)+"   /   "+bearing(a[8])
         61 -> "Salvage fallen masonry"
         62 -> "Kite circling   /   watch"
         63 -> "Brace vane   /   1 block"
@@ -497,7 +528,11 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
         66 -> "Take Mossbound pick"
         67 -> "Moth waking   /   watch"
         68 -> "Ride echo   /   move aside"
-        69 -> if(skyNotice && a[20]==0x534b02)"Wind belfry   /   Rising" else "Rise   /   steer to the rim"
+        69 -> when {
+            skyNotice && a[20]==0x534b02 -> "Wind belfry   /   Rising"
+            skyNotice && a[20]==0x534b03 && a[24] in 1..4 -> "Sky bell "+a[24]+"   /   Rising"
+            else -> "Rise   /   steer to the rim"
+        }
         70 -> "Sift drowned sand"
         71 -> "Ray diving   /   watch"
         72 -> "Bind pearl   /   1 earth"

@@ -111,6 +111,8 @@ internal object TrailJournalChecks {
         claimedVaults()
         horizonReports()
         LandmarkPaintChecks.verify()
+        BellPaintChecks.verify()
+        WindCrossingChecks.verify()
         val ink=LandmarkInk()
         for(v in 0..7) {
             val shapes=mutableSetOf<Int>()
