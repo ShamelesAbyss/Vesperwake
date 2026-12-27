@@ -32,6 +32,10 @@ A moving cradle on the skyline answers the repair. Stand in the chamber and hold
 
 On the host, Tiny 142 reached the floor at (42, 17) on tick 538. Kotlin quoted each remaining part from the real Rust construction pages. Six edits took timber from 12 to 8 and stone from 12 to 10. After reopening and crafting the flint knife, the west seam gave one copper on tick 546. Rust also replayed dismantling, failed tool checks and the Mossbound pick. Its read-only MIN1 count, page 121, describes unfinished work for one strike only. This journey has an Android counterpart in `PitJourney.kt`.
 
+![The hoist in six reopened worlds](horizon/first-light-below.png)
+
+The six views above use the same First Light chamber at different stages of construction. The paired brass pulleys appear when the second stone weight goes in. Reclaiming it returns one stone and brings the room back to the earlier view, pixel for pixel. This is an offscreen SwiftShader Vulkan replay of six Rust saves with terrain and lighting. It omits actors and the HUD. The fittings use 24 to 32 quads, with room kept for encounters and controls.
+
 ### The twin lamps
 
 At the Honey Saint, follow the vertical shaft to a pair of hooded keepers. A single paid lamp throws light across the chamber. To restore the chapel, stand between the keepers and aim above each gold bracket, two tiles left and right, three tiles above the floor. For a guided preview at the chamber, open **Build → Plans → Twin lamps** on the Honey stair card. Check the missing blocks before pressing **Set**. The original **Aim** tool remains available. Leave both rows underneath clear. The middle remains open for the ascent. A pair of green lights on the surface crown recalls the change when you travel back.
