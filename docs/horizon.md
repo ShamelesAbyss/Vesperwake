@@ -405,6 +405,22 @@ On −33, take the moss at −328, 4 before walking west. On 122, keep four eart
 
 With a staff drawn, each complete arc inside Attack holds enough focus for one three-bolt volley. Gold endpoints show the faster current. Jumping, grappling, mounting or leaving the original floor returns the charge rate to normal. A platform over the mark will not work. A mined lamp stops the current and can be fitted again. Focus is separate from the ordinary healing radius and from a boss’s return window.
 
+## The winding house
+
+On the descent from Honey Saint, count the vaults. The second room has two brass seats. Each takes one stone block two columns from the shaft and three rows above the floor. Set a weight in each seat before cutting through the middle of the floor. One room down, the Twin Lamps take Lumen in the matching two positions. The lamps still provide refuge on their own.
+
+![The winding house from first visit to ascent](horizon/reliquary-winding.png)
+
+Stand in the center and use **Jump** or flick up with stick jumping enabled. **Brake** on Jump means the drive is pulling. Tap once to stop pulling, then again to resume in the shaft. Gravity still applies. Steer onto a ledge or out over the rim. A solid ceiling stops the ride. Reclaiming a lamp or a weight turns off the drive. Hunts, trials, mounts and grapples keep their own controls. Reopening preserves the blocks and position. Tap Jump to power a new ride.
+
+On Unified Tiny **142**, follow the eastern pennant to column 301. At floor 52 set stone at (299, 49) and (303, 49). Continue down the center. At floor 76 use **Build → Plans → Twin lamps**, or place Lumen at (299, 73) and (303, 73). Keep a path back if you plan to reclaim either weight. Ride to the top and step east onto (302, 6).
+
+![Earlier entrances and the eight new crowns](horizon/reliquary-crowns.png)
+
+A horn, cloister, stone feather or obelisk rises over one shoulder. The twin braziers above ground answer the real pair of lights below. [The journal comparison](horizon/reliquary-archive.png) shows how the eight shapes read at smaller sizes.
+
+The room study uses terrain, player light and architectural state from Tiny 142 through the desktop native bridge. The crowns use synthetic landmark profiles. Both studies use software Vulkan, fixed backdrops and no HUD. They illustrate the drawing commands in isolation.
+
 ## Travel sketches
 
 ![The nine recorded destinations in their regional inks](horizon/vellum.png)

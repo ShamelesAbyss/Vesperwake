@@ -6,7 +6,13 @@
 
 [PR 234](https://github.com/ShamelesAbyss/Vesperwake/pull/234) passed 39 checks. All 336 Android 15 and 178 Android 17 manifest entries checked against tree `5f66088993da71ab09b4d4df1a230fb5170c068f` matched. Both timber sales completed on [Android 15](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52166497569/job/161311439392). The signed upgrade covered 37 stages. Standard and living Permanent Death saves with construction, relics, gear and discoveries also passed separate desktop migration checks with file-backed preferences. [Evidence and limits](../release/v0.0.42.md) · [Architecture and routes](horizon.md).
 
-Next work is isolated on `astra/apotheosis-reliquary`. Preserve both memorials, the exact package identity and AION ownership. Finish the Sporewood winding room, recovery controls, obstruction and reclamation checks and a real return to the surface on Android. Physical Fold performance, heat and haptics remain unmeasured.
+### Reliquary · in development
+
+[Sporewood route and drawings](horizon.md#the-winding-house) · [Candidate](../release/v0.0.43.md). The native line uses the second and third generated floors, four placed blocks and the normal swept actor. HZN1 word 27 reserves bits 11, 12 and 13 for power, motion and the weight pair. The high half carries the local second floor plus 16384 within the chamber only. No additional save data. Vellum remains the public baseline.
+
+On Tiny 142, the desktop JNI route paid for both repairs, reopened, braked and resumed, stepped onto the east lip and reopened again. The existing lamp-only route still passed. Two Rust expeditions climbed from empty slots. Additional tests cover contact with ceilings, reclaim, leaving the shaft, combat exclusions and the generated socket rows on 21 worlds. The 107,520-view entrance sweep peaked at 43, 63 and 93 quads against 44, 66 and 96. The winding house replay measured 54 of 56 and 88 of 96, keeping 384 records free. These are host checks.
+
+Next verify the hosted Android route, on-screen cues, gesture access and direct installation over the signed Vellum APK before release. Physical Fold performance, heat and haptics remain unmeasured.
 
 ### Crossroads · release record
 

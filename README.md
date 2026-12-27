@@ -51,6 +51,8 @@ One update combines nine milestones. Install the signed Vellum APK directly over
 - **Bellfoundry**  [Follow the five wind bells](docs/horizon.md#the-five-wind-bells) from a ridge to the Astral Frontier.
 - **Capstan**  [Find the boatkeeper](docs/horizon.md#reading-the-boathouse-and-the-hoist), fish for lamp oil and light a refuge.
 
+[Reliquary · in development](docs/horizon.md#the-winding-house) connects two underground chambers. Fit the stone counterweights on your way down and light the chapel to ride the open shaft back.
+
 <details>
 <summary>Earlier releases and expedition tips</summary>
 
