@@ -19,6 +19,7 @@
 - Preview up to three timber platforms at a time below a claimed cairn. A guild lamp marks an intact route.
 - Read distinct stonework on the vault walls. Use Workshop to find a missing tool.
 - Preserve exhausted seams through stone backfill. VSPR v6 saves require Bedrock or later. An older generation can open read-only after native rejection in an eligible ordinary slot.
+- Block a repair while the new vane support would overlap the hero and leave an unreadable save. Center under the bell to pay once.
 - Share projected column boundaries across the Vulkan terrain pass.
 
 ## [Waykeeper 0.0.31](release/v0.0.31.md)

@@ -963,7 +963,7 @@ pub unsafe extern "C" fn eidolith_world_decode_v2(
     .unwrap_or(0)
 }
 
-/// Encode the authoritative Rust VesperWorld into `VSPR` v3 bytes. Returns byte length written or negative on error.
+/// Encode the authoritative Rust VesperWorld into versioned `VSPR` bytes. Returns byte length written or negative on error.
 ///
 /// # Safety
 /// `handle` must be valid; `out_buf` must be writable for `out_cap` bytes.
@@ -978,6 +978,11 @@ pub unsafe extern "C" fn eidolith_world_encode_v2(
     }
     catch_unwind(AssertUnwindSafe(|| {
         let rt = unsafe { &*handle };
+        // JNI translates errors to null. Never let a pose the reader would
+        // reject rotate either of the player's on-disk generations.
+        if !rt.vesper().save_pose_valid() {
+            return -2;
+        }
         let encoded = rt.vesper_encode();
         if encoded.len() > out_cap {
             return -3;
@@ -1455,6 +1460,25 @@ pub unsafe extern "C" fn eidolith_world_bell_cancel_v2(handle: *mut EidolithRunt
 mod tests {
     use super::*;
     use std::thread;
+
+    #[test]
+    fn encoder_refuses_unreadable_pose_before_touching_output() {
+        let mut rt = EidolithRuntime::new(EngineConfig::default()).unwrap();
+        rt.vesper_begin(52);
+        let expected = rt.vesper_encode();
+        let mut out = vec![0xab; expected.len()];
+        let y = rt.vesper().y;
+        rt.vesper_mut().y = y + 1.0;
+        assert!(rt.vesper().blocked(rt.vesper().x, rt.vesper().y));
+        assert_eq!(unsafe { eidolith_world_encode_v2(&mut rt, out.as_mut_ptr(), out.len()) }, -2);
+        rt.vesper_mut().y = y;
+        rt.vesper_mut().vy = f64::NAN;
+        assert_eq!(unsafe { eidolith_world_encode_v2(&mut rt, out.as_mut_ptr(), out.len()) }, -2);
+        assert!(out.iter().all(|&b| b == 0xab));
+        rt.vesper_mut().vy = 0.0;
+        assert_eq!(unsafe { eidolith_world_encode_v2(&mut rt, out.as_mut_ptr(), out.len()) }, expected.len() as i32);
+        assert_eq!(expected, out);
+    }
 
     #[test]
     fn split_ownership_runtime_c_abi_v2_concurrent_threads_and_safe_teardown() {
