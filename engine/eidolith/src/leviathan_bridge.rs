@@ -2,6 +2,8 @@
 //! Transient, session-scoped bridge integrating EIDOLITH v0.4.0 LEVIATHAN subsystems into
 //! Vesperwake without altering VSPR/VPC1/WLD1/KIT1/LET1/RRT1/WAY1/EFL1 save bytes.
 
+mod patrol;
+
 use crate::boss_engine::{
     BossActor2D, BossAttackSpec, BossPart, BossPartKind, BossRigKind, PhaseSpec,
 };
@@ -96,6 +98,7 @@ pub struct LeviathanSession {
     focus: u8,
     hit_grace: u8,
     patrol_origin: Option<(f64, f64)>,
+    windups: [patrol::Windup; 2],
     recoil: [Recoil; LEVIATHAN_FRAME_MAX_ECO],
     target_scratch: Vec<ProjectileTarget2D>,
 }
@@ -121,6 +124,7 @@ impl LeviathanSession {
             focus: 120,
             hit_grace: 0,
             patrol_origin: None,
+            windups: Default::default(),
             recoil: [Recoil::default(); LEVIATHAN_FRAME_MAX_ECO],
             target_scratch: Vec::with_capacity(64),
         }
@@ -498,9 +502,7 @@ impl LeviathanSession {
                 if (counter || spec.is_heavy || weapon == WeaponClass::HookWhip)
                     && self.ecosystem.state[i] == EcologyState::Telegraph
                 {
-                    self.ecosystem.state[i] = EcologyState::Recover;
-                    self.ecosystem.state_ticks[i] = 20;
-                    self.ecosystem.attack_cooldown[i] = 55;
+                    self.interrupt_windup(i);
                 }
             }
             self.particles.emit_impact_sparks(
@@ -629,6 +631,7 @@ impl VesperWorld {
                 self.roots.watch.fighting = None;
                 s.ecosystem = EcosystemWorld2D::new(LEVIATHAN_FRAME_MAX_ECO, 16);
                 s.patrol_origin = None;
+                s.windups = Default::default();
                 s.recoil.fill(Recoil::default());
                 s.player_combat.guard.counter_ready_ticks = 0;
             }
@@ -878,24 +881,25 @@ impl VesperWorld {
             }
             if on_trail {
                 s.ecosystem.step(dt, px, py, 1, 0, &[], &q);
-                for event in &s.ecosystem.events {
+                s.read_patrol(&q);
+                for index in 0..s.ecosystem.events.len() {
                     if let crate::ecosystem::EcosystemEvent::AttackTriggered {
                         attacker_id,
                         target_id: 1,
                         x,
                         y,
                         aim_rad,
-                    } = *event
+                    } = s.ecosystem.events[index]
                     {
-                        if crate::combat::has_terrain_los(x, y, px, py, &q) {
+                        if let Some(angle) = s.bolt_heading(attacker_id, x, y, aim_rad, &q) {
                             let bolt = ProjectileSpec::preset(
                                 ProjectileKind::EnemyProjectile,
                                 attacker_id,
                                 1,
                                 x,
                                 y,
-                                aim_rad.cos() * 6.,
-                                aim_rad.sin() * 6.,
+                                angle.cos() * 6.,
+                                angle.sin() * 6.,
                             );
                             s.projectiles.spawn(bolt);
                         }
@@ -903,8 +907,9 @@ impl VesperWorld {
                 }
                 s.step_recoil(&q);
             } else {
-                // A suspended patrol must not resume an old shove after a hunt.
+                // Never resume a shove or half-spent warning after a hunt.
                 s.recoil.fill(Recoil::default());
+                s.suspend_patrol();
             }
             if let Some(boss) = s.boss_rig.as_mut() {
                 boss.step(dt, px, py, guard_ticks > 12);

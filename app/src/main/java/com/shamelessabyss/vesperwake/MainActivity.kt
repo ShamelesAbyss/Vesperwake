@@ -1971,6 +1971,9 @@ class MainActivity : Activity(), MenuSaveOwner {
         if(owner.packRoad()?.expedition==true)sheet.onFieldReport={
             if(live())owner.readFieldReport { if(live())sheet.showFieldReport(it,owner.displayReading()) }
         }
+        sheet.onQuietVisit={ quote ->
+            if(live() && owner.offerVisit(quote))win.dismiss()
+        }
         sheet.onLeaveMoss={ quote ->
             if(live() && owner.offerNest(quote))win.dismiss()
         }
@@ -3059,7 +3062,13 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             if(!live()) return@execute
             val rt=nativeWorldRuntime ?: return@execute
             val stores=NightStores.read(rt,sid,packRoad()?.duel==false,hasPatternBook())
-            post { if(live()) deliver(stores) }
+            val frame=IntArray(28)
+            val home=if(rt.waterRoad(sid,FieldFamily.PAGE,0,RootsPanel.QUERY,frame)==0)
+                FieldFamily.read(frame)?.nest else null
+            post { if(live()) {
+                nightChart.nestLocation(sid,home)
+                deliver(stores)
+            } }
         }
     }
 
@@ -3088,7 +3097,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 post { if(live()) deliver(sid,page) }
         }
     }
-    private data class NestRequest(val session:Long,val revision:Int,val resume:Long)
+    private data class NestRequest(val session:Long,val revision:Int,val resume:Long,val visit:Boolean)
     private val nestRequest=AtomicReference<NestRequest?>()
     private data class Firing(val session:Long,val revision:Int,val recipe:WayfireKiln.Offer,val resume:Long)
     private val firing=AtomicReference<Firing?>()
@@ -3129,17 +3138,20 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             val report=page(FieldReading.PAGE)?.let { frame ->
                 FieldReading.read(frame,
                     page(FieldFamily.PAGE)?.let { FieldFamily.read(it) },
-                    page(PlantingWindow.PAGE)?.let { PlantingWindow.read(it) })
+                    page(PlantingWindow.PAGE)?.let { PlantingWindow.read(it) },
+                    page(QuietVisit.PAGE)?.let { QuietVisit.read(it) })
             }
             post { if(live())deliver(report) }
         }
     }
-    fun offerNest(quote:FieldFamily):Boolean {
+    fun offerNest(quote:FieldFamily)=quote.ready && queueVisit(quote.revision,false)
+    fun offerVisit(quote:QuietVisit)=quote.ready && queueVisit(quote.revision,true)
+    private fun queueVisit(revision:Int,visit:Boolean):Boolean {
         val gate=menuGate
         val session=nativeWorldSessionId
-        return quote.ready && active && gate.open && session>0L && allowSave &&
+        return active && gate.open && session>0L && allowSave &&
             packRoad()?.let { it.expedition && !it.duel && it.roots?.dead==false }==true &&
-            nestRequest.compareAndSet(null,NestRequest(session,quote.revision,gate.revision+1))
+            nestRequest.compareAndSet(null,NestRequest(session,revision,gate.revision+1,visit))
     }
     fun readKiln(deliver:(WayfireKiln)->Unit) {
         val sid=nativeWorldSessionId
@@ -3899,12 +3911,16 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 val accepted=nest.session==nativeWorldSessionId && nest.resume==gate.revision &&
                     active && menuGate===gate && !gate.open && viewportGate===viewport && allowSave &&
                     !encounter.isExhausted && atPlayerCamera() && rustBellSite==null &&
-                    nativeWorldRuntime?.waterRoad(nest.session,nest.revision,FieldFamily.OFFER,0,roadBuffer)==1
+                    nativeWorldRuntime?.waterRoad(nest.session,nest.revision,if(nest.visit)QuietVisit.VISIT else FieldFamily.OFFER,0,roadBuffer)==1
                 val line=if(accepted) {
                     changed=true
                     g.syncFromNativeSnapshot()
-                    if(save())"A new family   ·   Two moss left at the nest" else "Nest settled   ·   Save unconfirmed"
-                } else "No moss spent   ·   Check the nesting ground again"
+                    val saved=save()
+                    if(nest.visit) {
+                        if(saved)"Quiet visit   ·   The young one remembers" else "Visit made   ·   Save unconfirmed"
+                    } else if(saved)"A new family   ·   Two moss left at the nest" else "Nest settled   ·   Save unconfirmed"
+                } else if(nest.visit)"The moment passed   ·   Check the trail again"
+                else "No moss spent   ·   Check the nesting ground again"
                 post { if(active && !menuGate.open && nest.session==nativeWorldSessionId) {
                     if(accepted){ if(!isNativeAudioActive()) chime(GlassCue.CRAFT); tactile() }
                     announceForAccessibility(line)

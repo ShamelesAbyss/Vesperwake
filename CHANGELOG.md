@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.0.21 · [Pathlight](release/v0.0.21.md)
+
+- Return to your established nest from Guide. Two quiet visits let a young grazer recognize you and lead you to real forage.
+- Watch new juvenile poses in nine species and double back to evade a patrol’s committed shot.
+- The first confirmed quiet visit adds a persistent relationship. Such worlds require Pathlight or newer.
+
 ## v0.0.20 · [Seedkin](release/v0.0.20.md)
 
 - Raise a young grazer with inherited feeding behavior and a persistent home. The confirmed nest requires this version or later.

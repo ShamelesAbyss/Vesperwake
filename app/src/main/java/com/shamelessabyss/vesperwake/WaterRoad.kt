@@ -1034,6 +1034,7 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
                 b.floats[i+9]=Math.floorMod(p[2]*p[4],16).toFloat()
                 // WLD1 remains valid without a matching WLF1 home.
                 if(homeMark in 1..32768)b.floats[i+10]=homeMark.toFloat()
+                if(young)b.floats[i+12]=1f
                 b.floats[i+15]=3f
                 return
             }

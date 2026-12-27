@@ -2,7 +2,14 @@
 
 ## APOTHEOSIS progress ledger
 
-**Current checkpoint** · [Seedkin 0.0.20](../release/v0.0.20.md) is in qualification. [Drystone 0.0.19](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.19) is the stable baseline. Its [source](https://github.com/ShamelesAbyss/Vesperwake/commit/4d24ad837678c1c87d3f705177f2b2257547e687) passed [signing](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52018632036) and the [in-place update from Starweave](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52019250289). Both local and public copies have SHA-256 `7d98ec40daee8d32f15ea0c6a0754211c2cc93a90127ab27c1bd73c7dc998d3a`.
+**Current checkpoint** · [Pathlight 0.0.21](../release/v0.0.21.md) is in qualification. [Seedkin 0.0.20](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.20) is the stable baseline. Its [source](https://github.com/ShamelesAbyss/Vesperwake/commit/a5a2b43c028c80fb35b1814a6910f22df34e5210) passed [signing](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52023618527) and the [in-place update from Drystone](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52024331889). Local and public APK SHA-256 is `14e67fa78dcd53463eb2bfeba7731170d1330f8186dac68c970342d6014ab297`.
+
+### Pathlight · companion and patrol behavior
+
+- On Tiny 11, create the Seedkin nest at tick 225. Visit on the same dry ledge at ticks 255 and 375. Wait 90 ticks, move east for 14 more and harvest the indicated sprig at (163, −14). The route awards one moss and 1,800 ticks of treatment, then rejects a duplicate. On −29, move west 28 ticks to find a moss guide. Predator pressure on 142 prevents the visit. The map offers a session bearing to a confirmed home. It must clear with the world.
+- RRT1 108 and command 274 use a fresh session and parent record. BND1 adds 24 bytes only on voluntary first visit. Two visits restore one MNEMOSYNE record. WLF1 revision 3 passes a confirmed age marker to native command 8. The nine-species host test uses at most 136 of 176 quads across 56,160 poses.
+- On Tiny 142, profile 5, run in a straight line during the first eight warning ticks. The patrol commits to a projected lane, leaving a 30-tick warning. Reverse half a tile to spoil the shot. Keep cover, interruption, parry and ordinary 18-tick warnings in the regression set.
+- Local qualification passed 569 Rust tests, 13 extended tests, 18 FFI tests, strict Clippy, 92 legacy comparisons, 56 release-tool tests and 110 Gradle tasks. Check actual Android visits, mobile rendering and upgrade continuity. Physical Fold performance, broader wildlife migration, further inheritance and extended world progression remain open.
 
 ### NOOSPHERE follow-up · Drystone
 
@@ -23,7 +30,7 @@ Includes the full Starweave release. The integrated Drystone gameplay tree passe
 - Smart Pick holds a stable lane. Use samples a final flick and releases at neutral without a second action. Mode changes, pinch and other fingers cannot inherit automatic use. Recheck a custom compact profile, jump while mining and simultaneous 360-degree aim after updating.
 - Local integrated Rust passed 467 standard, eight extended, 18 FFI and strict Clippy checks on the first Drystone revision. The host renderer covered 3,840 frames and ten host input tests passed. Repeat after integration. Physical Fold testing remains open.
 
-### Seedkin · next after Drystone
+### Seedkin · signed release history
 
 Keep this branch isolated from Starweave and Drystone qualification. The corrected Rust tree passed 558 standard tests, all 13 extended tests, 18 FFI tests, strict Clippy and 92 comparisons with LEVIATHAN save fixtures. The integrated Android build passed 110 local tasks. Exercise the separate confirmation button on a small display. A second tap on the original button cancels. Compiling the journey helpers does not establish an Android playthrough or physical Fold result.
 

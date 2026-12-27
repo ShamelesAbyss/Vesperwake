@@ -4204,6 +4204,7 @@ class GenesisSmoke : Instrumentation() {
                 OwlJourney.verify(this)
                 IrrigationJourney.verify(this)
                 SeedkinJourney.verify(this)
+                PathlightJourney.verify(this)
                 verifyKilnJourney()
                 verifyDrystoneJourney()
                 nightThumbs()

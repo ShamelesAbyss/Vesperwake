@@ -14,10 +14,12 @@ pub(crate) struct Family {
     pub(super) born: i64,
     pub(super) parents: [Point; 2],
     pub(super) nest: Point,
+    pub(super) bond: bond::Bond,
 }
 
 impl Family {
     pub(crate) const BYTES: usize = 92;
+    pub(crate) const MAX_BYTES: usize = Self::BYTES + bond::Bond::BYTES;
     pub(crate) fn write(self, b: &mut Vec<u8>) {
         let start = b.len();
         b.extend(b"BRD1");
@@ -37,6 +39,7 @@ impl Family {
         }
         b.extend(crc32_ieee(&b[start..]).to_be_bytes());
         debug_assert_eq!(b.len() - start, Self::BYTES);
+        self.bond.append(b, start);
     }
 
     pub(crate) fn read(
@@ -90,13 +93,14 @@ impl Family {
         if b[7] != drives[2] {
             return Err(BAD);
         }
-        *bytes = &bytes[Self::BYTES..];
+        let bond = bond::Bond::read(bytes, born, key, nest)?;
         Ok(Some(Self {
             key,
             config,
             modern: b[6] != 0,
             kind,
             drives,
+            bond,
             born,
             parents,
             nest,
@@ -120,6 +124,7 @@ impl VesperWorld {
             && land.config == f.config
             && land.infinitum == f.modern
             && self.clock_ticks >= f.born
+            && self.clock_ticks >= f.bond.last()
             && self.natural(f.nest.0, f.nest.1) == TILE_MOSS
             && f.parents
                 .iter()

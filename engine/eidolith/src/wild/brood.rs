@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! One paid, world-local nursery. A young animal uses an existing visitor
 //! slot, the same terrain checks, feeding decisions and alarm responses.
+mod bond;
 mod record;
 use super::*;
 use crate::{vesper_world::TILE_MOSS, worldforge::watershed::UNIFIED};
@@ -273,6 +274,7 @@ impl VesperWorld {
             parents,
             nest,
             drives,
+            bond: Default::default(),
         };
         let Some(slot) = self.wild.neighbours.slots.iter_mut().find(|s| s.is_none()) else {
             return false;

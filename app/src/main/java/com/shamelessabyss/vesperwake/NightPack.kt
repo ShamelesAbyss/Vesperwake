@@ -308,6 +308,7 @@ internal class NightPack(
     }
 
     var onLeaveMoss:(FieldFamily)->Unit={}
+    var onQuietVisit:(QuietVisit)->Unit={}
     var onFieldReport:(()->Unit)?=null
     private var fieldReading:FieldReading?=null
     private var waitingForReport=false
@@ -342,28 +343,44 @@ internal class NightPack(
         }
         entry("HYPERION  ·  Terrain",observation.terrain)
         observation.planting?.let { entry(it.heading,it.message) }
-        observation.family?.let { quote ->
-            entry(quote.heading,quote.message)
-            if(canVisit && quote.ready) {
-                // Keep cancellation under the first tap. A double tap in
-                // the same spot must never spend moss or change the save.
-                val confirm=button(owner.getString(R.string.nest_confirm),true) {
-                    if(fieldReading?.family===quote && leaf==Leaf.PULSE && canVisit)
-                        onLeaveMoss(quote)
-                }.apply { visibility=View.GONE }
-                val offer=button(owner.getString(R.string.nest_offer),true){}
-                offer.setOnClickListener { view ->
-                    if(window.isShowing && view.isAttachedToWindow &&
-                        fieldReading?.family===quote && leaf==Leaf.PULSE && canVisit) {
+        // A repeated tap in the same place must never confirm a permanent
+        // choice. The second button is below the first one, which now cancels.
+        fun offer(label:Int,cancel:Int,accept:Int,permanent:Boolean,commit:()->Unit) {
+            fun live()=leaf==Leaf.PULSE && fieldReading===observation && canVisit
+            val confirm=button(owner.getString(accept),true) {
+                if(live())commit()
+            }.apply { visibility=View.GONE }
+            val prompt=button(owner.getString(label),true){}
+            prompt.setOnClickListener { view ->
+                if(window.isShowing && view.isAttachedToWindow && live()) {
+                    if(!permanent)commit()
+                    else {
                         val reveal=confirm.visibility!=View.VISIBLE
                         confirm.visibility=if(reveal)View.VISIBLE else View.GONE
-                        offer.setText(if(reveal)R.string.nest_cancel else R.string.nest_offer)
-                        offer.announceForAccessibility(if(reveal)confirm.text else offer.text)
+                        prompt.setText(if(reveal)cancel else label)
+                        prompt.announceForAccessibility(if(reveal)confirm.text else prompt.text)
                     }
                 }
-                content.full(offer)
-                content.full(confirm)
             }
+            content.full(prompt)
+            if(permanent)content.full(confirm)
+        }
+        observation.family?.let { quote ->
+            entry(quote.heading,quote.message)
+            if(canVisit && quote.ready)offer(R.string.nest_offer,R.string.nest_cancel,
+                R.string.nest_confirm,true){ onLeaveMoss(quote) }
+        }
+        observation.visit?.let { visit ->
+            content.full(stack().apply {
+                setPadding(dp(10),dp(5),dp(10),dp(10))
+                background=VesperSurface(owner,VesperSurface.Kind.PAGE)
+                full(heading(visit.heading))
+                addView(TrustBranch(owner,visit.visits),LinearLayout.LayoutParams(-1,dp(34)))
+                full(text(visit.detail,white,15f))
+                if(!visit.first)full(text("Map  →  Guide  →  Nest",teal,14f))
+            })
+            if(canVisit && visit.ready)offer(R.string.visit_offer,R.string.visit_cancel,
+                R.string.visit_confirm,visit.first){ onQuietVisit(visit) }
         }
         if(observation.pasture!=null)entry("A Cloudpine trick",
             "Raise a Moon fir and leave room above a nearby stump. After ten seconds a tuft owl can bring a seed. Keep its flight path clear.")
@@ -804,6 +821,7 @@ internal class NightPack(
         }))
         when(huntPage) {
             1 -> {
+                note("Amber patrol ring","A steady run can draw a longer warning. Double back during the amber ring to spoil the shot, or break sight behind solid cover.")
                 note("Read the mark","Watch the main danger band and the separate flank tile. Move clear or jump above both. A low roof three to five tiles overhead guards against Lightning, Ember and Meteor.")
                 note("Answer on Trail","During the warning choose Deflect for Snare, Quake, Undertow, Gust, Fracture or Meteor. Choose Ground for Thorns, Silence, Lightning, Ember or Spores. The correct answer protects you. A return takes tighter timing.")
                 note("Swing and climb","Aim at a solid face overhead and tap Hook. Jump, then tap Jump again in the air to draw in the line. Each tap winds it a little farther. Steer across the shaft and tap Hook again to let go.")

@@ -1,0 +1,168 @@
+// SPDX-License-Identifier: Apache-2.0
+#include "eidolith_wild.hpp"
+#include <algorithm>
+#include <array>
+#include <cassert>
+#include <cmath>
+#include <cstdio>
+#include <cstring>
+#include <limits>
+#include <iterator>
+using namespace eidolith::lumen;
+
+struct Q {
+    float x0,y0,x1,y1,u0,v0,u1,v1,tr,tg,tb,ta,br,bg,bb,ba;
+    unsigned flags;
+};
+constexpr int species[]={18,22,24,26,30,32,38,40,42};
+using Frame=std::array<Q,kAtlasAnimalBudget+1>;
+using Mask=std::array<bool,32*32>;
+
+// At 16 pixels per young pitch the native runs are exactly pixel aligned.
+// Check all toes have a ground plane and no head, ear or tail floats free.
+static Mask silhouette(const Frame& art,unsigned n,int id,int action,int tick) {
+    Mask mask{};
+    int start=-1;
+    for(unsigned i=0;i<n;++i) {
+        const auto& r=art[i];
+        assert(!r.flags && r.ta==1.f && r.ba==1.f);
+        assert(0<=r.x0 && r.x0<r.x1 && r.x1<=32);
+        assert(0<=r.y0 && r.y0<r.y1 && r.y1<=24);
+        for(int y=int(r.y0);y<int(r.y1);++y)
+            for(int x=int(r.x0);x<int(r.x1);++x) {
+                mask[y*32+x]=true;
+                if(y==23) start=y*32+x;
+            }
+    }
+    assert(start!=-1);
+    auto unseen=mask;
+    std::array<int,32*32> todo{};
+    unsigned head=0,tail=0;
+    todo[tail++]=start;
+    unseen[start]=false;
+    while(head<tail) {
+        const int k=todo[head++];
+        for(int dy=-1;dy<=1;++dy)for(int dx=-1;dx<=1;++dx) {
+            const int j=k+dy*32+dx;
+            if(k%32+dx>=0 && k%32+dx<32 && j>=0 && j<int(unseen.size()) && unseen[j]){
+                unseen[j]=false;
+                todo[tail++]=j;
+            }
+        }
+    }
+    for(int i=0;i<int(unseen.size());++i) if(unseen[i]) {
+        std::fprintf(stderr,"Detached pixel in %d intent %d tick %d at %d,%d\n",
+                     id,action,tick,i%32-16,i/32-24);
+        assert(false);
+    }
+    return mask;
+}
+
+// Sample the same quads at a compact 20-pixel tile and the existing
+// 70% pitch. Each animal should remain identifiable by outline alone.
+static Mask compact(Q q,foundry::Playback& playback) {
+    q.x1=14;
+    q.y0=17;
+    Frame art{};
+    const auto n=drawWild(q,art.data(),kAtlasAnimalBudget,32,32,&playback);
+    assert(n);
+    Mask mask{};
+    for(unsigned i=0;i<n;++i) {
+        const auto& r=art[i];
+        for(int y=0;y<32;++y)for(int x=0;x<32;++x)
+            if(r.x0<=x+.5f && x+.5f<r.x1 && r.y0<=y+.5f && y+.5f<r.y1)
+                mask[y*32+x]=true;
+    }
+    assert(std::any_of(mask.begin()+23*32,mask.begin()+24*32,[](bool foot){return foot;}));
+    return mask;
+}
+
+int main() {
+    foundry::Playback playback;
+    unsigned peak=0,frames=0;
+    Q q{16,16,16,0,26,1,1,0,1,0,19,0,1,0,0,3,8};
+    Frame out{};
+    const auto live=[&]() {
+        playback.begin();
+        out.back().flags=0xabbacafeu;
+        unsigned n=drawWild(q,out.data(),kAtlasAnimalBudget,32,32,&playback);
+        assert(out.back().flags==0xabbacafeu);
+        peak=std::max(peak,n);
+        return n;
+    };
+    assert(!drawWild(q,out.data(),kAtlasAnimalBudget-1,32,32,&playback));
+    assert(out.front().x0==0);
+    for(float invalid:{-1.f,.5f,2.f,std::numeric_limits<float>::quiet_NaN()}) {
+        q.br=invalid;
+        assert(!live());
+    }
+    for(int id=4;id<=43;++id) {
+        q.u0=float(id);
+        q.br=0;
+        assert(live() && out[0].flags==4); // identical pitch is still an adult
+        q.br=1;
+        const bool allowed=std::find(std::begin(species),std::end(species),id)!=std::end(species);
+        assert((live()>0)==allowed);
+    }
+    std::array<Mask,9> shapes{};
+    unsigned total=0,closest=1024;
+    for(int id:species) {
+        q.u0=float(id); q.br=1;
+        q.tr=0; q.v0=1; q.v1=0; q.u1=0;
+        const auto neutral=compact(q,playback);
+        for(unsigned i=0;i<total;++i) {
+            unsigned diff=0;
+            for(unsigned p=0;p<neutral.size();++p) diff+=neutral[p]!=shapes[i][p];
+            closest=std::min(closest,diff);
+            assert(diff>=7);
+        }
+        shapes[total++]=neutral;
+        for(int action=0; action<=12; ++action)for(float arrived:{0.f,1.f}) {
+            q.v1=arrived;
+            q.u1=float(action);
+            Frame still{},first{},west{};
+            unsigned frozen=0;
+            bool changed=false;
+            for(int tick=0;tick<240;++tick) {
+                q.y1=float(tick);
+                q.tg=float(tick%16);
+                q.tr=0;
+                const unsigned held=live();
+                if(!tick) {still=out;frozen=held;}
+                assert(frozen==held && !std::memcmp(still.data(),out.data(),held*sizeof(Q)));
+                q.tr=1;
+                unsigned n=live();
+                ++frames;
+                assert(n>0 && n<=kAtlasAnimalBudget && !out.front().flags);
+                if(!tick) first=out;
+                else {
+                    // Feeding carries a separate habitat companion, whose
+                    // flapping is independent of whether the grazer arrived.
+                    const auto body=n-(action==11 ? 1u:0u);
+                    changed|=std::memcmp(first.data(),out.data(),sizeof(Q)*body)!=0;
+                }
+                if(action==11) {
+                    assert(out[n-1].flags==4); // preserve Foundry habitat cues
+                    --n;
+                }
+                const unsigned cue=action==8?3u:action==9?15u:action==11 || action==12?2u:0u;
+                assert(n>cue);
+                silhouette(out,n-cue,id,action,tick);
+                q.v0=-1;
+                const auto mirrored=drawWild(q,west.data(),kAtlasAnimalBudget,32,32);
+                q.v0=1;
+                assert(mirrored==n);
+                for(unsigned j=0;j<n;++j) {
+                    const auto& l=west[j];const auto& r=out[j];
+                    assert(std::abs(l.x0+r.x1-32)<.0001f && std::abs(l.x1+r.x0-32)<.0001f);
+                    assert(l.y0==r.y0 && l.y1==r.y1 && l.tr==r.tr && l.tg==r.tg && l.tb==r.tb);
+                }
+            }
+            if(!arrived && (action==1 || action==3)) assert(changed);
+            if(arrived || action==4 || action==8 || action==9) assert(!changed);
+        }
+    }
+    assert(peak<=144);
+    std::printf("Seedkin: %u species, %u native poses, peak %u/%u quads, nearest compact pair %u px apart\n",
+                total,frames,peak,kAtlasAnimalBudget,closest);
+}

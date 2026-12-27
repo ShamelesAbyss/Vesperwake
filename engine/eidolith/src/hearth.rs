@@ -13,7 +13,7 @@ mod stall;
 const SLOT: i32 = MAX_EDITS as i32;
 const WOOD: i32 = 999;
 const MAX_PACKS: usize = 1024;
-const MAX_HEARTH_BYTES: usize = 79 + 44 * MAX_PACKS + wayfire::Lights::MAX + vault::Ledger::MAX + Family::BYTES;
+const MAX_HEARTH_BYTES: usize = 79 + 44 * MAX_PACKS + wayfire::Lights::MAX + vault::Ledger::MAX + Family::MAX_BYTES;
 const _: () = assert!(MAX_HEARTH_BYTES <= 65_536); // RRT1 length limit
 const MAX_COINS: i64 = (i32::MAX as i64 + 1) * 1_000_000 - 1;
 const STOCK: i32 = 32;

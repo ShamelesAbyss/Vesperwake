@@ -327,7 +327,7 @@ impl VesperWorld {
     }
     // Keep the slate and its command on the same edit rules. A Hollow
     // Deeps wall of protected ore can look solid yet have no legal chip.
-    fn can_chip(&self, x: i32, y: i32) -> bool {
+    pub(crate) fn can_chip(&self, x: i32, y: i32) -> bool {
         self.wild_cuttable(x, y)
             && self.reachable(x, y)
             && self.inventory[self.tile(x, y) as usize] < MAX_EDITS as i32
