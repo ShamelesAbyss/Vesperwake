@@ -149,6 +149,7 @@ impl VesperWorld {
             106 => return self.family_frame(),
             108 => return self.bond_frame(),
             109 => return self.flight_frame(),
+            110 => return self.commission_page(),
             128..=191 => return self.grove_view_page((page - 160) * 4),
             _ => return p,
         }
@@ -200,6 +201,7 @@ impl VesperWorld {
             return false;
         }
         let page = match v {
+            275..=277 if rune == 0 => 110,
             274 if rune == 0 => 108,
             273 if rune == 0 => 106,
             272 if rune == 0 => 104,
@@ -244,6 +246,7 @@ impl VesperWorld {
             104 => self.take_vault(&p),
             106 => self.raise_young(&p),
             108 => self.quiet_visit(&p),
+            110 => self.commission_use(&p, v),
             _ => self.hearth_use(v),
         };
         if ok {
