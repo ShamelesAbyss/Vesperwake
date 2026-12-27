@@ -77,16 +77,19 @@ internal object WatersignJourney {
 
             waitTicks(30)
             for (verb in 120..123) grove(verb)
-            var stuck = 0
-            for (i in 0 until 780) {
-                val before = pose[0]
-                val dx = 37.5 - before
-                val grounded = (meta[2] and 1L) != 0L
-                if (abs(dx) < .03 && grounded) break
-                step((dx / .11).coerceIn(-1.0, 1.0), stuck > 3 && grounded)
-                stuck = if (pose[0] == before) stuck + 1 else 0
+            fun walk(target:Double) {
+                var stuck = 0
+                for (i in 0 until 780) {
+                    val before = pose[0]
+                    val dx = target - before
+                    val grounded = (meta[2] and 1L) != 0L
+                    if (abs(dx) < .03 && grounded) break
+                    step((dx / .11).coerceIn(-1.0, 1.0), stuck > 3 && grounded)
+                    stuck = if (pose[0] == before) stuck + 1 else 0
+                }
+                check(abs(pose[0] - target) < .03)
             }
-            check(abs(pose[0] - 37.5) < .03)
+            walk(37.5)
             read(1)
             check(page[15] == 36 && page[16] == -17 && page[19] == 5)
             repeat(page[19]) {
@@ -119,6 +122,47 @@ internal object WatersignJourney {
             step()
             check(meta[0] == survey)
             root(2)
+
+            // Keep the inlet open. Travel 33 columns and restart one tick
+            // before maturity. There must be no passive timber award.
+            reopen(wet)
+            // The pasture survey is intentionally transient. The basin is
+            // already wet, but a fresh 30-tick survey must verify the bank.
+            water(true)
+            timing(false)
+            waitTicks(30)
+            timing(true)
+            val remoteSurvey=(meta[0]+2025+29)/30*30
+            grove(126)
+            read(1)
+            val before=page[8]
+            walk(69.5)
+            waitTicks((remoteSurvey-meta[0]-1).toInt())
+            reopen(checkNotNull(runtime.worldEncode()))
+            step()
+            check(meta[0]==remoteSurvey)
+            read(1)
+            check(page[8]==before && page[25]==0)
+            fun stats(word:Int)=IntArray(28).also {
+                check(runtime.waterRoad(sid,word,0,AionView.TAG,it)==0 && AionView.valid(it))
+            }
+            stats(AionView.word(1,0,20,60))
+            val report=stats(1)
+            check(report.slice(19..22)==listOf(1,0,1,1)) {
+                "Wickwillow at $remoteSurvey · ${report.contentToString()}"
+            }
+            reopen(checkNotNull(runtime.worldEncode()))
+            walk(37.5)
+            read(1)
+            check(page.slice(15..19)==listOf(36,-17,3,8,5) && page[27]==11)
+            repeat(5) { grove(124); waitTicks(15) }
+            waitTicks(30)
+            grove(125)
+            reopen(checkNotNull(runtime.worldEncode()))
+            read(1)
+            check(page[8]==before+11 && page[25]==1 && 125 !in page.slice(3..6))
+
+            Log.i("Watersign", "AION_GROVE_JNI_PASS seed=541 boards=11 mature=$remoteSurvey x=69")
 
             // Same wet save, this time drain before spending the seed.
             reopen(wet)

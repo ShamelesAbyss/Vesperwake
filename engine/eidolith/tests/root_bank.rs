@@ -18,6 +18,26 @@ fn wait(g: &mut Game, ticks: i64) {
     }
 }
 
+fn walk(g: &mut Game, x: i32) {
+    let mut stuck = 0;
+    let target = f64::from(x) + 0.5;
+    for _ in 0..780 {
+        let w = g.vesper();
+        let before = w.x;
+        let dx = target - before;
+        if dx.abs() < 0.03 && w.is_grounded() {
+            return;
+        }
+        g.vesper_step_tick((dx / 0.11).clamp(-1., 1.), stuck > 3 && w.is_grounded());
+        if g.vesper().x == before {
+            stuck += 1;
+        } else {
+            stuck = 0;
+        }
+    }
+    panic!("stuck at {} en route to {target}", g.vesper().x);
+}
+
 fn grove(g: &mut Game, verb: i32) {
     let p = g.presentation_page(1);
     assert!(p[3..7].contains(&verb), "verb {verb} missing in {p:?}");
@@ -60,23 +80,7 @@ impl Bank {
         for v in 120..=123 {
             grove(&mut g, v);
         }
-        let mut stuck = 0;
-        let target = f64::from(self.x - self.side) + 0.5;
-        for _ in 0..780 {
-            let w = g.vesper();
-            let before = w.x;
-            let dx = target - before;
-            if dx.abs() < 0.03 && w.is_grounded() {
-                break;
-            }
-            g.vesper_step_tick((dx / 0.11).clamp(-1., 1.), stuck > 3 && w.is_grounded());
-            if g.vesper().x == before {
-                stuck += 1;
-            } else {
-                stuck = 0;
-            }
-        }
-        assert!((g.vesper().x - target).abs() < 0.03);
+        walk(&mut g, self.x - self.side);
         let p = g.presentation_page(1);
         assert_eq!((p[15], p[16]), (self.x, self.y));
         for _ in 0..p[19] {
@@ -173,6 +177,126 @@ impl Bank {
 }
 
 #[test]
+fn keep_a_channel_open_while_away_then_return_to_take_the_taller_tree_once() {
+    let bank = Bank {
+        seed: 541,
+        x: 36,
+        y: -17,
+        side: -1,
+    };
+    let mut g = bank.harvest();
+    let boards = g.vesper().roots.timber;
+    cut(&mut g, 34, -16);
+    wait(&mut g, 90);
+    cut(&mut g, 35, -17);
+    wait(&mut g, 132);
+    bank.check_volume(&g, 332, 2000, 0);
+    let delay = bank.check_rate(&g, 1);
+    assert_eq!(delay, 2025);
+    let due = (g.vesper().clock_ticks + delay + 29) / 30 * 30;
+    assert_eq!(due, 2700);
+    grove(&mut g, 126);
+    let mut local = open(&g.vesper_encode());
+    walk(&mut g, 69);
+    let remaining = due - g.vesper().clock_ticks;
+    wait(&mut g, remaining - 1);
+    assert_eq!(&g.vesper().trees_frame(-33)[..3], &[36, -17, 1]);
+    assert_eq!(g.vesper().arbor_reading(), [1, 1, 0, 0]);
+    let mut reopened = open(&g.vesper_encode());
+    assert_eq!(reopened.vesper().arbor_reading(), [0, 1, 0, 0]);
+    wait(&mut g, 1);
+    wait(&mut reopened, 1);
+    assert_eq!(g.vesper_encode(), reopened.vesper_encode());
+    let remaining = due - local.vesper().clock_ticks;
+    wait(&mut local, remaining);
+    assert_eq!(bank.stage(&local), 3);
+    assert_eq!(&g.vesper().trees_frame(-33)[..3], &[36, -17, 3]);
+    assert_eq!(g.vesper().arbor_reading(), [1, 0, 1, 1]);
+    assert_eq!(g.vesper().arbor_reading(), local.vesper().arbor_reading());
+    bank.check_volume(&g, 332, 2000, 0);
+    assert_eq!(g.vesper().roots.timber, boards);
+    assert_eq!(g.presentation_page(1)[25], 0);
+    let mut back = open(&g.vesper_encode());
+    walk(&mut back, 37);
+    let p = back.presentation_page(1);
+    assert_eq!(&p[15..20], &[36, -17, 3, 8, 5]);
+    assert_eq!(p[27], 11);
+    for _ in 0..p[19] {
+        grove(&mut back, 124);
+        wait(&mut back, 15);
+    }
+    wait(&mut back, 30);
+    grove(&mut back, 125);
+    let claimed = open(&back.vesper_encode());
+    assert_eq!(claimed.vesper().roots.timber, boards + 11);
+    assert_eq!(claimed.vesper().arbor_reading(), [0, 1, 0, 0]);
+    let p = claimed.presentation_page(1);
+    assert_eq!(p[25], 1);
+    assert!(!p[3..7].contains(&125));
+    eprintln!("Wickwillow seed 541 away x69, mature {due}, returned x37 harvested +11, one seed");
+}
+
+#[test]
+fn both_banks_use_live_water_at_maturity() {
+    for (seed, x, y, side) in [
+        (-1314, 208, 1, -1),
+        (1370, 195, -24, -1),
+        (2203, -212, -11, 1),
+    ] {
+        let bank = Bank { seed, x, y, side };
+        let mut g = bank.harvest();
+        cut(&mut g, x + 2 * side, y + 1);
+        wait(&mut g, 90);
+        cut(&mut g, x + side, y);
+        wait(&mut g, 132);
+        let delay = bank.check_rate(&g, 1);
+        let due = (g.vesper().clock_ticks + delay + 29) / 30 * 30;
+        grove(&mut g, 126);
+        let remaining = due - g.vesper().clock_ticks;
+        wait(&mut g, remaining);
+        bank.check_volume(&g, 332, 2000, 0);
+        assert_eq!(bank.stage(&g), 3);
+        let cold = open(&g.vesper_encode());
+        assert_eq!(bank.stage(&cold), 3);
+        assert_eq!(cold.vesper().arbor_reading(), [0, 0, 1, 1]);
+    }
+}
+
+#[test]
+fn a_watered_stump_gets_the_same_second_spring_near_and_far() {
+    let bank = Bank {
+        seed: 541,
+        x: 36,
+        y: -17,
+        side: -1,
+    };
+    let mut g = bank.harvest();
+    let first = (g.vesper().clock_ticks + 20 * 60 * 60 + 29) / 30 * 30;
+    cut(&mut g, 34, -16);
+    wait(&mut g, 90);
+    cut(&mut g, 35, -17);
+    wait(&mut g, 132);
+    let mut local = g.vesper().clone();
+    walk(&mut g, 69);
+    let mut away = g.vesper().clone();
+    // Skip only the idle wait to exercise the natural stump deadline
+    // without a 20-minute replay. No planting, no withdrawal of a seed.
+    for w in [&mut local, &mut away] {
+        w.clock_ticks = first - 1;
+        w.step_tick(0., false);
+        assert_eq!(w.arbor_reading(), [1, 1, 0, 0]);
+    }
+    assert_eq!(local.roots.grove, away.roots.grove);
+    for w in [&mut local, &mut away] {
+        w.clock_ticks = first + 2040 - 1;
+        w.step_tick(0., false);
+        assert_eq!(w.arbor_reading(), [1, 0, 1, 1]);
+        assert_eq!(w.roots.timber, g.vesper().roots.timber);
+    }
+    assert_eq!(local.roots.grove, away.roots.grove);
+}
+
+#[test]
 fn a_shallow_residue_against_the_root_does_not_supply_a_new_cutting() {
     let bank = Bank {
         seed: -1240,
@@ -191,6 +315,12 @@ fn a_shallow_residue_against_the_root_does_not_supply_a_new_cutting() {
     wait(&mut g, 330);
     bank.check_volume(&g, 248, 4000, 0);
     assert_eq!(bank.check_rate(&g, 0) * 3 / 4, fast);
+    let due = (g.vesper().clock_ticks + bank.check_rate(&g, 0) + 29) / 30 * 30;
+    grove(&mut g, 126);
+    let remaining = due - g.vesper().clock_ticks;
+    wait(&mut g, remaining);
+    bank.check_volume(&g, 248, 4000, 0);
+    assert_eq!(bank.stage(&g), 2);
 }
 
 #[test]

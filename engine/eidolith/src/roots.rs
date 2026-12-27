@@ -7,6 +7,7 @@ pub const RRT1: i32 = 0x52525431;
 pub struct Roots {
     pub kit: crate::kit::Kit,
     pub grove: Grove,
+    pub(crate) arbor: crate::grove::arbor::Arbor,
     pub hearth: Hearth,
     pub(crate) watch: crate::hearth::wayfire::Watch,
     pub(crate) vaults: crate::hearth::vault::Survey,
@@ -72,6 +73,7 @@ impl Roots {
             timber,
             serial,
             grove,
+            arbor: Default::default(),
             hearth,
             watch: Default::default(),
             vaults: Default::default(),

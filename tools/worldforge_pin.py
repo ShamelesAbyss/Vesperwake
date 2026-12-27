@@ -70,6 +70,14 @@ NAMES.update(BASE + name for name in (
     "tests/noosphere_learning_replay.rs",
     "tests/noosphere_slice.rs",
 ))
+AION = (
+    "aegis_governor", "atlas", "chronos", "entropy", "genesis_alife",
+    "lumen_aion", "nexus", "oracle",
+)
+AION_TESTS = ("aegis", "atlas", "chronos", "entropy", "genesis", "lumen",
+              "nexus", "oracle", "system_wide")
+NAMES.update(BASE + "src/" + name + ".rs" for name in AION)
+NAMES.update(BASE + "tests/aion_" + name + ".rs" for name in AION_TESTS)
 LICENSE = BASE + "WORLD_FORGE_LICENSE"
 PATH = re.compile(BASE + r"src/worldforge/(?:cosmogenesis|overdrive)/[a-z_]+\.rs")
 
@@ -170,6 +178,25 @@ def adaptations(files):
     ]:
         check(files[path].count(old.encode()) == 1, "review worker ownership in " + path)
         files[path] = files[path].replace(old.encode(), new.encode())
+    # Count ATLAS cancellations at the epoch barrier, regardless of worker timing.
+    for name, old, new, count in [
+        ('src/atlas.rs', '        let before_s = self.serial_queue.len();', '        // Pending keys cover queued, worker-owned and ready-but-unpublished jobs.\n        // Charge one cancellation per logical request, including an in-flight\n        // completion that the worker silently drops at the epoch barrier.\n        self.metrics.stale_jobs_rejected = self.metrics.stale_jobs_rejected\n            .saturating_add(self.pending_keys.len() as u64);', 1),
+        ('src/atlas.rs', '        self.metrics.stale_jobs_rejected += (before_s - self.serial_queue.len()) as u64;\n', '', 1),
+        ('src/atlas.rs', '                let before = g.queue.len();\n', '', 1),
+        ('src/atlas.rs', '                self.metrics.stale_jobs_rejected += (before - g.queue.len()) as u64;', '                g.ready.retain(|r| r.epoch >= cur_epoch);', 1),
+        ('src/atlas.rs', '                    self.metrics.stale_jobs_rejected += 1;\n', '', 2),
+        ('tests/aion_atlas.rs', '    std::thread::sleep(Duration::from_millis(10));\n    let _ = atlas.poll(16);', '    let start = std::time::Instant::now();\n    while !atlas.is_resident(dest) && start.elapsed() < Duration::from_secs(5) {\n        atlas.poll(16);\n        std::thread::yield_now();\n    }', 1),
+        ('tests/aion_atlas.rs', '    assert!(atlas.metrics.stale_jobs_rejected >= 1);', '    assert!(!atlas.is_resident(neg_key));\n    assert_eq!(atlas.metrics.stale_jobs_rejected, 1);', 1),
+    ]:
+        path = BASE + name
+        changed.setdefault(path, sha256(files[path]).hexdigest())
+        check(files[path].count(old.encode()) == count, "review ATLAS in " + path)
+        files[path] = files[path].replace(old.encode(), new.encode())
+    # Upstream fixtures intentionally set one parameter at a time.
+    for fixture in ("entropy", "system_wide"):
+        path = BASE + "tests/aion_" + fixture + ".rs"
+        changed[path] = sha256(files[path]).hexdigest()
+        files[path] = b"#![allow(clippy::field_reassign_with_default)]\n" + files[path]
     return [dict(path=p, source_sha256=h) for p,h in changed.items()]
 
 
@@ -180,6 +207,7 @@ def stage(source, pin, old):
                                         "-C", str(source), *args])
     git("merge-base", "--is-ancestor", "16680599fc2a2ba5d548c7d02d236edd7c7c2aae", pin)
     git("merge-base", "--is-ancestor", "8be5e885e94770352b965be508c9e097e6425de0", pin)
+    git("merge-base", "--is-ancestor", "2fd856309ec4ab59da8cbd4d62896404790d1c62", pin)
     paths = set(git("ls-tree", "-r", "--name-only", pin).decode().splitlines())
     names = NAMES | {p for p in paths if PATH.fullmatch(p)} | {LICENSE}
     check(not set(old) - names, "review upstream removals manually")
@@ -202,6 +230,7 @@ def stage(source, pin, old):
                       "lumen_v2",
                       "parallel",
                       *NOOSPHERE,
+                      *AION,
                       "cataclysm::frontier::resident",
                   ],
                   files={n: sha256(b).hexdigest() for n, b in files.items()})

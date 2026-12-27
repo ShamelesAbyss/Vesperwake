@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.0.25 · [Stardrift](release/v0.0.25.md)
+
+- Keep an irrigated channel open for tall wood, even when travelling beyond the grove. Give young grazers a quiet place to shelter from rain.
+- Smooth regional light, water, fog and equivalent music cues. Cache signed terrain pages and look ahead while moving diagonally.
+- Choose graphics profiles and scenery settings. Read step timings, resource limits and grove activity in the Field report.
+- Adopt EIDOLITH 0.6.0 AION with the existing Rust authority, Vulkan renderer and save formats.
+
 ## v0.0.24 · [Watersign](release/v0.0.24.md)
 
 - Channel pond water to an exposed moss root to shorten a new planting. Drain the bank to restore the dry planting rate.

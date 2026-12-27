@@ -2,9 +2,26 @@
 #![forbid(unsafe_code)]
 
 pub mod aegis;
+// This game uses the full 2D modules. NEXUS still negotiates host features
+// from the actual Cargo selection before enabling live telemetry.
+pub mod aion_host;
 // Keep the external signatures and implementation byte-for-byte at
-// NOOSPHERE 8be5e885. Style exceptions apply only to the modules checked
+// AION 2fd85630. Style exceptions apply only to the modules checked
 // by tools/worldforge_pin.py. Game code remains under the regular lints.
+#[allow(clippy::unnecessary_map_or)]
+pub mod aegis_governor;
+pub mod atlas;
+#[allow(clippy::drain_collect, clippy::type_complexity)]
+pub mod chronos;
+// ENTROPY stage 6 explicitly retains erodible mass on structural collapse.
+#[allow(clippy::self_assignment)]
+pub mod entropy;
+#[allow(clippy::unnecessary_map_or, clippy::collapsible_if, clippy::needless_range_loop)]
+pub mod genesis_alife;
+#[allow(clippy::unnecessary_map_or)]
+pub mod lumen_aion;
+pub mod nexus;
+pub mod oracle;
 pub mod agent_budget;
 pub mod biosphere_v2;
 #[allow(clippy::manual_clamp, clippy::too_many_arguments, clippy::type_complexity, clippy::unnecessary_map_or)]

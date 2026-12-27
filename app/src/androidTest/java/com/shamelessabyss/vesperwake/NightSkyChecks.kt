@@ -7,9 +7,9 @@ import kotlin.math.floor
 
 /** Inspect the actual Android-to-Vulkan panorama commands, including inverse opacity. */
 internal object NightSkyChecks {
-    private fun road(region:Int, neighbor:Int=0, share:Int=0, session:Long=1, local:Int=3):WaterRoad {
+    private fun road(region:Int, neighbor:Int=0, share:Int=0, session:Long=1, local:Int=3, light:Int=0x264257):WaterRoad {
         val page=if(region==0)null else RootsPanel(1,IntArray(28),IntArray(0),IntArray(0),
-            horizon=region,neighbor=neighbor,approach=share,sampledRegion=local,zenith=0x264257)
+            horizon=region,neighbor=neighbor,approach=share,sampledRegion=local,zenith=light)
         return WaterRoad(IntArray(28).apply {
             this[10]=local
             this[16]=20
@@ -27,10 +27,10 @@ internal object NightSkyChecks {
         val sky=SkyTransit()
         val unused=IntArray(0)
         fun draw(t:Double,r:WaterRoad,x:Double=0.0,y:Double=20.0,world:Long=7L,
-                 wide:Boolean=false,wet:Boolean=false,animate:Boolean=true) {
+                 wide:Boolean=false,wet:Boolean=false,animate:Boolean=true,sun:Float=.7f) {
             batch.clear()
             sky.draw(batch,if(wide)1700 else 720,if(wide)860 else 1420,28f,x,y,
-                0,0,48,unused,r,world,20,Biome.VITRIAL_STEPPE,true,.7f,
+                0,0,48,unused,r,world,20,Biome.VITRIAL_STEPPE,true,sun,
                 floor(t).toLong(),t-floor(t),animate,wet)
             check(batch.dropped==0 && batch.count<=210)
             var panoramas=0
@@ -127,6 +127,62 @@ internal object NightSkyChecks {
         val tint=sky.mistTint(20.0)
         check((tint and 255) in 126..129)
         check(sky.mistTint(24.0) ushr 24==0)
+        // Rain and twilight during a contested seam cannot evict either
+        // geographic slot. Both native commands carry the same regional
+        // light, even on a falling edge or a fractional display callback.
+        for(step in listOf(.5,1.0,2.0)) {
+            draw(0.0,desert)
+            var t=step
+            var prior=0f
+            while(t<=96.0) {
+                val rain=t>24.0 && t<=60.0
+                val sun=if(t.toInt()%2==0).359f else .361f
+                draw(t,if(t.toInt()%2==0)seam else otherSide,
+                    wide=t.toInt()%5==0,wet=rain,sun=sun)
+                var count=0
+                var amount=0f
+                for(i in 0 until batch.count)if(batch.flags[i]==11) {
+                    val j=i*16
+                    check(batch.floats[j+14]==1f)
+                    check(batch.floats[j+9]==38f/255f && batch.floats[j+10]==66f/255f &&
+                        batch.floats[j+11]==87f/255f)
+                    if(count++==0)amount=batch.floats[j+12]
+                    else check(batch.floats[j+12]==amount)
+                }
+                check(count==2 && amount in 0f..1f && abs(amount-prior)<.064*step)
+                check(sky.starts==1)
+                if(t>24.0)check(coverage(3) in .46f.. .54f)
+                if(t==54.0)check(amount==1f)
+                if(t==96.0)check(amount==0f)
+                prior=amount
+                t+=step
+            }
+        }
+        // A new six-tick RRT1 light observation can reverse before the
+        // previous one finishes. Same-tick redraws do not spend a step.
+        val dawn=road(5,light=0x9e4257)
+        fun red():Int {
+            val i=(0 until batch.count).first { batch.flags[it]==11 }
+            return (batch.floats[i*16+9]*255+.5f).toInt()
+        }
+        draw(0.0,desert)
+        draw(1.0,dawn)
+        check(red()==58)
+        draw(2.0,dawn)
+        check(red()==78)
+        draw(2.0,desert,wide=true)
+        check(red()==78)
+        draw(3.0,desert)
+        check(red()==71)
+        for(t in 4..8)draw(t.toDouble(),desert)
+        check(red()==38)
+        draw(9.0,dawn,world=83)
+        check(red()==158)
+        // Classic still sends its original private command.
+        batch.clear()
+        ClassicVista.steppe(batch,720,1420,28f,0.0,20.0,20,7L,.7f,0,true)
+        val base=(batch.count-1)*16
+        check(batch.flags[batch.count-1]==11 && batch.floats[base+5]==1f && batch.floats[base+14]==0f)
         println("NIGHT_SKY_PASS RRT1 gaps, Sunscar/Cloudpine reversals, grapples, descent, fold, world reset and two-layer bounds")
     }
 }

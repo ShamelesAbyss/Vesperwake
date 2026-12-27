@@ -8,6 +8,7 @@ use crate::{
 };
 use std::collections::BTreeMap;
 
+pub(crate) mod arbor;
 mod owl;
 
 type Root = (i32, i32);
@@ -1031,11 +1032,13 @@ impl VesperWorld {
     }
     // A direct replant can draw on the working wheel. A stump shooting
     // on its own keeps the familiar ambient pasture rate.
+    // The local pasture strip can't see a coppice across the valley.
+    // Give live, healthy channels the same regrowth rate there too.
     fn planting_time(&self, p: Root, species: u8, manual: bool) -> (i32, i64, i64) {
         let cycle = WOOD[usize::from(species) - 1].seconds * HZ;
         if manual && self.irrigated_cutting(p) {
             (2, cycle, cycle / 2)
-        } else if self.fresh_cutting(p) {
+        } else if self.fresh_cutting(p) || (!manual && self.deep_root(p)) {
             (1, cycle, cycle * 3 / 4)
         } else {
             (0, cycle, cycle)
@@ -1089,8 +1092,7 @@ impl VesperWorld {
             return;
         }
         let now = self.clock_ticks;
-        // At most one local attempt per half-second. Distant stems retain
-        // their deadlines until revisited. No per-tick full-world growth scan.
+        // Keep felling and pickup local. Only growth can cross the horizon.
         let (cx, _) = self.grove_foot();
         for (_, t) in self
             .roots
@@ -1106,6 +1108,7 @@ impl VesperWorld {
         if now % 30 != 0 {
             return;
         }
+        self.advance_groves();
         let g = &self.roots.grove;
         let pending = g
             .stems
@@ -1125,31 +1128,26 @@ impl VesperWorld {
                 }
                 _ => None,
             });
-        if let Some((p, mut t)) = pending {
-            if matches!(t.stage, STUMP | SAPLING)
-                && !self.shoot_can_grow(p, matches!(t.species, 6..=8))
-            {
-                t.due = now.saturating_add(180);
-                self.roots.grove.stems.insert(p, t);
-                return;
-            }
-            match t.stage {
-                STAIR => {
-                    self.roots.grove.stems.remove(&p);
-                }
-                STUMP => {
-                    t.stage = SAPLING;
-                    t.due = self.sapling_due(p, t, false);
-                    self.roots.grove.stems.insert(p, t);
-                }
-                _ => {
-                    self.roots
-                        .grove
-                        .stems
-                        .insert(p, Stem::mature(t.species, false, t.lean));
-                }
+        if let Some((p, t)) = pending {
+            if t.stage == STAIR {
+                self.roots.grove.stems.remove(&p);
+            } else {
+                self.grow_stem(p, t);
             }
         }
+    }
+
+    fn grow_stem(&mut self, p: Root, mut t: Stem) {
+        debug_assert!(matches!(t.stage, STUMP | SAPLING) && self.clock_ticks >= t.due);
+        if !self.shoot_can_grow(p, matches!(t.species, 6..=8)) {
+            t.due = self.clock_ticks.saturating_add(180);
+        } else if t.stage == STUMP {
+            t.stage = SAPLING;
+            t.due = self.sapling_due(p, t, false);
+        } else {
+            t = Stem::mature(t.species, self.deep_root(p), t.lean);
+        }
+        self.roots.grove.stems.insert(p, t);
     }
 }
 

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A visitor's memory of quiet visits belongs to this nursery. Record two
 //! observed moments. Never derive affection from elapsed time or save count.
+mod refuge;
 use super::*;
 use crate::{
     mnemosyne::{MemoryBudgetConfig, MemoryStore},

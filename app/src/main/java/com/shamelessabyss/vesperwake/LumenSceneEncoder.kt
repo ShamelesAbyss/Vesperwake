@@ -194,7 +194,9 @@ internal class LumenQuadBatch(val maxQuads: Int = MAX_QUADS, private val reserve
     // The entire star field shares three opacities. Both sides of a
     // transition stay warm through direction reversals. No global or
     // cross-surface resources. A fully populated pair takes 12,672 bytes.
+    var starLimit=85
     private class StarSheet {
+        var limit=0
         val words=FloatArray(99*16)
         var width=0
         var height=0
@@ -214,22 +216,24 @@ internal class LumenQuadBatch(val maxQuads: Int = MAX_QUADS, private val reserve
         val tone=((255*vis).toInt() shl 16) or ((0x77*vis).toInt() shl 8) or (0x88*vis).toInt()
         val start=count
         // Under pressure preserve the exact partial draw and drop accounting.
-        val fit=canFitScene(99)
+        val limit=starLimit.coerceIn(1,85)
+        val quads=limit+2*((limit+12)/13)
+        val fit=canFitScene(quads)
         if(fit) {
             for(i in 0..1) {
                 val sheet=night[i]
-                if(!sheet.matches(viewW,viewH,scale,tone))continue
-                sheet.words.copyInto(floats,start*16)
-                flags.fill(TEX_SOLID,start,start+99)
-                count+=99
-                attempted+=99
+                if(sheet.limit!=limit || !sheet.matches(viewW,viewH,scale,tone))continue
+                sheet.words.copyInto(floats,start*16,0,quads*16)
+                flags.fill(TEX_SOLID,start,start+quads)
+                count+=quads
+                attempted+=quads
                 peak=max(peak,count)
                 nextSheet=1-i
                 starHits++
                 return
             }
         }
-        for (i in 0 until 85) {
+        for (i in 0 until limit) {
             val a = sample(bits(i, 0, 173))
             val b = sample(bits(i, 7, 947))
             val q = sample(bits(i, 11, 349))
@@ -251,6 +255,7 @@ internal class LumenQuadBatch(val maxQuads: Int = MAX_QUADS, private val reserve
         if(fit) {
             val sheet=night[nextSheet]
             floats.copyInto(sheet.words,0,start*16,count*16)
+            sheet.limit=limit
             sheet.width=viewW;sheet.height=viewH;sheet.pixel=scale;sheet.tone=tone
             nextSheet=1-nextSheet
             starBuilds++

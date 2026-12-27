@@ -359,13 +359,16 @@ impl EidolithRuntime {
     /// Decode and adopt a saved `VSPR` v1/v2/v3 world as the single Rust authority.
     pub fn vesper_decode(&mut self, bytes: &[u8]) -> Result<u64, &'static str> {
         let next_sid = self.world_session_id.saturating_add(1).max(1);
+        let started = std::time::Instant::now();
         let mut decoded = VesperWorld::decode_save(bytes, next_sid)?;
+        let decode_us = started.elapsed().as_micros().min(i32::MAX as u128) as i32;
         decoded.qa_force_reject_edits = self.qa_force_reject_edits;
         self.world_session_id = next_sid;
         self.last_edit_event_id = 0;
         self.vesper_authoritative = true;
         self.vesper = decoded;
         self.field_recorder=Default::default();
+        self.field_recorder.decode_us=decode_us;
         self.audio_channel.stop_all();
         self.sky=Default::default();
         self.publish_acoustics();
@@ -377,7 +380,11 @@ impl EidolithRuntime {
 
     /// Encode the authoritative Rust VesperWorld to `VSPR` v3 bytes.
     pub fn vesper_encode(&self) -> Vec<u8> {
-        self.vesper.encode_save()
+        let started = std::time::Instant::now();
+        let bytes = self.vesper.encode_save();
+        self.field_recorder.encode_us.store(started.elapsed().as_micros().min(i32::MAX as u128) as i32,
+            std::sync::atomic::Ordering::Relaxed);
+        bytes
     }
 
     fn publish_waterworks(&self) {
@@ -407,6 +414,17 @@ impl EidolithRuntime {
     }
 
     // Bounded simulation-lane observation. No rendering-thread world reads.
+    pub fn aion_host(&mut self, input: u32) -> [i32; 28] {
+        if !self.initialized { return [0; 28]; }
+        let mut report = crate::aion_host::observe(&mut self.field_recorder.director, &self.vesper, input);
+        if input == 1 && report[0] == crate::aion_host::AION {
+            report[19..23].copy_from_slice(&self.vesper.arbor_reading());
+            report[23]=self.field_recorder.encode_us.load(std::sync::atomic::Ordering::Relaxed);
+            report[24]=self.field_recorder.decode_us;
+        }
+        report
+    }
+
     pub fn presentation_page(&self,page:i32)->[i32;28] {
         // Read-only HK query. Two signed bytes carry the exact normalized
         // axes of verb 259. Keep ordinary RRT1 pages and commands untouched.
@@ -998,6 +1016,7 @@ impl EidolithRuntime {
 
     /// Request permanent audio shutdown and mark runtime uninitialized.
     pub fn shutdown(&mut self) {
+        self.field_recorder.director = None;
         self.audio_channel.request_shutdown();
         self.initialized = false;
     }

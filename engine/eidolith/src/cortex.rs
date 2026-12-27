@@ -1452,12 +1452,12 @@ impl CortexRuntime {
                 continue;
             }
             let grad = cfg.learning_rate * eff_reward * trace;
-            let decayed = old * (1.0 - cfg.weight_decay);
-            let next = (decayed + grad).clamp(-cfg.max_weight_delta, cfg.max_weight_delta);
+            let decayed = flush_subnormal(old * (1.0 - cfg.weight_decay));
+            let next = flush_subnormal((decayed + grad).clamp(-cfg.max_weight_delta, cfg.max_weight_delta));
             if next.is_finite() {
                 let delta = (next - old).abs();
                 slot.weight_deltas[idx] = next;
-                slot.eligibility[idx] = (trace * cfg.trace_decay).clamp(-4.0, 4.0);
+                slot.eligibility[idx] = flush_subnormal((trace * cfg.trace_decay).clamp(-4.0, 4.0));
                 if delta > 0.0 {
                     updated += 1;
                     if delta > max_abs {
@@ -1759,6 +1759,15 @@ fn forward_csr_pure(
     }
 }
 
+#[inline]
+fn flush_subnormal(v: f32) -> f32 {
+    if v.abs() < f32::MIN_POSITIVE {
+        0.0
+    } else {
+        v
+    }
+}
+
 /// Update three-factor policy-gradient eligibility traces using the **executed** action.
 /// - `HO`: `hidden_j * (one_hot(executed, a) - softmax_masked(out_buf)[a])`
 /// - `IH` / `HH`: local back-projected hidden credit `(1 - h_j^2) * sum_a out_err[a] * w_{j->a}`
@@ -1810,7 +1819,7 @@ fn update_eligibility_traces(tmpl: &CompiledTemplate, slot: &mut AgentSlot, exec
             let w = tmpl.ho_base_w[e] + slot.weight_deltas[idx];
             h_credit[src] += err * w;
             let pre = slot.hidden_state[src];
-            slot.eligibility[idx] = (slot.eligibility[idx] * decay + pre * err).clamp(-4.0, 4.0);
+            slot.eligibility[idx] = flush_subnormal((slot.eligibility[idx] * decay + pre * err).clamp(-4.0, 4.0));
         }
     }
 
@@ -1822,7 +1831,7 @@ fn update_eligibility_traces(tmpl: &CompiledTemplate, slot: &mut AgentSlot, exec
         let end = tmpl.ih_row_ptr[dst + 1] as usize;
         for e in start..end {
             let pre = slot.obs_buf[tmpl.ih_src[e] as usize];
-            slot.eligibility[e] = (slot.eligibility[e] * decay + pre * local).clamp(-4.0, 4.0);
+            slot.eligibility[e] = flush_subnormal((slot.eligibility[e] * decay + pre * local).clamp(-4.0, 4.0));
         }
     }
     // Update HH traces.
@@ -1835,7 +1844,7 @@ fn update_eligibility_traces(tmpl: &CompiledTemplate, slot: &mut AgentSlot, exec
             for e in start..end {
                 let pre = slot.prev_hidden_state[tmpl.hh_src[e] as usize];
                 let idx = ih_len + e;
-                slot.eligibility[idx] = (slot.eligibility[idx] * decay + pre * local).clamp(-4.0, 4.0);
+                slot.eligibility[idx] = flush_subnormal((slot.eligibility[idx] * decay + pre * local).clamp(-4.0, 4.0));
             }
         }
     }

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Cold, wide viewport strips only. Ordinary pans, prefetch and edits take
 //! no worker lock. The window owns one lazy pool across resizes and resets.
+use super::regions::{Address, SIDE};
 use super::{Fringe, VesperWorld};
 use crate::hyperion::HyperionExecutor;
 use crate::worldforge::watershed::COSMO_RIVER;
@@ -13,7 +14,6 @@ use std::sync::{
 // rectangle is cheap. Only pay for dispatch on a substantial number of
 // uncached cells below the surface cap (see the release comparison below).
 const MIN_DEEP: usize = 1536;
-const SIDE: usize = 96;
 static CAN_START: AtomicBool = AtomicBool::new(true);
 
 #[derive(Default)]
@@ -73,7 +73,7 @@ impl Strips {
     }
 
     /// Only fill addresses guaranteed to be sampled this update. The
-    /// 128-square torus cannot alias inside a 96-square view plus the
+    /// ATLAS cache cannot alias inside a 96-square view plus the
     /// six-cell idle fringe. Cold work is capped at 9,216 packed offsets.
     pub(super) fn fill(
         &mut self,
@@ -111,10 +111,10 @@ impl Strips {
                 }) {
                     continue;
                 }
-                let Some((slot, tag)) = Fringe::address(x, y) else {
+                let Some(address) = Address::of(x, y) else {
                     return 0;
                 };
-                if !fringe.slots.get(slot).is_some_and(|v| v & !255 == tag) {
+                if fringe.get(address).is_none() {
                     deep += usize::from(y >= cap);
                     misses.push(((dx << 8) | dy) as u16);
                 }
@@ -136,14 +136,10 @@ impl Strips {
             *self = Self::Scalar;
             return 0;
         };
-        if fringe.slots.is_empty() {
-            fringe.slots.resize(128 * 128, 0);
-        }
         for (&xy, value) in cells.iter().zip(values) {
             let x = left + i32::from(xy >> 8);
             let y = top + i32::from(xy & 255);
-            let (slot, tag) = Fringe::address(x, y).unwrap();
-            fringe.slots[slot] = tag | u32::from(value);
+            fringe.put(Address::of(x, y).unwrap(), value);
         }
         cells.len()
     }
@@ -286,7 +282,7 @@ mod tests {
         let mut fringe = Fringe::default();
         for y in 0..62 {
             for x in 0..78 {
-                fringe.sample(&w, x, y, true);
+                fringe.sample(&w, x, y, crate::atlas::AtlasRequestPriority::MotionPrefetch);
             }
         }
         let mut lane = pool();

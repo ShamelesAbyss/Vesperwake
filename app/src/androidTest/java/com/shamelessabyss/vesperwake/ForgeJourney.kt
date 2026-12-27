@@ -101,7 +101,32 @@ internal object ForgeJourney {
         }
         fun tick()=rt.worldStepTick(0.0,false,pose,meta).also { check(it>=0) }
         val soil=start(142)
+        fun aion(word:Int)=IntArray(28).also {
+            check(rt.waterRoad(soil,word,0,AionView.TAG,it)==0)
+        }
+        val untampered=checkNotNull(rt.worldEncode())
+        for(profile in 0..3) {
+            val a=aion(AionView.word(profile,0,30,120))
+            check(AionView.valid(a) && a[2]==profile && a[6]==profile)
+            check(AionView.Choices(profile,3,3,3,true).limit(a).stars==listOf(24,48,72,85)[profile])
+        }
+        val resized=aion((1 shl 30) or (1482 shl 15) or 1536)
+        check(resized[9]==1482 && resized[10]==1536)
+        val pressure=aion(AionView.word(3,4,100,120))
+        check(pressure[3]==5 && pressure[5]==0 && pressure[6]==0)
+        check(untampered.contentEquals(rt.worldEncode()))
         repeat(30){ tick() }
+        val observed=aion(1)
+        check(AionView.valid(observed) && observed[12]>0 && observed[17]==0 && observed[18]==0)
+        check(AionView.describe(observed).contains("Oracle"))
+        check(AionView.export(observed).getInt("step_samples")==observed[12])
+        val batch=LumenQuadBatch()
+        for(n in listOf(24,48,72,85,24,24)) {
+            batch.starLimit=n
+            val before=batch.count
+            batch.stars(400,600,1f,1f)
+            check(batch.count-before==n+2*((n+12)/13))
+        }
         val pasture=page(soil,FieldReading.PAGE)
         check(pasture[9]==11 && pasture[10]==11) { "Soil survey ${pasture.toList()}" }
         check(checkNotNull(FieldReading.read(pasture)).pasture!=null)
