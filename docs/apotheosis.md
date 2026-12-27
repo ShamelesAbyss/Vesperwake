@@ -26,7 +26,7 @@
 
 ### Prismway · a paired crossing
 
-[Five routes and gallery](horizon.md#the-glass-crossing) · [Candidate](../release/v0.0.39.md). HZN1 word 27 bit 9 indicates a clear paid link between sites 3 and 8. The low nine bits remain household flags. Two lamps, discovery, the ten-column interval and matching floor are required. Rust checks the actual footing at impact. The same patrol shot landed on tick 206 in six variants. The link cuts two damage to one, armor stays at one and a ward at zero. Occlusion on tick 205 restored full damage. The separate lunge test measured five and three and preserved the nonlethal floor. Selected views peaked at 86, 123 and 176 quads. All nine sites fit the stress fixture within 396. Android −55 and signed qualification remain open.
+[Five routes and gallery](horizon.md#the-glass-crossing) · [Candidate](../release/v0.0.39.md). HZN1 word 27 bit 9 indicates a clear paid link between sites 3 and 8. The low nine bits remain household flags. Two lamps, discovery, the ten-column interval and matching floor are required. Rust checks the actual footing at impact. The same patrol shot landed on tick 206 in six variants. The link cuts two damage to one, armor stays at one and a ward at zero. Occlusion on tick 205 restored full damage. The separate lunge test measured five and three and preserved the nonlethal floor. Selected views peaked at 86, 123 and 176 quads. All nine sites fit the stress fixture within 396. Camp and the free builder share an exception for platform contact at the original fen waterline. Dry headroom and other pools keep the earlier rules. Android −55 and signed qualification remain open.
 
 ### Highbough · the seed keepers
 
