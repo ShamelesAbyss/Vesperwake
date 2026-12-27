@@ -94,9 +94,51 @@ static void skyShelves(){
            poses,peak,limit,closest);
 }
 
+static void pearlBeacon(){
+    using namespace eidolith::lumen;
+    constexpr unsigned limit=170;
+    using Pose=std::array<Instance,limit+1>;
+    Pose out{},initial{},broken{};
+    unsigned peak=0,brokenSize=0;
+    for(int depth:{4,5,6})for(int side:{-1,1,0})for(int state=0;state<4;++state){
+        // side 0 fills the entire depth strip to exercise the upper bound.
+        Instance q{520,380,20,0,3,-1,-float(depth),float(state),0,0,0,0,0,0,0,0,7};
+        unsigned water=0;
+        float* packed[]={&q.tr,&q.tg,&q.tb,&q.ta,&q.br,&q.bg,&q.bb};
+        for(int j=0;j<14;++j)if(!side || (j-6)*side>-3){
+            *packed[j/2]+=float(depth<<((j%2)*8));
+            water+=5;
+        }
+        unsigned shell=0;
+        for(int tick=0;tick<240;++tick){
+            q.y1=float(tick);
+            out[limit].flags=0xfade;
+            const unsigned n=drawRuin(q,out.data(),limit,1040,850);
+            assert(n<limit && n>water && out[limit].flags==0xfade);
+            peak=std::max(peak,n);
+            if(!tick){
+                initial=out;
+                shell=n-water;
+                if(state==0){brokenSize=shell;broken=out;}
+                if(state==1){
+                    assert(shell==brokenSize);
+                    assert(!std::memcmp(broken.data(),out.data(),shell*sizeof(Instance)));
+                }
+            }
+            // Exclude the two haze quads and the independently moving sea.
+            assert(n==shell+water);
+            for(unsigned i=2;i<shell;++i)assert(out[i].x1<=520 || out[i].x0>520);
+            bool moved=std::memcmp(out.data(),initial.data(),shell*sizeof(Instance))!=0;
+            assert(moved==(state==3 && tick!=0));
+        }
+    }
+    printf("TRL1 pearl beacon peak %u / %u across both coasts and a full depth strip\n",peak,limit);
+}
+
 int main(){
     using namespace eidolith::lumen;
     skyShelves();
+    pearlBeacon();
     std::array<Instance,kTrailAllowance+1> out{};
     // The second bell and its route pennant use the existing TRL1 budget.
     unsigned bellPeak=0;

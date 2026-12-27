@@ -164,7 +164,7 @@ internal object LandmarkPaint {
                     2 -> wheel(mark.variant,wheelRunning)
                     3 -> lanterns(mark.variant)
                     4 -> net(mark.variant)
-                    5 -> wreck(mark.variant,mark.restored)
+                    5 -> wreck(mark.variant,mark.restored,mark.x<0)
                     6 -> bells(mark.variant,mark.restored)
                     7 -> crane(mark.variant,mark.known && mark.restored)
                     8 -> viaduct(mark.variant)
@@ -557,44 +557,109 @@ internal object LandmarkPaint {
 
         // Shoreward breakwater. The drowned beacon and its supports remain
         // strictly owned by TRL1, three columns offshore on the seabed.
-        private fun wreck(v:Int,lit:Boolean) {
+        private fun wreck(v:Int,lit:Boolean,west:Boolean) {
+            // The bank sign fixes the seaward end even when approaching
+            // from offshore. Mirror the stonework, never the wind.
+            fun cut(l:Int,y:Int,w:Int,h:Int,c:Int,low:Int=c) = box(if(west) -l-w else l,y,w,h,c,low)
             val top = 19+(v and 3)
-            val x = if(v<4) -6 else -4
-            box(x-5,-2,10,7,wall,dark)
-            box(x-4,5,8,7,edge,wall)
-            box(x-3,12,7,top-12,wall,dark)
-            box(x-2,12,6,3,roof)
-            box(x-4,5,2,7,trim,edge)
-            box(x-5,top,11,2,trim,dark)
-            box(x-3,top+2,7,4,dark)
-            box(x-2,top+2,5,4,if(lit) light else edge,if(lit) braid else roof)
-            box(x-4,top+6,9,1,roof)
-            box(x-2,top+7,5,2,trim,roof)
-            // Broken keel and listing mast.
-            box(0,0,11,2,wall,dark)
-            box(6,2,8,2,roof,wall)
-            box(11,4,5,2,edge,dark)
-            for (i in 0..4) box(3+i,2+2*i,2,2,edge,wall)
-            box(5,9,8,1,dark)
-            box(10,6,2,3,roof)
-            detail {
-                window(x,7)
-                box(x+1,top+2,1,4,dark)
-                for(i in 0..3) {
-                    box(i*3+2,1+i/2,1,1,trim)
-                    box(x-2,15+i,1,1,edge)
+            val x = if(v<4) -7 else -6
+            val copper = alpha or mix(dark,0x46a3a2,if(wet) .47f else .69f)
+            val salt = alpha or mix(trim,0xdbe9d4,.48f)
+            cut(x-6,-2,13,5,wall,dark)
+            when(v and 3) {
+                0 -> { // Whitewashed signal bands on a battered drum.
+                    cut(x-5,3,11,5,edge,wall)
+                    cut(x-4,8,9,5,salt,edge)
+                    cut(x-3,13,7,6,roof,wall)
+                    cut(x-3,16,7,3,salt,edge)
+                    cut(x+2,3,2,10,wall,dark)
+                    cut(x+1,13,2,6,faded(dark,.45f))
                 }
-                if(lit) box(x-5,top+1,11,7,faded(light,.2f))
+                1 -> { // Lantern carried on two riveted iron legs.
+                    cut(x-5,3,3,12,copper,dark)
+                    cut(x+3,3,3,12,copper,dark)
+                    cut(x-6,7,13,1,edge,dark)
+                    cut(x-6,13,13,2,trim,wall)
+                    cut(x-4,15,9,5,wall,dark)
+                    cut(x-3,18,7,2,copper,dark)
+                }
+                2 -> { // Squat floodgate and twin crenellated shoulders.
+                    cut(x-5,3,11,10,edge,wall)
+                    cut(x-6,11,13,3,copper,dark)
+                    cut(x-6,14,2,2,wall)
+                    cut(x+5,14,2,2,wall)
+                    cut(x-2,14,5,7,salt,edge)
+                    cut(x-1,3,3,5,dark)
+                }
+                else -> { // A sea arch cut through the foundations.
+                    cut(x-6,3,4,6,edge,wall)
+                    cut(x+3,3,4,6,edge,wall)
+                    cut(x-5,9,11,4,trim,wall)
+                    cut(x-2,13,5,9,copper,dark)
+                    cut(x-4,16,9,2,roof,wall)
+                    cut(x-3,20,7,2,copper,dark)
+                }
+            }
+            // Rotating return on the glass only while the beacon is paid
+            // and both footings stand. Tick zero parks it in reduced motion.
+            cut(x-5,top,11,2,trim,dark)
+            cut(x-3,top+2,7,4,dark)
+            cut(x-2,top+2,5,4,if(lit) light else copper,if(lit) copper else dark)
+            val gleam = x+if(lit) 1.9f*cos((tick%240)*(Math.PI/120)).toFloat() else -1f
+            shape(if(west) -gleam-1f else gleam,top+2f,1f,4f,if(lit) alpha or 0xfffee0 else dark)
+            cut(x-4,top+6,9,1,roof)
+            cut(x-3,top+7,7,2,trim,roof)
+            // The listing mast or high ship's prow points to the sea.
+            cut(-1,0,12,2,wall,dark)
+            cut(6,2,8,2,roof,wall)
+            cut(11,4,5,2,edge,dark)
+            if(v<4) {
+                for(i in 0..3) cut(3+i,2+3*i,2,3,wall,dark)
+                cut(4,12,10,1,dark)
+                cut(8,9,5,3,roof,wall)
+                cut(9,7,2,2,edge,roof)
+            } else {
+                cut(13,6,2,4,copper,dark)
+                cut(12,10,4,2,trim,wall)
+                cut(11,8,2,2,copper,dark)
+                for(i in 0..3) cut(1+3*i,2+i/2,2,3+2*i-i/2,wall,dark)
+            }
+            detail {
+                cut(x-1,top-4,3,3,dark)
+                cut(x,top-3,1,2,if(lit) light else edge)
+                cut(x-5,top+1,11,1,salt)
+                cut(x-3,top+7,7,1,copper)
+                for(i in 0..3) {
+                    cut(2+3*i,1+i/2,1,1,trim)
+                    cut(x-5+3*i,1,2,1,copper)
+                }
+                // The bell salvors tied to the yard or the end of the prow.
+                val hook=if(v<4)13 else 14
+                val lip=if(v<4)8 else 7
+                cut(hook,lip,1,4,dark)
+                cut(hook,lip,1,2,trim,wall)
+                cut(hook-1,lip-1,3,1,salt,trim)
+                if(lit) cut(x-4,top,9,8,faded(light,.13f))
             }
             fine {
-                for (i in 0 until 7) {
-                    box(x-3+i,top+2,1,1,trim)
-                    box(x-2+i,1+i%3,1,1,edge)
-                    box(1+i*2,1+i/2,1,1,dark)
+                for(s in -1..1 step 2) {
+                    cut(x+s*5,top+2,1,2,wall)
+                    cut(x+s*4-1,top+4,3,1,edge)
+                    cut(x+s*3,top+2,1,4,trim,dark)
+                    cut(x+s*4,3,1,4,trim,edge)
                 }
-                if(lit) box(x-8,top,17,9,faded(light,.09f))
+                for(i in 0..3) {
+                    cut(x-5+3*i,2,2,1,edge)
+                    cut(1+3*i,1+i/2,1,1,dark)
+                    if(v<4) cut(3+i,4+3*i,1,1,trim)
+                    else cut(1+3*i,4+2*i,2,1,edge)
+                }
+                cut(11,5,5,1,salt,edge)
+                if(lit) cut(x-8,top+2,17,4,faded(light,.09f))
             }
-            flag(x+1,top+9)
+            // Fly from the eastern cap rail. On a compact screen the
+            // lowered cloth then clears the whole working Fresnel lens.
+            flag((if(west) -x else x+1)+3,top+9)
         }
 
         // The low vane's banner rises nearly eight tiles. Keep that entire

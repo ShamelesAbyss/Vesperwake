@@ -112,6 +112,7 @@ internal object TrailJournalChecks {
         horizonReports()
         LandmarkPaintChecks.verify()
         BellPaintChecks.verify()
+        WreckPaintChecks.verify()
         WindCrossingChecks.verify()
         val ink=LandmarkInk()
         for(v in 0..7) {
