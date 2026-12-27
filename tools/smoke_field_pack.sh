@@ -28,7 +28,9 @@ if ! timeout --kill-after=5s 150s adb shell am instrument -w -r -e scenario fiel
     || ! grep -Fq FIELD_PACK_ANDROID_PASS evidence/field-pack/instrumentation.txt \
     || ! grep -Fq 'INSTRUMENTATION_CODE: -1' evidence/field-pack/instrumentation.txt; then
     field_diagnostic exec-out run-as "$pkg" cat files/genesis-field-pack.png > evidence/field-pack/unqualified.png || true
-    field_diagnostic logcat -d -t 1000 > evidence/field-pack/logcat.txt || true
+    field_diagnostic shell dumpsys window windows > evidence/field-pack/windows.txt || true
+    field_diagnostic exec-out screencap -p > evidence/field-pack/diagnostic-screen.png || true
+    field_diagnostic logcat -d -t 3000 > evidence/field-pack/logcat.txt || true
     exit 1
 fi
 field_adb exec-out run-as "$pkg" cat files/genesis-field-pack.png > evidence/field-pack/field-pack.png

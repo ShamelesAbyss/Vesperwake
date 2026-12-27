@@ -19,9 +19,14 @@ jobs:
           gradle-version: '8.11.1'
       - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd
       - run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+      # This compatibility route drives Craft → Fieldwork from a fresh
+      # standard debug expedition. Default Nightfall opens the title over
+      # the field and uses Pack instead. Match the Android foundation job.
+      - run: bash tools/build_debug_eidolith.sh
       - run: |
-          gradle --no-daemon :app:assembleDebug :app:assembleDebugAndroidTest
+          gradle --no-daemon -PvesperDebugX64=true :app:assembleDebug :app:assembleDebugAndroidTest
           mkdir -p evidence/field-pack
+          python3 tools/verify_apk.py app/build/outputs/apk/debug/app-debug.apk --build-tools "$ANDROID_HOME/build-tools/35.0.0" --debug-x86-64 --kind debug --result evidence/field-pack/apk-qualification.json
           cp app/build/outputs/apk/debug/app-debug.apk evidence/Vesperwake-debug.apk
           cp app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk evidence/Vesperwake-instrumentation.apk
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -33,8 +38,7 @@ jobs:
           target: default
           arch: x86_64
           profile: pixel_7
-          # Both retries lost ADB after gfxstream color-buffer errors. Use the
-          # emulator's supported software selector for this Canvas smoke only.
+          # Use the same software GPU selector as the foundation route.
           emulator-options: -no-window -gpu software -noaudio -no-boot-anim -camera-back none -no-snapshot
           disable-animations: true
           script: bash tools/smoke_field_pack.sh

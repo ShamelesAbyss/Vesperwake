@@ -5335,6 +5335,14 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         val t = blend(p)
         var shownBuild:BuildPreview?=null
         var shownAim:MobileIntent?=null
+        // Optional debug observers read this particular submission, never the
+        // next simulation snapshot. Publish only after its native present.
+        val wispProbe=if(BuildConfig.DEBUG) WispFrameProbe.current() else null
+        var drawnWisps=0
+        var litWisps=0
+        var armedWisp=false
+        var buildAction=""
+        var shownCommit:BuildCommitNotice?=null
         val playerX=p.x0+(p.x-p.x0)*t; val playerY=p.y0+(p.y-p.y0)*t
         val shake=huntFeedback.recoil(p.road,controlProfile.reduceWeatherMotion || menuGate.open)
         val cx=playerX+p.look.x+shake; val cy=playerY+p.look.y-shake*.45
@@ -5467,8 +5475,23 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     val tx=mx+(w.x-cx).toFloat()*u
                     val ty=my+(w.y-cy).toFloat()*u
                     if(tx<-u || tx>width+u || ty<-u || ty>height+u) continue
+                    val before=if(BuildConfig.DEBUG) vkFgBatch.count else 0
                     vkFgBatch.pixelDisc(tx,ty,u*(if(w.settled) 0.42f else 0.28f),0x66ffe7a8)
                     vkFgBatch.pixelDisc(tx,ty,u*0.16f,0xfffff6d6.toInt())
+                    if(BuildConfig.DEBUG && wispProbe!=null && vkFgBatch.count-before==4 &&
+                        tx>=0f && tx<width && ty>=0f && ty<height) {
+                        // Two complete discs, in a visible air cell. The low
+                        // nibble is the actual light submitted to Vulkan.
+                        val col=floor(w.x).toInt()-p.left
+                        val row=floor(w.y).toInt()-p.top
+                        if(col in 0 until cols && row in 0 until rows) {
+                            val i=row*cols+col
+                            if(terrainCells[i]==Tile.AIR.ordinal) {
+                                drawnWisps++
+                                if(w.settled && (vkLightLevels[i].toInt() and 15)>=CaveLight.WISP) litWisps++
+                            }
+                        }
+                    }
                 }
                 // Landmark
                 p.landmark?.let { mark ->
@@ -5675,6 +5698,12 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             else if(drawMode==Tile.AIR) {
                 if(p.upgraded) "Mossbound pick · Hold Use to mine" else "Aim at a block and hold Use"
             } else BuildTargetText.hint(drawMode,buildStock,shownBuild?.status)
+            // The action is independent of the spoken hint (suppressed under
+            // menus) and any transient placement receipt overlaid on it.
+            if(BuildConfig.DEBUG) {
+                buildAction=action
+                armedWisp=wispArmed
+            }
             val holdHint=when {
                 drawnHeldStamp!=null -> "Aim held · Use once"
                 heldVisible && (shownBuild==null || shownBuild?.status==PlacementStatus.OCCUPIED ||
@@ -5824,7 +5853,10 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                         val sy=if(base<=ceiling)desired.coerceIn(base,ceiling)
                             else maxOf(base,my+u*2.5f).coerceAtMost(height*.79f)
                         vkFgBatch.rect(x-gap,sy-gap,x+length+gap,sy+em+gap,0xcb19152b.toInt(),crit)
+                        val before=if(BuildConfig.DEBUG) vkFgBatch.count else 0
                         vkFgBatch.text(gAtlas,status,x,sy,em,0xffefe0cc.toInt(),crit)
+                        if(BuildConfig.DEBUG && committed!=null && status==committed.label.visual &&
+                            vkFgBatch.count-before==status.count { it!=' ' }) shownCommit=committed
                     }
                     if(road!=null && (road.verb!=0 || road.extra) && !p.exhausted && p.bell?.site==null &&
                         motionContextCurrent && atPlayerCamera() && !lumenOverlay.isOpen) {
@@ -5912,6 +5944,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 onVulkanProofChanged(true)
             }
             if(BuildConfig.DEBUG) {
+                wispProbe?.set(DrawnWispFrame(p.clockTicks,p.lumen,armedWisp,p.wisps.size,drawnWisps,litWisps))
                 @Suppress("UNCHECKED_CAST")
                 val proof=getTag(R.id.vesper_prisma_proof) as? AtomicReference<DrawnPrisma>
                 // The proof may outlive the next raster. Keep the app-owned
@@ -5942,11 +5975,11 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                         shownBuild?.status,
                         p.clockTicks,
                         when(mode) { Tile.EARTH->p.earth; Tile.MOSS->p.moss; Tile.STONE->p.stone; Tile.LUMEN->p.lumen; else->0 },
-                        lastBuildHint.orEmpty(),
-                        p.committedBuild?.tick,
-                        p.committedBuild?.let { it.receipt===PlacementResult.Placed },
-                        (p.committedBuild?.receipt as? PlacementResult.Rejected)?.status,
-                        p.committedBuild?.label?.visual
+                        buildAction,
+                        shownCommit?.tick,
+                        shownCommit?.let { it.receipt===PlacementResult.Placed },
+                        (shownCommit?.receipt as? PlacementResult.Rejected)?.status,
+                        shownCommit?.label?.visual
                     )
                 )
                 drawnStep = p.step?.let { step ->
