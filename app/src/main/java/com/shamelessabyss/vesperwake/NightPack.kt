@@ -47,6 +47,7 @@ internal class NightPack(
 
     private enum class Tab { PACK, GEAR, CRAFT, STORAGE, HUNTS }
     private enum class Leaf(val title:String) {
+        JOURNAL("Expedition Journal"),
         MORE("Destinations"),SHELVES("Categories"),SPELLS("Hunt skills"),SHOP("Market"),KILN("Wayfire kiln"),PULSE("Field report")
     }
     private var leaf:Leaf?=null
@@ -206,7 +207,7 @@ internal class NightPack(
             nav.add(next)
         }
         nav.add(button("Map"){ onAction(Action.MAP) })
-        nav.add(button("Journal"){ onAction(Action.JOURNAL) })
+        nav.add(button("Journal"){ showExpeditionJournal() })
         nav.add(button("Links"){ if(leaf!=null)closeLeaf(); assigning=null; showLinks=!showLinks; drawLinks() })
         root.full(header)
         root.full(rail(shortcuts).apply { isFillViewport=true })
@@ -483,6 +484,7 @@ internal class NightPack(
                 }
                 if(counts.isEmpty())content.full(text("Clear your other filters to see more items.",teal))
             }
+            Leaf.JOURNAL -> drawJournal()
             Leaf.SPELLS -> drawArts()
             Leaf.SHOP -> drawMarket()
             Leaf.KILN -> drawKiln()
@@ -638,7 +640,12 @@ internal class NightPack(
     fun showStores(snapshot:NightStores) {
         if(!window.isShowing) return
         stores=snapshot
-        if(tab==Tab.STORAGE || leaf==Leaf.SHOP) rebuild()
+        if(leaf==Leaf.JOURNAL) {
+            val scroll=body.scrollY
+            val seen=journalPage
+            rebuild()
+            body.post { if(window.isShowing && leaf==Leaf.JOURNAL && journalPage==seen)body.scrollTo(0,scroll) }
+        } else if(tab==Tab.STORAGE || leaf==Leaf.SHOP) rebuild()
     }
 
     private fun drawStorage() {
@@ -775,6 +782,8 @@ internal class NightPack(
             body.scrollTo(0,0)
             return
         }
+        if(tab==Tab.PACK && journal()?.introduction==true)
+            listColumn.full(badgeButton("First steps · The Chime",nightToolArt(Tile.STONE)){ showExpeditionJournal() })
         if(tab==Tab.PACK && !split && page!=null) listColumn.full(text(supplies(page),teal))
         val topFilters=tab==Tab.GEAR && hasBook && !split
         if(topFilters) content.full(filters())
@@ -804,6 +813,60 @@ internal class NightPack(
         drawCards()
         if(split || tab==Tab.GEAR) drawHero()
         body.scrollTo(0,0)
+    }
+
+    private var journalPage=TrailJournal.Page.NOW
+    private fun journal()=TrailJournal.read(road,stock,stores,guide)
+
+    fun showExpeditionJournal() {
+        if(journal()==null) {
+            onAction(Action.JOURNAL)
+            return
+        }
+        journalPage=TrailJournal.Page.NOW
+        openLeaf(Leaf.JOURNAL)
+    }
+
+    private fun drawJournal() {
+        val entries=journal() ?: return
+        content.full(text(entries.line,teal,15f,true))
+        content.full(wrapActions(line().apply {
+            for(section in TrailJournal.Page.entries) addView(button(section.title,section==journalPage) {
+                journalPage=section
+                rebuild()
+            })
+            addView(button("Field notes"){ onAction(Action.JOURNAL) }.apply {
+                contentDescription="Open the original field journal, echoes and workshop notes."
+            })
+        }))
+        for(note in entries.entries(journalPage)) content.full(stack().apply {
+            setPadding(dp(6),dp(4),dp(6),dp(8))
+            background=VesperSurface(owner,VesperSurface.Kind.PAGE)
+            full(heading(note.title).apply {
+                if(android.os.Build.VERSION.SDK_INT>=28)isAccessibilityHeading=true
+                setCompoundDrawablesRelative(icons.badge(note.badge,dp(26)),null,null,null)
+                compoundDrawablePadding=dp(8)
+            })
+            full(text(note.text,white,15f))
+            if(note.links.isNotEmpty())full(wrapActions(line().apply {
+                for(link in note.links)when(link) {
+                    is TrailJournal.Link.Work->if(road!=null && canVisit && page!=null &&
+                        (link.tab in 0 until page.tabCount || link.tab==6)) {
+                        val label=if(link.tab==6)"Camp" else RootsPanel.tabs[link.tab]
+                        addView(button("Open $label"){ onRoad(road.session,link.tab) })
+                    }
+                    is TrailJournal.Link.Recipe->stock.formula(link.plan.key)?.let {
+                        val item=formula(it)
+                        addView(button("Recipe · "+item.name){ inspect(item) })
+                    }
+                    is TrailJournal.Link.Hunt->addView(button("Hunt · "+HuntNotes.routes[link.id-1].title) {
+                        showHuntPage(id=link.id)
+                    })
+                    TrailJournal.Link.Defense->addView(button("Defense"){ showHuntPage(1) })
+                    TrailJournal.Link.Map->addView(button("Map"){ onAction(Action.MAP) })
+                }
+            }))
+        })
     }
 
     private fun showHuntPage(section:Int=0,id:Int=0) {
@@ -879,6 +942,7 @@ internal class NightPack(
                     content.full(button("Next hunt · "+next.title) { showHuntPage(id=next.id) })
                 }
                 content.full(text("Stay by an open seam and watch for a glint. Mine a ripe stone orchid for a ward or a vine on soil for health. Both grow faster after the sixth seal. A placed Lumen contains the seam within two tiles.",teal))
+                guide.harvest()?.let { content.full(text(it,golden)) }
                 val ordered=HuntNotes.routes.sortedByDescending { it.id==guide.station }
                 val choices=ordered.map { route ->
                     val state=guide.status(route.id)

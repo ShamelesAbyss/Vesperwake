@@ -137,6 +137,29 @@ internal class HuntGuide(road:WaterRoad?,private val stock:BackpackCatalog.Snaps
         return HuntNotes.routes[suggested-1]
     }
 
+    fun band(route:HuntRoute):String? {
+        if(idle==null || SeamGarden.bearingTarget(idle)!=route.id)return null
+        val dx=idle[13]
+        return when {
+            dx==0->"You are in the band."
+            dx<0->"The band is ${-dx} tiles west."
+            else->"The band is $dx tiles east."
+        }
+    }
+
+    fun harvest():String? {
+        if(idle==null || idle[22] and 8==0)return null
+        val violet=claimed(7) && !absent(7)
+        val gold=claimed(8) && !absent(8)
+        if(!violet && !gold)return null
+        return buildList {
+            if(violet)add("Mine a ripe violet orchid in stone for one crystal.")
+            if(gold)add("Mine a ripe gold vine in soil for one amber.")
+            if(violet && gold && blight==3)add("A ripe surface bloom on a contested bank gives both.")
+            add("Kit holds five of each. Leave space before you mine.")
+        }.joinToString(" ")
+    }
+
     fun directions(route:HuntRoute):String {
         if(absent(route.id))return if(route.id==7)
             "This world has Gilded Rot. Track the Saint of Wax for Golden Marrow and the Marrow Bow."
@@ -148,14 +171,7 @@ internal class HuntGuide(road:WaterRoad?,private val stock:BackpackCatalog.Snaps
             route.id==8->"Choose Chime / Rot on Trail for 3 stone. "
             else->"First, spend 3 stone on either Chime choice in Trail. "
         }
-        val band=if(idle!=null && SeamGarden.bearingTarget(idle)==route.id) {
-            val dx=idle[13]
-            when {
-                dx==0->"You are in the band. "
-                dx<0->"The band is ${-dx} tiles west. "
-                else->"The band is $dx tiles east. "
-            }
-        } else ""
+        val band=band(route)?.plus(" ").orEmpty()
         val refuge=when {
             blight!=3 -> ""
             route.id==7 -> "In Convergence, seek the crystal chamber or a dry contested bank. "

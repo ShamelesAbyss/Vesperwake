@@ -1,0 +1,194 @@
+// SPDX-License-Identifier: Apache-2.0
+package com.shamelessabyss.vesperwake
+
+import com.shamelessabyss.vesperwake.core.BackpackCatalog
+import com.shamelessabyss.vesperwake.core.BackpackCatalog.Plan
+import com.shamelessabyss.vesperwake.core.Tile
+
+/** One paused publication. A link navigates to another view. It never carries
+ * a command, prices, a native revision, or a second copy of world history. */
+internal class TrailJournal private constructor(
+    private val road:WaterRoad,private val p:IntArray,private val panel:RootsPanel,
+    private val stock:BackpackCatalog.Snapshot,private val stores:NightStores?,private val guide:HuntGuide
+) {
+    enum class Page(val title:String) { NOW("Next step"), GUIDE("Field guide"), RECORD("Discoveries") }
+    sealed interface Link {
+        data class Work(val tab:Int):Link
+        data class Recipe(val plan:Plan):Link
+        data class Hunt(val id:Int):Link
+        data object Map:Link
+        data object Defense:Link
+    }
+    data class Note(val title:String,val text:String,val badge:Int,val links:List<Link> = emptyList())
+
+    companion object {
+        fun read(road:WaterRoad?,stock:BackpackCatalog.Snapshot,stores:NightStores?,guide:HuntGuide):TrailJournal? {
+            if(road==null || !road.expedition || road.session<=0)return null
+            val panel=road.roots ?: return null
+            if(panel.p.size!=28 || panel.p[0]!=RootsPanel.QUERY || panel.p[7] !in 1..100)return null
+            val p=road.wild ?: return null
+            if(p.size!=28 || p[0]!=0x574c4431 || p[14]!=0 || p[26]==90 || p[24] !in 0..3)return null
+            // Between call and first warning WLD1 already holds health and
+            // arena coordinates. Never turn an incomplete page into a story.
+            if(p[12]!=RootsPanel.victoryMask(p) || p[23]!=Integer.bitCount(p[12] and 255))return null
+            if(p[22] and 1==0 && p[12]!=0 || p[22] and 1!=0 && p[24]==0)return null
+            if(p[24]==1 && p[12] and 128!=0 || p[24]==2 && p[12] and 64!=0)return null
+            if(p[22] and 16!=0 && NightfallEnding.read(p)==null)return null
+            return TrailJournal(road,p,panel,stock,stores,guide)
+        }
+    }
+
+    private val awakened=p[22] and 1!=0
+    private val river=panel.tabCount==6
+    private val stone=stock.material(Tile.STONE)?.count ?: 0
+    private val earth=stock.material(Tile.EARTH)?.count ?: 0
+    private val claim=NightfallEnding.read(p)
+    private val stoneIcon=nightToolArt(Tile.STONE)
+    private val mossIcon=nightToolArt(Tile.MOSS)
+    private val lampIcon=nightToolArt(Tile.LUMEN)
+    private val survey=road.sites?.takeIf { it.mask in 0..511 }
+    private val known=survey?.let { sheet ->
+        sheet.places.filter { it.code in '1'..'9' && sheet.mask and (1 shl (it.code-'1'))!=0 }.distinctBy { it.code }
+    }.orEmpty()
+    val introduction get()=!awakened
+    val line get()=road.region+"   ·   "+if(awakened)guide.heading()
+        else if(p[24]==0)"The first Chime" else SeamGarden.name(p[24])
+
+    fun entries(page:Page)=when(page) {
+        Page.NOW -> now()
+        Page.GUIDE -> guidebook()
+        Page.RECORD -> record()
+    }
+
+    private fun chime():Note {
+        val links=mutableListOf<Link>()
+        val press=stock.formula(Plan.PRESS_STONE.key)
+        val short=(3-stone).coerceAtLeast(0)
+        val ready=when(p[24]) {
+            0->road.slot(4)==81 && road.slot(5)==82
+            else->road.slot(4)==99
+        }
+        val step=when {
+            short==0 && ready && p[24]==0 ->
+                "On Trail, spend 3 stone once. Chime / Null binds this world to the Hollow Choir. Chime / Rot binds it to the Saint of Wax. The choice is permanent."
+            short==0 && ready ->
+                "Open Trail and tap Awaken Chime. It costs 3 stone and opens lift and boss calls. This world keeps "+SeamGarden.name(p[24])+"."
+            short==0 -> "Return to Trail and check the live Chime offer before spending your stone."
+            else -> {
+                if(press!=null)links.add(Link.Recipe(press.plan))
+                val batches=minOf(short,press?.maxBatch ?: 0)
+                val pressNow=if(batches>0)"You can press $batches stone now. " else ""
+                val dig=when(road.slot(3)) {
+                    80->"Trail offers Cut down here."
+                    95->"Center yourself over a tile before cutting down."
+                    else->"Aim the pick at exposed stone below the soil."
+                }
+                val needed=short*2-earth
+                val extra=if(needed>0)" Mine $needed more earth to press all the missing stone." else ""
+                "$dig ${pressNow}Two earth make one stone.$extra"
+            }
+        }
+        links.add(Link.Work(0))
+        return Note(if(short==0)"Wake the Chime" else "Gather stone   ·   $stone of 3",step,stoneIcon,links)
+    }
+
+    private fun now()=buildList {
+        if(!awakened) {
+            add(chime())
+            add(Note("Leave a way back","Select the pick in the hotbar. Aim into the ground and hold Use. Cut steps down the side of the shaft. Select earth to place a foothold if you get stuck.",0))
+            add(Note("After the Chime","Keep one more stone for the Reed Regent. A call starts the fight. Taking the relic spends the stone.",1,listOf(Link.Hunt(1))))
+        } else if(claim!=null) {
+            add(Note(claim.title,"All relics claimed. Open Pause to read your ending. The land stays open for building and rematches.",lampIcon))
+        } else guide.next?.let { hunt ->
+            val here=guide.station==hunt.id
+            val next=when {
+                here && p[26]==85 -> "The call is ready here. Choose Call on Trail. Keep the offering until you take the relic."
+                here -> "You found the site. Check the offering below and wait for Call on Trail."
+                else -> guide.directions(hunt)
+            }
+            add(Note(hunt.title,next,1,listOf(Link.Hunt(hunt.id),Link.Work(0))))
+            val recipes=guide.recipes(hunt).map { Link.Recipe(it.plan) }
+            add(Note(guide.supplyHeading(hunt),guide.supplies(hunt).joinToString("\n"),stoneIcon,recipes))
+            if(hunt.id==1)add(Note("Against the Regent","Deflect the Snare and ground the Thorns. Aim at the gold mark, then strike the open core. The Marsh Seal unlocks riding.",6,listOf(Link.Defense)))
+        }
+        if(awakened && p[24]==3 && p[12] and 192!=192) {
+            val open=(7..8).filterNot(guide::claimed)
+            val text=if(SeamGarden.contested(p)) {
+                val local=if(SeamGarden.echo(p))"The Choir holds this bank." else "The Saint holds this bank."
+                "$local Rain and water favor gold. Dry ground favors violet. A lamp keeps both at bay."
+            } else open.joinToString("\n") { id ->
+                val target=HuntNotes.routes[id-1]
+                val site=if(id==7)"crystal chamber" else "orchard"
+                target.title+" · "+(guide.band(target) ?: "Seek the $site.")
+            }
+            add(Note("The two territories",text,if(7 in open)22 else 23,open.map { Link.Hunt(it) }))
+        }
+        if(river)guide.harvest()?.let { add(Note("The ripe seam",it,if(guide.claimed(7))18 else 19,listOf(Link.Work(5)))) }
+        stores?.dropped?.let { pack ->
+            add(Note("Lost pack","A pack waits at ${pack.x}, ${pack.y}. Stand beside it and open Market to check recovery.",0,listOf(Link.Map,Link.Work(3))))
+        }
+        val clue=when(road.regionId) {
+            1->SiteClue.MARSH
+            3->SiteClue.FIR
+            4->SiteClue.WIND
+            5->SiteClue.VAULT
+            6->SiteClue.GLASS
+            7->SiteClue.WRECK
+            8->SiteClue.DAWN
+            else->SiteClue.SEAM
+        }
+        if(survey!=null) {
+            val next=(listOf(clue)+SiteClue.entries).firstOrNull { survey.mask and (1 shl (it.code-'1'))==0 }
+            if(next!=null)add(Note("Optional   ·   "+next.sign,next.note,mossIcon))
+        }
+    }
+
+    private fun guidebook()=buildList {
+        val timber=panel.p[8]
+        val axe=when {
+            panel.page !in 0..1->"Open Grove on solid ground."
+            panel.p[9]!=0->"Your axe is ready."
+            panel.p[23]==7->"Choose Make axe in Grove."
+            else->"Collect Branch, Bark cord and Flake in Grove, then Make axe."
+        }
+        add(Note("Fell and replant   ·   $timber timber","$axe Chop near a trunk. Let it fall and take the logs. Plant on open ground, then stand clear as the seedling grows.",mossIcon,listOf(Link.Work(1))))
+        val home=stores?.home
+        val shelter=when(home?.label) {
+            "Home"->"Your home is at ${home.x}, ${home.y}. Use one timber to rest. Add one moss for stew."
+            "Repair home"->"Your home at ${home.x}, ${home.y} needs repairs. Return and check the Build offer in Camp."
+            else->"Stand on three level, dry tiles away from spawn and trees. A bare site needs six timber and three earth. Open Camp, then Build and Set home."
+        }
+        add(Note("A roof before night",shelter,nightToolArt(Tile.EARTH),listOf(Link.Work(6),Link.Work(1))))
+        val pick=stock.formula(Plan.MOSSBOUND_PICK.key)
+        if(stock.equippedPick==BackpackCatalog.Tool.FIELD_PICK && pick!=null) {
+            val cost=pick.ingredients.joinToString("   ·   ") { "${it.tile.name.lowercase()} ${it.held}/${it.required}" }
+            add(Note("Mossbound pick","$cost\nIt cuts stone faster. Reserve three stone first if the Chime is still silent.",MOSSBOUND_BADGE,listOf(Link.Recipe(pick.plan))))
+        }
+        add(Note("Into the caves","Brace loose sand before digging. If sand traps you, open Dig and use Dig free. Carry a lamp and leave steps back to daylight.",0,listOf(Link.Work(2))))
+        if(river) {
+            val boards=stores?.stall?.boards
+            val inn=if(boards==null)"Set home in a cabin, then open Market inside and enter Loft." else
+                "At home   ·   $boards of 6 boards. "+LanternHouse.next(boards)+"."
+            add(Note("Lantern House","$inn Stow timber to welcome Wick, Ivy and Bran. Wick sells lamps. Ivy heals. Bran buys logs.",lampIcon,listOf(Link.Work(3),Link.Work(6))))
+            add(Note("A line in the water","At a fishing bank, open Market and cast. Wait for a bite. The catch costs one moss. Keep one log for Cook or reel for Lumen.",mossIcon,listOf(Link.Work(3))))
+            add(Note("A first weapon","In Kit, one timber and one stone make a reed spear. Equip it for reach. Draw your weapon to face patrols and sheathe it to mine again.",1,listOf(Link.Work(5),Link.Defense)))
+        }
+        add(Note("When the core opens","Move clear of the painted warning or follow Deflect or Ground on Trail. Strike the exposed core, then move close to the call site to take the relic.",6,listOf(Link.Defense)))
+    }
+
+    private fun record()=buildList {
+        val milestones=buildList {
+            if(awakened)add("Chime awakened   ·   "+SeamGarden.name(p[24]))
+            if(stock.equippedPick==BackpackCatalog.Tool.MOSSBOUND_PICK)add("Mossbound pick")
+            if(p[23]>=6)add("Ascension   ·   six seals")
+            if(claim!=null)add(claim.title)
+        }
+        add(Note("Your expedition",milestones.joinToString("\n").ifEmpty { "Your first Chime and relics will appear here." },lampIcon))
+        if(survey!=null) {
+            val places=known.joinToString("\n") { "${it.title}   ·   ${it.x}, ${it.y}" }
+            add(Note("Places found   ·   ${known.size} of 9",places.ifEmpty { "Walk into a landmark to record it on your map." },mossIcon,if(known.isEmpty())emptyList() else listOf(Link.Map)))
+        }
+        for(hunt in HuntNotes.routes)if(guide.claimed(hunt.id))
+            add(Note(hunt.relic+"   ·   "+hunt.title,hunt.benefit,1,listOf(Link.Hunt(hunt.id))))
+    }
+}

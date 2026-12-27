@@ -87,6 +87,7 @@ internal object AfflictionChecks {
             kit[15]=id
             check(HuntNotes.routes[dawnHunt(id)-1].title in page.kitStatus())
         }
+        TrailJournalChecks.verify()
         checkTiny541()
         checkSeams()
         println("AFFLICTIONS_PASS Chime, directions, two local palettes, contested tips, eight seals, both relic gates")
