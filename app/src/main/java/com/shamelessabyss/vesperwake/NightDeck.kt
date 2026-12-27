@@ -10,8 +10,53 @@ import com.shamelessabyss.vesperwake.core.MobileIntent
 import com.shamelessabyss.vesperwake.core.restore
 import android.view.ViewGroup
 import android.widget.Button
+import com.shamelessabyss.vesperwake.core.NightBox
 import com.shamelessabyss.vesperwake.core.NightLayout
 import com.shamelessabyss.vesperwake.core.nightLayout
+import com.shamelessabyss.vesperwake.core.overlaps
+
+/** Local brackets teach a recipe without naming the unreached chapel.
+ * Only a live HZN1 ride can change Jump to a brake. */
+internal enum class ReliquaryCue(val label:String,val spoken:String) {
+    NONE("",""),
+    STONE("Stone · 2 out, 3 up","Stone sockets are two tiles either side of center, three above the floor."),
+    LAMPS("Lumen · 2 out, 3 up","Lumen sockets are two tiles either side of center, three above the floor."),
+    WEIGHTS("Stone on floor two","Set stone in the brackets on the second floor for the lift."),
+    LIFT("Lift","Jump to rise in the clear shaft. Tap again to brake."),
+    BRAKE("Brake","Tap Jump to brake, tap again to resume. Steer out to land.");
+
+    val button get()=this==LIFT || this==BRAKE
+    companion object {
+        fun read(road:WaterRoad?,evading:Boolean):ReliquaryCue {
+            val root=road?.roots ?: return NONE
+            if(!road.expedition || road.session<=0 || root.dead || root.riding || root.crouched ||
+                root.hooked || road.skyNotice || road.verb==11 || evading)return NONE
+            val marks=road.landmarks
+            for(i in marks.indices) {
+                val mark=marks[i]
+                if(mark.slot!=1 || mark.archived)continue
+                // Rust can publish the winding room before either payment
+                // becomes public. Never infer a missing stone from a zero.
+                if(mark.windingFloor!=null && !mark.counterweights)return STONE
+                val survey=road.sites ?: return NONE
+                if(!mark.known || survey.mask and 2==0)return NONE
+                val room=survey.places.firstOrNull { it.code=='2' } ?: return NONE
+                if(room.x!=mark.x || room.y<=mark.y)return NONE
+                if(mark.lift && mark.restored && mark.counterweights && mark.bearing==0) {
+                    if(mark.ascending)return BRAKE
+                    if(mark.shaftRow>mark.y && mark.shaftRow<=room.y)return LIFT
+                }
+                if(survey.current!==room)return NONE
+                return when {
+                    !mark.restored -> LAMPS
+                    !mark.counterweights -> WEIGHTS
+                    else -> NONE
+                }
+            }
+            return NONE
+        }
+    }
+}
 
 /** Local coordinates already exclude cutouts, the folding hinge and gesture insets.
  * Empty space is never clickable. Android splits each pointer between its actual
@@ -61,6 +106,7 @@ internal class NightDeck(context:Context,private val portrait:HeroPreview,privat
     private var dodgeLeft=0
     private var dodgeSide=0
     private var evading=false
+    private var shaft=ReliquaryCue.NONE
     fun combat(road:WaterRoad?,resolve:Int,armed:Boolean=false,mode:Tile=Tile.AIR,lumen:Int=0,
                scene:LeviathanScene?=null,evade:EvadeState=EvadeState.HIDDEN,sight:MobileIntent?=null) {
         if(dial.update(sight,cursor,armed,tools))invalidate()
@@ -72,6 +118,15 @@ internal class NightDeck(context:Context,private val portrait:HeroPreview,privat
         tools[2].isSelected=armed && !cursor.locked
         if(health.update(road,resolve))invalidate()
         val state=road?.scenery
+        val nextShaft=ReliquaryCue.read(road,scene?.evading==true)
+        if(nextShaft!=shaft) {
+            shaft=nextShaft
+            jump.tooltipText=if(shaft.button)shaft.spoken else "Jump"
+            if(android.os.Build.VERSION.SDK_INT>=30)jump.stateDescription=shaft.spoken.takeIf { shaft.button }
+            if(shaft!=ReliquaryCue.NONE && !shaft.button && appearance.prompt!=0)
+                jump.announceForAccessibility(shaft.spoken)
+            invalidate()
+        }
         val worn=state?.worn ?: 0
         val casting=road?.duel==true
         val opening=road?.ember?.takeIf { casting }
@@ -177,6 +232,39 @@ internal class NightDeck(context:Context,private val portrait:HeroPreview,privat
         caption.alpha=(appearance.promptAlpha*2.55f).toInt()
         c.drawText(cue,cx,y-(caption.ascent()+caption.descent())*.5f,caption)
     }
+    private fun shaftCue(c:Canvas) {
+        if(shaft==ReliquaryCue.NONE || jump.visibility!=VISIBLE)return
+        val button=shaft.button
+        val unit=minOf(jump.width,jump.height).toFloat()
+        if(unit<=0f || !button && appearance.prompt==0)return
+        val d=density
+        caption.textSize=if(button)unit*.19f else 13*d
+        val half=caption.measureText(shaft.label)*.5f+if(button)unit*.055f else 7*d
+        val h=if(button)unit*.12f else 10*d
+        val cx:Float
+        val y:Float
+        if(button) {
+            // Both instructions fit inside the existing remappable control.
+            cx=jump.left+jump.width*.5f
+            y=jump.top+jump.height*.5f+unit*.211f
+        } else {
+            // Reserve the center beneath the playfield. Never hide another
+            // control, world action or notice when a custom belt occupies it.
+            val deck=deckBounds ?: return
+            cx=width*.5f
+            y=(if(deck.upper)height.toFloat() else tray.top.toFloat())-h-5*d
+            val box=NightBox((cx-half).toInt()-1,(y-h).toInt()-1,(2*half).toInt()+3,(2*h).toInt()+3)
+            if(box.x<0 || box.y<height*.6f || box.x+box.w>width || deck.boxes.any {it.overlaps(box)} ||
+                !notices.space.matches(deck) || notices.space.blocks(box))return
+        }
+        val alpha=if(button)jump.alpha else appearance.promptAlpha*.01f
+        caption.color=0xff19152b.toInt()
+        caption.alpha=(238*alpha).toInt()
+        c.drawRoundRect(cx-half,y-h,cx+half,y+h,h*.52f,h*.52f,caption)
+        caption.color=if(shaft==ReliquaryCue.BRAKE)0xffffcf79.toInt() else 0xff9cffe0.toInt()
+        caption.alpha=(255*alpha).toInt()
+        c.drawText(shaft.label,cx,y-(caption.ascent()+caption.descent())*.5f,caption)
+    }
     private fun rim(c:Canvas,v:Button,progress:Float=0f,ink:Int=0xff8bf8de.toInt()) {
         if(v.visibility!=VISIBLE || v.width<=0 || v.height<=0)return
         val x=v.left+v.width*.5f
@@ -240,7 +328,9 @@ internal class NightDeck(context:Context,private val portrait:HeroPreview,privat
         if(dodgeState==EvadeState.READY || dodgeSide!=0){
             saddleWing(canvas,-1);saddleWing(canvas,1)
         }
-        rim(canvas,jump)
+        rim(canvas,jump,if(shaft.button)1f else 0f,
+            if(shaft==ReliquaryCue.BRAKE)0xffffbf66.toInt() else 0xff8bf8de.toInt())
+        shaftCue(canvas)
         // Gold drains to ready, mint drains to the end of a parry opening.
         // Keep recovery visible on the inner rim if both clocks are active.
         val opening=ember

@@ -3702,7 +3702,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             rt.waterRoad(sid,EmberWindow.PAGE,0,RootsPanel.QUERY,rootsScratch)==0)
             EmberWindow.read(rootsScratch,wild) else null
         val marks=if(sites==null)emptyList() else world?.let { g ->
-            horizonWindow.sample(sid,g.clockTicks,floor(g.x).toInt(),g.terrainEpoch,sites.mask,g.isGrounded) { out ->
+            horizonWindow.sample(sid,g.clockTicks,floor(g.x).toInt(),g.terrainEpoch,sites.mask,g.isGrounded,
+                (g.y+.72).roundToInt()) { out ->
                 rt.waterRoad(sid,HorizonWindow.PAGE,0,RootsPanel.QUERY,out)==0
             }
         }.orEmpty()
@@ -5838,6 +5839,14 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     structures=vkBgBatch.attempted-issued
                     built=vkBgBatch.count-emitted
                     lost=vkBgBatch.dropped-dropped
+                } else if(sceneMatchesRaster && road!=null && road.landmarks.any { it.windingFloor!=null }) {
+                    val issued=vkBgBatch.attempted
+                    val emitted=vkBgBatch.count
+                    val dropped=vkBgBatch.dropped
+                    WindingHouse.draw(vkBgBatch,road,terrainCells,p.geology,p.lights,p.left,p.top,
+                        cols,p.x,p.y,originX,originY,u,if(canAnimateField && !weatherMotionReduced)
+                            p.clockTicks else 0L,detail?.vista ?: 800)
+                    aion.architecture(vkBgBatch.attempted-issued,vkBgBatch.count-emitted,vkBgBatch.dropped-dropped)
                 } else if(road?.sites?.current?.code=='2' && sceneMatchesRaster) {
                     val issued=vkBgBatch.attempted
                     val emitted=vkBgBatch.count
