@@ -108,8 +108,12 @@ def verified_discovery_row(wait, prefix, affliction=None):
     return int(count[1])
 
 
-def launcher_wait(tree):
+def launcher_wait(tree, *, count=0, elapsed=0.0):
     """Recognize only the stock English Pixel Launcher stall on an isolated AVD."""
+    # A second stock launcher dialog can cover the baseline even after
+    # its first Wait. Do not double-tap the same frame or extend a deadline.
+    if count not in (0, 1) or (count == 1 and elapsed < 5.0):
+        return None
     items = list(tree.iter("node"))
     if not items or any(n.get("package") != "android" for n in items):
         return None
@@ -192,9 +196,10 @@ def run(args):
             raise RuntimeError(f"adb {a[:3]} failed: {p.stderr} {p.stdout if not binary else b''}")
         return p.stdout
     permission_events=0
-    waited_for_launcher=False
+    launcher_waits=0
+    last_launcher_wait=0.0
     def nodes():
-        nonlocal permission_events, waited_for_launcher
+        nonlocal permission_events, launcher_waits, last_launcher_wait
         remote = "/data/local/tmp/vesperwake-signed-ui.xml"
         # A failed dump can leave a previous XML file behind on Android. Never use it.
         adb("shell","rm","-f",remote)
@@ -208,15 +213,15 @@ def run(args):
         # Dismiss this one system affordance on the verified disposable AVD only.
         if nightfall or getattr(args,"verify_upgrade",False):
             # The launcher can stall at emulator boot and cover the baseline.
-            # Wait once. Keep the original deadline and every gameplay check.
-            if not waited_for_launcher:
-                action=launcher_wait(tree)
-                if action is not None:
-                    l,t,r,b=xy(action)
-                    stage("Waiting once for the emulator's Pixel Launcher")
-                    waited_for_launcher=True
-                    adb("shell","input","tap",(l+r)//2,(t+b)//2)
-                    return []
+            now=time.monotonic()
+            action=launcher_wait(tree,count=launcher_waits,elapsed=now-last_launcher_wait)
+            if action is not None:
+                l,t,r,b=xy(action)
+                launcher_waits+=1
+                last_launcher_wait=now
+                stage(f"Waiting for the emulator's Pixel Launcher ({launcher_waits}/2)")
+                adb("shell","input","tap",(l+r)//2,(t+b)//2)
+                return []
             # Some AOSP images ask for the keyboard's contacts permission
             # when a text field first receives focus. Keep the test offline
             # and deny only this specific IME request on the disposable AVD.
