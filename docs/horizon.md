@@ -298,3 +298,23 @@ HZN1 is read-only RRT1 page 119. World identity plus Atlas slot identifies a sit
 The landmark renderer reserves whole shapes before decorating them and caps the pass at 396 quads. Regional remnants have a separate 224-quad limit and preserve 768 slots for subsequent field work. The field report counts actual submissions after distance culling. C++ scenery and Kotlin counters have different units and should be read separately.
 
 New castle interiors, permanent sighting history, city skylines and new boss loot remain future work. The nine existing sites provide the interactions listed above.
+
+## The drowned beacon
+
+The tall shore light marks a dry stance. The broken mast leans toward a real, submerged pearl three columns offshore. Follow the flag to Dreadtide Salvage and take one earth and one moss. Dive below the mast, move to the middle of the pier and wait for the ray to clear. **Bind pearl** fits a lamp in the western socket and leaves two Lumen in your pack. The light goes out if someone removes either support. The painted ribs and mast are scenery. The socket, floor, bank and water are world tiles.
+
+Use the **Pearl winch** to rise, then steer back to land. The winch needs a clear path overhead. At the original mark, cast into deep water. Wait for a late bite and check the line. Sea green means the light reaches the float. A late haul costs one moss and returns one copper ore. The neighboring bank charges the usual Lumen as well. Even with a bite on the line, a lost lamp cancels the old price. Check the new offer before hauling.
+
+| Tiny world | Marked bank | Binding | Back on shore | Copper haul |
+|---|---|---|---|---|
+| 51 | 384, 8 | East, five deep | 919 | 1,129 |
+| 70 | −384, 8 | West, four deep | 3,045 | 3,255 |
+| 117 | 384, 8 | East, six deep | 4,252 | 4,462 |
+
+The last two columns are simulation ticks in the automated walking test. On 51, harvest the moss and earth immediately west of the landing. On 117, keep two extra earth blocks for the ravine. On 5, the lamp can be picked back up from shore during a late bite. The original offer fails, the fresh one pays the full fare, and both results survive a cold reopen.
+
+![West coast at the working beacon](horizon/dreadtide-wide-pair.png)
+
+[East shore in portrait](horizon/dreadtide-tall-pair.png) · [Before and after repair](horizon/dreadtide-dives.png)
+
+These are offscreen Vulkan comparisons from the Rust routes on 51 and 70 with fixed daylight and a representative Surveyor. The HUD, canopy, animals and transition history are omitted. The wide dive crops the top of the tower. The body of the diver, pier and lamp remain readable. Terrain, lighting and foreground records matched across all 24 pairs.
