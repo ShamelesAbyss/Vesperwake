@@ -3,6 +3,9 @@
 //! tests earn their resources through ordinary player commands.
 use eidolith::{genesis::Size, vesper_world::VesperWorld, worldforge::WorldKey};
 
+#[path = "settlement/commissions.rs"]
+mod commissions;
+
 fn wait(w: &mut VesperWorld, ticks: i32) {
     for _ in 0..ticks {
         w.step_tick(0., false);

@@ -2,7 +2,11 @@
 
 ## APOTHEOSIS progress ledger
 
-**Current checkpoint** · [Twinroot 0.0.26](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.26) is stable. [Source](https://github.com/ShamelesAbyss/Vesperwake/commit/83d73c14060859497305cc8149319b046a150910) · [Signing](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52082873760) · [Signed upgrade from Stardrift](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52083501582). Local, public and Drive ARM64 SHA-256 is `8c17754f4cffafbed6ddefa5eec4517ded1a189f7e9247cb46d8304b823ab1c8`. [AION integration and limits](aion.md) · EIDOLITH `2fd856309ec4ab59da8cbd4d62896404790d1c62`.
+**Current checkpoint** · [Glasswake 0.0.27](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.27) is stable. [Source](https://github.com/ShamelesAbyss/Vesperwake/commit/1b98b52c0af15f42f0f9269724d03eb8237c2cd2) · [Signing](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52089647896) · [Signed upgrade from Twinroot](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52091278957). Local, public and Drive ARM64 SHA-256 is `454129387a9967b6e9be6de6c31656589a54a99a2a74e561eb83e505d74c1335`. [AION integration and limits](aion.md) · EIDOLITH `2fd856309ec4ab59da8cbd4d62896404790d1c62`.
+
+### Twinroot · milestones and evidence
+
+[Twinroot 0.0.26](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.26) was the previous release. [Source](https://github.com/ShamelesAbyss/Vesperwake/commit/83d73c14060859497305cc8149319b046a150910) · [Signing](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52082873760) · [Signed upgrade from Stardrift](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52083501582). Local, public and Drive ARM64 SHA-256 is `8c17754f4cffafbed6ddefa5eec4517ded1a189f7e9247cb46d8304b823ab1c8`. [AION integration and limits](aion.md) · EIDOLITH `2fd856309ec4ab59da8cbd4d62896404790d1c62`.
 
 ### Stardrift · milestones and evidence
 
@@ -33,6 +37,13 @@
 - `22e7047f` reproduces a one-life Hard run in the Rust simulation. Wren on seed 541 earns all ten seals, finishes all six Dawn Forge patterns, returns home and survives eight cold reads. The route ends on tick 38,485. It uses ordinary commands. It does not measure human difficulty or phone latency.
 - Host evidence covers 635 Rust tests including the added route, 15 extended checks, 184 save comparisons, Clippy, 20 native interface tests, ten controls tests and four album tests. Software Vulkan checked 1,488 motifs, 15 fills, 48 wet interfaces and 28 additional cuts. ARM64 compilation passed. The terrain atlas grows by 21 KiB. The Windows host JVM crashed compiling the combined test suite. A combined run with the host tests in interpreter mode passed all 37 cases across six suites.
 - Combined host layouts passed. Next verify the versioned ARM64 build, hosted Android routes, signed upgrade from Twinroot, saves and public download. Subsequent work covers home trades, additional dressed poses, legible ores and crafting, ecological companions, controllable purification and late-game transformation. Remaining scope includes adaptive creatures, underwater travel and habitat sound.
+
+### Hearth · home and field work after Glasswake
+
+- Branch `astra/apotheosis-hearth28` includes the Glasswake merge, version 28 and a pinned production upgrade from the published Glasswake APK. The local ARM64 assembly completed 116 tasks. All 126 Python regressions passed under Linux with LF script bytes from Git. The included Glasswake combined test run passed all 37 host cases across six suites with the local test JVM in interpreter mode.
+- `4da3e13a` and `346d618d` connect the real household roster, 80-second shifts, quotes and consent to Rust. From a safe registered home open Pack → Shop, choose a resident and review the request. Confirm a single order. The simulation rechecks the home, resident, shift, injury, stock and capacity. On Tiny Fatebound seed 541 the host command route traded supplies for copper, bought three lights and recovered to 100 HP. At tick 426 it reopened with a net gain of 249 copper and 29 lamps. No new save fields.
+- `18c9d102` aligns equipment with six new guard, strike and dodge poses and corrects grounded feet. `1ae81fe0` identifies exposed rock and actual pickups. Tool recipes scroll on small screens and explain shortages. The tier-zero message groups copper and iron as Metal. The renderer has no separate hint for these tool denials.
+- Integration passed 640 Rust tests, the 15 extended checks, 20 FFI tests, Clippy, 184 save comparisons and 11 local Android UI tests. Instrumentation compiled. Host Vulkan rendering checked the dressed poses. On the first Hearth tree the Android 15 Classic journey exercised LanternHouseJourney through ForgeJourney on seed 541, with all 22 capture hashes verified. The legacy Craft check did not pass on that tree. Keep the Nightfall gameplay proof separate from the standard debug compatibility job. Next, finish the version chain after Glasswake, check official upgrades and review the parallel home planner, trusted wildlife and sky layers.
 
 ### Deferred hardware validation
 

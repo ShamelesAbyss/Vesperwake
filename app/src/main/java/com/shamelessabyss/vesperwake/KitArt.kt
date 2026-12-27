@@ -4,15 +4,16 @@ package com.shamelessabyss.vesperwake
 /** The same 32 by 48 pose coordinates as HeroPixels. Read the native worn
  * mask only. A tool swing takes the hand back for the duration of the edit. */
 internal fun RootsPanel.outfit(b:LumenQuadBatch,x:Float,y:Float,u:Float,left:Boolean,frame:Int,busy:Boolean,
-    wild:IntArray?=null,animate:Boolean=true,pose:TrailPose=TrailPose.NORMAL):Boolean {
+    wild:IntArray?=null,animate:Boolean=true,pose:TrailPose=TrailPose.NORMAL,fieldRecovery:Int=0):Boolean {
     val scale=u/32f
     val bob=if(pose!=TrailPose.NORMAL) 0 else when(frame){5,9,12,13,19->-1;18->-2;21,23->1;22->3;else->0}
     // Both hands are on the winch. Stow the actual kit, retaining a
     // buckler on the pack. A long shaft already reaches the ground.
-    val stowed=busy || pose.rope
+    val stowed=pose.rope || (busy && !pose.combat)
     val useArt=b.artReady && !stowed
     val grip=when {
         stowed -> pose.chest
+        pose.combat -> pose.handY
         !pose.low || useArt && (worn.hasKit(1) || worn.hasKit(28)) -> 0
         else -> 3
     }
@@ -21,7 +22,8 @@ internal fun RootsPanel.outfit(b:LumenQuadBatch,x:Float,y:Float,u:Float,left:Boo
         val d=y+scale*(t+bob+grip)
         b.rect(a,d,a+w*scale,d+h*scale,c,LumenQuadBatch.FLAG_CRITICAL)
     }
-    if(useArt) ArsenalArt.draw(b,this,x,y+(bob+grip)*scale,scale,left,wild,animate)
+    if(useArt) ArsenalArt.draw(b,this,x,y+(bob+grip)*scale,scale,left,wild,animate,
+        if(pose==TrailPose.NORMAL || pose==TrailPose.LUNGE || pose==TrailPose.COIL) fieldRecovery else 0)
     return holding
 }
 
@@ -112,10 +114,11 @@ internal inline fun kitBlocks(worn:Int,busy:Boolean,foundry:Boolean=false,
         return false
     }
     if(worn.hasKit(6) && !foundry){
-        block(-17,-4,12,16,ink)
-        block(-16,-3,10,12,brass)
-        block(-14,0,6,6,ash)
-        block(-12,2,2,2,silver)
+        val shield=if(pose.guard)7 else -17
+        block(shield,-4,12,16,ink)
+        block(shield+1,-3,10,12,brass)
+        block(shield+3,0,6,6,ash)
+        block(shield+5,2,2,2,silver)
     }
     val bow=worn.hasKit(2) || worn.hasKit(23)
     if(bow || worn.hasKit(1) || worn.hasKit(13) || worn.hasKit(14) || worn.hasKit(15) ||

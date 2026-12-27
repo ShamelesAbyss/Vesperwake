@@ -3,6 +3,8 @@
 //! Their terms apply only at home. The original bank retains its own tariffs.
 use super::VesperWorld;
 
+mod commissions;
+
 // RRT1 Market bits 0..21 belong to recovery, the stall and the fishing line.
 const SHIFT: u32 = 22;
 
@@ -14,9 +16,15 @@ impl VesperWorld {
         if flags & 129 != 129 || self.roots.hearth.hp <= 0 {
             return Stall(0);
         }
+        self.occupied_stall().unwrap_or(Stall(0))
+    }
+
+    // A safe but empty loft can explain how to invite the first resident.
+    // The bank, an abandoned cabin and unsafe rooms have no resident page.
+    fn occupied_stall(&self) -> Option<Stall> {
         let mut loft = [0; 28];
         self.loft_frame(&mut loft);
-        Stall(if loft[13] == 1 { loft[9] } else { 0 })
+        (loft[13] == 1).then_some(Stall(loft[9]))
     }
 }
 

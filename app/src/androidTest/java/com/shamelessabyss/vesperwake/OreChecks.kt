@@ -1,0 +1,146 @@
+// SPDX-License-Identifier: Apache-2.0
+package com.shamelessabyss.vesperwake
+
+import android.content.Context
+import android.view.View
+import android.view.ViewGroup
+import android.widget.Button
+import android.widget.CheckBox
+import android.widget.TextView
+import com.shamelessabyss.vesperwake.core.*
+
+/** Widget and transaction checks, detached from the active world and its saves. */
+internal object OreChecks {
+    fun verify(context:Context) {
+        val rock=Tile.STONE.ordinal
+        val cells=intArrayOf(0,rock,0,rock,rock,rock)
+        fun lights(i:Int)=PrismaVisibilityMask(BooleanArray(6){it==i})
+        check(!MineFace.exposed(cells,3,3,lights(2))) // row wrap
+        check(!MineFace.exposed(cells,3,3,lights(4))) // lit rock is not exposed air
+        check(MineFace.exposed(cells,3,3,lights(0)))
+        val river=IntArray(28).apply {
+            this[0]=RootsPanel.QUERY
+            this[9]=1
+            this[10]=1 shl 21
+            this[16]=22
+            this[21]=-17
+        }
+        fun face(x:Int=-17,y:Int=22,lit:Boolean=true,tag:Int=(19 shl 3) or rock)=
+            MineFace.caption(Tile.STONE,tag.toByte().toInt() and 255,lit,0,x,y,river)
+        check(face()=="Flint + Stone  /  Hold Use" && face(lit=false)==null)
+        check(face(-18)=="Basalt  /  Yields Stone" && face(y=23)==face(-18))
+        river[10]=1 shl 22
+        check(face()?.startsWith("Basalt")==true && face(y=23)?.startsWith("Flint")==true)
+        river[0]=0
+        check(face(y=23)?.contains("Flint")==false)
+        check(face(tag=(31 shl 3) or rock)=="Stone  /  Hold Use") // host alone cannot identify ore
+        check(face(tag=(19 shl 3) or Tile.MOSS.ordinal)=="Stone  /  Hold Use")
+        check(MineFace.caption(Tile.LUMEN,4,true,OreVisibility.HIDDEN,0,0,null)==null)
+        check(MineFace.caption(Tile.LUMEN,4,true,OreVisibility.INSTALLED,0,0,null)?.startsWith("Placed")==true)
+        check(MineFace.caption(Tile.BEDROCK,0,true,0,0,0,null)==null)
+        check(MineralStock.read(intArrayOf(3,0,0,0),0)==null && MineralStock.read(IntArray(3),0)==null)
+        check(MineralStock.read(intArrayOf(1,0,-1,0),0)==null && MineralStock.read(IntArray(4),8193)==null)
+
+        fun hit(before:IntArray,after:IntArray,result:MineResult=MineResult.MINED,fast:Boolean=false,
+                stone:Int=1,gain:Int=1):SeamNote? {
+            val rt=Responses(fast,stone)
+            val world=Sandbox(7).apply { nativeContinental=true;nativeAuthority=rt;syncFromNativeSnapshot() }
+            var reads=0
+            val feedback=MineralFeedback { out ->
+                (if(result==MineResult.MINED && reads==0)before else after).copyInto(out)
+                reads++
+                true
+            }
+            fun work():MineResult {
+                world.syncFromNativeSnapshot()
+                val response=feedback.work(world,Tile.STONE,0,0,7,11)
+                rt.tick++
+                return response
+            }
+            if(result==MineResult.MINED) {
+                repeat(if(fast)6 else 14){ check(work()==MineResult.WORKING && feedback.note==null) }
+                check(reads==0)
+                rt.stone+=gain
+            }
+            rt.response=result
+            // Publish the new inventory only in the post-commit snapshot.
+            rt.gain=if(result==MineResult.MINED)gain else 0
+            check(work()==result)
+            if(result!=MineResult.MINED) repeat(8){ check(work()==result) }
+            check(reads==if(result==MineResult.MINED)2 else if(result==MineResult.STOCK_LIMIT && stone==8192)0 else 1)
+            val note=feedback.note
+            feedback.expire(rt.tick,7,12)
+            check(feedback.note==null)
+            return note
+        }
+
+        val knife=intArrayOf(0,2,0,0)
+        val flint=checkNotNull(hit(intArrayOf(0,1,0,0),knife))
+        check(flint.visual.startsWith("Flint +1 · Stone +1") && flint.spoken.contains("Flint Knife"))
+        check(flint.current(109,7,11) && !flint.current(110,7,11) && !flint.current(14,8,11))
+        check(hit(intArrayOf(1,0,2,0),intArrayOf(1,0,3,0),fast=true)?.visual?.contains("Copper Pick ready")==true)
+        check(hit(intArrayOf(2,0,0,7),intArrayOf(2,0,0,8))?.spoken?.contains("8 Iron")==true)
+        check(hit(knife,knife)==null && hit(knife,intArrayOf(0,3,0,1))==null)
+        check(hit(knife,intArrayOf(1,3,0,0))==null && hit(knife,intArrayOf(0,3,0,0),gain=0)==null)
+        val weak=MineResult.INSUFFICIENT_TOOL
+        val unknown=checkNotNull(hit(knife,IntArray(4),weak,stone=0))
+        check(unknown.visual.startsWith("Metal") && !unknown.visual.contains("Iron"))
+        check(unknown.spoken.contains("Missing 2 flint + 1 stone"))
+        val iron=checkNotNull(hit(knife,intArrayOf(1,0,2,0),weak))
+        check(iron.visual.startsWith("Iron") && iron.visual.contains("1 copper + 1 stone"))
+        check(hit(knife,intArrayOf(1,0,8192,0),MineResult.STOCK_LIMIT)?.visual?.startsWith("Copper stack")==true)
+        check(hit(knife,knife,MineResult.STOCK_LIMIT,stone=8192)==null)
+
+        val requests=mutableListOf<Int>()
+        val stock=BackpackCatalog.fromStock(2,0,1,0,false)
+        val body=workshopContent(context,stock,minerals=MineralStock.read(knife,1),
+            onMineral={ requests.add(it) }) { _,_->error("Unrelated recipe") }
+        val list=ArrayList<View>()
+        fun walk(v:View) {
+            list.add(v)
+            if(v is ViewGroup)for(i in 0 until v.childCount)walk(v.getChildAt(i))
+        }
+        walk(body)
+        fun button(prefix:String)=list.filterIsInstance<Button>().single { it.text.startsWith(prefix) }
+        val filter=list.filterIsInstance<CheckBox>().single()
+        val craft=button("Craft Flint Knife")
+        val pick=button("Craft Copper Pick")
+        check(filter.text.endsWith("(2 of 5)") && craft.isEnabled && !pick.isEnabled)
+        val width=(context.resources.displayMetrics.density*268).toInt()
+        fun spec(size:Int)=View.MeasureSpec.makeMeasureSpec(size,View.MeasureSpec.EXACTLY)
+        body.measure(spec(width),spec(width/2))
+        body.layout(0,0,width,width/2)
+        check(button("Mineral tools").performClick() && body.scrollY>0)
+        check(list.filterIsInstance<TextView>().any { it.text.contains("Missing 3 copper + 1 stone") })
+        filter.performClick()
+        check(filter.isChecked && (pick.parent as View).visibility==View.GONE &&
+            (craft.parent as View).visibility==View.VISIBLE)
+        filter.performClick()
+        check(!filter.isChecked && (pick.parent as View).visibility==View.VISIBLE && requests.isEmpty())
+        check(craft.performClick() && requests==listOf(2))
+    }
+
+    /** Feed the same ordinal outcomes and snapshot calls that the JNI delegate exposes. */
+    private class Responses(val fast:Boolean,var stone:Int):NativeWorldAuthority {
+        var tick=0L
+        var response=MineResult.WORKING
+        var gain=0
+        override fun projectedTile(x:Int,y:Int)=Tile.STONE
+        override fun workMine(tx:Int,ty:Int):Int { gain=0; return response.ordinal }
+        override fun readSnapshot(outPose3:DoubleArray,outInv6:IntArray,outMeta4:LongArray):Int {
+            outInv6[Tile.STONE.ordinal]=stone-gain
+            outMeta4[0]=tick
+            outMeta4[2]=if(fast)1 else 0
+            return 0
+        }
+        override fun stepTick(moveAxis:Double,jumpPressed:Boolean,outPose3:DoubleArray,outMeta3:LongArray)=error("No step")
+        override fun place(tx:Int,ty:Int,tileOrdinal:Int)=error("No place")
+        override fun craft(recipeOrdinal:Int,amount:Int)=error("No craft")
+        override fun craftPick()=error("No pick")
+        override fun buildCamp(x0:Int,y0:Int)=error("No camp")
+        override fun buildSwitchback(x0:Int,y0:Int,dir:Int)=error("No switchback")
+        override fun pilotCut(tx:Int,ty:Int,dir:Int)=error("No cut")
+        override fun spendLumen()=error("No spend")
+        override fun encode()=error("No save")
+    }
+}

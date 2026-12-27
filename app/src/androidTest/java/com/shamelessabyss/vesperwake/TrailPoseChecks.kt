@@ -9,7 +9,83 @@ internal object TrailPoseChecks {
         RootsPanel(0,IntArray(28).apply { this[7]=if(alive) 70 else 0 },IntArray(0),IntArray(0),
             worn=worn,crouched=low,riding=riding,hooked=line!=null,hookX=38,hookY=6,cord=line)
 
+    private fun combat() {
+        val wild=IntArray(28).apply { this[0]=0x574c4431 }
+        val fighter=page(worn=1)
+        fun field(side:Int=0,left:Int=0,recovery:Int=0,counter:Int=0):LeviathanScene? {
+            val lev=IntArray(8)
+            lev[0]=0x4c455631
+            lev[5]=(side shl 30) or (left shl 24) or (recovery shl 16) or (counter shl 8)
+            return LeviathanScene.decode(lev,lev.size,wild)
+        }
+        fun choose(f:LeviathanScene?,s:RootsPanel=fighter,animate:Boolean=true,
+                   grounded:Boolean=true,edit:Boolean=false)=
+            TrailPose.choose(s,grounded,edit,false,14L,animate,f,wild)
+        for(side in 1..2) for(rest in 38..48) {
+            val sample=field(side,rest)
+            val pose=choose(sample)
+            val expected=when(rest) {
+                in 46..48 -> TrailPose.COIL
+                in 42..45 -> TrailPose.DRIVE
+                else -> TrailPose.SKID
+            }
+            check(pose==expected && pose.facesLeft(side!=1,sample)==(side==1))
+            check(choose(sample,animate=false)==TrailPose.COIL)
+            check(choose(sample,edit=true)==TrailPose.NORMAL)
+            check(choose(sample,grounded=false)==TrailPose.NORMAL)
+            check(choose(sample,page(riding=true))==TrailPose.NORMAL)
+            check(choose(sample,page(alive=false))==TrailPose.NORMAL)
+            check(choose(sample,page(low=true))==TrailPose.KNEEL)
+            check(choose(field(0,rest))==TrailPose.NORMAL) // wall interruption
+        }
+        check(choose(field(2,37))==TrailPose.NORMAL && choose(field(3,48))==TrailPose.NORMAL)
+        fun shield(timer:Int)=RootsPanel(0,fighter.p,IntArray(0),IntArray(0),worn=32,guarding=timer)
+        check(choose(null,shield(24))==TrailPose.DEFLECT && choose(null,shield(12))==TrailPose.BRACE)
+        check(choose(field(counter=89),shield(11))==TrailPose.DEFLECT)
+        check(choose(null,shield(24),false)==TrailPose.BRACE)
+        check(choose(null,shield(25))==TrailPose.NORMAL)
+        val swing=field(recovery=9)
+        check(choose(swing)==TrailPose.LUNGE && choose(field(recovery=3))==TrailPose.COIL)
+        check(choose(swing,animate=false)==TrailPose.NORMAL)
+        // A moving guard or strike must not pin the legs to the moving body.
+        check(TrailPose.choose(shield(16),true,false,true,7,true,null,wild)==TrailPose.NORMAL)
+        check(TrailPose.choose(fighter,true,false,true,7,true,swing,wild)==TrailPose.NORMAL)
+        check(TrailPose.choose(fighter,true,false,true,7,true,field(1,44),wild)==TrailPose.DRIVE)
+        val batch=LumenQuadBatch(64,64)
+        fun weapon(ready:Int,animate:Boolean,pose:TrailPose=TrailPose.LUNGE):Float {
+            batch.clear()
+            check(fighter.outfit(batch,16f,24f,32f,false,0,false,wild,animate,pose,ready))
+            check(batch.flags[batch.count-1]==(LumenQuadBatch.TEX_SCENE or LumenQuadBatch.FLAG_CRITICAL))
+            return batch.floats[(batch.count-1)*16+4]
+        }
+        check(weapon(9,true)!=weapon(0,true) && weapon(9,false)==weapon(0,true))
+        check(weapon(9,true)!=weapon(2,true))
+        check(weapon(9,true,TrailPose.NORMAL)==weapon(9,true))
+        wild[11]=3
+        wild[14]=3
+        wild[5]=22 shl 6
+        check(choose(null)==TrailPose.NORMAL)
+        wild[5]=wild[5] or (10 shl 11)
+        check(choose(null)==TrailPose.COIL)
+        wild[5]=(16 shl 6) or (10 shl 11)
+        check(choose(null)==TrailPose.LUNGE)
+        wild[0]=0
+        check(choose(null)==TrailPose.NORMAL)
+    }
+
     fun verify() {
+        combat()
+        check(TrailSheet.WIDTH==468 && TrailSheet.HEIGHT==156)
+        for(unit in listOf(9f,17.25f,32f,44.125f,72f)) for(row in 1..127) {
+            val origin=-85.27f
+            val body=origin+(row-.72f)*unit
+            for(frame in 0..23) {
+                val y=TrailPose.plantedY(body,origin,unit,row-.72,frame)
+                if(frame in 12..13 || frame in 18..21) check(y==body)
+                else check(kotlin.math.abs(y+unit*(22f/32)-kotlin.math.floor(origin+row*unit))<.001f)
+            }
+            check(TrailPose.plantedY(body,origin,unit,row-.4,0)==body)
+        }
         val low=page(low=true)
         val line=IntArray(28).apply { this[0]=0x43524431; this[1]=38; this[2]=6; this[3]=7012; this[4]=7012 }
         val rope=page(line=line)
@@ -33,8 +109,8 @@ internal object TrailPoseChecks {
             b.clear()
             b.surveyor(i,16f,24f,32f,false)
             val r=PrismaAtlas.surveyor(i)
-            check((b.floats[4]*396).roundToInt()==r.left && (b.floats[5]*156).roundToInt()==r.top)
-            check((b.floats[6]*396).roundToInt()==r.left+32 && (b.floats[7]*156).roundToInt()==r.top+48)
+            check((b.floats[4]*TrailSheet.WIDTH).roundToInt()==r.left && (b.floats[5]*156).roundToInt()==r.top)
+            check((b.floats[6]*TrailSheet.WIDTH).roundToInt()==r.left+32 && (b.floats[7]*156).roundToInt()==r.top+48)
         }
         var peak=0
         fun item(id:Int)=1 shl (id-1)
@@ -50,10 +126,10 @@ internal object TrailPoseChecks {
                 val f=b.floats
                 check(b.count==1 && b.flags[0]==(LumenQuadBatch.TEX_SURVEYOR or LumenQuadBatch.FLAG_CRITICAL))
                 check(f[0]==0f && f[1]==0f && f[2]==32f && f[3]==48f)
-                val x=326+pose.slot%2*36
-                val y=2+pose.slot/2*52
-                check((f[4]*396).roundToInt()==(if(left)x+32 else x))
-                check((f[6]*396).roundToInt()==(if(left)x else x+32))
+                val x=326+pose.slot/6*72+pose.slot%2*36
+                val y=2+pose.slot%6/2*52
+                check((f[4]*TrailSheet.WIDTH).roundToInt()==(if(left)x+32 else x))
+                check((f[6]*TrailSheet.WIDTH).roundToInt()==(if(left)x else x+32))
                 check((f[5]*156).roundToInt()==y && (f[7]*156).roundToInt()==y+48)
                 check(s.outfit(b,16f,24f,32f,left,22,false,pose=pose)==(!pose.rope && id!=0))
                 peak=maxOf(peak,b.count)
@@ -68,18 +144,18 @@ internal object TrailPoseChecks {
         val source=IntArray(324*156) { i -> if(i%324>=216 && i/324>=104)
             BlightSheet.pixels[(i/324-104)*108+i%324-216] else 0xffad4381.toInt()+i }
         verifySheet(source)
-        println("TRAIL_POSES_PASS six actions, 24 frames, CRB1 bytes, mirror, two gear paths, reduced motion, peak $peak/64")
+        println("TRAIL_POSES_PASS twelve actions, 24 frames, CRB1 bytes, mirror, two gear paths, reduced motion, peak $peak/64")
     }
 
     // Invoked with both synthetic pigments and the fitted production page.
     fun verifySheet(source:IntArray) {
-        val page=IntArray(396*156)
-        for(y in 0 until 156) source.copyInto(page,y*396,y*324,y*324+324)
+        val page=IntArray(TrailSheet.WIDTH*156)
+        for(y in 0 until 156) source.copyInto(page,y*TrailSheet.WIDTH,y*324,y*324+324)
         val rgba=TrailSheet.rgba(page)
-        check(rgba.size==396*156*4)
+        check(rgba.size==TrailSheet.WIDTH*156*4)
         for(i in page.indices) {
-            val x=i%396
-            val y=i/396
+            val x=i%TrailSheet.WIDTH
+            val y=i/TrailSheet.WIDTH
             val color=page[i]
             if(x<324) check(color==source[y*324+x])
             else if(x%36 !in 2..33 || y%52 !in 2..49) check(color==0)
@@ -87,12 +163,15 @@ internal object TrailPoseChecks {
         }
         val marks=mutableSetOf<Int>()
         for(p in TrailPose.entries.drop(1)) {
-            val base=TrailSheet.top(p)*396+TrailSheet.left(p)
-            val pose=IntArray(32*48) { i -> page[base+i/32*396+i%32] }
+            val base=TrailSheet.top(p)*TrailSheet.WIDTH+TrailSheet.left(p)
+            val pose=IntArray(32*48) { i -> page[base+i/32*TrailSheet.WIDTH+i%32] }
             check(marks.add(pose.contentHashCode()))
             check(pose[32*(p.headY+10)+p.headX+21]==source[12*324+23])
             check(pose[32*(p.lampY+3)+p.lampX+2]==source[34*324+7])
-            if(p.low) check(pose.sliceArray(45*32 until 46*32).any { it!=0 })
+            if(p.low || p.combat) {
+                check(pose.sliceArray(45*32 until 46*32).any { it!=0 })
+                check(pose.sliceArray(46*32 until 48*32).all { it==0 })
+            }
         }
     }
 }
