@@ -112,7 +112,7 @@ internal object HorizonSoundChecks {
         fun read(home:Int,service:Int=3,hand:Int= -1):List<Gatehouse> {
             val watch=88-3*hand
             val fires=IntArray(28)
-            intArrayOf(0x46495231,1,0,1,watch,-2,0,2,35,1).copyInto(fires)
+            intArrayOf(0x46495231,1,0,3,38,-9,2,0,45,0,watch,-2,0,2,35,1,152,-3,0,0,35,0).copyInto(fires)
             val gates=IntArray(28)
             intArrayOf(0x47415431,1,watch,-2,hand,0,2,if(service==1)383 else 511,0,service).copyInto(gates)
             gates[26]=home
@@ -125,6 +125,19 @@ internal object HorizonSoundChecks {
         val ears=HorizonSound()
         fun play(t:Long,g:List<Gatehouse> = home,x:Double=88.5,r:WaterRoad=quiet,
                  scene:LeviathanScene?=null)=ears.approach(r,t,x,-2.72,scene,g)
+        // Rust replay of gather → patrol → nine ARC1 jobs → Camp 218.
+        // Only GAT1[26] changes at tick 898. Round-trip the save at 922.
+        val reopened=report(sid=73)
+        fun step(t:Long,g:List<Gatehouse>,x:Double=88.53,y:Double= -2.721)=
+            ears.approach(if(t>922)reopened else quiet,t,x,y,null,g)
+        check(step(832,visitor)==null && step(892,visitor)==null)
+        check(step(898,home)==null && step(916,home)==null)
+        check(step(922,home)?.dx== -1.4675f)
+        check(step(928,home)==null && step(988,home)==null)
+        check(step(2208,approach,96.5,-1.722)==null && step(2238,approach,94.41,-3.7215)==null)
+        check(step(2250,approach,93.09,-3.3435)==null)
+        check(step(2256,approach,92.43,-2.7225)?.dx== -5.3675f)
+
         check(play(0,read(0,2),78.5)==null)
         check(play(60,read(0,2),84.5)?.fallback==GlassCue.HOME_TONE)
         check(play(96,visitor)==null && play(102)==null && play(120)==null)
