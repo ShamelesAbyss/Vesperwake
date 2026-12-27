@@ -82,6 +82,32 @@ internal fun checkVeinReadback(dir: SlotDirectory) {
         seal(it)
     }
     checkVeinRecovery(nonOre, shaft, restored, listOf(otherOwner, otherGeneration, future))
+    // A native collision rejection can also occur before any vein was
+    // restored. Exercise the same explicit, token-bound path for v4 and v5.
+    val oldEnd = beforeEnd - 14 // v4 omits the Living Planet tail
+    val v4 = (shaft.copyOf(oldEnd - 4) + shaft.copyOfRange(beforeEnd - 4, shaft.size)).also {
+        ByteBuffer.wrap(it).putInt(34,oldEnd - start).putInt(start + 4,4)
+        seal(it,start,oldEnd)
+        seal(it)
+    }
+    for (prior in listOf(v4, shaft)) {
+        val innerEnd = start + ByteBuffer.wrap(prior).getInt(34)
+        fun shifted(x:Double) = prior.copyOf().also {
+            ByteBuffer.wrap(it).putDouble(start + 16,x)
+            seal(it,start,innerEnd)
+            seal(it)
+        }
+        val hearthSize = innerEnd + 32 + ByteBuffer.wrap(prior).getInt(innerEnd + 28)
+        val hearth = hearthSize + 4
+        check(ByteBuffer.wrap(prior).getInt(hearthSize)==59)
+        val oath = (prior.copyOf(hearth+59) + "OAT1".toByteArray() + ByteArray(16){45} +
+            prior.copyOfRange(hearth+59,prior.size)).also {
+            ByteBuffer.wrap(it).putInt(hearthSize,79).putInt(hearth,0x48525432)
+            seal(it)
+        }
+        checkVeinRecovery(shifted(39.236), prior, shifted(39.6), listOf(otherOwner,otherGeneration,future,oath))
+        check(runCatching { ContinentalSlotSave.innerSnapshot(oath,recovery=true) }.isFailure)
+    }
     for (continental in listOf(false, true)) {
         val size = if (continental) 73344 else 73328
         check(Sandbox.validVeinFrame(0x50002000, size, continental) && size <= Sandbox.MAX_SAVE_LENGTH)

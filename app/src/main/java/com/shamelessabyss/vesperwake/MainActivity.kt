@@ -1286,7 +1286,22 @@ class MainActivity : Activity(), MenuSaveOwner {
         val progress=if(plan?.continentalSize!=null)CreationProgress(this,slot,plan) else null
         val loading=progress?.dialog ?: FieldworkSkin.builder(this).setTitle(slot.displayName).setMessage("Opening the local expedition…").create()
         replaceDialog(loading)
+        val departing=if(::field.isInitialized) field else null
+        val session=departing?.saveSession
         WorldLane.worker.execute {
+            // Finish the departing expedition on the same ordered lane before
+            // creating a new slot or changing the active slot preference.
+            val failure=departing?.saveBeforeSwitch(session)
+            if(failure!=null) {
+                handler.post {
+                    if(ownsModal(loading))replaceDialog(FieldworkSkin.builder(this)
+                        .setTitle("Expedition still open")
+                        .setMessage(failure)
+                        .setPositiveButton("Back to worlds") { origin,_ -> if(ownsModal(origin))worldMenu() }
+                        .create())
+                }
+                return@execute
+            }
             val creation=runCatching { plan?.commit(this,slotDirectory,slot,progress?.permit ?: CreationPermit()) { stage ->
                 if(progress!=null)handler.post { if(ownsModal(loading))progress.showStep(stage) }
             } }.getOrNull()
@@ -4075,13 +4090,24 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             .also { report -> aion.details(rt,session)?.let { report.put("aion",AionView.export(it)) } }
     }
 
+    /** Called only on WorldLane. Failed loads and read-only previews must
+     * remain escapable without ever writing to their source. */
+    fun saveBeforeSwitch(expected:Long?):String? {
+        if(world==null || !allowSave || loadFailed)return null
+        if(expected!=nativeWorldSessionId)return "The active expedition changed. Choose a world again."
+        return if(save())null else saveNotice ?: "Save this expedition before changing worlds."
+    }
+
     private fun save():Boolean {
         val g=world ?: return false
         if(!allowSave || loadFailed)return false
         onSaveIoChanged(true)
         return try{
             val bytes=g.encodeOrNull()
-            if(bytes==null || !slotDirectory.commitCurrent(slot,committedBytes,bytes)){
+            if(bytes==null){
+                saveNotice="The expedition could not be saved here. Resume, move onto clear ground and try saving again."
+                false
+            }else if(!slotDirectory.commitCurrent(slot,committedBytes,bytes)){
                 saveNotice="Could not verify this save. Stay here, check free storage and retry."
                 false
             }else{

@@ -914,6 +914,35 @@ impl VesperWorld {
         self.vy >= 0.0 && (self.blocked(self.x, self.y + 0.04) || self.deck_crossing(0.04).is_some())
     }
 
+    /// A reader must validate the actual wire velocity, never repair it.
+    pub fn save_pose_valid(&self) -> bool {
+        self.valid_pose_with_velocity(self.vy)
+    }
+
+    /// Check the exact pose that encode_vspr will write, including terrain.
+    pub fn export_pose_valid(&self) -> bool {
+        self.valid_pose_with_velocity(self.snapshot_vy())
+    }
+
+    fn valid_pose_with_velocity(&self, vy: f64) -> bool {
+        self.pose_in_bounds()
+            && (-0.30..=0.42).contains(&vy)
+            && !self.blocked(self.x, self.y)
+    }
+
+    // Mount and tether are transient Continental actions. Their upward
+    // momentum can outlast release, down to step_tick's -0.42 limit. The
+    // VSPR readers in Rust and Kotlin only accept an ordinary jump on
+    // reopen. Limit that one saved component before both checksums, never
+    // move the hero, advance the clock or change the live trajectory.
+    fn snapshot_vy(&self) -> f64 {
+        if self.continental.is_some() && (-0.42..-0.30).contains(&self.vy) {
+            -0.30
+        } else {
+            self.vy
+        }
+    }
+
     // Save readers select the generator before validating position or edits.
     fn pose_in_bounds(&self) -> bool {
         if !self.x.is_finite() || !self.y.is_finite() || !self.vy.is_finite() {
@@ -1219,6 +1248,13 @@ impl VesperWorld {
         true
     }
 
+    pub(crate) fn placement_overlaps_body(&self, x: i32, y: i32) -> bool {
+        f64::from(x + 1) > self.x - 0.28
+            && f64::from(x) < self.x + 0.28
+            && f64::from(y + 1) > self.y - 0.72
+            && f64::from(y) < self.y + 0.72
+    }
+
     pub fn placement_check(&self, x: i32, y: i32, t: u8) -> i32 {
         if t == TILE_AIR || t >= TILE_BEDROCK {
             return PLACE_INVALID_MATERIAL;
@@ -1232,11 +1268,7 @@ impl VesperWorld {
         if self.tile(x, y) != TILE_AIR || (self.flowing(x,y) && (t != TILE_STONE || !self.can_face_pool(x,y))) {
             return PLACE_OCCUPIED;
         }
-        if f64::from(x + 1) > self.x - 0.28
-            && f64::from(x) < self.x + 0.28
-            && f64::from(y + 1) > self.y - 0.72
-            && f64::from(y) < self.y + 0.72
-        {
+        if self.placement_overlaps_body(x, y) {
             return PLACE_BODY_OVERLAP;
         }
         if self.edits.len() >= MAX_EDITS && !self.edits.contains_key(&(x, y)) {
@@ -1565,7 +1597,7 @@ impl VesperWorld {
         out.extend_from_slice(&self.seed.to_be_bytes());
         out.extend_from_slice(&self.x.to_be_bytes());
         out.extend_from_slice(&self.y.to_be_bytes());
-        out.extend_from_slice(&self.vy.to_be_bytes());
+        out.extend_from_slice(&self.snapshot_vy().to_be_bytes());
         out.push(u8::from(self.jump_held));
         for &item in &self.inventory[(TILE_MOSS as usize)..=(TILE_LUMEN as usize)] {
             out.extend_from_slice(&item.to_be_bytes());
@@ -1789,10 +1821,7 @@ impl VesperWorld {
             w.copper = copper;
             w.iron = iron;
         }
-        if !w.pose_in_bounds()
-            || !(-0.30..=0.42).contains(&w.vy)
-            || w.blocked(w.x, w.y)
-        {
+        if !w.save_pose_valid() {
             return Err("invalid pose in save");
         }
         Ok(w)

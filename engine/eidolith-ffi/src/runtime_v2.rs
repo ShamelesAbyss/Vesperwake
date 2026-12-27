@@ -963,7 +963,7 @@ pub unsafe extern "C" fn eidolith_world_decode_v2(
     .unwrap_or(0)
 }
 
-/// Encode the authoritative Rust VesperWorld into `VSPR` v3 bytes. Returns byte length written or negative on error.
+/// Encode the authoritative Rust VesperWorld into versioned `VSPR` bytes. Returns byte length written or negative on error.
 ///
 /// # Safety
 /// `handle` must be valid; `out_buf` must be writable for `out_cap` bytes.
@@ -978,6 +978,11 @@ pub unsafe extern "C" fn eidolith_world_encode_v2(
     }
     catch_unwind(AssertUnwindSafe(|| {
         let rt = unsafe { &*handle };
+        // JNI translates errors to null. Never let a pose the reader would
+        // reject rotate either of the player's on-disk generations.
+        if !rt.vesper().export_pose_valid() {
+            return -2;
+        }
         let encoded = rt.vesper_encode();
         if encoded.len() > out_cap {
             return -3;
@@ -1455,6 +1460,87 @@ pub unsafe extern "C" fn eidolith_world_bell_cancel_v2(handle: *mut EidolithRunt
 mod tests {
     use super::*;
     use std::thread;
+
+    #[test]
+    fn encoder_refuses_unreadable_pose_before_touching_output() {
+        let mut rt = EidolithRuntime::new(EngineConfig::default()).unwrap();
+        rt.vesper_begin(52);
+        let expected = rt.vesper_encode();
+        let mut out = vec![0xab; expected.len()];
+        let y = rt.vesper().y;
+        rt.vesper_mut().y = y + 1.0;
+        assert!(rt.vesper().blocked(rt.vesper().x, rt.vesper().y));
+        assert_eq!(unsafe { eidolith_world_encode_v2(&mut rt, out.as_mut_ptr(), out.len()) }, -2);
+        rt.vesper_mut().y = y;
+        for vy in [f64::NAN, -0.31, 0.421] {
+            rt.vesper_mut().vy = vy;
+            assert_eq!(unsafe { eidolith_world_encode_v2(&mut rt, out.as_mut_ptr(), out.len()) }, -2);
+        }
+        assert!(out.iter().all(|&b| b == 0xab));
+        rt.vesper_mut().vy = 0.0;
+        assert_eq!(unsafe { eidolith_world_encode_v2(&mut rt, out.as_mut_ptr(), out.len()) }, expected.len() as i32);
+        assert_eq!(expected, out);
+    }
+
+    #[test]
+    fn taut_jump_exports_in_place_without_changing_live_momentum_or_the_reader() {
+        use eidolith::{genesis::Size, vesper_world::*, worldforge::WorldKey};
+        let key = WorldKey { seed: 52, size: Size::Tiny, id: [73; 16] };
+        let world = VesperWorld::begin_forged_oath(key, [45; 16], 1, Default::default()).unwrap();
+        let mut rt = EidolithRuntime::new(Default::default()).unwrap();
+        let sid = rt.vesper_decode(&world.encode_save()).unwrap();
+        for _ in 0..30 {
+            rt.vesper_step_tick(0., false);
+        }
+        // Dig up one moss tile, use it as an overhead anchor, then jump
+        // while moving away from the hook to load the line.
+        let t = rt.vesper_step_tick(0., false).3 as u64;
+        assert_eq!(rt.vesper_work_mine(sid, t, -26, -3), MINE_MINED);
+        let t = rt.vesper_step_tick(0., false).3 as u64;
+        assert_eq!(rt.vesper_place(sid, t, -24, -7, TILE_MOSS), PLACE_READY);
+        let aim = (36 << 16) | (-100 & 65535);
+        assert!(rt.road_use(sid, rt.vesper().wild_frame()[10] as u32, 259, aim));
+        rt.vesper_step_tick(-1., false);
+        rt.vesper_step_tick(-1., false);
+        let (x, y, vy, clock, ..) = rt.vesper_step_tick(-1., true);
+        assert!((-0.42..-0.30).contains(&vy));
+        assert_eq!(rt.presentation_page(96)[20], 1);
+        let mut out = vec![0xab; MAX_NATIVE_SAVE_LENGTH];
+        let n = unsafe { eidolith_world_encode_v2(&mut rt, out.as_mut_ptr(), out.len()) };
+        assert!(n > 0);
+        let live = rt.vesper();
+        assert_eq!((live.x, live.y, live.vy, live.clock_ticks), (x, y, vy, clock));
+        let bytes = &mut out[..n as usize];
+        let saved = VesperWorld::decode_save(bytes, sid + 1).unwrap();
+        assert_eq!((saved.x, saved.y, saved.vy, saved.clock_ticks), (x, y, -0.30, clock));
+        assert_eq!(saved.tile(-24, -7), TILE_MOSS);
+        assert_eq!(saved.inventory, live.inventory);
+        assert_eq!(saved.encode_save().as_slice(), &*bytes);
+
+        // Even a correctly checksummed raw boost cannot enter via a save.
+        let end = 38 + u32::from_be_bytes(bytes[34..38].try_into().unwrap()) as usize;
+        bytes[38 + 32..38 + 40].copy_from_slice(&vy.to_be_bytes());
+        let crc = crc32_ieee(&bytes[38..end - 4]);
+        bytes[end - 4..end].copy_from_slice(&crc.to_be_bytes());
+        let tail = bytes.len() - 4;
+        let crc = crc32_ieee(&bytes[..tail]);
+        bytes[tail..].copy_from_slice(&crc.to_be_bytes());
+        assert_eq!(VesperWorld::decode_save(bytes, sid + 1).err(), Some("invalid pose in save"));
+
+        // Only the simulation's bounded extra impulse may be discarded.
+        rt.vesper_mut().vy = -0.42;
+        assert_eq!(unsafe { eidolith_world_encode_v2(&mut rt, out.as_mut_ptr(), out.len()) }, n);
+        assert_eq!(&out[..n as usize], saved.encode_save().as_slice());
+        out.fill(0xab);
+        for vy in [-0.420_001, 0.420_001, f64::NEG_INFINITY, f64::NAN] {
+            rt.vesper_mut().vy = vy;
+            assert_eq!(unsafe { eidolith_world_encode_v2(&mut rt, out.as_mut_ptr(), out.len()) }, -2);
+        }
+        rt.vesper_mut().vy = vy;
+        rt.vesper_mut().y = y + 1.;
+        assert_eq!(unsafe { eidolith_world_encode_v2(&mut rt, out.as_mut_ptr(), out.len()) }, -2);
+        assert!(out.iter().all(|&b| b == 0xab));
+    }
 
     #[test]
     fn split_ownership_runtime_c_abi_v2_concurrent_threads_and_safe_teardown() {
