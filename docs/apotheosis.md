@@ -2,7 +2,13 @@
 
 ## APOTHEOSIS progress ledger
 
-**Current checkpoint** · [Horizon 0.0.30](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.30) is stable. [Source](https://github.com/ShamelesAbyss/Vesperwake/commit/204a0419b93ce9b7cda31482a0695c97c1f8e209) · [Signing](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52118578731) · [Signed upgrade from Kinroot](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52119252183). Local and public ARM64 SHA-256 is `8bf4722cf545b99244a86d7c2fc380ace26d3c6795d92a2ac4eb79410db1a0bc`. [AION integration and limits](aion.md) · EIDOLITH `2fd856309ec4ab59da8cbd4d62896404790d1c62`.
+**Current checkpoint** · [Waykeeper 0.0.31](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.31) is stable. [Source](https://github.com/ShamelesAbyss/Vesperwake/commit/f7598651b0146e3b537969d0e30d2571b9291001) · [Signing](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52130111352) · [Signed update from Horizon](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52131104886). Local and public ARM64 SHA-256 is `c88794575721d138195d692ebcc8da060d72fdc2b2178aee5c642cf5c9738120`.
+
+[PR 231](https://github.com/ShamelesAbyss/Vesperwake/pull/231) passed 36 checks. The [wide test](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52125895552/job/161184423784) admitted Use on tick 810 and built on 811. The held gesture kept one stone. Fresh aim recovered one. [Release record](../release/v0.0.31.md) · [Gatehouse route](horizon.md#the-keeper-at-the-wayfire) · [AION integration limits](aion.md).
+
+### Horizon · release record
+
+[Horizon 0.0.30](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.30) was the previous release. [Source](https://github.com/ShamelesAbyss/Vesperwake/commit/204a0419b93ce9b7cda31482a0695c97c1f8e209) · [Signing](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52118578731) · [Signed upgrade from Kinroot](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52119252183). Local and public ARM64 SHA-256 is `8bf4722cf545b99244a86d7c2fc380ace26d3c6795d92a2ac4eb79410db1a0bc`. [AION integration and limits](aion.md) · EIDOLITH `2fd856309ec4ab59da8cbd4d62896404790d1c62`.
 
 [PR 229](https://github.com/ShamelesAbyss/Vesperwake/pull/229) passed 39 checks. Android 14 upgraded the signed game, exercised two saved expeditions and retained the HUD setting after restart. Three Android 15 journeys on the same tree supplied 99 verified files. The hoist and chapel routes check paid repairs, reuse and reopening. [Release record](../release/v0.0.30.md) · [Landmark guide](horizon.md).
 
@@ -18,7 +24,7 @@
 
 [PR 222](https://github.com/ShamelesAbyss/Vesperwake/pull/222) passed 40 checks. Signed Android 14 preserved two saves across the upgrade and captured the guide and shop. The separate Android 15 journey exercised the household trade and reload. See the [release record](../release/v0.0.28.md).
 
-### Waykeeper · 0.0.31 in development
+### Waykeeper · milestones and evidence
 
 [Wide Android](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52123339201/job/161175741703) reported Switchback at tick 776. The debug observer was stamping an unpainted worker quote. Production never received a stamp. The observer now reads the same complete Vulkan presentation used for play. Three step cells cost 18 records and two camp sites cost 12, inside the existing cursor allowance. The last published frame was 779. Use missed the world poll at 780 and the worker treated 781 as late. The fix serializes admission with the poll and checks both clocks. It keeps the four-tick limit, exact footprint, scope checks, three-stone debit and held-aim fence. New regression cases cover the observed sequence, an already expired draw, duplicate commits and a delayed worker.
 
