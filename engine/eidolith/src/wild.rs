@@ -1,5 +1,6 @@
 //! WLD1 is an opt-in extension to VPC1. No changes to Classic or TRL1.
 mod meadow;
+mod migration;
 pub(crate) mod brood;
 mod grazing;
 mod neighbours;
@@ -31,6 +32,7 @@ pub struct Wild {
     visitor: Option<Visitor>,
     neighbours: neighbours::Neighbours,
     meadow: meadow::Meadow,
+    migration: migration::Passage,
     forage: grazing::Forage,
     pub(crate) roost: Option<crate::marsh::Roost>,
     pub history: Option<History>,
@@ -800,6 +802,14 @@ impl VesperWorld {
                     a.intent = pose;
                     a.goal = goal;
                     a.next = now.saturating_add(12);
+                } else if !flee && matches!(v.kind, 20 | 28)
+                    && mode == Travel::Air && matches!(weather, Weather::Clear)
+                {
+                    if let Some((pose, goal)) = self.flight_goal(previous) {
+                        a.intent = pose;
+                        a.goal = goal;
+                        a.next = now.saturating_add(12);
+                    }
                 } else if !predator
                     && mode == Travel::Foot
                     && !(flee && self.terrain_version() >= COSMO_RIVER)
@@ -819,6 +829,7 @@ impl VesperWorld {
                 }
             }
         }
+        let migrating = matches!(v.kind, 20 | 28) && self.wild.migration.flying(previous, now);
         if a.intent == FEED && self.sprig_at(x, y + 1).is_none() {
             a.intent = 1;
         }
@@ -827,6 +838,7 @@ impl VesperWorld {
             neighbours::STALK => 3,
             LUNGE => 8,
             3 | WARD => 4,
+            neighbours::FOLLOW if migrating => 3,
             1 if v.grazing.approaching => v.grazing.pace(now),
             _ => match creature.behavior {
                 Behavior::Graze => {
