@@ -2,6 +2,7 @@
 // Offscreen software Vulkan regression. This draws the shipped LUMEN shaders,
 // not the standalone compute probe or a device/gameplay capture.
 #include "eidolith_waterlight.hpp"
+#include "eidolith_vitrial.hpp"
 #include "lumen_quad_frag_spv.hpp"
 #include "lumen_quad_vert_spv.hpp"
 
@@ -413,20 +414,71 @@ struct Probe {
         check(vkWaitForFences(device,1,&fence,VK_TRUE,10000000000ull),"wait");
     }
 };
+
+// Exercise both panoramic regions against the shipped vertex and fragment
+// shaders at center screen. Neither sky needs a new sampler or material.
+void skyline(Fixture& fixture) {
+    using namespace eidolith::lumen;
+    constexpr int panel=400;
+    static_assert(h>=2*panel && w==512);
+    fixture.quads.clear();
+    std::array<Quad,kVistaBudget> rows{};
+    for(int i=0;i<2;++i) {
+        const float top=float(i*panel);
+        const uint32_t a=i ? 0xff873e60 : 0xff195288;
+        const uint32_t b=i ? 0xffffb757 : 0xffadf1f3;
+        using vitrial::channel;
+        fixture.quads.push_back({0,top,w,top+280,0,0,0,0,channel(a,16),channel(a,8),channel(a,0),1,
+                                 channel(b,16),channel(b,8),channel(b,0),1,0});
+        const Quad cmd{i ? -1.f/.012f : 0.f,280,14,0,.7f,0,float(4+i),0,0,0,0,0,0,0,1,1,kVistaCommand};
+        const auto count=drawVitrial(cmd,rows.data(),kVistaBudget,w,panel);
+        if(!count || count>=kVistaBudget) throw std::runtime_error("invalid panorama count");
+        for(unsigned j=0;j<count;++j) {
+            auto q=rows[j];
+            q.y0+=top;
+            q.y1+=top;
+            fixture.quads.push_back(q);
+        }
+    }
+    if(fixture.quads.size()>n) throw std::runtime_error("panoramas exceed readback size");
+    fixture.quads.resize(n);
+}
+
+void verifySkyline(const uint8_t* data) {
+    auto pixel=[&](int x,int y){return data+4*(y*w+x);};
+    // A hanging snowfield, the shaded face of its ridge and the dark
+    // foothill below it. Compare contrast so UNORM rounding can vary.
+    const auto snow=pixel(180,155);
+    const auto lee=pixel(192,155);
+    const auto low=pixel(180,235);
+    if(snow[1]<=lee[1]+80 || snow[2]<222 || lee[2]<=lee[0]+42 || low[1]>=lee[1])
+        throw std::runtime_error("missing glacial face, shelf or foothill");
+    const auto gap=pixel(256,606);
+    const auto arch=pixel(256,588);
+    const auto west=pixel(206,606);
+    const auto east=pixel(306,606);
+    if(gap[1]<=arch[1]+15 || gap[1]<=east[1]+20 || gap[1]<=west[1]+15)
+        throw std::runtime_error("sandstone window is filled or missing");
+    std::printf("LUMEN_SKYLINE_PASS 2 regions, glacial shelf and sandstone opening\n");
+}
 } // namespace
 
 int main(int argc,char** argv) try {
     Fixture fixture;
-    if(argc==2 && std::strcmp(argv[1],"--wrong-uv")==0){
+    const bool panorama=argc==2 && std::strcmp(argv[1],"--skyline")==0;
+    if(panorama) skyline(fixture);
+    else if(argc==2 && std::strcmp(argv[1],"--wrong-uv")==0){
         fixture.quads[0].v0=0;
         fixture.quads[0].v1=.01f;
-    } else if(argc!=1)throw std::runtime_error("usage: vulkan-lumen-materials [--wrong-uv]");
+    } else if(argc!=1)throw std::runtime_error("usage: vulkan-lumen-materials [--wrong-uv | --skyline]");
     Probe probe;
     probe.init();
     probe.resources(fixture);
     probe.graphics();
     probe.execute();
-    fixture.compare(static_cast<const uint8_t*>(probe.mapped)+readback);
+    const auto pixels=static_cast<const uint8_t*>(probe.mapped)+readback;
+    if(panorama) verifySkyline(pixels);
+    else fixture.compare(pixels);
     return 0;
 } catch(const std::exception& e) {
     std::fprintf(stderr,"%s\n",e.what());
