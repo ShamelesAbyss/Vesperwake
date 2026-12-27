@@ -201,8 +201,13 @@ internal class TrailJournal private constructor(
         }
         add(Note("Your expedition",milestones.joinToString("\n").ifEmpty { "Your first Chime and relics will appear here." },lampIcon))
         if(survey!=null) {
-            val places=known.joinToString("\n") { "${it.title}   ·   ${it.x}, ${it.y}" }
-            add(Note("Places found   ·   ${known.size} of 9",places.ifEmpty { "Walk into a landmark to record it on your map." },mossIcon,if(known.isEmpty())emptyList() else listOf(Link.Map)))
+            val studies=MasonFolio.recover(survey,flags).associate { it.origin.code to it.drawing.name }
+            val places=known.joinToString("\n") { place ->
+                val plan=studies[place.code]?.let { "  ·  "+it }.orEmpty()
+                "${place.title}   ·   ${place.x}, ${place.y}$plan"
+            }
+            val hint=if(known.isEmpty())"" else "\nBuild → Plans holds your drawings. At a refuge, use Fit here to line up the lamp. Review the cost before Set."
+            add(Note("Places found   ·   ${known.size} of 9",places.ifEmpty { "Walk into a landmark to record it on your map." }+hint,mossIcon,if(known.isEmpty())emptyList() else listOf(Link.Map)))
         }
         for(mark in flags) {
             val found=known.firstOrNull { it.code=='1'+mark.slot }

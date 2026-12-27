@@ -1,0 +1,289 @@
+// SPDX-License-Identifier: Apache-2.0
+//! Test the artwork the player actually receives. No dependency on Android
+//! or its sources when building the game library.
+use super::{VesperWorld, REFUGES};
+use crate::genesis::Size;
+use crate::vesper_world::{MINE_MINED, MINE_WORKING};
+use crate::worldforge::{watershed::UNIFIED, WorldKey};
+
+const FOLIO: &str =
+    include_str!("../../../../../app/src/main/java/com/shamelessabyss/vesperwake/MasonFolio.kt");
+type Cell = (i32, i32, i32);
+
+// The refuge subset of planRows in BuildPatternGallery. Fit here puts
+// the last row one above the WAY1 floor, mirroring east-facing sockets.
+fn drawing(slot: usize, x: i32, y: i32, hand: i32) -> Vec<Cell> {
+    let plan = FOLIO
+        .split_once("private val studies")
+        .unwrap()
+        .1
+        .split("planRows(")
+        .nth(slot + 1)
+        .unwrap()
+        .split_once(')')
+        .unwrap()
+        .0;
+    let rows: Vec<_> = plan
+        .split(',')
+        .skip(1)
+        .map(|s| s.trim().trim_matches('"'))
+        .collect();
+    let width = rows[0].len();
+    assert_eq!(width % 2, 1);
+    let mut cells = Vec::new();
+    for (i, row) in rows.iter().rev().enumerate() {
+        assert_eq!(row.len(), width);
+        for (j, tile) in row.bytes().enumerate() {
+            let op = match tile {
+                b'.' => continue,
+                b'm' => 1,
+                b'e' => 2,
+                b's' => 3,
+                b'l' => 4,
+                b'w' => 6,
+                _ => panic!("unexpected refuge glyph {tile}"),
+            };
+            let dx = (width / 2) as i32 - j as i32;
+            cells.push((x + hand * dx, y - 1 - i as i32, op));
+        }
+    }
+    // BuildWindow.plan: panels first, then solids, bottom to top.
+    cells.sort_by_key(|&(x, y, op)| (op != 6, -y, x));
+    assert_eq!(cells.iter().filter(|c| c.2 == 4).count(), 1);
+    assert!(cells.contains(&(x + 2 * hand, y - 4, 4)));
+    cells
+}
+
+fn cell(w: &VesperWorld, x: i32, y: i32) -> i32 {
+    let h = w.roots_frame(112);
+    let i = x - h[10];
+    let j = y - h[11];
+    assert!((0..25).contains(&i) && (0..21).contains(&j));
+    let row = w.roots_frame(192 + j);
+    assert_eq!(row[..3], [0x41524331, h[1], j]);
+    row[3 + i as usize]
+}
+
+fn pay(w: &mut VesperWorld, (x, y, op): Cell) {
+    let p = w.roots_frame(112);
+    let index = (y - p[11]) * 25 + x - p[10];
+    let rune = (op << 10) | index;
+    let sid = w.world_session_id;
+    let mut expected = p;
+    match op {
+        1..=4 => expected[3 + op as usize] -= 1,
+        6 | 9 => expected[9] -= 1,
+        10 => expected[9] += 1,
+        8 => expected[7] += 1, // only the lamp is reclaimed here
+        _ => panic!("unexpected operation {op}"),
+    }
+    assert!(
+        w.roots_command(sid, p[1] as u32, 278, rune),
+        "ARC1 op={op} at ({x},{y})"
+    );
+    assert!(!w.roots_command(sid, p[1] as u32, 278, rune));
+    assert_eq!(w.roots_frame(112)[4..10], expected[4..10]);
+}
+
+// As in the desk, a preview is inert. Confirm only ready cells, retaining
+// matches and leaving obstructed/distant cells for a later pass.
+fn preview(w: &VesperWorld, cells: &[Cell]) -> Vec<Cell> {
+    let before = w.encode_save();
+    let mut ready = Vec::new();
+    for &(x, y, op) in cells {
+        let flags = cell(w, x, y);
+        let (matched, shift) = if op == 6 {
+            (flags & 256 != 0, 22)
+        } else {
+            (flags & 255 == op, 10 + (op - 1) * 3)
+        };
+        if !matched && (flags >> shift) & 7 == 0 {
+            ready.push((x, y, op));
+        }
+    }
+    assert_eq!(before, w.encode_save());
+    ready
+}
+
+fn confirm(w: &mut VesperWorld, page: i32, verb: i32) {
+    let p = w.roots_frame(page);
+    assert!(p[3..7].contains(&verb), "{verb} absent in {p:?}");
+    assert!(w.roots_use(w.world_session_id, p[1] as u32, verb));
+}
+
+fn clear(w: &mut VesperWorld, x: i32, y: i32) {
+    let n = w.required_mining_ticks(w.tile(x, y));
+    assert!(n > 0);
+    for i in 1..=n {
+        w.step_tick(0., false);
+        let result = w.work_mine(w.world_session_id, w.clock_ticks as u64, x, y);
+        assert_eq!(
+            result,
+            if i == n { MINE_MINED } else { MINE_WORKING },
+            "mining {x},{y}"
+        );
+    }
+    assert_eq!(w.tile(x, y), 0);
+}
+
+fn reopen(w: &VesperWorld) -> VesperWorld {
+    let bytes = w.encode_save();
+    let next = VesperWorld::decode_save(&bytes, w.world_session_id + 1).unwrap();
+    assert_eq!(next.encode_save(), bytes);
+    assert_eq!(next.roots_frame(119), w.roots_frame(119));
+    next
+}
+
+fn extend_inland(w: &mut VesperWorld, x: i32, y: i32, hand: i32, sand: bool) {
+    // Ask for the two-cell Inland bay only after the first shelter is paid.
+    let bay = [(x + 2 * hand, y - 1, 6), (x + 2 * hand, y - 2, 6)];
+    assert_eq!(preview(w, &bay), bay);
+    for c in bay {
+        pay(w, c);
+    }
+    // Step onto the adjacent bay before mining each loose tile. The reed
+    // bank already has a firm floor and needs only a single step inland.
+    for i in 0..if sand { 3 } else { 1 } {
+        let step = if i == 1 { -hand } else { hand };
+        for _ in 0..9 {
+            w.step_tick(f64::from(step), false);
+        }
+        if sand {
+            let post = x + i * hand;
+            assert_ne!(w.x.floor() as i32, post);
+            clear(w, post, y);
+            pay(w, (post, y, 3));
+        }
+    }
+    assert_eq!(w.x.floor() as i32, x + hand);
+    assert_eq!(w.tile(x - hand, y), 0, "no fill on the water side");
+}
+
+fn build(seed: i64, slot: usize) {
+    // Independent site fixtures supply initial inventory and stand the
+    // builder at the real Atlas record. Every edit and jump is player input.
+    let key = WorldKey {
+        seed,
+        size: Size::Tiny,
+        id: [83; 16],
+    };
+    let mut w = VesperWorld::begin_continental_versioned(key, UNIFIED, 1).unwrap();
+    let (atlas, offset) = w.atlas().unwrap();
+    let (x, height) = atlas.places[slot];
+    let y = height - offset;
+    w.x = f64::from(x) + 0.5;
+    w.y = f64::from(y) - 0.721;
+    w.inventory[1..5].copy_from_slice(&[20, 20, 40, 1]);
+    w.roots.timber = 40;
+    w.step_tick(0., false);
+    let bit = 1 << slot;
+    let h = w.roots_frame(119);
+    assert_ne!(h[23] & h[24] & bit, 0);
+    assert_eq!(h[2] & bit, 0);
+    let hand = if h[22] & bit != 0 { 1 } else { -1 };
+    let cells = drawing(slot, x, y, hand);
+    let side_post = slot == 8 && cells.contains(&(x + 3, y - 1, 6));
+    if side_post {
+        // The highland ramp overlaps one decorative side panel. No plan
+        // preview can mine it. The player chooses to clear that one tile.
+        let post = (x + 3, y - 1, 6);
+        assert!(!preview(&w, &cells).contains(&post));
+        clear(&mut w, x + 3, y - 1);
+        assert!(preview(&w, &cells).contains(&post));
+    }
+    let shore = matches!(slot, 3 | 4);
+    if shore {
+        // The lamp may be aligned here. This is not a safe home yet.
+        assert_eq!(w.tile(x - hand, y), 0);
+    }
+    for dx in -1..=1 {
+        if !shore {
+            assert!(matches!(w.tile(x + dx, y), 1..=3));
+        }
+        for dy in 1..=2 {
+            assert_eq!(w.tile(x + dx, y - dy), 0);
+        }
+    }
+    let tall = matches!(slot, 4 | 8);
+    if tall {
+        assert!(preview(&w, &cells).len() < cells.len());
+        // A temporary one-way board gives the high roof a safe first pass.
+        let alignment = w.roots_frame(112)[14 + slot];
+        assert_ne!(alignment, 0);
+        pay(&mut w, (x, y - 2, 9));
+        assert_eq!(w.roots_frame(112)[14 + slot], alignment);
+        assert!(preview(&w, &[(x, y - 2, 6)]).is_empty());
+        for j in 0..36 {
+            w.step_tick(0., j == 0);
+        }
+        assert!(w.is_grounded());
+        assert_eq!(w.roots_frame(6)[16], y - 2);
+        assert_eq!(w.roots_frame(112)[14 + slot], alignment);
+        let pass = preview(&w, &cells);
+        assert!(!pass.is_empty());
+        for c in pass {
+            pay(&mut w, c);
+        }
+        pay(&mut w, (x, y - 2, 10));
+        for _ in 0..32 {
+            w.step_tick(0., false);
+        }
+    }
+    assert!(w.is_grounded());
+    assert_eq!(w.roots_frame(6)[16], y);
+    let pass = preview(&w, &cells);
+    assert!(!pass.is_empty());
+    for c in pass {
+        pay(&mut w, c);
+    }
+    assert!(preview(&w, &cells).is_empty());
+    assert_eq!(w.inventory[4], 0);
+    assert_eq!(
+        w.roots.timber,
+        40 - cells.iter().filter(|c| c.2 == 6).count() as i32
+    );
+    assert_eq!(
+        w.edits.len(),
+        cells.iter().filter(|c| c.2 != 6).count() + usize::from(side_post)
+    );
+    assert_eq!(w.roots_frame(119)[2] & bit, bit);
+    assert_eq!(w.roots_frame(119)[27] & bit, 0);
+    let mut back = reopen(&w);
+    for (x, y, op) in cells {
+        let flags = cell(&back, x, y);
+        if op == 6 {
+            assert_ne!(flags & 256, 0);
+        } else {
+            assert_eq!(flags & (512 | 255), 512 | op);
+        }
+    }
+    if shore {
+        let camp = back.roots_frame(6);
+        assert_eq!(camp[27], 0);
+        assert!(!camp[3..7].contains(&218));
+        extend_inland(&mut back, x, y, hand, slot == 4);
+    }
+    assert_eq!(back.roots_frame(6)[27], 1);
+    confirm(&mut back, 6, 218);
+    let wood = back.roots.timber;
+    confirm(&mut back, 8, 134);
+    assert_eq!(back.roots.timber, wood - 6);
+    let mut home = reopen(&back);
+    assert_eq!(home.home(), (if shore { x + hand } else { x }, y));
+    assert_eq!(home.roots_frame(8)[9], 6);
+    assert_eq!(home.roots_frame(8)[13], 1);
+    assert_eq!(home.roots_frame(119)[27] & bit, bit);
+    assert_eq!(home.roots_frame(119)[2] & bit, bit);
+    pay(&mut home, (x + hand * 2, y - 4, 8));
+    assert_eq!(home.inventory[4], 1);
+    assert_eq!(home.roots_frame(119)[2] & bit, 0);
+    assert_eq!(home.roots_frame(119)[27] & bit, bit);
+}
+
+#[test]
+fn all_four_refuges_pay_and_reopen() {
+    for slot in REFUGES {
+        build(12, slot);
+    }
+    build(50, 0); // The lodge also fits its opposite shoulder.
+}

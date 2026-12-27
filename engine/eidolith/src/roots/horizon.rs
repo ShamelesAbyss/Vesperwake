@@ -142,6 +142,9 @@ impl VesperWorld {
 }
 
 #[cfg(test)]
+mod mason;
+
+#[cfg(test)]
 mod tests {
     use crate::genesis::Size;
     use crate::vesper_world::{VesperWorld, PLACE_READY, TILE_LUMEN};

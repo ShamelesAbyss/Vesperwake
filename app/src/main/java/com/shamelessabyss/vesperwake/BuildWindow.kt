@@ -4,7 +4,10 @@ package com.shamelessabyss.vesperwake
 /** ARC1 is one consistent window of the current world. Geometry is only a
  * preview. Rust rechecks the edit envelope and pays per accepted cell. */
 internal class BuildWindow private constructor(val revision:Int,val left:Int,val top:Int,
-    val stock:IntArray,private val data:IntArray,val room:IntArray?,private val spans:ByteArray?) {
+    val stock:IntArray,private val data:IntArray,val room:IntArray?,private val spans:ByteArray?,
+    private val footings:IntArray?) {
+    fun unstable(slot:Int)=footings?.getOrNull(slot)==24
+    fun footing(slot:Int):Int?=footings?.getOrNull(slot)?.takeIf { it in 8..15 }?.and(7)
     val platforms:Boolean get()=spans!=null
     companion object {
         const val PAGE=112
@@ -42,7 +45,8 @@ internal class BuildWindow private constructor(val revision:Int,val left:Int,val
                 }
             }
             return BuildWindow(head[1],head[10],head[11],IntArray(7){if(it==0)0 else head[it+3]},
-                cells,get(111)?.takeIf { it.size==28 && it[0]==0x524f4d31 },spans)
+                cells,get(111)?.takeIf { it.size==28 && it[0]==0x524f4d31 },spans,
+                if(head[13]==0x46495431)head.copyOfRange(14,23) else null)
         }
         /** Geometry only. A bridge keeps the starting level. Stairs use
          * each endpoint and never put two steps in the same column. */
