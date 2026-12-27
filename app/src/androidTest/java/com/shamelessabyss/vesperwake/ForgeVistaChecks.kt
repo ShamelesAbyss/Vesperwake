@@ -52,7 +52,8 @@ internal object ForgeVistaChecks {
         val hero=HeroIdentity.newHero().copy(name="Wren")
         val draft=ForgeChoice(19L,hero)
         val custom=IntArray(ForgeSpec.COUNT){ it%7-3 }
-        for(settings in ForgeSpec.presets.map { it.values }+listOf(custom)) {
+        for(id in 0..3)for(settings in ForgeSpec.presets.map { it.values }+listOf(custom)) {
+            draft.affliction=id
             settings.copyInto(draft.values)
             draft.size=0
             draft.difficulty=2
@@ -63,14 +64,17 @@ internal object ForgeVistaChecks {
                 val pin=checkNotNull(ForgePin.decode(raw))
                 check(pin.point==point && pin.code==code && pin.values==sample.values)
                 check(pin.encode()==raw && hero.name !in raw && hero.id.toString() !in raw)
+                check(ForgeChoice.afflictions[id] in pin.label)
+                draft.affliction=(id+1)%4
                 draft.values.fill(1)
                 draft.difficulty=0
                 draft.size=4
                 draft.oath=true
                 check(draft.recall(pin.code)=="19" && draft.share("")==code)
-                check(!draft.oath && draft.hero==hero && draft.values.contentEquals(settings))
+                check(!draft.oath && draft.hero==hero && draft.affliction==id && draft.values.contentEquals(settings))
             }
         }
+        draft.affliction=0
         val code=checkNotNull(draft.share(""))
         val point=VistaPoint(VistaLayer.DEPTHS,0)
         check(ForgePin.capture(checkNotNull(draft.share("20")),point,sample)==null)

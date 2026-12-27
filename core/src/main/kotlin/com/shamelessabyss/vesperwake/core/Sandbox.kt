@@ -176,6 +176,8 @@ class Sandbox(val seed: Long) {
             return world
         }
     }
+    var savedAffliction:Int? = null
+        private set
     var savedForge:List<Int>? = null
         private set
     var savedTerrainProfile: Int = 0

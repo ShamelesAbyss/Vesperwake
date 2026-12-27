@@ -28,7 +28,7 @@ internal fun planNightfall(activity:Activity,slot:WorldSlot,replace:(AlertDialog
 private class WorldForge(activity:Activity,private val slot:WorldSlot,
     private val owns:(DialogInterface)->Boolean,private val create:(ExpeditionPlan)->Unit,
     private val fixtures:()->Unit):ForgeControls(activity) {
-    private enum class Page { WORLD, STYLE, SIZE, HERO, RULES, CHIME, ADVANCED, ARCHIVE, BIND }
+    private enum class Page { WORLD, STYLE, SIZE, HERO, RULES, AFFLICTION, ADVANCED, ARCHIVE, BIND }
     private var page=Page.WORLD
     private val wardrobe=HeroWardrobe(host)
     private val random=SecureRandom()
@@ -36,6 +36,11 @@ private class WorldForge(activity:Activity,private val slot:WorldSlot,
     private val reader=ForgeReader()
     private val store=host.getSharedPreferences("vesper_forge_v1",0)
     private val vista=ForgeVista(host)
+    private val seals=AfflictionArt()
+    private val omenSlot=column()
+    private var forecastSeed:Long?=null
+    private var forecast=0
+    private var omenLabel=""
     private val pinKey="landscape_pin_v1"
     private val comparison=ForgeComparison(host,store.all[pinKey] as? String,
         { store.edit().putString(pinKey,it).apply() },::capturePin,::restorePin)
@@ -56,7 +61,7 @@ private class WorldForge(activity:Activity,private val slot:WorldSlot,
     private val scaleLabel=words("",13,FieldworkSkin.body)
     private val name=edit("World name, optional",slot.displayName,32)
     private val seed=edit("World seed, signed 64-bit integer",draft.rolled.toString(),24,true)
-    private val codeField=edit("World code","Paste a VWF1 code",100)
+    private val codeField=edit("World code","Paste a VWF1 or VWF2 code",100)
     private val footer=row()
     private var split=false
     private var closed=false
@@ -197,7 +202,7 @@ private class WorldForge(activity:Activity,private val slot:WorldSlot,
         frame.removeCallbacks(sample)
         if(style.text!=title)style.text=title
         previewHeader.text=title.substringBefore(" · ")+"   /   "+ForgeChoice.scales[draft.size]
-        scaleLabel.text=ForgeSpec.sizes[draft.size]+" tiles"
+        refreshOmen()
         arrange()
         comparison.update(null)
         if(draft.classic)return
@@ -230,7 +235,7 @@ private class WorldForge(activity:Activity,private val slot:WorldSlot,
             Page.STYLE->styles()
             Page.SIZE->sizes()
             Page.RULES->rules()
-            Page.CHIME->chime()
+            Page.AFFLICTION->afflictions()
             Page.HERO->heroes()
             Page.ADVANCED->advanced()
             Page.ARCHIVE->archive()
@@ -284,7 +289,7 @@ private class WorldForge(activity:Activity,private val slot:WorldSlot,
     private fun confirm(plan:ExpeditionPlan) {
         val hero=checkNotNull(plan.oath)
         pageBody.full(heading("Permanent Death for "+hero.name+"?"))
-        pageBody.full(card(hero.name,plan.name.ifEmpty { slot.displayName }+" · "+draft.title,portrait(hero)),9)
+        pageBody.full(card(hero.name,plan.name.ifEmpty { slot.displayName }+" · "+draft.title+" · "+omenLabel,portrait(hero)),9)
         pageBody.full(card("One life","This Hero belongs to this world alone. Other worlds using this look return to the Surveyor. At zero Life this Hero retires forever, even on Easy. The world, gear and recovery pack remain."),9)
     }
 
@@ -321,6 +326,7 @@ private class WorldForge(activity:Activity,private val slot:WorldSlot,
             part(action("Advanced settings"){ navigate(Page.ADVANCED) },1.5f)
             if(modern)part(action("World codes"){navigate(Page.ARCHIVE)},1f,6)
         },6)
+        if(modern)pageBody.full(omenSlot,7)
         pageBody.full(inline,9)
         if(modern) {
             val current=draft.style
@@ -340,9 +346,6 @@ private class WorldForge(activity:Activity,private val slot:WorldSlot,
         if(modern) {
             pageBody.full(card("Difficulty · "+ForgeChoice.levels[draft.difficulty],
                 ForgeChoice.rules[draft.difficulty]){navigate(Page.RULES)},6)
-            pageBody.full(card("Corruption","Choose Nullbloom or Gilded Rot at the Chime during your journey.",scene(13)){
-                navigate(Page.CHIME)
-            },6)
         }
     }
     private fun styles() {
@@ -381,11 +384,54 @@ private class WorldForge(activity:Activity,private val slot:WorldSlot,
         }
         pageBody.full(words("Permanent Death is a separate oath in Advanced settings. Even an Easy hunt can end a sworn Hero’s journey."),10)
     }
-    private fun chime() {
-        pageBody.full(heading("At the Chime"))
-        pageBody.full(words("You choose during play. Listen for the two chimes below the surface and bring three stone."),6)
-        pageBody.full(card("Nullbloom","Violet orchids and black prisms mark a trail to the Hollow Choir.",scene(13)),10)
-        pageBody.full(card("Gilded Rot","Amber vines and living geodes herald the Saint of Wax.",scene(14)),7)
+    private fun seal(id:Int)=ImageView(host).apply {
+        scaleType=ImageView.ScaleType.FIT_CENTER
+        setImageBitmap(seals.image(id))
+    }
+
+    private fun refreshOmen() {
+        if(draft.classic)return
+        val value=draft.seed(seed.text.toString())
+        // Only Rust can reveal the native fate. Never substitute a local
+        // roll on invalid input or a host where the bridge is unavailable.
+        if(forecastSeed!=value) {
+            forecastSeed=value
+            forecast=if(value==null)0 else NativeAffliction.resolve(value,0).takeIf { it in 1..2 } ?: 0
+        }
+        val id=draft.affliction
+        val label=when(id) {
+            0 -> if(forecast==0)"Fatebound · Chosen by the seed"
+                else "Fatebound · "+ForgeChoice.afflictions[forecast]
+            3 -> "Convergence · Both afflictions"
+            else -> ForgeChoice.afflictions[id]
+        }
+        val omen=if(id==0)forecast else id
+        val preview=if(omen==0)"Fatebound" else ForgeChoice.afflictions[omen]
+        scaleLabel.text=ForgeSpec.sizes[draft.size]+" tiles · "+preview
+        if(label==omenLabel)return
+        omenLabel=label
+        omenSlot.removeAllViews()
+        omenSlot.full(card("World Affliction",label,seal(omen)) { navigate(Page.AFFLICTION) })
+    }
+    private fun afflictions() {
+        pageBody.full(heading("World Affliction"))
+        pageBody.full(words("Choose what takes root when the world forms. The Chime comes later."),5)
+        val fate=if(forecast==0)"The seed chooses Nullbloom or Gilded Rot."
+            else "This seed grows "+ForgeChoice.afflictions[forecast]+"."
+        val readings=listOf(
+            "Default · "+fate,
+            "Follow violet orchids and dark prisms to the Hollow Choir.",
+            "Trace amber veins and twisted roots to the Saint of Wax.",
+            "Advanced · Both spread in separate lands. Seek the boundary where they meet.")
+        for((id,title) in ForgeChoice.afflictions.withIndex()) {
+            pageBody.full(card(title,readings[id],seal(id),id==draft.affliction) {
+                draft.affliction=id
+                // This changes the native affliction only. Preserve the
+                // current survey point, pin, terrain settings and Hero.
+                refreshOmen()
+                navigate(Page.WORLD)
+            },7)
+        }
     }
     private fun clothing(person:HeroIdentity?):String {
         if(person==null)return "The original Surveyor. No permanent oath."
@@ -469,7 +515,7 @@ private class WorldForge(activity:Activity,private val slot:WorldSlot,
     private fun recall(code:String,point:VistaPoint?=null):Boolean {
         val value=draft.recall(code)
         if(value==null) {
-            codeField.error="Check the complete VWF1 world code"
+            codeField.error="Check the complete VWF1 or VWF2 code"
             codeField.requestFocus()
             return false
         }
@@ -484,7 +530,7 @@ private class WorldForge(activity:Activity,private val slot:WorldSlot,
     }
     private fun archive() {
         pageBody.full(heading("World codes"))
-        pageBody.full(words("Share the seed, size, difficulty and landscape together. Your name, Hero and saves stay private. Loading a code clears Permanent Death."),4)
+        pageBody.full(words("Share the seed, size, difficulty, landscape and affliction together. Your name, Hero and saves stay private. Loading a code clears Permanent Death."),4)
         pageBody.full(row().apply {
             part(action("Copy code"){ exportCode { copy("Vesperwake world",it) } })
             part(action("Share"){ exportCode { code ->
@@ -515,9 +561,9 @@ private class WorldForge(activity:Activity,private val slot:WorldSlot,
             val style=ForgeSpec.presets.firstOrNull { it.values.contentEquals(code.settings) }?.name ?: "Custom"
             pageBody.full(row().apply {
                 part(card(style+" · "+ForgeChoice.scales[code.size],
-                    ForgeChoice.levels[code.difficulty]+" · "+code.seed){ recall(raw) })
+                    ForgeChoice.levels[code.difficulty]+" · "+ForgeChoice.afflictions[code.affliction]+" · "+code.seed){ recall(raw) })
                 addView(action("Remove"){save(entries-raw)}.apply {
-                    contentDescription="Remove "+style+" seed "+code.seed
+                    contentDescription="Remove "+style+" "+ForgeChoice.afflictions[code.affliction]+" seed "+code.seed
                 },LinearLayout.LayoutParams(wrap,wrap).apply { marginStart=dp(5) })
             },6)
         }

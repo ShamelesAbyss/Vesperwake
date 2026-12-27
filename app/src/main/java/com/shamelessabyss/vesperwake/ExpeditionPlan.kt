@@ -28,7 +28,7 @@ internal fun SlotOpening.discoveryLabel():String =
 /** A plan has no side effects until Create. Commit on WorldLane only. */
 internal data class ExpeditionPlan(val seed:String,val continentalSize:Int?,val difficulty:Int,
     val oath:HeroIdentity?,val watershed:Boolean,val overdrive:Boolean,val unified:Boolean=false,val name:String="",
-    val selection:ExpeditionHero?=null,val forge:IntArray=IntArray(ForgeSpec.COUNT)) {
+    val selection:ExpeditionHero?=null,val forge:IntArray=IntArray(ForgeSpec.COUNT),val affliction:Int=0) {
     fun commit(activity:Activity,slotDirectory:SlotDirectory,slot:WorldSlot,permit:CreationPermit=CreationPermit(),progress:(CreationStep)->Unit={}):WorldCreation {
         val config=forge.copyOf()
         val custom=config.any { it!=0 }
