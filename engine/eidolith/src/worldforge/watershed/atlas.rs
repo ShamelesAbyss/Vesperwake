@@ -19,6 +19,13 @@ pub(crate) struct Atlas {
     wings: i32,
 }
 
+impl Atlas {
+    // These are the actual generated Aetherstone floors, in plan coordinates.
+    pub(crate) fn wind_shelves(&self) -> &[Point; 5] {
+        &self.shelves
+    }
+}
+
 impl Watershed {
     fn grade(&mut self, x: i32, y: i32, region: (Province, Habitat), depth: i32, flint: bool) {
         let i = (x + self.banks.len() as i32 / 2) as usize;

@@ -243,6 +243,8 @@ impl VesperWorld {
         // Only a C4 ridge can have a companion ruin in the sky.
         let landing = self.sky_landing(p, here, foot);
         let upper = landing.filter(|r| foot <= r.y + 10);
+        let route = upper.and_then(|first| self.sky_route(first, here, foot));
+        let upper = route.map(|(origin, ..)| origin).or(upper);
         let s = upper.as_ref().unwrap_or(s);
         if self.watershed_rules() && here.abs_diff(s.x)>12 {return f;}
         let x = s.x;
@@ -296,6 +298,13 @@ impl VesperWorld {
         }
         if s.kind == 1 {
             self.publish_belfry(&mut f, upper.is_some(), landing);
+            if let Some((_, tier, tx, ty)) = route {
+                // TRL1 kind 1 only. The fifth shelf is a destination.
+                f[21] = tx;
+                f[22] = ty;
+                f[24] = tier;
+                Self::aim_gust(&mut f);
+            }
         }
         let lane = s.kind == 2 && near && below >= 1 && foot <= s.seat + 1;
         let animal = self.wild.animals[(s.kind - 1) as usize];
@@ -303,7 +312,7 @@ impl VesperWorld {
         let open = upper.is_some() || !animal.awake || (animal.intent != 3 && (104..192).contains(&phase));
         f[0] = if self.lift_ticks > 0 {
             69
-        } else if !near {
+        } else if !near || (s.kind == 1 && f[24] == 5) {
             60
         } else if lane && (self.is_grounded() && (foot >= s.seat || below >= s.detail)) {
             if !paid && foot == s.seat && self.is_grounded() && self.tile(x, foot) != 0 {

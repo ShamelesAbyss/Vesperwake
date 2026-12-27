@@ -71,6 +71,73 @@ impl VesperWorld {
         None
     }
 
+    // Only the Unified Atlas has a series of engineered sky shelves. The
+    // original paid pier can be one column off the first shelf's centre.
+    // Never move that socket or reconstruct the arrangement from the seed.
+    pub(super) fn sky_route(
+        &self,
+        first: Ruin,
+        here: i32,
+        foot: i32,
+    ) -> Option<(Ruin, i32, i32, i32)> {
+        if self.roots.discoveries & (1 << 6) == 0 {
+            return None;
+        }
+        let plan = self.world_plan()?;
+        let atlas = plan.watershed.as_ref()?.atlas.as_ref()?;
+        let shelf = atlas.wind_shelves();
+        let offset = plan.y_offset;
+        let (x, y) = (atlas.bell.0, atlas.bell.1 - offset);
+        let braced = |a, b| {
+            matches!(
+                self.edits.get(&(a - 1, b - 1)).copied(),
+                Some(TILE_MOSS | TILE_EARTH | TILE_STONE)
+            )
+        };
+        if first.y != shelf[0].1 - offset
+            || first.x.abs_diff(shelf[0].0) > 1
+            || !braced(x, y)
+            || !braced(first.x, first.y)
+            || self.tile(x, y) == 0
+            || self.tile(x - 1, y) == 0
+            || !(-1..=1).all(|dx| self.tile(first.x + dx, first.y) == TILE_STONE)
+        {
+            return None;
+        }
+        // Display the next ring on approach. An airborne catch is valid
+        // only in the vertical above a paid ring. Keep the original ascent
+        // from the first bell when no higher platform is being visited.
+        let mut tier = 1;
+        for (i, &(a, h)) in shelf.iter().enumerate().skip(1) {
+            let b = h - offset;
+            if here.abs_diff(a) <= 2 && (-3..=2).contains(&(foot - b)) {
+                tier = i + 1;
+                break;
+            }
+            // Keep the originating ring in view during the lateral crossing.
+            // A turn changes neither the target nor the steering instruction.
+            // The action itself still requires the exact vertical in TRL1.
+            if i < 4 && foot < b && foot >= shelf[i + 1].1 - offset - 14 && braced(a, b) {
+                tier = i + 1;
+            }
+        }
+        let current = if tier == 1 {
+            first
+        } else {
+            let (a, h) = shelf[tier - 1];
+            let b = h - offset;
+            Ruin {
+                kind: 1,
+                x: a,
+                y: b,
+                seat: b - 1,
+                detail: y - b,
+            }
+        };
+        let (tx, ty) = shelf[tier.min(4)];
+        Some((current, tier as i32, tx, ty - offset))
+    }
+
     pub(super) fn publish_belfry(&self, f: &mut [i32; 28], high: bool, landing: Option<Ruin>) {
         if self.terrain_version() < COSMO_RIVER {
             return;
@@ -86,6 +153,10 @@ impl VesperWorld {
         f[20] = if high { HIGH } else { PAIRED };
         f[21] = sky.x;
         f[22] = if high { 8 - plan.y_offset } else { sky.y };
+        Self::aim_gust(f);
+    }
+
+    pub(super) fn aim_gust(f: &mut [i32; 28]) {
         let distance = f[4] + f[9] - f[22];
         // A final gust ends ten rows above a shelf, enough time to
         // steer six columns as gravity takes over. Tall worlds have
