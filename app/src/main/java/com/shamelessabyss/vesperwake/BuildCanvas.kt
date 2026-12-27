@@ -17,6 +17,11 @@ import kotlin.math.*
 internal class BuildCanvas(context:Context):View(context) {
     var onCursor:(Int,Int)->Unit={_,_->}
     var onStroke:(IntArray)->Unit={}
+    var onCancelDraft:()->Unit={}
+    val strokeOrigin:Int get()=if(mode==Mode.STROKE)first else -1
+    var projectionOnly=false
+    var pin=-1
+        set(value){field=value;describe();invalidate()}
     var onSelection:(Int,Int,Int,Int)->Unit={_,_,_,_->}
     var grid=true
         set(value) { field=value; invalidate() }
@@ -79,12 +84,15 @@ internal class BuildCanvas(context:Context):View(context) {
             isClickable=false
             grid=false
             terrain(0,0,w,h,tiles)
-            contentDescription="Design preview. $w by $h tiles."
+            val boards=tiles.count { deck(it) }
+            contentDescription="Design preview. $w by $h tiles."+
+                if(boards>0)" Timber platforms: $boards." else ""
         }
         private fun fits(x:Int,y:Int,w:Int,h:Int,tiles:IntArray)=w>0 && h>0 &&
             w.toLong()*h==tiles.size.toLong() && x.toLong()+w-1<=Int.MAX_VALUE && y.toLong()+h-1<=Int.MAX_VALUE
         private fun front(code:Int)=if(code and 255 in 1..5)code and 255 else 0
         private fun wall(code:Int)=code and 256!=0 || code and 255==6
+        private fun deck(code:Int)=code==BuildWindow.PLATFORM || code and BuildWindow.DECK_MARK!=0
     }
 
     fun terrain(x:Int,y:Int,w:Int,h:Int,tiles:IntArray) {
@@ -127,12 +135,13 @@ internal class BuildCanvas(context:Context):View(context) {
         invalidate()
     }
     fun ghost(x:Int,y:Int,w:Int,h:Int,tiles:IntArray,valid:Boolean=true) {
-        // 7 is the removal stencil only. It never enters the terrain.
+        // 7 and RECLAIM are removal stencils only.
         plan=if(fits(x,y,w,h,tiles))Sheet(x,y,w,h,tiles) else null
         validPlan=valid
+        describe()
         invalidate()
     }
-    fun clearGhost() { plan=null; invalidate() }
+    fun clearGhost() { plan=null;describe();invalidate() }
     fun feedback(flags:IntArray?) {
         status=flags?.takeIf { it.size==sheet?.tiles?.size }?.copyOf()
         describe()
@@ -161,13 +170,21 @@ internal class BuildCanvas(context:Context):View(context) {
         val id=s.tiles[cursor]
         val name=when(front(id)) {
             1->"Moss";2->"Earth";3->"Stone";4->"Lumen";5->"Bedrock"
-            else->if(wall(id))"Timber wall" else "Air"
+            else->when{deck(id)->"Timber platform";wall(id)->"Timber wall";else->"Air"}
         }
-        val backed=if(wall(id) && front(id)!=0)" over timber" else ""
+        val backed=if(wall(id) && (front(id)!=0 || deck(id)))" over timber" else ""
+        val covered=if(deck(id) && front(id)!=0)" covering a platform" else ""
+        val mark=plan?.let { it.tiles.getOrNull(it.index(s.wx(cursor),s.wy(cursor))) } ?: 0
+        val intent=when {
+            mark==BuildWindow.RECLAIM->" Lift platform."
+            deck(mark)->" Place timber platform."
+            else->""
+        }
         val advice=when(status?.get(cursor)) {
             1->" Ready.";2->" Obstructed.";3->" Missing materials.";4->" Out of reach.";else->""
         }
-        contentDescription="$name$backed at ${s.wx(cursor)}, ${s.wy(cursor)}.$advice"
+        val start=if(cursor==pin)" Span starts here." else ""
+        contentDescription="$name$covered$backed at ${s.wx(cursor)}, ${s.wy(cursor)}.$start$intent$advice"
     }
     override fun onMeasure(widthMeasureSpec:Int,heightMeasureSpec:Int) {
         val w=resolveSize((340*density).roundToInt(),widthMeasureSpec)
@@ -256,12 +273,14 @@ internal class BuildCanvas(context:Context):View(context) {
         describe()
         invalidate()
     }
-    private fun abort() {
+    private fun abort(completed:Boolean=false) {
+        val cancel=!completed && mode==Mode.STROKE && count>0
         for(i in 0 until count)visited[trace[i]]=false
         count=0
         first=-1
         last=-1
         mode=Mode.IDLE
+        if(cancel)onCancelDraft()
         parent?.requestDisallowInterceptTouchEvent(false)
         invalidate()
     }
@@ -368,7 +387,7 @@ internal class BuildCanvas(context:Context):View(context) {
                 xy[2*i]=s.wx(trace[i])
                 xy[2*i+1]=s.wy(trace[i])
             }
-            abort()
+            abort(completed=true)
             onStroke(xy)
         } else return false
         super.performClick()
@@ -404,7 +423,11 @@ internal class BuildCanvas(context:Context):View(context) {
         val wy=s.wy(i)
         val salt=wx*73856093 xor (wy*19349663)
         val grain=(salt xor (salt ushr 9)) and 3
-        fun seam(code:Int)=if(id==6)!wall(code) else front(code)!=id
+        fun seam(code:Int)=when(id){
+            7->!deck(code) || front(code)!=0
+            6->!wall(code)
+            else->front(code)!=id
+        }
         var mask=0
         if(i<s.w || seam(s.tiles[i-s.w]))mask=mask or 1
         if(i%s.w==s.w-1 || seam(s.tiles[i+1]))mask=mask or 2
@@ -427,6 +450,14 @@ internal class BuildCanvas(context:Context):View(context) {
             block(c,x,y,step,step,0xffc753,alpha/8)
         }
         if(fg!=0)layer(c,s,i,fg,x,y,alpha)
+        if(deck(code)){
+            if(fg==0)layer(c,s,i,7,x,y,alpha)
+            else {
+                // A covered board persists, but offers no contact plane.
+                block(c,x+step*.1f,y+step*.69f,step*.8f,step*.21f,0x321e32,alpha)
+                block(c,x+step*.15f,y+step*.73f,step*.7f,step*.08f,0xffce81,alpha)
+            }
+        }
         if(backed && fg!=0 && fg!=4) {
             // A brass peg calls out backing even behind opaque masonry.
             block(c,x+.68f*step,y+.1f*step,step*.23f,step*.23f,0x392335,alpha)
@@ -516,10 +547,10 @@ internal class BuildCanvas(context:Context):View(context) {
                     val j=g?.index(s.x+col,s.y+row) ?: -1
                     val code=if(j>=0)g!!.tiles[j] else 0
                     var flag=status?.get(i) ?: 0
-                    if(code==0 && !visited[i] && flag==0)continue
+                    if(code==0 && (projectionOnly || !visited[i]) && flag==0)continue
                     val x=ox+col*step
                     val y=oy+row*step
-                    val erase=code and 255==7
+                    val erase=code and 255==7 || code==BuildWindow.RECLAIM
                     if(code!=0) {
                         if(!erase)tile(c,g!!,j,x,y,182)
                         if(flag==0 && !validPlan)flag=2
@@ -546,6 +577,15 @@ internal class BuildCanvas(context:Context):View(context) {
                 val r=min(s.x+s.w-1,selection.right)
                 val b=min(s.y+s.h-1,selection.bottom)
                 if(x<=r && y<=b)selectionFrame(c,x-s.x,y-s.y,r-x+1,b-y+1,p)
+            }
+            if(pin in s.tiles.indices){
+                val x=ox+step*(pin%s.w)
+                val y=oy+step*(pin/s.w)
+                val u=step/12f
+                block(c,x+2*u,y-4*u,3*u,15*u,0x1d1a38)
+                block(c,x+3*u,y-3*u,u,13*u,0xffd793)
+                block(c,x+4*u,y-3*u,7*u,4*u,0x258789)
+                block(c,x+4*u,y-3*u,6*u,u,0x99ffde)
             }
             if(cursor>=0 && mode!=Mode.BOX) {
                 val x=ox+step*(cursor%s.w)

@@ -17,6 +17,7 @@ internal fun buildPatternGallery():List<BuildPattern> {
                 's' -> 3
                 'l' -> 4
                 'w' -> 6
+                'p' -> BuildPattern.PLATFORM
                 'L' -> 256+4
                 else -> error("Unknown plan tile")
             }
@@ -27,6 +28,16 @@ internal fun buildPatternGallery():List<BuildPattern> {
             "L",
             "w",
             "s"),
+        plan("Creek crossing",
+            "ppp"),
+        plan("Sparrow stair",
+            "....pp",
+            "..pp..",
+            "pp...."),
+        plan("Lantern bridge",
+            "L.....L",
+            "w.....w",
+            "sppppps"),
         plan("Garden stair",
             "...m",
             "..me",
