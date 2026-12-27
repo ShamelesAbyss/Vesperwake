@@ -6,6 +6,7 @@ import android.graphics.Color
 
 /** Detached Android Bitmap qualification; no game state, navigation or physical display claimed. */
 internal fun verifySwitchbackCanvas() {
+    ConstructionGhostChecks.verify()
     val image=Bitmap.createBitmap(128,128,Bitmap.Config.ARGB_8888)
     try {
         val canvas=Canvas(image)

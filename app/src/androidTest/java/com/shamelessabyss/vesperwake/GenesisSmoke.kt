@@ -3204,31 +3204,30 @@ class GenesisSmoke : Instrumentation() {
             }).get(6L,java.util.concurrent.TimeUnit.SECONDS)
         }
         val footprint=com.shamelessabyss.vesperwake.core.SwitchbackPreviewLease.Footprint(2,21,-1)
-        fun draw(why:String,passes:(DrawnSwitchbackProof)->Boolean):DrawnSwitchbackProof {
+        fun draw(why:String,pollMs:Long=50L,passes:(DrawnSwitchbackProof)->Boolean):DrawnSwitchbackProof {
             val limit=SystemClock.uptimeMillis()+8_000L
             while(SystemClock.uptimeMillis()<limit) {
                 proof.get()?.let { if(passes(it)) return it }
-                SystemClock.sleep(50L)
+                SystemClock.sleep(pollMs)
             }
             error("No switchback draw witness for $why: ${proof.get()}")
         }
-        fun use() {
-            fun exactUse():AccessibilityNodeInfo {
-                repeat(60) {
-                    val root=uiAutomation.rootInActiveWindow
-                    val nodes=ArrayDeque<AccessibilityNodeInfo>()
-                    if(root?.packageName?.toString()==targetContext.packageName) nodes.add(root)
-                    var seen=0
-                    while(nodes.isNotEmpty() && seen++<512) {
-                        val node=nodes.removeFirst()
-                        if(node.isVisibleToUser && node.contentDescription?.toString()=="Use") return node
-                        for(i in 0 until node.childCount.coerceAtMost(64)) node.getChild(i)?.let { nodes.add(it) }
-                    }
-                    SystemClock.sleep(100L)
+        fun exactUse():AccessibilityNodeInfo {
+            repeat(60) {
+                val root=uiAutomation.rootInActiveWindow
+                val nodes=ArrayDeque<AccessibilityNodeInfo>()
+                if(root?.packageName?.toString()==targetContext.packageName) nodes.add(root)
+                var seen=0
+                while(nodes.isNotEmpty() && seen++<512) {
+                    val node=nodes.removeFirst()
+                    if(node.isVisibleToUser && node.contentDescription?.toString()=="Use") return node
+                    for(i in 0 until node.childCount.coerceAtMost(64)) node.getChild(i)?.let { nodes.add(it) }
                 }
-                error("No visible native action with exact Use accessibility label")
+                SystemClock.sleep(100L)
             }
-            val node=exactUse()
+            error("No visible native action with exact Use accessibility label")
+        }
+        fun use(node:AccessibilityNodeInfo) {
             check(node.packageName?.toString()==targetContext.packageName &&
                 node.isVisibleToUser && node.isEnabled && node.isClickable &&
                 node.contentDescription?.toString()=="Use" &&
@@ -3283,7 +3282,7 @@ class GenesisSmoke : Instrumentation() {
             fingers.move(5 to ((x+dx) to (y+dy)))
             witnessThumb(false,true,java.util.concurrent.atomic.AtomicBoolean(false))
         }
-        fun readyAfter(tick:Long)=draw("full ready three-cell preview, without spending") {
+        fun readyAfter(tick:Long)=draw("full ready three-cell preview, without spending",pollMs=8L) {
             it.tick>tick && it.armed && it.drawn==footprint && it.stone==4 && it.accepted==null
         }
         try {
@@ -3291,7 +3290,7 @@ class GenesisSmoke : Instrumentation() {
             val inert=draw("explicit arming without aim") {
                 it.armed && it.drawn==null && it.stone==4 && it.accepted==null
             }
-            use()
+            use(exactUse())
             val unpaid=draw("Use without a drawn footprint retained stock and arm") {
                 it.tick>=inert.tick+2 && it.armed && it.drawn==null && it.stone==4 && it.accepted==null
             }
@@ -3309,8 +3308,11 @@ class GenesisSmoke : Instrumentation() {
             chooseFieldwork()
             val receipt=TouchSession { uiAutomation.injectInputEvent(it,true) }.use { fingers ->
                 aim(fingers)
-                val shown=readyAfter(disarmed.tick)
-                use()
+                // Traverse accessibility before the next presented frame so lookup time
+                // cannot consume the four-tick lease. Send exactly one native Use.
+                val node=exactUse()
+                val shown=readyAfter(maxOf(disarmed.tick,checkNotNull(proof.get()).tick))
+                use(node)
                 val accepted=draw("one native Use committed exact drawn footprint") {
                     it.accepted==footprint && (it.acceptedTick ?: -1L)>=shown.tick && it.stone==1
                 }

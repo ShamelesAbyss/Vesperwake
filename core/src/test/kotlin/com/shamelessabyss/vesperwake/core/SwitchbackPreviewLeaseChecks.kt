@@ -17,7 +17,7 @@ fun checkSwitchbackPreviewLease() {
     for(diff in listOf(scope.copy(controls=9),scope.copy(mode=9),scope.copy(viewport=9),scope.copy(menu=9),moved))
         check(lease.take(diff,10,stamp)==SwitchbackPreviewLease.Use.Refused)
     val queued=(lease.take(scope,11,stamp) as SwitchbackPreviewLease.Use.Queued).request
-    check(lease.forPreview()==null && lease.pendingRequest()===queued)
+    check(lease.forPreview()==null && lease.poll(10)===queued)
     check(lease.take(scope,11,stamp)==SwitchbackPreviewLease.Use.Refused)
     var committed=0
     fun place(footprint:SwitchbackPreviewLease.Footprint):Boolean {
@@ -80,5 +80,25 @@ fun checkSwitchbackPreviewLease() {
     check(lease.commit(olderWorld,scope,123,{ error("world clock precedes admission") },::place)==
         SwitchbackPreviewLease.Result.STALE_OR_MOVED)
     check(committed==2)
+    // Wide Android replay. Draw 776, latest frame 779, tap immediately
+    // after poll 780. 781 is the first possible opportunity to use it.
+    val catchup=lease.arm()
+    val sign=checkNotNull(lease.drawn(catchup,scope,776,target))
+    check(lease.poll(780)==null)
+    val tap=(lease.take(scope,779,sign) as SwitchbackPreviewLease.Use.Queued).request
+    check(tap.admittedTick==780L && lease.poll(781)===tap)
+    check(lease.commit(tap,scope,781,{target},::place)==SwitchbackPreviewLease.Result.BUILT)
+    check(lease.poll(782)==null && committed==3 && lease.blocksOrdinary(scope.aim))
+    check(lease.commit(tap,scope,782,{target},::place)==SwitchbackPreviewLease.Result.STALE_OR_MOVED)
+    val slow=checkNotNull(lease.drawn(lease.arm(),scope,776,target))
+    check(lease.poll(781)==null)
+    check(lease.take(scope,779,slow)==SwitchbackPreviewLease.Use.Refused)
+    val retry=checkNotNull(lease.drawn(lease.arm(),scope,776,target))
+    check(lease.poll(780)==null)
+    val queuedLate=(lease.take(scope,779,retry) as SwitchbackPreviewLease.Use.Queued).request
+    check(lease.poll(781)===queuedLate && lease.poll(782)===queuedLate)
+    check(lease.commit(queuedLate,scope,782,{error("poll renewed a request")},::place)==
+        SwitchbackPreviewLease.Result.STALE_OR_MOVED)
+    check(committed==3)
     println("SWITCHBACK_LEASE_PASS: exact visible footprint, scope and time fence; one Use, release-to-rearm; no stale or redirected commit")
 }

@@ -4763,7 +4763,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     announceForAccessibility("Glassback warning. Dodge or take cover.")
             }
             if(g.clockTicks>=reactionUntil) reaction=EncounterEvent.NONE
-            val treatedStep=stepLease.pendingRequest()?.let { request ->
+            val treatedStep=stepLease.poll(g.clockTicks)?.let { request ->
                 if(commitSwitchback(g,request)) changed=true
                 true
             } ?:false
@@ -5415,7 +5415,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             hasWindowFocus() && active && viewportPlaying && !menuGate.open && atPlayerCamera() &&
                 frame?.exhausted==false && resolvedControls().aimActive
         }
-        return when(stepLease.take(stepScope(),frame?.clockTicks ?: -1L,stamp)) {
+        return when(val use=stepLease.take(stepScope(),frame?.clockTicks ?: -1L,stamp)) {
             SwitchbackPreviewLease.Use.NotArmed -> false
             SwitchbackPreviewLease.Use.Refused -> {
                 if(BuildConfig.DEBUG) android.util.Log.i("VesperSwitchbackProof",
@@ -5425,7 +5425,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             }
             is SwitchbackPreviewLease.Use.Queued -> {
                 if(BuildConfig.DEBUG) android.util.Log.i("VesperSwitchbackProof",
-                    "Use admitted tick=${frame?.clockTicks} draw=${stamp?.tick}")
+                    "Use admitted tick=${use.request.admittedTick} frame=${frame?.clockTicks} draw=${stamp?.tick}")
                 true
             }
         }
@@ -5664,6 +5664,13 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         val daylight = ((sin(2.0*PI*p.day)+1.0)*.5)
         val t = blend(p)
         var shownBuild:BuildPreview?=null
+        var shownStep:StepPreview?=null
+        var shownCamp:CampFramePreview?=null
+        drawnStep=null
+        drawnCampFootprint=null
+        drawnCampHint=null
+        lastStepScope=null
+        lastStepHint=null
         var shownAim:MobileIntent?=null
         // Optional debug observers read this particular submission, never the
         // next simulation snapshot. Publish only after its native present.
@@ -6057,6 +6064,32 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                         vkFgBatch.clampedFill(x+2f,y+u-5f*scale,x+u-2f,y+u-2f*scale,p.progress,0xfff2c68b.toInt())
                     }
                 }
+                if(stepBusy && stepUsable() && hasWindowFocus() && !p.exhausted && p.saveNotice==null) {
+                    val scope=stepScope()
+                    val step=p.step
+                    if(step!=null && step.scope==scope && step.arm===stepLease.forPreview() &&
+                        p.wildlifeMenu==scope.menu && p.wildlifeViewport==scope.viewport &&
+                        controls.aimActive && abs(controls.aimX)>=.22) {
+                        val f=step.footprint
+                        val aim=targeted(controls,p.x,p.y,false,{ tx,ty -> toolCell(p,tx,ty) })
+                        if(aim!=null && aim.x==f.x && aim.y==f.y && (controls.aimX<0)==(f.direction<0) &&
+                            ConstructionGhost.step(vkFgBatch,mx+(f.x-cx).toFloat()*u,my+(f.y-cy).toFloat()*u,
+                                u,f.direction,width,playTouchHeight(height,dockTop,scale),step.status==SwitchbackStatus.READY)) {
+                            shownStep=step
+                        }
+                    }
+                    if(stepLease.forPreview()!=null) {
+                        lastStepScope=scope
+                        lastStepHint=shownStep?.let { stepStatusText(it.status) } ?: "Step · aim left or right in clear view"
+                    }
+                } else if(campAction==CampAction.BUILD) {
+                    liveCampPreview(p,controls)?.let { camp ->
+                        val left=camp.placement.left
+                        if(ConstructionGhost.camp(vkFgBatch,mx+(left.x-cx).toFloat()*u,my+(left.y-cy).toFloat()*u,
+                            u,width,playTouchHeight(height,dockTop,scale),camp.placement.status==CampBuildStatus.READY))
+                            shownCamp=camp
+                    }
+                }
                 // Stamp only a complete placement preview outside the HUD reserve.
                 building?.takeIf { vkFgBatch.canFitScene(if(it.status==PlacementStatus.READY)5 else 14) }?.let {
                     shownBuild=it
@@ -6127,7 +6160,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     val face=if(examining && pickTarget!=null && pickTarget==p.target &&
                         (controls.mineRequested || controls.aimHeld || cursor.direct || cursor.dragging || cursor.held))
                         mineFace(p,pickTarget) else null
-                    val statusLine=p.saveNotice ?: lastStepHint ?: (if(wispArmed) action
+                    val statusLine=p.saveNotice ?: lastStepHint ?: shownCamp?.let { campPreviewText(it.placement.status) }
+                        ?: (if(wispArmed) action
                         else (if(drawMode==Tile.AIR) p.mineNotice ?: miningReceiptCaption(p) ?: face else null)
                             ?: committed?.label?.visual ?: holdHint ?: action)
                     val crit=LumenQuadBatch.FLAG_CRITICAL
@@ -6217,7 +6251,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                         }
                     }
                         ?: statusLine.takeIf { p.target!=null || building!=null || p.mineNotice!=null ||
-                            p.exhausted || wispArmed || committed!=null || lastStepHint!=null }).orEmpty().take(62)
+                            p.exhausted || wispArmed || committed!=null || lastStepHint!=null || shownCamp!=null }).orEmpty().take(62)
                     // The manual Trail view and live encounter controls expire independently
                     // of player motion. Blank space in ordinary exploration has no touch region.
                     val trail=road?.roots?.page==0 && (road.actionable || road.fieldNotice ||
@@ -6327,7 +6361,17 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         nativeWorldRuntime?.vulkanProofSnapshot(vkProofBuf)
         val vulkanPresented=vulkanProvenActive && vkProofBuf[0]==1L && vkProofBuf[3]>0L
         presentedBuild=if(vulkanPresented)shownBuild else null
-        if(!vulkanPresented)drawnHeldStamp=null
+        if(vulkanPresented) {
+            drawnStep=shownStep?.takeIf { it.status==SwitchbackStatus.READY && it.scope==stepScope() }?.let {
+                stepLease.drawn(it.arm,it.scope,p.clockTicks,it.footprint)
+            }
+            drawnCampFootprint=shownCamp
+            drawnCampHint=shownCamp?.let { campPreviewText(it.placement.status) }
+        } else {
+            drawnHeldStamp=null
+            lastStepScope=null
+            lastStepHint=null
+        }
         if(vulkanPresented) {
             cursor.camera(cx,cy,mx,my,u,p.road)
             onPortraitKit?.invoke(p.road?.scenery)
@@ -6394,9 +6438,6 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                         shownCommit?.label?.visual
                     )
                 )
-                drawnStep = p.step?.let { step ->
-                    stepLease.drawn(step.arm, step.scope, p.clockTicks, step.footprint)
-                }
                 @Suppress("UNCHECKED_CAST")
                 (getTag(R.id.vesper_switchback_proof) as? AtomicReference<DrawnSwitchbackProof>)?.set(
                     DrawnSwitchbackProof(
@@ -6408,10 +6449,6 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                         p.lastStepCommit?.tick
                     )
                 )
-                drawnCampFootprint = p.campFootprint
-                drawnCampHint = p.campFootprint?.let {
-                    if(it.placement.status==CampBuildStatus.READY) "Camp · Use to build" else "Camp · aim at the left of two sites"
-                }
             }
             renderedInputProof?.let { s ->
                 val controls=resolvedControls()
