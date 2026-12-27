@@ -1,0 +1,136 @@
+// SPDX-License-Identifier: Apache-2.0
+package com.shamelessabyss.vesperwake
+
+import android.app.Instrumentation
+import android.util.Log
+import java.util.UUID
+import kotlin.math.abs
+
+/** Detached Tiny 541 expedition. All checkpoints stay in memory. */
+internal object WatersignJourney {
+    fun verify(runner: Instrumentation) {
+        if (!BuildConfig.EIDOLITH_NATIVE) return
+        var runtime = EidolithNativeRuntime()
+        try {
+            check(runtime.start())
+            val id = 0x5656565656565656L
+            val start = checkNotNull(runtime.forgeCreate(541, UUID(id, id), 0, 1, null, IntArray(24)))
+            var sid = runtime.worldDecode(start)
+            check(sid > 0)
+            val pose = DoubleArray(3)
+            val meta = LongArray(3)
+            val page = IntArray(28)
+            val scratch = IntArray(28)
+            fun read(number: Int) {
+                check(runtime.waterRoad(sid, number, 0, RootsPanel.QUERY, page) == 0)
+            }
+            fun grove(verb: Int) {
+                read(1)
+                val slot = (3..6).first { page[it] == verb }
+                check(runtime.waterRoad(sid, page[1], verb, slot + 3, scratch) == 1)
+                check(runtime.waterRoad(sid, page[1], verb, slot + 3, scratch) == 0)
+            }
+            fun step(axis: Double = 0.0, jump: Boolean = false) {
+                check(runtime.worldStepTick(axis, jump, pose, meta) >= 0)
+            }
+            fun waitTicks(n: Int) = repeat(n) { step() }
+            fun cut(x: Int, y: Int) {
+                repeat(32) {
+                    step()
+                    when (val result = runtime.worldWorkMine(sid, meta[0], x, y)) {
+                        2 -> Unit
+                        3 -> {
+                            check(runtime.worldTile(x, y) == 0)
+                            return
+                        }
+                        else -> error("Cut ($x,$y) returned $result")
+                    }
+                }
+                error("Cut ($x,$y) timed out")
+            }
+            fun reopen(bytes: ByteArray) {
+                runner.runOnMainSync { runtime.close() }
+                runtime = EidolithNativeRuntime()
+                check(runtime.start())
+                sid = runtime.worldDecode(bytes)
+                check(sid > 0 && bytes.contentEquals(runtime.worldEncode()))
+            }
+            fun root(stage: Int) {
+                // At x37, the last entry of strip 39 is the tree at x36.
+                read(39)
+                check(page.slice(21..24) == listOf(36, -17, stage, 8))
+            }
+            fun water(filled: Boolean) {
+                val cells = ByteArray(2)
+                check(runtime.worldSampleViewport(35, -17, 1, 1, cells, true) == 1)
+                check(cells[0].toInt() == if (filled) 8 else 0)
+            }
+            fun timing(fresh: Boolean) {
+                read(PlantingWindow.PAGE)
+                val mode = if (fresh) 1 else 0
+                val delay = if (fresh) 2025 else 2700
+                check(page.slice(0..6) == listOf(0x49524731, mode, 36, -17, 8, 2700, delay)) {
+                    "Wickwillow at tick ${meta[0]} · ${page.contentToString()}"
+                }
+                check(PlantingWindow.read(page) != null)
+            }
+
+            waitTicks(30)
+            for (verb in 120..123) grove(verb)
+            var stuck = 0
+            for (i in 0 until 780) {
+                val before = pose[0]
+                val dx = 37.5 - before
+                val grounded = (meta[2] and 1L) != 0L
+                if (abs(dx) < .03 && grounded) break
+                step((dx / .11).coerceIn(-1.0, 1.0), stuck > 3 && grounded)
+                stuck = if (pose[0] == before) stuck + 1 else 0
+            }
+            check(abs(pose[0] - 37.5) < .03)
+            read(1)
+            check(page[15] == 36 && page[16] == -17 && page[19] == 5)
+            repeat(page[19]) {
+                grove(124)
+                waitTicks(15)
+            }
+            waitTicks(30)
+            grove(125)
+            cut(34, -16)
+            waitTicks(90)
+            timing(false)
+            cut(35, -17)
+            waitTicks(12)
+            reopen(checkNotNull(runtime.worldEncode()))
+            waitTicks(120)
+            water(true)
+            timing(true)
+            val wet = checkNotNull(runtime.worldEncode())
+            val survey = (meta[0] + 2025 + 29) / 30 * 30
+            grove(126)
+            root(1)
+            cut(35, -16)
+            waitTicks(12)
+            reopen(checkNotNull(runtime.worldEncode()))
+            read(1)
+            check(page[25] == 0)
+            waitTicks((survey - meta[0] - 1).toInt())
+            water(false)
+            root(1)
+            step()
+            check(meta[0] == survey)
+            root(2)
+
+            // Same wet save, this time drain before spending the seed.
+            reopen(wet)
+            waitTicks(30)
+            timing(true)
+            cut(35, -16)
+            waitTicks(150)
+            water(false)
+            timing(false)
+            Log.i("Watersign", "ROOT_BANK_JNI_PASS seed=541 root=36,-17 dry=2700 wet=2025 mature=$survey")
+        } finally {
+            runner.runOnMainSync { runtime.close() }
+        }
+    }
+}
