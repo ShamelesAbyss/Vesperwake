@@ -2,7 +2,7 @@
 
 Choose **New expedition**, enter seed **142**, leave size at **Medium** and open **Style**. Select a card, then inspect **Surface**, **Biomes**, **Depths** or **Climate**. Each sample represents one column in a 4,096 × 1,024 world. The surface view looks for floating stone in the sky layers above the ground. Buried crystals do not count as islands. Underground openings use sixteen depths per column. Hidden rewards and boss locations stay hidden.
 
-Select **Pin landscape to compare** beneath the chart, then change the seed, size, style or any of the sliders. The gold column keeps the original survey. The green column updates when Rust finishes the next one. Clear the comparison when you want a new reference. Leaving the editor discards it. To keep a full configuration, save it in **World codes**.
+Select **Pin landscape to compare** beneath the chart, then change the seed, size, style or any of the sliders. The gold column keeps the original survey. The green column updates when Rust finishes the next one. **Recall** restores the pinned seed, size, difficulty, 24 settings, view and inspected sample. **Swap** pins the current survey and brings back the previous one. **Clear** forgets the pin without touching your draft or any world. The pin stays on this device when you leave. Your selected Hero and the world name stay in place. Choose Permanent Death again if desired. Keep additional configurations in **World codes**.
 
 ![Host comparison of Continental and Archipelago on the unfolded layout](gallery/forge/forge-wide-compare.png)
 

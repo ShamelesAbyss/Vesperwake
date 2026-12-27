@@ -42,7 +42,20 @@ internal object ForgeJourney {
                 check(points.values.take(4)==expected) { "Seed 142 style $index measured ${points.values}" }
                 check(vista.width==4096 && vista.height==1024)
                 val oath=hero.takeIf { index==3 }
-                val encoded=checkNotNull(rt.forgeCreate(142,world,2,2,oath,settings))
+                // Return from another draft via a serialized comparison. Rebuild
+                // all 160 columns, then create the world with the recalled plan.
+                val layer=if(index%2==0)VistaLayer.DEPTHS else VistaLayer.CLIMATE
+                val point=VistaPoint(layer,if(index==0)0 else 159)
+                val code=ForgeSpec.share(142,2,2,settings)
+                val pin=checkNotNull(ForgePin.capture(code,point,points))
+                val restored=checkNotNull(ForgePin.decode(pin.encode()))
+                val draft=ForgeChoice(-73,null).apply { size=0; difficulty=0; classic=true }
+                val seed=checkNotNull(draft.recall(restored.code)).toLong()
+                check(!draft.oath && !draft.classic && seed==142L && draft.size==2 && draft.difficulty==2)
+                check(restored.point==point && restored.values==points.values)
+                check(raw.contentEquals(rt.forgePreview(seed,draft.size,draft.values)))
+                // The oath, if any, is a separate decision after recall.
+                val encoded=checkNotNull(rt.forgeCreate(seed,world,draft.size,draft.difficulty,oath,draft.values))
                 check(HeroIdentity.binding(DataInputStream(encoded.inputStream()))=="continental/5/$world/142/2")
                 if(index==0) check(encoded.contentEquals(rt.createWatershed(142,world,2,2,null,unified=true)))
                 else check(encoded[33].toInt()=='F'.code)
