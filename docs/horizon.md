@@ -318,3 +318,20 @@ The last two columns are simulation ticks in the automated walking test. On 51, 
 [East shore in portrait](horizon/dreadtide-tall-pair.png) · [Before and after repair](horizon/dreadtide-dives.png)
 
 These are offscreen Vulkan comparisons from the Rust routes on 51 and 70 with fixed daylight and a representative Surveyor. The HUD, canopy, animals and transition history are omitted. The wide dive crops the top of the tower. The body of the diver, pier and lamp remain readable. Terrain, lighting and foreground records matched across all 24 pairs.
+
+## A keep of your own
+
+A wayfire can become a home. Clear a patrol, follow the lamp beside the arch, and finish the room with six timber panels and a three-stone roof. Step onto the middle tile beneath the roof, open **Camp** and choose **Set home**. The banner rises over the household you selected. The crown is a landmark. The working room is the space you enclosed.
+
+![Three guild towers, an earned home, a broken wall and a restoration](horizon/guild-keeps.png)
+
+Walk back under the lamp to rest. Every two seconds of world time a safe room restores one life up to 80. The household must be on duty. Keep both feet on the floor, dismount and release the grapple. A broken arch, missing panel or roof stone suspends the service. A repaired room can serve again at its old address. Moving home transfers the designation. The kiln remains a service for visitors.
+
+| Tiny seed | Guild | Arch | Room center and floor |
+|---|---|---|---|
+| −150 | Stone | 91 | 88, −2 |
+| 81 | Tide | −107 | −110, 0 |
+| −155 | Cliff | 350 | 347, −9 |
+| −716092311 | Stone holdout | −16 | −13, −21 |
+
+The gallery comes from the first three restored Rust expeditions, rendered in desktop Vulkan with fixed skies and no actors or HUD. Removing a panel removed the crown without changing the original damaged room. In 36 paired views, the pixels outside the area above the roof stayed the same. The crown follows the active home while that room remains intact. The return point and Permanent Death rules still belong to the existing Camp and Hearth systems.

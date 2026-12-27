@@ -154,7 +154,7 @@ impl VesperWorld {
     // Re-evaluate the paid world tile at the instant of each pulse.
     pub(super) fn refuge_pulse(&mut self) {
         if self.clock_ticks % 120 != 0
-            || !(1..60).contains(&self.roots.hearth.hp)
+            || !(1..80).contains(&self.roots.hearth.hp)
             || self.wild.hunt.is_some()
             || self.bell.view.site.is_some()
             || !self.is_grounded()
@@ -166,6 +166,13 @@ impl VesperWorld {
         };
         let col = self.x.floor() as i32;
         let foot = (self.y + 0.72).round() as i32;
+        if self.sheltered_at_watch(col, foot) {
+            self.roots.hearth.hp += 1;
+            return;
+        }
+        if self.roots.hearth.hp >= 60 {
+            return;
+        }
         let (x, height) = atlas.places[1];
         if self.roots.discoveries & 2 != 0
             && col == x
