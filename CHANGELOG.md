@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.0.22 · [Rainward](release/v0.0.22.md)
+
+- Follow a tuft owl or a mirror moth across a biome boundary. View the live route and feeding site in the Field report.
+- End held attacks and retire queued taps when a hunt ends or changes opponents. Movement and phase tracking continue.
+- Compare callback intervals from two screen configurations. Keep the raw timing trace and existing world format.
+
 ## v0.0.21 · [Pathlight](release/v0.0.21.md)
 
 - Return to your established nest from Guide. Two quiet visits let a young grazer recognize you and lead you to real forage.
