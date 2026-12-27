@@ -2,7 +2,13 @@
 
 ## APOTHEOSIS progress ledger
 
-**Current checkpoint** · [Hearth 0.0.28](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.28) is stable. [Source](https://github.com/ShamelesAbyss/Vesperwake/commit/95d804fe3429fffab8d693d9280fe8294120d475) · [Signing](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52103725718) · [Signed upgrade from Glasswake](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52104604450). Local, public and Drive ARM64 SHA-256 is `3c9ae14bfbc136d29e0f52868faf931a23ca67025013891a1105c4a6a6426e8e`. [AION integration and limits](aion.md) · EIDOLITH `2fd856309ec4ab59da8cbd4d62896404790d1c62`.
+**Current checkpoint** · [Kinroot 0.0.29](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.29) is stable. [Source](https://github.com/ShamelesAbyss/Vesperwake/commit/4f89fa6b56909f5637d2e5ccd2dab2ce16230c85) · [Signing](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52110392662) · [Signed upgrade from Hearth](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52111300689). Local and public ARM64 SHA-256 is `96288fc92852c1aa091c8892586af46af3cdff32f8b8f702d6b1826e16d28998`. [AION integration and limits](aion.md) · EIDOLITH `2fd856309ec4ab59da8cbd4d62896404790d1c62`.
+
+[PR 226](https://github.com/ShamelesAbyss/Vesperwake/pull/226) passed 39 checks. Android 14 upgraded two signed builds in place, reviewed House plan and reopened two expeditions. Android 15 exercised the two grazer routes on the same source tree. See the [release record](../release/v0.0.29.md).
+
+### Hearth · milestones and evidence
+
+[Hearth 0.0.28](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.28) was the previous release. [Source](https://github.com/ShamelesAbyss/Vesperwake/commit/95d804fe3429fffab8d693d9280fe8294120d475) · [Signing](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52103725718) · [Signed upgrade from Glasswake](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52104604450). Local, public and Drive ARM64 SHA-256 is `3c9ae14bfbc136d29e0f52868faf931a23ca67025013891a1105c4a6a6426e8e`. [AION integration and limits](aion.md) · EIDOLITH `2fd856309ec4ab59da8cbd4d62896404790d1c62`.
 
 [PR 222](https://github.com/ShamelesAbyss/Vesperwake/pull/222) passed 40 checks. Signed Android 14 preserved two saves across the upgrade and captured the guide and shop. The separate Android 15 journey exercised the household trade and reload. See the [release record](../release/v0.0.28.md).
 
