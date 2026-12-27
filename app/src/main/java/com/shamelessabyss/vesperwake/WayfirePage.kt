@@ -4,11 +4,14 @@ package com.shamelessabyss.vesperwake
 /** FIR1 is a read-only RRT1 page. Rust owns placement, admission, combat and pay. */
 internal class WayfirePage private constructor(
     val total:Int, val earned:Int, val sites:List<Wayfire>, val bearings:List<NightHeading>,
-    private val nearby:Int, private val bounty:Int, private val full:Boolean
+    private val nearby:Int, private val bounty:Int, private val full:Boolean,
+    val rooms:List<Gatehouse>
 ) {
     val receipt=if(earned>0) "Wayfire lit   /   +$earned copper   /   $total lit" else null
     fun hint(drawn:Boolean):String? {
+        rooms.firstOrNull { it.service>=3 }?.let { return it.hint }
         val site=sites.getOrNull(nearby) ?: return null
+        rooms.firstOrNull { it.watch==site.x }?.hint?.let { return it }
         return when {
             site.stage==2 -> "Wayfire   /   $total lit   /   Pack to use kiln"
             full -> "Wayfire   /   Make room in your purse"
@@ -19,7 +22,7 @@ internal class WayfirePage private constructor(
     }
     companion object {
         const val PAGE=101
-        fun decode(p:IntArray):WayfirePage? {
+        fun decode(p:IntArray,gates:IntArray?=null):WayfirePage? {
             if(p.size!=28 || p[0]!=0x46495231 || p[1] !in 0..3276 ||
                 p[2] !in 0..999 || p[2]>0 && p[1]==0 || p[3] !in 0..3) return null
             val sites=ArrayList<Wayfire>(p[3])
@@ -45,7 +48,17 @@ internal class WayfirePage private constructor(
                     full=p[n+5]<0
                 }
             }
-            return WayfirePage(p[1],p[2],sites,bearings,near,pay,full)
+            val rooms=if(gates!=null)Gatehouse.read(gates,sites) else emptyList()
+            // A cleared watch can point to a repair site. The old patrol
+            // target expires. Traveling or jumping inside keeps the new one.
+            for(room in rooms) {
+                if(room.service==0 || room.faults and 8!=0)continue
+                val repair=room.service==1
+                val title=if(repair)"Repair "+room.title else room.title+" · Kiln"
+                bearings+=NightHeading(title,'F',room.center,room.floor-1,
+                    if(repair)0xffffac64.toInt() else 0xff97ffdc.toInt())
+            }
+            return WayfirePage(p[1],p[2],sites,bearings,near,pay,full,rooms)
         }
     }
 }
@@ -54,11 +67,14 @@ internal class WayfirePage private constructor(
 internal class WayfireReader {
     private val words=IntArray(28)
     private val prior=IntArray(28)
+    private val gates=IntArray(28)
+    private val lastGates=IntArray(28)
     private var page:WayfirePage?=null
     private var session=0L
     private var tick=0L
     private var epoch=0L
-    fun sample(sid:Long,now:Long,revision:Long,read:(IntArray)->Boolean):WayfirePage? {
+    fun sample(sid:Long,now:Long,revision:Long,rooms:((IntArray)->Boolean)?=null,
+               read:(IntArray)->Boolean):WayfirePage? {
         if(sid<=0)return null
         val reuse=session==sid && now>=tick
         if(reuse && epoch==revision && now-tick<6L)return page
@@ -67,8 +83,10 @@ internal class WayfireReader {
             page=null
             return null
         }
-        if(reuse && page!=null && words.contentEquals(prior))return page
+        if(words[3] !in 1..3 || rooms?.invoke(gates)!=true)gates.fill(0)
+        if(reuse && page!=null && words.contentEquals(prior) && gates.contentEquals(lastGates))return page
         words.copyInto(prior)
-        return WayfirePage.decode(words).also { page=it }
+        gates.copyInto(lastGates)
+        return WayfirePage.decode(words,gates).also { page=it }
     }
 }

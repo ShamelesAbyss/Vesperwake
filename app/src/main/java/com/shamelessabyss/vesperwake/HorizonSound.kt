@@ -7,8 +7,8 @@ import com.shamelessabyss.vesperwake.core.GlassCue
 import com.shamelessabyss.vesperwake.core.PositionalAudio
 import com.shamelessabyss.vesperwake.core.StereoGains
 
-/** One listener per field. Only presented HZN1 positions are sources, never a map
- * pin or the screen projection of a distant building. No timer or looping voice. */
+/** One listener per field. Only presented HZN1 and GAT1 positions are sources,
+ * never a pin or a distant screen projection. No timer or looping voice. */
 internal class HorizonSound {
     data class Cue(val nativeId:Int,val fallback:GlassCue,val level:Float,val dx:Float,val dy:Float) {
         // Both playback owners already apply master and SFX. Also honor ambience
@@ -31,6 +31,9 @@ internal class HorizonSound {
     private var chapelSince=-1L
     private var lastChapel=-1L
     private var rang=false
+    private var gateX=Int.MIN_VALUE
+    private var gateFloor=0
+    private var lastGate=-1L
 
     private fun busy(scene:LeviathanScene?)=scene!=null && (
         scene.riposte>0 || scene.recovery>0 || scene.evading ||
@@ -63,7 +66,25 @@ internal class HorizonSound {
             (site.x+.5-x).toFloat(),(site.y-2.5-y).toFloat())
     }
 
-    fun approach(road:WaterRoad,tick:Long,x:Double,y:Double,scene:LeviathanScene?):Cue? {
+    // Track the physical visit even when arrival is silent. Only actual
+    // movement rearms the listener, so a missing GAT1 sample or a repair
+    // cannot play the cue twice.
+    private fun doorway(rooms:List<Gatehouse>,x:Double,y:Double):Gatehouse? {
+        if(gateX!=Int.MIN_VALUE && kotlin.math.abs(x-gateX-.5)<8.0 &&
+            kotlin.math.abs(y-gateFloor+.72)<4.0)return null
+        gateX=Int.MIN_VALUE
+        for(i in rooms.indices) {
+            val room=rooms[i]
+            if(kotlin.math.abs(x-room.center-.5)>4.0 || kotlin.math.abs(y-room.floor+.72)>2.0)continue
+            gateX=room.center
+            gateFloor=room.floor
+            return room.takeIf { it.stage==2 && it.service in 2..3 && it.fitted==511 && it.faults==0 }
+        }
+        return null
+    }
+
+    fun approach(road:WaterRoad,tick:Long,x:Double,y:Double,scene:LeviathanScene?,
+                 rooms:List<Gatehouse> = emptyList()):Cue? {
         if(road.session<=0 || tick<0 || !x.isFinite() || !y.isFinite())return null
         if(road.session!=session || tick<sampled) {
             session=road.session
@@ -74,12 +95,16 @@ internal class HorizonSound {
             chapelSince=-1L
             lastChapel=-1L
             heard.fill(-1L)
+            lastGate=-1L
+            gateX=Int.MIN_VALUE
+            doorway(rooms,x,y) // Reopening inside is not a fresh arrival.
             return null
         }
         // The simulation runs at 60 Hz. Poll at most ten times a second,
         // independent of display refresh rate, without additional native reads.
         if(tick-sampled<6)return null
         sampled=tick
+        val gate=doorway(rooms,x,y)
         val wild=road.wild
         val roots=road.roots
         val danger=wild==null || wild[0]!=0x574c4431 || wild[14]!=0 || wild[26]==90 ||
@@ -130,8 +155,17 @@ internal class HorizonSound {
             dy=v
         }
         inside=occupied
-        val source=nearest ?: return null
+        if(nearest==null && gate==null)return null
         if(lastVoice>=0 && tick-lastVoice<300 || busy(scene))return null
+        if(nearest==null) {
+            val room=gate ?: return null
+            if(lastGate>=0 && tick-lastGate<1200)return null
+            lastVoice=tick
+            lastGate=tick
+            return Cue(EidolithNativeRuntime.SOUND_ECHO,GlassCue.HOME_TONE,.24f,
+                (room.center+.5-x).toFloat(),(room.floor-1.5-y).toFloat())
+        }
+        val source=nearest
         heard[source.slot]=tick
         lastVoice=tick
         val bell=source.slot==5 || source.slot==6

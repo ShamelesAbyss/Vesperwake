@@ -271,7 +271,9 @@ internal class NightMap(private val owner:Activity, private val chart:NightChart
             }
         }
         chart.notes?.let { survey ->
-            option("Field notes  ·  "+survey.places.size+" of "+SitePage.count+" mapped") {
+            val local=WatchNote.read(chart.fires,chart.x,chart.y,chart.region)
+            val label=local?.title ?: (survey.places.size.toString()+" of "+SitePage.count+" mapped")
+            option("Field notes  ·  "+label) {
                 if(chart.notes===survey) openNotes(survey)
             }
         }
@@ -329,6 +331,18 @@ internal class NightMap(private val owner:Activity, private val chart:NightChart
         val list=LinearLayout(owner).apply {
             orientation=LinearLayout.VERTICAL
             setPadding(dp(6),dp(4),dp(6),dp(8))
+        }
+        WatchNote.read(chart.fires,chart.x,chart.y,chart.region)?.let { note ->
+            list.addView(text(note.title,FieldworkSkin.amber).apply {
+                setSingleLine(false)
+                setHorizontallyScrolling(false)
+                setPadding(dp(8),dp(5),dp(8),dp(2))
+            },LinearLayout.LayoutParams(-1,-2))
+            list.addView(text(note.history+"\n"+note.advice).apply {
+                setSingleLine(false)
+                setHorizontallyScrolling(false)
+                setPadding(dp(8),dp(3),dp(8),dp(15))
+            },LinearLayout.LayoutParams(-1,-2))
         }
         val ink by lazy(LazyThreadSafetyMode.NONE) { LandmarkInk() }
         for(lead in SiteClue.entries) {

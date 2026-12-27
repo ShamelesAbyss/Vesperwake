@@ -35,7 +35,7 @@ internal class FieldFamily private constructor(
             val parents="Parents   ·   "+pace(p[7])+" and "+pace(p[8])
             val message=when(stage) {
                 1->"Look for two grazing animals of one kind. Give them a stretch of dry ground and room to settle."
-                2->"Stay close to the pair. Wait for them to settle together away from danger."
+                2->"Give both animals room to settle away from danger. In rain, a grazer can shelter at a repaired wayfire. Leave the approach clear."
                 3->"$parents\nGather two moss to make a nest. You have ${p[4]}."
                 4->"$parents\nOne family can settle here. The nest is permanent. Earlier versions cannot reopen this world once you confirm."
                 else->"$parents\nYoung   ·   "+pace(p[9])+"   ·   Home at ${p[10]}\n"+

@@ -315,7 +315,65 @@ internal object NightEquipmentChecks {
                 check(tight.count==0 && tight.dropped==0)
             }
         }
+        verifyWarningInk()
         println("HUNT_WARNING_PASS 11 silhouettes, fixed anchors, three scales, active states, reduced motion, 54 quads")
+    }
+
+    private fun verifyWarningInk() {
+        // Tempest Scribe over open sky. Keep the socket far from the captured
+        // lane and use the original frame limits, including the fallback art.
+        val p=IntArray(28).apply {
+            this[0]=0x574c4431; this[2]=144; this[3]=48; this[4]=180; this[6]=120
+            this[11]=4; this[12]=117; this[13]=3; this[15]=30
+            this[17]=-7; this[18]=3; this[20]=2
+        }
+        val road=WaterRoad(IntArray(28),1L,p)
+        fun light(rgb:Int):Double {
+            fun linear(s:Int):Double {
+                val c=((rgb ushr s) and 255)/255.0
+                return if(c<=.04045)c/12.92 else Math.pow((c+.055)/1.055,2.4)
+            }
+            return .2126*linear(16)+.7152*linear(8)+.0722*linear(0)+.05
+        }
+        for(effect in intArrayOf(6,1)) for(art in booleanArrayOf(false,true)) {
+            p[19]=effect
+            val limit=(if(effect==6) 98 else 109)-(if(art) 0 else 6)
+            val b=LumenQuadBatch(limit)
+            b.artReady=art
+            fun sample(x:Float,y:Float):Int {
+                for(i in b.count-1 downTo 0) {
+                    val j=i*16
+                    val f=b.floats
+                    if(b.flags[i]!=LumenQuadBatch.FLAG_CRITICAL || x<f[j] || x>=f[j+2] ||
+                        y<f[j+1] || y>=f[j+3]) continue
+                    check(f[j+11]==1f && f[j+15]==1f)
+                    fun channel(k:Int)=(f[j+k]*255f+.5f).toInt()
+                    return (channel(8) shl 16) or (channel(9) shl 8) or channel(10)
+                }
+                error("Missing critical lane at $x, $y")
+            }
+            for(tick in longArrayOf(0L,59L)) for(state in 1..2) for(u in floatArrayOf(15f,27f,61f)) {
+                p[14]=state
+                b.clear()
+                val x=200f
+                val y=205f
+                road.manifestation(b,x,y,-6.5,3.0,u,-6.5,2.28,tick)
+                check(b.dropped==0 && b.count==limit)
+                val rail=sample(x+u,y+.045f*u)
+                val ink=sample(x+u,y+.09f*u+.5f)
+                check(rail==(if(effect==6) 0x95e5f9 else 0xffb562))
+                check(light(rail)/light(ink)>=7)
+                // Android Lightning floor above/below, outer edge and Choir dusk.
+                for(bg in intArrayOf(0x84ccd5,0x7cc3c9,0x73bdc6,0x778895,0x18152d))
+                    check(maxOf(light(bg)/light(ink),light(rail)/light(bg))>=3)
+                for(s in -1..1 step 2) {
+                    val edge=x+s*2.5f*u
+                    check(sample(edge,y-.5f*u)==rail)
+                    check(sample(edge+s*(.06f*u+.5f),y-.5f*u)==ink)
+                }
+            }
+        }
+        println("HUNT_INK_PASS cyan and amber rails, sky and dusk, exact budgets, full and fallback art")
     }
 
     // Host-only filesystem exercise. Android instrumentation runs verify()

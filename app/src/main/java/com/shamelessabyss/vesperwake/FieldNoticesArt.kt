@@ -14,12 +14,14 @@ import kotlin.math.roundToInt
 
 /** One floating seal. Keep every active socket free, including custom positions
  * and the maximum possible extent of the life plaque alongside the portrait. */
-internal fun NightLayout.noticeSpace(w:Int,h:Int):NightBox? {
-    if(boxes.isEmpty() || w<=0 || h<=0)return null
+internal fun NightLayout.noticeSpace(w:Int,h:Int,scene:FieldNoticeSpace?=null):NightBox? {
+    if(boxes.isEmpty() || w<=0 || h<=0 || scene?.matches(this)==false)return null
     val gap=maxOf(2,unit/12)
     val head=boxes.first()
     val life=NightBox(head.x,head.y,head.w+ceil(unit*3.65).toInt(),head.h)
-    val taken=boxes.filter { it.w>0 && it.h>0 }+life
+    val taken=boxes.filterTo(ArrayList()) { it.w>0 && it.h>0 }
+    taken.add(life)
+    scene?.addTo(taken)
     val rows=(listOf(gap)+taken.map { it.y+it.h+gap }).distinct().sorted()
     val mid=(width-w)/2
     for(y in rows) {
@@ -44,13 +46,19 @@ internal class FieldNoticesArt {
     private var last:FieldNoticesLog.Line?=null
     private var scale=0f
     private var room:NightBox?=null
+    private var revision=-1L
     private val icons=mutableMapOf<FieldItem,Bitmap>()
     private val target=Rect()
 
-    fun draw(c:Canvas,deck:NightLayout,line:FieldNoticesLog.Line,d:Float,font:Float,opacity:Float,lift:Float) {
+    fun draw(c:Canvas,deck:NightLayout,line:FieldNoticesLog.Line,d:Float,font:Float,opacity:Float,lift:Float,
+             scene:FieldNoticeSpace) {
+        if(!scene.matches(deck))return
         val side=(22*d).roundToInt()
         val gap=(8*d).roundToInt()
-        if(deck!==prior || line!==last || scale!=font) {
+        // A moving aim caption should only dislodge a seal when they intersect.
+        val blocked=revision!=scene.revision && room?.let(scene::blocks)!=false
+        revision=scene.revision
+        if(deck!==prior || line!==last || scale!=font || blocked) {
             last=line
             prior=deck
             scale=font
@@ -60,7 +68,7 @@ internal class FieldNoticesArt {
                 face.textSize=size.toFloat()
                 val w=ceil(face.measureText(line.text)).toInt()+side+gap*4
                 val h=maxOf(side,ceil(face.descent()-face.ascent()).toInt())+gap*2
-                room=deck.noticeSpace(w,h)
+                room=deck.noticeSpace(w,h,scene)
                 if(room!=null)break
             }
         }

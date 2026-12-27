@@ -427,13 +427,14 @@ internal class NightChart(private val announce:(String)->Unit={}) {
     /** Local relief and breadcrumb trail. Never borrow the HUD reserve.
      * 5 border quads + 58 samples + 5 marker quads + <=12 glyphs. */
     fun mini(batch:LumenQuadBatch,atlas:LumenUiAtlas?,right:Float,top:Float,scale:Float,
-             room:Float,height:Float) {
+             room:Float,height:Float,noticeSpace:FieldNoticeSpace?=null) {
         if(!miniEnabled || !ready || room<110*scale || height<top+235*scale ||
             batch.maxQuads-batch.count<400 || scale<=0f) return
         val left=right-103f*scale
         val s=3.25f*scale
         val midX=(left+right)*.5f
         val midY=top+25f*scale
+        noticeSpace?.reserve(left,top,right,top+61f*scale)
         batch.panel(left,top,right,top+61f*scale,0xbf141126.toInt(),0xaa68567c.toInt(),scale)
         for(n in profile.indices) {
             val xx=midX+(n-RADIUS)*s

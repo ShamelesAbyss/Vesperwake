@@ -4,17 +4,21 @@ package com.shamelessabyss.vesperwake
 import com.shamelessabyss.vesperwake.core.AudioSettings
 import com.shamelessabyss.vesperwake.core.GlassCue
 
-/** Replay the normal HZN1, TRL1 and WLD1 readers without opening an audio device. */
+/** Replay the normal HZN1, GAT1, TRL1 and WLD1 readers without opening an audio device. */
 internal object HorizonSoundChecks {
+    @JvmStatic fun main(args:Array<String>)=verify()
+
     private fun report(vararg marks:HorizonMark,sid:Long=72,region:Int=3,
-                       hunt:Int=0,intent:Int=0,hp:Int=80,opening:Boolean=false,sites:SiteSurvey?=null):WaterRoad {
+                       hunt:Int=0,intent:Int=0,hp:Int=80,opening:Boolean=false,sites:SiteSurvey?=null,
+                       guarding:Int=0):WaterRoad {
         val trail=IntArray(28).apply { this[10]=region; this[27]=0x54524c31 }
         val wild=IntArray(28).apply {
             this[0]=0x574c4431; this[5]=intent; this[14]=hunt
             if(opening)this[26]=90
         }
         val roots=IntArray(28).apply { this[0]=RootsPanel.QUERY; this[7]=hp }
-        return WaterRoad(trail,sid,wild,RootsPanel(0,roots,IntArray(0),IntArray(0)),sites=sites,landmarks=marks.toList())
+        return WaterRoad(trail,sid,wild,RootsPanel(0,roots,IntArray(0),IntArray(0),guarding=guarding),
+            sites=sites,landmarks=marks.toList())
     }
 
     private fun chapel(patrol:LeviathanScene) {
@@ -48,6 +52,58 @@ internal object HorizonSoundChecks {
         check(play(108)==null && play(132)!=null)
         check(play(138,visit(sid=92))==null && play(144,visit(sid=92))==null)
         check(play(168,visit(sid=92))!=null)
+        val above=listOf(Gatehouse(304,76,-1,0,2,511,0,3))
+        val both=HorizonSound()
+        check(both.approach(quiet,0,320.5,75.28,null)==null)
+        check(both.approach(quiet,60,301.5,75.28,null,above)==null)
+        check(both.approach(quiet,84,301.5,75.28,null,above)?.fallback==GlassCue.ARCH)
+    }
+
+    private fun gatehouse(patrol:LeviathanScene) {
+        // Tiny -150, Wayfire 91, keeper under the eaves at x=88.
+        fun rooms(fitted:Int=511,faults:Int=0,service:Int=2):List<Gatehouse> {
+            val p=IntArray(28)
+            intArrayOf(0x47415431,1,91,-2,-1,0,2,fitted,faults,service).copyInto(p)
+            return Gatehouse.read(p,listOf(Wayfire(91,-2,0,2))).also { check(it.size==1) }
+        }
+        val ready=rooms()
+        val broken=rooms(fitted=383,service=1)
+        val quiet=report()
+        val ears=HorizonSound()
+        fun play(t:Long,x:Double=84.5,r:WaterRoad=quiet,g:List<Gatehouse> = ready,
+                 scene:LeviathanScene?=null,y:Double= -2.72)=ears.approach(r,t,x,y,scene,g)
+        check(play(0,73.5)==null && play(60,83.5)==null)
+        val hello=checkNotNull(play(66))
+        check(hello.nativeId==EidolithNativeRuntime.SOUND_ECHO && hello.fallback==GlassCue.HOME_TONE)
+        check(hello.dx==4f && hello.dy in -0.79f..-0.77f && hello.level in 0.1f..0.25f)
+        check(hello.weights(1f).right>hello.weights(1f).left)
+        check(hello.gain(AudioSettings(ambience=0))==0f)
+        check(play(72,88.5,g=rooms(service=3))==null)
+        check(play(1500,g=broken)==null && play(1506,g=emptyList())==null)
+        check(play(1512,95.5)==null && play(1518)==null)
+        check(play(1524,96.5)==null)
+        val west=checkNotNull(play(1530,92.5))
+        check(west.dx== -4f && west.weights(1f).left>west.weights(1f).right)
+        check(play(1536,98.5)==null && play(2040)==null && play(3000)==null)
+        // A missing page, unfinished room or intervening combat must not
+        // queue a greeting once the listener has crossed the threshold.
+        for(g in listOf(broken,rooms(faults=2,service=1),rooms(service=4))) {
+            check(play(0,73.5)==null && play(60,g=g)==null && play(1800)==null)
+        }
+        for(r in listOf(report(hp=0),report(hunt=1),report(intent=9),report(opening=true),
+            report(guarding=1),report(region=12))) {
+            check(play(0,73.5)==null && play(60,r=r)==null && play(1800)==null)
+        }
+        check(play(0,73.5)==null && play(60,scene=patrol)==null && play(1800)==null)
+        check(play(0,73.5)==null && play(60,73.5,report(intent=8))==null)
+        check(play(90)==null && play(1800)==null)
+        check(play(0,88.5)==null && play(60,88.5)==null) // reopen inside
+        check(play(0,73.5)==null && play(60,y=1.0)==null)
+        val bell=report(HorizonMark(5,82,-2,3,true,true,0))
+        check(play(0,73.5)==null && play(60,r=bell)?.fallback==GlassCue.ARCH)
+        check(play(1800)==null)
+        check(play(0,73.5)==null && play(60,79.5,bell)?.fallback==GlassCue.ARCH)
+        check(play(102)==null && play(1800)==null) // shared cooldown
     }
 
     fun verify() {
@@ -120,6 +176,7 @@ internal object HorizonSoundChecks {
         val patrol=checkNotNull(LeviathanScene.decode(lev,lev.size,road.wild!!))
         check(arrival(road,patrol)==null)
         chapel(patrol)
+        gatehouse(patrol)
         println("HORIZON_SOUND_PASS approach, pan, recovery, mix, patrol, floor, session and simultaneous sources")
     }
 }

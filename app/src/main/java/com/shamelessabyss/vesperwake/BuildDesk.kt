@@ -277,6 +277,33 @@ internal class BuildDesk(context:Context,private val send:(BuildWindow,IntArray)
             })
             addView(text("Only the design travels."),LayoutParams(0,-2,1f))
         },LayoutParams(-1,-2))
+        snapshot?.let { site ->
+            for(room in site.gatehouses) {
+                if(room.stage!=2 || site.index(room.center,room.floor)<0)continue
+                val drawing=room.parts(site)
+                shelf.addView(LinearLayout(context).apply {
+                    orientation=VERTICAL
+                    setPadding(dp(10),dp(10),dp(10),dp(10))
+                    background=VesperSurface(context,VesperSurface.Kind.PAGE)
+                    add(text(room.title+" · "+room.side+" of the wayfire").apply {
+                        setTypeface(Typeface.SERIF,Typeface.BOLD);setTextColor(0xfff6cf86.toInt())
+                    })
+                    if(drawing!=null) {
+                        add(text("Six timber backs, three stone overhead. Keep the two rows below the roof clear to walk in."))
+                        add(button("Preview · "+bill(drawing.cost()),true) {
+                            this@BuildDesk.x=room.center
+                            this@BuildDesk.y=room.floor-1
+                            view.cursor(room.center,room.floor-1)
+                            choose(drawing)
+                        }.apply { contentDescription="Preview missing gatehouse fittings. Cost "+bill(drawing.cost()) })
+                    } else {
+                        add(text(if(room.service==1 && room.faults==0)
+                            "Stand beside the room and check the three bays." else room.hint.orEmpty()))
+                    }
+                    if(room.service<3)add(text("Step inside for the keeper’s rates in Pack → Kiln."))
+                },LayoutParams(-1,-2))
+            }
+        }
         val custom=storage.list()
         val learned=studies.associateBy { it.drawing }
         for(p in custom+learned.keys+BuildPattern.builtIns){

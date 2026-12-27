@@ -29,6 +29,8 @@ Play as the **Surveyor** or choose a **Hero**. Cut a staircase into a cliff, bui
 
 Open the Bestiary in **Pack → Field report** to study nearby animals. See the illustrations you collected in **Journal → Discoveries → Field album**.
 
+[Waykeeper 0.0.31](release/v0.0.31.md) is in development. [Repair a wayfire](docs/horizon.md#the-keeper-at-the-wayfire) to open a keeper’s kiln and offer shelter in the rain.
+
 <details>
 <summary>Earlier releases and expedition tips</summary>
 

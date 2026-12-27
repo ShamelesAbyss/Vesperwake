@@ -419,6 +419,46 @@ impl VesperWorld {
         None
     }
 
+    // A quiet, restored watch offers a rain break. Keep any intervening
+    // tile occupied by the player, another animal, or water impassable.
+    // The visitor still walks at its own gait and rechecks on its next beat.
+    fn watch_refuge(&self, v: Visitor, x: i32, row: i32) -> Option<(i32, i32)> {
+        let door = self.gatehouse_door(x, row)?;
+        if door.abs_diff(v.root.0) > 7
+            || v.variant < -1
+            || !v.actor.awake
+            || v.actor.alarm > self.clock_ticks
+            || v.climb.is_some()
+            || self.wild.hunt.is_some()
+            || self.bell.view.site.is_some()
+            || !self.weather_is_rain(door)
+        {
+            return None;
+        }
+        let hero = (self.x.floor() as i32, self.y.floor() as i32);
+        for col in x.min(door)..=x.max(door) {
+            let gap = col.abs_diff(hero.0).max(row.abs_diff(hero.1));
+            let home = col.abs_diff(v.root.0).max(row.abs_diff(v.root.1));
+            if species(v.kind).intent(gap, home, Weather::Rain, 0) == Intent::Flee
+                || self.predator_near(col, row)
+                || !self.walkable_bank(v.kind, col, row)
+                || (col != x && self.wildlife_occupies(col, row))
+            {
+                return None;
+            }
+        }
+        Some((center(door), center(row)))
+    }
+
+    // The shared shelter pose can also mean "approaching" or "under a
+    // tree". Re-evaluate the actual paid shelter at offer/consent time.
+    pub(super) fn settled_watch_guest(&self, v: Visitor) -> bool {
+        let a = v.actor;
+        a.intent == SHELTER
+            && (a.x, a.y) == a.goal
+            && self.watch_refuge(v, a.x.div_euclid(16), a.y.div_euclid(16)) == Some(a.goal)
+    }
+
     // One decision per existing AI interval, not a second animal clock.
     // Nearby residents can be sensed on the same ledge or in the same
     // medium. The normal axis-by-axis movement test still owns collision.
@@ -530,6 +570,11 @@ impl VesperWorld {
                     return Some(shelter);
                 }
             } else {
+                if mode == Travel::Foot && behavior == Behavior::Graze {
+                    if let Some(door) = self.watch_refuge(v, x, y) {
+                        return Some((SHELTER, door));
+                    }
+                }
                 let columns = self.trees_frame(x - self.x.floor() as i32 - 2);
                 let under_tree = columns
                     .chunks_exact(7)

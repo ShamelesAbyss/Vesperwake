@@ -3189,7 +3189,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     @Volatile private var area = Area(10, 10, 24f)
     @Volatile private var trailOpenUntil=0L
     private data class RoadTarget(val state:WaterRoad,val generation:Long,val left:Float,val top:Float,val w:Float,val h:Float,val compact:Boolean=false,val ribbon:FieldRibbon?=null) {
-        fun contains(x:Float,y:Float)=(!state.duel || y>=top+h) && x in left..left+w && y in top..top+h*(if(compact || ribbon!=null)1 else if(state.roots?.dead==true)3 else if(state.extra)2 else 1)
+        val bottom get()=top+h*(if(compact || ribbon!=null)1 else if(state.roots?.dead==true)3 else if(state.extra)2 else 1)
+        fun contains(x:Float,y:Float)=(!state.duel || y>=top+h) && x in left..left+w && y in top..bottom
         fun button(x:Float,y:Float):Int{
             val f=(x-left)/w
             if(ribbon!=null)return ribbon.side(f)
@@ -3273,7 +3274,12 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 else->""
             }
             if(!live())return@execute
-            val next=if(safe()) BuildWindow.read(::read) else null
+            val next=if(safe()) {
+                val shrines=read(WayfirePage.PAGE)?.let { WayfirePage.decode(it) }
+                val rooms=if(shrines==null)emptyList()
+                    else read(Gatehouse.PAGE)?.let { Gatehouse.read(it,shrines.sites) }.orEmpty()
+                BuildWindow.read(rooms,::read)
+            } else null
             post { if(live()){
                 if(accepted>0)tactile()
                 deliver(next,result)
@@ -4733,7 +4739,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     announceForAccessibility("Glassback warning. Dodge or take cover.")
             }
             if(g.clockTicks>=reactionUntil) reaction=EncounterEvent.NONE
-            val treatedStep=stepLease.pendingRequest()?.let { request ->
+            val treatedStep=stepLease.poll(g.clockTicks)?.let { request ->
                 if(commitSwitchback(g,request)) changed=true
                 true
             } ?:false
@@ -5175,7 +5181,9 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         val wildScene=WildScene.read(nativeWorldRuntime,nativeWorldSessionId,road?.wild)
         val leviathan=if(BuildConfig.NIGHTFALL) leviathanReader.read(nativeWorldRuntime,nativeWorldSessionId,road) else null
         val fires=if(BuildConfig.NIGHTFALL && road?.expedition==true && road.session==nativeWorldSessionId)
-            wayfireReader.sample(road.session,g.clockTicks,rasterEpoch) { out ->
+            wayfireReader.sample(road.session,g.clockTicks,rasterEpoch,{ out ->
+                nativeWorldRuntime?.waterRoad(road.session,Gatehouse.PAGE,0,RootsPanel.QUERY,out)==0
+            }) { out ->
                 nativeWorldRuntime?.waterRoad(road.session,WayfirePage.PAGE,0,RootsPanel.QUERY,out)==0
             } else null
         val vault=if(BuildConfig.NIGHTFALL && road?.expedition==true && road.session==nativeWorldSessionId &&
@@ -5381,7 +5389,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             hasWindowFocus() && active && viewportPlaying && !menuGate.open && atPlayerCamera() &&
                 frame?.exhausted==false && resolvedControls().aimActive
         }
-        return when(stepLease.take(stepScope(),frame?.clockTicks ?: -1L,stamp)) {
+        return when(val use=stepLease.take(stepScope(),frame?.clockTicks ?: -1L,stamp)) {
             SwitchbackPreviewLease.Use.NotArmed -> false
             SwitchbackPreviewLease.Use.Refused -> {
                 if(BuildConfig.DEBUG) android.util.Log.i("VesperSwitchbackProof",
@@ -5391,7 +5399,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             }
             is SwitchbackPreviewLease.Use.Queued -> {
                 if(BuildConfig.DEBUG) android.util.Log.i("VesperSwitchbackProof",
-                    "Use admitted tick=${frame?.clockTicks} draw=${stamp?.tick}")
+                    "Use admitted tick=${use.request.admittedTick} frame=${frame?.clockTicks} draw=${stamp?.tick}")
                 true
             }
         }
@@ -5625,9 +5633,18 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     @Volatile private var lostCosmetic=0L
     private fun renderWorldFrameVulkan(p:Frame,vkProofBuf:LongArray) {
         sceneRevision++
+        val noticeSpace=notices?.space
+        noticeSpace?.begin(width,height)
         val daylight = ((sin(2.0*PI*p.day)+1.0)*.5)
         val t = blend(p)
         var shownBuild:BuildPreview?=null
+        var shownStep:StepPreview?=null
+        var shownCamp:CampFramePreview?=null
+        drawnStep=null
+        drawnCampFootprint=null
+        drawnCampHint=null
+        lastStepScope=null
+        lastStepHint=null
         var shownAim:MobileIntent?=null
         // Optional debug observers read this particular submission, never the
         // next simulation snapshot. Publish only after its native present.
@@ -5691,7 +5708,11 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                         cols,terrainCells,strataRef,p.seed,daylight.toFloat(),
                         if(canAnimateField && !weatherMotionReduced) p.clockTicks else 0L)
                 }
-                if(road!=null && road.surfaceVisible(p.y)) {
+                var structures=0
+                var built=0
+                var lost=0
+                val atSurface=road!=null && road.surfaceVisible(p.y)
+                if(atSurface) {
                     val markTime=if(canAnimateField && !weatherMotionReduced)p.clockTicks else 0L
                     val issued=vkBgBatch.attempted
                     val emitted=vkBgBatch.count
@@ -5703,7 +5724,9 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                         daylight.toFloat(),p.weather==Weather.RAIN,detail?.vista ?: 800,p.x,road.landmarks.size)
                     LandmarkPaint.draw(vkBgBatch,road.landmarks,mx,my,cx,cy,u,markTime,
                         daylight.toFloat(),p.weather==Weather.RAIN,detail?.vista ?: 800,road.wheelRunning,p.x)
-                    aion.architecture(vkBgBatch.attempted-issued,vkBgBatch.count-emitted,vkBgBatch.dropped-dropped)
+                    structures=vkBgBatch.attempted-issued
+                    built=vkBgBatch.count-emitted
+                    lost=vkBgBatch.dropped-dropped
                 } else if(road?.sites?.current?.code=='2' && sceneMatchesRaster) {
                     val issued=vkBgBatch.attempted
                     val emitted=vkBgBatch.count
@@ -5716,6 +5739,18 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 p.road?.horizon(vkBgBatch,mx,my,cx,cy,u,if(canAnimateField && !weatherMotionReduced)p.clockTicks else 0L,skyDrawn=true)
                 p.road?.verge(vkBgBatch,skyTransit,mx,my,cx,cy,u,p.left,p.top,cols,rows,terrainCells,p.seed,if(canAnimateField && !weatherMotionReduced)p.clockTicks else 0L,detail?.mist ?: 2)
                 p.road?.scenery?.canopy(vkBgBatch,mx,my,cx,cy,u,if(canAnimateField && !weatherMotionReduced)p.clockTicks else 0L)
+                if(atSurface) {
+                    val issued=vkBgBatch.attempted
+                    val emitted=vkBgBatch.count
+                    val dropped=vkBgBatch.dropped
+                    if(sceneMatchesRaster && !road.duel && !road.fighting) {
+                        GatehousePaint.draw(vkBgBatch,p.fires?.rooms.orEmpty(),cx,cy,mx,my,u,p.clockTicks,
+                            canAnimateField && !weatherMotionReduced,800-structures,
+                            playerX,daylight.toFloat(),p.weather==Weather.RAIN,road.house?.x)
+                    }
+                    aion.architecture(structures+(vkBgBatch.attempted-issued),
+                        built+(vkBgBatch.count-emitted),lost+(vkBgBatch.dropped-dropped))
+                }
                 p.fires?.sites?.forEach { it.draw(vkBgBatch,cx,cy,mx,my,u,p.clockTicks,canAnimateField && !weatherMotionReduced) }
                 p.road?.animal(vkBgBatch,mx,my,cx,cy,u,canAnimateField && !weatherMotionReduced,nativeField=true,
                     homeMark=p.wildScene?.focusMark ?: 0,young=p.wildScene?.focusYoung==true)
@@ -5739,7 +5774,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             val passEffects=(qaPassMask and 4)!=0
             val passHud=(qaPassMask and 8)!=0
             if(passActors)p.road?.scenery?.soil(vkFgBatch,mx,my,cx,cy,u,p.x,p.y,terrainCells,cols,rows,p.left,p.top,
-                if(canAnimateField && !weatherMotionReduced)p.clockTicks else 0L,p.geology)
+                if(canAnimateField && !weatherMotionReduced)p.clockTicks else 0L,p.geology,
+                if(sceneMatchesRaster)p.fires?.rooms.orEmpty() else emptyList())
             if(passActors && sceneMatchesRaster && p.road?.sites?.current?.code=='8') {
                 val issued=vkFgBatch.attempted
                 val emitted=vkFgBatch.count
@@ -5998,6 +6034,32 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                         vkFgBatch.clampedFill(x+2f,y+u-5f*scale,x+u-2f,y+u-2f*scale,p.progress,0xfff2c68b.toInt())
                     }
                 }
+                if(stepBusy && stepUsable() && hasWindowFocus() && !p.exhausted && p.saveNotice==null) {
+                    val scope=stepScope()
+                    val step=p.step
+                    if(step!=null && step.scope==scope && step.arm===stepLease.forPreview() &&
+                        p.wildlifeMenu==scope.menu && p.wildlifeViewport==scope.viewport &&
+                        controls.aimActive && abs(controls.aimX)>=.22) {
+                        val f=step.footprint
+                        val aim=targeted(controls,p.x,p.y,false,{ tx,ty -> toolCell(p,tx,ty) })
+                        if(aim!=null && aim.x==f.x && aim.y==f.y && (controls.aimX<0)==(f.direction<0) &&
+                            ConstructionGhost.step(vkFgBatch,mx+(f.x-cx).toFloat()*u,my+(f.y-cy).toFloat()*u,
+                                u,f.direction,width,playTouchHeight(height,dockTop,scale),step.status==SwitchbackStatus.READY)) {
+                            shownStep=step
+                        }
+                    }
+                    if(stepLease.forPreview()!=null) {
+                        lastStepScope=scope
+                        lastStepHint=shownStep?.let { stepStatusText(it.status) } ?: "Step · aim left or right in clear view"
+                    }
+                } else if(campAction==CampAction.BUILD) {
+                    liveCampPreview(p,controls)?.let { camp ->
+                        val left=camp.placement.left
+                        if(ConstructionGhost.camp(vkFgBatch,mx+(left.x-cx).toFloat()*u,my+(left.y-cy).toFloat()*u,
+                            u,width,playTouchHeight(height,dockTop,scale),camp.placement.status==CampBuildStatus.READY))
+                            shownCamp=camp
+                    }
+                }
                 // Stamp only a complete placement preview outside the HUD reserve.
                 building?.takeIf { vkFgBatch.canFitScene(if(it.status==PlacementStatus.READY)5 else 14) }?.let {
                     shownBuild=it
@@ -6068,7 +6130,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     val face=if(examining && pickTarget!=null && pickTarget==p.target &&
                         (controls.mineRequested || controls.aimHeld || cursor.direct || cursor.dragging || cursor.held))
                         mineFace(p,pickTarget) else null
-                    val statusLine=p.saveNotice ?: lastStepHint ?: (if(wispArmed) action
+                    val statusLine=p.saveNotice ?: lastStepHint ?: shownCamp?.let { campPreviewText(it.placement.status) }
+                        ?: (if(wispArmed) action
                         else (if(drawMode==Tile.AIR) p.mineNotice ?: miningReceiptCaption(p) ?: face else null)
                             ?: committed?.label?.visual ?: holdHint ?: action)
                     val crit=LumenQuadBatch.FLAG_CRITICAL
@@ -6113,6 +6176,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                             val ax=if(stacked && spec?.upper==true)(width-len)/2f else if(stacked)rx+gap else if(p.road!=null) width-pad-len else (width-len)/2f
                             val ay=if(spec?.upper==true)edge*2+gap*3 else if(stacked)gap+edge*.73f-em*.5f else edge+gap*3
                             val inset=if(stacked)scale else gap
+                            noticeSpace?.reserve(ax-inset,ay-inset,ax+len+inset,ay+em+inset)
                             vkFgBatch.rect(ax-inset,ay-inset,ax+len+inset,ay+em+inset,((opacity*2/3) shl 24) or 0x19132a,crit)
                             vkFgBatch.text(gAtlas,label,ax,ay,em,(opacity shl 24) or 0xffead2,crit)
                         }
@@ -6157,7 +6221,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                         }
                     }
                         ?: statusLine.takeIf { p.target!=null || building!=null || p.mineNotice!=null ||
-                            p.exhausted || wispArmed || committed!=null || lastStepHint!=null }).orEmpty().take(62)
+                            p.exhausted || wispArmed || committed!=null || lastStepHint!=null || shownCamp!=null }).orEmpty().take(62)
                     // The manual Trail view and live encounter controls expire independently
                     // of player motion. Blank space in ordinary exploration has no touch region.
                     val trail=road?.roots?.page==0 && (road.actionable || road.fieldNotice ||
@@ -6168,7 +6232,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                         p.bell?.site==null && road?.duel!=true && p.target==null && building==null &&
                         status.isBlank() && motionContextCurrent && atPlayerCamera() && !lumenOverlay.isOpen)
                         nightChart.mini(vkFgBatch,gAtlas,width-gap,rt,scale,
-                            if(road==null)width.toFloat() else width-rwid-gap*3,height.toFloat())
+                            if(road==null)width.toFloat() else width-rwid-gap*3,height.toFloat(),noticeSpace)
 
                     if(status.isNotBlank() && (road?.duel!=true || p.saveNotice!=null)) {
                         val aiming=building!=null || p.target!=null
@@ -6186,6 +6250,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                         val ceiling=my-2.25f*u-em-gap
                         val sy=if(base<=ceiling)desired.coerceIn(base,ceiling)
                             else maxOf(base,my+u*2.5f).coerceAtMost(height*.79f)
+                        noticeSpace?.reserve(x-gap,sy-gap,x+length+gap,sy+em+gap)
                         vkFgBatch.rect(x-gap,sy-gap,x+length+gap,sy+em+gap,0xcb19152b.toInt(),crit)
                         val before=if(BuildConfig.DEBUG) vkFgBatch.count else 0
                         vkFgBatch.text(gAtlas,status,x,sy,em,0xffefe0cc.toInt(),crit)
@@ -6210,6 +6275,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                             road.roots?.takeIf{it.dead}?.bar(vkFgBatch,gAtlas,gap,rt,rwid,rh)
                             roadTarget=RoadTarget(road,controlsGeneration,gap,rt,rwid,rh)
                         }
+                        roadTarget?.let { noticeSpace?.reserve(it.left,it.top,it.left+it.w,it.bottom) }
                     }
                 }
                 if(BuildConfig.NIGHTFALL && !stepBusy && campAction==null && !menuGate.open && atPlayerCamera()) {
@@ -6265,7 +6331,17 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         nativeWorldRuntime?.vulkanProofSnapshot(vkProofBuf)
         val vulkanPresented=vulkanProvenActive && vkProofBuf[0]==1L && vkProofBuf[3]>0L
         presentedBuild=if(vulkanPresented)shownBuild else null
-        if(!vulkanPresented)drawnHeldStamp=null
+        if(vulkanPresented) {
+            drawnStep=shownStep?.takeIf { it.status==SwitchbackStatus.READY && it.scope==stepScope() }?.let {
+                stepLease.drawn(it.arm,it.scope,p.clockTicks,it.footprint)
+            }
+            drawnCampFootprint=shownCamp
+            drawnCampHint=shownCamp?.let { campPreviewText(it.placement.status) }
+        } else {
+            drawnHeldStamp=null
+            lastStepScope=null
+            lastStepHint=null
+        }
         if(vulkanPresented) {
             cursor.camera(cx,cy,mx,my,u,p.road)
             onPortraitKit?.invoke(p.road?.scenery)
@@ -6275,7 +6351,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 p.wildlifeLifecycle==wildlifeLifecycle && p.wildlifeMenu==menuGate.revision &&
                 p.wildlifeViewport==viewportGate.revision && hasWindowFocus() && isShown &&
                 p.bell==null && p.warning==null && !p.exhausted && !lumenOverlay.isOpen && atPlayerCamera())
-                horizonSound.approach(p.road,p.clockTicks,p.x,p.y,p.leviathan)?.let(onLandmarkSound)
+                horizonSound.approach(p.road,p.clockTicks,p.x,p.y,p.leviathan,p.fires?.rooms.orEmpty())?.let(onLandmarkSound)
             notices?.present(oath?.world ?: noticeWorld,p.seed,p.road,p.clockTicks,p.earth,p.moss,p.lumen,p.stone,p.seamNote)
             if(BuildConfig.NIGHTFALL && active && !menuGate.open && viewportPlaying && atPlayerCamera())
                 nightChart.observe(nativeWorldSessionId,p.clockTicks,p.x,p.y,p.rasterEpoch,
@@ -6332,9 +6408,6 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                         shownCommit?.label?.visual
                     )
                 )
-                drawnStep = p.step?.let { step ->
-                    stepLease.drawn(step.arm, step.scope, p.clockTicks, step.footprint)
-                }
                 @Suppress("UNCHECKED_CAST")
                 (getTag(R.id.vesper_switchback_proof) as? AtomicReference<DrawnSwitchbackProof>)?.set(
                     DrawnSwitchbackProof(
@@ -6346,10 +6419,6 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                         p.lastStepCommit?.tick
                     )
                 )
-                drawnCampFootprint = p.campFootprint
-                drawnCampHint = p.campFootprint?.let {
-                    if(it.placement.status==CampBuildStatus.READY) "Camp · Use to build" else "Camp · aim at the left of two sites"
-                }
             }
             renderedInputProof?.let { s ->
                 val controls=resolvedControls()
