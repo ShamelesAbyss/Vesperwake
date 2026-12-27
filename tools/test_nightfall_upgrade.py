@@ -1,10 +1,10 @@
 import unittest
 from unittest.mock import Mock, call, patch
 
-from nightfall_upgrade import mine_behind, read_field, survey_summary
+from nightfall_upgrade import inspect_hearth, mine_behind, read_field, survey_summary
 from smoke_official_apk import close_keyboard, enter_hero_name, verified_discovery_row
 
-from verify_nightfall_upgrade import compare, CONVERGENCE, OVERDRIVE, WAYFARER, RAINLINE, HEARTSTRIKE, AURELIA, PARALLAX, SPELLFLIGHT, AFTERCURRENT, RAINFORGE, MOONREACH, SKYSTEP, COUNTERLIGHT, WAYFIRE, KILNFALL, STARWEAVE, DRYSTONE, SEEDKIN, PATHLIGHT, RAINWARD, COUNTERMARK, WATERSIGN, STARDRIFT, TWINROOT, PKG, OWNER_CERT, NATIVE_RELEASE_MEMBER
+from verify_nightfall_upgrade import compare, CONVERGENCE, OVERDRIVE, WAYFARER, RAINLINE, HEARTSTRIKE, AURELIA, PARALLAX, SPELLFLIGHT, AFTERCURRENT, RAINFORGE, MOONREACH, SKYSTEP, COUNTERLIGHT, WAYFIRE, KILNFALL, STARWEAVE, DRYSTONE, SEEDKIN, PATHLIGHT, RAINWARD, COUNTERMARK, WATERSIGN, STARDRIFT, TWINROOT, GLASSWAKE, PKG, OWNER_CERT, NATIVE_RELEASE_MEMBER
 
 
 class ViewportTests(unittest.TestCase):
@@ -32,6 +32,38 @@ class ViewportTests(unittest.TestCase):
         self.assertEqual(adb.call_count,5)
 
 
+class HearthViewTests(unittest.TestCase):
+    guide = ("Set home in a cabin, then open Market inside and enter Loft. "
+             "Stow timber to welcome Wick, Ivy and Bran. Wick sells lamps. Ivy heals. Bran buys logs. "
+             "At home, open Pack → Shop for their commissions. Each takes a turn offering a better price.")
+
+    def visit(self, guide, stall):
+        from xml.etree import ElementTree as ET
+        def row(label):
+            return ET.Element("node", {"bounds":"[24,40][320,100]", "enabled":"true", "text":label})
+        adb, tap, setting, capture = Mock(), Mock(), Mock(), Mock()
+        wait = Mock(side_effect=lambda label, **kwargs: row(stall if label=="0 copper" else label))
+        inspect_hearth(adb, wait, tap, setting, lambda:[row(guide)], capture)
+        self.assertEqual(setting.call_args_list, [call("First steps · The Chime"), call("Field guide"), call("Shop")])
+        adb.assert_called_once_with("shell", "input", "keyevent", "KEYCODE_BACK")
+        tap.assert_called_once_with("Back")
+        wait.assert_any_call("Open Market")
+        self.assertEqual(capture.call_args_list, [call("v28-lantern-house", hero="Lark", guide=guide),
+                                                  call("v28-shop", hero="Lark", stall=stall)])
+
+    def test_reads_both_market_states_without_spending(self):
+        for status in ("Visit the stall on solid ground to trade.", "In reach  ·  4 earth pairs  ·  7 lamps"):
+            self.visit(self.guide, "0 copper   ·   " + status)
+
+    def test_incomplete_guidance_or_stale_shop_fails(self):
+        with self.assertRaisesRegex(RuntimeError, "commission guidance"):
+            self.visit(self.guide.split(" At home")[0], "")
+        for stale in ("1 copper   ·   In reach  ·  4 earth pairs  ·  7 lamps",
+                      "0 copper   ·   Stall unavailable", "0 copper   ·   In reach"):
+            with self.subTest(stale=stale), self.assertRaisesRegex(RuntimeError, "Market reading"):
+                self.visit(self.guide, stale)
+
+
 class UpgradeGateTests(unittest.TestCase):
     def setUp(self):
         self.old = dict(package=PKG, certificate_sha256=OWNER_CERT, debuggable=False,
@@ -40,6 +72,23 @@ class UpgradeGateTests(unittest.TestCase):
                         native_library=NATIVE_RELEASE_MEMBER, native_load_alignment_min_bytes=16384)
         self.new = dict(self.old, version_code=4, version_name="0.0.4", sha256=OVERDRIVE)
         self.wayfarer = dict(self.new, version_code=5, version_name="0.0.5", sha256=WAYFARER)
+
+    def test_hearth_requires_exact_glasswake(self):
+        old = dict(self.wayfarer, version_name="0.0.27", version_code=27, sha256=GLASSWAKE)
+        current = dict(old, version_name="0.0.28", version_code=28, sha256="c"*64)
+        result = compare(old, current)
+        self.assertTrue(result["package_upgrade_identity_valid"])
+        self.assertFalse(result["installation_verified_by_this_check"])
+        self.assertFalse(result["save_preservation_verified_by_this_check"])
+        for change in (dict(version_code=27), dict(version_name="0.0.28-qa"),
+                       dict(sha256=GLASSWAKE), dict(sha256=TWINROOT), dict(native_abis=["x86_64"]),
+                       dict(certificate_sha256="e"*64), dict(debuggable=True),
+                       dict(package=PKG+".qa"), dict(requested_permissions=["android.permission.INTERNET"]),
+                       dict(native_load_alignment_min_bytes=4096)):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                compare(old, dict(current, **change))
+        with self.assertRaises(ValueError):
+            compare(dict(old, sha256="b"*64), current)
 
     def test_glasswake_requires_exact_twinroot(self):
         old = dict(self.wayfarer, version_name="0.0.26", version_code=26, sha256=TWINROOT)
@@ -350,7 +399,7 @@ class InventoryProofTests(unittest.TestCase):
     def test_mining_must_increase_live_inventory_on_both_baselines(self, _sleep):
         world = {"bounds":"[0,0][1000,1000]"}
         dock = {"bounds":"[0,800][1000,1000]"}
-        for source, label in ((CONVERGENCE, "Vesperwake inventory hotbar"), (OVERDRIVE, "Jump"), (WAYFARER, "Jump")):
+        for source, label in ((CONVERGENCE, "Vesperwake inventory hotbar"), (OVERDRIVE, "Jump"), (WAYFARER, "Jump"), (GLASSWAKE, "Jump")):
             wait = Mock(side_effect=[world, dock])
             adb = Mock()
             stock = Mock(side_effect=[{"Stone":1},{"Stone":1},{"Stone":2}])
