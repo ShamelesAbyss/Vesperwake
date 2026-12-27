@@ -36,6 +36,7 @@ internal class NightPack(
     private val road:WaterRoad?,
     private val hasBook:Boolean
 ) {
+    var onBuild:(()->Unit)?=null
     enum class Action { PACK, MAP, JOURNAL, CRAFT }
     var fieldArmed=false
     var onFieldWeapon:()->Unit={}
@@ -216,6 +217,7 @@ internal class NightPack(
         footer.apply {
             // Never leave a dead or fighting party via a work shortcut.
             if(page!=null && !page.dead && road!=null) {
+                if(road.expedition && !road.duel && !road.fighting)addView(button("Build"){ onBuild?.invoke() })
                 for(index in listOf(1,2,3,6,4,5,0)) {
                     if(index!=6 && index>=page.tabCount) continue
                     val name=if(index==6) "Camp" else RootsPanel.tabs[index]

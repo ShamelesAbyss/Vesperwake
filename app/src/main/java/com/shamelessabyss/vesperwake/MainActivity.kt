@@ -1916,6 +1916,29 @@ class MainActivity : Activity(), MenuSaveOwner {
         }
     }
 
+    private fun openBuildDesk() {
+        val owner=field
+        if(owner.packRoad()?.let{ it.expedition && !it.duel && !it.fighting && it.roots?.dead==false }!=true)return
+        hardware.reset()
+        val lease=AtomicBoolean(true)
+        lateinit var window:AlertDialog
+        lateinit var desk:BuildDesk
+        fun update(prior:BuildWindow?,words:IntArray) {
+            if(owner===field && ownsModal(window))owner.buildSite(lease,prior,words){site,receipt->
+                if(owner===field && ownsModal(window))desk.refresh(site,receipt)
+            }
+        }
+        desk=BuildDesk(this,::update){window.dismiss()}
+        desk.addOnAttachStateChangeListener(object:View.OnAttachStateChangeListener{
+            override fun onViewAttachedToWindow(v:View)=Unit
+            override fun onViewDetachedFromWindow(v:View){lease.set(false)}
+        })
+        window=FieldworkSkin.builder(this).setView(desk).create()
+        replaceDialog(window)
+        window.window?.setLayout(-1,-1)
+        update(null,IntArray(0))
+    }
+
     private fun showNightPack(gear:Boolean=false) {
         if(dialog!=null || !field.gameplayAllowed) return
         val owner=field
@@ -1924,6 +1947,7 @@ class MainActivity : Activity(), MenuSaveOwner {
         val sheet=NightPack(this,backpackCatalog(),owner.mode,hero,gear,owner.packRoad(),owner.hasPatternBook())
         val win=sheet.window
         fun live()=owner===field && ownsModal(win)
+        sheet.onBuild={ if(live())openBuildDesk() }
         sheet.fieldArmed=owner.fieldArmed
         sheet.kilnAvailable=owner.hasKiln()
         if(owner.packRoad()?.expedition==true)sheet.onFieldReport={
@@ -3033,6 +3057,51 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     fun ending()=NightfallEnding.read(latest?.road?.wild)
     val nightChart=NightChart { announceForAccessibility(it) }
     var onPortraitKit:((RootsPanel?)->Unit)?=null
+    // Commands are accepted only from the current paused menu. A detached
+    // Activity cannot replay a paid stroke into a subsequently opened world.
+    fun buildSite(lease:AtomicBoolean,prior:BuildWindow?,edits:IntArray,deliver:(BuildWindow?,String)->Unit) {
+        val sid=nativeWorldSessionId
+        val gate=menuGate
+        fun live()=lease.get() && active && gate.open && menuGate===gate && sid>0 && sid==nativeWorldSessionId
+        WorldLane.worker.execute {
+            if(!live())return@execute
+            val rt=nativeWorldRuntime ?: return@execute
+            fun read(page:Int):IntArray?=IntArray(28).takeIf {
+                rt.waterRoad(sid,page,0,RootsPanel.QUERY,it)==0
+            }
+            fun safe()=allowSave && !encounter.isExhausted && rustBellSite==null && atPlayerCamera() &&
+                packRoad()?.let{ !it.duel && !it.fighting && it.roots?.dead==false }==true
+            var accepted=0
+            var rev=prior?.revision ?: -1
+            val scratch=IntArray(28)
+            if(prior!=null && edits.size in 1..1050 && live() && safe()) {
+                for(word in edits) {
+                    if(!live() || rt.waterRoad(sid,rev,BuildWindow.EDIT,word,scratch)!=1)break
+                    accepted++
+                    val updated=read(BuildWindow.PAGE) ?: break
+                    if(updated[0]!=BuildWindow.TAG || prior.left!=updated[10] || prior.top!=updated[11])break
+                    rev=updated[1]
+                }
+            }
+            val result=when {
+                accepted>0->{
+                    world?.syncFromNativeSnapshot()
+                    if(!save())"Changed $accepted · save unconfirmed, stay here and retry"
+                    else if(accepted==edits.size)"Saved · $accepted edits"
+                    else "Saved $accepted of ${edits.size} · review the remaining work"
+                }
+                edits.isNotEmpty()->"No change · check the site again"
+                else->""
+            }
+            if(!live())return@execute
+            val next=if(safe()) BuildWindow.read(::read) else null
+            post { if(live()){
+                if(accepted>0)tactile()
+                deliver(next,result)
+            } }
+        }
+    }
+
     fun readNightStores(orders:((LanternOrders?)->Unit)?=null,plans:((HomePlan?)->Unit)?=null,
                         deliver:(NightStores)->Unit) {
         val sid=nativeWorldSessionId
