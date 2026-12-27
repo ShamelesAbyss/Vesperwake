@@ -1713,7 +1713,7 @@ class MainActivity : Activity(), MenuSaveOwner {
                         false
                     } else useContact.finish(event.getPointerId(i),event.getX(i),event.getY(i),button.width,button.height)
                         ?: return@setOnTouchListener true
-                    val click=button.isPressed && valid
+                    val click=button.isPressed && valid && event.flags and MotionEvent.FLAG_CANCELED==0
                     if(BuildConfig.NIGHTFALL)field.endAttack(click,useContact.dx,useContact.dy) else field.holdUse(false)
                     settle()
                     if(click) {
@@ -1848,10 +1848,10 @@ class MainActivity : Activity(), MenuSaveOwner {
                 mount,
                 nativeControl("Ward","") { field.skill(261) },
                 nativeControl("Interact","") { field.interact() },aux,field.cursor) { field.arrangeDeck(it) }
-            field.onCombatHud={ road,resolve,lumen,scene ->
+            field.onCombatHud={ road,resolve,lumen,scene,sight ->
                 val evade=field.evadeDisplay()
                 saddle.update(evade)
-                layer.combat(road,resolve,field.fieldArmed,field.mode,lumen,scene,evade)
+                layer.combat(road,resolve,field.fieldArmed,field.mode,lumen,scene,evade,sight)
             }
             deck=layer
             layer.refreshHero(hero)
@@ -2688,7 +2688,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         return Tile.AIR
     }
     private val ability=SkillQueue()
-    var onCombatHud:((WaterRoad?,Int,Int,LeviathanScene?)->Unit)?=null
+    var onCombatHud:((WaterRoad?,Int,Int,LeviathanScene?,MobileIntent?)->Unit)?=null
     private fun encodeAim(x:Double,y:Double):Int {
         val n=hypot(x,y)
         if(n<.12 || !n.isFinite())return 0
@@ -2721,6 +2721,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         }
     }
     private fun disarmTargeting() {
+        hardwareUse=false
         mobile=hud.rearmAim()
         holdForAccessibility=false
         buttonUse=false
@@ -2832,6 +2833,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             if(controlProfile.stickJump) " Lift the move stick to jump." else ""
         val action=when {
             armedCamp!=null -> "Aim at the camp target and press Use."
+            BuildConfig.NIGHTFALL && !cursor.fire -> "Aim Only. Aim with the $aimSide stick or tap the world. Press Use to confirm."
             mode!=Tile.AIR -> "Build ${mode.name.lowercase()}: aim, then press Use to place."
             controlProfile.autoMine -> "Deflect the aim stick to mine; return to neutral after selecting Mine."
             else -> "Aim with the $aimSide stick and hold Use to mine."
@@ -4994,22 +4996,17 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         val seen=cursor.encounter
         val touch=mobile
         val remote=hardware
-        val aiming=touch.aimActive||remote.aiming
-        val base=touch.copy(moveAxis=if(touch.moveAxis!=0.0) touch.moveAxis else remote.move,
-            aimX=if(touch.aimActive) touch.aimX else remote.aimX,
-            aimY=if(touch.aimActive) touch.aimY else remote.aimY,
-            aimActive=aiming,
-            // Controllers retain explicit trigger/Use admission; touch auto-mine belongs only to its reducer.
-            mineRequested=aiming && (touch.mineRequested || hardwareUse || (buttonUse && remote.aiming)),
-            aimStick=if(touch.aimActive) touch.aimStick else null)
+        val pressed=hardwareUse
+        val button=buttonUse
         val f=castFrame ?: latest
-        if(!BuildConfig.NIGHTFALL || f==null || remote.aiming || armedCamp!=null ||
-            stepLease.blocksOrdinary(aimRise))return base
-        return cursor.resolve(base,f.x,f.y,f.road,cast=castFrame!=null,seen=seen)
+        if(!BuildConfig.NIGHTFALL || f==null || armedCamp!=null || stepLease.blocksOrdinary(aimRise))
+            return remote.combine(touch,pressed,button)
+        return cursor.resolveLive(touch,remote,pressed,button,f.x,f.y,f.road,castFrame!=null,seen)
     }
     fun hardwareAxes(next:ExternalAxes) {
         if(next.aiming && !hardware.aiming) newBuildAim()
         hardware=next
+        if(!next.aiming)buttonUse=false
         if(!next.aiming && !mobile.aimActive) hardwareUse=false
         invalidate()
     }
@@ -5195,6 +5192,13 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         if(on && useHeldBuild()) { hardwareUse=false; return }
         val intent=resolvedControls()
         if(on && campUse(intent)) { hardwareUse=false; return }
+        // With no stick deflected R1/E can confirm a pin or lock once.
+        // Never latch a hold that could start firing on the next stick move.
+        if(on && BuildConfig.NIGHTFALL && !mobile.aimActive && !hardware.aiming) {
+            hardwareUse=false
+            if(intent.aimActive && !cursor.held && !cursor.direct)requestUse()
+            return
+        }
         hardwareUse=on && intent.aimActive
         val material=mode
         if(hardwareUse && material!=Tile.AIR && atPlayerCamera()) edits.offer(Edit(intent,material,controlsGeneration,buildModeRevision))
@@ -5210,7 +5214,16 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         if(held && material!=Tile.AIR && intent.aimActive && atPlayerCamera()) edits.offer(Edit(intent,material,controlsGeneration,buildModeRevision))
     }
     fun accessibleUse() {
-        if(useSwitchback() || campUse(resolvedControls())) return
+        if(useSwitchback() || useHeldBuild() || campUse(resolvedControls())) return
+        // An accessibility click is a deliberate confirmation. The old
+        // mining toggle requires a live lower stick and cannot use a pin,
+        // confirm Aim Only, or strike a locked opponent.
+        if(BuildConfig.NIGHTFALL && (mode!=Tile.AIR || fieldArmed || latest?.road?.duel==true ||
+                !cursor.fire || !mobile.aimActive && !hardware.aiming)) {
+            if(!resolvedControls().aimActive)announceForAccessibility("Aim at a target first")
+            else if(!cursor.held && !cursor.direct)requestUse()
+            return
+        }
         if(mode!=Tile.AIR) { holdUse(true); holdUse(false); return }
         holdForAccessibility=!holdForAccessibility && resolvedControls().aimActive
         holdUse(holdForAccessibility)
@@ -5285,6 +5298,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         val daylight = ((sin(2.0*PI*p.day)+1.0)*.5)
         val t = blend(p)
         var shownBuild:BuildPreview?=null
+        var shownAim:MobileIntent?=null
         val playerX=p.x0+(p.x-p.x0)*t; val playerY=p.y0+(p.y-p.y0)*t
         val shake=huntFeedback.recoil(p.road,controlProfile.reduceWeatherMotion || menuGate.open)
         val cx=playerX+p.look.x+shake; val cy=playerY+p.look.y-shake*.45
@@ -5546,7 +5560,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             // The thumb can reverse between simulation ticks. Validate only
             // an active pick against the immutable frame, never query JNI.
             val pickTarget=when {
-                !BuildConfig.NIGHTFALL || !controls.smart || controls.locked || fieldArmed || p.road?.duel==true -> p.target
+                !BuildConfig.NIGHTFALL || controls.locked || fieldArmed || p.road?.duel==true -> p.target
                 p.target==null || tree!=null || !controls.aimActive || drawMode!=Tile.AIR || stepBusy || campAction!=null -> null
                 else -> targeted(controls,p.x,p.y,true,{ tx,ty -> toolCell(p,tx,ty) },cursor.miningPath)
             }
@@ -5790,9 +5804,10 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     val picked=shownBuild?.cell ?: pickTarget
                     val display=if(heldVisible && picked!=null) controls.copy(
                         point=WorldPoint(picked.x+.5,picked.y+.5),smart=false,locked=false) else controls
+                    shownAim=display
                     cursor.draw(vkFgBatch,display,cx,cy,mx,my,u,drawMode,tree?.column ?: picked?.x,tree?.row ?: picked?.y,
                         tree!=null || shownBuild?.status==PlacementStatus.READY || pickTarget!=null || p.road?.duel==true,
-                        p.clockTicks,weapon=fieldArmed || p.road?.duel==true)
+                        p.clockTicks,weapon=fieldArmed || p.road?.duel==true,still=weatherMotionReduced)
                     tree?.draw(vkFgBatch,cx,cy,mx,my,u)
                 }
                 val latestCast=if(p.leviathan!=null && p.road?.duel==true && vkFgBatch.canFitScene(172)) p.road.scenery else null
@@ -5830,7 +5845,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         if(vulkanPresented) {
             cursor.camera(cx,cy,mx,my,u,p.road)
             onPortraitKit?.invoke(p.road?.scenery)
-            onCombatHud?.invoke(p.road,p.resolve,p.lumen,p.leviathan)
+            onCombatHud?.invoke(p.road,p.resolve,p.lumen,p.leviathan,shownAim)
             if(BuildConfig.NIGHTFALL && active && !menuGate.open && viewportPlaying && atPlayerCamera())
                 nightChart.observe(nativeWorldSessionId,p.clockTicks,p.x,p.y,p.rasterEpoch,
                     p.left,p.top,p.area.cols,p.area.rows,terrainCells,p.geology,p.visibility,

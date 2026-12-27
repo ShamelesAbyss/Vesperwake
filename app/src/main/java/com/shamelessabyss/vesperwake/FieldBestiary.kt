@@ -18,8 +18,23 @@ import kotlin.math.roundToInt
 
 /** A disclosure inside the paused report, never another modal or save.
  * The frame clock belongs only to the selected illustration. */
-internal class FieldBestiary(private val host:Activity,report:FieldReading,road:WaterRoad?):LinearLayout(host) {
-    private val studies=FieldStudy.sightings(report,road)
+internal class FieldBestiary(private val host:Activity,report:FieldReading?,road:WaterRoad?):LinearLayout(host) {
+    private val archiveOnly=report==null
+    private val live=report?.let { FieldStudy.sightings(it,road) }.orEmpty()
+    private val album by lazy(LazyThreadSafetyMode.NONE) {
+        // Only when the reader opens the book. A lost/rebuilt activity may
+        // repeat a survey. Set union makes those visits idempotent.
+        val prefs=host.getSharedPreferences("vesper.field-studies.v1",Context.MODE_PRIVATE)
+        val book=StudyAlbum.open(prefs.all,live)
+        if(book.added.isNotEmpty()) {
+            val changes=prefs.edit()
+            book.added.forEach { (id,bits)->changes.putLong(id,bits) }
+            changes.apply()
+        }
+        book.pages
+    }
+    private var readingAlbum=false
+    private var studies=live
     private var index=0
     private val sheet=LinearLayout(host).apply {
         orientation=VERTICAL
@@ -50,8 +65,9 @@ internal class FieldBestiary(private val host:Activity,report:FieldReading,road:
         setTextColor(FieldworkSkin.title)
     }
     private fun title()=when {
-        sheet.visibility==VISIBLE->"Close bestiary"
-        studies.isEmpty()->"Bestiary   ·   Find wildlife"
+        sheet.visibility==VISIBLE->if(archiveOnly)"Close field album" else "Close bestiary"
+        archiveOnly->"Field album   ·   Wildlife"
+        studies.isEmpty()->"Bestiary   ·   Field notes"
         studies.size==1->"Bestiary   ·   "+studies[0].name
         else->"Bestiary   ·   ${studies.size} species"
     }
@@ -69,7 +85,9 @@ internal class FieldBestiary(private val host:Activity,report:FieldReading,road:
             sheet.removeAllViews()
         } else {
             sheet.visibility=VISIBLE
-            select(index)
+            readingAlbum=live.isEmpty() && album.isNotEmpty()
+            studies=if(readingAlbum)album else live
+            select(0)
             // On landscape phones the sticky Pack controls can leave only
             // a sliver of the first study visible. Lift its header and art.
             sheet.post {
@@ -79,13 +97,48 @@ internal class FieldBestiary(private val host:Activity,report:FieldReading,road:
                 }
             }
         }
+        if(sheet.visibility==GONE)studies=live
         toggle.text=title()
+    }
+
+    private fun revealHeader() {
+        sheet.post {
+            if(sheet.isShown && sheet.childCount>0)
+                sheet.requestRectangleOnScreen(Rect(0,0,sheet.width,sheet.getChildAt(0).bottom),true)
+        }
+    }
+
+    private fun showIndex() {
+        // The index is text only. Detach the previous plate and its frame
+        // callback before listing even a complete 40-species collection.
+        sheet.removeAllViews()
+        sheet.addView(key("Return to "+studies[index].name) {
+            select(index)
+            revealHeader()
+        },LayoutParams(-1,-2))
+        for(medium in listOf("Ground","Water","Air")) {
+            if(studies.none { it.medium==medium })continue
+            sheet.addView(label(medium).apply {
+                setTextColor(FieldworkSkin.seaGlass)
+                FieldworkSkin.heading(this)
+                if(android.os.Build.VERSION.SDK_INT>=28)isAccessibilityHeading=true
+            },LayoutParams(-1,-2))
+            studies.forEachIndexed { i,entry ->
+                if(entry.medium==medium)sheet.addView(key(entry.name) {
+                    select(i)
+                    revealHeader()
+                },LayoutParams(-1,-2))
+            }
+        }
+        revealHeader()
     }
 
     private fun select(at:Int) {
         sheet.removeAllViews()
         if(studies.isEmpty()) {
-            sheet.addView(label("Look for an animal on Trail. Open the report again after you see it move or feed. Settled families also appear here."))
+            sheet.addView(label(if(archiveOnly)
+                "Spot an animal on Trail. Open Pack → Field report → Bestiary to save its illustration and the behavior you saw. Come back here to browse your sightings across expeditions."
+                else "Look for an animal on Trail. Open the report again after you see it move or feed. Settled families also appear here."))
             return
         }
         index=Math.floorMod(at,studies.size)
@@ -112,12 +165,28 @@ internal class FieldBestiary(private val host:Activity,report:FieldReading,road:
             val motion=ValueAnimator.areAnimatorsEnabled() && !ControlStore(host).read().reduceWeatherMotion
             sheet.addView(StudyPlate(host,clip,study.medium,motion),LayoutParams(-1,dp(112)))
         }
-        val number=if(studies.size==1)"" else "   ·   ${index+1} of ${studies.size}"
-        sheet.addView(label(study.medium+" study"+number).apply {
+        val number=if(studies.size==1)"" else "   ·   ${index+1}\u00a0of\u00a0${studies.size}"
+        val scope=if(readingAlbum)study.medium else study.medium+" study"
+        sheet.addView(label(scope+number).apply {
             gravity=Gravity.CENTER
             setTextColor(FieldworkSkin.seaGlass)
         })
+        if(readingAlbum)sheet.addView(label("Collected across expeditions on this device").apply {
+            setTextColor(FieldworkSkin.lilac)
+            gravity=Gravity.CENTER
+        },LayoutParams(-1,-2))
         sheet.addView(label(study.evidence.joinToString("\n")),LayoutParams(-1,-2))
+        if(readingAlbum && studies.size>1)
+            sheet.addView(key("Browse species"){ showIndex() },LayoutParams(-1,-2))
+        if(live.isNotEmpty() && album.isNotEmpty()) {
+            val caption=if(readingAlbum)"Back to this survey" else "Field album   ·   "+album.size+" / 40"
+            sheet.addView(key(caption) {
+                readingAlbum=!readingAlbum
+                studies=if(readingAlbum)album else live
+                select(studies.indexOfFirst { it.kind==study.kind }.coerceAtLeast(0))
+                revealHeader()
+            },LayoutParams(-1,-2))
+        }
     }
 }
 

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Offscreen software Vulkan regression. This draws the shipped LUMEN shaders,
 // not the standalone compute probe or a device/gameplay capture.
-#include "eidolith_strata.hpp"
+#include "eidolith_waterlight.hpp"
 #include "lumen_quad_frag_spv.hpp"
 #include "lumen_quad_vert_spv.hpp"
 
@@ -14,6 +14,7 @@
 #include <stdexcept>
 #include <vector>
 
+namespace water=eidolith::lumen::waterlight;
 namespace rock=eidolith::lumen::strata;
 namespace beds=eidolith::lumen::beds;
 namespace {
@@ -23,7 +24,8 @@ struct Quad {
 };
 static_assert(sizeof(Quad)==68);
 constexpr int edges=rock::sprites+15;
-constexpr int n=edges+2*rock::glints;
+constexpr int lights=edges+2*rock::glints;
+constexpr int n=lights+28;
 constexpr int columns=32;
 constexpr int w=columns*16,h=((n+columns-1)/columns)*16;
 constexpr int sky[]={23,16,41};
@@ -58,7 +60,35 @@ struct Fixture {
         for(int direction : {1,4,8,2}) for(unsigned bank : {5u,2u}) {
             for(int f=0;f<6;++f) edge(direction,bank,f);
         }
+        for(int i=0;i<28;++i) accent(i);
         if(quads.size()!=n)throw std::runtime_error("missing contact or motion frame");
+    }
+
+    // Each strip marker gets its own cell. Its expected atlas position
+    // is derived from the fixture index, independent of the submitted UV.
+    void accent(int i) {
+        const int idx=int(quads.size());
+        Quad base{},mark{};
+        base.x0=float((idx%columns)*16);
+        base.y0=float((idx/columns)*16);
+        base.x1=base.x0+16; base.y1=base.y0+16;
+        base.ta=base.ba=1.f;
+        const rock::Clock clock{0,0,unsigned(i/4)*10};
+        if (i<24) {
+            water::Sky sky(.74f);
+            sky.span=w;
+            const bool done=water::illuminate(base,&mark,sky,clock,i%4,0,{-1,1,true},
+                                              {14,true,true},false,12,unsigned(i%8));
+            if (!done) throw std::runtime_error("missing river reflection");
+        } else {
+            const int x=217+(i&1)*54,y=106+((i-24)/2)*26;
+            base.u0=x/396.f; base.v0=y/156.f; base.u1=(x+24)/396.f; base.v1=(y+22)/156.f;
+            base.flags=2;
+            base.y1=base.y0+12;
+            if (!water::backlight(mark,base,clock,396,156))
+                throw std::runtime_error("missing CRB1 backlight");
+        }
+        quads.push_back(mark);
     }
 
     void edge(int direction,unsigned bank,int f) {
@@ -118,8 +148,10 @@ struct Fixture {
                 const int sourceY=idx>=rock::sprites && idx<edges ?
                     int(.05f+t*((idx-rock::sprites+1)*16.f/15.f-.1f)) :
                     facing==1 ? 15-y%16 : y%16;
-                const int offset=rock::pixelIndex(images[idx],sourceX,sourceY);
-                const int alpha=page[offset+3];
+                if(idx>=lights && y%16>=rock::strip) throw std::runtime_error("escaped light strip");
+                const int offset=idx<lights ? rock::pixelIndex(images[idx],sourceX,sourceY) :
+                    4*((rock::cutsEnd+y%16)*rock::width+(idx-lights)*16+x%16);
+                const float alpha=page[offset+3]*(q.ta+(q.ba-q.ta)*t);
                 if(alpha==255)++opaque; else ++blended;
                 for(int channel=0;channel<3;channel++){
                     const float v=page[offset+channel]*tint[channel];
@@ -139,7 +171,7 @@ struct Fixture {
             }
         }
         if(!opaque || !blended || !clear)throw std::runtime_error("missing coverage");
-        std::printf("LUMEN_MATERIAL_PASS %d motifs, 15 fills, 48 wet interfaces, %u opaque + %u blended + %u clear pixels\n",
+        std::printf("LUMEN_MATERIAL_PASS %d motifs, 15 fills, 48 wet interfaces, 28 river and CRB1 accents, %u opaque + %u blended + %u clear pixels\n",
             rock::sprites,opaque,blended,clear);
     }
 };

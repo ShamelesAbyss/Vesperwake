@@ -718,8 +718,20 @@ internal class WaterJourney(
             "camp","homecheck"->{
                 if(route=="camp"){
                     selectTab("Market")
-                    hit("Soil2 -10C")
-                    hit("Soil2 -10C")
+                    // The quote includes the balance after this purchase. A
+                    // second tap on the previous revision is deliberately
+                    // rejected. Wait for both the stock and the next quote.
+                    repeat(2) {
+                        val before=frame().earth
+                        val offer=prompt("Soil2 -10C = ")
+                        val balance=offer.label.substringAfterLast("= ").toInt()
+                        tap(offer)
+                        until(4500,"two earth and a fresh soil quote") {
+                            frame().earth==before+2 &&
+                                labels().any { it.enabled && it.label=="Soil2 -10C = ${balance-10}" }
+                        }
+                        log("soil received at balance $balance")
+                    }
                     photo("soil")
                     walk(args.getString("campColumn")?.toInt() ?: 2)
                     waitTicks(12)

@@ -328,6 +328,14 @@ impl Kit {
     pub(crate) fn paired(&self) -> bool {
         self.wearing(14) || self.wearing(SICKLE)
     }
+    pub(crate) fn wire_sword(&self) -> bool {
+        self.wearing(13)
+    }
+    // The same point geometry on patrols and on a hunt's moving plate.
+    // A sweep at close range is still a hit, but has no leverage.
+    pub(crate) fn spear_tip(&self, distance_sq: f64, facing: f64) -> bool {
+        self.wearing(1) && (9.0..=25.0).contains(&distance_sq) && facing >= 0.98
+    }
     pub(crate) fn field_weapon(&self) -> crate::combat::WeaponClass {
         use crate::combat::WeaponClass;
         match self.active(HAND) {

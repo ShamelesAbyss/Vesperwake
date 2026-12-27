@@ -59,8 +59,12 @@ constexpr int sprites=page[32];
 // Fill the unused tail of the final row with six frames of two edge
 // treatments, in two orientations. West and south mirror the samples.
 constexpr int glints=2*2*6;
-constexpr int height=head+((sprites+cols-1)/cols)*size;
-static_assert((sprites+glints)*size*size <= (height-head)*width);
+constexpr int cutsEnd=head+((sprites+cols-1)/cols)*size;
+// Six 64x12 river reflections and four 16x12 backlights. One strip
+// of 21 KiB on the existing terrain upload, including every motion cut.
+constexpr int strip=12, reflections=6*64, height=cutsEnd+strip;
+static_assert(reflections+4*size==width);
+static_assert((sprites+glints)*size*size <= (cutsEnd-head)*width);
 static_assert((height-head)*width*4 <= 1536*1024);
 
 // These values never depend on the clock, camera or active material.
@@ -68,14 +72,14 @@ static_assert((height-head)*width*4 <= 1536*1024);
 // A cut always has the same inward bias under nearest filtering.
 struct PackTable {
     struct Axis { float lo,hi; };
-    Axis u[cols]{}, v[(height-head)/size]{};
+    Axis u[cols]{}, v[(cutsEnd-head)/size]{};
     float pigment[16*255+1]{};
     constexpr PackTable() noexcept {
         for(int i=0;i<cols;++i) {
             const float x=float(i*size);
             u[i]={(x+.05f)/width,(x+size-.05f)/width};
         }
-        for(int i=0;i<(height-head)/size;++i) {
+        for(int i=0;i<(cutsEnd-head)/size;++i) {
             const float y=float(head+i*size);
             v[i]={(y+.05f)/height,(y+size-.05f)/height};
         }
@@ -532,6 +536,53 @@ inline Gem ripple(int frame,bool bubble,int along,int depth) noexcept {
     return {0,0};
 }
 
+// Broken sky across a four-tile reach. Six cuts move the thin illuminated
+// edges in opposite directions, with quieter, wider facets below. Keep
+// the first texel clear for the existing crest and preserve the swimmer.
+inline Gem skyGlass(int f,int x,int y) noexcept {
+    if (!y) return {0,0};
+    constexpr int lift[]={0,1,1,0,-1,-1};
+    const int a=lift[f], b=lift[(f+2)%6], c=lift[(f+4)%6];
+    const int nearU=(x+64+a*2)&63, farU=(x+64-b*3)&63;
+    if (y==1 && (nearU<12 || (nearU>34 && nearU<43))) return {0xffffef,158};
+    if (y==2 && ((farU>15 && farU<28) || farU>58)) return {0xfffff6,214};
+    if (y==3 && nearU>21 && nearU<25) return {0xfffff8,172};
+    if (y==3+b && nearU>48 && nearU<54) return {0xfffafd,186};
+    if (y==5+a && farU>25 && farU<40) return {0xf1f9ff,135};
+    if (y==6+a && nearU>30 && nearU<35) return {0xfffafd,173};
+    if (y==7+c && (nearU<8 || nearU>60)) return {0xb5eeff,141};
+    if (y==8+b && farU>43 && farU<47) return {0xcfeeff,128};
+    if (y==10+c && nearU>16 && nearU<21) return {0x8abcee,92};
+    // Split the disk into displaced shelves, never a repeated solid wedge.
+    if (y==3 && nearU>24 && nearU<43) return {0xffffec,129};
+    if (y==4+c && farU>26 && farU<36) return {0xfff1ba,199};
+    if (y==7+b && nearU>34 && nearU<42) return {0xe8fcff,151};
+    if (y==9+c && farU>28 && farU<32) return {0xfff3ec,114};
+    if (y==5+b && nearU>8 && nearU<12) return {0xb9dffa,128};
+    if (y<5) return {0xdbeaff,unsigned(78-11*y)};
+    return {0,0};
+}
+
+// Soft backlight and filaments behind the existing CRB1 sprite. Pointed
+// orchid petals and two looping coils echo the actual silhouette. Both
+// stay inside the air tile, with a clear border even in the ripe cut.
+inline Gem nimbus(bool rot,bool ripe,int x,int y) noexcept {
+    if (!x || !y || x==15 || y==11) return {0,0};
+    const int dx=2*x-15, dy=2*y-(ripe ? 9 : 11);
+    const int d=dx*dx+2*dy*dy;
+    const int soft=std::max(0,(ripe ? 201 : 162)-d*4/5);
+    if (rot) {
+        const int u=x-6, v=y-5;
+        const int loop=u*u+v*v;
+        if (ripe && ((loop>=17 && loop<=21 && x<6) ||
+                     (x==13 && y==3) || (x==12 && y==8))) return {0xffe8a0,228};
+        return {0xff9230,unsigned(soft)};
+    }
+    if (ripe && ((std::abs(dx)==2*y+1 && y<5) ||
+                 (std::abs(dx)==11 && (y==3 || y==7)))) return {0xcabaff,229};
+    return {0xad5dff,unsigned(soft)};
+}
+
 inline void encode(uint8_t* dst,Gem p) noexcept {
     dst[0]=uint8_t(p.rgb>>16);
     dst[1]=uint8_t(p.rgb>>8);
@@ -590,6 +641,12 @@ inline void append(std::vector<uint8_t>& bytes,int w,int& h) {
             const auto p=ripple(i%6,(i%12)>=6,vertical ? y : x,vertical ? x : y);
             encode(bytes.data()+pixelIndex(sprites+i,x,y),p);
         }
+    }
+    for(int y=0;y<strip;++y) for(int x=0;x<width;++x) {
+        const int i=(x-reflections)/size;
+        const auto p=x<reflections ? skyGlass(x/64,x%64,y)
+            : nimbus(i>=2,(i&1)!=0,x%size,y);
+        encode(bytes.data()+4*((cutsEnd+y)*width+x),p);
     }
     h=height;
 }

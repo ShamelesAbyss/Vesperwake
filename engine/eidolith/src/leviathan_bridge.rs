@@ -34,6 +34,13 @@ pub const LEVIATHAN_FRAME_MAX_ECO: usize = 32;
 const RIPOSTE_TICKS: u16 = 90;
 const RECOIL_TICKS: u8 = 10;
 const WINDLASS_POISE: f32 = 20.;
+const BLADE_TICKS: u64 = 5;
+
+#[derive(Clone, Copy)]
+struct BladeWindow {
+    until: u64,
+    direction: (f32, f32),
+}
 
 #[derive(Clone, Copy, Default)]
 struct Recoil {
@@ -96,6 +103,7 @@ pub struct LeviathanSession {
     pub last_combat_hits: u32,
     pub last_parries: u32,
     next_strike: u64,
+    blade: Option<BladeWindow>,
     next_cast: u64,
     focus: u8,
     hit_grace: u8,
@@ -122,6 +130,7 @@ impl LeviathanSession {
             last_combat_hits: 0,
             last_parries: 0,
             next_strike: 0,
+            blade: None,
             next_cast: 0,
             focus: 120,
             hit_grace: 0,
@@ -422,12 +431,19 @@ impl LeviathanSession {
     ) -> u32 {
         let (x, y) = (terrain.0.x as f32, terrain.0.y as f32);
         let spec = MeleeAttackSpec::preset(weapon);
+        let kit = &terrain.0.roots.kit;
+        let normal_reach = spec.outer_reach + 0.6;
+        let reach = if weapon == WeaponClass::Spear {
+            kit.reach() as f32
+        } else {
+            normal_reach
+        };
         // Scope events to the latest swing, reusing the bounded engine buffer.
         self.combat_events.clear();
         let mut hits = 0usize;
         let mut contacts = [(0usize, 0f32, 0f32); LEVIATHAN_FRAME_MAX_ECO];
         let mut best = (f32::INFINITY, f32::INFINITY);
-        let mut riposte = None;
+        let mut lead = None;
         self.particles.emit_weapon_trail(
             x + aim_rad.cos() * 1.1,
             y + aim_rad.sin() * 1.1,
@@ -441,8 +457,15 @@ impl LeviathanSession {
             }
             let dx = self.ecosystem.x[i] - x;
             let dy = self.ecosystem.y[i] - y;
-            let dist = (dx * dx + dy * dy).sqrt();
-            if dist > spec.outer_reach + 0.6
+            let distance_sq = dx * dx + dy * dy;
+            let dist = distance_sq.sqrt();
+            if dist > reach {
+                continue;
+            }
+            let error = crate::combat::angle_diff(dy.atan2(dx), aim_rad).abs();
+            let tip = weapon == WeaponClass::Spear
+                && kit.spear_tip(distance_sq.into(), error.cos().into());
+            if (!tip && dist > normal_reach)
                 || !crate::combat::has_terrain_los(
                     x,
                     y,
@@ -453,21 +476,24 @@ impl LeviathanSession {
             {
                 continue;
             }
-            let error = crate::combat::angle_diff(dy.atan2(dx), aim_rad).abs();
             if error <= spec.sweep_span_rad * 0.5 + spec.half_arc_rad {
-                // One counter per reflection window. Favor the intended
-                // direction, then the nearer target, then stable slot order.
+                // One intended target for either technique. Favor direction,
+                // then the nearer target, then stable slot order.
                 let rank = (error, dist);
-                if self.player_combat.guard.counter_ready_ticks > 0 && rank < best {
+                if rank < best {
                     best = rank;
-                    riposte = Some(i);
+                    lead = Some((i, tip));
                 }
                 contacts[hits] = (i, dx, dy);
                 hits += 1;
             }
         }
         for &(i, dx, dy) in &contacts[..hits] {
-            let counter = riposte == Some(i);
+            let counter = self.player_combat.guard.counter_ready_ticks > 0
+                && lead.is_some_and(|(slot, _)| slot == i);
+            let tip = lead == Some((i, true))
+                && !counter
+                && self.ecosystem.state[i] == EcologyState::Telegraph;
             let mut foe = Combatant::new(
                 self.ecosystem.id[i],
                 1,
@@ -483,14 +509,16 @@ impl LeviathanSession {
                 spec.element,
                 spec.is_heavy,
                 spec.crit_chance,
-                spec.crit_mult,
+                // The engine applies a 1.5x weak point bonus as well. Keep
+                // the grounded tip at normal spear critical damage (36).
+                if tip { 1.2 } else { spec.crit_mult },
                 spec.knockback,
                 (-dy).atan2(-dx),
                 spec.status_apply,
                 CriticalContext {
                     seed: tick ^ 0xA5A5,
                     tick,
-                    weak_point: false,
+                    weak_point: tip,
                     backstab: false,
                     counter_attack: counter,
                     airborne_or_mounted: matches!(
@@ -523,7 +551,7 @@ impl LeviathanSession {
                 // Catch a winding-up hunter with a hook or a heavy blow.
                 // Committed bolts remain in flight and light hits cannot
                 // continuously reset the recovery clock.
-                if (counter || spec.is_heavy || weapon == WeaponClass::HookWhip)
+                if (counter || tip || spec.is_heavy || weapon == WeaponClass::HookWhip)
                     && self.ecosystem.state[i] == EcologyState::Telegraph
                 {
                     self.interrupt_windup(i);
@@ -533,7 +561,7 @@ impl LeviathanSession {
                 self.ecosystem.x[i],
                 self.ecosystem.y[i],
                 10,
-                if counter {
+                if counter || tip {
                     [0.58, 0.98, 0.86, 1.0]
                 } else {
                     [1.0, 0.78, 0.35, 1.0]
@@ -770,12 +798,22 @@ impl VesperWorld {
         if ok {
             self.wake_patrol(s);
             let kit = &self.roots.kit;
+            // Capture the accepted swing direction. Moving the cursor later
+            // cannot redirect an old swipe, and a skill cannot renew it.
+            s.blade = None;
             if ranged {
                 s.focus -= price;
                 s.next_cast = tick + 1;
             } else {
+                let angle = (dy as f32).atan2(dx as f32);
+                if kit.wire_sword() && self.wild.action.guard == 0 {
+                    s.blade = Some(BladeWindow {
+                        until: tick + BLADE_TICKS,
+                        direction: (angle.cos(), angle.sin()),
+                    });
+                }
                 s.open_world_melee(
-                    (dy as f32).atan2(dx as f32),
+                    angle,
                     kit.field_weapon(),
                     tick,
                     &WorldTerrainQuery(self),
@@ -827,6 +865,19 @@ impl VesperWorld {
             s.player_combat.y = py;
             s.player_combat.locomotion = loco;
             let crouched = on_trail && self.wild.action.crouched;
+            s.blade = s.blade.filter(|blade| {
+                tick <= blade.until
+                    && on_trail
+                    && guard_ticks == 0
+                    && !self.wild.action.dodge.evading()
+                    && self.roots.hearth.hp > 0
+                    && self.roots.kit.wire_sword()
+            });
+            // Use LEVIATHAN's directional parry test on the actual incoming
+            // velocity. Ordinary guard retains its full dome and rest timer.
+            let (face_x, face_y, arc) = s.blade.map_or((1., 0., -1.), |blade| {
+                (blade.direction.0, blade.direction.1, 0.8)
+            });
             s.target_scratch.clear();
             s.target_scratch.push(ProjectileTarget2D {
                 id: 1,
@@ -836,10 +887,10 @@ impl VesperWorld {
                 half_w: 0.4,
                 half_h: if crouched { 0.50 } else { 0.72 },
                 shield_active: guard_ticks > 0,
-                parry_active: guard_ticks > 12,
-                shield_dir_x: 1.0,
-                shield_dir_y: 0.0,
-                shield_half_arc_cos: -1.0, // full guard dome matches existing Aurelia ring
+                parry_active: guard_ticks > 12 || s.blade.is_some(),
+                shield_dir_x: face_x,
+                shield_dir_y: face_y,
+                shield_half_arc_cos: arc,
                 melee_deflect_active: false,
                 // Skip only this target during the brief field evade. The
                 // bolt still travels, hits terrain and can catch a late exit.
@@ -970,6 +1021,11 @@ impl VesperWorld {
                 s.player_combat.guard.counter_ready_ticks = 0;
             } else if reflected {
                 s.player_combat.guard.counter_ready_ticks = RIPOSTE_TICKS;
+                if s.blade.take().is_some() {
+                    // Return control on contact. A whiff, block or ordinary
+                    // guard parry still pays the full weapon recovery.
+                    s.next_strike = tick;
+                }
             }
         }
         self.leviathan = cell;

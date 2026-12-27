@@ -33,6 +33,7 @@ extern "C" const uint8_t vesper_body_page[], vesper_body_end[];
 #include "eidolith_hearth.hpp"
 #include "eidolith_beds.hpp"
 #include "eidolith_strata.hpp"
+#include "eidolith_waterlight.hpp"
 #include "eidolith_idle_transfer.hpp"
 #include "eidolith_lumen_transform.hpp"
 #include "lumen_quad_frag_spv.hpp"
@@ -1767,11 +1768,13 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
                             scene_tex.h==int32_t(foundry::height);
         foundry_clock.begin();
         strata::Clock strataClock{};
+        waterlight::Sky sky(day);
         for (const auto& q : frame.bg_quads) {
             if (q.flags==strata::kCommand) {
                 strataClock.accept(q);
                 continue;
             }
+            if (!q.flags) sky.wash(q,float(frame.view_w));
             if(q.flags==kVistaCommand) {
                 if(skySlots) {
                     --skySlots;
@@ -1858,6 +1861,15 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
                     QuadInstance q{};
                     q.x0=x0; q.y0=y0; q.x1=x1; q.y1=y1;
                     strata::paint(q,strataClock,c,r,bed,face,t,bounce);
+                    if (bed.material==1 || bed.material==24 || bed.material==25) {
+                        const bool glass=waterlight::illuminate(q,n+1<kMaxInstances ? out+n+1 : nullptr,
+                            sky,strataClock,c,r,bed,face,deep_air,lvl,bounce);
+                        if (glass) {
+                            out[n]=q;
+                            n+=2;
+                            continue;
+                        }
+                    }
                     out[n++]=q;
                     // A wet edge and a moss lip are mutually exclusive.
                     // Spend at most the two existing terrain instances.
@@ -1930,10 +1942,17 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
         // Admit up to three complete hearths. Reserve all unconsumed
         // foreground slots before expanding a descriptor, including HUD.
         const auto used = static_cast<size_t>(n) + frame.fg_quads.size();
-        unsigned trim = used < kMaxInstances ?
-            std::min(3u * kHearthBudget, static_cast<unsigned>(kMaxInstances-used)) : 0u;
+        const unsigned spare=used<kMaxInstances ? unsigned(kMaxInstances-used) : 0u;
+        unsigned trim=std::min(3u*kHearthBudget,spare);
+        unsigned flowers=extended && surveyor_tex.resident ?
+            std::min(waterlight::maxFlowers,spare-trim) : 0u;
         for (const auto& q : frame.fg_quads) {
             if (n >= kMaxInstances) break;
+            if (q.flags==2u && flowers && n+1<kMaxInstances &&
+                waterlight::backlight(out[n],q,strataClock,surveyor_tex.w,surveyor_tex.h)) {
+                ++n;
+                --flowers;
+            }
             if (q.flags==15u) {
                 auto keeper=q;
                 if (combined && foundry_clock.keeper(keeper)) {

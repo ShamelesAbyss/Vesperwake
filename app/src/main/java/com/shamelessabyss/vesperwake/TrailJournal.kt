@@ -152,6 +152,7 @@ internal class TrailJournal private constructor(
             else->"Collect Branch, Bark cord and Flake in Grove, then Make axe."
         }
         add(Note("Fell and replant   ·   $timber timber","$axe Chop near a trunk. Let it fall and take the logs. Plant on open ground, then stand clear as the seedling grows.",mossIcon,listOf(Link.Work(1))))
+        add(Note("A naturalist’s sketchbook","When an animal appears on Trail, open Pack → Field report → Bestiary. Watch for feeding, shelter or a lunge. Opening the book records your observations. Find them again under Discoveries → Field album.",mossIcon))
         val home=stores?.home
         val shelter=when(home?.label) {
             "Home"->"Your home is at ${home.x}, ${home.y}. Use one timber to rest. Add one moss for stew."

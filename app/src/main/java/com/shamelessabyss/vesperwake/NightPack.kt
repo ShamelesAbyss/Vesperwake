@@ -849,6 +849,8 @@ internal class NightPack(
                 contentDescription="Open the original field journal, echoes and workshop notes."
             })
         }))
+        if(journalPage==TrailJournal.Page.RECORD)
+            content.full(FieldBestiary(owner,null,null))
         for(note in entries.entries(journalPage)) content.full(stack().apply {
             setPadding(dp(6),dp(4),dp(6),dp(8))
             background=VesperSurface(owner,VesperSurface.Kind.PAGE)

@@ -12,6 +12,7 @@ internal object RainwardInputChecks {
     private data class Finger(val id:Int,val x:Float,val y:Float)
 
     fun verify(context:Context,w:Int,h:Int,density:Float,mirror:Boolean) {
+        AureliaDialChecks.verify(context,mirror)
         val hud=MobileHud({}, { _,_ -> })
         hud.profile(ControlProfile(mirrored=mirror,fixed=false,autoMine=true,pinch=true))
         hud.size(w,h,density)

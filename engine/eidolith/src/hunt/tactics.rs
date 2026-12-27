@@ -18,6 +18,7 @@ pub(super) struct Tactics {
     pub(super) pierced: bool,
     pub stagger: bool,
     critical: bool,
+    pub(super) wire_open: bool,
     pub(super) arcane: bool,
     pub(super) dealt: i32,
     pub(super) ember: Option<super::ember::Ember>,
@@ -295,6 +296,10 @@ impl VesperWorld {
             // A precise interrupt in the middle fifth of the windup.
             let critical = dot * dot >= 0.99 * norm
                 && (2 * a.timer - a.tactics.span).abs() * 5 <= a.tactics.span;
+            let tip = self.roots.kit.spear_tip(distance, dot / norm.sqrt());
+            // This one warning only. A spell critical or a passive sword
+            // cannot prepare the guard, and impact still requires input.
+            a.tactics.wire_open = critical && self.roots.kit.wire_sword();
             // The Bell staff spends a fifth of an existing ward only on a
             // confirmed interrupt. Keep at least one beat of defense.
             let arcane = self.roots.kit.channeling() && self.wild.action.ward > 120;
@@ -310,7 +315,7 @@ impl VesperWorld {
                 damage += damage / 3;
             }
             a.tactics.arcane = arcane;
-            a.strike_plate(&mut self.leviathan, damage, heavy || arcane);
+            a.strike_plate(&mut self.leviathan, damage, heavy || arcane || tip);
             a.impact(before, critical, recovery);
         }
         self.wild.serial = (self.wild.serial + 1) % 100000;

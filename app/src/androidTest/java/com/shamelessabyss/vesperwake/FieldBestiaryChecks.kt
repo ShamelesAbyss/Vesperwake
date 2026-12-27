@@ -40,6 +40,33 @@ internal object FieldBestiaryChecks {
         p[20]=25
         check(observed().none { it.kind in 24..25 })
         check(FieldStudy.sightings(empty,road(focus(26))).single().evidence.size==1)
+        val first=StudyAlbum.open(emptyMap<String,Long>(),result)
+        check(first.pages.map {it.name}==result.map {it.name}.sorted())
+        check(first.added.keys==setOf("26","20"))
+        check(first.pages.first {it.kind==26}.marks and StudyAlbum.COMPANION!=0L)
+        // Reopen against a different report. Preserve only confirmed facts,
+        // never an old interaction, location of a nest or actionable quote.
+        val offTrail=StudyAlbum.open(first.added,emptyList())
+        check(offTrail.pages==first.pages && offTrail.added.isEmpty())
+        val repeat=StudyAlbum.open(first.added,result)
+        check(repeat.pages==first.pages && repeat.added.isEmpty())
+        val allPlaces=(1..23).map(StudyAlbum::place)
+        check(allPlaces.distinct().size==23 && StudyAlbum.place(0)==0L && StudyAlbum.place(24)==0L)
+        val light=road(focus(26).apply { this[5]=12 })
+        val lum=FieldStudy.sightings(empty,light).single()
+        val fed=FieldStudy.sightings(empty,road(focus(26).apply {this[5]=11})).single()
+        val after=StudyAlbum.open(first.added,listOf(lum.copy(marks=lum.marks or StudyAlbum.place(6)),
+            fed.copy(marks=fed.marks or StudyAlbum.place(2))))
+        val herb=after.pages.single {it.kind==26}.evidence.joinToString()
+        check("Light kept" in herb && "sprig" in herb && "quiet visits" in herb && "Vitrial" in herb && "Windgrass" in herb)
+        check(after.added.keys==setOf("26"))
+        val again=StudyAlbum.open(first.added+after.added,emptyList())
+        check(again.pages==after.pages)
+        check(StudyAlbum.open(mapOf("26" to -1L, "20" to true,"18" to 1L, "44" to StudyAlbum.SEEN),emptyList()).pages.isEmpty())
+        val all=(4..43).flatMap { FieldStudy.sightings(empty,road(focus(it))) }
+        check(StudyAlbum.open(first.added,all).pages.size==40)
+        check(StudyAlbum.open(first.added,all.reversed()).pages==StudyAlbum.open(first.added,all).pages)
+        println("ALBUM_PASS 40 species, 23 places, repeated surveys, unions, invalid words and absent wildlife")
         println("BESTIARY_PASS 40 focus IDs, reed pair, flight, forage, nest, mismatched visits, de-duplication and stale frames")
     }
 

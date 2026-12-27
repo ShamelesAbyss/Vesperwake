@@ -147,6 +147,11 @@ internal class CodexIndex(stock:BackpackCatalog.Snapshot,kit:NightEquipment?,
                 else -> null
             }
             if(trophy!=null)notes.add("Hunt reward · $trophy")
+            when(id) {
+                1 -> notes.add("Keep 3 to 5 tiles away. Thrust straight at a patrol’s amber windup to interrupt it, or catch a hunt plate while it is exposed.")
+                13 -> notes.add("Face the incoming bolt and slash just before it lands. A reflection readies a riposte. In a hunt, cut at the center of the warning, then keep Guard up through impact.")
+                26 -> notes.add("Stop a patrol’s amber windup with a twin shot. The skill spends a single arrow.")
+            }
             if(costs.any { it.name=="Stone" && (it.missing ?: 0)>0 })paths.add("plan.press-stone")
             if(costs.any { it.name=="Lumen" && (it.missing ?: 0)>0 })paths.add("plan.kindle-lumen")
             if(id in kitBows)paths.addAll(listOf("kit.3","kit.4","kit.5"))

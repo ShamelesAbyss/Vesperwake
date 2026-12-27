@@ -82,8 +82,7 @@ fn select(w: &mut VesperWorld, n: i32) {
     panic!("unknown {n}")
 }
 
-#[test]
-fn harvest_carve_load_and_hunt_without_fixture_stock() {
+fn earned_harvest() -> VesperWorld {
     let mut w = new_world(40101);
     assert!(w.roots.kit.encode().is_empty());
     let f = w.roots_frame(5);
@@ -111,6 +110,17 @@ fn harvest_carve_load_and_hunt_without_fixture_stock() {
     }
     mine(&mut w, -8, 13);
     mine(&mut w, -6, 13);
+    assert_eq!(w.roots.timber, timber);
+    w
+}
+
+#[path = "kit/steel.rs"]
+mod steel;
+
+#[test]
+fn harvest_carve_load_and_hunt_without_fixture_stock() {
+    let mut w = earned_harvest();
+    let timber = w.roots.timber;
     let stock = w.inventory;
     select(&mut w, 2);
     tap(&mut w, 212);
