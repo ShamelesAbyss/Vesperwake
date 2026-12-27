@@ -2,9 +2,9 @@ name: Software Vulkan evidence
 on:
   push:
     branches: [main]
-    paths: ['tests/eidolith_lumen_*.cpp', 'app/src/main/cpp/eidolith_*.hpp', 'app/src/main/cpp/eidolith_lumen_vk.cpp', 'tests/vulkan_lumen_materials.cpp', 'app/src/main/cpp/lumen_quad_*_spv.hpp', 'tests/vulkan_readback.cpp', 'tests/atlas_grid.cpp', 'app/src/main/cpp/atlas_grid.hpp', 'tests/terrain_atlas_reference.py', 'tests/vulkan_atlas_matrix.py', 'tests/vulkan_atlas_batch.py', 'tests/vulkan_atlas_capture.py', 'tests/terrain_atlas_manifest.py', 'tests/test_terrain_atlas_manifest.py', 'shaders/terrain_atlas.comp', 'shaders/terrain_atlas_batch.comp', '.github/workflows/vulkan-software.yml']
+    paths: ['tests/host/vista_stress.py', 'tests/eidolith_lumen_*.cpp', 'app/src/main/cpp/eidolith_*.hpp', 'app/src/main/cpp/eidolith_lumen_vk.cpp', 'tests/vulkan_lumen_materials.cpp', 'app/src/main/cpp/lumen_quad_*_spv.hpp', 'tests/vulkan_readback.cpp', 'tests/atlas_grid.cpp', 'app/src/main/cpp/atlas_grid.hpp', 'tests/terrain_atlas_reference.py', 'tests/vulkan_atlas_matrix.py', 'tests/vulkan_atlas_batch.py', 'tests/vulkan_atlas_capture.py', 'tests/terrain_atlas_manifest.py', 'tests/test_terrain_atlas_manifest.py', 'shaders/terrain_atlas.comp', 'shaders/terrain_atlas_batch.comp', '.github/workflows/vulkan-software.yml']
   pull_request:
-    paths: ['tests/eidolith_lumen_*.cpp', 'app/src/main/cpp/eidolith_*.hpp', 'app/src/main/cpp/eidolith_lumen_vk.cpp', 'tests/vulkan_lumen_materials.cpp', 'app/src/main/cpp/lumen_quad_*_spv.hpp', 'tests/vulkan_readback.cpp', 'tests/atlas_grid.cpp', 'app/src/main/cpp/atlas_grid.hpp', 'tests/terrain_atlas_reference.py', 'tests/vulkan_atlas_matrix.py', 'tests/vulkan_atlas_batch.py', 'tests/vulkan_atlas_capture.py', 'tests/terrain_atlas_manifest.py', 'tests/test_terrain_atlas_manifest.py', 'shaders/terrain_atlas.comp', 'shaders/terrain_atlas_batch.comp', '.github/workflows/vulkan-software.yml']
+    paths: ['tests/host/vista_stress.py', 'tests/eidolith_lumen_*.cpp', 'app/src/main/cpp/eidolith_*.hpp', 'app/src/main/cpp/eidolith_lumen_vk.cpp', 'tests/vulkan_lumen_materials.cpp', 'app/src/main/cpp/lumen_quad_*_spv.hpp', 'tests/vulkan_readback.cpp', 'tests/atlas_grid.cpp', 'app/src/main/cpp/atlas_grid.hpp', 'tests/terrain_atlas_reference.py', 'tests/vulkan_atlas_matrix.py', 'tests/vulkan_atlas_batch.py', 'tests/vulkan_atlas_capture.py', 'tests/terrain_atlas_manifest.py', 'tests/test_terrain_atlas_manifest.py', 'shaders/terrain_atlas.comp', 'shaders/terrain_atlas_batch.comp', '.github/workflows/vulkan-software.yml']
 permissions:
   contents: read
 jobs:
@@ -28,6 +28,15 @@ jobs:
             timeout 90s "$RUNNER_TEMP/$name"
             echo "::endgroup::"
           done
+      - name: Saturate both landscapes and the two full overlay planes
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 tests/host/vista_stress.py "$RUNNER_TEMP/planes.cpp"
+          g++ -std=c++17 -O1 -g -fno-omit-frame-pointer -no-pie \
+            -fsanitize=address,undefined -fno-sanitize-recover=all \
+            -Iapp/src/main/cpp "$RUNNER_TEMP/planes.cpp" -o "$RUNNER_TEMP/planes"
+          timeout 90s "$RUNNER_TEMP/planes"
   readback:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -44,6 +53,19 @@ jobs:
           timeout 30s env VK_DRIVER_FILES="${icds[0]}" /tmp/vesper-vk-test
           g++ -std=c++17 -Wall -Wextra -Werror -Wno-missing-field-initializers -pedantic -Iapp/src/main/cpp tests/vulkan_lumen_materials.cpp -lvulkan -o /tmp/vesper-lumen
           timeout 30s env VK_DRIVER_FILES="${icds[0]}" /tmp/vesper-lumen
+          mkdir -p "$RUNNER_TEMP/backdrops"
+          for cap in 800 1600 2048 4096 8192; do
+            for scene in surface cavern; do
+              flags=()
+              if [[ "$scene" == cavern ]]; then flags+=(--grotto); fi
+              shot="$RUNNER_TEMP/backdrops/$scene-$cap.ppm"
+              timeout 30s env VK_DRIVER_FILES="${icds[0]}" /tmp/vesper-lumen --vista-tier "$cap" "$shot" "${flags[@]}"
+              test -s "$shot"
+            done
+          done
+          for scene in surface cavern; do
+            test "$(sha256sum "$RUNNER_TEMP/backdrops/$scene-"*.ppm | cut -c1-64 | sort -u | wc -l)" = 5
+          done
           set +e
           timeout 30s env VK_DRIVER_FILES="${icds[0]}" /tmp/vesper-lumen --wrong-uv > /tmp/lumen-negative.log 2>&1
           rejected=$?

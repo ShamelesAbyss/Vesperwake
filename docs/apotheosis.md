@@ -61,6 +61,15 @@ Development branch `astra/apotheosis-build31`. Staged after Dawnwell, pending th
 - Pause → HUD style sets belt slots, scale, visibility, empty space, prompts, notices and map opacity for the current control layout. Hiding the belt preserves its contents. The first tap wakes it safely.
 - Host checks include a cold reload after over 2,200 paid edits, large custom housing, quote freshness and layout tests. Android sources and instrumentation compile. API 34 host UI tests exercised the belt, cooldown, wake tap, wheel and merchant panels. Still needed on installed Android are the complete builder journey, drag and multi-touch checks, incremental upgrade and reopening. More slopes, roof shapes and interior furnishings remain open.
 
+### Highwater · AEGIS and two landscapes
+
+Development branch `astra/apotheosis-vista32`. Inherits Hearthwright. See the [budget audit, Vulkan images and test instructions](vista.md). These images are offscreen production shader output. The later branches still need versioned qualification in order.
+
+- Separate compact and wide graphics profiles, live rain and distant mist controls, graduated recovery, extra safeguards for memory, heat, frame preparation and terrain work. The Field report shows active scenery, instance capacity and draw calls. SkyTransit keeps the shared region during interrupted crossings. In an A/B to C/B reversal the 46% shared region previously disappeared for 41 frames at 60 Hz. It disappeared for zero in the corrected host replay. Isolated column pulses started zero extra panoramas across the 240-tick fixture.
+- Five tiers of distant architecture, ridges, clouds, woodland and underground light. Low retains original geometry. CPU Vulkan readbacks agree before and after merging adjacent spans. The stress fixture passed with full input planes, the last HUD sentinel, both skies and a reduced allocation. The adapter passed 655 Rust tests, 15 extended checks, 184 legacy save comparisons, Clippy and 20 FFI tests.
+- [Twinroot 0.0.26](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.26) is the latest verified public baseline for this branch. Public ARM64 SHA-256 `8c17754f4cffafbed6ddefa5eec4517ded1a189f7e9247cb46d8304b823ab1c8`. [Glasswake review](https://github.com/ShamelesAbyss/Vesperwake/pull/219) carries the release history and pins that download. Reconcile these ledger entries on promotion.
+- Remaining checks include integrated Android workflows and signed upgrades of each branch, dense settlements, all afflictions, effect-heavy combat and thermal endurance. Keep native gameplay proof separate from host timing and Vulkan background probes.
+
 ### Deferred hardware validation
 
 - Physical Pixel 10 Pro Fold thermals, power, display cadence, live folding, haptics and sound are **UNMEASURED**. These are optional and do not block release or development. No personal debugging connection is required. The [two-screen route](fold-validation.md) remains available. The separate Horizon Lab APK is outside Vesperwake signing.

@@ -17,6 +17,12 @@ internal class AionView(context:Context) {
     private val battery=context.getSystemService(android.os.BatteryManager::class.java)
     @Volatile private var energy=127
     private val samples=VistaPolicy.Costs()
+    private val cadence=VistaPolicy.LoadWindow(24,6)
+    private val work=VistaPolicy.LoadWindow(12,3)
+    @Volatile private var pressureNote="Waiting for the field"
+    @Volatile private var adjustments=0L
+    fun callback(us:Long,hz:Int)=cadence.observe(us,hz)
+    fun worldWork(totalNs:Long)=work.observe(totalNs/1000,60)
     private var previousPresented=0L
     private var previousEpoch=-1L
     private val recovery=VistaPolicy.Recovery()
@@ -83,6 +89,7 @@ internal class AionView(context:Context) {
     fun pressure(){ stopUntil=SystemClock.uptimeMillis()+30_000 }
     fun resize(w:Int,h:Int) {
         samples.clear()
+        cadence.clear()
         val wide=minOf(w,h)>=600*density
         if(w>0 && h>0 && wide!=fold){fold=wide;choices=read()}
         if(w in 1..32767 && h in 1..32767)extent=(1 shl 30) or (w shl 15) or h
@@ -90,11 +97,12 @@ internal class AionView(context:Context) {
     fun pause(rt:EidolithNativeRuntime?,sid:Long) {
         if(rt!=null && sid>0)rt.waterRoad(sid,0,0,TAG,output)
         samples.clear()
+        work.clear()
         priorSid=0
         dimensions=0
         live=Scenery()
     }
-    fun update(rt:EidolithNativeRuntime?,sid:Long,tick:Long,hz:Int,heat:Int?) {
+    fun update(rt:EidolithNativeRuntime?,sid:Long,tick:Long,hz:Int,heat:Int?,terrainReady:Boolean) {
         if(rt==null || sid<=0)return
         val c=choices
         val now=SystemClock.uptimeMillis()
@@ -113,8 +121,33 @@ internal class AionView(context:Context) {
             return
         }
         val top=VistaPolicy.tier(c.vista,c.profile,output[6],if(mem>=90 && mem!=127 || (heat ?: 0)>=3)0 else output[25])
-        val allowed=recovery.update(top,now,size!=dimensions || priorSid!=sid)
+        val resizing=size!=dimensions || priorSid!=sid
+        if(resizing)work.clear()
+        val slowDisplay=cadence.constrained
+        val slowWorld=work.constrained
+        val hostCap=when {
+            slowWorld && slowDisplay->0
+            slowWorld || slowDisplay->1
+            !terrainReady->2
+            else->4
+        }
+        val requested=minOf(top,hostCap)
+        val allowed=recovery.update(requested,now,resizing)
         val value=c.limit(output).copy(vista=VistaPolicy.records(allowed))
+        val note=when {
+            resizing->"New display"
+            mem>=90 && mem!=127->"Memory pressure"
+            (heat ?: 0)>=3->"Heat"
+            top<=hostCap && top<c.vista->if(output[4]==0)"Power profile" else reason[output[4]]
+            hostCap<top && slowWorld && slowDisplay->"World and display busy"
+            hostCap<top && slowWorld->"World preparation"
+            hostCap<top && slowDisplay->"Callback pacing"
+            hostCap<top->"Terrain survey cooling down"
+            allowed<requested->"Gradual recovery"
+            else->"Within limits"
+        }
+        if(pressureNote!=note)pressureNote=note
+        if(live.vista!=value.vista)adjustments++
         if(live!=value)live=value
         if(size!=0 && (size!=dimensions || priorSid!=sid)) {
             if(rt.waterRoad(sid,size,0,TAG,output)==0 && valid(output))dimensions=size
@@ -156,8 +189,10 @@ internal class AionView(context:Context) {
         val c=choices
         val gpu=vk.optLong("gpu_pass_us",-1L)
         buildString{
-            append("Last presented scene · ${presets[c.preset]} · ${profiles[c.profile]}")
-            append("\nPer sky · ${VistaPolicy.records(c.vista)} requested · ${n("limit_per_sky")} active · ${n("allocated_per_sky")} allocated")
+            append("Requested now · ${presets[c.preset]} · ${profiles[c.profile]}")
+            append("\n$pressureNote · $adjustments allowance changes")
+            if(n("allocated_per_sky")<VistaPolicy.records(c.vista))append("\nUsing smaller instance buffers")
+            append("\nPer sky · ${VistaPolicy.records(c.vista)} requested · ${n("limit_per_sky")} last presented · ${n("allocated_per_sky")} allocated")
             append("\n${n("skies")} skies · ${n("emitted")} emitted of ${n("attempted")} attempted")
             append("\n${n("culled")} offscreen · ${n("deferred")} deferred · ${n("dropped")} dropped")
             append("\nPeak emitted ${n("peak_emitted")} · peak attempts ${n("peak_attempted")}")
@@ -191,7 +226,7 @@ internal class AionView(context:Context) {
             val across=if(activity.resources.configuration.screenWidthDp<365 ||
                 activity.resources.configuration.fontScale>1.35f)1 else 2
             names.indices.chunked(across).forEach { cells ->
-                val row=LinearLayout(activity)
+                val row=LinearLayout(activity).apply { isBaselineAligned=false }
                 column.addView(row)
                 cells.forEach { i ->
                     val b=Button(activity).apply {

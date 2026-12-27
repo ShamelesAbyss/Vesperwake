@@ -935,6 +935,29 @@ class GenesisSmoke : Instrumentation() {
         runOnMainSync { verifyJumpContact(checkNotNull(resumed)) }
         waitForVulkanInputWitness()
         waitForStableDock()
+        // Inspect the real production JNI/Vulkan path before showing any
+        // synthetic editor. A shader-only image cannot satisfy this check.
+        var report=""
+        runOnMainSync {
+            report=(checkNotNull(resumed) as MainActivity).buildEidolithDiagnosticsJson()
+        }
+        val backend=org.json.JSONObject(report).getJSONObject("renderer_backend").getJSONObject("lumen")
+        check(backend.getBoolean("proven_direct_vulkan"))
+        val scenery=backend.getJSONObject("scenery")
+        fun stat(key:String)=scenery.getInt(key)
+        val active=stat("limit_per_sky")
+        val allocated=stat("allocated_per_sky")
+        check(allocated in setOf(800,8192) && active in setOf(800,1600,2048,4096,8192) && active<=allocated)
+        check(stat("draw_calls")==1 && stat("skies") in 1..2 && stat("terrain")>0)
+        check(stat("emitted") in 1..stat("skies")*active && stat("dropped")==0)
+        check(stat("attempted")==stat("emitted")+stat("culled")+stat("deferred")+stat("dropped"))
+        check(stat("instances")<=stat("slot_instances") && stat("slot_instances")==54869+2*allocated)
+        check(stat("instances")==stat("terrain")+stat("emitted")+stat("trees")+stat("creatures")+
+            stat("other_scenery")+stat("foreground"))
+        check(backend.getLong("dropped_critical_quads")==0L)
+        android.util.Log.i("LumenVista","VISTA_PRESENT_PASS $scenery")
+        VistaEditorChecks.verify(this,checkNotNull(resumed))
+        waitForStableDock()
         runOnMainSync { ForgeControlChecks.verify(checkNotNull(resumed)) }
         ForgeJourney.cancellation(checkNotNull(resumed),this,::capture)
         waitForStableDock()

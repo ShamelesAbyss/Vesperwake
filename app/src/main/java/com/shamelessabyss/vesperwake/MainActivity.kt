@@ -2382,9 +2382,9 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private val isSaveIoActive:()->Boolean = { false },
     private val onSaveIoChanged:(Boolean)->Unit = {},
     private val inventoryChanged:(Stock)->Unit) : View(context) {
-    private val vkBgBatch=LumenQuadBatch(1024)
+    private val vkBgBatch=LumenQuadBatch(LumenQuadBatch.FIELD_BACK)
     private val skyTransit=SkyTransit()
-    private val vkFgBatch=LumenQuadBatch(1536,reserveForHud=320)
+    private val vkFgBatch=LumenQuadBatch(LumenQuadBatch.FIELD_FRONT,reserveForHud=LumenQuadBatch.HUD_RESERVE)
     val lumenOverlay=LumenOverlayMenu()
     private var uiAtlas:LumenUiAtlas?=null
     fun bindSceneAtlas(ready:Boolean) {
@@ -2632,11 +2632,15 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             }
             if(gameplayAllowed && isShown && hasWindowFocus() &&
                 readLifecycleState()==StallFlightLog.LIFECYCLE_ACTIVE_PLAY) {
+                if(BuildConfig.NIGHTFALL)aion.callback(intervalUs,(context as? MainActivity)?.liveDisplayHz ?: 0)
                 playTiming.record(frameTimeNanos,nativeWorldSessionId,proof,vulkanSubmittedFrames,
                     lastKotlinPrepUs,lastJniSubmitUs,sceneRegion,sceneDepth,sceneRain,
                     sceneBuilderUs,(context as? MainActivity)?.liveDisplayHz ?: 0,width,height,
                     quality.rawStatus ?: -1)
-            } else playTiming.interrupt()
+            } else {
+                if(BuildConfig.NIGHTFALL)aion.callback(0,0)
+                playTiming.interrupt()
+            }
             val cbExitNs=android.os.SystemClock.elapsedRealtimeNanos()
             stallFlightLog?.let { log ->
                 val gcNow=runCatching { android.os.Debug.getRuntimeStat("art.gc.gc-count")?.toLongOrNull() ?: lastGcCount }.getOrDefault(lastGcCount)
@@ -4950,7 +4954,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         }
         if(active && !gate.open && BuildConfig.NIGHTFALL)
             aion.update(nativeWorldRuntime,nativeWorldSessionId,g.clockTicks,
-                (context as? MainActivity)?.liveDisplayHz ?: 60,quality.rawStatus)
+                (context as? MainActivity)?.liveDisplayHz ?: 60,quality.rawStatus,
+                terrainRoom.maySurvey(android.os.SystemClock.uptimeMillis()))
         // Classic cypresses can extend 3.5 tiles past their trunk. The
         // renderer also reads the adjacent slope, so keep six columns on
         // either side. Continental already owns the longer GroveWindow.
@@ -5191,6 +5196,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 fringePrepared=rootsScratch[1]
             }
         }
+        if(BuildConfig.NIGHTFALL && active && !gate.open)aion.worldWork(System.nanoTime()-now)
     }
     private fun miningCue(tile:Tile)=when(tile) {
         Tile.MOSS -> GlassCue.MOSS; Tile.EARTH -> GlassCue.EARTH
@@ -5601,6 +5607,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             if(terrainSame) vkTerrainCacheHits++ else vkTerrainCacheMisses++
             vkBgBatch.clear()
             vkFgBatch.clear()
+            vkFgBatch.holdForLater(LumenQuadBatch.ENCOUNTER_RESERVE)
             val strataRef=p.strata?.takeIf { it.first==p.left && it.columns==cols }
             val weatherMotionReduced=controlProfile.reduceWeatherMotion
             val cosmeticTier=quality.tier
@@ -5749,6 +5756,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                         }
                     }
                 }
+                vkFgBatch.holdForLater(LumenQuadBatch.OUTFIT_RESERVE)
                 // Wildlife (Mosskippers & Glassbacks)
                 if(p.road?.expedition!=true) for(animal in p.animals) {
                     val animOk=canAnimateField && (animal.species==Species.MOSSKIPPER || animal.species==Species.GLASSBACK)
@@ -5814,6 +5822,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     vkFgBatch.rect(x,y-u*0.8f,x+u*0.38f,y-u*0.48f,if(p.route?.mark==pin) 0xffffd880.toInt() else 0xff9ecae1.toInt())
                 }
                 p.vault?.art?.draw(vkFgBatch,cx,cy,mx,my,u,p.clockTicks,canAnimateField && !weatherMotionReduced)
+                vkFgBatch.holdForLater(LumenQuadBatch.CURSOR_RESERVE)
                 // Binding 1 keeps the same 32 × 48 character and feet anchor.
                 val kit=p.road?.scenery
                 val pose=TrailPose.choose(kit,p.grounded,p.progress>0,p.x!=p.x0,p.clockTicks,canAnimateField,
@@ -5864,6 +5873,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             }
             drawnHeldStamp=null
             if(passEffects) {
+                vkFgBatch.holdForLater(LumenQuadBatch.CURSOR_RESERVE)
                 // Rain streaks (sky-occluded per tile)
                 val rainStreaks=detail?.drops(cosmeticTier,weatherMotionReduced)
                     ?: cosmeticTier.rainStreaks(weatherMotionReduced)
@@ -5882,6 +5892,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                         }
                     }
                 }
+                vkFgBatch.holdForLater(0)
                 // Target reticle & mining progress bar
                 pickTarget?.takeUnless { stepBusy || campAction!=null }?.let { d ->
                     val x=mx+(d.x-cx).toFloat()*u; val y=my+(d.y-cy).toFloat()*u
@@ -5913,6 +5924,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 }
             }
 
+            vkFgBatch.holdForLater(0)
             // FG layer — HUD & STATUS BANNER (bit 3, cached glyph atlas binding 2)
             val buildStock=when(drawMode) {
                 Tile.EARTH->p.earth; Tile.MOSS->p.moss; Tile.STONE->p.stone; Tile.LUMEN->p.lumen; else->0

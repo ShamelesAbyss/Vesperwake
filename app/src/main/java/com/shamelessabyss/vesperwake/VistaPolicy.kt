@@ -30,6 +30,30 @@ internal object VistaPolicy {
             return if(age<=500)pair.toInt() else 0
         }
     }
+    /** Bounded host veto on optional art. A callback interval is never
+     * presented as GPU duration. Two consecutive bad windows are required. */
+    class LoadWindow(private val width:Int,private val misses:Int) {
+        private var used=0
+        private var late=0
+        private var previous=false
+        private var rate=0
+        @Volatile var constrained=false
+            private set
+        fun clear(){
+            used=0;late=0;previous=false;rate=0;constrained=false
+        }
+        fun observe(us:Long,hz:Int) {
+            if(us<=0 || us>500000 || hz !in 24..240){clear();return}
+            if(rate!=hz){clear();rate=hz}
+            if(us*hz>1500000)late++
+            if(++used==width){
+                val bad=late>=misses
+                constrained=previous && bad
+                previous=bad
+                used=0;late=0
+            }
+        }
+    }
     /** Rate limiter on discretionary increases only. The engine can take
      * capacity back immediately. No frames or decisions enter a save. */
     class Recovery {
