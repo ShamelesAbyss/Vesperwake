@@ -179,6 +179,7 @@ mod tests {
         assert_eq!(back.roots_frame(119)[27], 1);
         assert!(back.roots_use(2, back.roots_frame(6)[1] as u32, 217));
         assert_eq!(back.roots_frame(119)[27], 0);
+        assert_eq!(back.roots_frame(120), [0; 28]);
         assert_eq!(back.roots_frame(119)[24] & 1, 1);
     }
 

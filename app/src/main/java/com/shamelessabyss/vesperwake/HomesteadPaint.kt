@@ -25,8 +25,9 @@ internal object HomesteadPaint {
     }
 
     fun draw(b:LumenQuadBatch,house:Homestead?,mx:Float,my:Float,cx:Double,cy:Double,
-             u:Float,tick:Long,day:Float,rain:Boolean,budget:Int,playerX:Double) {
-        if(house==null || !b.artReady || !b.canFitScene(KEEP+BASE) ||
+             u:Float,tick:Long,day:Float,rain:Boolean,budget:Int,playerX:Double,marks:Int=0) {
+        val keep=KEEP+LandmarkPaint.reservation(marks,budget)
+        if(house==null || !b.artReady || !b.canFitScene(keep+BASE) ||
             house.region !in 1..8 || house.boards !in 0..6 || house.roof.size!=13 ||
             house.lamps.size!=13 || !mx.isFinite() || !my.isFinite() || !u.isFinite() ||
             mx<=0 || my<=0 || u<8f || !cx.isFinite() || !cy.isFinite() ||
@@ -70,8 +71,8 @@ internal object HomesteadPaint {
         val bearing=mx*(.765f+.19f*retreat)-radius*tile
         val x=if(dx<0)mx-bearing else mx+bearing
         val px=tile/8f
-        val detail=budget>=1600 && d<104 && b.canFitScene(KEEP+JOINERY)
-        val fine=detail && budget>=2048 && d<82 && b.canFitScene(KEEP+GLAZE)
+        val detail=budget>=1600 && d<104 && b.canFitScene(keep+JOINERY)
+        val fine=detail && budget>=2048 && d<82 && b.canFitScene(keep+GLAZE)
         val join=ease((104-d)/18)
         val glaze=ease((82-d)/16)
         val sun=day.coerceIn(0f,1f)*(if(rain).68f else 1f)

@@ -18,6 +18,13 @@ internal object LandmarkPaint {
     private const val DETAIL = 66
     private const val FINE = 96
     private const val LIMIT = 396
+    // A building may sit directly behind an Atlas flag. Always leave room
+    // for the original detail tier, even when all nine bearings coincide.
+    fun reservation(count:Int,budget:Int)=min(LIMIT,count.coerceIn(0,SITES)*when {
+        budget>=2048 -> FINE
+        budget>=1600 -> DETAIL
+        else -> BASE
+    })
     private val brushes = object : ThreadLocal<Brush>() {
         override fun initialValue() = Brush()
     }

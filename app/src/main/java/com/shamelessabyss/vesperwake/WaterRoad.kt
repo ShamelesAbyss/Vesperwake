@@ -79,7 +79,7 @@ private val fauna=arrayOf(
 internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntArray?=null,
                         val scenery:RootsPanel?=null,sites:SiteSurvey?=null,
                         val ember:EmberWindow?=null,
-                        val landmarks:List<HorizonMark> = emptyList()) {
+                        val landmarks:List<HorizonMark> = emptyList(),val house:Homestead?=null) {
     // Keep scenery and river telemetry on screen during combat. Only the
     // action surface changes ownership while the boss controls the strip.
     val sites=if(wild?.getOrNull(24)==3)sites?.convergence else sites

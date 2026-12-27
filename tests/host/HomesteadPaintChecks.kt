@@ -11,11 +11,11 @@ private fun home(boards:Int=4,region:Int=3,roof:IntArray=intArrayOf(0,0,2,3,4,5,
 
 private fun picture(h:Homestead?,distance:Double=42.0,player:Double=distance,budget:Int=4096,
                     tick:Long=0L,day:Float=.74f,rain:Boolean=false,width:Int=1040,
-                    height:Int=850,u:Float=24f,room:Int=2048,ready:Boolean=true):LumenQuadBatch {
+                    height:Int=850,u:Float=24f,room:Int=2048,ready:Boolean=true,marks:Int=0):LumenQuadBatch {
     val b=LumenQuadBatch(room)
     b.artReady=ready
     HomesteadPaint.draw(b,h,width*.5f,height*.5f,-70.5-distance,-18.0,u,
-        tick,day,rain,budget,-70.5-player)
+        tick,day,rain,budget,-70.5-player,marks)
     check(b.dropped==0 && b.criticalDrops==0 && b.count==b.attempted)
     check(b.count<=when {budget<1600->72;budget<2048->112;else->144})
     for(i in 0 until b.count){
@@ -88,6 +88,12 @@ private fun limits() {
     check(picture(h,room=455).count==0)
     check(same(picture(h,room=456),picture(h,budget=800)))
     check(same(picture(h,room=496),picture(h,budget=1600)))
+    // Trim joinery before costing a single pennant or the live canopy.
+    for(n in 1..9) for(tier in intArrayOf(800,1600,2048,4096,8192)) {
+        val reserve=minOf(396,n*when { tier<1600->44;tier<2048->66;else->96 })
+        check(picture(h,budget=tier,room=455+reserve,marks=n).count==0)
+        check(same(picture(h,budget=tier,room=456+reserve,marks=n),picture(h,budget=800)))
+    }
     val near=picture(h,28.0)
     val far=picture(h,126.0)
     val full=picture(h,46.0)
