@@ -4,11 +4,11 @@
 
 <h1 align="center">Vesperwake</h1>
 <p align="center"><em>The moon left memories in the stone.</em></p>
-<p align="center"><strong>Offline survival sandbox for Android &nbsp; ✦ &nbsp; v0.0.33 Crossroads &nbsp; ✦ &nbsp; EIDOLITH 0.6.0 AION</strong></p>
+<p align="center"><strong>Offline survival sandbox for Android &nbsp; ✦ &nbsp; v0.0.42 Vellum &nbsp; ✦ &nbsp; EIDOLITH 0.6.0 AION</strong></p>
 
 <p align="center">
-  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.33/Vesperwake-v0.0.33-android.apk"><strong>Download Crossroads · Signed ARM64 APK</strong></a><br>
-  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.33">Release notes</a> &nbsp; · &nbsp; <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.33/SHA256SUMS.txt">Checksums</a> &nbsp; · &nbsp; <a href="soundtrack/runtime/well-of-stars.ogg">Listen to the opening theme</a>
+  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.42/Vesperwake-v0.0.42-android.apk"><strong>Download Vellum · Signed ARM64 APK</strong></a><br>
+  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.42">Release notes</a> &nbsp; · &nbsp; <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.42/SHA256SUMS.txt">Checksums</a> &nbsp; · &nbsp; <a href="soundtrack/runtime/well-of-stars.ogg">Listen to the opening theme</a>
 </p>
 
 On the road to Dreadtide, you can hear the ocean before you see it. Follow the shoreline until you find the drowned beacon. Leave a lamp at the entrance. When you come back at dusk, a Mirror Moth might have found it first.
@@ -19,7 +19,9 @@ Play as the **Surveyor** or choose a **Hero**. Cut a staircase into a cliff, bui
   <a href="#first-expedition">Start playing</a> &nbsp; · &nbsp; <a href="#gallery">Screenshots</a> &nbsp; · &nbsp; <a href="#the-parallax-chronicle">Combat</a> &nbsp; · &nbsp; <a href="#the-aurelia-deck">Controls</a> &nbsp; · &nbsp; <a href="#the-world-remembers">Nine destinations</a> &nbsp; · &nbsp; <a href="#soundtrack">Music</a> &nbsp; · &nbsp; <a href="#eidolith">Engine</a> &nbsp; · &nbsp; <a href="#build">Build</a> &nbsp; · &nbsp; <a href="#in-memory">In memory</a>
 </p>
 
-**[Crossroads · v0.0.33](release/v0.0.33.md) is available.** [Ask a keeper for directions](docs/horizon.md#ask-the-keeper) at a restored gatehouse. Nera, Orrin and Siv know different roads. Watch for your own roof on the way back.
+**[Vellum · v0.0.42](release/v0.0.42.md) is available.** Restore the wind bells, bring a drowned beacon back to life or make a guild watch your home. Your travel sketches keep the shapes of the places you visited. Open **Journal → Discoveries → Follow on map** to find your way back.
+
+[Crossroads](release/v0.0.33.md) brought the keepers’ directions to the road. [Ask a keeper for directions](docs/horizon.md#ask-the-keeper) at a restored gatehouse. Nera, Orrin and Siv know different roads. Watch for your own roof on the way back.
 
 [Bedrock](release/v0.0.32.md) added the mine and its working stairs. [Read a mine wall](docs/horizon.md#read-the-walls-of-a-mineral-vault), recover the ore and build a way out with timber. The lamp above the cairn marks a working stair. Wind braces now check for a clear socket, and you can save during a boosted jump. **Back up your saves before updating.** Older builds cannot reopen a VSPR v6 world.
 
@@ -37,7 +39,7 @@ Open the Bestiary in **Pack → Field report** to study nearby animals. See the 
 
 ### [Vellum · 0.0.42](release/v0.0.42.md)
 
-One update combines nine milestones. Upgrade directly from Crossroads when the signed Vellum download is available. Back up your worlds before installing over the existing app. No intermediate APKs are needed.
+One update combines nine milestones. Install the signed Vellum APK directly over Crossroads. Back up your worlds before installing over the existing app. No intermediate APKs are needed.
 
 - **Vellum**  [Travel sketches](docs/horizon.md#travel-sketches) keep the profile of a visited landmark after it leaves view. Choose **Follow on map** under its journal entry to find your way back.
 - **Starwell**  [Follow a pilot’s star](docs/horizon.md#the-pilots-star) to restore a coastal observatory, then watch the two staff charges on Attack. Holding a skill through a change of boss phase can no longer spend the next skill on release.
@@ -109,23 +111,27 @@ One update combines nine milestones. Upgrade directly from Crossroads when the s
 
 ## Gallery
 
-[Three guild watches](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.33/crossroads-guilds.png) · [Regional roofs](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.33/crossroads-roofs.png) · [After a signed restart](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.33/v33-reopened.png)
+[Timber sold at the river market](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.42/android15-timber-sale.png) · [Orchard after harvest](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.42/android15-orchard.png) · [Signed game after reopening](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.42/v42-reopened.png)
+
+[Compare the reed roofs](docs/horizon/capstan-contact.png) · [Dive for the pearl](docs/horizon/dreadtide-dives.png) · [Light the observatory](docs/horizon/starwell.png) · [See the archived sketches](docs/horizon/vellum.png). These are controlled host comparisons. The Android screenshots come from gameplay.
+
+[Three guild watches](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.33/crossroads-guilds.png) · [Regional roofs](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.33/crossroads-roofs.png) · [After a signed restart](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.42/v42-reopened.png)
 
 [Vault entrances before and after construction](docs/horizon/vault-steps.png) · [Flint, copper and iron walls](docs/horizon/vault-masonry.png) · [Try the three walks](docs/horizon.md#back-to-the-cairn)
 
-[Three gatehouse restorations in software Vulkan](docs/horizon/gatehouse-guilds.png) · [A breached room on Android 17](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.33/android17-home-breach.png) · [The repaired room](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.33/android17-home-restored.png)
+[Three gatehouse restorations in software Vulkan](docs/horizon/gatehouse-guilds.png) · [A breached room on Android 17](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.42/android17-home-breach.png) · [The repaired room](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.42/android17-home-restored.png)
 
-[The reopened Cloudpine cabin on Android 15](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.33/android15-bloom-reopened.png) · [Horizon comparison build on Android 15](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.33/android15-horizon-walk.png) · [Expanded HUD after a signed restart](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.33/v33-hud-return.png)
+[The reopened Cloudpine cabin on Android 15](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.42/android15-bloom-reopened.png) · [Horizon comparison build on Android 15](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.42/android15-horizon-walk.png) · [Expanded HUD after a signed restart](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.42/v42-hud-return.png)
 
-[House plan](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.33/v33-cabin-plan.png) · [Reopened Steppe on Android 15](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.33/android15-fenreturn-steppe-reopened.png)
+[House plan](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.42/v42-cabin-plan.png) · [Reopened Steppe on Android 15](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.42/android15-fenreturn-steppe-reopened.png)
 
-[Field album](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.33/v33-album.png) · [World Affliction](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.33/v33-afflictions.png) · [Convergence](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.33/v33-convergence.png) · [Journal](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.33/v33-journal.png) · [Bestiary](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.33/v33-bestiary.png) · [Crafting Codex](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.33/v33-codex.png)
+[Field album](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.42/v42-album.png) · [World Affliction](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.42/v42-afflictions.png) · [Convergence](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.42/v42-convergence.png) · [Journal](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.42/v42-journal.png) · [Bestiary](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.42/v42-bestiary.png) · [Crafting Codex](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.42/v42-codex.png)
 
-[Continental survey](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.33/v33-forge-continental.png) · [Archipelago survey](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.33/v33-forge-islands.png) · [Landscape pin](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.33/v33-forge-pin.png) · [Graphics and performance](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.33/v33-graphics.png) · [Performance details](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.33/v33-detail.png)
+[Continental survey](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.42/v42-forge-continental.png) · [Archipelago survey](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.42/v42-forge-islands.png) · [Landscape pin](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.42/v42-forge-pin.png) · [Graphics and performance](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.42/v42-graphics.png) · [Performance details](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.42/v42-detail.png)
 
 <p align="center">
-  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.33/v33-drawn.png"><img src="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.33/v33-drawn.png" width="40%" alt="The Hero draws a weapon by holding Target lock on the trail"></a>
-  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.33/v33-reopened.png"><img src="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.33/v33-reopened.png" width="40%" alt="Lark returns to the same spot after mining and restarting"></a>
+  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.42/v42-drawn.png"><img src="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.42/v42-drawn.png" width="40%" alt="The Hero draws a weapon by holding Target lock on the trail"></a>
+  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.42/v42-reopened.png"><img src="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.42/v42-reopened.png" width="40%" alt="Lark returns to the same spot after mining and restarting"></a>
 </p>
 
 <p align="center"><sub>HORIZON · Signed ARM64 upgrade on hosted Android</sub></p>
@@ -363,6 +369,7 @@ Rainline also fixes a texture error that could put part of an animal in a tree. 
 
 | Version | Milestone |
 | --- | --- |
+| [**0.0.42 · Vellum**](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.42) | Nine milestones in one update. Remember and revisit landmarks, restore a beacon, climb five bells, raise a keep and light a protected crossing. |
 | [**0.0.33 · Crossroads**](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.33) | Ask a keeper about an undiscovered destination. Recognize a restored watch or your own home from the road. |
 | [**0.0.32 · Bedrock**](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.32) | Follow a claimed cairn home and build timber stairs. Refilling a vein preserves its mining history. |
 | [**0.0.31 · Waykeeper**](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.31) | Build a keeper’s room, trade inside and welcome a sheltering grazer. |
@@ -409,16 +416,16 @@ Rainline also fixes a texture error that could put part of an animal in a tree. 
 
 ## Release qualification
 
-| Evidence | Crossroads |
+| Evidence | Vellum |
 | --- | --- |
-| Release | Stable signed ARM64 APK · version code 33 |
-| Source | [d4dc4d176](https://github.com/ShamelesAbyss/Vesperwake/commit/d4dc4d1761ef5cd0aad08f01227ef30a99e8df28) |
-| Review | [PR #233](https://github.com/ShamelesAbyss/Vesperwake/pull/233) |
-| Production signing | [Signing run](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52158440551) |
-| Save continuity | [Signed Android 14 upgrade](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52160111967) |
-| Integrity | [SHA-256 checksums](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.33/SHA256SUMS.txt) · [Qualification manifest](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.33/APK-QUALIFICATION.json) |
+| Release | Stable signed ARM64 APK · version code 42 |
+| Source | [bef8155f4](https://github.com/ShamelesAbyss/Vesperwake/commit/bef8155f4614425412aede0d5d6a5901bfa6324e) |
+| Review | [PR #234](https://github.com/ShamelesAbyss/Vesperwake/pull/234) |
+| Production signing | [Signing run](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52170079848) |
+| Save continuity | [Signed Android 14 upgrade](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52170870132) |
+| Integrity | [SHA-256 checksums](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.42/SHA256SUMS.txt) · [Qualification manifest](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.42/APK-QUALIFICATION.json) |
 
-The [Bedrock record](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.32) preserves the previous build and evidence. The [engine audit](docs/aion.md) separates host benchmarks from runtime behavior. Physical Fold frame pacing, long-session thermals and hardware haptics remain unmeasured. See the [Fold test route](docs/fold-validation.md).
+The [Crossroads record](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.33) preserves the previous build and evidence. The [engine audit](docs/aion.md) separates host benchmarks from runtime behavior. Physical Fold frame pacing, long-session thermals and hardware haptics remain unmeasured. See the [Fold test route](docs/fold-validation.md).
 
 ## Build
 

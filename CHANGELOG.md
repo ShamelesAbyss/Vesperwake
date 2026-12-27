@@ -2,7 +2,7 @@
 
 ## [Vellum 0.0.42](release/v0.0.42.md)
 
-One production update from Crossroads. The following entries describe development milestones included together in Vellum. Versions 34 through 41 were never distributed as individual production builds.
+Stable ARM64 release [v0.0.42](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.42). The signed direct update from Crossroads passed on Android 14. The following entries describe development milestones included together in Vellum. Versions 34 through 41 were never distributed as individual production builds.
 
 - Keep a recognizable illustration, history and packing advice for visited landmarks beyond the skyline.
 - Follow a recorded place from Discoveries. The map can frame the traveler and destination together without consuming a pin or uncovering unknown terrain.

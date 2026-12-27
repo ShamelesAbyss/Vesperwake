@@ -2,7 +2,15 @@
 
 ## APOTHEOSIS progress ledger
 
-**Current checkpoint** · [Crossroads 0.0.33](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.33) is stable. [Source](https://github.com/ShamelesAbyss/Vesperwake/commit/d4dc4d1761ef5cd0aad08f01227ef30a99e8df28) · [Signing](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52158440551) · [Signed update from Bedrock](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52160111967). Local and public ARM64 SHA-256 is `29966e61cfab51f16b5dcfb821d3da776a05d3dccaed016d154f9c6041b477da`.
+**Current checkpoint** · [Vellum 0.0.42](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.42) is stable. [Source](https://github.com/ShamelesAbyss/Vesperwake/commit/bef8155f4614425412aede0d5d6a5901bfa6324e) · [Signing](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52170079848) · [Signed update from Crossroads](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52170870132). Qualified, downloaded and Drive ARM64 SHA-256 is `7dbc8c033dd9be6820027794607d5f6196019f63247b92af871a04d264cd6e0b`.
+
+[PR 234](https://github.com/ShamelesAbyss/Vesperwake/pull/234) passed 39 checks. All 336 Android 15 and 178 Android 17 manifest entries checked against tree `5f66088993da71ab09b4d4df1a230fb5170c068f` matched. Both timber sales completed on [Android 15](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52166497569/job/161311439392). The signed upgrade covered 37 stages. Standard and living Permanent Death saves with construction, relics, gear and discoveries also passed separate desktop migration checks with file-backed preferences. [Evidence and limits](../release/v0.0.42.md) · [Architecture and routes](horizon.md).
+
+Next work is isolated on `astra/apotheosis-reliquary`. Preserve both memorials, the exact package identity and AION ownership. Finish the Sporewood winding room, recovery controls, obstruction and reclamation checks and a real return to the surface on Android. Physical Fold performance, heat and haptics remain unmeasured.
+
+### Crossroads · release record
+
+[Crossroads 0.0.33](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.33) was the prior release. [Source](https://github.com/ShamelesAbyss/Vesperwake/commit/d4dc4d1761ef5cd0aad08f01227ef30a99e8df28) · [Signing](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52158440551) · [Signed update from Bedrock](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52160111967). Local and public ARM64 SHA-256 is `29966e61cfab51f16b5dcfb821d3da776a05d3dccaed016d154f9c6041b477da`.
 
 [PR 233](https://github.com/ShamelesAbyss/Vesperwake/pull/233) passed 36 checks. Android 15 followed Nera from the gate at 91 to the mine at 60 and reopened on floor 12. The 99 Android 15 and 178 Android 17 manifest entries matched. The signed Android 14 upgrade compared 37 stages and retained Lark, Wren and the resized attack control. [Release record](../release/v0.0.33.md) · [Keeper routes](horizon.md#ask-the-keeper) · [AION integration limits](aion.md).
 
