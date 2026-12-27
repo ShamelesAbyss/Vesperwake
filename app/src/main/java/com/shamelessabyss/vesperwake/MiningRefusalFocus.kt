@@ -18,7 +18,8 @@ internal class MiningRefusalFocus private constructor(
     companion object {
         fun update(previous:MiningRefusalFocus?,reason:MineResult,text:String?,generation:Long,
                    modeRevision:Long,aimX:Double,aimY:Double,reach:Double):MiningRefusalFocus? {
-            if(text==null || (reason!=MineResult.EDIT_LIMIT && reason!=MineResult.STOCK_LIMIT)) return null
+            if(text==null || (reason!=MineResult.EDIT_LIMIT && reason!=MineResult.STOCK_LIMIT &&
+                    reason!=MineResult.VEIN_LIMIT)) return null
             if(previous!=null && previous.reason==reason && previous.text==text &&
                 previous.sameInput(generation,modeRevision,aimX,aimY,reach)) return previous
             return MiningRefusalFocus(text,reason,generation,modeRevision,aimX,aimY,reach)

@@ -50,6 +50,10 @@ fun main() {
     fun classic(version:Int)=prefix(ByteBuffer.allocate(16).putInt(0x56535052)
         .putInt(version).putLong(-8).array())
     check(classic(3)=="classic/-8" && classic(3)==classic(5))
+    check(classic(6)==classic(5) && classic(7)==null)
+    val restored=File("core/src/test/resources/vein_classic_v6.hex").readLines()
+        .joinToString("").chunked(2).map { it.toInt(16).toByte() }.toByteArray()
+    check(prefix(restored)=="classic/142")
     val image=ImageIO.read(File("app/src/main/assets/prisma/surveyor_atlas.png"))
     var tested=0
     for(frame in 0..23) {

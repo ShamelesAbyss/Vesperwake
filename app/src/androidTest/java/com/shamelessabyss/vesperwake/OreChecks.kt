@@ -76,7 +76,8 @@ internal object OreChecks {
             rt.gain=if(result==MineResult.MINED)gain else 0
             check(work()==result)
             if(result!=MineResult.MINED) repeat(8){ check(work()==result) }
-            check(reads==if(result==MineResult.MINED)2 else if(result==MineResult.STOCK_LIMIT && stone==8192)0 else 1)
+            check(reads==if(result==MineResult.MINED)2 else if(result==MineResult.VEIN_LIMIT ||
+                (result==MineResult.STOCK_LIMIT && stone==8192))0 else 1)
             val note=feedback.note
             feedback.expire(rt.tick,7,12)
             check(feedback.note==null)
@@ -108,6 +109,13 @@ internal object OreChecks {
         check(iron.visual.startsWith("Iron") && iron.visual.contains("1 copper + 1 stone"))
         check(hit(knife,intArrayOf(1,0,8192,0),MineResult.STOCK_LIMIT)?.visual?.startsWith("Copper stack")==true)
         check(hit(knife,knife,MineResult.STOCK_LIMIT,stone=8192)==null)
+        check(MineResult.entries.take(8).map { it.name } == listOf("REJECTED","ALREADY_WORKED","WORKING",
+            "MINED","EDIT_LIMIT","STOCK_LIMIT","INSUFFICIENT_TOOL","VEIN_LIMIT"))
+        val limit = checkNotNull(hit(knife,knife,MineResult.VEIN_LIMIT))
+        check(limit.ore == null && limit.guide == null && limit.visual == MineralFeedback.VEIN_LIMIT_HINT)
+        check(limit.spoken.contains("plain stone") && limit.spoken.contains("build"))
+        val focus = checkNotNull(MiningRefusalFocus.update(null,limit.result,limit.visual,7,11,.4,.5,1.0))
+        check(focus.hint(7,11,.4,.5,1.0) == limit.visual && focus.hint(7,12,.4,.5,1.0) == null)
 
         for(fast in listOf(true,false)) {
             val seam=hit(intArrayOf(1,0,2,0),intArrayOf(1,0,3,0),fast=fast,assisted=true)

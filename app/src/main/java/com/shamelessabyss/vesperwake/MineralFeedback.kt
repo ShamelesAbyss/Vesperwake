@@ -99,6 +99,9 @@ internal class SeamNote(val visual:String,val spoken:String,val result:MineResul
 /** Single worker. Read stock only around a possible final stone hit or on refusal.
  * Never poll native stock in the HUD or estimate deposits from depth, seed or colour. */
 internal class MineralFeedback(private val read:(IntArray)->Boolean) {
+    companion object {
+        const val VEIN_LIMIT_HINT = "World ore limit / Mine plain stone"
+    }
     private val before=IntArray(4)
     private val after=IntArray(4)
     var note:SeamNote?=null
@@ -114,6 +117,14 @@ internal class MineralFeedback(private val read:(IntArray)->Boolean) {
         val snapshot=tile==Tile.STONE && world.miningProgress>=world.requiredMiningTicks(tile)-1 && read(before)
         val result=world.workMine(x,y)
         val time=world.clockTicks
+        if (result == MineResult.VEIN_LIMIT) {
+            if (note?.reuse(x,y,result,time,generation,mode) != true) {
+                note = SeamNote(VEIN_LIMIT_HINT,
+                    "This world has reached its ore limit. You can still mine plain stone and build.",
+                    result,x,y,time,generation,mode)
+            }
+            return result
+        }
         val reason=tile==Tile.STONE && (result==MineResult.INSUFFICIENT_TOOL ||
             (result==MineResult.STOCK_LIMIT && stone<Sandbox.MAX_EDITS))
         if(reason && note?.reuse(x,y,result,time,generation,mode)==true) return result
