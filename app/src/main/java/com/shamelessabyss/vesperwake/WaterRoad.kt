@@ -642,7 +642,7 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
     // A private LUMEN command, expanded on the native worker before terrain.
     // Frame-local world coordinates only. No calls back into a live session.
     fun verge(b:LumenQuadBatch,sky:SkyTransit,mx:Float,my:Float,cx:Double,cy:Double,u:Float,
-              left:Int,top:Int,cols:Int,rows:Int,tiles:IntArray,seed:Long,tick:Long){
+              left:Int,top:Int,cols:Int,rows:Int,tiles:IntArray,seed:Long,tick:Long,mist:Int=2){
         if(wild==null || u<=0f || cols<=0 || rows<=0 || tiles.size/cols<rows)return
         val surface=a[16]
         // SkyTransit has already sent the dedicated native deep command.
@@ -655,8 +655,8 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
         }
         // A thin, uneven veil above the far wood. Do not layer another
         // skyline over the panorama, and keep movement in world space.
-        val mist=sky.mistTint(cy)
-        if(b.artReady && mist ushr 24!=0){
+        val veil=SurfaceAtmosphere.mistTint(sky.mistTint(cy),mist)
+        if(b.artReady && veil ushr 24!=0){
             val offset=(cx*.12).toFloat()
             val first=floor((offset-mx/u)/18f).toInt()
             for(i in first..first+5){
@@ -665,7 +665,7 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
                 if(x>=mx*2 || x+u*11f<=0)continue
                 val y=my+(sky.mistLine-cy).toFloat()*u-(2.3f+key%6*.41f)*u
                 b.fen(FenArt.MIST,((tick/13+key)%6).toInt(),x,y,9f*u,1.52f*u,
-                    mist,i%2==0)
+                    veil,i%2==0)
             }
         }
         // Reserve the mill and real stumps, saplings or
