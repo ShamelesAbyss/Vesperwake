@@ -5783,6 +5783,10 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             val passActors=(qaPassMask and 2)!=0
             val passEffects=(qaPassMask and 4)!=0
             val passHud=(qaPassMask and 8)!=0
+            if(passActors && sceneMatchesRaster)p.vault?.art?.let { vault ->
+                VaultMasonry.draw(vkFgBatch,vault,terrainCells,p.geology,p.lights,p.road?.scenery?.geology,
+                    p.left,p.top,cols,p.x,p.y,originX,originY,u,detail?.vista ?: 800)
+            }
             if(passActors)p.road?.scenery?.soil(vkFgBatch,mx,my,cx,cy,u,p.x,p.y,terrainCells,cols,rows,p.left,p.top,
                 if(canAnimateField && !weatherMotionReduced)p.clockTicks else 0L,p.geology,
                 if(sceneMatchesRaster)p.fires?.rooms.orEmpty() else emptyList())

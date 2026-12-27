@@ -180,6 +180,28 @@ These controlled offscreen Vulkan comparisons use synthetic WLD1 records. The fi
 
 The [Android 15 Mason run](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52100574335/job/161100312281) used the native game on the reviewed tree `9b07f5d58355421455b5787b11faee2fd94aff1e`. All 22 capture digests matched. The separate instrumented Tiny 21 expedition followed a westward bearing from column 45. At tick 616, four tiles east of the flag, it recorded one Moonfir discovery. At tick 656 the Fir bough lodge plan needed 20 supplies and no paid command was issued. The plan survived a fresh native runtime and a second approach without a duplicate notification. The assertion log verifies this journey. The capture archive covers the wider test run.
 
+## Read the walls of a mineral vault
+
+Follow a cairn and cut both seal stones. A split point marks flint, a kiln marks copper and an anvil marks iron. The carvings need dry, visible air and exposed rock. They leave paid wall panels and visible ore clear. Take the supplies once. The check mark stays above the empty chest.
+
+![Flint, copper and iron shafts before and after carving, each with a full and empty chest](horizon/vault-masonry.png)
+
+Read each row from left to right. The first pair shows the open vault without and with the carvings. The second pair repeats the comparison after collection. The rows follow Tiny 101 at (25, 15), Tiny 142 at (111, 25) and sworn Tiny −716092311 at (−41, 4). Two exposed Lumen veins leave only the lower plinths on the last route.
+
+These fixed 240 × 160 crops use software Vulkan at 52 pixels per tile, a reference backdrop and no actors or HUD. The terrain, lighting inputs and vault pages come from held-pick walks. The Kotlin host check compares the changed pixels in the saved sheet with the actual wall quads. It replays the local faces and checks the coffer in the same batch. The walls use up to 32 quads at tier 800 and 64 at tier 2048.
+
+Run from the repository root with the Android build tools, JDK 17 and Kotlin 2.1.21. The Rust test walks the routes. The host test checks the existing image without regenerating it.
+
+```sh
+cargo test --manifest-path engine/eidolith/Cargo.toml --locked --release --lib -- cairns_lead_to_once_only_supplies_on_foot --nocapture
+gradle :app:compileDebugKotlin
+app=app/build/tmp/kotlin-classes/debug
+core=core/build/classes/kotlin/main
+kotlinc -jvm-target 17 -classpath "$app:$core" -Xfriend-paths="$app,$core" \
+    tests/host/VaultGallery.kt -d app/build/vault-gallery.jar
+kotlin -classpath "app/build/vault-gallery.jar:$app:$core" com.shamelessabyss.vesperwake.VaultGalleryKt
+```
+
 ## Replay and bounds
 
 Run from the repo root with the normal Rust toolchain.

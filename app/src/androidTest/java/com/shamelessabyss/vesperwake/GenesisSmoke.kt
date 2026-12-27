@@ -4239,6 +4239,7 @@ class GenesisSmoke : Instrumentation() {
                 NightPackChecks.verify()
                 VaultSignChecks.verify()
                 DrystoneChecks.verify()
+                VaultMasonryChecks.verify()
                 SeedkinChecks.verify()
                 VistaPolicyChecks.verify()
                 SurfaceAtmosphereChecks.verify()
