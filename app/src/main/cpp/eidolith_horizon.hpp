@@ -185,6 +185,24 @@ template<class S,class Pier> void aqueduct(S& s,SkyPaint a,float d,Pier pier) no
     const Drift road(.015*s.eye+double(s.seed%85)/85.,s.w,span);
     const float deck=s.base-7.25f*d;
     const Ink shade=tone(a.lee,194),base=tone(a.bank,0);
+    const auto arch=[&](int j) {
+        const float t=std::abs(j-9.5f)/10;
+        return deck+(.69f+2.74f*t*t*t)*d;
+    };
+    // The middle ten stones share their profile across every intact arch.
+    // Consecutive columns can share fill and trim only when both visible
+    // edges snap to exactly the same pixel. No support overlaps this run.
+    int first=20; // No joint is shared below the highest tier.
+    if(s.quality>=4) {
+        first=9;
+        const float crown=arch(first);
+        while(first>5) {
+            const float next=arch(first-1);
+            if(std::floor(crown)!=std::floor(next) ||
+               std::floor(crown+.24f*d)!=std::floor(next+.24f*d))break;
+            --first;
+        }
+    }
     for(int i=0;i<=8;++i) {
         const unsigned k=unsigned(road.first+i);
         const float left=road.edge(i,span);
@@ -196,24 +214,38 @@ template<class S,class Pier> void aqueduct(S& s,SkyPaint a,float d,Pier pier) no
         const unsigned key=grain(k^s.seed);
         const bool broken=((k+s.seed)&3u)==0;
         s.group([&] {
-            for(int j=0;j<20;++j) {
-                if(broken && j>=5 && j<15)continue;
-                const float l=left+j*(span/20),r=left+(j+1)*(span/20);
-                const float t=std::abs(j-9.5f)/10;
+            for(int j=0;j<20;) {
+                if(broken && j==5)j=15;
+                const int end=j==first ? 20-first : j+1;
+                const float l=left+j*(span/20),r=left+end*(span/20);
                 const float wear=broken ? .13f*((key>>j)&3u) : 0.f;
-                const float y=deck+(.69f+2.74f*t*t*t)*d;
+                const float y=arch(j);
                 const float top=deck+wear*d;
                 s.bar(l,top,r,y,a.bank);
                 if(broken)s.bar(l,top,r,top+.12f*d,a.rim);
                 s.bar(l,y,r,y+.24f*d,shade);
                 if(j<2 || j>=18)s.wash(l,y,r,s.base-1.36f*d,shade,base);
-                if((j&1)==1)s.bar(l,top-.18f*d,l+.17f*d,top,a.bank);
-                if(s.quality>=4 && (j<5 || j>14))
+                for(int m=j|1;m<end;m+=2) {
+                    const float post=left+m*(span/20);
+                    s.bar(post,top-.18f*d,post+.17f*d,top,a.bank);
+                }
+                if(s.quality>=4 && broken)
                     s.bar(l,top+.44f*d,r,top+.55f*d,shade);
+                j=end;
             }
             // The unbroken rim crosses twenty equal cells. Its lower edge
             // clears the arch trim, so one continuous inlay keeps coverage.
-            if(!broken)s.bar(left,deck,left+20*(span/20),deck+.12f*d,a.rim);
+            if(!broken) {
+                const float end=left+20*(span/20);
+                s.bar(left,deck,end,deck+.12f*d,a.rim);
+                // Two continuous runs on intact stone. They stop above
+                // the arch spring and never cross the open middle span.
+                if(s.quality>=4) {
+                    const float top=deck+.44f*d,bottom=deck+.55f*d;
+                    s.bar(left,top,left+5*(span/20),bottom,shade);
+                    s.bar(left+15*(span/20),top,end,bottom,shade);
+                }
+            }
             if(s.quality>=4 && key%3!=1) {
                 const float x=left+span*.12f;
                 const float bend=.2f*std::sin(4*s.t+float(k&7u));
