@@ -173,6 +173,68 @@ impl VesperWorld {
         })
     }
 
+    /// VLR1, paused journal only. A receipt points at an original cairn,
+    /// never an unclaimed seam, a safe descent, or permission to take again.
+    /// Compare only the containing sector and the closest paid one on
+    /// either side. Ordered disjoint sectors bound the search on large maps.
+    pub(crate) fn vault_record(&self) -> [i32; 28] {
+        let mut out = [0; 28];
+        let claims = &self.roots.hearth.vaults.0;
+        if claims.is_empty() {
+            return out;
+        }
+        let col = self.x.floor() as i32;
+        let sector = col.div_euclid(SPAN);
+        let i = claims.partition_point(|&key| i32::from(key) < sector);
+        let here = claims.get(i).is_some_and(|&key| i32::from(key) == sector);
+        let end = claims.len().min(i + 1 + usize::from(here));
+        let site = claims[i.saturating_sub(1)..end]
+            .iter()
+            .filter_map(|&key| self.survey_vault(i32::from(key) * SPAN))
+            .min_by_key(|s| (s.x.abs_diff(col), s.x));
+        if let Some(s) = site {
+            out[..7].copy_from_slice(&[
+                0x564c_5231,
+                claims.len() as i32,
+                s.x,
+                s.surface,
+                s.seal,
+                s.family,
+                COUNT,
+            ]);
+        }
+        out
+    }
+
+    // Only a claimed vault with a continuous run of paid boards gets a
+    // guild lamp. This is a reading of the current shaft, never a saved flag.
+    fn vault_steps(&self, s: Site) -> bool {
+        let x = s.x;
+        if !self.has_platform(x, s.surface)
+            || !self.vault_view(x, s.surface - 1)
+            || !self.vault_view(x, s.surface - 2)
+            || !self.open_dry((x, s.surface - 1))
+            || !self.open_dry((x, s.surface - 2))
+            || self.tile(x, s.seal + 1) == TILE_AIR
+        {
+            return false;
+        }
+        // These original cells were solid and dry at generation. Water after
+        // excavation only comes from a live pool. At most 28 edited cells.
+        let mut last = s.surface;
+        for y in s.surface..=s.seal {
+            if self.edits.get(&(x, y)) != Some(&TILE_AIR) || self.flowing(x, y) {
+                return false;
+            }
+            if self.has_platform(x, y) {
+                last = y;
+            } else if y - last >= 2 {
+                return false;
+            }
+        }
+        true
+    }
+
     pub(crate) fn vault_frame(&self) -> [i32; 28] {
         let mut p = [0; 28];
         if self.roots.hearth.hp <= 0
@@ -201,7 +263,9 @@ impl VesperWorld {
         };
         let mined = |y| self.edits.get(&(x, y)) == Some(&TILE_AIR) && self.tile(x, y) == TILE_AIR;
         let remaining = 2 - i32::from(mined(s.seal - 1)) - i32::from(mined(s.seal));
-        let (stage, y) = if remaining == 0 {
+        let (stage, y) = if spent && remaining == 0 && self.vault_steps(s) {
+            (9, s.surface)
+        } else if remaining == 0 {
             // Both original faces must have been physically cut. A resealed
             // wall, a neighbouring tunnel or changed footing cannot collect.
             if !self.hearth_reach((x, s.seal)) || !self.vault_view(x, s.seal - 1) {
@@ -320,6 +384,47 @@ mod tests {
         genesis::Size,
         worldforge::{watershed::ForgeConfig, WorldKey},
     };
+
+    #[test]
+    fn journal_never_reveals_an_unpaid_shaft_and_tracks_nearest_paid_mouth() {
+        let mut comparisons = 0;
+        for seed in [101, 142, -716_092_311] {
+            let key = WorldKey {
+                seed,
+                size: Size::Tiny,
+                id: [73; 16],
+            };
+            let mut w = VesperWorld::begin_forged(key, 1, ForgeConfig::default()).unwrap();
+            let sites: Vec<_> = (-8..8).filter_map(|k| w.survey_vault(k * SPAN)).collect();
+            assert_eq!(w.roots_frame(123), [0; 28]);
+            // Synthetic ledger subsets exercise lookup only. The walking
+            // tests below the public adapter pay for the real claims.
+            for skip in 1..=3 {
+                let claimed: Vec<_> = sites.iter().step_by(skip).collect();
+                if claimed.len() < 2 {
+                    continue;
+                }
+                w.roots.hearth.vaults.0 = claimed
+                    .iter()
+                    .map(|s| s.x.div_euclid(SPAN) as i16)
+                    .collect();
+                for x in -512..512 {
+                    w.x = f64::from(x) + 0.5;
+                    let nearest = claimed
+                        .iter()
+                        .min_by_key(|s| (s.x.abs_diff(x), s.x))
+                        .unwrap();
+                    let got = w.roots_frame(123);
+                    assert_eq!(got[1] as usize, claimed.len());
+                    assert_eq!(got[2..5], [nearest.x, nearest.surface, nearest.seal]);
+                    assert_eq!((got[5], got[6]), (nearest.family, COUNT));
+                    assert_eq!(got[7..], [0; 21]);
+                    comparisons += 1;
+                }
+            }
+        }
+        assert!(comparisons >= 3072);
+    }
 
     #[test]
     fn survey_uses_the_same_stone_after_reopen_and_avoids_reserved_grounds() {

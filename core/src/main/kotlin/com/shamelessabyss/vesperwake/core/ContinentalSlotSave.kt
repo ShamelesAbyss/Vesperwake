@@ -169,7 +169,12 @@ internal object ContinentalSlotSave {
             }
         }
         require(page==tail)
-        require(b.getInt(HEADER) == VSPR && b.getInt(HEADER + 4) in 3..5 && b.getLong(HEADER + 8) == seed)
+        require(b.getInt(HEADER) == VSPR && b.getInt(HEADER + 4) in 3..6 && b.getLong(HEADER + 8) == seed)
+        if (b.getInt(HEADER + 4) == 6) {
+            require(Sandbox.validVeinFrame(b.getInt(HEADER + 57), inner, continental = true))
+            require(b.getLong(HEADER + 61) == seed)
+            require((0 until 16).all { bytes[HEADER + 69 + it] == bytes[8 + it] })
+        }
         val crc = CRC32().apply { update(bytes, 0, dataEnd) }.value.toInt()
         require(b.getInt(dataEnd) == crc)
         return bytes.copyOfRange(HEADER, HEADER+inner)

@@ -438,6 +438,7 @@ class MainActivity : Activity(), MenuSaveOwner {
                     suggestSwitchbackQuantity=suggestSwitchbackQuantity &&
                         workshopPlan==BackpackCatalog.Plan.PRESS_STONE,
                     minerals=MineralStock.read(owner.readMineralState(),snapshot.material(Tile.STONE)?.count ?: -1),
+                    vaultTool=if(workshopPlan==null)owner.workshopVaultTool() else null,
                     onMineral={ recipe ->
                         val source=workshopSource
                         if(source!=null && dialog===source && source.isShowing) {
@@ -3265,6 +3266,10 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             }
             val result=when {
                 accepted>0->{
+                    // Boards and backing can change without advancing the
+                    // foreground terrain epoch or the paused simulation.
+                    vaultReader.invalidate()
+                    wayfireReader.invalidate()
                     world?.syncFromNativeSnapshot()
                     if(!save())"Changed $accepted · save unconfirmed, stay here and retry"
                     else if(accepted==edits.size)"Saved · $accepted edits"
@@ -3278,7 +3283,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 val shrines=read(WayfirePage.PAGE)?.let { WayfirePage.decode(it) }
                 val rooms=if(shrines==null)emptyList()
                     else read(Gatehouse.PAGE)?.let { Gatehouse.read(it,shrines.sites) }.orEmpty()
-                BuildWindow.read(rooms,::read)
+                val cairn=NightStores.ClaimedCairn.read(read(NightStores.ClaimedCairn.PAGE))
+                BuildWindow.read(rooms,cairn,::read)
             } else null
             post { if(live()){
                 if(accepted>0)tactile()
@@ -3314,6 +3320,16 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 deliver(stores)
             } }
         }
+    }
+
+    // Only the visible, light-gated VLT1 tool hint crosses into the menu.
+    fun workshopVaultTool():VaultTool? {
+        val frame=latest ?: return null
+        val road=frame.road ?: return null
+        if(!active || !menuGate.open || nativeWorldSessionId<=0 || road.session!=nativeWorldSessionId ||
+            !road.expedition || road.duel || road.fighting || road.roots?.dead!=false || road.roots.open ||
+            frame.exhausted || frame.bell?.site!=null || !atPlayerCamera() || lumenOverlay.isOpen)return null
+        return frame.vault?.tool
     }
 
     fun packRoad():WaterRoad?=latest?.road?.takeIf { it.session==nativeWorldSessionId && it.roots!=null }
@@ -4007,7 +4023,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     rt.worldReadSnapshot(outPose3, outInv6, outMeta4)
             }
         }
-        val outcome=sessionLoader.loadSlot(
+        val outcome=sessionLoader.loadStoredSlot(
+            directory = slotDirectory,
             slot = slot,
             files = files,
             provenance = provenance,
@@ -4015,6 +4032,13 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             backend = backend,
         )
         oath=null
+        // An older generation cannot authorize play for an oath-bound Hero.
+        // Do not offer a read-only restore the field would have to refuse.
+        if(outcome is SessionLoadOutcome.Failed && outcome.reason=="native_world_decode_failed" &&
+            outcome.recoverableBackup && !files.backup.exists &&
+            runCatching { !HeroWardrobe(context).ordinary(slot) }.getOrDefault(true))
+            return outcome.copy(recoverableBackup=false,
+                notice="The latest save for this Hero could not open. Retry the original world. No files were changed.")
         if(outcome is SessionLoadOutcome.Ready && nrt!=null && nrt.worldIsContinental()){
             val verified=runCatching {
                 val record=readOath(nrt,outcome.sessionId)
@@ -4939,6 +4963,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 val outcome=mineralFeedback.work(g,was,aim.x,aim.y,mineInputGeneration,mineModeRevision)
                 mineNotice=when(outcome) {
                     MineResult.EDIT_LIMIT -> "Terrain journal full. Remove a placed block or restore a mined tile."
+                    MineResult.VEIN_LIMIT -> MineralFeedback.VEIN_LIMIT_HINT
                     MineResult.STOCK_LIMIT -> mineralFeedback.note?.visual ?: if(was==Tile.STONE &&
                         g.count(was)<Sandbox.MAX_EDITS)"Mineral stack full / Free space" else capacityNotice.read(g,was)
                     MineResult.INSUFFICIENT_TOOL -> mineralFeedback.note?.visual ?: "Metal seam / Check Workshop tools"
@@ -5192,7 +5217,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 nativeWorldRuntime?.waterRoad(road.session,VaultSign.PAGE,0,RootsPanel.QUERY,out)==0
             }?.takeIf { sign ->
                 val mark=sign.art
-                lit.at(mark.x,mark.y-1)>0 || mark.stage!=1 && lit.at(mark.x,mark.y)>0
+                if(mark.stage==9)lit.at(mark.x,mark.y-1)>0 && lit.at(mark.x,mark.y-2)>0
+                else lit.at(mark.x,mark.y-1)>0 || mark.stage!=1 && lit.at(mark.x,mark.y)>0
             } else null
         if(vault?.verb==VaultSign.TAKE && vault!==previous?.vault)post {
             if(active && latest?.vault===vault && !menuGate.open)announceForAccessibility(vault.hint)
@@ -5773,6 +5799,10 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             val passActors=(qaPassMask and 2)!=0
             val passEffects=(qaPassMask and 4)!=0
             val passHud=(qaPassMask and 8)!=0
+            if(passActors && sceneMatchesRaster)p.vault?.art?.let { vault ->
+                VaultMasonry.draw(vkFgBatch,vault,terrainCells,p.geology,p.lights,p.road?.scenery?.geology,
+                    p.left,p.top,cols,p.x,p.y,originX,originY,u,detail?.vista ?: 800)
+            }
             if(passActors)p.road?.scenery?.soil(vkFgBatch,mx,my,cx,cy,u,p.x,p.y,terrainCells,cols,rows,p.left,p.top,
                 if(canAnimateField && !weatherMotionReduced)p.clockTicks else 0L,p.geology,
                 if(sceneMatchesRaster)p.fires?.rooms.orEmpty() else emptyList())

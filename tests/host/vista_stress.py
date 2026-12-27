@@ -112,6 +112,31 @@ int main(){
             budget,peak,kMaxInstances,kMaxInstances*sizeof(QuadInstance),t(50),t(95),t(99),t(100));
     }
     std::vector<QuadInstance> out(kMaxInstances);
+    // One ordinary tile per visible cell. Compare shared cuts against
+    // independent per-tile projection, including both clipping boundaries.
+    Host::PendingFrame pan;
+    pan.view_w=541;
+    pan.view_h=800;
+    pan.rows=3;
+    pan.terrain_ids.assign(3*kMaxColsRows,0);
+    for(int cols:{1,37,kMaxColsRows})for(float pitch:{1.f,12.f,18.37f,52.125f}){
+        pan.cols=cols;
+        pan.tile_pitch_px=pitch;
+        for(float origin:{-cols*pitch,-pitch,-.75f,0.f,17.61f,540.75f,541.f}){
+            pan.origin_x=origin;
+            const auto n=renderer.buildQuadInstances(out.data(),pan);
+            unsigned at=1; // Background gradient
+            for(int row=0;row<pan.rows;++row)for(int col=0;col<cols;++col){
+                const auto l=std::floor(origin+col*pitch);
+                const auto r=std::floor(origin+(col+1)*pitch);
+                if(r<=0 || l>=pan.view_w)continue;
+                assert(at<n && out[at].flags==1);
+                assert(out[at].x0==l && out[at].x1==r && out[at].y0==std::floor(row*pitch));
+                ++at;
+            }
+            assert(at==n);
+        }
+    }
     f.bg_quads.push_back({});
     assert(renderer.buildQuadInstances(out.data(),f)==0);
     f.bg_quads.pop_back();

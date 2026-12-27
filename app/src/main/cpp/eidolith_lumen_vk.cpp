@@ -1896,15 +1896,22 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
         unsigned contacts = 0;
 #endif
 
+        // Every row shares the same snapped column edges. Project each
+        // edge once from its absolute index to avoid fractional drift.
+        float cuts[kMaxColsRows + 1];
+        for (int32_t c = 0; c <= cols; ++c)
+            cuts[c] = std::floor(frame.origin_x + static_cast<float>(c) * u);
+        int32_t first = 0, end = cols;
+        while (first < end && cuts[first + 1] <= 0.0f) ++first;
+        while (first < end && cuts[end - 1] >= static_cast<float>(frame.view_w)) --end;
+
         for (int32_t r = 0; r < rows; ++r) {
             const float y0 = std::floor(frame.origin_y + static_cast<float>(r) * u);
             const float y1 = std::floor(frame.origin_y + static_cast<float>(r + 1) * u);
             if (y1 <= 0.0f || y0 >= static_cast<float>(frame.view_h)) continue;
 
-            for (int32_t c = 0; c < cols; ++c) {
-                const float x0 = std::floor(frame.origin_x + static_cast<float>(c) * u);
-                const float x1 = std::floor(frame.origin_x + static_cast<float>(c + 1) * u);
-                if (x1 <= 0.0f || x0 >= static_cast<float>(frame.view_w)) continue;
+            for (int32_t c = first; c < end; ++c) {
+                const float x0 = cuts[c], x1 = cuts[c + 1];
 
                 const size_t idx = static_cast<size_t>(r) * static_cast<size_t>(cols) + static_cast<size_t>(c);
                 const auto bed = beds::unpack(idx < frame.terrain_ids.size() ? frame.terrain_ids[idx] : -1);

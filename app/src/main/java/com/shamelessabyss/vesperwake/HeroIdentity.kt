@@ -51,7 +51,7 @@ internal data class HeroIdentity(val id: UUID, val name: String, val look: List<
         // body version can advance independently without changing identity.
         // Classic has no UUID. Its assignment is local to the slot and seed.
         fun binding(input:DataInputStream):String? = when(input.readInt()){
-            0x56535052 -> if(input.readInt() in 1..5) "classic/"+input.readLong() else null
+            0x56535052 -> if(input.readInt() in 1..6) "classic/"+input.readLong() else null
             0x56504331 -> {
                 val envelope=input.readUnsignedShort()
                 val terrain=input.readUnsignedShort()

@@ -278,6 +278,25 @@ internal class BuildDesk(context:Context,private val send:(BuildWindow,IntArray)
             addView(text("Only the design travels."),LayoutParams(0,-2,1f))
         },LayoutParams(-1,-2))
         snapshot?.let { site ->
+            site.shaftSteps()?.let { climb ->
+                val bill=bill(climb.drawing.cost())
+                shelf.addView(LinearLayout(context).apply {
+                    orientation=VERTICAL
+                    setPadding(dp(10),dp(10),dp(10),dp(10))
+                    background=VesperSurface(context,VesperSurface.Kind.PAGE)
+                    add(text("Shaft steps · "+climb.heightLeft+" tiles to the cairn").apply {
+                        setTypeface(Typeface.SERIF,Typeface.BOLD)
+                        setTextColor(0xfff6cf86.toInt())
+                    })
+                    add(text("Set the next platforms. Jump from board to board, then reopen Plans to keep climbing. Down drops through."))
+                    add(button("Preview · "+bill,true) {
+                        this@BuildDesk.x=climb.x
+                        this@BuildDesk.y=climb.bottom
+                        view.cursor(climb.x,climb.bottom)
+                        choose(climb.drawing)
+                    }.apply { contentDescription="Preview the next shaft steps. Cost "+bill })
+                },LayoutParams(-1,-2))
+            }
             for(room in site.gatehouses) {
                 if(room.stage!=2 || site.index(room.center,room.floor)<0)continue
                 val drawing=room.parts(site)

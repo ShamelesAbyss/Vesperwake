@@ -31,6 +31,8 @@ Play as the **Surveyor** or choose a **Hero**. Cut a staircase into a cliff, bui
 
 Open the Bestiary in **Pack → Field report** to study nearby animals. See the illustrations you collected in **Journal → Discoveries → Field album**.
 
+[Bedrock 0.0.32](release/v0.0.32.md) is in development. [Follow the vault route](docs/horizon.md#back-to-the-cairn) to read a guild mark, earn timber and climb back to daylight.
+
 <details>
 <summary>Earlier releases and expedition tips</summary>
 

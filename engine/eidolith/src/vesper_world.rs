@@ -32,6 +32,7 @@ pub const MINE_MINED: i32 = 3;
 pub const MINE_EDIT_LIMIT: i32 = 4;
 pub const MINE_STOCK_LIMIT: i32 = 5;
 pub const MINE_INSUFFICIENT_TOOL: i32 = 6;
+pub const MINE_VEIN_LIMIT: i32 = 7;
 
 pub const PLACE_READY: i32 = 0;
 pub const PLACE_INVALID_MATERIAL: i32 = 1;
@@ -58,12 +59,15 @@ pub const BELL_RETREATED: i32 = 8;
 
 pub const HZ: i64 = 60;
 pub const MAX_EDITS: usize = 8192;
+/// Reserved independently from build edits, when a natural ore cell is first cut.
+pub const MAX_DEPLETED_VEINS: usize = 20_480;
 pub const SWITCHBACK_STONE_COST: i32 = 3;
 pub const CAMP_MOSS_COST: i32 = 2;
 pub const CAMP_STONE_COST: i32 = 1;
 pub const WEATHER_TICKS: i64 = 1_800;
 pub const MAX_SAVE_LENGTH: usize = 104 + 9 * MAX_EDITS;
 mod continental_save;
+mod vein_save;
 pub mod forge_preview;
 pub use continental_save::MAX_NATIVE_SAVE_LENGTH;
 pub const BELL_LANE_REACH: i32 = 7;
@@ -300,9 +304,8 @@ pub struct VesperWorld {
     pub flint: i32,
     pub copper: i32,
     pub iron: i32,
-    /// Tracks natural ore coordinates mined during the active session so replacing a
-    /// mined seam with ordinary stone cannot infinitely duplicate minerals in-session.
-    /// Note: persisting re-filled seam provenance across reload requires VSPR v6.
+    /// Open seams are recoverable from old edit journals. Refilled seams need v6.
+    /// A restored tile never consumes a terrain edit, even with a full vein journal.
     depleted_veins: BTreeSet<(i32, i32)>,
     pub leviathan: crate::leviathan_bridge::LeviathanCell,
 }
@@ -1044,6 +1047,12 @@ impl VesperWorld {
         if t != TILE_AIR && self.flowing(x,y) && (t != TILE_STONE || !self.face_pool(x,y)) {
             return false;
         }
+        if base == TILE_STONE && prev.is_none() && self.fresh_vein(x, y) {
+            if self.depleted_veins.len() >= MAX_DEPLETED_VEINS {
+                return false;
+            }
+            self.depleted_veins.insert((x, y));
+        }
         if t == base {
             self.edits.remove(&(x, y));
         } else {
@@ -1105,6 +1114,10 @@ impl VesperWorld {
             return MINE_REJECTED;
         }
         let mat = self.mineral_at(x, y);
+        if self.depleted_veins.len() >= MAX_DEPLETED_VEINS && Self::ore(mat) {
+            self.cancel_mining();
+            return MINE_VEIN_LIMIT;
+        }
         let beh = crate::materials::material_behavior(mat);
         if matches!(
             mat,
@@ -1183,6 +1196,7 @@ impl VesperWorld {
             || t == TILE_BEDROCK
             || self.inventory[usize::from(t)] >= MAX_EDITS as i32
             || !self.mineral_stock_ok(mat)
+            || (self.depleted_veins.len() >= MAX_DEPLETED_VEINS && Self::ore(mat))
         {
             return false;
         }
@@ -1201,14 +1215,6 @@ impl VesperWorld {
         }
         if let Some(g) = ripe { self.reap_cap(x,y,g); }
         self.inventory[usize::from(t)] += 1;
-        if matches!(
-            mat,
-            crate::materials::CanonicalMaterial::FlintDeposit
-                | crate::materials::CanonicalMaterial::CopperOre
-                | crate::materials::CanonicalMaterial::IronOre
-        ) {
-            self.depleted_veins.insert((x, y));
-        }
         self.award_mineral(mat);
         true
     }
@@ -1480,6 +1486,7 @@ impl VesperWorld {
             return false;
         }
         let mut final_edits = self.edits.len() as isize;
+        let mut cuts = [None; 2];
         for col in tx.min(farther)..=tx.max(farther) {
             if self.tile(col, ty) != TILE_STONE || self.tile(col, ty - 1) != TILE_AIR {
                 return false;
@@ -1494,10 +1501,16 @@ impl VesperWorld {
             if self.natural(col, ty) != TILE_AIR {
                 final_edits += 1;
             }
+            if self.fresh_vein(col, ty) {
+                cuts[usize::from(col != tx)] = Some((col, ty));
+            }
         }
-        if final_edits > MAX_EDITS as isize {
+        if final_edits > MAX_EDITS as isize
+            || self.depleted_veins.len() + cuts.iter().flatten().count() > MAX_DEPLETED_VEINS
+        {
             return false;
         }
+        self.depleted_veins.extend(cuts.into_iter().flatten());
         for col in tx.min(farther)..=tx.max(farther) {
             if self.natural(col, ty) == TILE_AIR {
                 self.edits.remove(&(col, ty));
@@ -1513,7 +1526,7 @@ impl VesperWorld {
         true
     }
 
-    /// Serialize Classic VSPR v3–v5 unchanged, or pin Continental VPC1 metadata
+    /// Serialize Classic (v3–v5 unchanged unless a vein is refilled), or pin Continental VPC1 metadata
     /// (including `terrain_version`: `1` legacy, `2` Deep Country) to the same state.
     pub fn encode_save(&self) -> Vec<u8> {
         let body = self.encode_vspr();
@@ -1524,14 +1537,16 @@ impl VesperWorld {
         }
     }
 
-    /// Inner VSPR v3/v4/v5 codec used by both world profiles.
+    /// Inner VSPR codec used by both world profiles.
     fn encode_vspr(&self) -> Vec<u8> {
         let needs_v5 = self.tool_tier > 0
             || self.flint > 0
             || self.copper > 0
             || self.iron > 0
             || self.geometry_preset != (crate::strata::WorldSizePreset::Medium as u8);
-        let version = if needs_v5 {
+        let version = if self.depleted_veins.iter().any(|p| !self.edits.contains_key(p)) {
+            6u32
+        } else if needs_v5 {
             5u32
         } else if self.road.started() {
             4u32
@@ -1539,11 +1554,12 @@ impl VesperWorld {
             3u32
         };
         let cap = match version {
-            5 => 104,
-            4 => 90,
-            _ => 74,
+            6 => vein_save::size(self.edits.len(), self.depleted_veins.len(), self.continental.is_some()),
+            5 => 104 + 9 * self.edits.len(),
+            4 => 90 + 9 * self.edits.len(),
+            _ => 74 + 9 * self.edits.len(),
         };
-        let mut out = Vec::with_capacity(cap + 9 * self.edits.len());
+        let mut out = Vec::with_capacity(cap);
         out.extend_from_slice(&VSPR_MAGIC.to_be_bytes());
         out.extend_from_slice(&version.to_be_bytes());
         out.extend_from_slice(&self.seed.to_be_bytes());
@@ -1554,18 +1570,22 @@ impl VesperWorld {
         for &item in &self.inventory[(TILE_MOSS as usize)..=(TILE_LUMEN as usize)] {
             out.extend_from_slice(&item.to_be_bytes());
         }
-        out.extend_from_slice(&(self.edits.len() as i32).to_be_bytes());
-        for (&(tx, ty), &mat) in &self.edits {
-            out.extend_from_slice(&tx.to_be_bytes());
-            out.extend_from_slice(&ty.to_be_bytes());
-            out.push(mat);
+        if version == 6 {
+            self.write_vein_journal(&mut out);
+        } else {
+            out.extend_from_slice(&(self.edits.len() as i32).to_be_bytes());
+            for (&(tx, ty), &mat) in &self.edits {
+                out.extend_from_slice(&tx.to_be_bytes());
+                out.extend_from_slice(&ty.to_be_bytes());
+                out.push(mat);
+            }
         }
         out.extend_from_slice(&self.clock_ticks.to_be_bytes());
         out.push(u8::from(self.owns_mossbound_pick));
         if version >= 4 {
             self.road.write(&mut out);
         }
-        if version == 5 {
+        if version >= 5 {
             out.push(self.geometry_preset);
             out.push(self.tool_tier);
             out.extend_from_slice(&self.flint.to_be_bytes());
@@ -1636,7 +1656,7 @@ impl VesperWorld {
             return Err("bad save magic");
         }
         let version = read_i32(&mut cur)?;
-        if !(1..=5).contains(&version) {
+        if !(1..=6).contains(&version) {
             return Err("unsupported save version");
         }
         let seed = read_i64(&mut cur)?;
@@ -1669,7 +1689,7 @@ impl VesperWorld {
             }
             *slot = count;
         }
-        let n = read_i32(&mut cur)?;
+        let counts = read_u32(&mut cur)?;
         let header_and_tail = match version {
             1 => 65usize,
             2 => 73usize,
@@ -1677,15 +1697,44 @@ impl VesperWorld {
             4 => 90usize,
             _ => 104usize,
         };
-        if n < 0 || (n as usize) > MAX_EDITS || bytes.len() != header_and_tail + (n as usize) * 9 {
+        let (n, veins) = if version == 6 {
+            ((counts & 0xffff) as usize, (counts >> 16) as usize)
+        } else {
+            (counts as usize, 0)
+        };
+        if n > MAX_EDITS || veins > MAX_DEPLETED_VEINS || (version == 6 && veins == 0)
+            || bytes.len() != if version == 6 { vein_save::size(n, veins, continental_info.is_some()) } else { header_and_tail + n * 9 }
+        {
             return Err("edit count mismatch");
         }
+        if version == 6 {
+            if read_i64(&mut cur)? != seed {
+                return Err("vein seed mismatch");
+            }
+            if let Some(key) = w.continental_key() {
+                if body[cur..cur + 16] != key.id {
+                    return Err("vein world mismatch");
+                }
+                cur += 16;
+            }
+        }
+        let mut positions = vein_save::Positions::read(body, &mut cur, if version == 6 { n } else { 0 })?;
         for _ in 0..n {
-            let tx = read_i32(&mut cur)?;
-            let ty = read_i32(&mut cur)?;
+            let (tx, ty) = if version == 6 {
+                let p = w.unpack_cell(positions.next(body, &mut cur)?)?;
+                if w.edits.last_key_value().is_some_and(|(last, _)| *last >= p) {
+                    return Err("unsorted edit journal");
+                }
+                p
+            } else {
+                (read_i32(&mut cur)?, read_i32(&mut cur)?)
+            };
             let mat = read_u8(&mut cur)?;
-            if !w.editable(tx, ty) || mat > TILE_LUMEN || w.natural(tx, ty) == mat
-                || (continental_info.is_some() && w.natural(tx, ty) == TILE_BEDROCK) {
+            if !w.editable(tx, ty) || mat > TILE_LUMEN {
+                return Err("invalid edit record");
+            }
+            let base = w.natural(tx, ty);
+            if base == mat || (continental_info.is_some() && base == TILE_BEDROCK) {
                 return Err("invalid edit record");
             }
             if w.edits.insert((tx, ty), mat).is_some() {
@@ -1694,6 +1743,14 @@ impl VesperWorld {
             if mat == TILE_LUMEN {
                 w.lamp_count += 1;
             }
+            // A legacy non-natural edit over ore may have been opened before the
+            // upgrade. Reserve its original deposit even if the hole is still open.
+            if base == TILE_STONE && Self::ore(w.virgin_mineral(tx, ty)) {
+                w.depleted_veins.insert((tx, ty));
+            }
+        }
+        if version == 6 {
+            w.read_vein_journal(body, &mut cur, veins)?;
         }
         if version >= 2 {
             w.clock_ticks = read_i64(&mut cur)?;
@@ -1711,7 +1768,7 @@ impl VesperWorld {
         if version >= 4 {
             w.road = crate::water_road::Road::read(read_u32(&mut cur)?, read_u32(&mut cur)?, read_i64(&mut cur)?, w.clock_ticks)?;
         }
-        if version == 5 {
+        if version >= 5 {
             let preset = read_u8(&mut cur)?;
             let tier = read_u8(&mut cur)?;
             let flint = read_i32(&mut cur)?;

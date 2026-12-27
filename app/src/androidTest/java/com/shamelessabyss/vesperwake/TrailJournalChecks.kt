@@ -70,7 +70,45 @@ internal object TrailJournalChecks {
         check(sample(1,sid=8).isEmpty() && calls==old+1)
     }
 
+    private fun claimedVaults() {
+        fun page(family:Int=1)=IntArray(28).apply {
+            intArrayOf(0x564c5231,3,-41,-21,4,family,2).copyInto(this)
+        }
+        fun report(words:IntArray?,sid:Long=6)=NightStores.from(null,null,null,null,session=sid,claim=words)
+        fun entry(snapshot:NightStores)=journal(fresh(),stores=snapshot)!!.entries(Page.RECORD)
+            .singleOrNull { "claimed vault" in it.title }
+        val samples=listOf("Chalk seam" to "flint","Flooded Clay Chambers" to "copper ore",
+            "Deep Crystal Shale" to "iron ore")
+        val stories=mutableSetOf<String>()
+        for((index,area) in samples.withIndex()) {
+            val words=page(index+1)
+            val snapshot=report(words)
+            words.fill(0)
+            val note=checkNotNull(entry(snapshot))
+            check(area.first in note.title && "yielded 2 ${area.second}" in note.text)
+            check("-41, -21" in note.text && "25 tiles below" in note.text && "empty on return" in note.text)
+            check("Vaults claimed in this world   ·   3" in note.text && note.links==listOf(Link.Map))
+            check(stories.add(note.text.substringBefore('\n')))
+            check(snapshot.supplies.isEmpty() && snapshot.suppliesAtHand.iron==null)
+            check(journal(fresh(),stores=snapshot)!!.entries(Page.NOW).none { "-41" in it.text })
+        }
+        for(empty in listOf(null,IntArray(28),page().copyOf(27),page().copyOf(29)))check(entry(report(empty))==null)
+        check(entry(report(page(),0))==null && entry(report(page(),7))==null)
+        for((i,v) in listOf(0 to 0x564c5431,0 to RootsPanel.QUERY,1 to 0,1 to 2049,2 to -65537,2 to 65536,
+            3 to Int.MIN_VALUE,4 to Int.MAX_VALUE,4 to -12,4 to 7,5 to 0,5 to 4,6 to 1,6 to 3))
+            check(report(page().apply { this[i]=v }).claimed==null)
+        for(i in 7..27)check(report(page().apply { this[i]=1 }).claimed==null)
+        for((x,y,depth) in listOf(Triple(-65536,-4096,10),Triple(65535,4068,27))) {
+            val edge=page().apply { this[1]=2048;this[2]=x;this[3]=y;this[4]=y+depth }
+            check(report(edge).claimed?.depth==depth)
+            val d=if(y<0)-1 else 1
+            check(report(edge.apply { this[3]+=d;this[4]+=d }).claimed==null)
+        }
+        println("CAIRN_JOURNAL_PASS three regions, world count, original depth, historical yield, invalid and stale reports")
+    }
+
     fun verify() {
+        claimedVaults()
         horizonReports()
         LandmarkPaintChecks.verify()
         val ink=LandmarkInk()

@@ -2,6 +2,7 @@
 package com.shamelessabyss.vesperwake
 
 import android.app.Instrumentation
+import java.io.DataInputStream
 import java.util.UUID
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -97,7 +98,40 @@ internal object PitJourney {
             cut(38,16,8)
             val ore=IntArray(4)
             check(rt.worldMineralState(ore) && ore.contentEquals(intArrayOf(1,0,1,0)))
-            return "PIT_JNI_PASS seed=142 floor=17 timber=12,8 stone=12,10 ticks=8 copper=1 cold=1"
+            // A stone placed over the paid deposit must leave the ore
+            // exhausted when Rust removes the now-redundant terrain edit.
+            val binding=checkNotNull(HeroIdentity.binding(DataInputStream(bytes.inputStream())))
+            walk(39)
+            fun stone():Int {
+                val stock=IntArray(6)
+                check(rt.worldReadSnapshot(pose,stock,meta)==0)
+                return stock[3]
+            }
+            val stock=stone()
+            val mined=checkNotNull(rt.worldEncode())
+            var latest=byteArrayOf()
+            repeat(2){
+                step()
+                check(rt.worldPlace(sid,meta[0],38,16,3)==0)
+                check(stone()==stock-1)
+                val restored=checkNotNull(rt.worldEncode())
+                latest=restored
+                check(restored.sliceArray(42..45).contentEquals(byteArrayOf(0,0,0,6)))
+                check(HeroIdentity.binding(DataInputStream(restored.inputStream()))==binding)
+                runner.runOnMainSync { rt.close() }
+                rt=EidolithNativeRuntime()
+                check(rt.start())
+                sid=rt.worldDecode(restored)
+                check(sid>0L && restored.contentEquals(rt.worldEncode()) && stone()==stock-1)
+                // Ordinary stone has neither ore nor an eight-strike hoist bonus.
+                cut(38,16,15)
+                check(stone()==stock)
+                check(rt.worldMineralState(ore) && ore.contentEquals(intArrayOf(1,0,1,0)))
+            }
+            VeinRecoveryJourney.verify(runner,rt,mined,latest)
+            return "PIT_JNI_PASS seed=142 floor=17 timber=12,8 stone=12,10 ticks=8 copper=1 cold=1\n"+
+                "VEIN_JNI_PASS two_refills=2 copper=1 stone_return=2 hero=bound cold=2\n"+
+                "VEIN_RECOVERY_JNI_PASS seed=142 read_only=1 consent=1 files_unchanged=2"
         } finally {
             runner.runOnMainSync { rt.close() }
         }

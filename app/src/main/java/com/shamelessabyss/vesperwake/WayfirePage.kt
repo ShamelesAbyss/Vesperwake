@@ -65,6 +65,7 @@ internal class WayfirePage private constructor(
 
 /** World lane only. A new session, edit or time reversal always invalidates the sample. */
 internal class WayfireReader {
+    fun invalidate(){ session=0L;page=null }
     private val words=IntArray(28)
     private val prior=IntArray(28)
     private val gates=IntArray(28)

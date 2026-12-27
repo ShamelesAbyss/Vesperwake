@@ -2,6 +2,9 @@
 /README.md text eol=lf
 /release/v*.md text eol=lf
 
+# Bash must read the same flags on Windows-hosted WSL and Linux CI.
+/tools/*.sh text eol=lf
+
 # Keep the byte-verified upstream files portable across Git checkouts.
 /engine/eidolith/WORLD_FORGE_LICENSE text eol=lf
 /engine/eidolith/src/worldforge/cosmogenesis*.rs text eol=lf

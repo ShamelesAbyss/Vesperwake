@@ -29,6 +29,7 @@ internal data class NightHeading(val title:String,val code:Char,val x:Int,val y:
         // The Continental save mirror accepts 4096 rows on either side
         // of the datum. Sky shelves and the deep furnace exceed 1024.
         const val VERTICAL=4096
+        val CAIRN_INK=0xffbad5ff.toInt()
         fun inBounds(x:Int,y:Int)=x in -1_000_096..1_000_096 && y in -VERTICAL until VERTICAL
         fun inBounds(point:NightStores.Location)=inBounds(point.x,point.y)
         fun location(point:NightStores.Location):NightHeading? {
@@ -39,10 +40,11 @@ internal data class NightHeading(val title:String,val code:Char,val x:Int,val y:
                 "Repair home" -> 'R'
                 "Pack" -> 'P'
                 "Nest" -> 'N'
+                NightStores.ClaimedCairn.LABEL -> 'D'
                 else -> return null
             }
             return NightHeading(point.label,code,point.x,point.y,
-                when(code){'P'->0xffff8f92.toInt(); 'N'->0xff94ebce.toInt();else->0xffffd373.toInt()})
+                when(code){'P'->0xffff8f92.toInt(); 'N'->0xff94ebce.toInt(); 'D'->CAIRN_INK;else->0xffffd373.toInt()})
         }
     }
 
@@ -103,6 +105,7 @@ internal data class NightHeading(val title:String,val code:Char,val x:Int,val y:
         'A' -> 0b010_101_111_101_101
         'B' -> 0b110_101_110_101_110
         'C' -> 0b011_100_100_100_011
+        'D' -> 0b110_101_101_101_110
         'H' -> 0b101_101_111_101_101
         'S' -> 0b111_100_111_001_111
         'R' -> 0b110_101_110_101_101

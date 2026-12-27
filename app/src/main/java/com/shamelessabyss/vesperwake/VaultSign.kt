@@ -1,9 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 package com.shamelessabyss.vesperwake
 
+/** A lit, fully excavated cache can point at a recipe. Carry no vault
+ * address, claim revision or authorization into the paused Workshop. */
+internal class VaultTool(val goal:MineralTool,private val tier:Int) {
+    fun target(stock:MineralStock):MineralTool? {
+        if(stock.tier!=tier || stock.owned(goal))return null
+        // The knife lets us mine the missing copper. It is never a cost
+        // of the pick, and someone already carrying the ore can skip it.
+        if(goal==MineralTool.PICK && tier==0 && stock.copper<goal.cost)return MineralTool.KNIFE
+        return goal
+    }
+}
+
 /** One exposed anchor. The native page never describes a buried coordinate. */
 internal class VaultSign private constructor(
-    val art:Drystone,val revision:Int,val verb:Int,val hint:String,val reward:String
+    val art:Drystone,val revision:Int,val verb:Int,val hint:String,val reward:String,val tool:VaultTool?
 ) {
     companion object {
         const val PAGE=104
@@ -11,7 +23,7 @@ internal class VaultSign private constructor(
         private val materials=listOf("flint","copper ore","iron ore")
         fun read(p:IntArray):VaultSign? {
             if(p.size!=28 || p[0]!=0x564c5431 || p[1]<0 || p[2] !in 1..3 ||
-                p[7] !in 1..8 || p[8] !in -65536..65535 || p[9] !in -4096..4096 ||
+                p[7] !in 1..9 || p[8] !in -65536..65535 || p[9] !in -4096..4096 ||
                 p[10]!=p[2]-1 || p[11]!=2 || p[12] !in 0..3 ||
                 p[3]!=(if(p[7]==4) TAKE else 0) ||
                 (4..6).any { p[it]!=0 } || (14..27).any { p[it]!=0 })return null
@@ -25,17 +37,19 @@ internal class VaultSign private constructor(
             if(stage==4 && p[12]<p[10] || stage==7 && p[12]>=p[10])return null
             val name=materials[p[2]-1]
             val reward="+${p[11]} $name"
+            val tool=if(stage==7)VaultTool(MineralTool.entries[p[10]-1],p[12]) else null
             val hint=when(stage) {
                 1 -> "Cairn   /   Dig beneath it for $name"
                 2 -> "Vault   /   Mine both seal stones"
                 3 -> "Vault   /   Cut the last seal"
                 4 -> "Interact   /   Collect $reward"
                 5 -> "Pouch full   /   Make room for $name"
-                6 -> "Vault emptied"
-                7 -> "Vault   /   Upgrade to tool tier ${p[10]}"
+                6 -> "Vault emptied   /   Check Build → Plans"
+                7 -> "Vault   /   Workshop → ${checkNotNull(tool).goal.title} · Tier ${p[10]}"
+                9 -> "Guild lamp   /   Down to follow the steps"
                 else -> "Vault   /   Stand on dry ground on foot"
             }
-            return VaultSign(Drystone(p[8],p[9],p[2],stage),p[1],p[3],hint,reward)
+            return VaultSign(Drystone(p[8],p[9],p[2],stage),p[1],p[3],hint,if(stage==9)"" else reward,tool)
         }
     }
 }

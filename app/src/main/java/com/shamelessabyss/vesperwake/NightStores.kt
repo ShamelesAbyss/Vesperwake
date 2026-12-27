@@ -6,7 +6,7 @@ package com.shamelessabyss.vesperwake
 internal class NightStores private constructor(
     val supplies:List<String>, val market:List<String>, val recovery:List<String>,
     val cabin:List<String>, val home:Location?, val dropped:Location?, val stall:Stall?,
-    val suppliesAtHand:Carried
+    val suppliesAtHand:Carried, val session:Long, val claimed:ClaimedCairn?
 ) {
     /** Parallel display data from the very same paused pages. A missing
      * page must never be mistaken for an empty stack. No edit or revision. */
@@ -14,6 +14,23 @@ internal class NightStores private constructor(
                        val silver:Int?,val slag:Int?,val crystal:Int?,val amber:Int?,val river:RiverOffer?)
     enum class RiverOffer { FLINT, COPPER, NONE }
     data class Location(val label:String,val x:Int,val y:Int)
+
+    /** VLR1 describes a past claim. Only the original mouth is a
+     * destination. Never substitute a live VLT1 seal or a proposed shaft. */
+    class ClaimedCairn private constructor(val total:Int,val mouth:Location,val depth:Int,
+                                          val family:Int,val amount:Int) {
+        companion object {
+            const val PAGE=123
+            const val LABEL="Drystone cairn · empty"
+            fun read(p:IntArray?):ClaimedCairn? {
+                if(p==null || p.size!=28 || p[0]!=0x564c5231 || p[1] !in 1..2048 ||
+                    p[2] !in -65536..65535 || p[3] !in -4096..4095 || p[4] !in -4096..4095 ||
+                    p[4]-p[3] !in 10..27 || p[5] !in 1..3 || p[6]!=2 ||
+                    (7..27).any { p[it]!=0 })return null
+                return ClaimedCairn(p[1],Location(LABEL,p[2],p[3]),p[4]-p[3],p[5],p[6])
+            }
+        }
+    }
     enum class Trader(val label:String,val boards:Int,val specialty:String) {
         WICK("Wick",1,"Lampwright"),IVY("Ivy",2,"Healer"),BRAN("Bran",4,"Builder")
     }
@@ -38,14 +55,16 @@ internal class NightStores private constructor(
                 val dig=if(camp[22]<0 && camp[27]==0)frame(2) else null
                 home(camp,loft,dig)
             }
-            return from(frame(3),camp,if(kit)frame(5) else null,ore,if(kit)frame(4) else null)
+            return from(frame(3),camp,if(kit)frame(5) else null,ore,if(kit)frame(4) else null,
+                sid,if(sid>0)frame(ClaimedCairn.PAGE) else null)
         }
 
         private fun validate(p:IntArray?)=p?.takeIf {
             it.size==28 && it[0]==RootsPanel.QUERY && it[7] in 0..100 && it[8] in 0..999
         }
 
-        fun from(hearth:IntArray?,camp:IntArray?,kit:IntArray?,ore:IntArray?,river:IntArray?=null):NightStores {
+        fun from(hearth:IntArray?,camp:IntArray?,kit:IntArray?,ore:IntArray?,river:IntArray?=null,
+                 session:Long=0L,claim:IntArray?=null):NightStores {
             val carried=mutableListOf<String>()
             val market=mutableListOf<String>()
             val recovery=mutableListOf<String>()
@@ -167,7 +186,8 @@ internal class NightStores private constructor(
                 tools?.get(1),tools?.get(2),tools?.get(3),assay?.ushr(24),
                 assay?.let { it ushr 16 and 255 },assay?.let { it ushr 8 and 255 },
                 assay?.let { it and 255 },upgraded)
-            return NightStores(carried,market,recovery,cabin,home,pack,stall,held)
+            return NightStores(carried,market,recovery,cabin,home,pack,stall,held,session,
+                if(session>0)ClaimedCairn.read(claim) else null)
         }
     }
 }

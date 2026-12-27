@@ -180,6 +180,50 @@ These controlled offscreen Vulkan comparisons use synthetic WLD1 records. The fi
 
 The [Android 15 Mason run](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52100574335/job/161100312281) used the native game on the reviewed tree `9b07f5d58355421455b5787b11faee2fd94aff1e`. All 22 capture digests matched. The separate instrumented Tiny 21 expedition followed a westward bearing from column 45. At tick 616, four tiles east of the flag, it recorded one Moonfir discovery. At tick 656 the Fir bough lodge plan needed 20 supplies and no paid command was issued. The plan survived a fresh native runtime and a second approach without a duplicate notification. The assertion log verifies this journey. The capture archive covers the wider test run.
 
+## Read the walls of a mineral vault
+
+Follow a cairn and cut both seal stones. A split point marks flint, a kiln marks copper and an anvil marks iron. The carvings need dry, visible air and exposed rock. They leave paid wall panels and visible ore clear. Take the supplies once. The check mark stays above the empty chest.
+
+![Flint, copper and iron shafts before and after carving, each with a full and empty chest](horizon/vault-masonry.png)
+
+Read each row from left to right. The first pair shows the open vault without and with the carvings. The second pair repeats the comparison after collection. The rows follow Tiny 101 at (25, 15), Tiny 142 at (111, 25) and sworn Tiny −716092311 at (−41, 4). Two exposed Lumen veins leave only the lower plinths on the last route.
+
+These fixed 240 × 160 crops use software Vulkan at 52 pixels per tile, a reference backdrop and no actors or HUD. The terrain, lighting inputs and vault pages come from held-pick walks. The Kotlin host check compares the changed pixels in the saved sheet with the actual wall quads. It replays the local faces and checks the coffer in the same batch. The walls use up to 32 quads at tier 800 and 64 at tier 2048.
+
+Run from the repository root with the Android build tools, JDK 17 and Kotlin 2.1.21. The Rust test walks the routes. The host test checks the existing image without regenerating it.
+
+```sh
+cargo test --manifest-path engine/eidolith/Cargo.toml --locked --release --lib -- cairns_lead_to_once_only_supplies_on_foot --nocapture
+gradle :app:compileDebugKotlin
+app=app/build/tmp/kotlin-classes/debug
+core=core/build/classes/kotlin/main
+kotlinc -jvm-target 17 -classpath "$app:$core" -Xfriend-paths="$app,$core" \
+    tests/host/VaultGallery.kt -d app/build/vault-gallery.jar
+kotlin -classpath "app/build/vault-gallery.jar:$app:$core" com.shamelessabyss.vesperwake.VaultGalleryKt
+```
+
+### Back to the cairn
+
+After collecting a vault, **Journal → Discoveries** remembers the nearest claimed shaft, the depth of its seal, the materials it held and the total number claimed in the world. **Map → Guide → Drystone cairn · empty** points to the original entrance. The address survives rebuilding, so check the ground before dropping in. The guide leaves your three pins free. If a different cairn becomes nearest on a new map reading, choose the new bearing yourself.
+
+Bring timber down the shaft. Stand under the original opening and choose **Build → Plans → Shaft steps**. Check the cost and press **Set**. Each platform costs one timber. Jump onto the boards and open Plans again as you climb. Each batch reaches up to six tiles higher and leaves existing platforms in place. Dry clearance matters. A solid face or a reserved cell can shorten a batch. Use Down to retrace the journey. When the whole shaft is dry and clear, a guild lamp stands over the top platform. Keep the floor intact and the gaps between boards at two tiles or less. Removing an interior step can put the lamp out. Replace the step to relight it.
+
+![Original cairns and working flint, copper and iron entrances at three scales](horizon/vault-steps.png)
+
+This host replay reads the actual LUMEN commands for the three entrances and their timber decks. Motion is disabled. The flint gable, copper windlass and twin iron spires keep their distinct profiles even in the low-detail row.
+
+| Unified Tiny seed | From landing | Entrance | Floor | Harvest | Cost | Batches |
+| --- | --- | --- | --- | --- | --- | --- |
+| 101 | West | 25, −5 | 16 | 20 timber | 11 | 4 |
+| 142 | East | 111, 5 | 26 | 22 timber | 11 | 4 |
+| −716092311 | East | −41, −21 | 5 | 22 timber | 13 | 5 |
+
+Run `cargo test --manifest-path engine/eidolith/Cargo.toml --locked --lib vault_platforms_return_to_the_surface_with_grove_timber -- --nocapture`. The Rust journey makes a hatchet, harvests both landing trees, mines the shaft and claims the vault. It reopens after each batch, jumps to the surface, descends again and rejects a second claim. The Android plan uses the same platform quotes. The host run does not exercise touchscreen controls.
+
+### Terrain projection cost
+
+The native terrain pass now projects the visible column edges once per frame. A Windows host comparison matched all 84,568,070 submitted records across 6,376 frames. In an alternating order run of 1,672 pairs at the 8,192 tier, median preparation moved from 789.4 to 734.7 microseconds and p95 from 976.9 to 931.5. A separate process run showed p99 rising from 1,014.6 to 1,136.4. The distribution tails need Android measurement. No frame rate result follows from the CPU comparison. The integrated `tests/host/vista_stress.py` replay includes 84 edge and fractional-camera checks, with peak demand of 40,757 out of 71,253 instances on this revision.
+
 ## Replay and bounds
 
 Run from the repo root with the normal Rust toolchain.

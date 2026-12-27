@@ -76,7 +76,8 @@ internal object OreChecks {
             rt.gain=if(result==MineResult.MINED)gain else 0
             check(work()==result)
             if(result!=MineResult.MINED) repeat(8){ check(work()==result) }
-            check(reads==if(result==MineResult.MINED)2 else if(result==MineResult.STOCK_LIMIT && stone==8192)0 else 1)
+            check(reads==if(result==MineResult.MINED)2 else if(result==MineResult.VEIN_LIMIT ||
+                (result==MineResult.STOCK_LIMIT && stone==8192))0 else 1)
             val note=feedback.note
             feedback.expire(rt.tick,7,12)
             check(feedback.note==null)
@@ -108,6 +109,13 @@ internal object OreChecks {
         check(iron.visual.startsWith("Iron") && iron.visual.contains("1 copper + 1 stone"))
         check(hit(knife,intArrayOf(1,0,8192,0),MineResult.STOCK_LIMIT)?.visual?.startsWith("Copper stack")==true)
         check(hit(knife,knife,MineResult.STOCK_LIMIT,stone=8192)==null)
+        check(MineResult.entries.take(8).map { it.name } == listOf("REJECTED","ALREADY_WORKED","WORKING",
+            "MINED","EDIT_LIMIT","STOCK_LIMIT","INSUFFICIENT_TOOL","VEIN_LIMIT"))
+        val limit = checkNotNull(hit(knife,knife,MineResult.VEIN_LIMIT))
+        check(limit.ore == null && limit.guide == null && limit.visual == MineralFeedback.VEIN_LIMIT_HINT)
+        check(limit.spoken.contains("plain stone") && limit.spoken.contains("build"))
+        val focus = checkNotNull(MiningRefusalFocus.update(null,limit.result,limit.visual,7,11,.4,.5,1.0))
+        check(focus.hint(7,11,.4,.5,1.0) == limit.visual && focus.hint(7,12,.4,.5,1.0) == null)
 
         for(fast in listOf(true,false)) {
             val seam=hit(intArrayOf(1,0,2,0),intArrayOf(1,0,3,0),fast=fast,assisted=true)
@@ -144,6 +152,46 @@ internal object OreChecks {
         filter.performClick()
         check(!filter.isChecked && (pick.parent as View).visibility==View.VISIBLE && requests.isEmpty())
         check(craft.performClick() && requests==listOf(2))
+
+        // A lit iron cache routes to the missing tool in this same scroll.
+        // Opening or returning to a recipe must never enqueue a transaction.
+        requests.clear()
+        fun cache(tier:Int,copper:Int,stone:Int,reported:Int=tier):android.widget.ScrollView {
+            val sign=checkNotNull(VaultSign.read(IntArray(28).apply {
+                intArrayOf(0x564c5431,99,3,0,0,0,0,7,-41,4,2,2,reported).copyInto(this)
+            }))
+            val supplies=BackpackCatalog.fromStock(2,0,stone,0,false)
+            val widget=workshopContent(context,supplies,
+                minerals=MineralStock.read(intArrayOf(tier,2,copper,0),stone),
+                vaultTool=sign.tool,onMineral={ requests.add(it) }) { _,_->error("Unrelated recipe") }
+            list.clear()
+            walk(widget)
+            widget.measure(spec(width),spec(width/2))
+            widget.layout(0,0,width,width/2)
+            return widget
+        }
+        val start=cache(0,2,1)
+        val step=button("Vault · Flint Knife")
+        check(step.text.contains("Copper Pick") && step.performClick() && start.scrollY>0)
+        check(start.scrollY==(button("Craft Flint Knife").parent as View).top)
+        val waiting=cache(1,2,1)
+        val show=button("Vault · Copper Pick")
+        val required=button("Craft Copper Pick")
+        check(show.text.contains("Missing 1 copper + 1 stone") && !required.isEnabled)
+        val only=list.filterIsInstance<CheckBox>().single()
+        only.performClick()
+        check(show.text.contains("Uncheck") && show.performClick() && only.isChecked)
+        check((required.parent as View).visibility==View.GONE)
+        only.performClick()
+        waiting.measure(spec(width),spec(width/2))
+        waiting.layout(0,0,width,width/2)
+        check(show.performClick() && waiting.scrollY>0 && !only.isChecked)
+        cache(1,3,2,reported=0)
+        check(button("Mineral tools").isEnabled && requests.isEmpty())
+        val stocked=cache(0,3,2)
+        val showPick=button("Vault · Copper Pick")
+        check(showPick.text.contains("Ready to craft") && showPick.performClick() && stocked.scrollY>0)
+        check(requests.isEmpty() && button("Craft Copper Pick").performClick() && requests==listOf(3))
     }
 
     /** Feed the same ordinal outcomes and snapshot calls that the JNI delegate exposes. */

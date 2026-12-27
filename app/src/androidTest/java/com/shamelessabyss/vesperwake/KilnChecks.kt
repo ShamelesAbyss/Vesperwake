@@ -34,6 +34,8 @@ internal object KilnChecks {
         check(outside.rooms.single().service==2 && outside.bearings.single()==bearing)
         check(sample(12,2,false)?.rooms?.isEmpty()==true)
         page[9]=3
+        r.invalidate()
+        check(sample(12,2)?.rooms?.single()?.service==3)
         for((at,bad) in listOf(0 to 0,1 to 4,2 to 92,3 to 1,4 to 0,5 to 1,6 to 1,
                 7 to 512,7 to 510,8 to 1,8 to 16,9 to 1,9 to 5)) {
             val broken=page.copyOf().apply { this[at]=bad }

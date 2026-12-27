@@ -47,6 +47,10 @@ internal fun android.app.Instrumentation.verifyDrystoneJourney() {
             check(sign.verb==0 && rt.waterRoad(sid,sign.revision,VaultSign.TAKE,0,scratch)==0)
         }
 
+        fun history()=IntArray(28).also {
+            check(rt.waterRoad(sid,NightStores.ClaimedCairn.PAGE,0,RootsPanel.QUERY,it)==0)
+        }
+        check(history().all { it==0 })
         // Walk west from spawn. Only VLT1 may supply a target column.
         snapshot()
         check(read()==null && page.all { it==0 })
@@ -114,12 +118,31 @@ internal fun android.app.Instrumentation.verifyDrystoneJourney() {
         check(rt.waterRoad(old,offer.revision,offer.verb,0,scratch)==-1)
         check(rt.waterRoad(sid,half.revision,offer.verb,0,scratch)==0)
         check(rt.waterRoad(sid,offer.revision,offer.verb,1,scratch)==0)
+        check(history().all { it==0 })
+        check(NightStores.read(rt,sid,true,true).claimed==null)
         check(before.contentEquals(rt.worldEncode()))
         check(rt.waterRoad(sid,offer.revision,offer.verb,0,scratch)==1)
         fun spent(tier:Int,flint:Int){
             val save=checkNotNull(rt.worldEncode())
             val empty=checkNotNull(read())
             check(empty.art.stage==6 && empty.art.x==x)
+            val archive=history()
+            check(archive[0]==0x564c5231 && archive[1]==1 && archive[2]==x &&
+                archive[4]==empty.art.y && archive[4]-archive[3] in 10..27 &&
+                archive[5]==1 && archive[6]==2 && (7..27).all { archive[it]==0 })
+            val journal=NightStores.read(rt,sid,true,true)
+            val record=checkNotNull(journal.claimed)
+            check(journal.session==sid && record.total==1 && record.mouth.x==x &&
+                record.mouth.y==archive[3] && record.depth==empty.art.y-record.mouth.y &&
+                record.family==1 && record.amount==2)
+            val work=checkNotNull(BuildWindow.read(emptyList(),record){id ->
+                IntArray(28).takeIf { rt.waterRoad(sid,id,0,RootsPanel.QUERY,it)==0 }
+            })
+            val climb=checkNotNull(work.shaftSteps())
+            check(climb.x==x && climb.heightLeft==record.depth+1 && climb.bottom==empty.art.y-1)
+            val drawing=climb.drawing
+            val preview=work.preview(work.plan(drawing,x,climb.bottom-drawing.height+1))
+            check(preview.remaining[6]==3 && preview.words.size+preview.short==3)
             check(rt.waterRoad(sid,offer.revision,offer.verb,0,scratch)==0)
             sealed(empty)
             check(save.contentEquals(rt.worldEncode()))
@@ -133,7 +156,7 @@ internal fun android.app.Instrumentation.verifyDrystoneJourney() {
         reopen()
         check(stock[3]==stone-1)
         spent(1,0)
-        android.util.Log.i("Drystone","DRYSTONE_JNI_PASS seed=101 column=$x cuts=$cuts flint=+2 knife=1 reopen=3")
+        android.util.Log.i("Drystone","DRYSTONE_JNI_PASS seed=101 column=$x cuts=$cuts flint=+2 knife=1 reopen=3 receipts=1 journal=1 steps=3")
     } finally {
         runOnMainSync { rt.close() }
     }
