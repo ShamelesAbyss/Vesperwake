@@ -2,7 +2,13 @@
 
 ## APOTHEOSIS progress ledger
 
-**Current checkpoint** · [Glasswake 0.0.27](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.27) is stable. [Source](https://github.com/ShamelesAbyss/Vesperwake/commit/1b98b52c0af15f42f0f9269724d03eb8237c2cd2) · [Signing](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52089647896) · [Signed upgrade from Twinroot](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52091278957). Local, public and Drive ARM64 SHA-256 is `454129387a9967b6e9be6de6c31656589a54a99a2a74e561eb83e505d74c1335`. [AION integration and limits](aion.md) · EIDOLITH `2fd856309ec4ab59da8cbd4d62896404790d1c62`.
+**Current checkpoint** · [Hearth 0.0.28](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.28) is stable. [Source](https://github.com/ShamelesAbyss/Vesperwake/commit/95d804fe3429fffab8d693d9280fe8294120d475) · [Signing](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52103725718) · [Signed upgrade from Glasswake](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52104604450). Local, public and Drive ARM64 SHA-256 is `3c9ae14bfbc136d29e0f52868faf931a23ca67025013891a1105c4a6a6426e8e`. [AION integration and limits](aion.md) · EIDOLITH `2fd856309ec4ab59da8cbd4d62896404790d1c62`.
+
+[PR 222](https://github.com/ShamelesAbyss/Vesperwake/pull/222) passed 40 checks. Signed Android 14 preserved two saves across the upgrade and captured the guide and shop. The separate Android 15 journey exercised the household trade and reload. See the [release record](../release/v0.0.28.md).
+
+### Glasswake · milestones and evidence
+
+[Glasswake 0.0.27](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.27) was the previous release. [Source](https://github.com/ShamelesAbyss/Vesperwake/commit/1b98b52c0af15f42f0f9269724d03eb8237c2cd2) · [Signing](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52089647896) · [Signed upgrade from Twinroot](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52091278957). Local, public and Drive ARM64 SHA-256 is `454129387a9967b6e9be6de6c31656589a54a99a2a74e561eb83e505d74c1335`. [AION integration and limits](aion.md) · EIDOLITH `2fd856309ec4ab59da8cbd4d62896404790d1c62`.
 
 ### Twinroot · milestones and evidence
 
