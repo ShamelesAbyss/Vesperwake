@@ -1,6 +1,15 @@
 # Changelog
 
+## v0.0.27 · [Glasswake](release/v0.0.27.md)
+
+- Interrupt a patrol with the tip of the Reed Spear. Time a Wire Sword slash to turn its shot.
+- See the sky along pool edges, light below the waterline and the color of a ripe bloom.
+- Keep the wildlife you observe in an illustrated Field album on this device.
+- Choose Smart Cursor or Manual with the right stick. Aim Only waits for a separate Use input.
+
 ## v0.0.26 · [Twinroot](release/v0.0.26.md)
+
+[Stable ARM64 release and signed upgrade evidence](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.26)
 
 - Choose Fatebound, Nullbloom, Gilded Rot or Convergence in World Forge. Share and pin explicit choices with the terrain. Existing worlds keep their history.
 - Earn both regional seals in Convergence and gather purple and gold ingredients from the same contested bank.
