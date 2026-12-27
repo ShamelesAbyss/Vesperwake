@@ -52,6 +52,15 @@
 - Tiny seed 541, Hard Convergence, one life. The local 38,485-tick journey passes ten bosses and both gifts, returns to three sites, lights and brews, takes the lamps back, summons and reopens. The combined tree passed 646 Rust tests, 15 extended checks, 20 FFI tests, 184 legacy save comparisons, strict Clippy, Android compilation and five host suites. Signed Android qualification is still pending.
 - Continue with freeform building alongside the optional illustrated planner, custom housing, the contextual interaction wheel, dedicated trading and compact field notices. Keep the world, inventory and settlement payments on the authoritative Rust path.
 
+### Hearthwright · free building and contextual controls
+
+Development branch `astra/apotheosis-build31`. Staged after Dawnwell, pending the signed upgrade journey.
+
+- Open Pack → Build. Draw individual cells or a run, pick a pattern from twelve layouts or keep the illustrated house planner. Rust checks each edit against world state and resources and rejects stale revisions. Custom enclosures can qualify as housing. A house alone does not grant a merchant or free supplies.
+- The ordinary HUD keeps the field clear. Hold for a wheel of favorites, open the drawer for professions or select Trail for timed guidance. Active encounters keep their actions. The market quotes stock and cost before purchase, then reads the Rust receipt. Similar gains coalesce and persist in the Journal.
+- Pause → HUD style sets belt slots, scale, visibility, empty space, prompts, notices and map opacity for the current control layout. Hiding the belt preserves its contents. The first tap wakes it safely.
+- Host checks include a cold reload after over 2,200 paid edits, large custom housing, quote freshness and layout tests. Android sources and instrumentation compile. API 34 host UI tests exercised the belt, cooldown, wake tap, wheel and merchant panels. Still needed on installed Android are the complete builder journey, drag and multi-touch checks, incremental upgrade and reopening. More slopes, roof shapes and interior furnishings remain open.
+
 ### Deferred hardware validation
 
 - Physical Pixel 10 Pro Fold thermals, power, display cadence, live folding, haptics and sound are **UNMEASURED**. These are optional and do not block release or development. No personal debugging connection is required. The [two-screen route](fold-validation.md) remains available. The separate Horizon Lab APK is outside Vesperwake signing.

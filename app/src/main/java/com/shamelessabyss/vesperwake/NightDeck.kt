@@ -38,6 +38,8 @@ internal class NightDeck(context:Context,private val portrait:HeroPreview,privat
     private var shownKit=-1
     private var opacity=100
 
+    private var appearance=HudStyle.recommended
+    fun appearance(activity:Activity)=hudStyleSheet(activity,this,prefs,key)
     fun editor(activity:Activity)=editAurelia(activity,this,prefs,key,checkNotNull(defaults),
         checkNotNull(deckBounds),opacity)
     private val stroke=Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -103,6 +105,7 @@ internal class NightDeck(context:Context,private val portrait:HeroPreview,privat
             mode.ordinal in 1..4 -> 100+mode.ordinal
             else -> 0
         }
+        tray.combat(action,left,recoveryMax)
         if(shownKit!=action || cueChanged){
             shownKit=action
             use.background.level=action
@@ -156,18 +159,19 @@ internal class NightDeck(context:Context,private val portrait:HeroPreview,privat
         invalidate()
     }
     private fun drawCue(c:Canvas){
-        if(cue.isEmpty() || interact.visibility!=VISIBLE || interact.width==0)return
+        if(appearance.prompt==0 || cue.isEmpty() || interact.visibility!=VISIBLE || interact.width==0)return
         val d=resources.displayMetrics.density
         val x=interact.left+interact.width*.5f
-        val y=(interact.bottom+11*d).coerceAtMost(height-10*d)
+        val y=(if(appearance.prompt==2)interact.top-11*d else interact.bottom+11*d)
+            .coerceIn(10*d,maxOf(10*d,height-10*d))
         caption.textSize=minOf(13*d,interact.width*.24f)
         val half=caption.measureText(cue)*.5f+6*d
         val cx=x.coerceIn(half,maxOf(half,width-half))
         caption.color=0xe61c1832.toInt()
-        caption.alpha=(interact.alpha*222).toInt()
+        caption.alpha=(appearance.promptAlpha*2.22f).toInt()
         c.drawRoundRect(cx-half,y-10*d,cx+half,y+10*d,6*d,6*d,caption)
         caption.color=0xffffdd9b.toInt()
-        caption.alpha=(interact.alpha*255).toInt()
+        caption.alpha=(appearance.promptAlpha*2.55f).toInt()
         c.drawText(cue,cx,y-(caption.ascent()+caption.descent())*.5f,caption)
     }
     private fun rim(c:Canvas,v:Button,progress:Float=0f,ink:Int=0xff8bf8de.toInt()) {
@@ -288,11 +292,13 @@ internal class NightDeck(context:Context,private val portrait:HeroPreview,privat
         val bounds=spec.restore(prefs.getString(key,null),kotlin.math.ceil(48*density).toInt())
         val hidden=prefs.getInt(key+"_hidden",0)
         deckBounds=bounds
-        notices.style(prefs.getInt(key+"_noticeMs",2600),prefs.getInt(key+"_noticeAlpha",100))
+        appearance=HudStyle.read(prefs,key)
+        notices.style(appearance.noticeMs,appearance.noticeAlpha)
+        tray.configure(appearance.slots,appearance.size,appearance.belt,appearance.trim,appearance.tuck)
         for(i in 0 until childCount) {
             val box=bounds.boxes[i]
             if(i>=12)getChildAt(i).visibility=if(box.w==0 || hidden and (1 shl i)!=0) INVISIBLE else VISIBLE
-            if(i>=2)getChildAt(i).alpha=opacity/100f
+            if(i>=2)getChildAt(i).alpha=(if(i in 2..3)appearance.maps else opacity)/100f
             getChildAt(i).measure(MeasureSpec.makeMeasureSpec(box.w,MeasureSpec.EXACTLY),
                 MeasureSpec.makeMeasureSpec(box.h,MeasureSpec.EXACTLY))
         }

@@ -316,7 +316,8 @@ class MainActivity : Activity(), MenuSaveOwner {
                     }
                 }
                 sheet.section("Settings")
-                deck?.let { layer -> sheet.row("Edit HUD layout") { replaceDialog(layer.editor(this)) } }
+                deck?.let { layer -> sheet.row("Edit HUD layout",{ replaceDialog(layer.editor(this)) },
+                    "HUD style",{ replaceDialog(layer.appearance(this)) }) }
                 if(BuildConfig.NIGHTFALL)sheet.row("Targeting profile",{ replaceDialog(field.cursor.settings(this)) },
                     "Combat effects",{ replaceDialog(field.huntFeedback.settings(this)) })
                 if(BuildConfig.NIGHTFALL)sheet.row("Graphics & performance") {
