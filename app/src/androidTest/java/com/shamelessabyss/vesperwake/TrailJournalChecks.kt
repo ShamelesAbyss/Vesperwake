@@ -58,6 +58,10 @@ internal object TrailJournalChecks {
         val restored=sample(16,epoch=2)
         check(restored.first().home && "gold crossbar" in restored.first().account())
         check(restored.first().restored && "60 health" in restored.first().account())
+        val roost=restored.first()
+        check("two seeds" in roost.account() && "two seeds" !in roost.forPage(false).account())
+        check("two seeds" !in roost.copy(restored=false).account())
+        check("two seeds" !in roost.copy(slot=4).account())
         val mixed=journal(fresh(),sites=SiteSurvey(0,null,emptyList()),marks=restored)!!
         check(mixed.entries(Page.RECORD).none { "Restored" in it.title || "crossbar" in it.text })
         check(!before.first().known && !before.first().restored)
@@ -110,7 +114,22 @@ internal object TrailJournalChecks {
     fun verify() {
         claimedVaults()
         horizonReports()
+        val pile=IntArray(28).apply {
+            this[0]=RootsPanel.QUERY; this[3]=125; this[8]=990; this[25]=97; this[27]=9
+        }
+        val full=pile.copyOf().apply { this[8]=999; this[25]=99 }
+        check(RootsPanel.logReceipt(pile,full)=="+9 timber   /   +2 seeds")
+        pile[25]=98
+        check(RootsPanel.logReceipt(pile,full)=="+9 timber   /   +1 seed")
+        pile[25]=99
+        check(RootsPanel.logReceipt(pile,full)=="+9 timber   /   Seeds full")
+        pile[27]=11
+        check(RootsPanel.logReceipt(pile,full)=="+9 timber   /   Pile remains")
+        pile[25]=98
+        check(RootsPanel.logReceipt(pile,full)==null)
+        check(RootsPanel.logReceipt(full,full)==null)
         LandmarkPaintChecks.verify()
+        HighboughPaintChecks.verify()
         BellPaintChecks.verify()
         WreckPaintChecks.verify()
         WindCrossingChecks.verify()

@@ -30,6 +30,26 @@ internal class RootsPanel(val page:Int,val p:IntArray,val forest:IntArray,val ge
     }
     companion object {
         const val QUERY=0x52525431
+        // The paid Grove response is queried once on pickup. Show what
+        // actually fit, including split logs and an almost full seed pouch.
+        fun logReceipt(before:IntArray,after:IntArray):String? {
+            if(before.size!=28 || after.size!=28 || before[0]!=QUERY || after[0]!=QUERY ||
+                !(3..6).any { before[it]==125 } || before[8] !in 0..998 ||
+                after[8] !in (before[8]+1)..999 || before[25] !in 0..99 ||
+                after[25] !in before[25]..99)return null
+            val logs=after[8]-before[8]
+            val seeds=after[25]-before[25]
+            if(logs>before[27] || seeds>2)return null
+            val reward=when {
+                logs<before[27] && seeds==0 -> "Pile remains"
+                logs!=before[27] -> return null
+                seeds==2 -> "+2 seeds"
+                seeds==1 -> "+1 seed"
+                after[25]==99 -> "Seeds full"
+                else -> return null
+            }
+            return "+$logs timber   /   $reward"
+        }
         // WLD1 word 12 is boss health throughout a hunt, including the
         // first tick before state 1. Never mistake health for a victory.
         fun victoryMask(wild:IntArray):Int {

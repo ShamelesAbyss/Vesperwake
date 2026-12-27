@@ -4517,8 +4517,13 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     }
                     // Only acknowledge an accepted, paid command. The worker owns
                     // expiry so pausing cannot consume the time to read it.
-                    receiptPage=when(verb) { 155,156 -> 2; 265,266 -> 6; else -> 3 }
+                    receiptPage=when(verb) { 125 -> 1; 155,156 -> 2; 265,266 -> 6; else -> 3 }
                     coastReceipt=when(verb) {
+                        125 -> action.roots?.takeIf { it.page==1 }?.let {
+                            if(nativeWorldRuntime?.waterRoad(action.session,1,0,RootsPanel.QUERY,roadBuffer)==0)
+                                RootsPanel.logReceipt(it.p,roadBuffer)
+                            else null
+                        }
                         265 -> "Span raised   /   Jump up, press down to drop"
                         266 -> "Span reclaimed   /   +3 timber"
                         155,156 -> "Seam fired   /   +"+kotlin.math.abs(action.roots!!.p[9])+" Lumen"

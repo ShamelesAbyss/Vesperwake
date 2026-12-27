@@ -833,8 +833,12 @@ impl VesperWorld {
                 g.stems.insert(root, tree);
             }
             125 => {
+                let root = (p[15], p[16]);
+                // Quote at pickup, including after a split load or a cold
+                // restart. Only exhausting the existing pile can pay seeds.
+                let seeds = if self.moonfir_lit(root) { 2 } else { 1 };
                 let g = &mut self.roots.grove;
-                let Some(t) = g.stems.get_mut(&(p[15], p[16])) else {
+                let Some(t) = g.stems.get_mut(&root) else {
                     return false;
                 };
                 let n = i32::from(t.yield_left).min(999 - self.roots.timber);
@@ -843,7 +847,7 @@ impl VesperWorld {
                 if t.yield_left == 0 {
                     t.stage = STUMP;
                     t.due = self.clock_ticks.saturating_add(STUMP_WAIT);
-                    g.seeds = (g.seeds + 1).min(99);
+                    g.seeds = (g.seeds + seeds).min(99);
                 }
             }
             126 | 129 => {
