@@ -227,7 +227,7 @@ impl VesperWorld {
         self.continental_cell(x, y)
             .is_some_and(|c| c.matter == Matter::Water)
     }
-    fn open_dry(&self, p: Pos) -> bool {
+    pub(crate) fn open_dry(&self, p: Pos) -> bool {
         self.tile(p.0, p.1) == TILE_AIR && !self.wet(p)
     }
     // A channel through inland earth is three loose cells on a clay sill.
@@ -646,12 +646,12 @@ impl VesperWorld {
     // A cabin is geometry. Its six removable rear panels are the ordinary
     // WALL marks. Its roof is real, mineable packed soil or an existing
     // sound ceiling. Both doors are open, with no extra save object.
-    fn load_bearing(&self, x: i32, y: i32) -> bool {
+    pub(crate) fn load_bearing(&self, x: i32, y: i32) -> bool {
         matches!(self.tile(x, y), TILE_STONE | TILE_MOSS | TILE_EARTH)
             && !self.sand((x, y))
             && !self.wet((x, y))
     }
-    fn panel(&self, x: i32, y: i32) -> bool {
+    pub(crate) fn panel(&self, x: i32, y: i32) -> bool {
         self.roots.drift.flags((x, y)) & WALL != 0
     }
     // The pithead weight sits above two open, backed cells. A glowing
