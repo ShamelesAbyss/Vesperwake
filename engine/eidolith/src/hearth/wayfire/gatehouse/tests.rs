@@ -6,6 +6,8 @@ use crate::{
     vesper_world::{MINE_MINED, MINE_WORKING},
     worldforge::WorldKey,
 };
+mod refuge;
+
 fn start(seed: i64) -> VesperWorld {
     VesperWorld::begin_forged(
         WorldKey {
@@ -40,6 +42,9 @@ fn walk(g: &mut EidolithRuntime, x: i32) {
 }
 fn gather(g: &mut EidolithRuntime, sid: u64) {
     wait(g, 30);
+    collect_materials(g, sid);
+}
+fn collect_materials(g: &mut EidolithRuntime, sid: u64) {
     let spawn = g.vesper().x.floor() as i32;
     let x = g.vesper().roots_frame(4)[21];
     let dir = (x - spawn).signum();

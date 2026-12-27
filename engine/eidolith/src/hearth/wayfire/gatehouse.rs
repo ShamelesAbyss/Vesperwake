@@ -111,6 +111,24 @@ impl VesperWorld {
             && self.gatehouse_row(site).is_some_and(|row| row[7] >= 3)
     }
 
+    // Even the shortest sector has ten columns between the watch and
+    // its boundary. Both doors and their five-step approaches fit inside.
+    pub(crate) fn gatehouse_door(&self, x: i32, row: i32) -> Option<i32> {
+        let lights = &self.roots.hearth.lights.0;
+        if lights.is_empty() || self.terrain_version() != UNIFIED {
+            return None;
+        }
+        let key = x.div_euclid(self.watch_span());
+        lights.binary_search(&(key as i16)).ok()?;
+        let site = self.watch_site(key)?;
+        if site.hand == 0 || row != site.floor - 1 {
+            return None;
+        }
+        let c = site.x + 3 * site.hand;
+        let door = x.clamp(c - 1, c + 1);
+        (door.abs_diff(x) <= 5 && self.gatehouse_row(site)?[7] >= 2).then_some(door)
+    }
+
     pub(crate) fn gatehouse_frame(&self) -> [i32; 28] {
         let mut p = [0; 28];
         if self.terrain_version() != UNIFIED {
