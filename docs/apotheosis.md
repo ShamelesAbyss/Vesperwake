@@ -2,7 +2,13 @@
 
 ## APOTHEOSIS progress ledger
 
-**Current checkpoint** · [Waykeeper 0.0.31](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.31) is stable. [Source](https://github.com/ShamelesAbyss/Vesperwake/commit/f7598651b0146e3b537969d0e30d2571b9291001) · [Signing](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52130111352) · [Signed update from Horizon](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52131104886). Local and public ARM64 SHA-256 is `c88794575721d138195d692ebcc8da060d72fdc2b2178aee5c642cf5c9738120`.
+**Current checkpoint** · [Bedrock 0.0.32](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.32) is stable. [Source](https://github.com/ShamelesAbyss/Vesperwake/commit/fff4f66604df192cac8e81e0c1a6ea7d41273c1b) · [Signing](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52147487944) · [Signed update from Waykeeper](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52148434836). Local and public ARM64 SHA-256 is `b95a0936cb1ac0c1cdcd31f8872a06829ebd3bad44d6cc2a3dd6c1bf33099c4a`.
+
+[PR 232](https://github.com/ShamelesAbyss/Vesperwake/pull/232) passed 40 checks. The [Windguard follow-up](https://github.com/ShamelesAbyss/Vesperwake/pull/237) passed 33 checks on the final source, including the new shoulder case. The native and local runs passed 681 Rust tests, 15 extended traversals and simulation tests, 22 bridge tests, strict Clippy, Android lint and an ARM64 release build. Two refills kept one copper, both recovery files stayed intact and 277 Android 15 and 17 manifest entries matched. The Android 14 signed test preserved Lark, the HUD and Wren’s separate expedition. [Release record](../release/v0.0.32.md) · [Shaft route](horizon.md#back-to-the-cairn) · [AION integration limits](aion.md).
+
+### Waykeeper · release record
+
+[Waykeeper 0.0.31](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.31) was the previous release. [Source](https://github.com/ShamelesAbyss/Vesperwake/commit/f7598651b0146e3b537969d0e30d2571b9291001) · [Signing](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52130111352) · [Signed update from Horizon](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52131104886). Local and public ARM64 SHA-256 is `c88794575721d138195d692ebcc8da060d72fdc2b2178aee5c642cf5c9738120`.
 
 [PR 231](https://github.com/ShamelesAbyss/Vesperwake/pull/231) passed 36 checks. The [wide test](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52125895552/job/161184423784) admitted Use on tick 810 and built on 811. The held gesture kept one stone. Fresh aim recovered one. [Release record](../release/v0.0.31.md) · [Gatehouse route](horizon.md#the-keeper-at-the-wayfire) · [AION integration limits](aion.md).
 
@@ -24,7 +30,7 @@
 
 [PR 222](https://github.com/ShamelesAbyss/Vesperwake/pull/222) passed 40 checks. Signed Android 14 preserved two saves across the upgrade and captured the guide and shop. The separate Android 15 journey exercised the household trade and reload. See the [release record](../release/v0.0.28.md).
 
-### Bedrock · qualification
+### Bedrock · milestones and evidence
 
 The new Android 15 journey on `5554b6f5` rejected both unsafe taps, charged once in the clear and reopened twice. All 99 files in the classic, bloom and horizon archives matched their manifests. A follow-up closes a separate window during mounted jumps and tethered ascents. The Continental export limits only the saved upward speed to the existing jump limit. A slot change now waits for the departing writable expedition to confirm a checkpoint.
 
@@ -34,7 +40,7 @@ The [vault gallery and routes](horizon.md#read-the-walls-of-a-mineral-vault) cov
 
 The stage 9 guild lamp reads the entire excavated column only at a nearby paid and visible entrance. The VLT1 survey checks dry clearance, footing and board intervals up to two tiles. The route removes an interior platform, confirms the lamp goes out and pays to restore it. VLR1 remains the immutable claim receipt. Host tests cover 4,320 glyph states.
 
-The VSPR v6 writer preserves depleted veins that would otherwise be lost on exact stone refill. Historical slots keep their older encoding until that evidence is necessary. Older clients cannot read a v6 slot. An older world that already lost the evidence cannot be reconstructed. Keep native refusal, older-generation recovery, permanent death, identity and read-only checks in qualification. Android runtime and production qualification are outstanding.
+The VSPR v6 writer preserves depleted veins that would otherwise be lost on exact stone refill. Historical slots keep their older encoding until that evidence is necessary. Older clients cannot read a v6 slot. An older world that already lost the evidence cannot be reconstructed. The Android 15 recovery route exercised native refusal, consent and read-only recovery. The signed upgrade kept both expeditions.
 
 ### Waykeeper · milestones and evidence
 

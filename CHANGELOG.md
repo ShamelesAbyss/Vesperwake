@@ -1,6 +1,6 @@
 # Changelog
 
-## In development · [Bedrock 0.0.32](release/v0.0.32.md)
+## [Bedrock 0.0.32](release/v0.0.32.md)
 
 - Follow the nearest claimed vault back to its original cairn without using a map pin. Check its history, depth and yield in Discoveries.
 - Preview up to three timber platforms at a time below a claimed cairn. A guild lamp marks an intact route.
