@@ -337,6 +337,15 @@ internal class NightPack(
         }
         entry("Wildlife nearby",observation.wildlife)
         entry("Sky and shelter",observation.weather)
+        observation.flight?.let { flight ->
+            content.full(stack().apply {
+                setPadding(dp(10),dp(5),dp(10),dp(10))
+                background=VesperSurface(owner,VesperSurface.Kind.PAGE)
+                full(heading(flight.heading))
+                addView(FlightTrail(owner,flight),LinearLayout.LayoutParams(-1,dp(42)))
+                full(text(flight.detail,white,15f))
+            })
+        }
         observation.pasture?.let { entry("Ground in growth",it) }
         observation.forage?.let { animal ->
             entry(animal.title,animal.trail+"\n"+animal.trace)

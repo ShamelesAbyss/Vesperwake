@@ -3145,7 +3145,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 FieldReading.read(frame,
                     page(FieldFamily.PAGE)?.let { FieldFamily.read(it) },
                     page(PlantingWindow.PAGE)?.let { PlantingWindow.read(it) },
-                    page(QuietVisit.PAGE)?.let { QuietVisit.read(it) })
+                    page(QuietVisit.PAGE)?.let { QuietVisit.read(it) },
+                    page(FlightReading.PAGE)?.let { FlightReading.read(it) })
             }
             post { if(live())deliver(report) }
         }
