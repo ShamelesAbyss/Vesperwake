@@ -223,10 +223,53 @@ internal class SkyTransit {
     private var observedShare=0
     private var observedShade=0
     private var observedZenith=0
+    private var localCandidate=0
+    private var localTicks=0.0
     private var fromLight=0
     private var toLight=0
     private var zenith=0
     private var lightAge=0.0
+
+    // BW in private command 11, word 14. Exact integers fit in the
+    // mantissa. 0/1 keep the old sky and regional lighting contracts.
+    // Never retain the survey. A missing, retired or airborne seam has
+    // no architecture, even if this world has permanent blight.
+    private var seamSince=Double.NaN
+    private fun seamWord(b:LumenQuadBatch,road:WaterRoad?,region:Int,
+                         now:Double,reset:Boolean,animate:Boolean):Int {
+        val w=road?.wild
+        if(w==null || !road.expedition || region !in 1..15 || !SeamGarden.present(w) ||
+            !b.artReady || b.count==0 || b.flags[0]!=12 || b.floats[3] !in 1600f..8192f) {
+            seamSince=Double.NaN
+            return 0
+        }
+        if(reset || !seamSince.isFinite())seamSince=now
+        val blend=if(animate)(3+(now-seamSince)*3).toInt().coerceIn(1,15) else 15
+        val gold=if(SeamGarden.echo(w))0 else 1
+        val both=if(SeamGarden.contested(w))2 else 0
+        val ward=if(SeamGarden.restored(w))12 else if(SeamGarden.sheltered(w))4 else 0
+        return 0x425700 or (blend shl 4) or gold or both or ward
+    }
+
+    private fun markSeam(b:LumenQuadBatch,start:Int,id:Int,word:Int,ground:Float,
+                         x:Double,y:Double,u:Float,time:Long,world:Long,day:Float,wet:Boolean) {
+        if(start==b.count)return
+        var j=(b.count-1)*16
+        if(b.flags[b.count-1]!=11) {
+            // Lanternfen's resident page replaces command 11 with atlas
+            // cuts. Its one unused sky slot may carry a decor-only pass.
+            if(id!=1 || ground<=0f || !b.canFitScene(32))return
+            j=b.count*16
+            b.rect(x.toFloat(),ground,u,(time%1440L).toFloat(),0,11)
+            b.floats[j+4]=day
+            b.floats[j+5]=if(wet)1f else 0f
+            b.floats[j+7]=((world xor (world ushr 32)) and 65535L).toFloat()
+            b.floats[j+8]=(y%1024.0).toFloat()
+            b.floats[j+12]=ClassicVista.fade(cloud.toFloat())
+            b.floats[j+15]=1f
+        } else if(b.floats[j+14]!=1f)return
+        b.floats[j+14]=word.toFloat()
+    }
 
     fun draw(b:LumenQuadBatch,w:Int,h:Int,u:Float,cx:Double,cy:Double,
              left:Int,top:Int,cols:Int,tiles:IntArray,road:WaterRoad?,world:Long,
@@ -272,6 +315,8 @@ internal class SkyTransit {
         val storm=if(rain)1.0 else 0.0
         val light=if(recent)observedZenith else 0
         if(reset) {
+            localCandidate=0
+            localTicks=0.0
             zenith=light
             toLight=light
             fromLight=light
@@ -298,7 +343,36 @@ internal class SkyTransit {
             val upper=exchange.upper and 31
             val surface=continent && region in 1..8 && lower in 1..8 && upper in 1..8 &&
                 (lower!=upper || region!=lower || adjacent!=region)
-            exchange.advance(key,style(adjacent),if(recent)observedShare else 0,if(surface)dt*.5 else dt)
+            // Without a regional page TRL1 only describes the local column.
+            // Before spending a panorama on a new key, require one ordinary
+            // survey interval of continuous evidence. Same-tick redraws and
+            // folds earn no time. Native regional samples bypass this gate.
+            var travel=dt
+            if(continent && !recent && region!=lower && region!=upper) {
+                if(localCandidate!=region) {
+                    localCandidate=region
+                    localTicks=0.0
+                }
+                val held=minOf(dt,6.0-localTicks)
+                localTicks+=held
+                travel-=held
+            } else {
+                localCandidate=0
+                localTicks=0.0
+            }
+            // At A/B -> C/B, B may be a minority on both sides. The route
+            // through B travels (1-oldB)+(1-newB) in layer weights, while
+            // going via A then C costs oldB+1+newB. Keep B when shorter.
+            // A faint shared edge must never become a full-screen detour.
+            val oldShare=when(adjacent) {
+                lower -> 1.0-exchange.weight
+                upper -> exchange.weight
+                else -> 0.0
+            }
+            val shared=recent && observedShare in 1..48 && lower!=upper &&
+                region!=lower && region!=upper && oldShare+observedShare*.01>.5
+            exchange.advance(if(shared)adjacent else key,style(adjacent),
+                if(recent)observedShare else 0,if(surface)travel*.5 else travel)
             veil+=(shade-veil).coerceIn(-.04*dt,.04*dt)
             cloud+=(storm-cloud).coerceIn(-dt/24,dt/24)
             // RRT1 updates every six ticks. Interpolate the final RGB
@@ -320,6 +394,7 @@ internal class SkyTransit {
         lastX=cx
         lastY=cy
         val time=if(animate)tick else 0L
+        val seam=seamWord(b,road,region,now,reset,animate)
         for(layer in 0..1) {
             if(layer==1 && weight<=0.0) break
             val layerKey=if(layer==0)exchange.lower else exchange.upper
@@ -338,6 +413,8 @@ internal class SkyTransit {
                 road!!.distant(b,w,h,cx,cy,u,sun,world,time,wet,id,datum,cols,
                     ClassicVista.fade(cloud.toFloat()),zenith)
                 if(id in 21..23)road.deepSky(b,h*.5f,cx,cy,u,time,id,datum)
+                if(seam!=0 && id in 1..15 && (id<=8)==(region<=8))
+                    markSeam(b,start,id,seam,h*.5f+(datum-cy).toFloat()*u,cx,cy,u,time,world,sun,wet)
             } else if(id==1) {
                 Lanternfen.vista(b,w,h,u,cx,cy,left,top,cols,tiles,world,flume,sun,tick,animate,wet)
             } else {

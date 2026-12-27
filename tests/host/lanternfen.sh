@@ -11,7 +11,7 @@ rustc --edition 2021 -O --extern eidolith="$out/libeidolith.rlib" tests/host/lan
 VESPER_ROAD_CAPTURE="$out" cargo test --manifest-path engine/eidolith/Cargo.toml --test water_road harvest_to_mill
 VESPER_ROAD_CAPTURE="$out" cargo test --manifest-path engine/eidolith/Cargo.toml --test water_road western_journey
 "$out/world" "$out"
-kotlinc -cp "$lib" "$d"/{LumenSceneEncoder,LumenUiAtlas,EidolithNativeRuntime,FenArt,WaterRoad,Lanternfen}.kt tests/host/LanternfenRoute.kt -include-runtime -d "$out/route.jar"
+kotlinc -cp "$lib" "$d"/{LumenSceneEncoder,DeckWindow,LumenUiAtlas,EidolithNativeRuntime,FenArt,WaterRoad,Lanternfen}.kt tests/host/LanternfenRoute.kt -include-runtime -d "$out/route.jar"
 java -cp "$out/route.jar:$lib" com.shamelessabyss.vesperwake.LanternfenRouteKt "$out"
 python3 tests/host/lanternfen_instances.py "$out/instances.cpp"
 "${CXX:-c++}" -std=c++17 -Iapp/src/main/cpp -O2 "$out/instances.cpp" -o "$out/instances"

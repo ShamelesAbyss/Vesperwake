@@ -330,10 +330,12 @@ internal class NightMap(private val owner:Activity, private val chart:NightChart
             orientation=LinearLayout.VERTICAL
             setPadding(dp(6),dp(4),dp(6),dp(8))
         }
+        val ink by lazy(LazyThreadSafetyMode.NONE) { LandmarkInk() }
         for(lead in SiteClue.entries) {
             val known=survey.places.firstOrNull { it.code==lead.code }
             val caption=if(known!=null) "Follow "+known.title else "Track "+lead.sign
-            val description=if(known==null)chart.clueText(lead) else chart.spoken(known)+" "+lead.note
+            val mark=chart.pennant(lead)?.forPage(known!=null)
+            val description=if(known==null)chart.clueText(lead) else chart.spoken(known)+" "+(mark?.account() ?: lead.note)
             val choice=control(caption) {
                 val ok=if(known==null) chart.followClue(survey,lead) else chart.guideToSite(known)
                 back()
@@ -347,6 +349,10 @@ internal class NightMap(private val owner:Activity, private val chart:NightChart
                 gravity=Gravity.START or Gravity.CENTER_VERTICAL
                 isSelected=if(known==null)chart.clue==lead else chart.guidance===known
                 setTextColor(if(known!=null)known.color else FieldworkSkin.amber)
+                if(mark!=null) {
+                    setCompoundDrawablesRelative(ink.badge(resources,mark,dp(42)),null,null,null)
+                    compoundDrawablePadding=dp(8)
+                }
                 contentDescription="$caption. $description"
             }
             list.addView(choice,LinearLayout.LayoutParams(-1,-2))

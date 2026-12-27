@@ -30,6 +30,7 @@ extern "C" const uint8_t vesper_body_page[], vesper_body_end[];
 #include "eidolith_owners.hpp"
 #include "eidolith_grove.hpp"
 #include "eidolith_vitrial.hpp"
+#include "eidolith_vista_ledger.hpp"
 #include "eidolith_hearth.hpp"
 #include "eidolith_beds.hpp"
 #include "eidolith_strata.hpp"
@@ -53,15 +54,22 @@ constexpr int32_t kAtlasCols = 16;
 constexpr int32_t kTerrainCount = 240;
 constexpr int32_t kMaxColsRows = 128;
 constexpr int32_t kMaxTiles = kMaxColsRows * kMaxColsRows;
-constexpr uint32_t kMaxOverlayQuads = 16384u;
+// JNI validOverlayPlane bounds each plane independently. Reuse the
+// unreachable 12,288 background reservations for the two expanded skies.
+constexpr uint32_t kMaxOverlayQuads = kTotalOverlayQuadBudget;
 // Reserve independently so a change in HUD, weather or actor count cannot
 // evict the last tree or an entire skyline. One tree per column at most,
 // plus both falling-crown margins. Allocated once per in-flight buffer.
 constexpr unsigned kMaxTrees = kMaxColsRows + 2u * 16u + 1u;
 constexpr unsigned kMaxVisitors = 16u;
-constexpr uint32_t kMaxInstances = 1u + kMaxTiles * 2u + kMaxOverlayQuads +
+constexpr uint32_t kFixedInstances = 1u + kMaxTiles * 2u + kMaxOverlayQuads +
     kTotalOverlayQuadBudget + kMaxTrees * kTreeBudget + kMaxVisitors * kReedBudget +
-    400u + 3u * kHearthBudget + 2u * kVistaBudget;
+    400u + 3u * kHearthBudget;
+constexpr uint32_t instancesFor(unsigned vista) noexcept {
+    return kFixedInstances+2u*std::min(vista,kVistaMaximum);
+}
+constexpr uint32_t kMaxInstances=instancesFor(kVistaMaximum);
+static_assert(kVistaMaximum==8192 && kMaxInstances<100000 && kVistaBudget==800);
 static_assert(kDeepAllowance <= kVistaBudget);
 constexpr uint64_t kFrameWaitTimeoutNs = 100'000'000ULL;      // 100 ms
 constexpr uint64_t kTeardownWaitTimeoutNs = 250'000'000ULL;   // 250 ms
@@ -178,6 +186,8 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
         VkBuffer instance_buf{VK_NULL_HANDLE};
         VkDeviceMemory instance_mem{VK_NULL_HANDLE};
         void* instance_mapped{nullptr};
+        uint64_t instance_bytes{};
+        unsigned vista_capacity{};
         bool has_submitted{false};
         bool gpu_ts_written{false};
         BufferLease active_lease{};
@@ -250,6 +260,8 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
 
     uint64_t latest_epoch{1};
     PresentedCosts cached_costs{};
+    VistaLedger last_ledger{},cached_ledger{};
+    unsigned device_vista=kVistaBudget;
     uint64_t cached_backend_epoch{1};
     DisplayIntervals published_times{};
     uint64_t published_query_peak{};
@@ -592,6 +604,7 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
         published_query_peak=timing_query_peak_us;
         published_time_errors=timing_errors;
         timings_available=past_times!=nullptr;
+        cached_ledger=last_ledger;
         cached_costs = {gpu_ts_supported ? gpu_us : -1, last_queue_age_us, last_fence_wait_us,
                         last_build_quads_us, last_acquire_us, last_record_us, last_submit_us,
                         last_present_us};
@@ -736,7 +749,7 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
         placeholders_bound = false;
     }
 
-    void destroySlotResources(FrameSlot& slot) noexcept {
+    void destroyInstanceStorage(FrameSlot& slot) noexcept {
         if (device == VK_NULL_HANDLE) return;
         if (slot.instance_mapped && slot.instance_mem != VK_NULL_HANDLE) {
             vkUnmapMemory(device, slot.instance_mem);
@@ -744,6 +757,13 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
         }
         if (slot.instance_buf != VK_NULL_HANDLE) { vkDestroyBuffer(device, slot.instance_buf, nullptr); slot.instance_buf = VK_NULL_HANDLE; }
         if (slot.instance_mem != VK_NULL_HANDLE) { vkFreeMemory(device, slot.instance_mem, nullptr); slot.instance_mem = VK_NULL_HANDLE; }
+        slot.instance_bytes=0;
+        slot.vista_capacity=0;
+    }
+    void destroySlotResources(FrameSlot& slot) noexcept {
+        if (device == VK_NULL_HANDLE) return;
+        destroyInstanceStorage(slot);
+        slot.gpu_ts_written=false;
         if (slot.in_flight != VK_NULL_HANDLE) { vkDestroyFence(device, slot.in_flight, nullptr); slot.in_flight = VK_NULL_HANDLE; }
         slot.submit_in_flight = false;
         slot.submit_failed_after_reset = false;
@@ -1052,7 +1072,6 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
         }
 
         // Create per-slot command buffers, fences, and persistent host-visible instance buffers.
-        const VkDeviceSize inst_bytes = static_cast<VkDeviceSize>(kMaxInstances) * sizeof(QuadInstance);
         for (auto& slot : slots) {
             VkCommandBufferAllocateInfo cbai{};
             cbai.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO;
@@ -1070,34 +1089,61 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
                 fallback_reason = "vkCreateSync_failed";
                 return false;
             }
-            VkBufferCreateInfo bci{};
-            bci.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
-            bci.size = inst_bytes;
-            bci.usage = VK_BUFFER_USAGE_VERTEX_BUFFER_BIT;
-            bci.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
-            if (vkCreateBuffer(device, &bci, nullptr, &slot.instance_buf) != VK_SUCCESS) {
-                fallback_reason = "vkCreateInstanceBuffer_failed";
-                return false;
-            }
-            VkMemoryRequirements req{};
-            vkGetBufferMemoryRequirements(device, slot.instance_buf, &req);
-            const uint32_t mt = findMemoryType(
-                req.memoryTypeBits,
-                VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
-            if (mt == UINT32_MAX) {
-                fallback_reason = "no_host_visible_mem_for_instances";
-                return false;
-            }
-            VkMemoryAllocateInfo mai{};
-            mai.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
-            mai.allocationSize = req.size;
-            mai.memoryTypeIndex = mt;
-            if (vkAllocateMemory(device, &mai, nullptr, &slot.instance_mem) != VK_SUCCESS ||
-                vkBindBufferMemory(device, slot.instance_buf, slot.instance_mem, 0) != VK_SUCCESS ||
-                vkMapMemory(device, slot.instance_mem, 0, inst_bytes, 0, &slot.instance_mapped) != VK_SUCCESS) {
-                fallback_reason = "vkAllocMapInstanceBuffer_failed";
-                return false;
-            }
+        }
+        auto allocate=[&](FrameSlot& slot,unsigned vista) noexcept -> VkResult {
+                const VkDeviceSize bytes=VkDeviceSize(instancesFor(vista))*sizeof(QuadInstance);
+                VkBufferCreateInfo bci{};
+                bci.sType=VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
+                bci.size=bytes;
+                bci.usage=VK_BUFFER_USAGE_VERTEX_BUFFER_BIT;
+                bci.sharingMode=VK_SHARING_MODE_EXCLUSIVE;
+                VkBuffer buffer=VK_NULL_HANDLE;
+                auto status=vkCreateBuffer(device,&bci,nullptr,&buffer);
+                if(status!=VK_SUCCESS)return status;
+                VkMemoryRequirements req{};
+                vkGetBufferMemoryRequirements(device,buffer,&req);
+                const auto mt=findMemoryType(req.memoryTypeBits,
+                    VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
+                if(mt==UINT32_MAX || req.size<bytes){
+                    vkDestroyBuffer(device,buffer,nullptr);
+                    return VK_ERROR_FEATURE_NOT_PRESENT;
+                }
+                VkMemoryAllocateInfo ai{};
+                ai.sType=VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
+                ai.allocationSize=req.size;
+                ai.memoryTypeIndex=mt;
+                VkDeviceMemory memory=VK_NULL_HANDLE;
+                status=vkAllocateMemory(device,&ai,nullptr,&memory);
+                if(status!=VK_SUCCESS){
+                    vkDestroyBuffer(device,buffer,nullptr);
+                    return status;
+                }
+                status=vkBindBufferMemory(device,buffer,memory,0);
+                void* mapped=nullptr;
+                if(status==VK_SUCCESS)status=vkMapMemory(device,memory,0,bytes,0,&mapped);
+                if(status!=VK_SUCCESS){
+                    vkDestroyBuffer(device,buffer,nullptr);
+                    vkFreeMemory(device,memory,nullptr);
+                    return status;
+                }
+                slot.instance_buf=buffer;
+                slot.instance_mem=memory;
+                slot.instance_mapped=mapped;
+                slot.instance_bytes=req.size;
+                slot.vista_capacity=vista;
+                return VK_SUCCESS;
+            };
+        device_vista=bookVistaSlots(slots,kVistaMaximum,kVistaBudget,
+            [&](FrameSlot& slot,unsigned limit){
+                const auto r=allocate(slot,limit);
+                if(r==VK_SUCCESS)return SlotResult::Ready;
+                if(r==VK_ERROR_OUT_OF_DEVICE_MEMORY || r==VK_ERROR_OUT_OF_HOST_MEMORY ||
+                   r==VK_ERROR_MEMORY_MAP_FAILED)return SlotResult::Pressure;
+                return SlotResult::Failure;
+            },[&](FrameSlot& slot){destroyInstanceStorage(slot);});
+        if(!device_vista){
+            fallback_reason="vkAllocMapInstanceBuffer_failed";
+            return false;
         }
 
         device_ready = true;
@@ -1740,7 +1786,16 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
     }
 
     // Build GPU quad instances directly from live tile IDs + light field (ZERO CPU bitmap blit!).
-    uint32_t buildQuadInstances(QuadInstance* out, const PendingFrame& frame) const noexcept {
+    uint32_t buildQuadInstances(QuadInstance* out, const PendingFrame& frame,
+            unsigned allocated=kVistaMaximum, VistaLedger* report=nullptr) const noexcept {
+        if(!out || allocated<kVistaBudget || allocated>kVistaMaximum ||
+           frame.cols<1 || frame.rows<1 || frame.cols>kMaxColsRows || frame.rows>kMaxColsRows ||
+           frame.bg_quads.size()>kMaxOverlayQuads || frame.fg_quads.size()>kTotalOverlayQuadBudget)return 0;
+        const uint32_t capacity=instancesFor(allocated);
+        VistaLedger ledger{};
+        ledger.allocated=allocated;
+        ledger.capacity=capacity;
+        ledger.allowance=kVistaBudget;
         uint32_t n = 0;
         const float day = std::clamp(frame.daylight, 0.0f, 1.0f);
         const float tint_a = (25.0f + 96.0f * (1.0f - day)) / 255.0f;
@@ -1760,7 +1815,7 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
         // 1b. Background painter-ordered quads (stars, moon, skyline, parallax strata, back rain).
         bool trailDrawn=false;
         // Two adjacent skies can meet, independent of the single live landmark.
-        // The second slot costs 54,400 bytes per preallocated instance buffer.
+        // Both slots use the same frame-local budget, independently reserved.
         unsigned skySlots=2;
         unsigned treesLeft=kMaxTrees*kTreeBudget;
         unsigned visitorsLeft=kMaxVisitors;
@@ -1772,21 +1827,27 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
         for (const auto& q : frame.bg_quads) {
             if (q.flags==strata::kCommand) {
                 strataClock.accept(q);
+                // Word 3 of the non-drawing strata clock was reserved zero.
+                // Zero and unknown encodings retain the legacy 800-record sky.
+                if(skySlots==2)ledger.allowance=vistaAllowance(q.y1,allocated);
                 continue;
             }
             if (!q.flags) sky.wash(q,float(frame.view_w));
             if(q.flags==kVistaCommand) {
                 if(skySlots) {
                     --skySlots;
-                    n+=drawVitrial(q,out+n,kVistaBudget,frame.view_w,frame.view_h,
+                    VistaStats sky_stats{};
+                    n+=drawVitrial(q,out+n,ledger.allowance,frame.view_w,frame.view_h,
                         {frame.light_levels.data(),frame.light_levels.size(),frame.cols,frame.rows,
-                         frame.origin_x,frame.origin_y});
+                         frame.origin_x,frame.origin_y},&sky_stats);
+                    ledger.add(sky_stats);
                 }
                 continue;
             }
             if(q.flags==kTreeCommand){
                 const auto emitted=drawTree(q,out+n,treesLeft,frame.view_w,frame.view_h,combined);
                 treesLeft-=emitted;
+                ledger.trees+=emitted;
                 n+=emitted;
                 continue;
             }
@@ -1802,6 +1863,7 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
                         foundry_seen|=bit;
                     }
 #endif
+                    ledger.creatures+=count;
                     n+=count;
                 }
                 continue;
@@ -1818,10 +1880,12 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
                 trailDrawn=true;
                 continue;
             }
-            if (n >= kMaxInstances) break;
+            if (n >= capacity) break;
             out[n++] = combined ? foundry::scene(q) : q;
         }
 
+        const unsigned terrain_start=n;
+        ledger.back=n-ledger.trees-ledger.creatures-ledger.vista;
         const bool extended = atlas_gpu_w==strata::width && atlas_gpu_h==strata::height;
         const float inv_w = 1.0f / static_cast<float>(atlas_gpu_w);
         const float inv_h = 1.0f / static_cast<float>(atlas_gpu_h);
@@ -1855,14 +1919,14 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
 
                 // Only classify natural C4 beds. Journal edits, active Lumen
                 // and every untagged world keep their original Prisma IDs.
-                if (extended && strata::natural(bed) && n<kMaxInstances) {
+                if (extended && strata::natural(bed) && n<capacity) {
                     const auto face=strata::neighbors(frame.terrain_ids,c,r,cols,rows,bed.material,bed.fill);
                     const float t=beds::shade(deep_air,lvl,day,face.mask!=15);
                     QuadInstance q{};
                     q.x0=x0; q.y0=y0; q.x1=x1; q.y1=y1;
                     strata::paint(q,strataClock,c,r,bed,face,t,bounce);
                     if (bed.material==1 || bed.material==24 || bed.material==25) {
-                        const bool glass=waterlight::illuminate(q,n+1<kMaxInstances ? out+n+1 : nullptr,
+                        const bool glass=waterlight::illuminate(q,n+1<capacity ? out+n+1 : nullptr,
                             sky,strataClock,c,r,bed,face,deep_air,lvl,bounce);
                         if (glass) {
                             out[n]=q;
@@ -1873,13 +1937,13 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
                     out[n++]=q;
                     // A wet edge and a moss lip are mutually exclusive.
                     // Spend at most the two existing terrain instances.
-                    if (face.contact && n<kMaxInstances) {
+                    if (face.contact && n<capacity) {
                         strata::glint(out[n++],q,strataClock,c,r,face,bed.fill,t);
                         continue;
                     }
                     // Exposed moss inherits the original irregular green lip.
                     // Crop its source and destination equally to show the bed.
-                    if (face.open && tid>=0 && tid<48 && n<kMaxInstances) {
+                    if (face.open && tid>=0 && tid<48 && n<capacity) {
                         const float sx=float((tid%kAtlasCols)*kAtlasStride+kAtlasPadding);
                         const float sy=float((tid/kAtlasCols)*kAtlasStride+kAtlasPadding);
                         out[n++]=QuadInstance{x0,y0,x1,y0+(y1-y0)*.25f,
@@ -1892,18 +1956,18 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
                     if (bed.material != 0) {
                         QuadInstance area{x0,y0,x1,y1,0,0,0,0,0,0,0,0,0,0,0,0,0u};
                         const float glow = beds::shade(deep_air,lvl,day);
-                        const auto count = beds::illuminate(bed,area,out+n,kMaxInstances-n,glow);
+                        const auto count = beds::illuminate(bed,area,out+n,capacity-n,glow);
                         if (count != 0) beds::reflect(out[n],bounce);
                         n += count;
                         if (count != 0) continue;
                     }
-                    if (deep_air && n < kMaxInstances) {
+                    if (deep_air && n < capacity) {
                         out[n++] = QuadInstance{x0, y0, x1, y1, 0.0f, 0.0f, 0.0f, 0.0f,
                                                 .095f, .086f, .19f, .48f,
                                                 .096f, .108f, .21f, .48f, 0u};
                         beds::reflect(out[n-1],bounce);
                     }
-                    if (lvl > 0 && n < kMaxInstances) {
+                    if (lvl > 0 && n < capacity) {
                         const float ga = (static_cast<float>(lvl) / 15.0f) * 0.24f;
                         out[n++] = QuadInstance{x0, y0, x1, y1, 0.0f, 0.0f, 0.0f, 0.0f,
                                                 1.0f, 0.855f, 0.588f, ga,
@@ -1912,7 +1976,7 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
                     continue;
                 }
 
-                if (n >= kMaxInstances) break;
+                if (n >= capacity) break;
                 const int32_t sx = (tid % kAtlasCols) * kAtlasStride + kAtlasPadding;
                 const int32_t sy = (tid / kAtlasCols) * kAtlasStride + kAtlasPadding;
                 const float u0 = static_cast<float>(sx) * inv_w;
@@ -1930,7 +1994,7 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
                                         shade, shade, shade, 1.0f, 1u};
                 if (!is_lumen && bed.material) {
                     beds::reflect(out[n-1],bounce);
-                    n += beds::illuminate(bed,out[n-1],out+n,kMaxInstances-n,shade);
+                    n += beds::illuminate(bed,out[n-1],out+n,capacity-n,shade);
                 }
             }
         }
@@ -1941,14 +2005,16 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
         // 3. Foreground painter-ordered quads (flora, lamps, crystals, critters, Surveyor, darkness, rain, reticle, UI/HUD).
         // Admit up to three complete hearths. Reserve all unconsumed
         // foreground slots before expanding a descriptor, including HUD.
+        ledger.terrain=n-terrain_start;
+        const unsigned fg_start=n;
         const auto used = static_cast<size_t>(n) + frame.fg_quads.size();
-        const unsigned spare=used<kMaxInstances ? unsigned(kMaxInstances-used) : 0u;
+        const unsigned spare=used<capacity ? unsigned(capacity-used) : 0u;
         unsigned trim=std::min(3u*kHearthBudget,spare);
         unsigned flowers=extended && surveyor_tex.resident ?
             std::min(waterlight::maxFlowers,spare-trim) : 0u;
         for (const auto& q : frame.fg_quads) {
-            if (n >= kMaxInstances) break;
-            if (q.flags==2u && flowers && n+1<kMaxInstances &&
+            if (n >= capacity) break;
+            if (q.flags==2u && flowers && n+1<capacity &&
                 waterlight::backlight(out[n],q,strataClock,surveyor_tex.w,surveyor_tex.h)) {
                 ++n;
                 --flowers;
@@ -1990,6 +2056,9 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
             }
             out[n++] = combined ? foundry::scene(q) : q;
         }
+        ledger.foreground=n-fg_start;
+        ledger.instances=n;
+        if(report)*report=ledger;
         return n;
     }
 
@@ -2022,6 +2091,7 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
             return;
         }
 
+        int64_t completed_gpu_us=-1;
         if (slot.submit_in_flight) {
             const auto t_fw0 = std::chrono::steady_clock::now();
             VkResult wait_res = vkWaitForFences(device, 1, &slot.in_flight, VK_TRUE, kFrameWaitTimeoutNs);
@@ -2041,14 +2111,9 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
                         device, gpu_ts_pool, slot_idx * 2u, 2u,
                         sizeof(ts), ts, sizeof(uint64_t),
                         VK_QUERY_RESULT_64_BIT) == VK_SUCCESS) {
-                    const uint64_t mask = (timestamp_valid_bits >= 64)
-                        ? ~0ULL : ((1ULL << timestamp_valid_bits) - 1ULL);
-                    const uint64_t t0 = ts[0] & mask;
-                    const uint64_t t1 = ts[1] & mask;
-                    if (t1 >= t0) {
-                        const double gpu_ns = static_cast<double>(t1 - t0) * static_cast<double>(timestamp_period_ns);
-                        const int64_t gpu_us = static_cast<int64_t>(gpu_ns / 1000.0);
-                        last_gpu_pass_us.store(gpu_us, std::memory_order_relaxed);
+                    const auto gpu_us=elapsedGpuUs(ts[0],ts[1],timestamp_valid_bits,timestamp_period_ns);
+                    if (gpu_us >= 0) {
+                        completed_gpu_us=gpu_us;
                         ++gpu_ts_sample_count;
                         const double alpha = (gpu_ts_sample_count < 32)
                             ? (1.0 / static_cast<double>(gpu_ts_sample_count)) : 0.05;
@@ -2205,7 +2270,9 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
         selected_age_us = selected_ns >= frame.enqueue_ns ?
             (selected_ns - frame.enqueue_ns) / 1000ULL : 0ULL;
         const auto t_bq0 = std::chrono::steady_clock::now();
-        const uint32_t quad_count = buildQuadInstances(static_cast<QuadInstance*>(slot.instance_mapped), frame);
+        VistaLedger scene{};
+        const uint32_t quad_count = buildQuadInstances(static_cast<QuadInstance*>(slot.instance_mapped),frame,
+            std::min(slot.vista_capacity,device_vista),&scene);
         last_build_quads_us = static_cast<uint64_t>(
             std::chrono::duration_cast<std::chrono::microseconds>(
                 std::chrono::steady_clock::now() - t_bq0).count());
@@ -2373,6 +2440,14 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
                 std::chrono::steady_clock::now() - t_pres0).count());
         img.lifecycle.onPresentSubmitted();
         if (pres == VK_SUCCESS) {
+            // A duration belongs to the previously fenced slot. Never
+            // attribute an older sample to a second successful present.
+            last_gpu_pass_us.store(completed_gpu_us,std::memory_order_relaxed);
+            scene.peak(last_ledger);
+            scene.cpu=last_build_quads_us;
+            scene.draws=1;
+            for(const auto& active_slot:slots)scene.bytes+=active_slot.instance_bytes;
+            last_ledger=scene;
             collectTimes();
             lifecycle.onPresentResult(PresentOutcome::Success, frame.epoch);
             if (lifecycle.hasFreshVulkanProof()) fallback_reason = "none";
@@ -2448,6 +2523,9 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
                 });
                 while (lifecycle.requestEpoch() < latest_epoch) {
                     lifecycle.advanceRequestEpoch();
+                    for(auto& slot:slots)slot.gpu_ts_written=false;
+                    last_gpu_pass_us.store(-1,std::memory_order_relaxed);
+                    last_ledger={};
                 }
                 if (has_pending_atlas) {
                     atlas_cpu = std::move(pending_atlas);
@@ -2960,6 +3038,7 @@ std::string DirectVulkanRenderer::backendInfoJson() const {
                "\"display_timing_fps\":\"unmeasured\",\"fallback_reason\":\"surface_epoch_pending\"}";
     }
     auto json=state_->cached_backend_json;
+    const auto scene=state_->cached_ledger;
     const auto times=state_->published_times;
     const auto available=state_->timings_available;
     const auto peak=state_->published_query_peak;
@@ -2968,6 +3047,7 @@ std::string DirectVulkanRenderer::backendInfoJson() const {
     const auto r=times.report();
     if (!json.empty() && json.back()=='}') {
         json.pop_back();
+        scene.append(json);
         char extra[512];
         std::snprintf(extra,sizeof(extra),
           ",\"display_intervals\":{\"source\":\"%s\",\"samples\":%u,\"median_us\":%u,"

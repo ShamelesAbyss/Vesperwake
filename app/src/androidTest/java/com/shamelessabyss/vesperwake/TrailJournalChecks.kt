@@ -11,15 +11,83 @@ internal object TrailJournalChecks {
     private fun roots()=IntArray(28).apply { this[0]=RootsPanel.QUERY; this[7]=100 }
     private fun journal(p:IntArray,earth:Int=0,stone:Int=0,river:Boolean=true,upgraded:Boolean=false,
                         stores:NightStores?=null,sites:SiteSurvey?=null,session:Long=6,
-                        root:IntArray=roots(),expedition:Boolean=true):TrailJournal? {
+                        root:IntArray=roots(),expedition:Boolean=true,marks:List<HorizonMark> = emptyList()):TrailJournal? {
         val trail=IntArray(28).apply { if(expedition)this[27]=0x54524c31; this[10]=3 }
         val flow=IntArray(28).apply { if(river)this[9]=3 }
         val stock=BackpackCatalog.fromStock(earth,0,stone,0,upgraded)
-        val road=WaterRoad(trail,session,p,RootsPanel(0,root,IntArray(0),IntArray(0),flow),sites)
+        val road=WaterRoad(trail,session,p,RootsPanel(0,root,IntArray(0),IntArray(0),flow),sites,landmarks=marks)
         return TrailJournal.read(road,stock,stores,HuntGuide(road,stock))
     }
 
+    private fun horizonReports() {
+        val window=HorizonWindow()
+        val frame=IntArray(28).apply {
+            this[0]=HorizonWindow.MAGIC
+            this[1]=257
+            this[3]=(7 shl 24) or 2
+            this[4]=-103
+            this[5]=14
+            this[20]=92
+            this[21]=-6
+            this[22]=256
+            this[23]=257
+            this[25]=1
+        }
+        var calls=0
+        fun sample(t:Long,sid:Long=7,col:Int=0,epoch:Long=1)=window.sample(sid,t,col,epoch,frame[24]) {
+            calls++
+            frame.copyInto(it)
+            true
+        }
+        val before=sample(10)
+        check(before.size==2 && before[0]==HorizonMark(0,-103,14,2,false,false,-1,-1))
+        check(before[1]==HorizonMark(8,92,-6,7,false,false,1,1))
+        check(sample(15)===before && calls==1)
+        check(sample(16)===before && calls==2)
+        val book=journal(fresh(),sites=SiteSurvey(0,null,emptyList()),marks=before)!!
+        val clues=book.entries(Page.RECORD)
+        check(clues.any { "Twin firs" in it.title && "West" in it.title })
+        val cards=clues.mapNotNull { it.illustration }
+        check(cards.size==2 && cards.none { it.known || it.restored || it.home || it.socket!=0 })
+        check(clues.none { "-103" in it.text || "92," in it.text || Link.Map in it.links })
+        check(book.entries(Page.GUIDE).any { it.title=="Forked pennants" })
+        frame[24]=1
+        check("two tiles west" in sample(16).first().account())
+        frame[2]=1
+        frame[27]=1
+        val restored=sample(16,epoch=2)
+        check(restored.first().home && "gold crossbar" in restored.first().account())
+        check(restored.first().restored && "60 health" in restored.first().account())
+        val mixed=journal(fresh(),sites=SiteSurvey(0,null,emptyList()),marks=restored)!!
+        check(mixed.entries(Page.RECORD).none { "Restored" in it.title || "crossbar" in it.text })
+        check(!before.first().known && !before.first().restored)
+        frame[25]=512
+        check(sample(17,col=1)===restored)
+        frame.fill(0)
+        check(sample(18,sid=8).isEmpty())
+        val old=calls
+        check(sample(22,sid=8).isEmpty() && calls==old)
+        check(sample(1,sid=8).isEmpty() && calls==old+1)
+    }
+
     fun verify() {
+        horizonReports()
+        LandmarkPaintChecks.verify()
+        val ink=LandmarkInk()
+        for(v in 0..7) {
+            val shapes=mutableSetOf<Int>()
+            for(i in 0..8) {
+                val sign=HorizonMark(i,12,7,v,false,false,0)
+                val clue=ink.impress(sign)
+                check(shapes.add(clue.contentHashCode()))
+                val lit=sign.copy(known=true,restored=true,home=true,socket=-1)
+                check(clue.contentEquals(ink.impress(lit.forPage(false))))
+                val visited=ink.impress(sign.copy(known=true))
+                check(!visited.contentEquals(clue) && !visited.contentEquals(ink.impress(lit)))
+                check(visited.contentEquals(ink.impress(sign.copy(known=true,x=-3833,y=-45))))
+                check(clue.any { it==0xffff7151.toInt() } && clue.any { it==0xff81ffe4.toInt() })
+            }
+        }
         val press=Link.Recipe(Plan.PRESS_STONE)
         val pick=Link.Recipe(Plan.MOSSBOUND_PICK)
         for(kind in 0..3)for(earth in 0..7)for(stone in 0..4) {

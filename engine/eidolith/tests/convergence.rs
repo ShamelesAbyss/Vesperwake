@@ -459,6 +459,100 @@ fn hard_convergence_all_ten_both_gifts_and_the_complete_forge_on_one_life() {
         "541 · ten relics, both gifts and all six patterns back at spawn on tick {}",
         w.clock_ticks
     );
+    assert_eq!(w.clock_ticks, 38_485);
+
+    // One continuing expedition, including the regrown contested cap
+    // harvested above. Recover the same lamps before walking to each seam.
+    let mut pack = w.inventory;
+    for (x, y, boss, brew) in [(84, -19, 7, 97), (87, -20, 7, 97), (89, -20, 8, 98)] {
+        walk(w, x);
+        restore_seam(w, x, y, boss, brew);
+    }
+    pack[TILE_STONE as usize] -= 2;
+    pack[TILE_MOSS as usize] -= 1;
+    assert_eq!(w.inventory, pack);
+}
+
+fn restore_seam(w: &mut VesperWorld, x: i32, y: i32, boss: i32, brew: i32) {
+    assert_eq!((w.x.floor() as i32, floor(w)), (x, y));
+    assert_eq!(w.tile(x, y), w.natural(x, y));
+    let history = w.wild.history.as_ref().unwrap().encode();
+    let open = w.wild_frame();
+    assert_eq!((open[11], open[12], open[26]), (boss, 0x3ff, 85));
+    assert_eq!(open[19] >> 16, 0x4257);
+    let mut pack = w.inventory;
+    let lamps = [x - 1, x + 1];
+    for u in lamps {
+        wait(w, 1);
+        let previous = w.wild_frame();
+        assert_eq!(w.tile(u, y - 1), TILE_AIR);
+        assert_eq!(w.placement_check(u, y - 1, TILE_LUMEN), PLACE_READY);
+        assert_eq!(
+            w.place(
+                w.world_session_id,
+                w.clock_ticks as u64,
+                u,
+                y - 1,
+                TILE_LUMEN
+            ),
+            PLACE_READY
+        );
+        pack[TILE_LUMEN as usize] -= 1;
+        // A pending summon or single-lamp brew cannot carry over to
+        // a different arrangement, even when the cost is unchanged.
+        assert!(matches!(previous[26], 85 | 97 | 98));
+        assert!(!w.wild_use(w.world_session_id, previous[10] as u32, previous[26]));
+        assert_eq!(w.inventory, pack);
+    }
+
+    // A persisted, two-sided sanctuary displaces the summon but never
+    // consumes its offering. The remedy still needs a separate action.
+    let restored = |w: &VesperWorld| {
+        assert!(lamps.iter().all(|&u| w.is_placed_lumen(u, y - 1)));
+        let p = w.wild_frame();
+        assert_eq!((p[0], p[19] >> 16), (0x574c4431, 0x4257));
+        assert_eq!((p[11], p[12], p[16], p[26]), (0, 0x3ff, 0, brew));
+        assert_eq!(p[15], if x == 87 { 7 } else { 4 });
+        assert_ne!(p[19] & (1 << 13), 0);
+        assert_eq!(p[19] & (1 << 14), 0);
+    };
+    restored(w);
+    reopen(w);
+    restored(w);
+    assert_eq!(w.inventory, pack);
+    act(w, brew);
+    let item = if brew == 97 { TILE_STONE } else { TILE_MOSS };
+    pack[item as usize] -= 1;
+    assert_eq!(w.inventory, pack);
+    let treated = w.wild_frame();
+    assert_eq!(treated[16], brew);
+    assert!(!w.wild_use(w.world_session_id, treated[10] as u32, brew));
+    reopen(w);
+    assert_eq!(w.inventory, pack);
+
+    // Recover both lights, reopen and actually enter a rematch. Withdrawing
+    // before claiming must leave every offering and first-win reward intact.
+    for u in lamps {
+        assert!(w.is_placed_lumen(u, y - 1));
+        mine(w, u, y - 1);
+        pack[TILE_LUMEN as usize] += 1;
+        assert_eq!(w.inventory, pack);
+    }
+    reopen(w);
+    let again = w.wild_frame();
+    assert_eq!((again[11], again[12], again[26]), (boss, 0x3ff, 85));
+    act(w, 85);
+    wait(w, 7);
+    let warning = w.wild_frame();
+    assert_eq!((warning[11], warning[14], warning[26]), (boss, 1, 90));
+    act(w, 90);
+    reopen(w);
+    assert_eq!(w.inventory, pack);
+    assert_eq!(w.wild.history.as_ref().unwrap().encode(), history);
+    assert_eq!(w.roots_frame(5)[16..18], [0b111111 << 19, 0b11 << 21]);
+    println!(
+        "541 · seam {x},{y} · remedy {brew} · recovered both lamps and reopened rematch {boss}"
+    );
 }
 
 fn gallery(w: &mut VesperWorld, y: i32) {

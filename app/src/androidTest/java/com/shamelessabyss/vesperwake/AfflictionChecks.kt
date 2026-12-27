@@ -140,6 +140,24 @@ internal object AfflictionChecks {
                 both[22]=0
                 check("before brewing" in road(both).status().orEmpty())
             }
+            if(lamp==1) {
+                val well=single.copyOf().apply {
+                    this[15]=4;this[19]=this[19] or 8192;this[23]=6
+                    this[12]=31 or (1 shl (5+local))
+                }
+                check(SeamGarden.restored(well) && road(well).prompt()=="Dawnwell")
+                check("60s" in road(well).status().orEmpty())
+                check(!encode(well).contentEquals(encode(single)))
+                encode(well,46)
+                for((word,value) in listOf(14 to 2,25 to 61,23 to 5,22 to 0,15 to 3,19 to single[19])) {
+                    check(!SeamGarden.restored(well.clone().apply {this[word]=value}))
+                }
+                well[24]=3;well[15]=7;well[12]=1023;well[23]=8;well[22]=17
+                if(local==2)well[19]=well[19] or 0x8000
+                check(SeamGarden.contested(well) && road(well).prompt()=="Twinroot Dawnwell")
+                check(SeamGarden.bearingTarget(well)==0 && "90s" in road(well).status().orEmpty())
+                encode(well)
+            }
             both[15]=3
             check(SeamGarden.contested(both) && "Contested" in road(both).prompt())
             check(!encode(single).contentEquals(encode(both)))

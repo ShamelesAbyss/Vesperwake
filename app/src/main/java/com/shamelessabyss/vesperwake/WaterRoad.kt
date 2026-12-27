@@ -78,7 +78,8 @@ private val fauna=arrayOf(
 /** Immutable per published frame. The Rust v1 contract owns all decisions. */
 internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntArray?=null,
                         val scenery:RootsPanel?=null,sites:SiteSurvey?=null,
-                        val ember:EmberWindow?=null) {
+                        val ember:EmberWindow?=null,
+                        val landmarks:List<HorizonMark> = emptyList(),val house:Homestead?=null) {
     // Keep scenery and river telemetry on screen during combat. Only the
     // action surface changes ownership while the boss controls the strip.
     val sites=if(wild?.getOrNull(24)==3)sites?.convergence else sites
@@ -271,6 +272,7 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
         4->if(p[8]==89)"Quiet   /   Claim relic" else "Return to core"
         5->"Fallen   /   Chime kept"
         else->when {
+            SeamGarden.restored(p)->if(SeamGarden.contested(p))"Twinroot Dawnwell" else "Dawnwell"
             SeamGarden.contested(p)->if(SeamGarden.echo(p))"Contested Nullbloom" else "Contested Rot"
             SeamGarden.sheltered(p)->if(SeamGarden.echo(p))"Quiet Choir" else "Wax garden"
             SeamGarden.present(p)->if(SeamGarden.echo(p))"Nullbloom seam" else "Gilded seam"
@@ -347,6 +349,7 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
         p[25]>60 && p[23]==6->"Sundering   /   Ascension"
         p[20]<0->"Sand shifting / wait"
         slot(4)==99->SeamGarden.name(p[24])+"   /   Chime ready"
+        SeamGarden.restored(p)->if(SeamGarden.echo(p))"Dawnwell   /   Silver echo" else "Dawnwell   /   Golden wax"
         SeamGarden.sheltered(p)->if(SeamGarden.echo(p))"Quiet Choir   /   Resonator" else "Golden sanctuary   /   Living wax"
         skyNotice && p[11]==0->windGuide()
         p[8]==96->if(p[11]==7)"Nullbloom / lamp seals" else "Gilded Rot / lamp seals"
@@ -570,7 +573,12 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
         a[10] in 1..20 -> a[10]
         else -> 1
     }
-    private fun deepBackdrop(cy:Double)=if(horizon!=null) horizon in 21..23 else expedition && cy>a[16]+1.0 && a[10] in 21..23 &&
+    internal fun surfaceVisible(y:Double)=expedition && regionId in 1..8 && skyRegion(y) in 1..8
+    internal val wheelRunning get()=scenery?.river?.let {
+        it.size==28 && it[0]==RootsPanel.QUERY && it[9] in 1..4 && it[14]>0
+    }==true
+    internal val trailSilhouetteX:Int? get()=if(expedition && a[2]!=0)a[3] else null
+    internal fun deepBackdrop(cy:Double)=if(horizon!=null) horizon in 21..23 else expedition && cy>a[16]+1.0 && a[10] in 21..23 &&
             a[25]==a[10]-20 && a[26]==a[25]
 
     fun distant(b:LumenQuadBatch,width:Int,height:Int,cx:Double,cy:Double,u:Float,day:Float,
@@ -640,7 +648,7 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
     // A private LUMEN command, expanded on the native worker before terrain.
     // Frame-local world coordinates only. No calls back into a live session.
     fun verge(b:LumenQuadBatch,sky:SkyTransit,mx:Float,my:Float,cx:Double,cy:Double,u:Float,
-              left:Int,top:Int,cols:Int,rows:Int,tiles:IntArray,seed:Long,tick:Long){
+              left:Int,top:Int,cols:Int,rows:Int,tiles:IntArray,seed:Long,tick:Long,mist:Int=2){
         if(wild==null || u<=0f || cols<=0 || rows<=0 || tiles.size/cols<rows)return
         val surface=a[16]
         // SkyTransit has already sent the dedicated native deep command.
@@ -653,8 +661,8 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
         }
         // A thin, uneven veil above the far wood. Do not layer another
         // skyline over the panorama, and keep movement in world space.
-        val mist=sky.mistTint(cy)
-        if(b.artReady && mist ushr 24!=0){
+        val veil=SurfaceAtmosphere.mistTint(sky.mistTint(cy),mist)
+        if(b.artReady && veil ushr 24!=0){
             val offset=(cx*.12).toFloat()
             val first=floor((offset-mx/u)/18f).toInt()
             for(i in first..first+5){
@@ -663,7 +671,7 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
                 if(x>=mx*2 || x+u*11f<=0)continue
                 val y=my+(sky.mistLine-cy).toFloat()*u-(2.3f+key%6*.41f)*u
                 b.fen(FenArt.MIST,((tick/13+key)%6).toInt(),x,y,9f*u,1.52f*u,
-                    mist,i%2==0)
+                    veil,i%2==0)
             }
         }
         // Reserve the mill and real stumps, saplings or

@@ -26,6 +26,7 @@ struct Roof {
     std::array<float,129> cuts{};
     std::array<float,128> deep{};
     int columns=0;
+    float reciprocal=0;
 
     bool project(const Exposure& field,float unit,float h) noexcept {
         if (!field.levels || field.cols<1 || field.cols>128 || field.rows<1 || field.rows>128 ||
@@ -33,6 +34,7 @@ struct Roof {
             !std::isfinite(field.x) || !std::isfinite(field.y) ||
             std::abs(field.x)>20000000.f || std::abs(field.y)>20000000.f) return false;
         columns=field.cols;
+        reciprocal=1.f/unit;
         bool any=false;
         for (int c=0;c<columns;++c) {
             cuts[c]=std::floor(field.x+c*unit);
@@ -50,9 +52,13 @@ struct Roof {
     }
 
     float below(float left,float right,float h) const noexcept {
-        const auto end=cuts.begin()+columns+1;
-        const int first=int(std::upper_bound(cuts.begin(),end,left)-cuts.begin())-1;
-        if(first<0 || first>=columns || right>cuts[columns]) return h;
+        if(!columns || left<cuts[0] || left>=cuts[columns] || right>cuts[columns])return h;
+        // All columns have the same unrounded width. Estimate directly,
+        // correcting against the exact snapped cuts at fractional pitches
+        // and near distant coordinates where the float may lose a pixel.
+        int first=std::min(int((left-cuts[0])*reciprocal),columns-1);
+        while(first>0 && left<cuts[first])--first;
+        while(first+1<columns && cuts[first+1]<=left)++first;
         float result=deep[first];
         for(int c=first+1;c<columns && cuts[c]<right;++c)
             result=std::max(result,deep[c]);
@@ -66,11 +72,14 @@ struct Roof {
 // only stencil. A real light and a lit actor still render over this plane.
 template<class Scene,class Hash>
 void galleries(Scene& sky,Hash hash,const Exposure& field,float u,
-               unsigned region,unsigned spare) noexcept {
+               unsigned region,unsigned spare,bool expanded=false) noexcept {
     if (region>5 || spare<16) return;
     Roof roof;
     if(!roof.project(field,u,sky.h))return;
-    const auto end=sky.count+std::min(kLimit,spare);
+    // Keep the legacy 292 cap on the base tier. Larger views use the
+    // actual remaining allowance, still bounded by the same geometry.
+    const auto end=sky.count+(expanded ? spare : std::min(kLimit,spare));
+    bool admitted=true;
     const bool copper=region==2 || region==5;
     const bool frost=region==1 || region==4;
     const unsigned haze=copper ? 0xbea47775 : frost ? 0xbe8ca4cb : 0xce619faa;
@@ -80,12 +89,16 @@ void galleries(Scene& sky,Hash hash,const Exposure& field,float u,
     // A stroke crossing two surface heights starts below both. A missing
     // edge may trim the background but can never put a root in the sky.
     auto wash=[&](float l,float y,float r,float b,unsigned ink,unsigned shade) {
-        if(sky.count>=end)return;
         l=std::max(std::floor(l),0.f);
         r=std::min(std::floor(r),sky.w);
-        if(l>=r)return;
+        if(l>=r) {++sky.culled;return;}
         const float top=std::max(y,roof.below(l,r,sky.h));
-        if(top<b)sky.wash(l,top,r,b,ink,shade);
+        if(admitted && sky.count<end) {
+            sky.wash(l,top,r,b,ink,shade);
+            return;
+        }
+        if(top>=sky.h || b<1 || std::floor(top)>=std::floor(b))++sky.culled;
+        else ++sky.deferred;
     };
     auto grade=[&](float x) {
         // Interpolate adjacent grades so a one-tile step doesn't snap
@@ -103,12 +116,13 @@ void galleries(Scene& sky,Hash hash,const Exposure& field,float u,
     auto plane=[&](float period,float gain,unsigned salt,auto&& draw) {
         const float travel=sky.eye*gain;
         const int first=int(std::floor((travel-sky.w/(2*u))/period));
-        for(int i=-1;i<=9 && sky.count<end;++i) {
+        for(int i=-1;i<=9;++i) {
             const int j=first+i;
             const unsigned key=hash(unsigned(j)*0x8da6b343u ^ sky.seed ^ salt);
             const float x=sky.w*.5f+((j+.12f+.035f*(key%11))*period-travel)*u;
             const float span=period*u;
             if(x+span<0 || x-span>sky.w) continue;
+            admitted=true;
             draw(x,span,grade(x),key);
         }
     };
@@ -137,7 +151,8 @@ void galleries(Scene& sky,Hash hash,const Exposure& field,float u,
             const float top=base-u*(high*high*(1.3f+.19f*(k%8))+bend);
             wash(left,top,left+step,base+u*5,0xd4334267,0x0d16172e);
         }
-        if(spare>=164) {
+        {
+            admitted=spare>=164;
             const float beam=x+span*.31f;
             const float line=base-u*1.5f;
             wash(beam-.43f*u,y,beam+.42f*u,line,0x007ecade,lip);
@@ -147,7 +162,6 @@ void galleries(Scene& sky,Hash hash,const Exposure& field,float u,
         }
     });
 
-    if(spare<90)return;
     // Fluted pillars open into unequal, overhanging shoulders. Some
     // spurs extend down to the foot and others end in a sharp fang.
     auto piers=[&](bool finish) {
@@ -157,7 +171,7 @@ void galleries(Scene& sky,Hash hash,const Exposure& field,float u,
             const float radius=span*(.06f+.009f*((k>>3)%5));
             const float lean=d*u*(.22f+.15f*((k>>5)%4));
             const float extent=(foot-y)*(.76f+float((k>>8)%5)*.051f);
-            if(sky.count+(finish ? 5u : 8u)>end)return;
+            admitted=spare>=90 && sky.count+(finish ? 5u : 8u)<=end;
             if(!finish && k%3u)
                 wash(x-radius*.71f,y,x+radius,foot+u*6,0xff272642,0x00353c58);
             for(int i=finish ? 2 : 0;i<7;++i){
@@ -171,7 +185,8 @@ void galleries(Scene& sky,Hash hash,const Exposure& field,float u,
                 if(finish) wash(left,top,left+half*.48f,bot,0xb52a304d,blue);
                 else wash(left,top,right,bot,0xfd201b36,0xf6252141);
             }
-            if(finish || spare<138 || sky.count+6>end)return;
+            if(finish)return;
+            admitted=admitted && spare>=138 && sky.count+6<=end;
             wash(x-radius*2.34f-lean,foot+2.4f*u,x+radius*2.34f-lean,foot+8*u,0xee1d1e33,0x00252542);
             for(int i=0;i<5;++i) {
                 const float mid=x-lean*i*.43f;
@@ -186,7 +201,7 @@ void galleries(Scene& sky,Hash hash,const Exposure& field,float u,
     // Narrow calcite teeth and a few twisting rootlets hang from the
     // near rim. A moving drop remains dimmer than a collectible glint.
     plane(spacing*.85f,.91f,0x2398bu,[&](float x,float span,float y,unsigned k){
-        if(sky.count+14>end)return;
+        admitted=spare>=90 && sky.count+14<=end;
         const float drop=y+u*(2.7f+float(k%9)*.25f);
         const float kink=(k&1u) ? .14f*u : -.14f*u;
         const unsigned root=frost ? 0xe42f3860 : 0xe439293d;

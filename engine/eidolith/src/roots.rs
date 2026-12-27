@@ -2,6 +2,7 @@
 //! Query pages are snapshots only. A page's input revision binds the action to
 //! the session, location and offered choices. Time-dependent legality is rechecked.
 use crate::{drift::Drift, grove::Grove, hearth::Hearth, vesper_world::VesperWorld};
+mod horizon;
 pub const RRT1: i32 = 0x52525431;
 #[derive(Clone, Debug, Default)]
 pub struct Roots {
@@ -140,6 +141,9 @@ impl VesperWorld {
             96 => return self.grove_view_key(),
             97 => return self.prepare_fringe(),
             98 => return self.waypoints(),
+            119 => return self.horizon_frame(),
+            120 => return self.home_profile(),
+            121 => return self.mining_receipt(),
             99 => return self.cord_page(),
             100 => return self.blight_page(),
             101 => return self.watch_frame(),
@@ -149,7 +153,11 @@ impl VesperWorld {
             106 => return self.family_frame(),
             108 => return self.bond_frame(),
             109 => return self.flight_frame(),
+            113 => return self.market_reading(),
+            111 => return self.room_page(),
             110 => return self.commission_page(),
+            117 | 118 => return self.platform_view(page),
+            112 | 114..=116 | 192..=212 => return self.architect_page(page),
             128..=191 => return self.grove_view_page((page - 160) * 4),
             _ => return p,
         }
@@ -210,6 +218,7 @@ impl VesperWorld {
             return false;
         }
         let page = match v {
+            278 => 112,
             275..=277 if rune == 0 => 110,
             274 if rune == 0 => 108,
             273 if rune == 0 => 106,
@@ -226,7 +235,7 @@ impl VesperWorld {
             _ => return false,
         };
         let p = self.roots_frame(page);
-        let offered = if matches!(page, 106 | 108) {
+        let offered = if matches!(page, 106 | 108 | 112) {
             p[3] == v
         } else if v == crate::kit::LOADOUT {
             // The full kit must match the observed index before validating fit.
@@ -256,6 +265,7 @@ impl VesperWorld {
             106 => self.raise_young(&p),
             108 => self.quiet_visit(&p),
             110 => self.commission_use(&p, v),
+            112 => self.architect_use(&p, rune),
             _ => self.hearth_use(v),
         };
         if ok {
@@ -276,6 +286,7 @@ impl VesperWorld {
         self.grove_tick();
         self.drift_tick();
         self.river_tick();
+        self.refuge_pulse();
         if self.roots.hearth.hp <= 0 {
             self.wild.hunt = None;
             self.lift_ticks = 0;

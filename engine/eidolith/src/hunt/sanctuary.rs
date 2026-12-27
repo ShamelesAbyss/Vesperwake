@@ -7,6 +7,10 @@ use crate::worldforge::watershed::COSMO_RIVER;
 const SEAM: i32 = 0x4257_0000;
 const OPEN: i32 = 5;
 
+pub(super) fn dawnwell(p: &[i32; 28]) -> bool {
+    p[19] >> 16 == SEAM >> 16 && p[25] <= 60 && matches!(p[15], 4 | 7)
+}
+
 impl VesperWorld {
     // Same exposure as field_shelter: a wall can cut the path to the lamp.
     pub(super) fn resonator_offset(&self, x: i32, y: i32) -> Option<i32> {
@@ -21,6 +25,14 @@ impl VesperWorld {
                 None
             }
         })
+    }
+
+    // Root the sanctuary in terrain the player can take apart. Light can
+    // cross one open square but not a wall. A natural glow is never a post.
+    fn second_post(&self, x: i32, y: i32) -> bool {
+        // resonator_offset always chooses the west side first.
+        self.is_placed_lumen(x + 1, y - 1)
+            || (self.tile(x + 1, y - 1) == TILE_AIR && self.is_placed_lumen(x + 2, y - 1))
     }
 
     pub(super) fn publish_seam(&self, x: i32, y: i32, p: &mut [i32; 28]) {
@@ -85,6 +97,17 @@ impl VesperWorld {
         if p[24] == 3 && p[25] <= 60 {
             p[15] = if contested { 3 } else { 0 };
         }
+        // Idle word 15 has a two-bit local crossing (0 or 3). Preserve
+        // Sundering's signed coordinate and never repurpose a duel timer.
+        if mature
+            && p[23] >= 6
+            && p[25] <= 60
+            && self.wild.tools & 1 != 0
+            && lamp.is_some_and(|dx| dx < 0)
+            && self.second_post(x, y)
+        {
+            p[15] |= 4;
+        }
         if self.wild.tools & 1 != 0 && lamp.is_some() && p[16] == 0 && matches!(p[26], 0 | 94) {
             // Reserve the corresponding offering even on old slots whose
             // only moss was meant for a return visit to the Honey Saint.
@@ -109,10 +132,24 @@ impl VesperWorld {
         }
         let item = if v == 97 { TILE_STONE } else { TILE_MOSS };
         self.inventory[item as usize] -= 1;
-        if v == 98 {
+        let restored = dawnwell(p);
+        if v == 98 || restored {
             self.roots.hearth.hp = (self.roots.hearth.hp + 20).min(100);
         }
-        let seconds = if p[19] & (1 << 13) != 0 { 45 } else { 30 };
+        // A paired garden adds a brief impact ward. Keep a longer spell
+        // intact. The ward and the normal remedy are both temporary.
+        let seconds = if restored {
+            self.wild.action.ward = self.wild.action.ward.max(480);
+            if p[22] & 16 != 0 {
+                90
+            } else {
+                60
+            }
+        } else if p[19] & (1 << 13) != 0 {
+            45
+        } else {
+            30
+        };
         self.wild.remedy = Some((v, self.clock_ticks.saturating_add(seconds * HZ)));
         self.wild.pulse = 48;
         true

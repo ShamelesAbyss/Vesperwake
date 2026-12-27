@@ -2,7 +2,13 @@
 
 ## APOTHEOSIS progress ledger
 
-**Current checkpoint** · [Hearth 0.0.28](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.28) is stable. [Source](https://github.com/ShamelesAbyss/Vesperwake/commit/95d804fe3429fffab8d693d9280fe8294120d475) · [Signing](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52103725718) · [Signed upgrade from Glasswake](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52104604450). Local, public and Drive ARM64 SHA-256 is `3c9ae14bfbc136d29e0f52868faf931a23ca67025013891a1105c4a6a6426e8e`. [AION integration and limits](aion.md) · EIDOLITH `2fd856309ec4ab59da8cbd4d62896404790d1c62`.
+**Current checkpoint** · [Kinroot 0.0.29](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.29) is stable. [Source](https://github.com/ShamelesAbyss/Vesperwake/commit/4f89fa6b56909f5637d2e5ccd2dab2ce16230c85) · [Signing](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52110392662) · [Signed upgrade from Hearth](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52111300689). Local and public ARM64 SHA-256 is `96288fc92852c1aa091c8892586af46af3cdff32f8b8f702d6b1826e16d28998`. [AION integration and limits](aion.md) · EIDOLITH `2fd856309ec4ab59da8cbd4d62896404790d1c62`.
+
+[PR 226](https://github.com/ShamelesAbyss/Vesperwake/pull/226) passed 39 checks. Android 14 upgraded two signed builds in place, reviewed House plan and reopened two expeditions. Android 15 exercised the two grazer routes on the same source tree. See the [release record](../release/v0.0.29.md).
+
+### Hearth · milestones and evidence
+
+[Hearth 0.0.28](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.28) was the previous release. [Source](https://github.com/ShamelesAbyss/Vesperwake/commit/95d804fe3429fffab8d693d9280fe8294120d475) · [Signing](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52103725718) · [Signed upgrade from Glasswake](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52104604450). Local, public and Drive ARM64 SHA-256 is `3c9ae14bfbc136d29e0f52868faf931a23ca67025013891a1105c4a6a6426e8e`. [AION integration and limits](aion.md) · EIDOLITH `2fd856309ec4ab59da8cbd4d62896404790d1c62`.
 
 [PR 222](https://github.com/ShamelesAbyss/Vesperwake/pull/222) passed 40 checks. Signed Android 14 preserved two saves across the upgrade and captured the guide and shop. The separate Android 15 journey exercised the household trade and reload. See the [release record](../release/v0.0.28.md).
 
@@ -59,6 +65,71 @@
 - At this checkpoint 645 Rust tests, 15 extended checks, 20 FFI tests, strict Clippy and 184 older save comparisons passed. The combined Android app and instrumentation compiled and five host suites passed. Still pending are the hosted seed 50 animal and seed 541 room journeys, actual release artifact qualification and sustained Android measurements.
 
 - `d3ef2be6` follows the legacy Forge and Fatebound Gilded Rot histories on Tiny 50. The pre-arrival quote at tick 986 failed without spending. A fresh Plant spent one seed. Pruning the mature tree cost one wear and paid two moss, once. Both host routes reopened twice, retaining ten timber and trust 20. Kotlin compilation and WLF1 replay passed. Check the two KINROOT_COPPICE_PASS records and the Classic journey on Android before promotion.
+
+### Dawnwell · light after Ascension
+
+- Development integration `963f42eb` includes Kinroot and `f9b303d9`. After six seals and a local victory, place two ordinary removable Lumen lamps to restore the seam. The brew restores up to 20 life and grants eight seconds of protection. Check the one-minute interval and the longer post-ending interval.
+- Tiny seed 541, Hard Convergence, one life. The local 38,485-tick journey passes ten bosses and both gifts, returns to three sites, lights and brews, takes the lamps back, summons and reopens. The combined tree passed 646 Rust tests, 15 extended checks, 20 FFI tests, 184 legacy save comparisons, strict Clippy, Android compilation and five host suites. Signed Android qualification is still pending.
+- Continue with freeform building alongside the optional illustrated planner, custom housing, the contextual interaction wheel, dedicated trading and compact field notices. Keep the world, inventory and settlement payments on the authoritative Rust path.
+
+### Hearthwright · free building and contextual controls
+
+Development branch `astra/apotheosis-build31`. Staged after Dawnwell, pending the signed upgrade journey.
+
+- Open Pack → Build. Draw individual cells or a run, pick a pattern from twelve layouts or keep the illustrated house planner. Rust checks each edit against world state and resources and rejects stale revisions. Custom enclosures can qualify as housing. A house alone does not grant a merchant or free supplies.
+- The ordinary HUD keeps the field clear. Hold for a wheel of favorites, open the drawer for professions or select Trail for timed guidance. Active encounters keep their actions. The market quotes stock and cost before purchase, then reads the Rust receipt. Similar gains coalesce and persist in the Journal.
+- Pause → HUD style sets belt slots, scale, visibility, empty space, prompts, notices and map opacity for the current control layout. Hiding the belt preserves its contents. The first tap wakes it safely.
+- Host checks include a cold reload after over 2,200 paid edits, large custom housing, quote freshness and layout tests. Android sources and instrumentation compile. API 34 host UI tests exercised the belt, cooldown, wake tap, wheel and merchant panels. Still needed on installed Android are the complete builder journey, drag and multi-touch checks, incremental upgrade and reopening. More slopes, roof shapes and interior furnishings remain open.
+
+### Highwater · AEGIS and two landscapes
+
+Development branch `astra/apotheosis-vista32`. Inherits Hearthwright. See the [budget audit, Vulkan images and test instructions](vista.md). These images are offscreen production shader output. The later branches still need versioned qualification in order.
+
+- Separate compact and wide graphics profiles, live rain and distant mist controls, graduated recovery, extra safeguards for memory, heat, frame preparation and terrain work. The Field report shows active scenery, instance capacity and draw calls. SkyTransit keeps the shared region during interrupted crossings. In an A/B to C/B reversal the 46% shared region previously disappeared for 41 frames at 60 Hz. It disappeared for zero in the corrected host replay. Isolated column pulses started zero extra panoramas across the 240-tick fixture.
+- Five tiers of distant architecture, ridges, clouds, woodland and underground light. Low retains original geometry. CPU Vulkan readbacks agree before and after merging adjacent spans. The stress fixture passed with full input planes, the last HUD sentinel, both skies and a reduced allocation. The adapter passed 655 Rust tests, 15 extended checks, 184 legacy save comparisons, Clippy and 20 FFI tests.
+- [Twinroot 0.0.26](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.26) is the latest verified public baseline for this branch. Public ARM64 SHA-256 `8c17754f4cffafbed6ddefa5eec4517ded1a189f7e9247cb46d8304b823ab1c8`. [Glasswake review](https://github.com/ShamelesAbyss/Vesperwake/pull/219) carries the release history and pins that download. Reconcile these ledger entries on promotion.
+- Remaining checks include integrated Android workflows and signed upgrades of each branch, dense settlements, all afflictions, effect-heavy combat and thermal endurance. Keep native gameplay proof separate from host timing and Vulkan background probes.
+
+### Timber · platforms, bridges and mining leads
+
+- `bc3f418c` keeps confirmed mineral receipts and links workshop needs to the field journal. `486c2dd3`, `e3719d4a` and `a90476ef` add single-board platforms, bridge and stair plans and their render window on top of Highwater. The world still owns collision, price and refunds. The older three-tile Camp action remains available.
+- At the Build desk use a platform brush or plan a stair. Placing one uses one timber. Reclaiming a real board refunds it once. VBP2 shares platform plans. The existing save record holds the planks. RRT1 pages 114–116 extend the quote and pages 117–118 cover the outer board strips. ARM64 and instrumentation compiled. The signed Android build and actual seed 541 debit and reclaim journey remain pending.
+- The integrated tree passed 657 Rust tests, 15 expanded tests, 184 historical save comparisons, 20 FFI tests, Clippy and 14 host UI suites. The checkerboard pressure fixture used 896 records. A full 64 by 28 field merged into 56. Preserve the 640 early, 1536 encounter and 1024 HUD reserves. Recheck the final assembled APK and the updated HUD navigation from Highwater before promotion.
+
+### Horizon · a flag you can reach
+
+- On `b7b8ed92`, ARM64 release assembly, lint, the core checks and Android compilation completed 113 Gradle tasks. [Android 15 Classic](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52093973579/job/161079110931) ran the same tree. All 22 capture digests matched. Native seed 541 reported 133 for both landing and X69 flag masks and no early discoveries. Its separate platform test paid one timber, captured a board and refunded one. These are test-build results. A host probe ran 600,000 HZN1 reads across six seeds with byte-identical saves and cold reopens.
+- Compact Android 35 lost Kit during the long Gear preview. `2837c7a0` resets the drawer deadline at resume and checks the same bow stays worn without reselecting Kit. Another compact test failed to see movement after a restart. `38e9c34b` waits for a live neutral Vulkan frame before injecting movement. Repeat both Android checks on the revised tree.
+
+- [The three landscape layers, route and controlled Vulkan comparisons](horizon.md). Development after Timber. Only forked flags point to real locations. The eight surface climates have 16 skyline variants, bank remnants use the native VRG1 habitat survey, and the seven deep regions have 14 new background silhouettes. AION remains pinned. No new save object or terrain version.
+- `5363c72e` and `0fd42e4c` use the nine original Atlas stops. Four refuge lamps are ordinary paid blocks. The home crossbar follows the actual designated cabin. `580adb45` connects bearings to Field notes. The wheel must follow current River RPM, even after the aqueduct is restored. Keep the gold ground mark aligned to the center column at every zoom. The off-center flag pole is decorative.
+- 659 Rust tests, 15 extended tests, 184 historical comparisons, 20 FFI tests, strict Clippy, ARM64 Rust build, 16 host UI groups and a separate eight-climate regional fixture passed. Ordinary and sworn routes on 142, 12, −905 and holdout 8 reached all nine sites with 72 cold decodes. Lamp costs, HP and damaged-home behavior were exercised in separate fixtures. The field telemetry counts prepared quads. Neither the host tests nor the gallery prove phone performance.
+- Verify the final Android assembly, sanitizers and in-app paths. Check `HORIZON_JNI_PASS` and `PLATFORM_JNI_PASS` in the Classic journey, native frames on both screen sizes, journal and map directions, and a real upgrade before promoting. Next extend inhabitable spaces, affliction-specific regional traces and player-built skyline recognition beyond the marked refuges.
+
+### Mason · discover a plan and build it
+
+- [Drawings and routes](horizon.md). The nine original WAY1 bits are the complete entitlement record. The default preview consumes no items. FIT1 in the build header aligns a drawing, a dry footing or the shore panels. The four refuge floor marks stay fixed on a temporary platform. Free construction and one-piece payment still own the final geometry.
+- On the initial build the 661 Rust checks, 15 extended checks, 20 FFI checks, 184 legacy save comparisons and strict Clippy passed. The local ARM64 release assembly completed 113 Gradle tasks and 17 host UI groups passed. The Tiny 12 and 50 fixtures spend the actual timber and Lumen. The scaffold alignment fix in `1754e2f4` separately passed all four targeted cases.
+- `8d71c948` adds an Android journey for Tiny 21. From X45 follow the west pennant to the Fir bough lodge. At tick 615 it is still a clue. At 616 the journal receives one alert. At 656 the 20-cell bill is visible with nothing spent. The test closes the native runtime and returns after a walk east. Look for `MASON_JNI_PASS` before claiming an Android pass.
+- `41f3808a` pans the approach cue using the world position. `c17fc875` draws afflicted and mended scenery from WLD1. In 5,400 controlled views covering all 15 tag combinations the low tier was unchanged. At 8,192 records, host median prep rose from 77 to 79.4 microseconds with 82.5 more quads per sampled frame. These fixtures do not measure the Fold.
+
+### Haven · registered homes and the chamber below
+
+- [Actual roof records and chapel studies](horizon.md). Only the registered, sound surface home enters the projection. `f528d726` preserves the full landmark allowance before offering the house. On each of 101 samples of 128 native queries, the host median was 3.232 μs for 12 edits and 6.162 μs for an index padded to 8,192. The respective 95th percentiles were 3.385 and 6.407 μs. No GPU, JNI or device timing is included.
+- Tiny 541 uses two trees, the shop and ordinary cabin commands. After Wick, Ivy and Bran, the bank still has 29 lamps and the player has 249 copper. A roof lamp takes the player's three lights down to two. Reopen, walk west for 180 ticks and check that the house is to the east. Host Rust and Kotlin replays passed. On Android, look for `HOM1_JNI_PASS` in addition to the trade checks.
+- `7b7c631d` and `a2b7829a` project the discovered chamber onto visible dry stone. In Tiny 12 the held-pick route to the third chamber reached row 64 on column 267. HZN1 reports the mouth at row −6. The chamber check needs WAY1. The art responds to Chime and seal state. It adds no hidden items or destination flags.
+- 661 host Rust tests and 184 save comparisons passed. The integrated Kotlin tests passed for 17 UI groups plus both rendering harnesses. Check the signed upgrade and hosted Android walks separately. Open work includes larger inhabited interiors, routes into other caverns and in-game capture across the full day and weather matrix.
+
+### Quay · fishing receipts
+
+- On [Horizon’s Android Supper run](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52096171332) the accessible bank text included the correct purse, but the visible hint after reloading only asked for bait. The quiet bank status now includes the Rust wallet total. Bites, line timing and coast prompts still take precedence. No new touch surface or transaction.
+- Check both receipt-coins and reopened-coins on seed 12 for 125 copper, no moss and one Lumen. Keep the original 1B 25C denomination assertion alongside the visible status. The suite must exercise the first compact screen and the second layout after reopening.
+
+### Horizon integration · 0.0.30 in development
+
+- The integration branch joins Kinroot with Dawnwell through Peal. The gameplay branch numbers are work identifiers. Review [#225](https://github.com/ShamelesAbyss/Vesperwake/pull/225) and the [landscape evidence](horizon.md). Production qualification remains separate and must start from the public Kinroot package.
+- 663 Rust checks, 15 extended journeys, 20 FFI tests, Clippy and both 92-save comparisons passed on Quay. Its ARM64 assembly and lint passed. A known room and its two paid Lumen edits power both the chamber and the distant roof signal. Reading a plan, hearing the bell or opening the map spends nothing.
+- The receipt tests from the production branch remain alongside the quiet field strip. The camping test retains both the inline quote and sheet controls. The rendering branch adds weather response at the high tiers. Recheck the combined application and the native Tiny 142 input tape before release.
 
 ### Deferred hardware validation
 
@@ -220,6 +291,21 @@ Keep this branch isolated from Starweave and Drystone qualification. The correct
 | Missing | Cross-device Continental restore, sustained regional spread, full endgame coverage | Do not restore old oaths or duplicate Hero identities. |
 | Blocked on hardware | Physical 120 FPS, thermals, audio and haptic feel | Host and emulator results do not establish these. |
 | Next | Continue world progression, field targeting and equipment depth | Preserve one Rust simulation and both dedications. |
+
+## Horizon · development evidence
+
+- [Horizon #221](https://github.com/ShamelesAbyss/Vesperwake/pull/221) passed 37 checks. Read [the gallery and route ledger](horizon.md) for the distinction between scenic families and the nine real destinations.
+- [Mason #223](https://github.com/ShamelesAbyss/Vesperwake/pull/223) adds nine recoverable plans. Android 15 verified the walk to Moonfir, one discovery, an unpaid 20-cell drawing and a native cold reopen.
+- [Haven #224](https://github.com/ShamelesAbyss/Vesperwake/pull/224) projects paid cabin changes. ARM64 assembly and lint passed locally. Quay adds a bank balance and links two placed lamps to the Honey Saint. Mason and Haven passed 35 and 32 checks respectively.
+- [Peal #225](https://github.com/ShamelesAbyss/Vesperwake/pull/225) at `badca5b7` ran the [Android 15 Classic journey](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52104819501). Tiny 142 reached floor 76. The two lamps, cold restart and reclaim reported 6 → 5 → 4 → 4 → 5 Lumen. All 22 capture checksums matched. A separate Bloom capture had the previous bolt in frame. Test change `15868ed0` awaits four native presentations at the held tick with the same pixel thresholds and timeout.
+- The integrated Horizon ARM64 build at `51739c8d` passed 110 local Gradle tasks including release lint (189 warnings, zero errors). This build contains weather and Kinroot. It remains unsigned. The Kinroot upgrade from Hearth must precede the Horizon upgrade from Kinroot.
+
+### Horizon · light on the shaft
+
+- `29207118` prints the local skyline in the Journal and Field notes. `f3abebe3`, `f74a0b11` and `b02c46e9` connect the First Light hoist to paid edits and the held pick. [Route and pose sheet](horizon.md). All 666 enabled Rust tests and strict Clippy passed on the combined simulation. Android and signed verification are separate.
+- [Peal’s Bloom rerun](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52106241626/job/161118682993) passed the original projectile checks. Verified 46 Bloom and 22 Classic screenshot digests at `15868ed0`. The emulator test waits through four successful Vulkan presents.
+- `e977f9fd` coalesces identical Sunscar shapes at the highest tier. The 256-view native sample fell from 126,430 to 112,816 emitted quads. The four lower tier digests and 48 software Vulkan RGB views matched. No mobile timing inference.
+- Save follow-up is isolated on `astra/apotheosis-vein31`. Replacing exhausted ore with ordinary stone and reopening can restore its yield in the current format. A new reader still needs upgrade and limit testing. Neither Kinroot nor Horizon includes that format.
 
 ## Work continuing
 

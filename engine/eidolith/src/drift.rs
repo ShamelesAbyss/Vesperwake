@@ -7,8 +7,10 @@ use crate::{
     worldforge::world_plan::{BackgroundId, DeepMaterialId, ReservationKind, UndergroundBiomeId},
 };
 use std::collections::{BTreeMap, BTreeSet};
+mod build;
 mod delve;
 mod loft;
+mod rooms;
 mod span;
 type Pos = (i32, i32);
 const DECK: u8 = 16;
@@ -651,6 +653,17 @@ impl VesperWorld {
     }
     fn panel(&self, x: i32, y: i32) -> bool {
         self.roots.drift.flags((x, y)) & WALL != 0
+    }
+    // The pithead weight sits above two open, backed cells. A glowing
+    // fleck in the original rock is sound footing, an installed lamp isn't.
+    pub(crate) fn pithead_post(&self, x: i32, y: i32) -> bool {
+        self.edits.get(&(x, y - 3)) == Some(&TILE_STONE)
+            && self.panel(x, y - 2)
+            && self.panel(x, y - 1)
+            && (self.tile(x, y) == TILE_STONE
+                || (self.tile(x, y) == TILE_LUMEN && !self.is_placed_lumen(x, y)))
+            && self.open_dry((x, y - 2))
+            && self.open_dry((x, y - 1))
     }
     fn dry_bay(&self, x: i32, y: i32) -> bool {
         self.load_bearing(x, y) && self.open_dry((x, y - 1)) && self.open_dry((x, y - 2))

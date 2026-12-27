@@ -123,6 +123,59 @@ def launcher_wait(tree):
     return None
 
 
+def select_setting(adb, nodes, label):
+    # The world planner may scroll on compact screens and after rotation.
+    # A layout pass while the advanced section expands can invalidate
+    # a UIAutomator dump. Retry only the read, never a checkbox tap.
+    deadline=time.monotonic()+65
+    scrolls=0
+    while time.monotonic()<deadline:
+        try:
+            visible=nodes()
+        except (RuntimeError,ET.ParseError,subprocess.TimeoutExpired) as error:
+            print(f"Hierarchy retry for setting {label}: {error}",flush=True)
+            time.sleep(.35)
+            continue
+        target=find(visible,label)
+        if target is not None:
+            l,t,r,b=xy(target)
+            if b-t>=36:
+                adb("shell","input","tap",(l+r)//2,(t+b)//2)
+                return
+        if scrolls>=5:
+            break
+        pane=next((n for n in visible if n.get("class")=="android.widget.ScrollView"
+                   and n.get("scrollable")=="true"),None)
+        if pane is not None:
+            scrolls+=1
+            l,t,r,b=xy(pane)
+            adb("shell","input","swipe",(l+r)//2,b-(b-t)//6,(l+r)//2,t+(b-t)//4,400)
+        time.sleep(.35)
+    raise RuntimeError("Missing visible planner setting: "+label)
+
+def read_stock(nodes):
+    material = re.compile(r"^(Earth|Moss|Stone|Lumen), (\d+) available(?:, selected)?$")
+    result = {}
+    # Only a failed hierarchy read is repeatable. Never resubmit a mine
+    # gesture or combine counts from separate frames to make a full set.
+    for attempt in range(3):
+        try:
+            snapshot=nodes()
+            break
+        except (ET.ParseError,subprocess.TimeoutExpired):
+            if attempt==2:
+                raise
+        except RuntimeError as error:
+            if str(error)!="Android UI hierarchy did not settle" or attempt==2:
+                raise
+        time.sleep(.35)
+    for node in snapshot:
+        match = material.fullmatch(node.get("content-desc",""))
+        if match:
+            result[match.group(1)] = int(match.group(2))
+    need(len(result)==4,"Could not read the four live hotbar counts")
+    return result
+
 def run(args):
     need(re.fullmatch(r"[a-f0-9]{40}", args.source_commit) and re.fullmatch(r"[1-9][0-9]*", args.workflow_run),
          "Expected exact source revision and workflow ID")
@@ -233,32 +286,7 @@ def run(args):
                     l,t,r,b=xy(still_open)
                     adb("shell","input","tap",(l+r)//2,(t+b)//2)
     def tap_setting(label):
-        # The world planner may scroll on compact screens and after rotation.
-        # A layout pass while the advanced section expands can invalidate
-        # a UIAutomator dump. Retry only the read, never a checkbox tap.
-        deadline=time.monotonic()+65
-        scrolls=0
-        while time.monotonic()<deadline and scrolls<5:
-            try:
-                visible=nodes()
-            except (RuntimeError,ET.ParseError,subprocess.TimeoutExpired) as error:
-                print(f"Hierarchy retry for setting {label}: {error}",flush=True)
-                time.sleep(.35)
-                continue
-            target=find(visible,label)
-            if target is not None:
-                l,t,r,b=xy(target)
-                if b-t>=36:
-                    adb("shell","input","tap",(l+r)//2,(t+b)//2)
-                    return
-            pane=next((n for n in visible if n.get("class")=="android.widget.ScrollView"
-                       and n.get("scrollable")=="true"),None)
-            if pane is not None:
-                scrolls+=1
-                l,t,r,b=xy(pane)
-                adb("shell","input","swipe",(l+r)//2,b-(b-t)//6,(l+r)//2,t+(b-t)//4,400)
-            time.sleep(.35)
-        raise RuntimeError("Missing visible planner setting: "+label)
+        select_setting(adb, nodes, label)
     def wait_id(resource, seconds=30):
         end=time.monotonic()+seconds
         expected=PKG+":id/"+resource
@@ -310,14 +338,7 @@ def run(args):
             return coordinate
         raise RuntimeError(f"Fresh world never reported trailmark {k}")
     def stock():
-        material = re.compile(r"^(Earth|Moss|Stone|Lumen), (\d+) available(?:, selected)?$")
-        result = {}
-        for node in nodes():
-            match = material.fullmatch(node.get("content-desc",""))
-            if match:
-                result[match.group(1)] = int(match.group(2))
-        need(len(result)==4,"Could not read the four live hotbar counts")
-        return result
+        return read_stock(nodes)
     def png(name):
         b=adb("exec-out","screencap","-p",binary=True)
         return save_capture(args.out/name, b)

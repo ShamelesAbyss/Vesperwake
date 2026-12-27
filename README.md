@@ -4,11 +4,11 @@
 
 <h1 align="center">Vesperwake</h1>
 <p align="center"><em>The moon left memories in the stone.</em></p>
-<p align="center"><strong>Offline survival sandbox for Android &nbsp; ✦ &nbsp; v0.0.28 Hearth &nbsp; ✦ &nbsp; EIDOLITH 0.6.0 AION</strong></p>
+<p align="center"><strong>Offline survival sandbox for Android &nbsp; ✦ &nbsp; v0.0.29 Kinroot &nbsp; ✦ &nbsp; EIDOLITH 0.6.0 AION</strong></p>
 
 <p align="center">
-  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.28/Vesperwake-v0.0.28-android.apk"><strong>Download Hearth · Signed ARM64 APK</strong></a><br>
-  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.28">Release notes</a> &nbsp; · &nbsp; <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.28/SHA256SUMS.txt">Checksums</a> &nbsp; · &nbsp; <a href="soundtrack/runtime/well-of-stars.ogg">Listen to the opening theme</a>
+  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.29/Vesperwake-v0.0.29-android.apk"><strong>Download Kinroot · Signed ARM64 APK</strong></a><br>
+  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.29">Release notes</a> &nbsp; · &nbsp; <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.29/SHA256SUMS.txt">Checksums</a> &nbsp; · &nbsp; <a href="soundtrack/runtime/well-of-stars.ogg">Listen to the opening theme</a>
 </p>
 
 On the road to Dreadtide, you can hear the ocean before you see it. Follow the shoreline until you find the drowned beacon. Leave a lamp at the entrance. When you come back at dusk, a Mirror Moth might have found it first.
@@ -19,13 +19,15 @@ Play as the **Surveyor** or choose a **Hero**. Cut a staircase into a cliff, bui
   <a href="#first-expedition">Start playing</a> &nbsp; · &nbsp; <a href="#gallery">Screenshots</a> &nbsp; · &nbsp; <a href="#the-parallax-chronicle">Combat</a> &nbsp; · &nbsp; <a href="#the-aurelia-deck">Controls</a> &nbsp; · &nbsp; <a href="#the-world-remembers">Nine destinations</a> &nbsp; · &nbsp; <a href="#soundtrack">Music</a> &nbsp; · &nbsp; <a href="#eidolith">Engine</a> &nbsp; · &nbsp; <a href="#build">Build</a> &nbsp; · &nbsp; <a href="#in-memory">In memory</a>
 </p>
 
-**[Hearth · v0.0.28](release/v0.0.28.md) is available.** Its merchants offer Lumen, healing and copper at registered homes. Open **Pack → Shop** inside your cabin.
+**[Kinroot · v0.0.29](release/v0.0.29.md) is available.** Follow a young grazer to a cut poplar and wait beside it before planting. Open **Pack → House plan** to check a cabin site before spending any supplies.
+
+[Hearth](release/v0.0.28.md) merchants offer Lumen, healing and copper at registered homes. Open **Pack → Shop** inside your cabin.
 
 [Glasswake](release/v0.0.27.md) introduced two ways to turn a fight. Stop an amber windup at the tip of a Reed Spear or send a bolt back with the Wire Sword. Try the timing notes in **Pack → Craft → Crafting Codex**.
 
 Open the Bestiary in **Pack → Field report** to study nearby animals. See the illustrations you collected in **Journal → Discoveries → Field album**.
 
-[Kinroot 0.0.29](release/v0.0.29.md) is in development. Follow a young grazer to a stump, or open **Pack → House plan** to check a cabin before you build.
+[Horizon 0.0.30](release/v0.0.30.md) is in development. Its forked pennants point to real Atlas destinations. [See the gallery and replay notes](docs/horizon.md).
 
 <details>
 <summary>Earlier releases and expedition tips</summary>
@@ -87,15 +89,15 @@ Open the Bestiary in **Pack → Field report** to study nearby animals. See the 
 
 ## Gallery
 
-[Lantern House guide](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.28/v28-lantern-house.png) · [Shop](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.28/v28-shop.png)
+[House plan](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.29/v29-cabin-plan.png) · [Reopened Steppe on Android 15](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.29/android15-fenreturn-steppe-reopened.png)
 
-[Field album](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.28/v28-album.png) · [World Affliction](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.28/v28-afflictions.png) · [Convergence](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.28/v28-convergence.png) · [Journal](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.28/v28-journal.png) · [Bestiary](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.28/v28-bestiary.png) · [Crafting Codex](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.28/v28-codex.png)
+[Field album](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.29/v29-album.png) · [World Affliction](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.29/v29-afflictions.png) · [Convergence](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.29/v29-convergence.png) · [Journal](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.29/v29-journal.png) · [Bestiary](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.29/v29-bestiary.png) · [Crafting Codex](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.29/v29-codex.png)
 
-[Continental survey](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.28/v28-forge-continental.png) · [Archipelago survey](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.28/v28-forge-islands.png) · [Landscape pin](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.28/v28-forge-pin.png) · [Graphics and performance](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.28/v28-graphics.png) · [Performance details](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.28/v28-detail.png)
+[Continental survey](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.29/v29-forge-continental.png) · [Archipelago survey](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.29/v29-forge-islands.png) · [Landscape pin](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.29/v29-forge-pin.png) · [Graphics and performance](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.29/v29-graphics.png) · [Performance details](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.29/v29-detail.png)
 
 <p align="center">
-  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.28/v28-drawn.png"><img src="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.28/v28-drawn.png" width="40%" alt="The Hero draws a weapon by holding Target lock on the trail"></a>
-  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.28/v28-reopened.png"><img src="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.28/v28-reopened.png" width="40%" alt="Lark returns to the same spot after mining and restarting"></a>
+  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.29/v29-drawn.png"><img src="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.29/v29-drawn.png" width="40%" alt="The Hero draws a weapon by holding Target lock on the trail"></a>
+  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.29/v29-reopened.png"><img src="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.29/v29-reopened.png" width="40%" alt="Lark returns to the same spot after mining and restarting"></a>
 </p>
 
 <p align="center"><sub>TWINROOT · Signed ARM64 upgrade on hosted Android</sub></p>
@@ -249,7 +251,7 @@ Open **Pause → Edit HUD layout** or **Pause → Targeting profile**. Direct to
 
 ## First expedition
 
-**Android 8.0 or newer · ARM64 · Vulkan.** Play offline without an account. Install Hearth directly over the official v0.0.27 build to keep your saves. **Uninstalling can erase local worlds.** River QA uses a separate app and saves.
+**Android 8.0 or newer · ARM64 · Vulkan.** Play offline without an account. Install Kinroot directly over the official v0.0.28 build to keep your saves. **Uninstalling can erase local worlds.** River QA uses a separate app and saves.
 
 1. Open **New expedition** and choose an empty slot. For a short first trip, pick **Nightfall**, **Tiny**, **Medium** difficulty and seed **142**. Leave Permanent Death off.
 2. Walk west to the flint at column **42**. Drag on the left to move and aim on the right. Gather two flint and one stone for a knife.
@@ -310,7 +312,7 @@ The [opening film](assets/cinematics/vesperwake-opening-cinematic.mp4) is silent
 
 ## EIDOLITH
 
-Hearth uses [EIDOLITH v0.6.0 · AION](https://github.com/ShamelesAbyss/EIDOLITH/releases/tag/v0.6.0). [Read the engine audit and measured tradeoffs](docs/aion.md). Rust owns world history, combat and growth. AEGIS limits optional scenery and prefetch work under pressure. Open **Pack → Field report** to inspect sampled soil, growth, wildlife and simulation costs.
+Kinroot uses [EIDOLITH v0.6.0 · AION](https://github.com/ShamelesAbyss/EIDOLITH/releases/tag/v0.6.0). [Read the engine audit and measured tradeoffs](docs/aion.md). Rust owns world history, combat and growth. AEGIS limits optional scenery and prefetch work under pressure. Open **Pack → Field report** to inspect sampled soil, growth, wildlife and simulation costs.
 
 Aftercurrent integrates [EIDOLITH 0.4.0 · LEVIATHAN](https://github.com/ShamelesAbyss/EIDOLITH/releases/tag/v0.4.0) at [9bd6d176](https://github.com/ShamelesAbyss/EIDOLITH/commit/9bd6d1765c3be4968a427f5b9e93ee36b2220355). The earlier Spellflight APK uses INFINITUM. Kotlin reads your touch, Rust checks what your tools can reach, and C++ sends the changed terrain to Vulkan. When you reopen the expedition, the hole you cut is still there.
 
@@ -333,6 +335,7 @@ Rainline also fixes a texture error that could put part of an animal in a tree. 
 
 | Version | Milestone |
 | --- | --- |
+| [**0.0.29 · Kinroot**](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.29) | Follow the herd to grow a grove and plan a home. |
 | [**0.0.28 · Hearth**](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.28) | Set home, stock the loft and trade with your residents. |
 | [**0.0.27 · Glasswake**](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.27) | Turn a bolt, stop a windup and collect wildlife illustrations. |
 | [**0.0.26 · Twinroot**](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.26) | Choose an affliction, hunt both regional bosses and study the creatures you meet. |
@@ -374,16 +377,16 @@ Rainline also fixes a texture error that could put part of an animal in a tree. 
 
 ## Release qualification
 
-| Evidence | Hearth |
+| Evidence | Kinroot |
 | --- | --- |
-| Release | Stable signed ARM64 APK · version code 28 |
-| Source | [95d804fe3](https://github.com/ShamelesAbyss/Vesperwake/commit/95d804fe3429fffab8d693d9280fe8294120d475) |
-| Review | [PR #222](https://github.com/ShamelesAbyss/Vesperwake/pull/222) |
-| Production signing | [Signing run](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52103725718) |
-| Save continuity | [Signed Android 14 upgrade](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52104604450) |
-| Integrity | [SHA-256 checksums](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.28/SHA256SUMS.txt) · [Qualification manifest](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.28/APK-QUALIFICATION.json) |
+| Release | Stable signed ARM64 APK · version code 29 |
+| Source | [4f89fa6b5](https://github.com/ShamelesAbyss/Vesperwake/commit/4f89fa6b56909f5637d2e5ccd2dab2ce16230c85) |
+| Review | [PR #226](https://github.com/ShamelesAbyss/Vesperwake/pull/226) |
+| Production signing | [Signing run](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52110392662) |
+| Save continuity | [Signed Android 14 upgrade](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52111300689) |
+| Integrity | [SHA-256 checksums](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.29/SHA256SUMS.txt) · [Qualification manifest](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.29/APK-QUALIFICATION.json) |
 
-The [Glasswake record](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.27) preserves the previous build and evidence. The [engine audit](docs/aion.md) separates host benchmarks from runtime behavior. Physical Fold frame pacing, long-session thermals and hardware haptics remain unmeasured. See the [Fold test route](docs/fold-validation.md).
+The [Hearth record](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.28) preserves the previous build and evidence. The [engine audit](docs/aion.md) separates host benchmarks from runtime behavior. Physical Fold frame pacing, long-session thermals and hardware haptics remain unmeasured. See the [Fold test route](docs/fold-validation.md).
 
 ## Build
 

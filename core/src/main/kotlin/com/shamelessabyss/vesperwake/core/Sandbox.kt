@@ -54,6 +54,8 @@ interface NativeWorldAuthority {
     fun projectedTile(x:Int,y:Int):Tile? = null
     fun stepTick(moveAxis: Double, jumpPressed: Boolean, outPose3: DoubleArray, outMeta3: LongArray): Int
     fun workMine(tx: Int, ty: Int): Int
+    /** Optional work completed on the held seam, immediately after WORKING. */
+    fun stoneProgress(tx:Int,ty:Int):Int=0
     fun place(tx: Int, ty: Int, tileOrdinal: Int): Int
     fun craft(recipeOrdinal: Int, amount: Int): Boolean
     fun craftPick(): Boolean
@@ -199,10 +201,17 @@ class Sandbox(val seed: Long) {
     /** When non-null (live Android), Rust VesperWorld is the sole writer; Kotlin keeps only a read-only cache. */
     var nativeAuthority: NativeWorldAuthority? = null
         set(value) {
-            if (field !== value) footingEpoch = -1L
+            if (field !== value) {
+                footingEpoch = -1L
+                invalidateField()
+            }
             field = value
         }
     var nativeContinental: Boolean = false
+        set(value) {
+            if (field != value) invalidateField()
+            field = value
+        }
     private val snapPose = DoubleArray(3)
     private val snapInv = IntArray(6)
     private val snapMeta = LongArray(4)
@@ -220,6 +229,7 @@ class Sandbox(val seed: Long) {
         clockTicks = snapMeta[0]
         val newEpoch = snapMeta[1]
         ownsMossboundPick = snapMeta[2] != 0L
+        if (nativeContinental && lampCount != snapMeta[3].toInt()) invalidateField()
         lampCount = snapMeta[3].toInt()
         if (newEpoch != terrainEpoch) {
             terrainEpoch = newEpoch
@@ -414,9 +424,99 @@ class Sandbox(val seed: Long) {
     fun tile(x: Int, y: Int): Tile =
         if(nativeContinental) nativeAuthority?.projectedTile(x,y) ?: Tile.BEDROCK
         else edits[key(x, y)] ?: natural(x, y)
-    // Restoring already-natural ore does not create an artificial survey beacon.
-    internal fun isPlacedLumen(x: Int, y: Int): Boolean =
-        edits[key(x, y)] == Tile.LUMEN && natural(x, y) != Tile.LUMEN
+    // World-lane projection only. A fresh ARC1 edit can change lamp provenance
+    // without refreshing the decoded journal, even when the lamp count is stable.
+    private var fieldBytes = ByteArray(0)
+    private var fieldEpoch = -1L
+    private var fieldLeft = 0
+    private var fieldTop = 0
+    private var fieldCols = 0
+    private var fieldRows = 0
+    internal var lightRevision = 0L
+        private set
+
+    private fun invalidateField() {
+        fieldEpoch = -1L
+        lightRevision++
+    }
+
+    /** Copy the first plane of a successful sample_lit_field before JNI reuses its buffer. */
+    fun observeContinentalField(left:Int, top:Int, cols:Int, rows:Int, packed:ByteArray) {
+        if (!nativeContinental || !continentalMirror || savedTerrainProfile < 4) return
+        if (cols !in 1..128 || rows !in 1..128 || packed.size < cols * rows ||
+            left > Int.MAX_VALUE - (cols-1) || top > Int.MAX_VALUE - (rows-1)) {
+            invalidateField()
+            return
+        }
+        val n = cols * rows
+        val sameView = fieldLeft == left && fieldTop == top && fieldCols == cols && fieldRows == rows
+        if (fieldEpoch == terrainEpoch && sameView) {
+            var i = 0
+            while (i < n && packed[i] == fieldBytes[i]) i++
+            if (i == n) return
+        }
+        // sample_field may fall back to a plain tile window. Never promote
+        // unclassified deposits if the window contradicts the native snapshot.
+        var visible = 0
+        for (i in 0 until n) {
+            val raw = packed[i].toInt() and 255
+            if (raw == Tile.LUMEN.ordinal) visible++
+            if ((raw and 7) > Tile.BEDROCK.ordinal || visible > lampCount) {
+                invalidateField()
+                return
+            }
+        }
+        if (fieldBytes.size < n) fieldBytes = ByteArray(n)
+        packed.copyInto(fieldBytes, endIndex = n)
+        val modified = fieldEpoch != terrainEpoch || sameView
+        fieldEpoch = terrainEpoch
+        fieldLeft = left
+        fieldTop = top
+        fieldCols = cols
+        fieldRows = rows
+        lightRevision++
+        // A placed light continues to illuminate the halo after scrolling out of
+        // view. Correct the mirror once on a changed world, never on ordinary pans.
+        if (modified) {
+            var recorded = 0
+            val it = edits.entries.iterator()
+            while (it.hasNext()) {
+                val e = it.next()
+                if (e.value != Tile.LUMEN) continue
+                val raw = continentalCell((e.key shr 32).toInt(), e.key.toInt())
+                if (raw == Tile.LUMEN.ordinal) recorded++
+                else if (!hasInstalledLumen || raw >= 0) it.remove()
+            }
+            if (recorded < visible) for (i in 0 until n) {
+                if (fieldBytes[i].toInt() == Tile.LUMEN.ordinal)
+                    edits[key(left + i % cols, top + i / cols)] = Tile.LUMEN
+            }
+        }
+    }
+
+    private fun continentalCell(x:Int, y:Int):Int {
+        if (fieldEpoch != terrainEpoch) return -1
+        val dx = x.toLong() - fieldLeft
+        val dy = y.toLong() - fieldTop
+        if (dx < 0 || dx >= fieldCols || dy < 0 || dy >= fieldRows) return -1
+        return fieldBytes[dy.toInt() * fieldCols + dx.toInt()].toInt() and 255
+    }
+
+    internal fun appearanceTile(x:Int, y:Int):Tile {
+        val packed = continentalCell(x,y)
+        return if (packed < 0) tile(x,y) else tiles[packed and 7]
+    }
+
+    internal fun isPlacedLumen(x: Int, y: Int): Boolean {
+        if (usesContinentalGenerator) {
+            if (!hasInstalledLumen) return false
+            val packed = continentalCell(x,y)
+            // C4+ encodes a journal lamp as 4 and a natural deposit as 4 | (4 << 3).
+            // Older profiles have no tags. Only canonical Rust edits identify their lamps.
+            return if (packed >= 0) packed == Tile.LUMEN.ordinal else edits[key(x,y)] == Tile.LUMEN
+        }
+        return edits[key(x, y)] == Tile.LUMEN && natural(x, y) != Tile.LUMEN
+    }
 
     /** Observe the exact committed cell from the simulation lane, not the reticle or view. */
     fun lumenOriginAt(x:Int,y:Int):LumenOrigin?=when {
@@ -704,13 +804,14 @@ class Sandbox(val seed: Long) {
                 if (natural(x, y) == Tile.AIR) edits.remove(k) else edits[k] = Tile.AIR
                 syncFromNativeSnapshot()
                 onEditCommitted?.invoke(x, y, Tile.AIR)
-            } else if (res == MineResult.REJECTED || res == MineResult.STOCK_LIMIT || res == MineResult.EDIT_LIMIT) {
+            } else if (res == MineResult.REJECTED || res == MineResult.STOCK_LIMIT || res == MineResult.EDIT_LIMIT || res == MineResult.INSUFFICIENT_TOOL) {
                 cancelMining()
             } else if (res == MineResult.WORKING) {
                 val t = tile(x, y)
                 if (miningX != x || miningY != y || miningTile != t || lastMiningTick != clockTicks - 1L) cancelMining()
                 lastMiningTick = clockTicks; miningX = x; miningY = y; miningTile = t
-                miningProgress++
+                val work=if(t==Tile.STONE)na.stoneProgress(x,y) else 0
+                miningProgress=if(work in 1 until requiredMiningTicks(t))work else miningProgress+1
             }
             return res
         }
@@ -806,8 +907,13 @@ class Sandbox(val seed: Long) {
             val status = PlacementStatus.entries.getOrElse(ord) { PlacementStatus.OUT_OF_REACH }
             if (status != PlacementStatus.READY) return PlacementResult.Rejected(status)
             val k = key(x, y)
-            if (t == natural(x, y)) edits.remove(k) else edits[k] = t
+            val priorLamps = lampCount
             syncFromNativeSnapshot()
+            // Rust canonicalizes replacement on a natural ore cell. Only an increase
+            // in its lamp count proves a new installation before the next raster.
+            val restored = if (nativeContinental && t == Tile.LUMEN) lampCount <= priorLamps
+                else t == natural(x,y)
+            if (restored) edits.remove(k) else edits[k] = t
             onEditCommitted?.invoke(x, y, t)
             return PlacementResult.Placed
         }

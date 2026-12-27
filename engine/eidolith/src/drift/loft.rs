@@ -4,6 +4,8 @@
 //! for shelter are never touched. There is no separate inventory to reconcile.
 use super::*;
 
+mod skyline;
+
 fn bays((x, y): Pos) -> [Pos; 6] {
     [
         (x - 1, y - 3),

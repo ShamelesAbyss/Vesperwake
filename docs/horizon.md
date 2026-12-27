@@ -1,0 +1,155 @@
+# Horizon · reading the landscape
+
+Three layers tell different stories. A forked coral and sea-glass pennant is the promise that you can get there.
+
+| Layer | What you see | What you can do |
+|---|---|---|
+| Skyline | Silos, tree lodges, cloisters, sandstone gates, fishers’ huts, prism towers, wrecks and harbor piers | These are distant scenery. There is no map marker or collision. |
+| Regional traces | A short run of local structures on real banks, varied by climate, terrain and seed | Read the region. These remnants have no use prompt or loot. |
+| Forked pennant | An approach to one of the nine existing Atlas sites | Follow it. Check Map → Field notes and Journal → Discoveries. The game records an address only on arrival. |
+
+## First journey
+
+Look for a crane over two pale seams near your landing. Leave a path back up. Dig down to find First Light Below. The tall arch in the sand is another entrance. Its flag marks the lip, while the chamber itself lies underground. The map remembers the chamber only after you reach it.
+
+At Moonfir Grove, Lantern Supper, Auroral Net or Vitrial Road, stand on the gold mark at ground level. Place one ordinary Lumen block in the gold ring, two columns to the indicated side and four cells above the ground. Standing on the original floor within two columns of the green mark restores one point on each two-second world pulse up to 60 life outside trials. The cost, collision and reclaim rules are the same as for any other Lumen block. Mining it ends the benefit.
+
+A registered, intact surface cabin within six columns and two rows of one of those flags receives a gold crossbar. The actual roof and six rear panels matter. Moving home or removing a wall takes the crossbar down. Spring Hollow, Dreadtide Salvage and Wind Bells reflect their existing water channel, beacon and vane mechanisms.
+
+### Illumination in the field book
+
+![Nine regional pennants as a silhouette, a visited place and a restored site](horizon/journal.png)
+
+The first row shows an approach. After a visit, warm light picks out the details. A sea-green frame marks working repairs. Follow the same shape in Map → Field notes and Pack → Journal → Discoveries. The initials are local. Leaving the horizon keeps the verified map address and recovered drawing, without promising a live reading for a distant room.
+
+These are enlarged host prints of the paused Journal brush with synthetic discovery states. They reuse the field geometry. Seventy-two combinations checked the nine identities at each of eight variant values. The first row conceals household and restoration details until the map and skyline agree about discovery.
+
+### First Light Below
+
+Open the paired flint shaft and leave a stair back up. Take four timber and two stone to the chamber. Standing at its center, open **Build → Plans → Pit hoist** to preview the missing supports, then review and set the pieces. For a hand build, go two steps each way. Leave the original stone footing in place. Install back panels one and two cells above it. Put a solid stone three cells up. Do this on both sides.
+
+A moving cradle on the skyline answers the repair. Stand in the chamber and hold Mine on the remaining copper along the west wall or iron on the east wall. Tool requirements and yields stay the same. A broken footing, missing panel or missing weight stops the assist. The hoist stands down during a hunt.
+
+On the host, Tiny 142 reached the floor at (42, 17) on tick 538. Kotlin quoted each remaining part from the real Rust construction pages. Six edits took timber from 12 to 8 and stone from 12 to 10. After reopening and crafting the flint knife, the west seam gave one copper on tick 546. Rust also replayed dismantling, failed tool checks and the Mossbound pick. Its read-only MIN1 count, page 121, describes unfinished work for one strike only. This journey has an Android counterpart in `PitJourney.kt`.
+
+![The hoist in six reopened worlds](horizon/first-light-below.png)
+
+The six views above use the same First Light chamber at different stages of construction. The paired brass pulleys appear when the second stone weight goes in. Reclaiming it returns one stone and brings the room back to the earlier view, pixel for pixel. This is an offscreen SwiftShader Vulkan replay of six Rust saves with terrain and lighting. It omits actors and the HUD. The fittings use 24 to 32 quads, with room kept for encounters and controls.
+
+### The twin lamps
+
+At the Honey Saint, follow the vertical shaft to a pair of hooded keepers. A single paid lamp throws light across the chamber. To restore the chapel, stand between the keepers and aim above each gold bracket, two tiles left and right, three tiles above the floor. For a guided preview at the chamber, open **Build → Plans → Twin lamps** on the Honey stair card. Check the missing blocks before pressing **Set**. The original **Aim** tool remains available. Leave both rows underneath clear. The middle remains open for the ascent. A pair of green lights on the surface crown recalls the change when you travel back.
+
+Both lamps belong to the world. Mining either reclaims one Lumen and breaks the link. Installs survive reopening. Natural ore, a drawing or a single lamp cannot light the crown. Once both lamps are in place, rest on the middle stone when the chamber is safe to recover a point every 120 ticks, up to 60 health. A trial or nearby fight suspends recovery.
+
+![Amber chapel from arrival to installation, reopening and reclaim](horizon/twin-lamps.png)
+
+This is a fixed crop on software Vulkan with game terrain and Kotlin ornament, a reference backdrop and no actors. Frames 1–5 use reopened Tiny 12 saves from the walking route. The Hero reached the arch at tick 17,961 with six Lumen and had five after reclaim. Frame 6 adds a simulated Saint seal to the lit room for comparison. The peak of 134 counts the relief only. The ambient light field, terrain and existing lamp glyphs render separately.
+
+On the [Android 15 development run](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52104819501), the native journey on Tiny 142 reached floor 76. One lamp placed by hand and one in Build reduced six Lumen to four. A fresh session still held four. Mining one lamp returned the fifth. The native checks read the room and the stock. The screenshot above is the separate Tiny 12 host replay.
+
+## Recover a builder’s drawing
+
+After the map records a visit, see **Journal → Discoveries → Places found** for the name. Open **Pack → Build → Plans**. The folio recovers the drawing from the current world’s existing discovery record, even after traveling away. **Aim** lets you reuse the design anywhere. Copying a drawing transfers geometry alone. It cannot record a visit, reveal a new address or start a refuge.
+
+| Atlas site | Drawing | How to use it |
+|---|---|---|
+| Moonfir Grove | Fir bough lodge | Fit a compact, moss-covered shelter over the mark. |
+| Honey Saint | Honey stair | Turn the staggered arch into an entrance to a dig. |
+| Spring Hollow | Sluice walk | Cross with a one-way timber span. |
+| Lantern Supper | Reed boathouse | Keep the water open and extend the dry side. |
+| Auroral Net | Snowglass cloister | Raise a stepped stone roof over three backed bays. |
+| Dreadtide Salvage | Keel lantern | Put a light above a salvager’s post. |
+| Wind Bells | Bell keeper stair | Use the three jumps to reach a high shelf. |
+| First Light Below | Pithead hoist | Mark a shaft and keep two landings for the climb. |
+| Vitrial Road | Glass road inn | Finish the high parapet from a temporary platform. |
+
+At a refuge, **Fit here** aligns a preview with the original lamp socket. Check the bill and press **Set** to buy the reachable cells. Try again after moving closer. To reach a high roof, place one temporary platform two blocks above the mark, jump onto it, set the high cells, then reclaim the platform and finish the lower ones. If natural rock blocks a panel, choose whether to mine it or change the design. The drawing never clears it.
+
+On a dry bank, **Footing** offers only missing floor stones. On a wet bank, leave the water alone. Choose **Inland bay** for the two back panels directly under the lamp. Shift one block toward the lamp, check the three floor tiles and replace loose sand with stone one tile at a time. Use **Set home** in a sound cabin, then stow boards in the Loft. The registered home and the lamp work independently. Breaking the lamp ends the healing without erasing the home.
+
+The four refuge routes use the actual drawings in `MasonFolio.kt`. On Tiny 12 the fixture starts at each generated address with supplies. Subsequent construction, jumping, panel placement, mining, home registration, loft payment, reopening and lamp reclamation use Rust gameplay commands. Tiny 50 also tests the mirrored lodge. The arrival fixtures and these construction fixtures are separate.
+
+An approaching player can hear a quiet one-shot near a shaft, vane, wreck, road or lit lamp. The active expedition supplies the location. A nine-tile arrival radius and thirteen-tile departure radius prevent repeated sounds at an edge. Combat takes priority. Existing stream and waterwheel loops stay in Rust.
+
+## Light in the third chamber
+
+Honey Saint's arch marks the mouth. The room itself lies below the surface. The relief appears only at the discovered room, in lit, visible air over intact natural stone. Cutting away its backing floor removes that section. Turning away from the room or starting a hunt clears it. The Chime and the appropriate victory seal change its ornament. In Convergence the room belongs to the Choir.
+
+[Light, obstruction and seals](horizon/chapel.png). The first two crops replay the room from Tiny 12 at different detail levels. The shaft mouth on this route is at (267, −6) and its room is at (267, 64). The third crop adds an obstruction. The lower three use synthetic Chime and victory states to show the differences. This is a software Vulkan study with a flat reference background. The shrine is visual history. It grants no additional loot.
+
+## Seeing your own roof from the road
+
+Register a sound cabin near the surface. Walk away until the building leaves the camera. Look for the short gold crossbar. Only your registered home gets this skyline. It can stand away from all nine marked places. Check the loft stripes, place a light by an eave or add a connected stone tower. A missing lintel clears the skyline until you mend the cabin.
+
+[Follow the paid lodge through twelve views](horizon/haven.png). Each panel is the same 400 × 324 crop from an offscreen Kotlin and Vulkan test against a reference sky. Tiny 12 and 50 start with supplies at real sites. The sequence pays three stones to extend a lodge and reopens it. Mining the stones restores the exact earlier crop. An approach at 15 tiles and a broken roof each emit zero house quads here. Camera and stock are fixtures. A different zoom changes the handoff distance.
+
+The world lane asks Rust for HOM1, page 120, after terrain edits and every twelve ticks. It reads up to thirteen columns and twelve rows, checks the marked home and joins diagonally touching roof cells. It reports the highest connected roof and adjacent lamp per column. A detached tower cannot enlarge the projection. No extra map, creation log or save field is involved. The view retains only a single profile and fades it out by 128 columns. Rear panels and designation changes that leave the terrain revision unchanged can take up to twelve ticks to appear.
+
+The renderer budgets 72, 112 or 144 quads for the full silhouette and holds back 384 plus the current flag allowance. The house goes behind the pennants. The offscreen test submitted 62 to 101 quads for these homes. A separate stress test swept both directions, five quality tiers and four viewport shapes in 5,120 frames. The maximum was 143. These are house records alone.
+
+To print the underlying page records, set `VESPERWAKE_HOM1_PROOF=1` for the first command below. For the optional host timing test set `VESPERWAKE_PROFILE_HOME=1`. The second timing sample pads the edit index with unrelated entries up to the game's limit. The Windows host measured a median 3.232 μs over 12 edits and 6.162 μs at 8,192 edits per lookup. It never opens a player's save.
+
+```sh
+cargo test --manifest-path engine/eidolith/Cargo.toml --locked --release --lib -- roots::horizon::mason::all_four_refuges_pay_and_reopen --exact --nocapture
+```
+
+## Android 15 · a walk from the title screen
+
+On Tiny seed 12, start Lantern Supper. Take the supplies at the landing, craft the axe, fell and replant the fir. Wait for it to mature and prune for two moss. Walk east to the bank. Reel one catch for Lumen and sell a cooked fish for 125 copper. Save, close, reopen on the wider layout and check the balance and ten timber.
+
+| Stage | [Hearth test build](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52098941966) | [Horizon test build](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52096171332) |
+|---|---|---|
+| Landing, compact | [Before](horizon/hearth-bank-start.png) | [After](horizon/horizon-bank-start.png) |
+| Reopened, expanded | [Before](horizon/hearth-bank-reopen.png) | [After](horizon/horizon-bank-reopen.png) |
+
+These are unedited emulator frames on the same route. Timing, weather and idle creatures can vary. The squat roof behind the fishing bank is regional scenery. Both journeys produced NIGHT_FISH_PASS and 22 matching capture digests each. In Horizon the compact prompt kept the bait advice but the visible balance went away with the old panel. The subsequent Quay change adds it to the ordinary bank hint. These frames predate that fix.
+
+The [Haven Android 15 journey](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52102799995/job/161107452955) passed the native household route including a paid lamp, reopen and walk west. All 22 capture digests matched. That test logged the roof count to logcat only. A later change returns the count to the archived instrumentation stream as well.
+
+## Render comparisons
+
+The following are controlled host fixtures. The surface pairs use the game shaders on software Vulkan. Each sheet combines four views. The 4096 and 8192 record tiers add the distant families. On Lanternfen that native skyline is the fallback when the painted atlas is unavailable. Real landmark pennants continue to have a low-detail path on every tier.
+
+[Inland before](horizon/before-inland-first.png) · [Inland after](horizon/after-inland-first.png) · [Coasts and marshes](horizon/after-outer-second.png) · [Inland storm](horizon/after-inland-storm.png) · [Coastal storm](horizon/after-outer-storm.png)
+
+[Regional details](horizon/banks.png) uses the actual Kotlin submissions with a synthetic bank fixture. [Two-flag approach](horizon/approach.png) shows the submitted landmark quads on a plain gradient from 128 tiles out to ten tiles past the first site. These views isolate layers for review. No phone or combined Android scene is represented here.
+
+[Underways before](horizon/caves-before.png) · [Underways after](horizon/caves-after.png)
+
+The seven deep regions from Rootlands through Infernum add fourteen background families at 1,600 records or above. The chained sluices and casting racks are scenery. Geological ribs still pass in front. The other fixed-cap cave path is unchanged. At 800 records the sampled geometry was identical across 1,120 commands. At 8,192 records a host run measured median CPU time rising from 63.6 to 66.6 microseconds, p95 from 81.2 to 84.7 and average quads from 1,340.6 to 1,405.9. These are geometry preparation costs on the Windows host. No on-device performance inference follows.
+
+### Weather on the skyline
+
+![Windgrass sails and shutters, Cloudpine moss, Rimepeak snow, Sunscar dust, Lanternfen runoff and Auroral Sea rain chains](horizon/weather.png)
+
+The first two columns use the same camera, weather and tick. The third changes the weather. The fourth shows rain 58 ticks later. These are offscreen LUMEN terrain tests using the native sky pass. Lanternfen huts use this rendering path only when the painted atlas is unavailable. The other examples also appear along ordinary routes. None creates a second Atlas marker.
+
+The C++ tests cover 110 weather cases, 4,096 signed returns and 2,400 tier projections. At 800, 1,600 and 2,048 the projection hashes matched. The two higher tiers averaged 3.3 and 3.6 extra records. At 8,192 the host sky p95 rose from 118.1 to 120.3 microseconds. In a deliberately saturated two-sky and terrain test, peak demand was 40,897 of 71,253 instances. Across three paired runs the median of the p95s rose from 923 to 1,107 microseconds. Keep monitoring that increase on device.
+
+### Afflicted skylines
+
+[Before](horizon/seams-before.png) · [After](horizon/seams-after.png)
+
+These controlled offscreen Vulkan comparisons use synthetic WLD1 records. The first row holds one climate steady for the fractured, amber, contested and repaired states. The second row samples other climates. The geometry responds only to an active local seam. It is scenery. This layer adds no new Atlas destinations or waypoints. The 800-record tier kept its previous geometry across the sampled views.
+
+## Android discovery replay
+
+The [Android 15 Mason run](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52100574335/job/161100312281) used the native game on the reviewed tree `9b07f5d58355421455b5787b11faee2fd94aff1e`. All 22 capture digests matched. The separate instrumented Tiny 21 expedition followed a westward bearing from column 45. At tick 616, four tiles east of the flag, it recorded one Moonfir discovery. At tick 656 the Fir bough lodge plan needed 20 supplies and no paid command was issued. The plan survived a fresh native runtime and a second approach without a duplicate notification. The assertion log verifies this journey. The capture archive covers the wider test run.
+
+## Replay and bounds
+
+Run from the repo root with the normal Rust toolchain.
+
+```sh
+cargo test --manifest-path engine/eidolith/Cargo.toml --locked --release --lib -- horizon::tests all_nine_from_one_landing --nocapture
+cargo test --manifest-path engine/eidolith/Cargo.toml --locked --release --lib -- --ignored --test-threads=1
+```
+
+The first route walks Tiny seeds 142, 12, −905 and holdout 8, both ordinary and sworn. It records the first bearing, checks that the shape and floor stay fixed through movement and checks the discovery mask, exact address, interactions and reopening at each stop. The route knows the target columns. It travels using game physics and legal edits. The separate lamp and household unit fixtures start at the required locations with supplies. They test payment, healing, reclaim, a registered cabin and its loss of service. The expanded suite also exercises larger-world routes.
+
+HZN1 is read-only RRT1 page 119. World identity plus Atlas slot identifies a site. The frame contains at most nine horizontal approaches within 128 columns. It never writes a second landmark save. Discovery, repairs and cabin validity come from existing Rust state. The map tracks sighted flags with bearings only. Deep backgrounds suppress the surface layer.
+
+The landmark renderer reserves whole shapes before decorating them and caps the pass at 396 quads. Regional remnants have a separate 224-quad limit and preserve 768 slots for subsequent field work. The field report counts actual submissions after distance culling. C++ scenery and Kotlin counters have different units and should be read separately.
+
+New castle interiors, permanent sighting history, city skylines and new boss loot remain future work. The nine existing sites provide the interactions listed above.

@@ -11,12 +11,12 @@ import java.util.UUID
 /** Exercise the production JNI and both sides of the custom save boundary.
  * No edits, platform hooks, hero assignments or changes to a player's slot. */
 internal object ForgeJourney {
-    fun verify(runner:android.app.Instrumentation) {
+    fun verify(runner:android.app.Instrumentation):String {
         ForgeChoiceChecks.verify()
         ForgeVistaChecks.verify()
         val permit=CreationPermit()
         check(permit.claim() && !permit.cancel() && !permit.claim())
-        if(!BuildConfig.EIDOLITH_NATIVE)return
+        if(!BuildConfig.EIDOLITH_NATIVE)return ""
         val rt=EidolithNativeRuntime()
         try {
             check(rt.start())
@@ -85,7 +85,7 @@ internal object ForgeJourney {
             }
             terrainAndPasture(rt)
             ConvergenceJourney.verify(runner,rt)
-            LanternHouseJourney.verify(rt)
+            return LanternHouseJourney.verify(rt)
         } finally {
             runner.runOnMainSync { rt.close() }
         }

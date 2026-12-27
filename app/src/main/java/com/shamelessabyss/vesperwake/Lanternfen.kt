@@ -188,13 +188,14 @@ internal object Lanternfen {
     }
 
     fun rain(vkFgBatch:LumenQuadBatch,rainWindow:RainWindow,index:RasterIndex,rainStreaks:Int,
-             width:Int,height:Int,scale:Float,tick:Long,cx:Double,cy:Double,u:Float,left:Int,top:Int) {
+             width:Int,height:Int,scale:Float,tick:Long,cx:Double,cy:Double,u:Float,left:Int,top:Int,rainInk:Int=2) {
         val mx=width*.5f
         val my=height*.5f
         if(rainWindow.any && rainStreaks>0) {
             val w=max(1,width); val h=max(1,height)
             val shift=(tick%1800).toInt()
             val cap=min(rainStreaks,96)
+            val tint=SurfaceAtmosphere.rainTint(rainInk)
             for(i in 0 until cap) {
                 val rx=((i*109+shift*2)%w).toFloat()
                 val ry=((i*173+shift*11)%h).toFloat()
@@ -202,7 +203,7 @@ internal object Lanternfen {
                 val ix=floor(cx+(rx-mx)/u).toInt()-left; val iy=floor(cy+(ry-my)/u).toInt()-top
                 val jx=floor(cx+(ex-mx)/u).toInt()-left; val jy=floor(cy+(ey-my)/u).toInt()-top
                 if(rainWindow.streakVisible(index,ix,iy,jx,jy)) {
-                    vkFgBatch.rainStreak(rx,ry,-3*scale,12*scale,scale.coerceAtLeast(1f),0x668cbbde)
+                    vkFgBatch.rainStreak(rx,ry,-3*scale,12*scale,scale.coerceAtLeast(1f),tint)
                 }
             }
         }
