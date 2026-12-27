@@ -74,6 +74,64 @@ void forms() {
                 smallest,peak);
 }
 
+// Compare the actual rooftop geometry at a fixed phase. A tint change
+// alone must not pass. Every variant remains one atomic group and the
+// clock can stop, wrap and return without any retained particle state.
+void weatherline() {
+    unsigned cases=0,peak=0;
+    for(unsigned style : {0u,2u,3u,4u,5u,8u})for(bool alt : {false,true}) {
+        if(style==8 && !alt)continue; // Lighthouse has no gutter.
+        for(unsigned quality : {3u,4u})for(unsigned seed : {12u,138u,223u,541u,65535u}) {
+            auto draw=[&](Records& out,float storm,float phase) {
+                Sky s{out.data(),w,h,0,180,16,phase,.65f,seed,storm,false};
+                s.quality=quality;
+                s.limit=384;
+                s.region=style;
+                out[s.limit].flags=221;
+                s.group([&] {
+                    horizon::Rooftops<Sky>{s,horizon::colors(s),w/2,180,2,summits::grain(seed)}
+                        .draw(alt);
+                });
+                assert(out[s.limit].flags==221 && s.count && !s.dropped && !s.deferred);
+                peak=std::max(peak,s.count);
+                for(unsigned i=0;i<s.count;++i) {
+                    const auto& q=out[i];
+                    assert(q.x0>=0 && q.x1<=w && q.y0>=0 && q.y1<=h);
+                    if(style==5)assert(q.x0>=w/2-48 && q.x1<=w/2+48);
+                    assert(q.ta>=0 && q.ta<=1 && q.ba>=0 && q.ba<=1);
+                }
+                return s.count;
+            };
+            // Dry air carries grit over Sunscar, rain feeds the spouts.
+            const float active=style==5?0.f:1.f;
+            const auto n=draw(first,active,0);
+            auto shapeChanged=[&](unsigned count) {
+                if(count!=n)return true;
+                for(unsigned i=0;i<n;++i) {
+                    const auto& a=first[i];
+                    const auto& b=replay[i];
+                    if(a.x0!=b.x0 || a.y0!=b.y0 || a.x1!=b.x1 || a.y1!=b.y1)return true;
+                }
+                return false;
+            };
+            const auto reversed=draw(replay,1-active,0);
+            assert(shapeChanged(reversed));
+            // With this centered camera, the full grit arc fits, and
+            // a rain chain is never culled before it reaches the ledge.
+            if(style==5)assert(n==reversed+(quality==4?16u:10u));
+            if(style==0 || style==8 || style==4)assert(n>reversed);
+            bool moved=false;
+            for(unsigned i=1;i<=8;++i)
+                moved|=shapeChanged(draw(replay,active,.137f*i));
+            assert(moved);
+            draw(replay,.5f,6.279f);
+            assert(draw(replay,active,0)==n && !std::memcmp(first.data(),replay.data(),n*sizeof(Quad)));
+            ++cases;
+        }
+    }
+    std::printf("HORIZON_WEATHER_PASS %u dry-wet pairs, peak %u/384 records\n",cases,peak);
+}
+
 // Isolate architecture and its supporting terraces to measure their cost
 // and exercise both edges of a view, signed travel and a return after fold.
 void sweep() {
@@ -124,5 +182,6 @@ void sweep() {
 
 int main() {
     forms();
+    weatherline();
     sweep();
 }
