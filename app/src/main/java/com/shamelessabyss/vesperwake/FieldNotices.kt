@@ -7,7 +7,6 @@ import android.os.SystemClock
 import android.view.View
 import android.view.accessibility.AccessibilityManager
 import com.shamelessabyss.vesperwake.core.JournalPage
-import com.shamelessabyss.vesperwake.core.MineResult
 import com.shamelessabyss.vesperwake.core.NightLayout
 import java.io.DataInputStream
 import java.util.UUID
@@ -78,19 +77,7 @@ internal class FieldNotices(private val host:View) {
         val values=p?.takeIf { road.expedition }
         val coins=if(values==null)0L else
             (values[12].toLong() shl 32) or (values[11].toLong() and 0xffffffffL)
-        val signal=if(seam==null || seam===previousNote)null else when(seam.result) {
-            MineResult.INSUFFICIENT_TOOL -> FieldItem.PICK
-            MineResult.STOCK_LIMIT -> FieldItem.FULL
-            // MineralFeedback issues these labels only after comparing both ore
-            // stocks. Never infer a metal from a stone tile or a mining target.
-            MineResult.MINED -> when {
-                seam.visual.startsWith("Iron +1 · Stone +1") -> FieldItem.IRON
-                seam.visual.startsWith("Copper +1 · Stone +1") -> FieldItem.COPPER
-                seam.visual.startsWith("Flint +1 · Stone +1") -> FieldItem.FLINT
-                else -> null
-            }
-            else -> null
-        }
+        val signal=seam?.takeUnless { it===previousNote }
         previousNote=seam
         log.read(tick,SystemClock.uptimeMillis(),values?.get(7) ?: 100,earth,moss,lumen,stone,
             values?.get(8) ?: 0,coins,road.duel || road.fighting,signal)
@@ -135,7 +122,7 @@ internal class FieldNotices(private val host:View) {
     fun history():List<String> = log.history()
     fun journal()=JournalPage("Field notices",history().joinToString("\n").ifEmpty {
         "New finds and completed work will appear here."
-    }, "Newest first. Rapid pickups are grouped. "+if(log.key==null)
+    }, log.workshop()+"Newest first. Rapid pickups are grouped. "+if(log.key==null)
         "These notes last for this visit." else "The last ${FieldNoticesLog.LIMIT} notes stay on this device.")
 
     fun draw(canvas:Canvas,layout:NightLayout) {

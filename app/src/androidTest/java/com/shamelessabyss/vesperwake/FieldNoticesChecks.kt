@@ -2,6 +2,7 @@
 package com.shamelessabyss.vesperwake
 
 import com.shamelessabyss.vesperwake.core.NightBox
+import com.shamelessabyss.vesperwake.core.MineResult
 import com.shamelessabyss.vesperwake.core.nightLayout
 import com.shamelessabyss.vesperwake.core.overlaps
 import java.nio.ByteBuffer
@@ -25,7 +26,7 @@ internal object FieldNoticesChecks {
         val n=FieldNoticesLog()
         n.bind(world,541,23,1,null)
         fun tick(t:Long,count:Int=0,coins:Long=0,hp:Int=70,quiet:Boolean=false,at:Long=t*100,
-                 ore:FieldItem?=null)=n.read(t,at,hp,count,count,count,count,count,coins,quiet,ore)
+                 ore:SeamNote?=null)=n.read(t,at,hp,count,count,count,count,count,coins,quiet,ore)
         tick(1,10)
         check(n.history().isEmpty())
         tick(2,11,10)
@@ -34,7 +35,7 @@ internal object FieldNoticesChecks {
         check(n.history()==listOf("+12 Copper coins","+3 Timber","+3 Stone","+3 Lumen","+3 Moss","+3 Earth"))
         tick(4,4,0)
         check(n.history().size==6)
-        tick(5,5,0,ore=FieldItem.IRON)
+        tick(5,5,0,ore=SeamNote("","",MineResult.MINED,1,2,5,1,1,MinedOre.IRON))
         check(n.visible?.text=="+1 Iron")
         n.event(FieldItem.SHELTER,56,540)
         check(n.visible?.text=="+1 Iron")
@@ -69,6 +70,7 @@ internal object FieldNoticesChecks {
         for(i in 11..100)tick(i.toLong(),i,at=i*2000L)
         check(n.history().size==FieldNoticesLog.LIMIT)
         check(n.encode().length<2048)
+        workshopNotes(world)
 
         for((w,h) in listOf(320 to 560,360 to 760,740 to 320,440 to 450,720 to 700,1344 to 700))
         for(mirror in listOf(false,true))for(lower in listOf(false,true)) {
@@ -82,5 +84,36 @@ internal object FieldNoticesChecks {
             check(moved.noticeSpace(145,38)?.overlaps(box)!=true)
             check(deck.noticeSpace(w,38)==null)
         }
+    }
+
+    private fun workshopNotes(world:UUID) {
+        val log=FieldNoticesLog()
+        val legacy="1|PICK|0;2|TIMBER|8"
+        log.bind(world,541,19,2,legacy)
+        check(log.encode()==legacy && log.workshop().isEmpty())
+        fun sample(t:Long,stone:Int,note:SeamNote?)=
+            log.read(t,100*t,100,0,0,0,stone,8,0,false,note)
+        val blocked=SeamNote("Metal","",MineResult.INSUFFICIENT_TOOL,-23,7,3,0,0,
+            guide=SeamGuide(MineralTool.KNIFE,-23,7,false))
+        sample(2,1,null)
+        sample(3,1,blocked)
+        sample(4,1,blocked)
+        check(log.visible?.text=="Next · Flint Knife" && log.history().size==3)
+        check(log.history().first()=="Blocked at -23, 7 · next Flint Knife")
+        check(log.workshop().contains("2 flint + 1 stone"))
+        val found=SeamNote("","",MineResult.MINED,-31,8,5,0,0,MinedOre.COPPER,
+            SeamGuide(MineralTool.PICK,-31,8,true))
+        sample(5,1,found)
+        check(log.history().size==3) // No extra stone in this publication.
+        sample(6,2,found)
+        check(log.visible?.text=="Craft Copper Pick")
+        check(log.history().take(3)==listOf("Copper Pick ready at -31, 8","+1 Copper ore","+1 Stone"))
+        val saved=log.encode()
+        val fresh=FieldNoticesLog()
+        fresh.bind(world,541,20,7,saved+";3|PICK|0|KNIFE|bad|2;4|TIMBER|8|PICK|1|1")
+        check(fresh.history()==log.history() && fresh.visible==null)
+        check(fresh.workshop().contains("3 copper ore + 2 stone") && fresh.workshop()==log.workshop())
+        fresh.bind(world,541,21,4,saved)
+        check(fresh.workshop().contains("Flint Knife") && !fresh.workshop().contains("Copper Pick"))
     }
 }
