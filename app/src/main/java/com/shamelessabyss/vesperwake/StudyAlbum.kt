@@ -7,9 +7,10 @@ package com.shamelessabyss.vesperwake
  * goes into the album. A prior sighting cannot become a live interaction.
  *
  * Each WLD1 species uses one v1 word. Bits 0..22 record the regions of
- * Trail observations, 23..35 poses and 36..43 special encounters.
+ * Trail observations, 23 a guided planting site, 26..35 poses and 36..43 special encounters.
  */
 internal object StudyAlbum {
+    const val STUMP=1L shl 23
     const val REEDS=1L shl 36
     const val FORAGE=1L shl 37
     const val PAIR=1L shl 38
@@ -74,6 +75,7 @@ internal object StudyAlbum {
         val actions=listOf(3 to "moving away",4 to "resting",5 to "stalking",6 to "following",10 to "withdrawing")
             .filter {has(pose(it.first))}.map {it.second}
         if(actions.isNotEmpty())add("Observed   ·   "+actions.joinToString(", "))
+        if(has(STUMP) && has(COMPANION))add("Led the way to a stump. Bring a seed and plant when your companion arrives.")
         if(has(FLIGHT))add("Recorded in a flight survey.")
         when {
             has(COMPANION) -> add("Trail companion   ·   Two quiet visits to a nest.")

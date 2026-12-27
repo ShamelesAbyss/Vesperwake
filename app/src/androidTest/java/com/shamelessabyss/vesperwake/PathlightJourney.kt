@@ -21,6 +21,7 @@ internal object PathlightJourney {
 
     fun verify(runner: Instrumentation) {
         if (!BuildConfig.EIDOLITH_NATIVE) return
+        kinroot(runner)
         val root = Files.createTempDirectory(runner.targetContext.cacheDir.toPath(), "pathlight-")
         val slot = WorldSlot.ONE
         try {
@@ -105,6 +106,72 @@ internal object PathlightJourney {
         }
     }
 
+    /** No injected supplies or companion state. Follow the same young animal
+     * from two quiet visits to a harvested banner poplar, then carry only the
+     * saved grove into a new runtime for the final growth survey. */
+    private fun kinroot(runner: Instrumentation) {
+        val disk = detached(runner) { rt ->
+            val id = 0x0606060606060606L
+            val field = Field(rt, checkNotNull(rt.forgeCreate(50, UUID(id, id), 0, 1, null, IntArray(24))))
+            with(field) {
+                for (n in 1..348) {
+                    if (n == 12 || n == 24) {
+                        check(rt.worldWorkMine(sid, n.toLong(), if (n == 12) 144 else 145, 2) == 3)
+                    }
+                    step(if (n < 180) 0.0 else 1.0, n >= 180 && n % 48 == 0)
+                }
+                val pair = page(106)
+                check(pair[0] == BRD1 && pair[3] == 273 && act(pair[1], 273) == 1)
+                repeat(30) { step() }
+                for (count in 0..1) {
+                    if (count == 1) repeat(120) { step() }
+                    val quote = bond()
+                    check(quote[3] == VISIT && quote[4] == count && act(quote[1], VISIT) == 1)
+                }
+                repeat(90) { step() }
+                fun grove(verb: Int) {
+                    val offer = page(1)
+                    val rune = (3..6).first { offer[it] == verb } + 3
+                    check(act(offer[1], verb, rune) == 1)
+                    check(act(offer[1], verb, rune) == 0)
+                }
+                for (verb in 120..123) grove(verb)
+                repeat(18) { step(1.0) }
+                repeat(3) { strike ->
+                    if (strike > 0) repeat(12) { step() }
+                    grove(124)
+                }
+                repeat(20) { step() }
+                grove(125)
+                repeat(73) { step() }
+                val path = bond()
+                check(path[2] == 9 && path.slice(10..14) == listOf(170, 7, 126, 2, 0))
+                check(checkNotNull(QuietVisit.read(path)).guidingRoot)
+                check(page(107)[1] != 3)
+                repeat(264) { step() }
+                val waiting = bond()
+                check(waiting.slice(10..14) == listOf(170, 7, 126, 2, 1))
+                check(checkNotNull(QuietVisit.read(waiting)).atRoot)
+                val planting = page(107)
+                check(planting.slice(0..6) == listOf(0x49524731, 3, 170, 7, 12, 2280, 1520))
+                check("Companion" in checkNotNull(PlantingWindow.read(planting)).message)
+                grove(126)
+                check(poplar() == 1)
+                repeat(600) { step() }
+                save()
+            }
+        }
+        detached(runner) { rt ->
+            with(Field(rt, disk)) {
+                check(poplar() == 1)
+                repeat(919) { step() }
+                check(poplar() == 1)
+                repeat(30) { step() }
+                check(poplar() == 2)
+            }
+        }
+    }
+
     private fun <T> detached(runner: Instrumentation, run: (EidolithNativeRuntime) -> T): T {
         val rt = EidolithNativeRuntime()
         try {
@@ -139,6 +206,12 @@ internal object PathlightJourney {
             check(it[0] == BND1)
             val card = checkNotNull(QuietVisit.read(it))
             check(card.ready == (it[3] == 274) && card.visits == it[4])
+        }
+
+        fun poplar(): Int {
+            val tree = page(1)
+            check(tree[15] == 170 && tree[16] == 7 && tree[18] == 12 && tree[25] == 0)
+            return tree[17]
         }
 
         fun stock(): Int {

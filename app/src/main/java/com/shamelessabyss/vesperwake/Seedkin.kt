@@ -53,10 +53,10 @@ internal class PlantingWindow private constructor(val heading:String,val message
     companion object {
         const val PAGE=107
         fun read(p:IntArray):PlantingWindow? {
-            if(p.size!=28 || p[0]!=0x49524731 || p[1] !in 0..2 || p[4] !in 1..20 ||
+            if(p.size!=28 || p[0]!=0x49524731 || p[1] !in 0..3 || p[4] !in 1..20 ||
                 p[5]<=0 || p[6]<=0 || (7..27).any { p[it]!=0 })return null
             val full=p[5].toLong()
-            val due=when(p[1]){1->full*3/4;2->full/2;else->full}
+            val due=when(p[1]){1->full*3/4;2->full/2;3->full*2/3;else->full}
             if(due!=p[6].toLong())return null
             val name=RootsPanel.species.getOrNull(p[4]) ?: return null
             fun seconds(n:Long)=when(n%60){
@@ -68,6 +68,7 @@ internal class PlantingWindow private constructor(val heading:String,val message
             }
             val note=when(p[1]) {
                 1->"Fresh soil   ·   A deep channel beside warm moss roots at maturity can yield two extra timber. Leave six clear, dry tiles above."
+                3->"Companion at the stump   ·   Plant now to cut the wait by a third."
                 2->"Irrigated soil   ·   Plant while the waterwheel is running."
                 else->"Ordinary soil   ·   Cut a pond bed and lead water to the side of a moss root. Keep the top dry. A working waterwheel can halve the wait downstream."
             }

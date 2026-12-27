@@ -65,6 +65,12 @@ internal object SeedkinChecks {
         val sign=checkNotNull(QuietVisit.read(lead))
         check("4 east" in sign.detail && !sign.ready)
         check(QuietVisit.read(lead.clone().also { it[12]=1 })==null)
+        val guide=lead.clone().apply {this[2]=9;this[12]=126}
+        check(checkNotNull(QuietVisit.read(guide)).run { guidingRoot && !atRoot && !ready && "Follow" in detail })
+        guide[14]=1
+        check(checkNotNull(QuietVisit.read(guide)).run { atRoot && !ready && "Grove" in detail })
+        for((index,value) in listOf(2 to 8,3 to 274,10 to Int.MAX_VALUE,12 to 125,13 to 129,14 to 2))
+            check(QuietVisit.read(guide.clone().also{it[index]=value})==null)
         val older=settled.clone().apply { this[16]=-1;this[18]=7200 }
         check("Nearby at -1" in checkNotNull(FieldFamily.read(older)).message)
         check("2 min" in checkNotNull(FieldFamily.read(older)).message)
@@ -80,6 +86,10 @@ internal object SeedkinChecks {
         check(PlantingWindow.read(row.copyOf(26))==null)
         val wick=intArrayOf(0x49524731,2,205,6,8,2700,1350).copyOf(28)
         check("22.5 s" in checkNotNull(PlantingWindow.read(wick)).message)
+        wick[1]=3
+        check(PlantingWindow.read(wick)==null)
+        wick[6]=1800
+        check(checkNotNull(PlantingWindow.read(wick)).message.let { "Companion" in it && "30 s" in it && "45 s" in it })
         wick[1]=1
         wick[6]=2025
         check("33.75 s" in checkNotNull(PlantingWindow.read(wick)).message)

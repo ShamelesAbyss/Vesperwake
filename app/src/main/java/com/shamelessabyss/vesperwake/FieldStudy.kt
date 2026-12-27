@@ -58,6 +58,7 @@ internal data class FieldStudy(val kind:Int,val name:String,val evidence:List<St
                 val settled=family.nest!=null
                 val visit=report.visit?.takeIf { settled && it.kind==family.kind }
                 val status=when {
+                    visit?.guidingRoot==true -> if(visit.atRoot)"Waiting by a stump" else "Leading the way to a stump"
                     visit?.visits==2 -> "Trail companion   ·   Two quiet visits"
                     visit?.visits==1 -> "One quiet visit   ·   Return for a second"
                     settled -> "Family settled   ·   Follow Nest in Map"
@@ -65,6 +66,7 @@ internal data class FieldStudy(val kind:Int,val name:String,val evidence:List<St
                     else -> "A settled pair   ·   Bring two moss to start a family"
                 }
                 note(family.kind,status,when {
+                    visit?.guidingRoot==true -> StudyAlbum.COMPANION or StudyAlbum.STUMP
                     visit?.visits==2 -> StudyAlbum.COMPANION
                     settled -> StudyAlbum.NEST
                     else -> StudyAlbum.PAIR
