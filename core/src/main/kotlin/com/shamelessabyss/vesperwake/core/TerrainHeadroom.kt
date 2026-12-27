@@ -6,6 +6,7 @@ package com.shamelessabyss.vesperwake.core
  * blocking edits, visible terrain reads or a pending viewport change. */
 class TerrainHeadroom {
     @Volatile private var memoryUntil = 0L
+    @Volatile private var resizeUntil = 0L
     private var retryAt = 0L
     private var strikes = 0
     @Volatile var surveys = 0L
@@ -16,7 +17,17 @@ class TerrainHeadroom {
     fun memoryPressure(nowMs: Long) {
         memoryUntil = maxOf(memoryUntil, nowMs + 30_000)
     }
-    fun maySurvey(nowMs: Long) = nowMs >= memoryUntil && nowMs >= retryAt
+    /** On a changing surface reserve six nominal callbacks for the visible
+     * scene. A fresh size extends this independently of heap/thermal vetoes.
+     * Called on the UI thread. Only speculative page 97 reads this deadline. */
+    fun resized(nowMs: Long, displayHz: Int) {
+        val rate = displayHz.coerceIn(60, 120)
+        val grace = (6_000L + rate - 1) / rate
+        resizeUntil = maxOf(resizeUntil, nowMs + grace)
+    }
+
+    fun maySurvey(nowMs: Long) =
+        nowMs >= resizeUntil && nowMs >= memoryUntil && nowMs >= retryAt
 
     fun measured(nowMs: Long, totalNs: Long, displayHz: Int) {
         surveys++
