@@ -117,12 +117,6 @@ internal class NightCoast(
         lastY = y
     }
     private fun tap(name: String) {
-        if (name == "Market") {
-            until("field navigation") {
-                find(true) { it == name || it == "Actions" } != null
-            }
-            if (find(true) { it == "Actions" } != null) tap("Actions")
-        }
         val hit = prompt(name).rect
         report("tap $name $hit")
         finger(MotionEvent.ACTION_DOWN, hit.exactCenterX(), hit.exactCenterY())
@@ -258,7 +252,7 @@ internal class NightCoast(
     private fun fish() {
         gather()
         walk()
-        tap("Market")
+        tap("Interact · Fish")
         text(sea)
         photo("shore")
         if (aurora) {
@@ -274,7 +268,7 @@ internal class NightCoast(
 
     private fun confirm(reopened: Boolean) {
         stage = if (reopened) "reopened" else "receipt"
-        if (reopened) tap("Market")
+        if (reopened) tap("Interact · Fish")
         text(sea)
         val p = frame()
         check(p.x in 384.0..<385.0 && p.grounded)

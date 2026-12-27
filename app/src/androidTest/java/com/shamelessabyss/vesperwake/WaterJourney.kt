@@ -188,6 +188,7 @@ internal class WaterJourney(
     private fun sheetRow(label:String,click:Boolean=true,up:Boolean=false,ms:Long=9000,
                          match:(String)->Boolean={ it==label }):Action {
         var nextSwipe=now()+450
+        var backward=up
         var observed:Action?=null
         var stableAt=now()
         until(ms,label) {
@@ -195,8 +196,9 @@ internal class WaterJourney(
                 it.refresh() && it.isVisibleToUser && it.isEnabled && it.isClickable==click &&
                 match(it.text?.toString().orEmpty()) }
             fun scroll(n:AccessibilityNodeInfo)=n.isScrollable && n.className=="android.widget.ScrollView"
-            val viewport=(if(node==null)search(::scroll) else
-                generateSequence(node.parent) { it.parent }.firstOrNull(::scroll))?.let { action(it).box }
+            val pane=if(node==null)search(::scroll) else
+                generateSequence(node.parent) { it.parent }.firstOrNull(::scroll)
+            val viewport=pane?.let { action(it).box }
             val current=node?.let(::action)?.takeIf { a ->
                 (!click || a.enabled) && (viewport==null || a.box.intersect(viewport)) &&
                     a.box.height()>=field.resources.displayMetrics.density*8
@@ -207,17 +209,30 @@ internal class WaterJourney(
             }
             if(current!=null)return@until !click ||
                 now()-stableAt>=maxOf(260,ViewConfiguration.getDoubleTapTimeout()).toLong()+30
-            if(viewport!=null && now()>=nextSwipe) {
+            if(pane!=null && viewport!=null && now()>=nextSwipe) {
+                // The drawer prepends contextual commands. A row can move off
+                // either end after a scroll, especially with a bank nearby.
+                // Follow actual scroll limits, never a presumed row index.
+                val moves=pane.actionList
+                val canBack=AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_BACKWARD in moves
+                val canForward=AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_FORWARD in moves
+                if(canBack!=canForward)backward=canBack
                 val x=viewport.exactCenterX()
-                val span=viewport.height()*(if(up)-.56f else .56f)
+                val span=viewport.height()*(if(backward)-.48f else .48f)
                 val y=viewport.exactCenterY()+span/2
+                log("scroll for $label backward=$backward $viewport")
                 send(MotionEvent.ACTION_DOWN,x,y)
                 try {
                     for(i in 1..7) {
                         SystemClock.sleep(24)
                         send(MotionEvent.ACTION_MOVE,x,y-span*i/7)
                     }
-                    SystemClock.sleep(95)
+                    // Holding still must send MOVE samples too. Otherwise the
+                    // last moving sample can fling Market past the viewport.
+                    repeat(3) {
+                        SystemClock.sleep(40)
+                        send(MotionEvent.ACTION_MOVE,x,y-span)
+                    }
                 } finally { send(MotionEvent.ACTION_UP) }
                 nextSwipe=now()+500
             }
@@ -1280,8 +1295,16 @@ internal class WaterJourney(
                 }==true
             }
             shot("offer")
+            // On the dock a nearby tree can own the hand. Selecting Trail
+            // brings up the full WLD1 controls, including the bank cutting.
+            if(!oldStrip)profession("Trail")
+            prompt("Cut reed")
+            shot("cutting")
+            val cut=prompt("Cut reed")
             val before=frame()
-            tap(prompt("Cut reed"))
+            check(before.wildlife?.let { it[26]==107 && it[17]==x && it[18]==y &&
+                it[1]==18 && it[5]==13 && it[2]==bank[2] && it[3]==bank[3] }==true)
+            tap(cut)
             until(4500,"one moss, active remedy and perch retired") {
                 val p=frame()
                 p.moss==before.moss+1 && p.wildlife?.let {

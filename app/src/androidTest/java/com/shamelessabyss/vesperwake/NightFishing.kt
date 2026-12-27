@@ -115,13 +115,13 @@ internal class NightFishing(
         lastX = x
         lastY = y
     }
+    private val menus = BankJourney(test, ::finger, ::report)
+    private fun profession(name: String) {
+        menus.open(name)
+        advance(7)
+        prompt("Trail")
+    }
     private fun tap(name: String) {
-        if (name == "Grove" || name == "Market") {
-            until("field navigation") {
-                find(true) { it == name || it == "Actions" } != null
-            }
-            if (find(true) { it == "Actions" } != null) tap("Actions")
-        }
         val hit = prompt(name).rect
         report("tap $name $hit")
         finger(MotionEvent.ACTION_DOWN, hit.exactCenterX(), hit.exactCenterY())
@@ -161,7 +161,7 @@ internal class NightFishing(
     private fun grow() {
         stage = "grove"
         check(frame().moss == 0 && frame().lumen == 0 && abs(frame().x + 340.5) < .15)
-        tap("Grove")
+        profession("Grove")
         for (part in listOf("Branch", "Bark cord", "Flake", "Make axe")) tap(part)
         text("Moon fir")
         repeat(3) {
@@ -178,7 +178,12 @@ internal class NightFishing(
             if (frame().tick < start + 2850) {
                 SystemClock.sleep(250)
                 false
-            } else find(true) { it == "Prune +2 moss" } != null
+            } else {
+                // The Grove ribbon has an 18 s idle limit. Growing a tree
+                // takes longer, so return by the same route as the player.
+                if (find(true) { it == "Trail" } == null) profession("Grove")
+                find(true) { it == "Prune +2 moss" } != null
+            }
         }
         text("Prune for moss")
         photo("mature")
@@ -190,18 +195,27 @@ internal class NightFishing(
 
     private fun fish() {
         stage = "walk"
-        tap("Market")
+        tap("Trail")
         bank()
+        prompt("Interact · Fish")
+        profession("Fish")
         text("Fishing bank")
         photo("bank")
         for ((index, action) in listOf("Reel +1 Lumen", "Cook +125C = 125").withIndex()) {
             stage = if (index == 0) "oil" else "supper"
             tap("Cast line")
             if (index == 0) photo("cast")
-            prompt(action)
+            prompt("Reel +1 Lumen")
             check(frame().moss == 2 - index)
-            photo("bite-$stage")
-            tap(action)
+            if (index == 0) {
+                photo("bite-$stage")
+                tap(action)
+            } else {
+                menus.sellSupper(::photo)
+                advance(7)
+                if (find(true) { it == "Trail" } == null) tap("Interact · Fish")
+                text("1B  25C")
+            }
             until("accepted $action") { frame().moss == 1 - index && frame().lumen == 1 }
             report("accepted $action")
             text("Fishing bank")
@@ -212,11 +226,11 @@ internal class NightFishing(
     private fun receipt(reopened: Boolean) {
         stage = if (reopened) "reopened" else "receipt"
         check(frame().x in -328.0..-327.0 && frame().moss == 0 && frame().lumen == 1)
-        if (reopened) tap("Market")
+        if (reopened) tap("Interact · Fish")
         text("Fishing bank")
         text("1B  25C")
         photo("$stage-coins")
-        tap("Grove")
+        profession("Grove")
         text("Wood 10")
         photo("$stage-timber")
     }
