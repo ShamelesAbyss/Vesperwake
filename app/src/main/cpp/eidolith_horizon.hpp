@@ -200,13 +200,16 @@ template<class S> void aqueduct(S& s,SkyPaint a,float d) noexcept {
                 const float y=deck+(.69f+2.74f*t*t*t)*d;
                 const float top=deck+wear*d;
                 s.bar(l,top,r,y,a.bank);
-                s.bar(l,top,r,top+.12f*d,a.rim);
+                if(broken)s.bar(l,top,r,top+.12f*d,a.rim);
                 s.bar(l,y,r,y+.24f*d,shade);
                 if(j<2 || j>=18)s.wash(l,y,r,s.base-1.36f*d,shade,base);
                 if((j&1)==1)s.bar(l,top-.18f*d,l+.17f*d,top,a.bank);
                 if(s.quality>=4 && (j<5 || j>14))
                     s.bar(l,top+.44f*d,r,top+.55f*d,shade);
             }
+            // The unbroken rim crosses twenty equal cells. Its lower edge
+            // clears the arch trim, so one continuous inlay keeps coverage.
+            if(!broken)s.bar(left,deck,left+20*(span/20),deck+.12f*d,a.rim);
             if(s.quality>=4 && key%3!=1) {
                 const float x=left+span*.12f;
                 const float bend=.2f*std::sin(4*s.t+float(k&7u));
@@ -324,13 +327,21 @@ template<class S> void landmarks(S& s,SkyPaint a,float d) noexcept {
         const float deck=s.base-(mill?5.7f:forest?6.44f:coast?3.42f:7.25f)*d;
         s.group([&] {
             const float step=radius/24;
+            const bool falls=s.quality>=4 && !mill;
             for(int j=-24;j<24;j++) {
+                const float left=x+j*step;
+                // The central terrace is flat from -11 through +11. Split
+                // after each spillway, leaving the next facade in front of
+                // the falling light in the original painter order.
+                if(j==-11)j=falls?1:11;
+                else if(j==2)j=11;
                 const float slope=std::max(0, std::abs(j)-11)*.075f;
                 const float top=deck+d*slope*(2.94f+.27f*((key>>(unsigned(j)&15))&3u));
-                const float l=x+j*step;
-                s.wash(l,top,x+(j+1)*step,s.base-d,tone(a.lee,225),tone(a.bank,0));
-                s.bar(l,top,x+(j+1)*step,top+.11f*d,a.rim);
-                if(s.quality>=4 && !mill && j%10==1) {
+                const float right=x+(j+1)*step;
+                s.wash(left,top,right,s.base-d,tone(a.lee,225),tone(a.bank,0));
+                s.bar(left,top,right,top+.11f*d,a.rim);
+                if(falls && j%10==1) {
+                    const float l=x+j*step;
                     // A trickle pierced by thin bands of falling light.
                     for(int k=0;k<6;k++) {
                         const float at=l+k*.085f*d;
@@ -366,9 +377,12 @@ template<class S> void ribbons(S& s,SkyPaint a,float d) noexcept {
                 const float taper=1.f-std::abs(j-13)/14.f;
                 const float top=y-d*taper*(.76f+.15f*((key>>(j%22))&3u));
                 s.wash(l,top,r,y,tone(a.rim,47),tone(a.rim,13));
-                if(j<17)s.bar(l,y,r,y+.083f*d,tone(a.glow,82));
-                if(j>=5 && j<=16)s.wash(l,y+.2f*d,r,y+.7f*d,tone(a.glow,36),tone(a.glow,0));
             }
+            // Only the crown varies. The two lower runs have identical
+            // vertical profiles and disjoint, contiguous snapped edges.
+            const float end=x+17*step;
+            s.bar(x,y,end,y+.083f*d,tone(a.glow,82));
+            s.wash(x+5*step,y+.2f*d,end,y+.7f*d,tone(a.glow,36),tone(a.glow,0));
         });
     }
 }
