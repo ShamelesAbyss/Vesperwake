@@ -62,7 +62,7 @@ internal class RootsPanel(val page:Int,val p:IntArray,val forest:IntArray,val ge
         in 6..9 -> open && verb(side)!=0
         else -> false
     }
-    // Market only. The upper bits of its receipt are the live, usable loft count.
+    // Market only. Bits 22..24 of its receipt are the live, usable loft count.
     internal val boards get()=if(homeMarket)(p[27] ushr 22) and 7 else 0
     private val logPrice get()=if(boards>=4)120 else 100
     private val copper get()=(p[12].toLong() shl 32) or (p[11].toLong() and 0xffffffffL)
@@ -133,6 +133,7 @@ internal class RootsPanel(val page:Int,val p:IntArray,val forest:IntArray,val ge
         page==2 ->material(p[23])+"  /  "+when(p[17]){2->"Loose roof";5->"Braced";6->"Settled";else->"Wood "+p[8]}
         page==3 && OceanLine.present(p[27])->OceanLine.title(p)
         page==3 && p[27] and 1024!=0->"A bite!   /   Life "+p[7]
+        page==3 && OceanLine.lantern(p[27]) && p[27] and 512!=0->"Fish in the lamplight"
         page==3 && p[27] and 512!=0->"Line in water   /   Stay on the bank"
         page==3 && p[27] and 128!=0->"Home stall   /   Life "+p[7]+"   /   "+copper+"C"
         page==3 && p[27] and 256!=0->"Fishing bank   /   Life "+p[7]
@@ -226,6 +227,7 @@ internal class RootsPanel(val page:Int,val p:IntArray,val forest:IntArray,val ge
         page==3 && p[27] and 1024!=0->"Reel for lamp oil   /   Cooking also costs 1 wood"
         page==3 && p[27] and 512!=0->"Wait for the bite   /   Pay 1 moss on the catch"
         page==3 && p[27] and 256!=0 && p[27] and 2048==0->bankLine("Bring 1 moss for bait")
+        page==3 && OceanLine.lantern(p[27]) && (3..6).any { p[it]==169 }->bankLine("Lit bank · Half the wait")
         page==3 && p[27] and 256!=0 && (3..6).any { p[it]==169 }->bankLine("1 moss per catch, faster in rain")
         page==3 && (3..6).any { p[it]==169 }->"Catch with 1 moss   /   Rain brings quicker bites"
         homeMarket->LanternHouse.next(boards)
@@ -236,8 +238,9 @@ internal class RootsPanel(val page:Int,val p:IntArray,val forest:IntArray,val ge
     }
     // Market encodes only signed offsets to the live float. The player
     // and water positions use the exact terrain camera, including negatives.
-    fun drawCast(b:LumenQuadBatch,mx:Float,my:Float,cx:Double,cy:Double,u:Float,px:Double,py:Double,tick:Long) {
-        if(u<=0f)return
+    fun drawCast(b:LumenQuadBatch,mx:Float,my:Float,cx:Double,cy:Double,u:Float,px:Double,py:Double,tick:Long,
+                 ids:ShortArray?=null,left:Int=0,top:Int=0,cols:Int=0) {
+        if(!u.isFinite() || u<=0f)return
         if(page==2) {
             if(abs(p[9])==5) Delve.kiln(b,mx,my,cx,cy,u,px,py,tick,p[9],p[10])
             else Delve.draw(b,mx,my,cx,cy,u,px,py,tick,p[9],p[10]==0)
@@ -256,13 +259,23 @@ internal class RootsPanel(val page:Int,val p:IntArray,val forest:IntArray,val ge
         val dx=(p[27] ushr 12 and 7)-2
         val dy=(p[27] ushr 15 and 3)-1
         if(dx==0 || dx !in -2..2 || dy !in -1..1)return
+        val col=floor(px)+dx
+        val row=round(py+.72)+dy
+        val endX=mx+(col+.5-cx).toFloat()*u
+        val waterTop=my+(row-cy).toFloat()*u
+        if(!endX.isFinite() || !waterTop.isFinite() || endX-u*.5f<0f || endX+u*.5f>2*mx ||
+            waterTop<0f || waterTop+u>2*my)return
+        // The published layer and this cast share a camera and a simulation
+        // snapshot. Legacy callers without a raster retain full-height water.
+        val fill=if(ids==null)15 else OceanLine.fill(ids,left,top,cols,col.toInt(),row.toInt())
+        if(fill<4)return
+        val surface=waterTop+u-u*(fill/15f)
         val bite=p[27] and 1024!=0
         val wave=sin((tick%180)*(.034906585f*if(bite)10f else 3f))
         val d=dx.sign.toFloat()
         val handX=mx+(px-cx).toFloat()*u+d*.14f*u
         val handY=my+(py-cy).toFloat()*u
-        val endX=mx+(floor(px)+dx+.5-cx).toFloat()*u
-        val endY=my+(round(py+.72)+dy-cy).toFloat()*u+u*(if(bite).06f+.13f*wave else .025f*wave)
+        val endY=surface+u*(if(bite).06f+.13f*wave else .025f*wave)
         val tipX=handX+d*.59f*u
         val tipY=handY-u*(if(bite).55f else .73f)
         val stroke=max(1f,u*.045f)
@@ -290,7 +303,9 @@ internal class RootsPanel(val page:Int,val p:IntArray,val forest:IntArray,val ge
             val edge=endX+side*span
             b.rect(edge-.11f*u,endY,edge+.11f*u,endY+stroke,accent)
         }
-        OceanLine.draw(p[27],b,endX,my+(round(py+.72)+dy-cy).toFloat()*u,u,tick)
+        if(OceanLine.present(p[27]) && (waterTop+2*u>2*my ||
+            ids!=null && OceanLine.fill(ids,left,top,cols,col.toInt(),row.toInt()+1)!=15))return
+        OceanLine.draw(p[27],b,endX,surface,u,tick,fill)
     }
     fun bar(b:LumenQuadBatch,font:LumenUiAtlas,x:Float,y:Float,w:Float,h:Float) =
         FieldStrip.draw(this,b,font,x,y,w,h)

@@ -14,7 +14,13 @@ pub(super) const HEALER: i32 = 172;
 pub(super) const ORDER: i32 = 173;
 pub(super) const SHOAL: i32 = 174;
 pub(super) const DREDGE: i32 = 175;
+#[cfg(test)]
+mod lantern_tests;
+
 const BITE_WINDOW: i64 = 300;
+// RRT1 Market word 27. Bits 22..24 remain the stall board count.
+// This flag follows the offered or active cast, never just the scenery.
+const FEN_LIGHT: i32 = 1 << 25;
 // Market flags above the two signed float offsets. Only a real wet column
 // in a marine habitat can publish these. The coast can swap sides by seed.
 const AURORA: i32 = 1 << 17;
@@ -32,6 +38,7 @@ pub(super) const SUPPER_HEAL: i32 = 60;
 pub(super) struct Line {
     bank: Point,
     float: Point,
+    lit: bool,
     bite: i64,
     end: i64,
 }
@@ -153,6 +160,9 @@ impl VesperWorld {
             .line
             .filter(|line| self.clock_ticks < line.end && site == (line.bank, line.float))
         {
+            if line.lit {
+                *flags |= FEN_LIGHT;
+            }
             let dx = line.float.0 - line.bank.0;
             let dy = line.float.1 - line.bank.1;
             *flags |= 512 | ((dx + 2) << 12) | ((dy + 1) << 15);
@@ -178,6 +188,9 @@ impl VesperWorld {
                 }
             }
         } else if cook || oil || catch {
+            if self.supper_lit(site.0) {
+                *flags |= FEN_LIGHT;
+            }
             offer(CAST)
         }
     }
@@ -195,12 +208,16 @@ impl VesperWorld {
                 } else {
                     120
                 };
-                let bite = self.clock_ticks.saturating_add(delay);
+                // A paid lamp draws fish closer. Lock the offer at cast
+                // time, retaining the ordinary deadline for slower hands.
+                let lit = self.supper_lit(bank);
+                let lead = if lit { delay / 2 } else { delay };
                 self.roots.hearth.line = Some(Line {
                     bank,
                     float,
-                    bite,
-                    end: bite.saturating_add(BITE_WINDOW),
+                    lit,
+                    bite: self.clock_ticks.saturating_add(lead),
+                    end: self.clock_ticks.saturating_add(delay + BITE_WINDOW),
                 });
             }
             OIL | SUPPER | ORDER | SHOAL | DREDGE => {

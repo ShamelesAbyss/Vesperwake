@@ -826,7 +826,7 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
         }
     }
     fun manifestation(b:LumenQuadBatch,mx:Float,my:Float,cx:Double,cy:Double,u:Float,
-                      px:Double,py:Double,tick:Long){
+                      px:Double,py:Double,tick:Long,ids:ShortArray?=null,left:Int=0,terrainTop:Int=0,cols:Int=0){
         val p=wild?:return
         val crit=LumenQuadBatch.FLAG_CRITICAL
         val playerX=mx+(px-cx).toFloat()*u
@@ -845,7 +845,7 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
             }
         }
         if(!duel){
-            roots?.drawCast(b,mx,my,cx,cy,u,px,py,tick)
+            roots?.drawCast(b,mx,my,cx,cy,u,px,py,tick,ids,left,terrainTop,cols)
             if(p[23]>=6 && scenery?.tabCount==6) ascended(b,mx,my,cx,cy,u,px,py,p,tick)
             // Two slate wind chimes mark an actual cut or a finished vault.
             // At most 26 decorative quads, anchored to the cell, never the camera.

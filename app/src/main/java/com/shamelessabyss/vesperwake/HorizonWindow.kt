@@ -29,6 +29,8 @@ internal data class HorizonMark(val slot:Int,val x:Int,val y:Int,val variant:Int
         return history+" "+house+when {
             slot==1 && restored -> "Twin lamps lit. Stand on the stone between the keepers to recover up to 60 health when the chamber is safe. Mining either lamp ends the refuge."
             slot==1 -> "Build → Plans → Twin lamps previews the empty gold brackets. Or place Lumen by hand, three above the floor and two steps either side of center."
+            slot==3 && socket!=0 && restored -> "Refuge lit. Cast from the green mark beside open water. Fish bite in half the time. Rest nearby for up to 60 health outside trials. Taking the lamp ends both benefits for future visits."
+            slot==3 && socket!=0 -> "Stand on the gold mark. Fit Lumen in the ring, two tiles "+(if(socket<0)"west" else "east")+" and four above the ground. The lamp shelters travelers and draws fish to this bank."
             socket!=0 && restored -> "Refuge lit. Rest on the ground within two steps of the green ground mark to recover up to 60 health outside trials. Mining the lamp ends its shelter."
             socket!=0 -> "Stand on the gold ground mark. Place a Lumen block in the gold ring, two tiles "+(if(socket<0)"west" else "east")+" and four above the ground. The lamp shelters wounded travelers."
             slot==7 && restored -> "The counterweights are set. Stand on the chamber floor and hold Mine on the west copper or east iron. The hoist helps lift the load. You still need the right tool."

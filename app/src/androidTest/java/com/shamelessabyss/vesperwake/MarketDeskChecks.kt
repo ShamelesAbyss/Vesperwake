@@ -22,7 +22,88 @@ internal object MarketDeskChecks {
         return page to details
     }
 
+    private fun fishingLamp() {
+        val (shore,q)=stall(169)
+        val lamp=1 shl 25
+        shore[27]=256 or 2048 or lamp
+        val book=checkNotNull(MarketBook.read(shore,q))
+        check("half the time" in book.description(169))
+        val plan=checkNotNull(book.order(169))
+        val normal=shore.copyOf().also { it[27]=it[27] xor lamp }
+        check(!plan.matches(normal,q) && "half the time" !in checkNotNull(MarketBook.read(normal,q)).description(169))
+        check(!OceanLine.lantern(lamp) && !OceanLine.lantern(shore[27] or (1 shl 17)))
+        val panel=RootsPanel(3,shore,IntArray(0),IntArray(0))
+        check(panel.boards==0 && "Half the wait" in panel.status)
+        fun draw(bits:Int,room:Int,tick:Long):LumenQuadBatch {
+            val b=LumenQuadBatch(room+64,64)
+            OceanLine.draw(bits,b,64f,32f,32f,tick)
+            check(b.dropped==0 && b.count==b.attempted)
+            for(i in 0 until b.count) {
+                val j=16*i
+                check(b.floats[j]>=48f && b.floats[j+2]<=80f &&
+                    b.floats[j+1]>=32f && b.floats[j+3]<=40f)
+            }
+            return b
+        }
+        check(draw(shore[27],7,0).count==0)
+        val hooked=shore[27] or 512
+        check(draw(hooked,6,0).count==0 && draw(hooked xor lamp,7,0).count==0)
+        for(tick in 0L..119L) {
+            val idle=draw(hooked,7,tick)
+            val bite=draw(hooked or 1024,7,tick)
+            check(idle.count==7 && bite.count==7 && bite.floats[1]<idle.floats[1])
+        }
+        // Bank (-3,-2), signed float offset (+1,-1). The fractional camera
+        // projects the water cell at x=148..180, y=60..92 on a 256x192 pane.
+        val ids=ShortArray(25) { -1 }
+        val trail=IntArray(28).apply { this[27]=0x54524c31 }
+        val wild=IntArray(28).apply { this[0]=0x574c4431 }
+        val road=WaterRoad(trail,1L,wild,panel)
+        fun projected(cx:Double=-2.625,cy:Double=-1.875,room:Int=40,tick:Long=0L):LumenQuadBatch {
+            val b=LumenQuadBatch(room+64,64)
+            road.manifestation(b,128f,96f,cx,cy,32f,-2.5,-2.72,tick,ids,-4,-4,5)
+            check(b.dropped==0 && b.count==b.attempted)
+            return b
+        }
+        val cast=hooked or (3 shl 12)
+        shore[27]=cast
+        for(fill in 4..15) {
+            ids[7]=(0x6100 or (239+fill)).toShort()
+            val surface=92f-32f*(fill/15f)
+            val line=projected()
+            check(line.count==28)
+            check(kotlin.math.abs(line.floats[16*16+1]+32f*.32f-surface)<.001f)
+            for(i in 21 until 28) {
+                val j=i*16
+                check(line.floats[j]>=148f && line.floats[j+2]<=180f &&
+                    line.floats[j+1]>=surface && line.floats[j+3]<=92f)
+            }
+        }
+        ids[7]=0x41ff // full natural water without a measured pool
+        check(projected().count==28 && projected(room=27).count==21)
+        check(projected(cx=2.0625).count==0 && projected(cx=-5.0625).count==0)
+        check(projected(cy=.03125).count==0 && projected(cy=-5.03125).count==0)
+        for(invalid in listOf(-1,0x61f2,0x62ff,0x4101)) {
+            ids[7]=invalid.toShort()
+            check(projected().count==0)
+        }
+        ids[7]=0x61f3 // 4/15, the shallowest admitted fill
+        shore[27]=cast or 1024
+        for(tick in 0L..119L) {
+            val line=projected(tick=tick)
+            check(line.count==28)
+            for(i in 21 until 28)
+                check(line.floats[i*16+1]>=92f-32f*4/15 && line.floats[i*16+3]<=92f)
+        }
+        // A deep-water embellishment also requires its second submerged cell.
+        shore[27]=(cast xor lamp) or (1 shl 17)
+        check(projected().count==21)
+        ids[12]=0x41ff
+        check(projected().count==36 && projected(cy=-4.03125).count==21)
+    }
+
     fun verify() {
+        fishingLamp()
         val (p,q)=stall(163,164,165,166,copper=4_294_967_303L)
         val book=checkNotNull(MarketBook.read(p,q))
         check(book.balance==4_294_967_303L && book.denomination(0)==4294)
