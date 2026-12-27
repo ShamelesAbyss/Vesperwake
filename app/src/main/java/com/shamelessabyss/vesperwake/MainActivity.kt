@@ -3494,6 +3494,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private val rootsScratch=IntArray(28)
     private val sitePage=SitePage()
     private val horizonWindow=HorizonWindow()
+    private val homesteadWindow=HomesteadWindow()
     private val deckWindow=DeckWindow()
     private val groveWindow=com.shamelessabyss.vesperwake.core.GroveWindow()
     private val groveKey=IntArray(28)
@@ -3618,7 +3619,12 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 rt.waterRoad(sid,HorizonWindow.PAGE,0,RootsPanel.QUERY,out)==0
             }
         }.orEmpty()
-        val next=WaterRoad(roadBuffer.copyOf(),sid,wild?.copyOf(),panel,sites,ember,marks)
+        val house=if(sites==null || roadBuffer[10] !in 1..8)null else world?.let { g ->
+            homesteadWindow.sample(sid,g.clockTicks,g.terrainEpoch) { out ->
+                rt.waterRoad(sid,HomesteadWindow.PAGE,0,RootsPanel.QUERY,out)==0
+            }
+        }
+        val next=WaterRoad(roadBuffer.copyOf(),sid,wild?.copyOf(),panel,sites,ember,marks,house)
         world?.let { g -> nightSounds.observe(sid,g.clockTicks,g.x,g.y,previous?.wild,next.wild) }?.let { voice ->
             post { if(active && !menuGate.open && nativeWorldSessionId==sid && hasWindowFocus() && viewportPlaying) {
                 if(isNativeAudioActive()) onNativeSound(voice.nativeId,voice.priority,voice.gain,voice.dx,voice.dy)
@@ -5676,8 +5682,18 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     RegionalHistory.draw(vkBgBatch,road,mx,my,cx,cy,u,p.left,p.top,cols,rows,
                         terrainCells,p.geology,p.seed,daylight.toFloat(),p.weather==Weather.RAIN,
                         markTime,detail?.vista ?: 800,road.landmarks)
+                    HomesteadPaint.draw(vkBgBatch,road.house,mx,my,cx,cy,u,markTime,
+                        daylight.toFloat(),p.weather==Weather.RAIN,detail?.vista ?: 800,p.x,road.landmarks.size)
                     LandmarkPaint.draw(vkBgBatch,road.landmarks,mx,my,cx,cy,u,markTime,
                         daylight.toFloat(),p.weather==Weather.RAIN,detail?.vista ?: 800,road.wheelRunning,p.x)
+                    aion.architecture(vkBgBatch.attempted-issued,vkBgBatch.count-emitted,vkBgBatch.dropped-dropped)
+                } else if(road?.sites?.current?.code=='2' && sceneMatchesRaster) {
+                    val issued=vkBgBatch.attempted
+                    val emitted=vkBgBatch.count
+                    val dropped=vkBgBatch.dropped
+                    AmberSteps.draw(vkBgBatch,road,terrainCells,p.geology,p.lights,p.left,p.top,
+                        cols,p.x,p.y,originX,originY,u,if(canAnimateField && !weatherMotionReduced)
+                            p.clockTicks else 0L,detail?.vista ?: 800)
                     aion.architecture(vkBgBatch.attempted-issued,vkBgBatch.count-emitted,vkBgBatch.dropped-dropped)
                 } else aion.architecture(-1,0,0)
                 p.road?.horizon(vkBgBatch,mx,my,cx,cy,u,if(canAnimateField && !weatherMotionReduced)p.clockTicks else 0L,skyDrawn=true)

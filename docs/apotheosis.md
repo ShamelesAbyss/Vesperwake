@@ -93,6 +93,13 @@ Development branch `astra/apotheosis-vista32`. Inherits Hearthwright. See the [b
 - `8d71c948` adds an Android journey for Tiny 21. From X45 follow the west pennant to the Fir bough lodge. At tick 615 it is still a clue. At 616 the journal receives one alert. At 656 the 20-cell bill is visible with nothing spent. The test closes the native runtime and returns after a walk east. Look for `MASON_JNI_PASS` before claiming an Android pass.
 - `41f3808a` pans the approach cue using the world position. `c17fc875` draws afflicted and mended scenery from WLD1. In 5,400 controlled views covering all 15 tag combinations the low tier was unchanged. At 8,192 records, host median prep rose from 77 to 79.4 microseconds with 82.5 more quads per sampled frame. These fixtures do not measure the Fold.
 
+### Haven · registered homes and the chamber below
+
+- [Actual roof records and chapel studies](horizon.md). Only the registered, sound surface home enters the projection. `f528d726` preserves the full landmark allowance before offering the house. On each of 101 samples of 128 native queries, the host median was 3.232 μs for 12 edits and 6.162 μs for an index padded to 8,192. The respective 95th percentiles were 3.385 and 6.407 μs. No GPU, JNI or device timing is included.
+- Tiny 541 uses two trees, the shop and ordinary cabin commands. After Wick, Ivy and Bran, the bank still has 29 lamps and the player has 249 copper. A roof lamp takes the player's three lights down to two. Reopen, walk west for 180 ticks and check that the house is to the east. Host Rust and Kotlin replays passed. On Android, look for `HOM1_JNI_PASS` in addition to the trade checks.
+- `7b7c631d` and `a2b7829a` project the discovered chamber onto visible dry stone. In Tiny 12 the held-pick route to the third chamber reached row 64 on column 267. HZN1 reports the mouth at row −6. The chamber check needs WAY1. The art responds to Chime and seal state. It adds no hidden items or destination flags.
+- 661 host Rust tests and 184 save comparisons passed. The integrated Kotlin tests passed for 17 UI groups plus both rendering harnesses. Check the signed upgrade and hosted Android walks separately. Open work includes larger inhabited interiors, routes into other caverns and in-game capture across the full day and weather matrix.
+
 ### Deferred hardware validation
 
 - Physical Pixel 10 Pro Fold thermals, power, display cadence, live folding, haptics and sound are **UNMEASURED**. These are optional and do not block release or development. No personal debugging connection is required. The [two-screen route](fold-validation.md) remains available. The separate Horizon Lab APK is outside Vesperwake signing.

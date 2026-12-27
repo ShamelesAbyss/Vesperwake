@@ -264,18 +264,71 @@ fn build(seed: i64, slot: usize) {
         extend_inland(&mut back, x, y, hand, slot == 4);
     }
     assert_eq!(back.roots_frame(6)[27], 1);
+    assert_eq!(back.roots_frame(120), [0; 28]);
     confirm(&mut back, 6, 218);
+    let bare = back.roots_frame(120);
+    assert_eq!(bare[0], 0x484f4d31);
+    assert_eq!(bare[4], 0);
+    assert!(bare[10..13].iter().all(|v| v & 15 >= 3));
     let wood = back.roots.timber;
     confirm(&mut back, 8, 134);
     assert_eq!(back.roots.timber, wood - 6);
     let mut home = reopen(&back);
     assert_eq!(home.home(), (if shore { x + hand } else { x }, y));
     assert_eq!(home.roots_frame(8)[9], 6);
+    let lit = home.roots_frame(120);
+    assert_eq!(lit[4], 6);
+    assert_eq!(&lit[5..], &bare[5..]);
+    if slot == 0 && seed == 12 && std::env::var_os("VESPERWAKE_PROFILE_HOME").is_some() {
+        measure_projection(&home, lit);
+    }
+    let lamp = (11 + x + hand * 2 - home.home().0) as usize;
+    assert_eq!(lit[lamp] >> 4, 4);
     assert_eq!(home.roots_frame(8)[13], 1);
     assert_eq!(home.roots_frame(119)[27] & bit, bit);
     assert_eq!(home.roots_frame(119)[2] & bit, bit);
     pay(&mut home, (x + hand * 2, y - 4, 8));
     assert_eq!(home.inventory[4], 1);
+    assert_eq!(home.roots_frame(120)[lamp] >> 4, 0);
+    // Opt in with VESPERWAKE_HOM1_PROOF=1 and --nocapture. Use the
+    // same 28-word page the live Kotlin decoder receives.
+    {
+        let trace = std::env::var_os("VESPERWAKE_HOM1_PROOF").as_deref() == Some("1".as_ref());
+        let emit = |stage: &str, page: [i32; 28]| {
+            if trace {
+                println!("HOM1 {seed} {slot} {stage} {page:?}");
+            }
+        };
+        emit("registered", bare);
+        emit("stocked", lit);
+        emit("unlit", home.roots_frame(120));
+        if slot == 0 {
+            let mut lodge = reopen(&home);
+            let post = x - 3 * hand;
+            let stone = lodge.inventory[3];
+            for rise in 3..=5 {
+                pay(&mut lodge, (post, y - rise, 3));
+            }
+            assert_eq!(lodge.inventory[3], stone - 3);
+            let tower = reopen(&lodge).roots_frame(120);
+            assert_eq!(tower[(11 - 3 * hand) as usize] & 15, 5);
+            emit("tower", tower);
+            for rise in (3..=5).rev() {
+                clear(&mut lodge, post, y - rise);
+            }
+            assert_eq!(lodge.roots_frame(120), home.roots_frame(120));
+            emit("restored", lodge.roots_frame(120));
+            clear(&mut lodge, x, y - 3);
+            assert_eq!(lodge.roots_frame(120), [0; 28]);
+            emit("breached", lodge.roots_frame(120));
+        }
+    }
+    let save = home.encode_save();
+    let px = home.x;
+    home.x = f64::from(home.home().0) + 129.5;
+    assert_eq!(home.roots_frame(120), [0; 28]);
+    home.x = px;
+    assert_eq!(save, home.encode_save());
     assert_eq!(home.roots_frame(119)[2] & bit, 0);
     assert_eq!(home.roots_frame(119)[27] & bit, bit);
 }
@@ -286,4 +339,42 @@ fn all_four_refuges_pay_and_reopen() {
         build(12, slot);
     }
     build(50, 0); // The lodge also fits its opposite shoulder.
+}
+
+// Optional release benchmark. The underlying lodge was paid for by the test
+// above. Extra rows simulate pressure on the edit index, never a gameplay save.
+fn measure_projection(home: &VesperWorld, expected: [i32; 28]) {
+    use crate::vesper_world::{MAX_EDITS, TILE_STONE};
+    use std::{hint::black_box, time::Instant};
+    let mut world = home.clone();
+    for pressure in [false, true] {
+        if pressure {
+            for n in 0..MAX_EDITS as i32 {
+                if world.edits.len() == MAX_EDITS {
+                    break;
+                }
+                world.edits.insert(
+                    (expected[1] - 64 + n % 128, expected[2] + 24 + n / 128),
+                    TILE_STONE,
+                );
+            }
+            assert_eq!(world.edits.len(), MAX_EDITS);
+        }
+        let mut samples = [0u128; 101];
+        for ns in &mut samples {
+            let start = Instant::now();
+            for _ in 0..128 {
+                let p = black_box(&world).roots_frame(black_box(120));
+                assert_eq!(black_box(p), expected);
+            }
+            *ns = start.elapsed().as_nanos() / 128;
+        }
+        samples.sort_unstable();
+        println!(
+            "HOM1 edits {} ns median {} p95 {}",
+            world.edits.len(),
+            samples[50],
+            samples[95]
+        );
+    }
 }

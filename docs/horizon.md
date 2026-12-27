@@ -40,6 +40,28 @@ The four refuge routes use the actual drawings in `MasonFolio.kt`. On Tiny 12 th
 
 An approaching player can hear a quiet one-shot near a shaft, vane, wreck, road or lit lamp. The active expedition supplies the location. A nine-tile arrival radius and thirteen-tile departure radius prevent repeated sounds at an edge. Combat takes priority. Existing stream and waterwheel loops stay in Rust.
 
+## Light in the third chamber
+
+Honey Saint's arch marks the mouth. The room itself lies below the surface. The relief appears only at the discovered room, in lit, visible air over intact natural stone. Cutting away its backing floor removes that section. Turning away from the room or starting a hunt clears it. The Chime and the appropriate victory seal change its ornament. In Convergence the room belongs to the Choir.
+
+[Light, obstruction and seals](horizon/chapel.png). The first two crops replay the room from Tiny 12 at different detail levels. The shaft mouth on this route is at (267, −6) and its room is at (267, 64). The third crop adds an obstruction. The lower three use synthetic Chime and victory states to show the differences. This is a software Vulkan study with a flat reference background. The shrine is visual history. It grants no additional loot.
+
+## Seeing your own roof from the road
+
+Register a sound cabin near the surface. Walk away until the building leaves the camera. Look for the short gold crossbar. Only your registered home gets this skyline. It can stand away from all nine marked places. Check the loft stripes, place a light by an eave or add a connected stone tower. A missing lintel clears the skyline until you mend the cabin.
+
+[Follow the paid lodge through twelve views](horizon/haven.png). Each panel is the same 400 × 324 crop from an offscreen Kotlin and Vulkan test against a reference sky. Tiny 12 and 50 start with supplies at real sites. The sequence pays three stones to extend a lodge and reopens it. Mining the stones restores the exact earlier crop. An approach at 15 tiles and a broken roof each emit zero house quads here. Camera and stock are fixtures. A different zoom changes the handoff distance.
+
+The world lane asks Rust for HOM1, page 120, after terrain edits and every twelve ticks. It reads up to thirteen columns and twelve rows, checks the marked home and joins diagonally touching roof cells. It reports the highest connected roof and adjacent lamp per column. A detached tower cannot enlarge the projection. No extra map, creation log or save field is involved. The view retains only a single profile and fades it out by 128 columns. Rear panels and designation changes that leave the terrain revision unchanged can take up to twelve ticks to appear.
+
+The renderer budgets 72, 112 or 144 quads for the full silhouette and holds back 384 plus the current flag allowance. The house goes behind the pennants. The offscreen test submitted 62 to 101 quads for these homes. A separate stress test swept both directions, five quality tiers and four viewport shapes in 5,120 frames. The maximum was 143. These are house records alone.
+
+To print the underlying page records, set `VESPERWAKE_HOM1_PROOF=1` for the first command below. For the optional host timing test set `VESPERWAKE_PROFILE_HOME=1`. The second timing sample pads the edit index with unrelated entries up to the game's limit. The Windows host measured a median 3.232 μs over 12 edits and 6.162 μs at 8,192 edits per lookup. It never opens a player's save.
+
+```sh
+cargo test --manifest-path engine/eidolith/Cargo.toml --locked --release --lib -- roots::horizon::mason::all_four_refuges_pay_and_reopen --exact --nocapture
+```
+
 ## Render comparisons
 
 The following are controlled host fixtures. The surface pairs use the game shaders on software Vulkan. Each sheet combines four views. The 4096 and 8192 record tiers add the distant families. On Lanternfen that native skyline is the fallback when the painted atlas is unavailable. Real landmark pennants continue to have a low-detail path on every tier.

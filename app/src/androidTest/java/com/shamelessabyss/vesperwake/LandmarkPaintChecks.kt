@@ -5,7 +5,38 @@ import kotlin.math.abs
 
 /** Repeatable camera replay through the same quad path as the field. No world or device mutation. */
 internal object LandmarkPaintChecks {
+    private fun homestead() {
+        val win=HomesteadWindow()
+        var polls=0
+        val frame=IntArray(28).apply {
+            this[0]=0x484f4d31
+            this[1]=-74;this[2]=13;this[3]=6;this[4]=4
+            this[10]=3;this[11]=5;this[12]=4;this[13]=3 or (4 shl 4)
+        }
+        fun read(tick:Long,session:Long=81,rev:Long=3)=win.sample(session,tick,rev) {
+            frame.copyInto(it);polls++;true
+        }
+        val a=checkNotNull(read(60))
+        check(a.boards==4 && a.roof[6]==5 && a.lamps[8]==4 && a.x<0)
+        repeat(120){check(read(60+it/10L)===a)}
+        check(polls==1 && read(72)===a && polls==2)
+        frame[13]=3
+        val b=checkNotNull(read(72,rev=4))
+        check(b!==a && b.lamps.all{it==0} && a.lamps[8]==4)
+        frame[11]=0
+        check(read(73,rev=5)==null)
+        frame[11]=3
+        check(read(4)!=null)
+        check(win.sample(82,4,3){false}==null)
+        for((i,v) in listOf(0 to 0,3 to 9,4 to 7,7 to 13,9 to (13 shl 4),18 to 1)) {
+            val keep=frame[i];frame[i]=v
+            check(read(4,90+i.toLong())==null)
+            frame[i]=keep
+        }
+    }
+
     fun verify() {
+        homestead()
         val b = LumenQuadBatch(512)
         val spring = HorizonMark(2,0,0,2,false,false,0)
 
