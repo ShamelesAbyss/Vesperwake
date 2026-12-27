@@ -339,6 +339,7 @@ internal class NightPack(
                 full(text(body,white,15f))
             })
         }
+        content.full(FieldBestiary(owner,observation,road))
         entry("Wildlife nearby",observation.wildlife)
         entry("Sky and shelter",observation.weather)
         observation.flight?.let { flight ->
