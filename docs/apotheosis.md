@@ -70,6 +70,12 @@ Development branch `astra/apotheosis-vista32`. Inherits Hearthwright. See the [b
 - [Twinroot 0.0.26](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.26) is the latest verified public baseline for this branch. Public ARM64 SHA-256 `8c17754f4cffafbed6ddefa5eec4517ded1a189f7e9247cb46d8304b823ab1c8`. [Glasswake review](https://github.com/ShamelesAbyss/Vesperwake/pull/219) carries the release history and pins that download. Reconcile these ledger entries on promotion.
 - Remaining checks include integrated Android workflows and signed upgrades of each branch, dense settlements, all afflictions, effect-heavy combat and thermal endurance. Keep native gameplay proof separate from host timing and Vulkan background probes.
 
+### Timber · platforms, bridges and mining leads
+
+- `bc3f418c` keeps confirmed mineral receipts and links workshop needs to the field journal. `486c2dd3`, `e3719d4a` and `a90476ef` add single-board platforms, bridge and stair plans and their render window on top of Highwater. The world still owns collision, price and refunds. The older three-tile Camp action remains available.
+- At the Build desk use a platform brush or plan a stair. Placing one uses one timber. Reclaiming a real board refunds it once. VBP2 shares platform plans. The existing save record holds the planks. RRT1 pages 114–116 extend the quote and pages 117–118 cover the outer board strips. ARM64 and instrumentation compiled. The signed Android build and actual seed 541 debit and reclaim journey remain pending.
+- The integrated tree passed 657 Rust tests, 15 expanded tests, 184 historical save comparisons, 20 FFI tests, Clippy and 14 host UI suites. The checkerboard pressure fixture used 896 records. A full 64 by 28 field merged into 56. Preserve the 640 early, 1536 encounter and 1024 HUD reserves. Recheck the final assembled APK and the updated HUD navigation from Highwater before promotion.
+
 ### Deferred hardware validation
 
 - Physical Pixel 10 Pro Fold thermals, power, display cadence, live folding, haptics and sound are **UNMEASURED**. These are optional and do not block release or development. No personal debugging connection is required. The [two-screen route](fold-validation.md) remains available. The separate Horizon Lab APK is outside Vesperwake signing.

@@ -72,8 +72,15 @@ internal object FieldChoice {
     }
     fun nearby(p:IntArray):Int {
         if(p.size!=28 || p[0]!=RootsPanel.QUERY || p[7]<=0)return 0
+        // Only the RRT1 Market page sets BANK. Rust recognises the shore
+        // before it checks bait or storage. Inspecting it is still useful
+        // with no legal cast, especially after selling the last catch.
+        if(p[27] and 256!=0)return FISH
         for(i in 3..6)if(p[i] in 169..170 || p[i] in 174..175)return FISH
         if(p[27] and 1!=0)return TRADE
         return 0
     }
+
+    // On Trail, p itself is Grove. Its last word is a log count, not BANK.
+    fun fishingHere(panel:RootsPanel) = !panel.open && !panel.dead && panel.siteHint==FISH
 }
