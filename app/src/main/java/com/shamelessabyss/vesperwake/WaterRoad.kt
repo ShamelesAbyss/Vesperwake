@@ -890,13 +890,29 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
         val clock=1f-(p[15]/(if(p[6]>0)p[6].toFloat() else 180f)).coerceIn(0f,1f)
         if(warning){
             b.gradient(impact-span,line-1.8f*u,impact+span,line,0x00000000,(color and 0xffffff) or 0x45000000,crit)
+            // Pale lightning needs an edge against bright sky. Trade three
+            // orbit sparks for an underlay at the fixed WLD1 boundary.
+            // In a nearly full batch admit the original bright rails first.
+            val rail=.06f*u
+            val baseLine=line+.09f*u
+            val railTop=line-u*.8f
+            val laneSlots=if(p[7]!=0)10 else 5 // Two posts, two heads, floor, optional flank
+            if(b.maxQuads-b.count>=laneSlots+3){
+                val ink=0xff251d3b.toInt()
+                val pad=rail.coerceIn(1f,2f)
+                for(s in -1..1 step 2){
+                    val edge=impact+s*span
+                    b.rect(edge-rail-pad,railTop-pad,edge+rail+pad,baseLine+pad,ink,crit)
+                }
+                b.rect(impact-span,line-pad,impact+span,baseLine+pad,ink,crit)
+            }
             for(s in -1..1 step 2){
                 val edge=impact+s*span
-                b.rect(edge-.06f*u,line-u*.8f,edge+.06f*u,line,color,crit)
+                b.rect(edge-rail,railTop,edge+rail,line,color,crit)
                 val head=impact+s*clock*span
                 b.rect(head-.17f*u,line-u*.22f,head+.17f*u,line,color,crit)
             }
-            b.rect(impact-span,line,impact+span,line+.09f*u,color,crit)
+            b.rect(impact-span,line,impact+span,baseLine,color,crit)
             if(p[7]!=0){
                 val flank=impact+p[7]*u
                 b.gradient(flank-.5f*u,line-1.8f*u,flank+.5f*u,line,0x00000000,0x85ff7064.toInt(),crit)
@@ -1029,8 +1045,8 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
             b.rect(x-.09f*u,center-.09f*u,x+.09f*u,center+.09f*u,0xfffff6d4.toInt(),crit)
         }
         if(warning){
-            for(i in 0..13){
-                val angle=i*.448799f+t
+            for(i in 0 until 11){
+                val angle=i*(6.2831853f/11f)+t
                 val sx=x+cos(angle)*size*.58f
                 val sy=y+sin(angle)*size*.58f
                 b.rect(sx,sy,sx+.11f*u,sy+.11f*u,color,crit)

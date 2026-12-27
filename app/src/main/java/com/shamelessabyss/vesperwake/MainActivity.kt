@@ -5744,7 +5744,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     val dropped=vkBgBatch.dropped
                     if(sceneMatchesRaster && !road.duel && !road.fighting) {
                         GatehousePaint.draw(vkBgBatch,p.fires?.rooms.orEmpty(),cx,cy,mx,my,u,p.clockTicks,
-                            canAnimateField && !weatherMotionReduced,800-structures)
+                            canAnimateField && !weatherMotionReduced,800-structures,
+                            playerX,daylight.toFloat(),p.weather==Weather.RAIN,road.house?.x)
                     }
                     aion.architecture(structures+(vkBgBatch.attempted-issued),
                         built+(vkBgBatch.count-emitted),lost+(vkBgBatch.dropped-dropped))
@@ -6309,7 +6310,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 p.wildlifeLifecycle==wildlifeLifecycle && p.wildlifeMenu==menuGate.revision &&
                 p.wildlifeViewport==viewportGate.revision && hasWindowFocus() && isShown &&
                 p.bell==null && p.warning==null && !p.exhausted && !lumenOverlay.isOpen && atPlayerCamera())
-                horizonSound.approach(p.road,p.clockTicks,p.x,p.y,p.leviathan)?.let(onLandmarkSound)
+                horizonSound.approach(p.road,p.clockTicks,p.x,p.y,p.leviathan,p.fires?.rooms.orEmpty())?.let(onLandmarkSound)
             notices?.present(oath?.world ?: noticeWorld,p.seed,p.road,p.clockTicks,p.earth,p.moss,p.lumen,p.stone,p.seamNote)
             if(BuildConfig.NIGHTFALL && active && !menuGate.open && viewportPlaying && atPlayerCamera())
                 nightChart.observe(nativeWorldSessionId,p.clockTicks,p.x,p.y,p.rasterEpoch,

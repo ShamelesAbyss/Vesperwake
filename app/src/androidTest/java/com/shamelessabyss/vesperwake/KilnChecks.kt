@@ -92,7 +92,70 @@ internal object KilnChecks {
             check(paint(11)==0 && paint(12) in 5..12 && paint(34) in 10..34 && paint(34,111.0)==0)
         }
     }
+    private fun skyline() {
+        val room=Gatehouse(91,-2,-1,0,2,511,0,2)
+        fun paint(g:Gatehouse,d:Double,limit:Int=12,home:Int?=null,
+                  player:Double=g.center+.5-d,half:Float=12f):LumenQuadBatch {
+            val b=LumenQuadBatch(224,64)
+            GatehousePaint.draw(b,listOf(g),g.center+.5-d,-2.0,half*20f,180f,20f,
+                174,true,limit,player,.65f,true,home)
+            check(b.dropped==0 && b.count<=limit && b.canFitScene(128))
+            return b
+        }
+        for(side in listOf(-1,1))for(half in listOf(7f,12f,21f,32f,37f)) {
+            var last=0f
+            var lit=0
+            for(n in 1..180) {
+                val d=side*n/4.0
+                if(kotlin.math.abs(d)<=half+2)continue
+                val b=paint(room,d,half=half)
+                if(b.count==0)continue
+                check(b.count==12 && kotlin.math.abs(d)<45 && kotlin.math.abs(d)>half+(if(d*room.hand>0)5.2f else 2f))
+                val bx=(b.floats[0]+b.floats[2])*.5f
+                val dist=side*(bx-half*20f)
+                check(dist>last)
+                for(i in 0 until b.count) {
+                    val offset=i*16
+                    check(b.floats[offset]>=0 && b.floats[offset+2]<=half*40f)
+                    check(b.floats[offset+11]>=.01f)
+                }
+                val back=paint(room,d,half=half)
+                check(b.floats.contentEquals(back.floats))
+                last=dist
+                lit++
+            }
+            check(lit>=10)
+        }
+        for(hand in listOf(-1,1)) {
+            val approach=Gatehouse(91,-2,hand,0,2,511,0,2)
+            check(paint(approach,-16.0*hand).count==12)
+            check(paint(approach,16.0*hand).count==0)
+            check(paint(approach,43.25*hand,half=37f).floats[11]>.7f)
+            check(paint(approach,-43.25*hand,half=37f).floats[11]>.1f)
+        }
+        for(side in listOf(-1,1))for(limit in 12..34){
+            val b=paint(room,side*18.0,limit,half=20f)
+            check(b.count in 12..limit && b.floats[3]==180f)
+            check(b.floats[2]-b.floats[0]==60f)
+        }
+        val tight=LumenQuadBatch(204,64)
+        GatehousePaint.draw(tight,listOf(Gatehouse(48,0,-1,0,2,511,0,2),
+            Gatehouse(80,0,1,1,2,511,0,2)),78.5,0.0,240f,180f,20f,0L,false,102,78.5)
+        check(tight.count==10 && tight.floats[0]>240 && tight.canFitScene(128))
+        check(paint(room,31.0,11).count==0 && paint(room,31.0,home=88).count==0)
+        check(paint(room,31.0,player=90.0).count==0 && paint(room,46.0).count==0)
+        val designs=(0..2).map {
+            val g=Gatehouse(91,-2,-1,it,2,511,0,2)
+            paint(g,30.0).floats.filterIndexed { i,_ -> i%16<4 }
+        }
+        check(designs.distinct().size==3)
+        for(service in intArrayOf(0,1,3,4)){
+            check(paint(Gatehouse(91,-2,-1,1,2,511,0,service),30.0).count==0)
+        }
+    }
+
     fun verify() {
+        skyline()
         gatehouses()
         val p=frame()
         val q=checkNotNull(WayfireKiln.read(p))
