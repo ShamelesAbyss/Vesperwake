@@ -23,14 +23,22 @@ internal class NightStores private constructor(
     data class Stall(val coins:Long,val summary:String,val boards:Int?,val offers:List<Offer>)
 
     companion object {
-        fun read(rt:EidolithNativeRuntime,sid:Long,roots:Boolean,kit:Boolean):NightStores {
+        fun read(rt:EidolithNativeRuntime,sid:Long,roots:Boolean,kit:Boolean,
+                 home:((IntArray?,IntArray?,IntArray?)->Unit)?=null):NightStores {
             fun frame(id:Int):IntArray? {
                 if(!roots) return null
                 val p=IntArray(28)
                 return if(rt.waterRoad(sid,id,0,RootsPanel.QUERY,p)==0) p else null
             }
             val ore=IntArray(4).takeIf { rt.isActive && rt.worldMineralState(it) }
-            return from(frame(3),frame(6),if(kit)frame(5) else null,ore,if(kit)frame(4) else null)
+            val camp=frame(6)
+            // Keep the optional short-lived quote separate from map and storage records.
+            if(home!=null && camp!=null && camp[0]==RootsPanel.QUERY && camp[7]>0) {
+                val loft=if(camp[17]!=0)frame(8) else null
+                val dig=if(camp[22]<0 && camp[27]==0)frame(2) else null
+                home(camp,loft,dig)
+            }
+            return from(frame(3),camp,if(kit)frame(5) else null,ore,if(kit)frame(4) else null)
         }
 
         private fun validate(p:IntArray?)=p?.takeIf {
