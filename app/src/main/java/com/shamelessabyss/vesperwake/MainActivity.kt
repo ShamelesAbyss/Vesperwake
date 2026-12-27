@@ -3032,6 +3032,9 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         synchronized(craftGate) {
             val old=menuGate
             if(old.open==open) return
+            // A paused Gear inspection must not use up the field drawer timeout.
+            // Publish the fresh deadline before the world lane sees the resume.
+            if(!open)touchPage()
             menuGate=MenuGate(open,old.revision+1)
         }
         if(open) resetControl()
@@ -3494,7 +3497,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     @Volatile private var fringePrepared=0
     private fun rootsSnapshot(rt:EidolithNativeRuntime,sid:Long,wild:IntArray,left:Int,cols:Int):RootsPanel?{
         fun read(page:Int)=rt.waterRoad(sid,page,0,RootsPanel.QUERY,rootsScratch)==0
-        if(rootsTab!=0 && android.os.SystemClock.uptimeMillis()>pageActivityUntil && latest?.road?.roots?.dead!=true)rootsTab=0
+        if(rootsTab!=0 && !menuGate.open && android.os.SystemClock.uptimeMillis()>pageActivityUntil && latest?.road?.roots?.dead!=true)rootsTab=0
         var page=rootsTab
         if(!read(page.coerceAtLeast(1)) || rootsScratch[0]!=RootsPanel.QUERY)return null
         if(rootsScratch[7]==0 && page!=3){
@@ -4205,6 +4208,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 val message=if(accepted) {
                     changed=true
                     g.syncFromNativeSnapshot()
+                    touchPage()
                     rootsTab=when(job.verb) { 218->3; in 132..135->8; 154->2; else->6 }
                     if(save())job.success else "Work complete · Save unconfirmed"
                 } else "Site changed · Check the house plan again"
@@ -4279,6 +4283,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     nativeWorldRuntime?.waterRoad(fit.session,fit.revision,NightLoadouts.EQUIP,fit.mask,roadBuffer)==1
                 val label=if(accepted) {
                     changed=true
+                    touchPage()
                     rootsTab=5
                     if(save()) "Loadout equipped" else "Equipped · save not confirmed"
                 } else "Loadout unchanged · check Gear again"
@@ -4291,6 +4296,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 if(pick.session==nativeWorldSessionId && allowSave && !encounter.isExhausted &&
                     atPlayerCamera() && rustBellSite==null && (pick.selected ||
                         nativeWorldRuntime?.waterRoad(pick.session,pick.revision,229+pick.id,0,roadBuffer)==1)) {
+                    touchPage()
                     rootsTab=5
                     changed=true
                     if(!pick.selected) save()
