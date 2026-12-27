@@ -8,8 +8,8 @@ import kotlin.math.abs
 
 /** Detached Tiny 541 expedition. All checkpoints stay in memory. */
 internal object WatersignJourney {
-    fun verify(runner: Instrumentation) {
-        if (!BuildConfig.EIDOLITH_NATIVE) return
+    fun verify(runner: Instrumentation):String {
+        if(!BuildConfig.EIDOLITH_NATIVE)return ""
         var runtime = EidolithNativeRuntime()
         try {
             check(runtime.start())
@@ -75,7 +75,27 @@ internal object WatersignJourney {
                 check(PlantingWindow.read(page) != null)
             }
 
+            fun skyline():IntArray {
+                read(HorizonWindow.PAGE)
+                val f=page.copyOf()
+                check(f[0]==HorizonWindow.MAGIC && f[1]!=0)
+                read(SitePage.PAGE)
+                check(page[0]==SitePage.MAGIC && page[1] and f[1]==f[24])
+                val marks=HorizonWindow().sample(sid,meta[0],kotlin.math.floor(pose[0]).toInt(),0L,page[1]) {
+                    f.copyInto(it)
+                    true
+                }
+                check(marks.size==Integer.bitCount(f[1]))
+                for(mark in marks) {
+                    val i=3+mark.slot*2
+                    if(mark.known)check(page[i]==mark.x)
+                    else check(page[i]==0 && page[i+1]==0)
+                }
+                return f
+            }
             waitTicks(30)
+            val landing=skyline()
+            check(landing[1] and 128!=0 && landing[24] and 128==0)
             for (verb in 120..123) grove(verb)
             fun walk(target:Double) {
                 var stuck = 0
@@ -138,7 +158,11 @@ internal object WatersignJourney {
             val before=page[8]
             walk(69.5)
             waitTicks((remoteSurvey-meta[0]-1).toInt())
+            val beforeReload=skyline()
             reopen(checkNotNull(runtime.worldEncode()))
+            check(skyline().contentEquals(beforeReload))
+            val skylineReceipt="HORIZON_JNI_PASS seed=541 landing="+landing[1]+" at69="+beforeReload[1]+" known="+beforeReload[24]
+            Log.i("Horizon",skylineReceipt)
             step()
             check(meta[0]==remoteSurvey)
             read(1)
@@ -191,7 +215,9 @@ internal object WatersignJourney {
             val returned=desk()
             check(returned.stock[6]==before+11 && returned.status(i,9)==0)
             check(edit(returned.revision,refund)!=1 && desk().stock[6]==before+11)
-            Log.i("Timber", "PLATFORM_JNI_PASS seed=541 debit=1 stale=0 refund=1 cold=1")
+            val payment="PLATFORM_JNI_PASS seed=541 debit="+(site.stock[6]-old.stock[6])+
+                " refund="+(returned.stock[6]-old.stock[6])+" captured="+old.capture(bx,by)
+            Log.i("Timber",payment)
 
             // Same wet save, this time drain before spending the seed.
             reopen(wet)
@@ -202,6 +228,7 @@ internal object WatersignJourney {
             water(false)
             timing(false)
             Log.i("Watersign", "ROOT_BANK_JNI_PASS seed=541 root=36,-17 dry=2700 wet=2025 mature=$survey")
+            return skylineReceipt+"\n"+payment
         } finally {
             runner.runOnMainSync { runtime.close() }
         }

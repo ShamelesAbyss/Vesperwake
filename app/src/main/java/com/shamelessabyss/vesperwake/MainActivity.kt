@@ -5653,9 +5653,16 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 }
                 if(road!=null && continental && !road.deepBackdrop(cy)) {
                     val markTime=if(canAnimateField && !weatherMotionReduced)p.clockTicks else 0L
+                    val issued=vkBgBatch.attempted
+                    val emitted=vkBgBatch.count
+                    val dropped=vkBgBatch.dropped
+                    RegionalHistory.draw(vkBgBatch,road,mx,my,cx,cy,u,p.left,p.top,cols,rows,
+                        terrainCells,p.geology,p.seed,daylight.toFloat(),p.weather==Weather.RAIN,
+                        markTime,detail?.vista ?: 800,road.landmarks)
                     LandmarkPaint.draw(vkBgBatch,road.landmarks,mx,my,cx,cy,u,markTime,
                         daylight.toFloat(),p.weather==Weather.RAIN,detail?.vista ?: 800)
-                }
+                    aion.architecture(vkBgBatch.attempted-issued,vkBgBatch.count-emitted,vkBgBatch.dropped-dropped)
+                } else aion.architecture(-1,0,0)
                 p.road?.horizon(vkBgBatch,mx,my,cx,cy,u,if(canAnimateField && !weatherMotionReduced)p.clockTicks else 0L,skyDrawn=true)
                 p.road?.verge(vkBgBatch,skyTransit,mx,my,cx,cy,u,p.left,p.top,cols,rows,terrainCells,p.seed,if(canAnimateField && !weatherMotionReduced)p.clockTicks else 0L,detail?.mist ?: 2)
                 p.road?.scenery?.canopy(vkBgBatch,mx,my,cx,cy,u,if(canAnimateField && !weatherMotionReduced)p.clockTicks else 0L)

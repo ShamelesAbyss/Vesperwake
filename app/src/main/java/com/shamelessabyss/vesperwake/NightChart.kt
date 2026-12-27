@@ -101,6 +101,20 @@ internal class NightChart(private val announce:(String)->Unit={}) {
     private var wheel=Int.MIN_VALUE
     var clue:SiteClue?=null; private set
     val notes get()=survey
+    // Transient bearings only. A pennant never enters the surveyed rectangle,
+    // hit plane, remembered marker set, pin list or persistent directions.
+    private var pennants:List<HorizonMark> = emptyList()
+    fun pennant(lead:SiteClue)=pennants.firstOrNull { it.slot==lead.code-'1' && kotlin.math.abs(it.x-x)<=110 }
+    private fun signal(lead:SiteClue):String? {
+        val mark=pennant(lead) ?: return null
+        if(mark.known)return null
+        return when {
+            mark.x==x && (mark.slot==1 || mark.slot==7) -> "Shaft below"
+            mark.x==x -> "At the flag"
+            mark.x<x -> "Flag W"
+            else -> "Flag E"
+        }
+    }
     val clueBearing get()=if(clue!=null)label else null
     fun followClue(source:SiteSurvey,lead:SiteClue):Boolean {
         if(!ready || survey!==source || sites.any { it.code==lead.code }) return false
@@ -115,6 +129,17 @@ internal class NightChart(private val announce:(String)->Unit={}) {
         else -> Int.MIN_VALUE
     }
     fun clueText(lead:SiteClue):String {
+        val mark=pennant(lead)
+        if(mark!=null && !mark.known) {
+            val distance=kotlin.math.abs(mark.x-x)
+            val line=when {
+                distance==0 && (mark.slot==1 || mark.slot==7) -> "The forked flag marks a shaft here. Leave a way back up."
+                distance==0 -> "You are beneath the forked flag."
+                distance<=12 -> "The forked flag is close to the "+if(mark.x<x)"west." else "east."
+                else -> "A forked flag is visible to the "+if(mark.x<x)"west." else "east."
+            }
+            return line+" "+lead.note
+        }
         val column=leadColumn(lead)
         val hint=when {
             column==Int.MIN_VALUE -> signs.advice(lead,x)
@@ -125,6 +150,7 @@ internal class NightChart(private val announce:(String)->Unit={}) {
         return hint+lead.note
     }
     private fun trailLabel(lead:SiteClue):String {
+        signal(lead)?.let { return it }
         val column=leadColumn(lead)
         return when {
             column==Int.MIN_VALUE -> signs.label(lead,x)
@@ -271,6 +297,7 @@ internal class NightChart(private val announce:(String)->Unit={}) {
             destination=null
             guidance=null
             survey=null
+            pennants=emptyList()
             fires=null
             clue=null
             seam=Int.MIN_VALUE; wheel=Int.MIN_VALUE
@@ -296,10 +323,12 @@ internal class NightChart(private val announce:(String)->Unit={}) {
         // Direction only. No y position, map ink, marker or hit target
         // comes from these public River hints. Reject cross-session pages.
         val river=if(next!=null)road?.scenery?.river else null
-        var changed=false
+        val visible=if(next!=null && !road!!.deepBackdrop(py))road.landmarks else emptyList()
+        var changed=visible!==pennants
+        pennants=visible
         if(river!=null && river.size==28 && river[0]==RootsPanel.QUERY && river[9] in 1..4 &&
             river[15] in -65536..65535 && river[21] in -65536..65535) {
-            changed=seam!=river[21] || wheel!=river[15]
+            changed=changed || seam!=river[21] || wheel!=river[15]
             seam=river[21]
             wheel=river[15]
         }

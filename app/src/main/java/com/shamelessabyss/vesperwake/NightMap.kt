@@ -333,7 +333,7 @@ internal class NightMap(private val owner:Activity, private val chart:NightChart
         for(lead in SiteClue.entries) {
             val known=survey.places.firstOrNull { it.code==lead.code }
             val caption=if(known!=null) "Follow "+known.title else "Track "+lead.sign
-            val description=if(known==null)chart.clueText(lead) else chart.spoken(known)+" "+lead.note
+            val description=if(known==null)chart.clueText(lead) else chart.spoken(known)+" "+(chart.pennant(lead)?.account() ?: lead.note)
             val choice=control(caption) {
                 val ok=if(known==null) chart.followClue(survey,lead) else chart.guideToSite(known)
                 back()

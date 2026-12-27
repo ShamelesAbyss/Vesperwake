@@ -573,6 +573,7 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
         a[10] in 1..20 -> a[10]
         else -> 1
     }
+    internal val trailSilhouetteX:Int? get()=if(expedition && a[2]!=0)a[3] else null
     internal fun deepBackdrop(cy:Double)=if(horizon!=null) horizon in 21..23 else expedition && cy>a[16]+1.0 && a[10] in 21..23 &&
             a[25]==a[10]-20 && a[26]==a[25]
 

@@ -61,17 +61,26 @@ impl VesperWorld {
             if x == here {
                 p[26] |= bit;
             }
+            let intact = |(x, y): (i32, i32)| {
+                self.tile(x, y - offset) != 0 && self.tile(x - 1, y - offset) != 0
+            };
             let lit = match i {
                 2 => self
                     .roots
                     .leat
                     .as_ref()
                     .is_some_and(|l| l.water.aqueduct_restored),
-                5 => self.tile(atlas.beacon.0 - 1, atlas.beacon.1 - 1 - offset) == TILE_LUMEN,
-                6 => matches!(
-                    self.tile(atlas.bell.0 - 1, atlas.bell.1 - 1 - offset),
-                    TILE_MOSS | TILE_EARTH | TILE_STONE
-                ),
+                5 => {
+                    intact(atlas.beacon)
+                        && self.tile(atlas.beacon.0 - 1, atlas.beacon.1 - 1 - offset) == TILE_LUMEN
+                }
+                6 => {
+                    intact(atlas.bell)
+                        && matches!(
+                            self.tile(atlas.bell.0 - 1, atlas.bell.1 - 1 - offset),
+                            TILE_MOSS | TILE_EARTH | TILE_STONE
+                        )
+                }
                 _ if REFUGES.contains(&i) => {
                     // A real, designated and intact cabin flies its household bar.
                     // A lost roof, dismantled wall or moved home must cancel it.

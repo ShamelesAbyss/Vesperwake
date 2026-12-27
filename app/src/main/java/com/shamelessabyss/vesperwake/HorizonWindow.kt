@@ -6,10 +6,22 @@ internal data class HorizonMark(val slot:Int,val x:Int,val y:Int,val variant:Int
     val known:Boolean,val restored:Boolean,val socket:Int,val bearing:Int=0,val home:Boolean=false) {
     val clue get()=SiteClue.entries.first { it.code=='1'+slot }
     val direction get()=when(bearing) { -1->"West"; 1->"East"; else->"Here" }
+    private val history get()=when(slot) {
+        0 -> "The rope between the firs once carried sick travelers over the snow."
+        1 -> "Seven cuts in the sandstone mark a descent. The masons called the third chamber their chapel."
+        2 -> "A notch on the wheel marks the last flood before the channel went dry."
+        3 -> "Fishers left a lamp on the dry side so late boats could find the shallows."
+        4 -> "Crews stitched glass into their nets to catch the first rays of dawn."
+        5 -> "Salvors tied bells to the ribs of the wreck. Divers followed their sound home."
+        6 -> "The bell keeper carried stone uphill a block at a time to steady the vane."
+        7 -> "The first miners cut a copper stair beside the flint seam."
+        else -> "The glass posts once rang in sequence to guide the night caravans."
+    }
+
     fun account():String {
         if(!known)return clue.note
         val house=if(home)"Your cabin flies the gold crossbar. " else ""
-        return house+when {
+        return history+" "+house+when {
             socket!=0 && restored -> "Refuge lit. Rest on the ground within two steps of the pennant to recover up to 60 health outside trials. Mining the lamp ends its shelter."
             socket!=0 -> "Stand at the pennant. Place a Lumen block in the gold ring, two tiles "+(if(socket<0)"west" else "east")+" and four above the ground. The lamp shelters wounded travelers."
             restored && slot==2 -> "The aqueduct runs again. Return to the sluice for bright marl."
