@@ -45,21 +45,27 @@ internal class BankJourney(
             (n.text?.toString()==name || n.contentDescription?.toString()==name)
         fun scroll(n:AccessibilityNodeInfo)=n.isScrollable && n.className=="android.widget.ScrollView"
         var previous:Rect?=null
+        var backward=up
         var since=now()
         var nextSwipe=now()+500
         waitFor(name) {
             val n=search { match(it) && it.refresh() && it.isVisibleToUser && match(it) }
-            val viewport=(if(n==null)search(::scroll) else
-                generateSequence(n.parent){it.parent}.firstOrNull(::scroll))?.let(::bounds)
+            val pane=if(n==null)search(::scroll) else
+                generateSequence(n.parent){it.parent}.firstOrNull(::scroll)
+            val viewport=pane?.let(::bounds)
             val rect=n?.let(::bounds)?.takeIf {
                 (viewport==null || it.intersect(viewport)) &&
                     it.height()>=8*test.targetContext.resources.displayMetrics.density
             }
             if(previous!=rect) { previous=rect; since=now() }
             if(rect!=null)return@waitFor !tap || now()-since>=ViewConfiguration.getDoubleTapTimeout()+35
-            if(viewport!=null && now()>=nextSwipe) {
+            if(pane!=null && viewport!=null && now()>=nextSwipe) {
+                val moves=pane.actionList
+                val canBack=AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_BACKWARD in moves
+                val canForward=AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_FORWARD in moves
+                if(canBack!=canForward)backward=canBack
                 val x=viewport.exactCenterX()
-                val span=viewport.height()*(if(up) -.56f else .56f)
+                val span=viewport.height()*(if(backward) -.48f else .48f)
                 val y=viewport.exactCenterY()+span/2
                 finger(MotionEvent.ACTION_DOWN,x,y)
                 try {
@@ -67,7 +73,10 @@ internal class BankJourney(
                         SystemClock.sleep(24)
                         finger(MotionEvent.ACTION_MOVE,x,y-span*i/7)
                     }
-                    SystemClock.sleep(95)
+                    repeat(3) {
+                        SystemClock.sleep(40)
+                        finger(MotionEvent.ACTION_MOVE,x,y-span)
+                    }
                 } finally { finger(MotionEvent.ACTION_UP,x,y-span) }
                 nextSwipe=now()+500
             }
