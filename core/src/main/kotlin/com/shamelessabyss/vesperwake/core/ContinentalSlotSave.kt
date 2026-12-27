@@ -94,7 +94,8 @@ internal object ContinentalSlotSave {
             (first[33].toInt() != 'F'.code || (1..FORGE_BYTES).all {
                 first[first.size-FOOTER-WAY_BYTES-it] == second[second.size-FOOTER-WAY_BYTES-it]
             })
-    fun innerSnapshot(bytes: ByteArray): ByteArray {
+    fun innerSnapshot(bytes: ByteArray): ByteArray = innerSnapshot(bytes, recovery = false)
+    fun innerSnapshot(bytes: ByteArray, recovery: Boolean): ByteArray {
         require(bytes.size in (HEADER + 74 + FOOTER)..MAX_BYTES)
         val b = ByteBuffer.wrap(bytes)
         require(b.int == MAGIC)
@@ -161,10 +162,22 @@ internal object ContinentalSlotSave {
             require((0..15).all{bytes[page+4+it]==bytes[8+it]})
             require(b.getInt(page+20) in 0..999)
             page+=28
-            for(limit in intArrayOf(65536,65536,131072)){
+            for((index,limit) in intArrayOf(65536,65536,131072).withIndex()){
                 require(page+4<=tail)
                 val size=b.getInt(page)
                 require(size in 0..limit && size<=tail-page-4)
+                if(recovery && index==1 && size!=0){
+                    // Only ordinary HRT1. Family, fires and vaults may precede
+                    // the hearth. HRT2 always ends in OAT1 + the Hero UUID,
+                    // even after retirement or succession.
+                    val end=page+4+size
+                    require(size>=59 && b.getInt(end-20)!=0x4f415431)
+                    require((0..minOf(1024,(size-59)/44)).any { packs ->
+                        val start=end-59-44*packs
+                        b.getInt(start)==0x48525431 && b.getShort(start+57).toInt()==packs &&
+                            (0..15).all { bytes[start+4+it]==bytes[8+it] }
+                    })
+                }
                 page+=4+size
             }
         }
