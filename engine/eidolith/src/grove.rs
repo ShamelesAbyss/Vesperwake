@@ -651,6 +651,24 @@ impl VesperWorld {
         clearing
     }
 
+    // A companion may indicate only the exact stump that Plant would use.
+    // Avoid even the placement scan on ordinary walks without a cut nearby.
+    pub(crate) fn replant_stump(&self) -> Option<Root> {
+        let g = &self.roots.grove;
+        if g.seeds == 0 || g.axe == 0 {
+            return None;
+        }
+        let (x, y) = self.grove_foot();
+        if ![1, -1, 2, -2]
+            .iter()
+            .any(|d| g.stems.get(&(x + d, y)).is_some_and(|t| t.stage == STUMP))
+        {
+            return None;
+        }
+        let p = self.wood_site(true)?;
+        g.stems.get(&p).filter(|t| t.stage == STUMP).map(|_| p)
+    }
+
     pub fn grove_frame(&self, p: &mut [i32; 28]) {
         p[3..7].fill(0);
         p[15..28].fill(0);
@@ -1038,6 +1056,8 @@ impl VesperWorld {
         let cycle = WOOD[usize::from(species) - 1].seconds * HZ;
         if manual && self.irrigated_cutting(p) {
             (2, cycle, cycle / 2)
+        } else if manual && self.kinroot_ready() == Some(p) {
+            (3, cycle, cycle * 2 / 3)
         } else if self.fresh_cutting(p) || (!manual && self.deep_root(p)) {
             (1, cycle, cycle * 3 / 4)
         } else {
