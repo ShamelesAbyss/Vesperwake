@@ -4,13 +4,13 @@ package com.shamelessabyss.vesperwake
 /** Renderer coordinates never become destinations. Only WAY1 can register a map pin. */
 internal data class HorizonMark(val slot:Int,val x:Int,val y:Int,val variant:Int,
     val known:Boolean,val restored:Boolean,val socket:Int,val bearing:Int=0,val home:Boolean=false,
-    val linked:Boolean=false) {
+    val linked:Boolean=false,val guarded:Boolean=false) {
     val clue get()=SiteClue.entries.first { it.code=='1'+slot }
     val direction get()=when(bearing) { -1->"West"; 1->"East"; else->"Here" }
     // The view and discovery page can be one publication apart. Neither
     // a stale pin nor a newly sampled lamp should reveal the chamber early.
     fun forPage(recorded:Boolean)=if(recorded && known)this else
-        copy(known=false,restored=false,home=false,socket=0,linked=false)
+        copy(known=false,restored=false,home=false,socket=0,linked=false,guarded=false)
 
     private val history get()=when(slot) {
         0 -> "The rope between the firs once carried sick travelers over the snow."
@@ -65,26 +65,44 @@ internal class HorizonWindow {
     private var tick=-1L
     private var column=0
     private var seen=0
+    private var onGround=false
+    private var watching=false
     private var unsupported=false
     private var marks:List<HorizonMark> = emptyList()
     fun hasHoist(sid:Long)=sid==session && marks.any { it.slot==7 && it.known && it.restored }
 
-    inline fun sample(sid:Long,time:Long,col:Int,revision:Long,mask:Int,read:(IntArray)->Boolean):List<HorizonMark> {
+    inline fun sample(sid:Long,time:Long,col:Int,revision:Long,mask:Int,grounded:Boolean=false,read:(IntArray)->Boolean):List<HorizonMark> {
         if(sid<=0L || time<0L) return emptyList()
         if(sid!=session || time<tick) {
             session=sid
             tick=-1L
             unsupported=false
+            watching=false
             marks=emptyList()
             last.fill(0)
         }
-        if(unsupported || tick>=0L && column==col && epoch==revision && seen==mask && time-tick<6L)return marks
+        // No need for extra samples on most jumps. Once the two lamps
+        // connect, a takeoff or landing can change protection on this tick.
+        if(unsupported || tick>=0L && column==col && epoch==revision && seen==mask &&
+            (!watching || onGround==grounded) && time-tick<6L)return marks
+        onGround=grounded
         tick=time
         column=col
         epoch=revision
         seen=mask
-        if(!read(words)) return marks
+        if(!read(words)) return missed()
         return decode()
+    }
+
+    private fun missed():List<HorizonMark> {
+        if(!watching)return marks
+        // A failed read may keep the skyline but cannot promise protection.
+        tick=-1L
+        if(marks.any { it.guarded }) {
+            last.fill(0)
+            marks=marks.map { if(it.guarded)it.copy(guarded=false) else it }
+        }
+        return marks
     }
 
     private fun decode():List<HorizonMark> {
@@ -93,24 +111,27 @@ internal class HorizonWindow {
             marks=emptyList()
             return marks
         }
-        if(words[0]!=MAGIC || words.contentEquals(last))return marks
+        if(words[0]!=MAGIC)return missed()
+        if(words.contentEquals(last))return marks
         val shown=words[1]
         val connected=words[27] and 512!=0
-        val homes=words[27] and 512.inv()
+        val guarded=words[27] and 1024!=0
+        if(guarded && !connected)return missed()
+        val homes=words[27] and (512 or 1024).inv()
         val pair=(1 shl 3) or (1 shl 8)
         // Only accept the extension with the two matching, visible lamps.
         if(connected && ((words[2] and words[23] and words[24] and pair)!=pair ||
-            words[20].toLong()-words[10]!=10L || words[11]!=words[21]))return marks
+            words[20].toLong()-words[10]!=10L || words[11]!=words[21]))return missed()
         if(shown !in 0..511 || words[2] and shown!=words[2] || words[3] ushr 27!=0 ||
-            words[22] and words[23]!=words[22] || words[25] and words[26]!=0 || homes and words[24]!=homes)return marks
-        for(i in 23..26)if(words[i] and shown!=words[i])return marks
+            words[22] and words[23]!=words[22] || words[25] and words[26]!=0 || homes and words[24]!=homes)return missed()
+        for(i in 23..26)if(words[i] and shown!=words[i])return missed()
         val next=ArrayList<HorizonMark>(Integer.bitCount(shown))
         for(i in 0..8) {
             val bit=1 shl i
             if(shown and bit==0)continue
             val x=words[4+2*i]
             val y=words[5+2*i]
-            if(!NightHeading.inBounds(x,y))return marks
+            if(!NightHeading.inBounds(x,y))return missed()
             val side=when {
                 words[23] and bit==0 -> 0
                 words[22] and bit!=0 -> 1
@@ -123,9 +144,10 @@ internal class HorizonWindow {
             }
             next.add(HorizonMark(i,x,y,words[3] ushr (3*i) and 7,
                 words[24] and bit!=0,words[2] and bit!=0,side,direction,homes and bit!=0,
-                connected && pair and bit!=0))
+                connected && pair and bit!=0,guarded && pair and bit!=0))
         }
         words.copyInto(last)
+        watching=connected
         marks=next
         return next
     }

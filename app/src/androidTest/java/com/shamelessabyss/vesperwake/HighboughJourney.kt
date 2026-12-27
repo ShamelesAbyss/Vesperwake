@@ -73,6 +73,7 @@ internal object HighboughJourney {
                 fun link(expected:Boolean) {
                     val sites=page(HorizonWindow.PAGE)
                     check(sites[24] and 264==264 && (sites[27] and 512!=0)==expected)
+                    check((sites[27] and 1024!=0)==expected)
                 }
                 fun mine(x:Int,hits:Int) {
                     repeat(hits){ index ->
@@ -86,9 +87,29 @@ internal object HighboughJourney {
                 check(page(3)[11]==10)
                 walk(15)
                 check(rt.worldPlace(sid,meta[0],13,2,4)==0)
+                fun board(x:Int) {
+                    val quote=checkNotNull(BuildWindow.read(::page))
+                    val op=(BuildWindow.PLATFORM shl 10) or quote.index(x,6)
+                    check(quote.preview(listOf(op)).words.single()==op)
+                    check(rt.waterRoad(sid,quote.revision,BuildWindow.EDIT,op,reply)==1)
+                    check(rt.waterRoad(sid,quote.revision,BuildWindow.EDIT,op,reply)==0)
+                }
+                check(page()[8]==9)
+                for(x in 16..18)board(x)
+                walk(18)
+                for(x in 19..21)board(x)
+                check(page()[8]==3)
                 walk(25)
                 link(false)
                 check(rt.worldPlace(sid,meta[0],27,2,4)==0)
+                link(true)
+                walk(19)
+                link(true)
+                reopen()
+                link(true)
+                walk(15)
+                link(true)
+                walk(25)
                 link(true)
                 step()
                 check(rt.worldPlace(sid,meta[0],24,2,2)==0)
@@ -102,7 +123,7 @@ internal object HighboughJourney {
                 link(false)
                 val tiles=IntArray(6)
                 check(rt.worldReadSnapshot(pose,tiles,meta)==0 && tiles[2]==2 && tiles[4]==1)
-                return "PRISMWAY_JNI_PASS seed=-55 banks=15,25 shade=24 occluded=1 relit=1 refund=1 cold=2"
+                return "PRISMWAY_JNI_PASS seed=-55 banks=15,25 shade=24 occluded=1 relit=1 refund=1 cold=3 boards=6 guard=1"
             }
             check(page()[25]==1 && page()[8]==13)
             walk(-22)

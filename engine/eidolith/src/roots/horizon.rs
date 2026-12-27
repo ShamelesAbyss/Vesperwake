@@ -9,6 +9,7 @@ mod twin_lamps;
 
 const PRISM_POSTS: i32 = (1 << 3) | (1 << 8);
 const PRISM_LINK: i32 = 1 << 9;
+const PRISM_GUARD: i32 = 1 << 10;
 
 const REFUGES: [usize; 4] = [0, 3, 4, 8];
 
@@ -86,6 +87,17 @@ impl VesperWorld {
         bank == (x, surface - offset) && self.beacon_lit(atlas.beacon, offset)
     }
 
+    // A deck may cross the original fen cut before either lamp is lit.
+    // Keep the exception geographical, never based on a rendered socket.
+    pub(crate) fn fen_waterline(&self, x: i32, y: i32) -> bool {
+        let Some((atlas, offset)) = self.atlas() else {
+            return false;
+        };
+        let (bank, lip) = atlas.places[3];
+        let (gate, road) = atlas.places[8];
+        gate - bank == 10 && road == lip && y == lip - offset && bank < x && x < gate
+    }
+
     // Pair the two actual lamps across the ten-tile fen cut. Never stamp
     // a new bridge or a timer into the save. A built wall breaks the light.
     fn prismway(&self) -> Option<(i32, i32, i32)> {
@@ -110,14 +122,16 @@ impl VesperWorld {
 
     // Evaluate only for an actual incoming hit, before the normal Hearth
     // damage and death handling. No protection underground or in trials.
+    fn standing_in_light(&self, (west, east, floor): (i32, i32, i32)) -> bool {
+        (west..=east).contains(&(self.x.floor() as i32))
+            && (self.y + 0.72).round() as i32 == floor
+            && self.wild.hunt.is_none()
+            && self.bell.view.site.is_none()
+            && self.is_grounded()
+    }
+
     pub(crate) fn prismway_guard(&self) -> bool {
-        if self.wild.hunt.is_some() || self.bell.view.site.is_some() || !self.is_grounded() {
-            return false;
-        }
-        self.prismway().is_some_and(|(west, east, floor)| {
-            (west..=east).contains(&(self.x.floor() as i32))
-                && (self.y + 0.72).round() as i32 == floor
-        })
+        self.prismway().is_some_and(|span| self.standing_in_light(span))
     }
 
     pub(super) fn horizon_frame(&self) -> [i32; 28] {
@@ -202,8 +216,13 @@ impl VesperWorld {
             }
         }
         // The low nine bits stay reserved for designated household bars.
-        if p[2] & PRISM_POSTS == PRISM_POSTS && self.prismway().is_some() {
-            p[27] |= PRISM_LINK;
+        if p[2] & PRISM_POSTS == PRISM_POSTS {
+            if let Some(span) = self.prismway() {
+                p[27] |= PRISM_LINK;
+                if self.standing_in_light(span) {
+                    p[27] |= PRISM_GUARD;
+                }
+            }
         }
         p
     }
