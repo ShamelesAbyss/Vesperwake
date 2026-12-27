@@ -7,6 +7,19 @@ use crate::{
     worldforge::{terrain::TerrainProfile, WorldKey},
 };
 
+// An airborne Catch is pressed on one presented TRL1 frame and released on
+// another. The player may rise several rows over the same paid ring. Bind
+// this one offer to the route and time instead of the changing foot row.
+const CATCH_TAP_TICKS: i64 = HZ / 4;
+
+fn catch_revision(f: &[i32; 28], epoch: i64, tick: i64) -> u32 {
+    let mut scope = epoch as u32;
+    for word in [f[3], f[4], f[20], f[21], f[22], f[24]] {
+        scope = scope.rotate_left(7).wrapping_mul(19349663) ^ word as u32;
+    }
+    (scope ^ (tick as u32).wrapping_mul(0x9e37_79b9)) & 0x7fff_ffff
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Ruin {
     pub kind: i32,
@@ -369,6 +382,10 @@ impl VesperWorld {
             }
         } else if socket != 0 {
             75
+        } else if self.placement_overlaps_body(x - 1, s.seat) {
+            // Inside the interaction radius, the player's western edge may
+            // still cross the empty socket. Ask them to center before paying.
+            60
         } else if s.kind == 1 {
             if mat == 0 {
                 if upper.is_none() && (sw - y).abs() <= 2 && (1..=3).contains(&self.tile(x + 2, sw)) {
@@ -394,11 +411,15 @@ impl VesperWorld {
         } else {
             71
         };
-        f[1] = (x.wrapping_mul(73856093)
-            ^ (self.terrain_epoch as i32).wrapping_mul(19349663)
-            ^ foot.wrapping_mul(17)
-            ^ f[0])
-            & 0x7fffffff;
+        f[1] = if f[0] == 64 && belfry::relay(&f) {
+            catch_revision(&f, self.terrain_epoch, self.clock_ticks) as i32
+        } else {
+            (x.wrapping_mul(73856093)
+                ^ (self.terrain_epoch as i32).wrapping_mul(19349663)
+                ^ foot.wrapping_mul(17)
+                ^ f[0])
+                & 0x7fffffff
+        };
         f
     }
     pub fn trail_use(&mut self, sid: u64, rev: u32, verb: i32) -> bool {
@@ -413,8 +434,20 @@ impl VesperWorld {
             return false;
         }
         let f = self.field_frame();
-        if f[0] != verb || f[1] as u32 != rev {
+        if f[0] != verb {
             return false;
+        }
+        // Live 64 still requires a clear, centred, intact, paid crossing
+        // outside the active gust. Use the current pose for its duration.
+        if f[1] as u32 != rev {
+            let fresh_catch = verb == 64
+                && belfry::relay(&f)
+                && (1..=CATCH_TAP_TICKS.min(self.clock_ticks)).any(|age| {
+                    catch_revision(&f, self.terrain_epoch, self.clock_ticks - age) == rev
+                });
+            if !fresh_catch {
+                return false;
+            }
         }
         let x = f[3];
         match verb {
@@ -439,7 +472,13 @@ impl VesperWorld {
             63 | 72 => {
                 let material = if verb == 63 { f[11] as u8 } else { TILE_EARTH };
                 let tile = if verb == 63 { material } else { TILE_LUMEN };
-                if !self.reachable(x - 1, f[5]) || !self.change_tile(x - 1, f[5], tile) {
+                // The beacon spends earth and creates Lumen. A vane spends
+                // the actual block, so use full placement admission for it.
+                if self.placement_overlaps_body(x - 1, f[5])
+                    || (verb == 63 && self.placement_check(x - 1, f[5], tile) != PLACE_READY)
+                    || !self.reachable(x - 1, f[5])
+                    || !self.change_tile(x - 1, f[5], tile)
+                {
                     return false;
                 }
                 self.inventory[material as usize] -= 1;

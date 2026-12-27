@@ -1,19 +1,33 @@
 # Changelog
 
+## In development · [Capstan 0.0.34](release/v0.0.34.md)
+
+- Light the Lantern Supper bank with the first catch to draw the next fish sooner.
+- Watch for eight reed roofs and look for the catch rack under the eaves.
+- Follow the moving weight and hear which side of a braced hoist is helping.
+- Keep fish and floats on the real waterline in shallow water.
+
+## In development · [Crossroads 0.0.33](release/v0.0.33.md)
+
+- Ask a restored keeper about undiscovered places and check the road just outside the gate.
+- Look for work bays, wheels and high windows at the three watches.
+- Recognise a built home by the silhouette of its actual roof and local timberwork.
+
 ## In development · [Bedrock 0.0.32](release/v0.0.32.md)
 
 - Follow the nearest claimed vault back to its original cairn without using a map pin. Check its history, depth and yield in Discoveries.
 - Preview up to three timber platforms at a time below a claimed cairn. A guild lamp marks an intact route.
 - Read distinct stonework on the vault walls. Use Workshop to find a missing tool.
 - Preserve exhausted seams through stone backfill. VSPR v6 saves require Bedrock or later. An older generation can open read-only after native rejection in an eligible ordinary slot.
+- Block a repair while the new vane support would overlap the hero and leave an unreadable save. Center under the bell to pay once.
 - Share projected column boundaries across the Vulkan terrain pass.
 
-## In development · [Waykeeper 0.0.31](release/v0.0.31.md)
+## [Waykeeper 0.0.31](release/v0.0.31.md)
 
 - Repair stone, waterside and cliff watches by hand or follow a plan. Trade inside a dry, intact room at the keeper’s rates.
 - Look for the lit roof on the ridge and listen for a quiet doorway echo. Paid timber stays visible beyond the nearby survey.
 - Watch for sheltering grazers in the rain. Keep a clear path for a possible family visit.
-- Keep a valid Switchback Step tap through the first available simulation tick.
+- Preview all three Switchback cells or both camp sites in the live game. Keep a valid Switchback Step tap through the first available simulation tick.
 - Read the Trail and active return point without a temporary reward covering them.
 - Follow outlined danger zones on bright backgrounds during a hunt.
 

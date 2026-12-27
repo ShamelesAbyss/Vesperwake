@@ -6251,6 +6251,11 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                             cursor.patrol!=null -> "Tracking   /   Guard as the bolt arrives"
                             else -> "Weapon drawn   /   Hold lock to sheathe"
                         } else null
+                    // The manual Trail view and live encounter controls expire independently
+                    // of player motion. Blank space in ordinary exploration has no touch region.
+                    val trail=road?.roots?.page==0 && (road.actionable || road.fieldNotice ||
+                        android.os.SystemClock.uptimeMillis()<trailOpenUntil)
+                    val quiet=road?.roots?.dead==false && !trail
                     val status=(p.saveNotice ?: fire?.receipt ?: stance ?: note?.visual ?: watchHint ?: bearing ?: wetHint ?: road?.takeIf {
                         it.roots?.open==true || it.duel || it.fighting || it.fieldNotice || it.skyNotice
                     }?.let { activeRoad ->
@@ -6258,17 +6263,12 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                         if(activeRoad.duel || (activeRoad.wild?.get(5) ?: 0) in 8..9) line
                         else p.coastReceipt ?: line?.takeUnless {
                             (activeRoad.roots?.open==true && it==activeRoad.roots.detail) ||
-                                (activeRoad.displaysSkyGuide(it) && !p.exhausted && p.bell?.site==null &&
+                                (activeRoad.displaysSkyGuide(it,!quiet) && !p.exhausted && p.bell?.site==null &&
                                     motionContextCurrent && atPlayerCamera() && !lumenOverlay.isOpen)
                         }
                     }
                         ?: statusLine.takeIf { p.target!=null || building!=null || p.mineNotice!=null ||
                             p.exhausted || wispArmed || committed!=null || lastStepHint!=null || shownCamp!=null }).orEmpty().take(62)
-                    // The manual Trail view and live encounter controls expire independently
-                    // of player motion. Blank space in ordinary exploration has no touch region.
-                    val trail=road?.roots?.page==0 && (road.actionable || road.fieldNotice ||
-                        android.os.SystemClock.uptimeMillis()<trailOpenUntil)
-                    val quiet=road?.roots?.dead==false && !trail
                     val rt=if(spec?.upper==true) edge*2+gap*3 else edge+gap*2
                     if(BuildConfig.NIGHTFALL && age>=250 && !p.exhausted && p.warning==null &&
                         p.bell?.site==null && road?.duel!=true && p.target==null && building==null &&

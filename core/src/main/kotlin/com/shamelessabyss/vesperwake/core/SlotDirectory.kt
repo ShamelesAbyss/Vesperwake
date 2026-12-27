@@ -77,7 +77,7 @@ class SlotDirectory(private val root:Path) {
         return SlotFiles(primary,backup,exists(staged(slot)))
     }
 
-    /** Only for a structurally valid Continental vein journal that native refused.
+    /** Only for a structurally valid ordinary Continental save that native refused.
      * Do not expose .verified to ordinary opens, library previews or copy/export. */
     internal fun verifiedAfterRejection(slot:WorldSlot, files:SlotFiles):SlotFiles? {
         val primary=files.primary.bytes ?: return null
@@ -88,8 +88,11 @@ class SlotDirectory(private val root:Path) {
                 candidate(base(slot)).bytes?.contentEquals(primary)!=true) return null
             val backup=candidate(lastGood(slot))
             val prior=backup.bytes ?: return null
-            if(!ContinentalSlotSave.matches(prior) || primary.contentEquals(prior) ||
-                ByteBuffer.wrap(ContinentalSlotSave.innerSnapshot(primary)).getInt(4)!=6) return null
+            if(!ContinentalSlotSave.matches(prior) || primary.contentEquals(prior)) return null
+            for(bytes in listOf(primary,prior)){
+                val inner=ContinentalSlotSave.innerSnapshot(bytes,recovery=true)
+                if(bytes===primary && ByteBuffer.wrap(inner).getInt(4) !in 4..6)return null
+            }
             val current=Sandbox.decodeNativeSlotMirror(primary)
             val older=Sandbox.decodeNativeSlotMirror(prior)
             if(older.clockTicks>current.clockTicks ||

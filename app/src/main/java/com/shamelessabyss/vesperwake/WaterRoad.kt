@@ -374,8 +374,11 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
             else -> "Brace the wind bell with one block"
         }
     }
-    internal fun displaysSkyGuide(line:String):Boolean =
-        skyNotice && wild!=null && roots?.open!=true && line==wildInfo(wild)
+    // With Trail folded, a quiet crossing has no ribbon. Keep its direction
+    // in the status line unless the full strip really paints the same words.
+    internal fun displaysSkyGuide(line:String,fullStrip:Boolean):Boolean =
+        fullStrip && skyNotice && (verb!=0 || extra) &&
+            wild!=null && roots?.open!=true && line==wildInfo(wild)
     private fun wildInfo(p:IntArray)=fieldCue(p) ?: when{
         duel && p[11]==2 && p[13]==2 -> "Chain strikes or set Lumen"
         duel->boss()+" "+p[12]+(if(p[13]==3 && p[12]>0)"  /  Rage" else "  /  Life "+p[16])
