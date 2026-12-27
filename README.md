@@ -4,11 +4,11 @@
 
 <h1 align="center">Vesperwake</h1>
 <p align="center"><em>The moon left memories in the stone.</em></p>
-<p align="center"><strong>Offline survival sandbox for Android &nbsp; ✦ &nbsp; v0.0.30 Horizon &nbsp; ✦ &nbsp; EIDOLITH 0.6.0 AION</strong></p>
+<p align="center"><strong>Offline survival sandbox for Android &nbsp; ✦ &nbsp; v0.0.31 Waykeeper &nbsp; ✦ &nbsp; EIDOLITH 0.6.0 AION</strong></p>
 
 <p align="center">
-  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.30/Vesperwake-v0.0.30-android.apk"><strong>Download Horizon · Signed ARM64 APK</strong></a><br>
-  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.30">Release notes</a> &nbsp; · &nbsp; <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.30/SHA256SUMS.txt">Checksums</a> &nbsp; · &nbsp; <a href="soundtrack/runtime/well-of-stars.ogg">Listen to the opening theme</a>
+  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.31/Vesperwake-v0.0.31-android.apk"><strong>Download Waykeeper · Signed ARM64 APK</strong></a><br>
+  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.31">Release notes</a> &nbsp; · &nbsp; <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.31/SHA256SUMS.txt">Checksums</a> &nbsp; · &nbsp; <a href="soundtrack/runtime/well-of-stars.ogg">Listen to the opening theme</a>
 </p>
 
 On the road to Dreadtide, you can hear the ocean before you see it. Follow the shoreline until you find the drowned beacon. Leave a lamp at the entrance. When you come back at dusk, a Mirror Moth might have found it first.
@@ -19,7 +19,9 @@ Play as the **Surveyor** or choose a **Hero**. Cut a staircase into a cliff, bui
   <a href="#first-expedition">Start playing</a> &nbsp; · &nbsp; <a href="#gallery">Screenshots</a> &nbsp; · &nbsp; <a href="#the-parallax-chronicle">Combat</a> &nbsp; · &nbsp; <a href="#the-aurelia-deck">Controls</a> &nbsp; · &nbsp; <a href="#the-world-remembers">Nine destinations</a> &nbsp; · &nbsp; <a href="#soundtrack">Music</a> &nbsp; · &nbsp; <a href="#eidolith">Engine</a> &nbsp; · &nbsp; <a href="#build">Build</a> &nbsp; · &nbsp; <a href="#in-memory">In memory</a>
 </p>
 
-**[Horizon · v0.0.30](release/v0.0.30.md) is available.** Follow a forked pennant to one of nine Atlas destinations. Recover building plans, restore a chapel and raise the mine hoist. [See the gallery and replay notes](docs/horizon.md).
+**[Waykeeper · v0.0.31](release/v0.0.31.md) is available.** [Repair a watch beside a wayfire](docs/horizon.md#the-keeper-at-the-wayfire) and step under its roof for the keeper’s rates. Leave the entrance clear for wildlife in the rain. Look for a small light on the ridge on your way back.
+
+[Horizon](release/v0.0.30.md) gave the Atlas a skyline. Follow a forked pennant to one of nine Atlas destinations. Recover building plans, restore a chapel and raise the mine hoist. [See the gallery and replay notes](docs/horizon.md).
 
 [Kinroot](release/v0.0.29.md) added the first grove tenders. Follow a young grazer to a cut poplar and wait beside it before planting. Open **Pack → House plan** to check a cabin site before spending any supplies.
 
@@ -30,8 +32,6 @@ Play as the **Surveyor** or choose a **Hero**. Cut a staircase into a cliff, bui
 Open the Bestiary in **Pack → Field report** to study nearby animals. See the illustrations you collected in **Journal → Discoveries → Field album**.
 
 [Bedrock 0.0.32](release/v0.0.32.md) is in development. [Follow the vault route](docs/horizon.md#back-to-the-cairn) to read a guild mark, earn timber and climb back to daylight.
-
-[Waykeeper 0.0.31](release/v0.0.31.md) is in development. [Repair a wayfire](docs/horizon.md#the-keeper-at-the-wayfire) to open a keeper’s kiln and offer shelter in the rain.
 
 <details>
 <summary>Earlier releases and expedition tips</summary>
@@ -93,17 +93,19 @@ Open the Bestiary in **Pack → Field report** to study nearby animals. See the 
 
 ## Gallery
 
-[The reopened Cloudpine cabin on Android 15](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.30/android15-bloom-reopened.png) · [Horizon comparison build on Android 15](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.30/android15-horizon-walk.png) · [Expanded HUD after a signed restart](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.30/v30-hud-return.png)
+[Three gatehouse restorations in software Vulkan](docs/horizon/gatehouse-guilds.png) · [A breached room on Android 17](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.31/android17-home-breach.png) · [The repaired room](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.31/android17-home-restored.png)
 
-[House plan](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.30/v30-cabin-plan.png) · [Reopened Steppe on Android 15](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.30/android15-fenreturn-steppe-reopened.png)
+[The reopened Cloudpine cabin on Android 15](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.31/android15-bloom-reopened.png) · [Horizon comparison build on Android 15](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.31/android15-horizon-walk.png) · [Expanded HUD after a signed restart](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.31/v31-hud-return.png)
 
-[Field album](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.30/v30-album.png) · [World Affliction](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.30/v30-afflictions.png) · [Convergence](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.30/v30-convergence.png) · [Journal](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.30/v30-journal.png) · [Bestiary](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.30/v30-bestiary.png) · [Crafting Codex](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.30/v30-codex.png)
+[House plan](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.31/v31-cabin-plan.png) · [Reopened Steppe on Android 15](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.31/android15-fenreturn-steppe-reopened.png)
 
-[Continental survey](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.30/v30-forge-continental.png) · [Archipelago survey](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.30/v30-forge-islands.png) · [Landscape pin](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.30/v30-forge-pin.png) · [Graphics and performance](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.30/v30-graphics.png) · [Performance details](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.30/v30-detail.png)
+[Field album](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.31/v31-album.png) · [World Affliction](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.31/v31-afflictions.png) · [Convergence](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.31/v31-convergence.png) · [Journal](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.31/v31-journal.png) · [Bestiary](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.31/v31-bestiary.png) · [Crafting Codex](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.31/v31-codex.png)
+
+[Continental survey](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.31/v31-forge-continental.png) · [Archipelago survey](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.31/v31-forge-islands.png) · [Landscape pin](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.31/v31-forge-pin.png) · [Graphics and performance](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.31/v31-graphics.png) · [Performance details](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.31/v31-detail.png)
 
 <p align="center">
-  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.30/v30-drawn.png"><img src="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.30/v30-drawn.png" width="40%" alt="The Hero draws a weapon by holding Target lock on the trail"></a>
-  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.30/v30-reopened.png"><img src="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.30/v30-reopened.png" width="40%" alt="Lark returns to the same spot after mining and restarting"></a>
+  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.31/v31-drawn.png"><img src="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.31/v31-drawn.png" width="40%" alt="The Hero draws a weapon by holding Target lock on the trail"></a>
+  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.31/v31-reopened.png"><img src="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.31/v31-reopened.png" width="40%" alt="Lark returns to the same spot after mining and restarting"></a>
 </p>
 
 <p align="center"><sub>HORIZON · Signed ARM64 upgrade on hosted Android</sub></p>
@@ -341,6 +343,7 @@ Rainline also fixes a texture error that could put part of an animal in a tree. 
 
 | Version | Milestone |
 | --- | --- |
+| [**0.0.31 · Waykeeper**](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.31) | Build a keeper’s room, trade inside and welcome a sheltering grazer. |
 | [**0.0.30 · Horizon**](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.30) | Follow nine flags, restore a chapel and run an old mine. |
 | [**0.0.29 · Kinroot**](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.29) | Follow the herd to grow a grove and plan a home. |
 | [**0.0.28 · Hearth**](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.28) | Set home, stock the loft and trade with your residents. |
@@ -384,16 +387,16 @@ Rainline also fixes a texture error that could put part of an animal in a tree. 
 
 ## Release qualification
 
-| Evidence | Horizon |
+| Evidence | Waykeeper |
 | --- | --- |
-| Release | Stable signed ARM64 APK · version code 30 |
-| Source | [204a0419b](https://github.com/ShamelesAbyss/Vesperwake/commit/204a0419b93ce9b7cda31482a0695c97c1f8e209) |
-| Review | [PR #229](https://github.com/ShamelesAbyss/Vesperwake/pull/229) |
-| Production signing | [Signing run](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52118578731) |
-| Save continuity | [Signed Android 14 upgrade](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52119252183) |
-| Integrity | [SHA-256 checksums](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.30/SHA256SUMS.txt) · [Qualification manifest](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.30/APK-QUALIFICATION.json) |
+| Release | Stable signed ARM64 APK · version code 31 |
+| Source | [f7598651b](https://github.com/ShamelesAbyss/Vesperwake/commit/f7598651b0146e3b537969d0e30d2571b9291001) |
+| Review | [PR #231](https://github.com/ShamelesAbyss/Vesperwake/pull/231) |
+| Production signing | [Signing run](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52130111352) |
+| Save continuity | [Signed Android 14 upgrade](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52131104886) |
+| Integrity | [SHA-256 checksums](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.31/SHA256SUMS.txt) · [Qualification manifest](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.31/APK-QUALIFICATION.json) |
 
-The [Kinroot record](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.29) preserves the previous build and evidence. The [engine audit](docs/aion.md) separates host benchmarks from runtime behavior. Physical Fold frame pacing, long-session thermals and hardware haptics remain unmeasured. See the [Fold test route](docs/fold-validation.md).
+The [Horizon record](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.30) preserves the previous build and evidence. The [engine audit](docs/aion.md) separates host benchmarks from runtime behavior. Physical Fold frame pacing, long-session thermals and hardware haptics remain unmeasured. See the [Fold test route](docs/fold-validation.md).
 
 ## Build
 
