@@ -2554,7 +2554,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 readLifecycleState()==StallFlightLog.LIFECYCLE_ACTIVE_PLAY) {
                 playTiming.record(frameTimeNanos,nativeWorldSessionId,proof,vulkanSubmittedFrames,
                     lastKotlinPrepUs,lastJniSubmitUs,sceneRegion,sceneDepth,sceneRain,
-                    sceneBuilderUs,(context as? MainActivity)?.liveDisplayHz ?: 0)
+                    sceneBuilderUs,(context as? MainActivity)?.liveDisplayHz ?: 0,width,height)
             } else playTiming.interrupt()
             val cbExitNs=android.os.SystemClock.elapsedRealtimeNanos()
             stallFlightLog?.let { log ->
@@ -2607,7 +2607,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     val cursor=AureliaCursor(context,::disarmTargeting)
     val huntFeedback=HuntFeedback(context)
     private data class AimTap(val intent:MobileIntent,val grove:SmartGrove?,val patrol:PatrolLock?,
-        val generation:Long,val tool:Long,val press:StrikePress?,val window:StrikeWindow?)
+        val generation:Long,val tool:Long,val press:StrikePress?,val window:StrikeWindow?,val encounter:AimEncounter)
     private val attackTap=AtomicReference<AimTap?>(null)
     private val groveGrip=GroveGrip()
     private var presentedBuild:BuildPreview?=null
@@ -2724,11 +2724,13 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         if(!intent.aimActive)return
         if(mode==Tile.AIR) {
             val road=p.road
+            val encounter=cursor.encounter
+            if(!encounter.matches(road))return
             val window=if(fieldArmed && road!=null && !road.duel && road.wild!=null)
                 StrikeWindow(p.clockTicks,road.session,fieldStrikes,p.rasterEpoch,p.leviathan?.recovery ?: 0)
                 else null
             attackTap.set(AimTap(intent.copy(mineRequested=true),groveAim(p,intent),cursor.patrol,
-                controlsGeneration,buildModeRevision,if(released==null)cursor.stroke else null,window))
+                controlsGeneration,buildModeRevision,if(released==null)cursor.stroke else null,window,encounter))
         } else {
             val shown=presentedBuild ?: return
             if(shown.generation!=controlsGeneration || shown.material!=mode || shown.status!=PlacementStatus.READY ||
@@ -3115,15 +3117,21 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             6->"Shutdown"
             else->"Unavailable"
         }
-        val hz=(context as? MainActivity)?.liveDisplayHz?.takeIf { it>0 }?.let { "  ·  $it Hz display" }.orEmpty()
-        val recent=playTiming.recent
+        val rate=(context as? MainActivity)?.liveDisplayHz ?: 0
+        val hz=rate.takeIf { it>0 }?.let { "  ·  $it Hz display" }.orEmpty()
+        val current=playTiming.display
+        val recent=current.recent
+        val last=playTiming.previousDisplay
         fun ms(n:Int?)=when(n){null->"—";250->"250+ ms";else->"$n ms"}
-        val readings=if(recent.samples<2)"Waiting for active play"
+        val readings=if(!current.matches(width,height,rate) || !current.valid || recent.samples<2)"Waiting for active play"
             else "Callbacks  ·  ${recent.samples} samples\nMedian ${ms(recent.percentileMs(50))}   ·   p95 ${ms(recent.percentileMs(95))}"
+        val comparison=if(!last.valid || last.recent.samples<2 || last.matches(width,height,rate))""
+            else "\nPrior view  ·  ${last.width} × ${last.height} at ${last.hz} Hz"+
+                "\n${last.recent.samples} samples   ·   p95 ${ms(last.recent.percentileMs(95))}"
         val nearby=playTiming.biome
         val crossing=if(nearby.crossings==0L)"" else
             "\nBiome crossings  ${nearby.crossings}   ·   Gaps over 50 ms within 400 ms  ${nearby.gaps}"
-        return "${width} × ${height}$hz\nThermal status  ·  $heat\n$readings$crossing" +
+        return "${width} × ${height}$hz\nThermal status  ·  $heat\n$readings$comparison$crossing" +
             "\nTerrain surveys  ${terrainRoom.surveys}   ·   Over budget  ${terrainRoom.overruns}"
     }
     fun readFieldReport(deliver:(FieldReading?)->Unit) {
@@ -3139,7 +3147,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 FieldReading.read(frame,
                     page(FieldFamily.PAGE)?.let { FieldFamily.read(it) },
                     page(PlantingWindow.PAGE)?.let { PlantingWindow.read(it) },
-                    page(QuietVisit.PAGE)?.let { QuietVisit.read(it) })
+                    page(QuietVisit.PAGE)?.let { QuietVisit.read(it) },
+                    page(FlightReading.PAGE)?.let { FlightReading.read(it) })
             }
             post { if(live())deliver(report) }
         }
@@ -4006,6 +4015,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             val heldStroke=cursor.stroke
             val tapUse=attackTap.getAndSet(null)?.takeIf { tap ->
                 tap.generation==mineInputGeneration && tap.tool==mineModeRevision &&
+                    tap.encounter.admits(cursor.encounter,latest?.road) &&
                     tap.press?.allows(true,false)!=false &&
                     (tap.window==null || fieldArmed && latest?.road?.duel==false)
             }
@@ -4943,6 +4953,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         return targeted(input,x,y,false,{ tx,ty -> toolCell(this,tx,ty) })==preview.cell
     }
     private fun resolvedControls(castFrame:Frame?=null):MobileIntent {
+        val seen=cursor.encounter
         val touch=mobile
         val remote=hardware
         val aiming=touch.aimActive||remote.aiming
@@ -4956,7 +4967,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         val f=castFrame ?: latest
         if(!BuildConfig.NIGHTFALL || f==null || remote.aiming || armedCamp!=null ||
             stepLease.blocksOrdinary(aimRise))return base
-        return cursor.resolve(base,f.x,f.y,f.road,cast=castFrame!=null)
+        return cursor.resolve(base,f.x,f.y,f.road,cast=castFrame!=null,seen=seen)
     }
     fun hardwareAxes(next:ExternalAxes) {
         if(next.aiming && !hardware.aiming) newBuildAim()

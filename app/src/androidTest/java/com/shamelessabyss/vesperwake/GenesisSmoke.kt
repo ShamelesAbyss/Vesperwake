@@ -4205,10 +4205,11 @@ class GenesisSmoke : Instrumentation() {
                 IrrigationJourney.verify(this)
                 SeedkinJourney.verify(this)
                 PathlightJourney.verify(this)
+                RainwardFlightJourney.verify(this)
                 verifyKilnJourney()
                 verifyDrystoneJourney()
                 nightThumbs()
-                result.putString("stream","\nNIGHT_THUMBS_PASS\n")
+                result.putString("stream","\nRAINWARD_FLIGHT_JNI_PASS seeds=50,-58\nNIGHT_THUMBS_PASS\n")
                 finish(Activity.RESULT_OK,result); return
             }
             if(scenario=="riverLodge") {
@@ -4570,6 +4571,8 @@ class GenesisSmoke : Instrumentation() {
                 launch(); button("Jump")
                 runOnMainSync {
                     verifyMobileHudStreamFence()
+                    val view=checkNotNull(resumed).window.decorView
+                    RainwardInputChecks.verify(view.context,view.width,view.height,view.resources.displayMetrics.density,false)
                     verifyControlsSliderSpeech(checkNotNull(resumed))
                     verifyHotbarFocusPaint()
                 }

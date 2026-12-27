@@ -50,3 +50,22 @@ The [published engine benchmarks](https://github.com/ShamelesAbyss/EIDOLITH/blob
 | Wildlife replay p95 | 20.5 µs | 22.3 µs with the observer |
 
 The terrain fixture checked 1,000 rasters. Cold worker creation can take over 8 ms under contention and is excluded from the steady comparisons. For a gameplay route, start Tiny Continental 101, zoom out to 0.78, mine twelve blocks directly down with a clear return path, change zoom to 0.80 and open the report. The host Fold-sized test used a 1,482 × 1,536 viewport at density 2, measured two serial rebuilds, one pooled rebuild and twelve serial pans, and checked both planes against the scalar cache. Scheduling opportunity, processor budget and camera position matter. The pasture fixture alternated six pairs of 3,600 ticks after 60 warmup ticks. Host timings do not establish sustained frame rate, memory pressure, device audio, battery cost or thermal behavior on a Pixel 10 Pro Fold.
+
+## After Starweave
+
+The test-only observer described above remains a comparison tool. These later decisions are live in the Rust game. All paths use the existing Vesperwake adapter. The same Vulkan scene displays their results.
+
+| Subsystem | Active behavior | Boundaries |
+| --- | --- | --- |
+| HYPERION | Two-worker cold strip generation. Rainward also skips untouched columns in the existing terrain journal during composition. | Journal composition remains serial. Narrow pans use the local cache. |
+| BIOSPHERE II | Grazing, planting deadlines, wheel-fed root beds and Rainward owl flights to measured fresh growth. | A 13-column projection plus up to four wheel beds. Existing catchments own flowing water. The survey never creates extra liquid. |
+| CORTEX | Drystone uses one bounded 4 → 3 → 3 evaluator to score visible forage for eligible daytime grazers. | The 7-route comparison measured p95 22.4 → 22.8 µs. Aiming and boss flanks use deterministic rules. No widespread neural inference or training. |
+| HEREDITAS | Founder drive by habitat and home, then an inherited juvenile trait from two suitable grazers after a deliberate moss offering. | One family in a Unified world. No global generational evolution. |
+| MNEMOSYNE | A Cloudpine owl recalls eligible stumps. Two quiet visits to a young grazer restore a relationship and unlock leading to food. | Rebuilt from in-world records. The optional BRD1 family and BND1 visit records require Seedkin and Pathlight respectively. |
+| SYNAPSE | Sampled Rust step cost and terrain activity in the Field report, alongside forage scores, current flight and display callbacks. | A flight is read on demand from the resident animal. Callback timing is Android instrumentation. Neither measures end-to-end presentation. |
+
+### Rainward on the host
+
+The journal benchmark in `river_view::pan_routes` used eight alternating runs per build and 1,536 measured pans per case. All 12 raster fingerprints matched. With 1,024 edits and a 52 × 54 view, the median fell from 16.25 to 11.00 µs for terrain alone and from 63.8 to 57.9 µs with lighting. For 78 × 62 the corresponding medians were 26.45 to 18.4 and 119.45 to 109.15 µs. The 52 × 54 no-edit terrain median was unchanged at 10.8 µs. The 4,096-edit lit view without spare work had a p99 increase from 317.05 to 328.15 µs. This measures composition and view assembly, separate from worker dispatch.
+
+With crossings disabled and enabled over 12,960 simulation ticks per mode, the host p95 stayed at 25 µs. Wildlife-bearing ticks changed from 7.6 to 9.0 µs at the median and 38.6 to 38.8 µs at p95. Reading an active flight cost 3.5 µs at p95. Neither fixture establishes a physical phone frame rate.

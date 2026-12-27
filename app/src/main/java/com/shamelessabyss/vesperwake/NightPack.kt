@@ -337,6 +337,15 @@ internal class NightPack(
         }
         entry("Wildlife nearby",observation.wildlife)
         entry("Sky and shelter",observation.weather)
+        observation.flight?.let { flight ->
+            content.full(stack().apply {
+                setPadding(dp(10),dp(5),dp(10),dp(10))
+                background=VesperSurface(owner,VesperSurface.Kind.PAGE)
+                full(heading(flight.heading))
+                addView(FlightTrail(owner,flight),LinearLayout.LayoutParams(-1,dp(42)))
+                full(text(flight.detail,white,15f))
+            })
+        }
         observation.pasture?.let { entry("Ground in growth",it) }
         observation.forage?.let { animal ->
             entry(animal.title,animal.trail+"\n"+animal.trace)
@@ -386,7 +395,7 @@ internal class NightPack(
             "Raise a Moon fir and leave room above a nearby stump. After ten seconds a tuft owl can bring a seed. Keep its flight path clear.")
         entry("SYNAPSE  ·  World simulation",observation.cost+"\n"+observation.age)
         entry("Display and pacing",displayStats)
-        content.full(text("Callback intervals cover active play during this app session. The display rate is the screen setting. The world timer samples one Rust step every 30 ticks. Timing excludes rendering. The record clears when the world reopens.",teal,14f))
+        content.full(text("Each view counts up to 240 active callbacks at one display size and refresh rate. Biome crossings cover the play session. The display rate is the screen setting. The world timer samples one Rust step every 30 ticks. Timing excludes rendering. The record clears when the world reopens.",teal,14f))
     }
 
     private fun drawKiln() {

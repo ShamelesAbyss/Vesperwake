@@ -25,3 +25,14 @@ internal class StrikeWindow(
     fun waitForRecovery(now:Long,left:Int):Boolean =
         remaining in 2..6 && left in 2..remaining && now-issued in 0L until remaining.toLong()
 }
+
+/** Token for the encounter visible when the player aimed. Combat phases
+ * change within one hunt. Losing that hunt, switching opponents or opening
+ * a new session retires the token even if the same boss appears again. */
+internal class AimEncounter(initial:WaterRoad?) {
+    private val session=initial?.session
+    private val boss=if(initial?.duel==true)initial.wild?.get(11) else null
+    fun matches(road:WaterRoad?)=if(boss==null) road?.duel!=true else
+        road?.duel==true && session==road.session && boss==road.wild?.get(11)
+    fun admits(shown:AimEncounter,road:WaterRoad?)=this===shown && matches(road)
+}

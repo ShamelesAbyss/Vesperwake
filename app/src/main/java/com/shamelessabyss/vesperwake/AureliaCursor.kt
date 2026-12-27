@@ -34,6 +34,8 @@ internal class AureliaCursor(private val context:Context,private val beforeChang
     private var nudge=true
     @Volatile var miningPath=ToolRay.MiningPath.SINGLE;private set
     private val floating=FloatingAim()
+    @Volatile var encounter=AimEncounter(null)
+        private set
     private var inDuel=false
     private val memory=WorldAimMemory()
     private val contact=WorldContact()
@@ -242,6 +244,13 @@ internal class AureliaCursor(private val context:Context,private val beforeChang
             }.create()
     }
     fun camera(x:Double,y:Double,midX:Float,midY:Float,size:Float,road:WaterRoad?) {
+        if(!encounter.matches(road)) {
+            // Retire the old attack before publishing the next encounter.
+            // Keep the walking thumb and leave the aim stick needing neutral.
+            cancel(samePane=true)
+            beforeChange()
+            encounter=AimEncounter(road)
+        }
         inDuel=road?.duel==true
         val changed=x!=cameraX || y!=cameraY || midX!=mx || midY!=my || size!=unit
         cameraX=x;cameraY=y;mx=midX;my=midY;unit=size
@@ -356,7 +365,11 @@ internal class AureliaCursor(private val context:Context,private val beforeChang
         return null
     }
     /** A lock supplies direction only. Rust evaluates timing, ammo, reach and walls. */
-    fun resolve(base:MobileIntent,x:Double,y:Double,road:WaterRoad?,trigger:Boolean=false,cast:Boolean=false):MobileIntent {
+    fun resolve(base:MobileIntent,x:Double,y:Double,road:WaterRoad?,trigger:Boolean=false,cast:Boolean=false,
+                seen:AimEncounter=encounter):MobileIntent {
+        // WorldLane can see the next hunt before its first rendered frame.
+        // Never reinterpret a held weapon as a pick or a new enemy strike.
+        if(!seen.admits(encounter,road))return base.copy(mineRequested=false)
         val w=road?.wild
         val tracking=boss!=0 && !direct && !dragging && !base.aimActive && w!=null && w[11]==boss && w[14] in 1..3
         val now=SystemClock.uptimeMillis()

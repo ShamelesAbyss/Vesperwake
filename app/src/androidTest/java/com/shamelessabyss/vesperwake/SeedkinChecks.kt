@@ -4,6 +4,19 @@ package com.shamelessabyss.vesperwake
 /** Wire validation. The native tests supply live animals, payment and replay checks. */
 internal object SeedkinChecks {
     fun verify() {
+        val flight=intArrayOf(0x464c5431,1,20,8,9,-8,12,8,12,8,144,100,60,6).copyOf(28)
+        val moth=checkNotNull(FlightReading.read(flight))
+        check("Mirror moth" in moth.heading && "Dreadtide" in moth.detail)
+        check(!moth.owl && !moth.west && moth.progress==.5f)
+        for((i,v) in listOf(0 to 0,1 to 4,2 to 28,3 to 12,4 to 8,4 to 6,5 to 8,
+            6 to 4096,7 to Int.MAX_VALUE,8 to -4097,9 to Int.MIN_VALUE,10 to 65536,
+            11 to 99,12 to 1800,13 to 13,27 to 1))
+            check(FlightReading.read(flight.clone().also { it[i]=v })==null)
+        check(FlightReading.read(IntArray(28))==null && FlightReading.read(flight.copyOf(27))==null)
+        val owl=checkNotNull(FlightReading.read(flight.clone().apply {
+            this[1]=3;this[2]=28;this[3]=12;this[9]=-56;this[11]=1;this[13]=9
+        }))
+        check(owl.owl && owl.west && owl.progress==.75f && "west to Cloudpine" in owl.detail)
         val nest=intArrayOf(0x42524431,7,4,273,2,2,26,1,5,0,169,7,167,7,174,7).copyOf(28)
         val live=checkNotNull(FieldFamily.read(nest))
         check(live.ready && live.revision==7 && "Banner deer" in live.heading)
