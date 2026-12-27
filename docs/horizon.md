@@ -404,3 +404,15 @@ The two upper rows use the game’s Kotlin submissions and exported Rust terrain
 On −33, take the moss at −328, 4 before walking west. On 122, keep four earth blocks and four moss from the landing. Jump and build up the first cliff at column 255. Use another block at 301 to cross the second. The walking tests reeled 120 world ticks after casting. These times describe a repeatable simulation, with no deadline for reaching the bank.
 
 With a staff drawn, each complete arc inside Attack holds enough focus for one three-bolt volley. Gold endpoints show the faster current. Jumping, grappling, mounting or leaving the original floor returns the charge rate to normal. A platform over the mark will not work. A mined lamp stops the current and can be fitted again. Focus is separate from the ordinary healing radius and from a boss’s return window.
+
+## Travel sketches
+
+![The nine recorded destinations in their regional inks](horizon/vellum.png)
+
+A sighting gives you a shape and a direction. Reach the site and its name goes into **Pack → Journal → Discoveries**. Far from the site, a copper-edged drawing remembers the profile you saw. The pilots’ drums, a broken sextant or the paired mirrors can all stand for Auroral Net, depending on the world. The entry remembers the history and what to pack. It makes no promise that someone has kept the lamp burning. Approach again to see the live state.
+
+Choose **Follow on map** on a visited place. The chart frames both ends and leaves unseen ground hidden. It uses the existing guide, so you can keep every personal pin. The chart fits again when resized until you take over by panning or zooming. Nothing walks the route for you.
+
+[Compare sighted, nearby and remembered entries](horizon/vellum-states.png). These are enlarged host impressions from the game’s journal brush with synthetic map profiles. They show how to read the stamps. They are not device screenshots.
+
+In the Unified Tiny walking checks, −33 and 115 put the bank at −384. Seed 83 put it at 384. Fish, pay for the lamp, walk 129 columns inland and reopen. The skyline no longer carries the Net. Its sketch is still in the journal. On return the gallery is lit. Mining the lamp gives it back without erasing the drawing. The three designs are 5, 0 and 2 respectively.
