@@ -5687,6 +5687,14 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     LandmarkPaint.draw(vkBgBatch,road.landmarks,mx,my,cx,cy,u,markTime,
                         daylight.toFloat(),p.weather==Weather.RAIN,detail?.vista ?: 800,road.wheelRunning,p.x)
                     aion.architecture(vkBgBatch.attempted-issued,vkBgBatch.count-emitted,vkBgBatch.dropped-dropped)
+                } else if(road?.sites?.current?.code=='2' && sceneMatchesRaster) {
+                    val issued=vkBgBatch.attempted
+                    val emitted=vkBgBatch.count
+                    val dropped=vkBgBatch.dropped
+                    AmberSteps.draw(vkBgBatch,road,terrainCells,p.geology,p.lights,p.left,p.top,
+                        cols,p.x,p.y,originX,originY,u,if(canAnimateField && !weatherMotionReduced)
+                            p.clockTicks else 0L,detail?.vista ?: 800)
+                    aion.architecture(vkBgBatch.attempted-issued,vkBgBatch.count-emitted,vkBgBatch.dropped-dropped)
                 } else aion.architecture(-1,0,0)
                 p.road?.horizon(vkBgBatch,mx,my,cx,cy,u,if(canAnimateField && !weatherMotionReduced)p.clockTicks else 0L,skyDrawn=true)
                 p.road?.verge(vkBgBatch,skyTransit,mx,my,cx,cy,u,p.left,p.top,cols,rows,terrainCells,p.seed,if(canAnimateField && !weatherMotionReduced)p.clockTicks else 0L,detail?.mist ?: 2)

@@ -279,6 +279,9 @@ fn build(seed: i64, slot: usize) {
     let lit = home.roots_frame(120);
     assert_eq!(lit[4], 6);
     assert_eq!(&lit[5..], &bare[5..]);
+    if slot == 0 && seed == 12 && std::env::var_os("VESPERWAKE_PROFILE_HOME").is_some() {
+        measure_projection(&home, lit);
+    }
     let lamp = (11 + x + hand * 2 - home.home().0) as usize;
     assert_eq!(lit[lamp] >> 4, 4);
     assert_eq!(home.roots_frame(8)[13], 1);
@@ -336,4 +339,42 @@ fn all_four_refuges_pay_and_reopen() {
         build(12, slot);
     }
     build(50, 0); // The lodge also fits its opposite shoulder.
+}
+
+// Optional release benchmark. The underlying lodge was paid for by the test
+// above. Extra rows simulate pressure on the edit index, never a gameplay save.
+fn measure_projection(home: &VesperWorld, expected: [i32; 28]) {
+    use crate::vesper_world::{MAX_EDITS, TILE_STONE};
+    use std::{hint::black_box, time::Instant};
+    let mut world = home.clone();
+    for pressure in [false, true] {
+        if pressure {
+            for n in 0..MAX_EDITS as i32 {
+                if world.edits.len() == MAX_EDITS {
+                    break;
+                }
+                world.edits.insert(
+                    (expected[1] - 64 + n % 128, expected[2] + 24 + n / 128),
+                    TILE_STONE,
+                );
+            }
+            assert_eq!(world.edits.len(), MAX_EDITS);
+        }
+        let mut samples = [0u128; 101];
+        for ns in &mut samples {
+            let start = Instant::now();
+            for _ in 0..128 {
+                let p = black_box(&world).roots_frame(black_box(120));
+                assert_eq!(black_box(p), expected);
+            }
+            *ns = start.elapsed().as_nanos() / 128;
+        }
+        samples.sort_unstable();
+        println!(
+            "HOM1 edits {} ns median {} p95 {}",
+            world.edits.len(),
+            samples[50],
+            samples[95]
+        );
+    }
 }
