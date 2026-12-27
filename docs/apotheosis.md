@@ -294,6 +294,13 @@ Keep this branch isolated from Starweave and Drystone qualification. The correct
 - [Peal #225](https://github.com/ShamelesAbyss/Vesperwake/pull/225) at `badca5b7` ran the [Android 15 Classic journey](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52104819501). Tiny 142 reached floor 76. The two lamps, cold restart and reclaim reported 6 → 5 → 4 → 4 → 5 Lumen. All 22 capture checksums matched. A separate Bloom capture had the previous bolt in frame. Test change `15868ed0` awaits four native presentations at the held tick with the same pixel thresholds and timeout.
 - The integrated Horizon ARM64 build at `51739c8d` passed 110 local Gradle tasks including release lint (189 warnings, zero errors). This build contains weather and Kinroot. It remains unsigned. The Kinroot upgrade from Hearth must precede the Horizon upgrade from Kinroot.
 
+### Horizon · light on the shaft
+
+- `29207118` prints the local skyline in the Journal and Field notes. `f3abebe3`, `f74a0b11` and `b02c46e9` connect the First Light hoist to paid edits and the held pick. [Route and pose sheet](horizon.md). All 666 enabled Rust tests and strict Clippy passed on the combined simulation. Android and signed verification are separate.
+- [Peal’s Bloom rerun](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52106241626/job/161118682993) passed the original projectile checks. Verified 46 Bloom and 22 Classic screenshot digests at `15868ed0`. The emulator test waits through four successful Vulkan presents.
+- `e977f9fd` coalesces identical Sunscar shapes at the highest tier. The 256-view native sample fell from 126,430 to 112,816 emitted quads. The four lower tier digests and 48 software Vulkan RGB views matched. No mobile timing inference.
+- Save follow-up is isolated on `astra/apotheosis-vein31`. Replacing exhausted ore with ordinary stone and reopening can restore its yield in the current format. A new reader still needs upgrade and limit testing. Neither Kinroot nor Horizon includes that format.
+
 ## Work continuing
 
 Priorities include reversible regional visuals and sound, world management with recovery, broad generation coverage across all supported sizes, Foundry art and character motion, further combat and equipment, and persistent settlements. Nine-destination accessibility and complete endgame play on every seed are still unverified. The existing evidence covers specific routes.

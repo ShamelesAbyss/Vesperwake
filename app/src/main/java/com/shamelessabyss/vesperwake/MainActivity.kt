@@ -5754,6 +5754,15 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             if(passActors)p.road?.scenery?.soil(vkFgBatch,mx,my,cx,cy,u,p.x,p.y,terrainCells,cols,rows,p.left,p.top,
                 if(canAnimateField && !weatherMotionReduced)p.clockTicks else 0L,p.geology,
                 if(sceneMatchesRaster)p.fires?.rooms.orEmpty() else emptyList())
+            if(passActors && sceneMatchesRaster && p.road?.sites?.current?.code=='8') {
+                val issued=vkFgBatch.attempted
+                val emitted=vkFgBatch.count
+                val dropped=vkFgBatch.dropped
+                PitHoist.draw(vkFgBatch,p.road,terrainCells,p.geology,p.lights,p.left,p.top,
+                    cols,p.x,p.y,originX,originY,u,if(canAnimateField && !weatherMotionReduced)
+                        p.clockTicks else 0L,detail?.vista ?: 800)
+                aion.architecture(vkFgBatch.attempted-issued,vkFgBatch.count-emitted,vkFgBatch.dropped-dropped)
+            }
             if(passActors) vkFgBatch.waylights.blight(p.road?.scenery?.blight)
             if(passEffects) Lanternfen.shadow(vkFgBatch,terrainCells,cols,p.left,p.top,p.lights,
                 strataRef,originX,originY,u,width,height)

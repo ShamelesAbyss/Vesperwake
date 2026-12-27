@@ -106,7 +106,32 @@ def inspect_hearth(adb, wait, tap, tap_setting, nodes, checkpoint):
     wait("First steps · The Chime")
 
 
-def inspect_house_plan(adb, wait, tap, tap_setting, nodes, checkpoint):
+def require_hand(node):
+    """Only the in-game hand button with a real hold action can satisfy this check."""
+    label = node.get("content-desc", "")
+    need(node.get("package") == PKG and node.get("class") == "android.widget.Button"
+         and all(node.get(a) == "true" for a in ("enabled", "clickable", "long-clickable"))
+         and re.fullmatch(r"Interact(?: · \S[^\r\n]*)?", label),
+         "Incorrect contextual hand control")
+    xy(node)
+
+
+def hud_style(wait, tap, tap_setting, checkpoint, saved=None):
+    """Change the disposable emulator's layout once. Read before any tap after reboot."""
+    tap("Pause")
+    tap_setting("HUD style")
+    if saved is None:
+        tap_setting("Expanded")
+    heading = wait("Expanded · ", prefix=True).get("text", "")
+    need(heading in ("Expanded · Compact layout", "Expanded · Unfolded layout"),
+         "HUD display scope missing")
+    need(saved is None or heading == saved, "HUD style or display scope changed")
+    checkpoint("v30-hud-return" if saved else "v30-hud", profile=heading)
+    tap("Cancel" if saved else "Apply")
+    return heading
+
+
+def inspect_house_plan(adb, wait, tap, tap_setting, nodes, checkpoint, version=29):
     """Check Lark's unbuilt site without spending materials or selecting a job."""
     tap_setting("House plan")
     here = wait("Here  ·  ", prefix=True)
@@ -115,7 +140,7 @@ def inspect_house_plan(adb, wait, tap, tap_setting, nodes, checkpoint):
     need(re.fullmatch(r"Here\s+·\s+-?[0-9]+, -?[0-9]+", address),
          "Missing site address " + address)
     read_field(nodes, adb, "Plan   ·   Three dry bays, six back panels and a solid roof.")
-    checkpoint("v29-cabin-plan", hero="Lark", site=address)
+    checkpoint(f"v{version}-cabin-plan", hero="Lark", site=address)
     tap("Back")
     wait("First steps · The Chime")
 
@@ -365,7 +390,10 @@ def exercise(args, adb, wait, tap, tap_id, nodes, position, stock, png, tap_sett
         if first>=7:
             for label in ("Jump","Guard","Ward","Hook","Mount","Interact","Auto select","Aim mode",
                           "Cycle profile","Smart Cursor","Target lock"):
-                wait(label)
+                if label == "Interact" and first >= 29:
+                    require_hand(wait("Interact",prefix=True))
+                else:
+                    wait(label)
             if first >= 9:
                 tap("Pause")
                 tap_setting("Combat effects")
@@ -396,6 +424,11 @@ def exercise(args, adb, wait, tap, tap_id, nodes, position, stock, png, tap_sett
             settle()
             resized=xy(wait("Use"))
             need(resized[2]-resized[0]<old_box[2]-old_box[0],"Attack control did not shrink")
+            if first >= 29:
+                profile=hud_style(wait,tap,tap_setting,checkpoint)
+                settle()
+                need(xy(wait("Use"))==resized and stock()==inventory,
+                     "Changing HUD style changed control geometry or materials")
             before_aim=stock()
             if first>=14:
                 def change_stance(armed):
@@ -430,6 +463,10 @@ def exercise(args, adb, wait, tap, tap_id, nodes, position, stock, png, tap_sett
         if first>=7:
             need(xy(wait("Use"))==resized,"Custom control bounds lost on cold reopen")
             checkpoint(f"v{first+1}-layout-return",control=resized)
+            if first >= 29:
+                hud_style(wait,tap,tap_setting,checkpoint,profile)
+                settle()
+                need(stock()==more,"Inventory changed during HUD inspection")
             if first >= 9:
                 tap("Pause")
                 tap_setting("Combat effects")
@@ -486,8 +523,8 @@ def exercise(args, adb, wait, tap, tap_id, nodes, position, stock, png, tap_sett
                 wait("First steps · The Chime")
                 if first==27:
                     inspect_hearth(adb,wait,tap,tap_setting,nodes,checkpoint)
-                if first==28:
-                    inspect_house_plan(adb,wait,tap,tap_setting,nodes,checkpoint)
+                if first>=28:
+                    inspect_house_plan(adb,wait,tap,tap_setting,nodes,checkpoint,first+1)
                 if find(nodes(),"Craft") is None:
                     tap("More")
                 tap("Craft")
