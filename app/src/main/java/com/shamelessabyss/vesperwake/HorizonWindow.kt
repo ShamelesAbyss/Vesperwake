@@ -3,13 +3,14 @@ package com.shamelessabyss.vesperwake
 
 /** Renderer coordinates never become destinations. Only WAY1 can register a map pin. */
 internal data class HorizonMark(val slot:Int,val x:Int,val y:Int,val variant:Int,
-    val known:Boolean,val restored:Boolean,val socket:Int,val bearing:Int=0,val home:Boolean=false) {
+    val known:Boolean,val restored:Boolean,val socket:Int,val bearing:Int=0,val home:Boolean=false,
+    val linked:Boolean=false) {
     val clue get()=SiteClue.entries.first { it.code=='1'+slot }
     val direction get()=when(bearing) { -1->"West"; 1->"East"; else->"Here" }
     // The view and discovery page can be one publication apart. Neither
     // a stale pin nor a newly sampled lamp should reveal the chamber early.
     fun forPage(recorded:Boolean)=if(recorded && known)this else
-        copy(known=false,restored=false,home=false,socket=0)
+        copy(known=false,restored=false,home=false,socket=0,linked=false)
 
     private val history get()=when(slot) {
         0 -> "The rope between the firs once carried sick travelers over the snow."
@@ -31,6 +32,11 @@ internal data class HorizonMark(val slot:Int,val x:Int,val y:Int,val variant:Int
             slot==0 && socket!=0 -> "Stand on the gold mark. Fit Lumen in the ring, two tiles "+(if(socket<0)"west" else "east")+" and four above the ground. Its light brings the seed keepers back to the two firs."
             slot==1 && restored -> "Twin lamps lit. Stand on the stone between the keepers to recover up to 60 health when the chamber is safe. Mining either lamp ends the refuge."
             slot==1 -> "Build → Plans → Twin lamps previews the empty gold brackets. Or place Lumen by hand, three above the floor and two steps either side of center."
+            linked && restored && (slot==3 || slot==8) ->
+                (if(slot==3)"The lit bank halves the wait for a bite. " else "")+
+                "Prismway lit. Stand on the original level between the marks to soften patrol hits and wildlife lunges. Trials are outside its protection. Either lamp still shelters you up to 60 health."
+            slot==8 && socket!=0 && restored -> "Rest by the light for up to 60 health outside trials. Find a second ring west across the water. Light both and keep the line between their lamps clear to guard the crossing."
+            slot==8 && socket!=0 -> "Stand on the gold mark. Place Lumen two tiles "+(if(socket<0)"west" else "east")+" and four above the ground. The glassworkers paired this gate with a lamp across the water."
             slot==3 && socket!=0 && restored -> "Refuge lit. Cast from the green mark beside open water. Fish bite in half the time. Rest nearby for up to 60 health outside trials. Taking the lamp ends both benefits for future visits."
             slot==3 && socket!=0 -> "Stand on the gold mark. Fit Lumen in the ring, two tiles "+(if(socket<0)"west" else "east")+" and four above the ground. The lamp shelters travelers and draws fish to this bank."
             socket!=0 && restored -> "Refuge lit. Rest on the ground within two steps of the green ground mark to recover up to 60 health outside trials. Mining the lamp ends its shelter."
@@ -89,8 +95,14 @@ internal class HorizonWindow {
         }
         if(words[0]!=MAGIC || words.contentEquals(last))return marks
         val shown=words[1]
+        val connected=words[27] and 512!=0
+        val homes=words[27] and 512.inv()
+        val pair=(1 shl 3) or (1 shl 8)
+        // Only accept the extension with the two matching, visible lamps.
+        if(connected && ((words[2] and words[23] and words[24] and pair)!=pair ||
+            words[20].toLong()-words[10]!=10L || words[11]!=words[21]))return marks
         if(shown !in 0..511 || words[2] and shown!=words[2] || words[3] ushr 27!=0 ||
-            words[22] and words[23]!=words[22] || words[25] and words[26]!=0 || words[27] and words[24]!=words[27])return marks
+            words[22] and words[23]!=words[22] || words[25] and words[26]!=0 || homes and words[24]!=homes)return marks
         for(i in 23..26)if(words[i] and shown!=words[i])return marks
         val next=ArrayList<HorizonMark>(Integer.bitCount(shown))
         for(i in 0..8) {
@@ -110,7 +122,8 @@ internal class HorizonWindow {
                 else -> 1
             }
             next.add(HorizonMark(i,x,y,words[3] ushr (3*i) and 7,
-                words[24] and bit!=0,words[2] and bit!=0,side,direction,words[27] and bit!=0))
+                words[24] and bit!=0,words[2] and bit!=0,side,direction,homes and bit!=0,
+                connected && pair and bit!=0))
         }
         words.copyInto(last)
         marks=next

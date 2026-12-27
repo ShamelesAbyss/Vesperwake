@@ -7,6 +7,9 @@ use crate::vesper_world::{TILE_EARTH, TILE_LUMEN, TILE_MOSS, TILE_STONE};
 mod pithead;
 mod twin_lamps;
 
+const PRISM_POSTS: i32 = (1 << 3) | (1 << 8);
+const PRISM_LINK: i32 = 1 << 9;
+
 const REFUGES: [usize; 4] = [0, 3, 4, 8];
 
 impl VesperWorld {
@@ -81,6 +84,40 @@ impl VesperWorld {
         };
         let (x, surface) = atlas.places[WRECK];
         bank == (x, surface - offset) && self.beacon_lit(atlas.beacon, offset)
+    }
+
+    // Pair the two actual lamps across the ten-tile fen cut. Never stamp
+    // a new bridge or a timer into the save. A built wall breaks the light.
+    fn prismway(&self) -> Option<(i32, i32, i32)> {
+        if self.roots.discoveries & PRISM_POSTS as u32 != PRISM_POSTS as u32 {
+            return None;
+        }
+        let (atlas, offset) = self.atlas()?;
+        let (west, bank) = atlas.places[3];
+        let (east, road) = atlas.places[8];
+        if east - west != 10 || bank != road {
+            return None;
+        }
+        let floor = bank - offset;
+        let a = self.lamp_shoulder(west, floor);
+        let b = self.lamp_shoulder(east, floor);
+        if !self.lamp_installed(west, floor, a) || !self.lamp_installed(east, floor, b) {
+            return None;
+        }
+        let clear = (west + a * 2 + 1..east + b * 2).all(|x| self.tile(x, floor - 4) == 0);
+        clear.then_some((west, east, floor))
+    }
+
+    // Evaluate only for an actual incoming hit, before the normal Hearth
+    // damage and death handling. No protection underground or in trials.
+    pub(crate) fn prismway_guard(&self) -> bool {
+        if self.wild.hunt.is_some() || self.bell.view.site.is_some() || !self.is_grounded() {
+            return false;
+        }
+        self.prismway().is_some_and(|(west, east, floor)| {
+            (west..=east).contains(&(self.x.floor() as i32))
+                && (self.y + 0.72).round() as i32 == floor
+        })
     }
 
     pub(super) fn horizon_frame(&self) -> [i32; 28] {
@@ -163,6 +200,10 @@ impl VesperWorld {
             if lit {
                 p[2] |= bit;
             }
+        }
+        // The low nine bits stay reserved for designated household bars.
+        if p[2] & PRISM_POSTS == PRISM_POSTS && self.prismway().is_some() {
+            p[27] |= PRISM_LINK;
         }
         p
     }
@@ -321,3 +362,6 @@ mod tests {
 
 #[cfg(test)]
 mod highbough_tests;
+
+#[cfg(test)]
+mod prismway_tests;

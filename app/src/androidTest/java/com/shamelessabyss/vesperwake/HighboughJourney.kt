@@ -7,12 +7,15 @@ import kotlin.math.abs
 
 /** Start with empty hands. The first tree pays for light at a second tree. */
 internal object HighboughJourney {
-    fun verify(runner:Instrumentation):String {
+    fun verify(runner:Instrumentation):String =
+        walkFromLanding(runner,21)+"\n"+walkFromLanding(runner,-55)
+
+    private fun walkFromLanding(runner:Instrumentation,seed:Long):String {
         var rt=EidolithNativeRuntime()
         try {
             check(rt.start())
             val id=0x2323232323232323L
-            var sid=rt.worldDecode(checkNotNull(rt.forgeCreate(21,UUID(id,id),0,1,null,IntArray(24))))
+            var sid=rt.worldDecode(checkNotNull(rt.forgeCreate(seed,UUID(id,id),0,1,null,IntArray(24))))
             check(sid>0L)
             val pose=DoubleArray(3)
             val meta=LongArray(4)
@@ -57,14 +60,50 @@ internal object HighboughJourney {
             }
             repeat(30){step()}
             for(verb in 120..123)accept(verb)
-            walk(41)
-            fell(41)
+            val first=if(seed==21L)41 else -37
+            walk(first)
+            fell(first)
             val landing=page()
             accept(125)
             check(RootsPanel.logReceipt(landing,page())?.endsWith("+1 seed")==true)
-            walk(45)
+            walk(if(seed==21L)45 else -41)
             accept(163,3)
             accept(164,3)
+            if(seed== -55L) {
+                fun link(expected:Boolean) {
+                    val sites=page(HorizonWindow.PAGE)
+                    check(sites[24] and 264==264 && (sites[27] and 512!=0)==expected)
+                }
+                fun mine(x:Int,hits:Int) {
+                    repeat(hits){ index ->
+                        step()
+                        val result=rt.worldWorkMine(sid,meta[0],x,2)
+                        check(result==(if(index==hits-1)3 else 2)) { "Road mine $x $index $result" }
+                    }
+                }
+                accept(164,3)
+                accept(165,3)
+                check(page(3)[11]==10)
+                walk(15)
+                check(rt.worldPlace(sid,meta[0],13,2,4)==0)
+                walk(25)
+                link(false)
+                check(rt.worldPlace(sid,meta[0],27,2,4)==0)
+                link(true)
+                step()
+                check(rt.worldPlace(sid,meta[0],24,2,2)==0)
+                link(false)
+                reopen()
+                check(page(HorizonWindow.PAGE)[2] and 264==264)
+                mine(24,5)
+                link(true)
+                reopen()
+                mine(27,22)
+                link(false)
+                val tiles=IntArray(6)
+                check(rt.worldReadSnapshot(pose,tiles,meta)==0 && tiles[2]==2 && tiles[4]==1)
+                return "PRISMWAY_JNI_PASS seed=-55 banks=15,25 shade=24 occluded=1 relit=1 refund=1 cold=2"
+            }
             check(page()[25]==1 && page()[8]==13)
             walk(-22)
             val grove=page(HorizonWindow.PAGE)

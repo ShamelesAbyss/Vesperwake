@@ -1030,7 +1030,7 @@ impl VesperWorld {
         }
         self.leviathan = cell;
         if wounded && self.wild.action.ward == 0 {
-            let damage = if self.roots.kit.armor_count() > 0 {
+            let damage = if self.roots.kit.armor_count() > 0 || self.prismway_guard() {
                 1
             } else {
                 2
@@ -1106,3 +1106,6 @@ impl VesperWorld {
         }
     }
 }
+
+#[cfg(test)]
+mod prismway_tests;
