@@ -1,4 +1,4 @@
-"""Black-box v3 -> v4 or v4 -> v5 or v5 -> v6 or v6 -> v7 or v7 -> v8 or v8 -> v9 or v9 -> v10 or v10 -> v11 or v11 -> v12 or v12 -> v13 or v13 -> v14 or v14 -> v15 or v15 -> v16 or v16 -> v17 or v17 -> v18 or v18 -> v19 or v19 -> v20 or v20 -> v21 or v21 -> v22 or v22 -> v23 or v23 -> v24 or v24 -> v25 or v25 -> v26 or v26 -> v27 or v27 -> v28 or v28 -> v29 or v29 -> v30 or v30 -> v31 or v31 -> v32 or v32 -> v33. Only entered from smoke_official_apk on a clean verified emulator."""
+"""Black-box signed upgrades on a clean verified emulator, v3 through v33 and v33 directly to v42."""
 import hashlib
 import json
 import re
@@ -7,7 +7,7 @@ import time
 import xml.etree.ElementTree as ET
 from smoke_official_apk import PKG, find, enter_hero_name, need, stage, verified_discovery_row, xy
 
-from verify_nightfall_upgrade import CONVERGENCE as BASELINE, OVERDRIVE, WAYFARER, RAINLINE, HEARTSTRIKE, AURELIA, PARALLAX, SPELLFLIGHT, AFTERCURRENT, RAINFORGE, MOONREACH, SKYSTEP, COUNTERLIGHT, WAYFIRE, KILNFALL, STARWEAVE, DRYSTONE, SEEDKIN, PATHLIGHT, RAINWARD, COUNTERMARK, WATERSIGN, STARDRIFT, TWINROOT, GLASSWAKE, HEARTH, KINROOT, HORIZON, WAYKEEPER, BEDROCK
+from verify_nightfall_upgrade import CONVERGENCE as BASELINE, OVERDRIVE, WAYFARER, RAINLINE, HEARTSTRIKE, AURELIA, PARALLAX, SPELLFLIGHT, AFTERCURRENT, RAINFORGE, MOONREACH, SKYSTEP, COUNTERLIGHT, WAYFIRE, KILNFALL, STARWEAVE, DRYSTONE, SEEDKIN, PATHLIGHT, RAINWARD, COUNTERMARK, WATERSIGN, STARDRIFT, TWINROOT, GLASSWAKE, HEARTH, KINROOT, HORIZON, WAYKEEPER, BEDROCK, CROSSROADS, upgrade_target
 
 
 def digest(path):
@@ -19,7 +19,7 @@ def mine_behind(baseline, adb, wait, stock, radial=False):
     # Mine a block behind the planned eastward walk. Empty hotbars cannot
     # establish whether inventory was preserved or reset to its defaults.
     l,t,r,b = xy(wait("Vesperwake world",prefix=True))
-    _,dock,_,_ = xy(wait("Jump" if baseline in (OVERDRIVE,WAYFARER,RAINLINE,HEARTSTRIKE,AURELIA,PARALLAX,SPELLFLIGHT,AFTERCURRENT,RAINFORGE,MOONREACH,SKYSTEP,COUNTERLIGHT,WAYFIRE,KILNFALL,STARWEAVE,DRYSTONE,SEEDKIN,PATHLIGHT,RAINWARD,COUNTERMARK,WATERSIGN,STARDRIFT,TWINROOT,GLASSWAKE,HEARTH,KINROOT,HORIZON,WAYKEEPER,BEDROCK) else "Vesperwake inventory hotbar"))
+    _,dock,_,_ = xy(wait("Jump" if baseline in (OVERDRIVE,WAYFARER,RAINLINE,HEARTSTRIKE,AURELIA,PARALLAX,SPELLFLIGHT,AFTERCURRENT,RAINFORGE,MOONREACH,SKYSTEP,COUNTERLIGHT,WAYFIRE,KILNFALL,STARWEAVE,DRYSTONE,SEEDKIN,PATHLIGHT,RAINWARD,COUNTERMARK,WATERSIGN,STARDRIFT,TWINROOT,GLASSWAKE,HEARTH,KINROOT,HORIZON,WAYKEEPER,BEDROCK,CROSSROADS) else "Vesperwake inventory hotbar"))
     width,height = r-l, min(dock,b)-t
     initial = sum(stock().values())
     if radial:
@@ -155,8 +155,9 @@ def inspect_house_plan(adb, wait, tap, tap_setting, nodes, checkpoint, version=2
 def exercise(args, adb, wait, tap, tap_id, nodes, position, stock, png, tap_setting):
     old = args.previous or args.apk
     baseline=digest(old)
-    first = {BASELINE:3, OVERDRIVE:4, WAYFARER:5, RAINLINE:6, HEARTSTRIKE:7, AURELIA:8, PARALLAX:9, SPELLFLIGHT:10, AFTERCURRENT:11, RAINFORGE:12, MOONREACH:13, SKYSTEP:14, COUNTERLIGHT:15, WAYFIRE:16, KILNFALL:17, STARWEAVE:18, DRYSTONE:19, SEEDKIN:20, PATHLIGHT:21, RAINWARD:22, COUNTERMARK:23, WATERSIGN:24, STARDRIFT:25, TWINROOT:26, GLASSWAKE:27, HEARTH:28, KINROOT:29, HORIZON:30, WAYKEEPER:31, BEDROCK:32}.get(baseline)
-    need(baseline in (BASELINE,OVERDRIVE,WAYFARER,RAINLINE,HEARTSTRIKE,AURELIA,PARALLAX,SPELLFLIGHT,AFTERCURRENT,RAINFORGE,MOONREACH,SKYSTEP,COUNTERLIGHT,WAYFIRE,KILNFALL,STARWEAVE,DRYSTONE,SEEDKIN,PATHLIGHT,RAINWARD,COUNTERMARK,WATERSIGN,STARDRIFT,TWINROOT,GLASSWAKE,HEARTH,KINROOT,HORIZON,WAYKEEPER,BEDROCK), "Unexpected official baseline artifact")
+    first = {BASELINE:3, OVERDRIVE:4, WAYFARER:5, RAINLINE:6, HEARTSTRIKE:7, AURELIA:8, PARALLAX:9, SPELLFLIGHT:10, AFTERCURRENT:11, RAINFORGE:12, MOONREACH:13, SKYSTEP:14, COUNTERLIGHT:15, WAYFIRE:16, KILNFALL:17, STARWEAVE:18, DRYSTONE:19, SEEDKIN:20, PATHLIGHT:21, RAINWARD:22, COUNTERMARK:23, WATERSIGN:24, STARDRIFT:25, TWINROOT:26, GLASSWAKE:27, HEARTH:28, KINROOT:29, HORIZON:30, WAYKEEPER:31, BEDROCK:32, CROSSROADS:33}.get(baseline)
+    need(baseline in (BASELINE,OVERDRIVE,WAYFARER,RAINLINE,HEARTSTRIKE,AURELIA,PARALLAX,SPELLFLIGHT,AFTERCURRENT,RAINFORGE,MOONREACH,SKYSTEP,COUNTERLIGHT,WAYFIRE,KILNFALL,STARWEAVE,DRYSTONE,SEEDKIN,PATHLIGHT,RAINWARD,COUNTERMARK,WATERSIGN,STARDRIFT,TWINROOT,GLASSWAKE,HEARTH,KINROOT,HORIZON,WAYKEEPER,BEDROCK,CROSSROADS), "Unexpected official baseline artifact")
+    target = upgrade_target(baseline, first)
     if args.previous and baseline == BASELINE:
         need(digest(args.apk) == OVERDRIVE, "Expected the exact published Overdrive update")
     abi = adb("shell", "getprop", "ro.product.cpu.abilist").strip()
@@ -197,7 +198,7 @@ def exercise(args, adb, wait, tap, tap_id, nodes, position, stock, png, tap_sett
 
     def move(number, before):
         left,top,right,bottom = xy(wait("Vesperwake world",prefix=True))
-        _,dock,_,_ = xy(wait("Jump" if baseline in (OVERDRIVE,WAYFARER,RAINLINE,HEARTSTRIKE,AURELIA,PARALLAX,SPELLFLIGHT,AFTERCURRENT,RAINFORGE,MOONREACH,SKYSTEP,COUNTERLIGHT,WAYFIRE,KILNFALL,STARWEAVE,DRYSTONE,SEEDKIN,PATHLIGHT,RAINWARD,COUNTERMARK,WATERSIGN,STARDRIFT,TWINROOT,GLASSWAKE,HEARTH,KINROOT,HORIZON,WAYKEEPER,BEDROCK) or "candidate" in report else "Vesperwake inventory hotbar"))
+        _,dock,_,_ = xy(wait("Jump" if baseline in (OVERDRIVE,WAYFARER,RAINLINE,HEARTSTRIKE,AURELIA,PARALLAX,SPELLFLIGHT,AFTERCURRENT,RAINFORGE,MOONREACH,SKYSTEP,COUNTERLIGHT,WAYFIRE,KILNFALL,STARWEAVE,DRYSTONE,SEEDKIN,PATHLIGHT,RAINWARD,COUNTERMARK,WATERSIGN,STARDRIFT,TWINROOT,GLASSWAKE,HEARTH,KINROOT,HORIZON,WAYKEEPER,BEDROCK,CROSSROADS) or "candidate" in report else "Vesperwake inventory hotbar"))
         y = top + int((min(bottom,dock)-top)*.76)
         adb("shell","input","touchscreen","swipe",left+int((right-left)*.16),y,
             left+int((right-left)*.35),y,1150,limit=20)
@@ -208,7 +209,7 @@ def exercise(args, adb, wait, tap, tap_id, nodes, position, stock, png, tap_sett
             # Seed 142 has a ledge east of spawn. A player straddling its
             # edge has no markable footing. Take one more real step and
             # require the same missing mark, never infer a coordinate.
-            if baseline not in (OVERDRIVE,WAYFARER,RAINLINE,HEARTSTRIKE,AURELIA,PARALLAX,SPELLFLIGHT,AFTERCURRENT,RAINFORGE,MOONREACH,SKYSTEP,COUNTERLIGHT,WAYFIRE,KILNFALL,STARWEAVE,DRYSTONE,SEEDKIN,PATHLIGHT,RAINWARD,COUNTERMARK,WATERSIGN,STARDRIFT,TWINROOT,GLASSWAKE,HEARTH,KINROOT,HORIZON,WAYKEEPER,BEDROCK) or str(error)!=f"Fresh world never reported trailmark {number}":
+            if baseline not in (OVERDRIVE,WAYFARER,RAINLINE,HEARTSTRIKE,AURELIA,PARALLAX,SPELLFLIGHT,AFTERCURRENT,RAINFORGE,MOONREACH,SKYSTEP,COUNTERLIGHT,WAYFIRE,KILNFALL,STARWEAVE,DRYSTONE,SEEDKIN,PATHLIGHT,RAINWARD,COUNTERMARK,WATERSIGN,STARDRIFT,TWINROOT,GLASSWAKE,HEARTH,KINROOT,HORIZON,WAYKEEPER,BEDROCK,CROSSROADS) or str(error)!=f"Fresh world never reported trailmark {number}":
                 raise
             png(f"v{first}-step.png")
             adb("shell","input","touchscreen","swipe",left+int((right-left)*.16),y,
@@ -272,7 +273,7 @@ def exercise(args, adb, wait, tap, tap_id, nodes, position, stock, png, tap_sett
                 wait("World Forge")
                 survey=survey_summary(wait)
                 need("25% water" in survey and "8 biomes" in survey, "Unexpected Continental geography "+survey)
-                checkpoint(f"v{first+1}-forge-continental",seed=142,style="Continental",summary=survey)
+                checkpoint(f"v{target}-forge-continental",seed=142,style="Continental",summary=survey)
                 if first >= 22:
                     tap_setting("Pin landscape to compare")
                     wait("Pinned on this device",prefix=True)
@@ -283,14 +284,14 @@ def exercise(args, adb, wait, tap, tap_id, nodes, position, stock, png, tap_sett
                 islands=survey_summary(wait)
                 need("35% water" in islands and "9 biomes" in islands, "Unexpected Archipelago geography "+islands)
                 wait("142")
-                checkpoint(f"v{first+1}-forge-islands",seed=142,style="Archipelago",summary=islands)
+                checkpoint(f"v{target}-forge-islands",seed=142,style="Archipelago",summary=islands)
                 if first >= 22:
                     # Inspect the comparison before tapping the visible Swap.
                     # Both visits go through the stock packaged World Forge.
                     read_field(nodes,adb,"Swap")
                     pinned=wait("Pinned on this device",prefix=True).get("text","")
                     need("Continental" in pinned and "142" in pinned, "Lost the pinned Continental survey")
-                    checkpoint(f"v{first+1}-forge-pin",seed=142,reference=pinned,current=islands)
+                    checkpoint(f"v{target}-forge-pin",seed=142,reference=pinned,current=islands)
                     tap_setting("Swap")
                     wait("Continental · Nightfall")
                     need(survey_summary(wait)==survey,"Swap did not restore the original survey")
@@ -309,7 +310,7 @@ def exercise(args, adb, wait, tap, tap_id, nodes, position, stock, png, tap_sett
                     wait("World Affliction")
                     option="Convergence. Advanced · Both spread in separate lands. Seek the boundary where they meet."
                     read_field(nodes,adb,option)
-                    checkpoint(f"v{first+1}-afflictions",seed=142,fate="Nullbloom")
+                    checkpoint(f"v{target}-afflictions",seed=142,fate="Nullbloom")
                     tap_setting(option)
                     wait("Archipelago · Nightfall")
                     read_field(nodes,adb,"World Affliction. Convergence · Both afflictions")
@@ -324,11 +325,11 @@ def exercise(args, adb, wait, tap, tap_id, nodes, position, stock, png, tap_sett
         tap("Create World")
         if sworn:
             wait("Permanent Death for "+sworn+"?")
-            checkpoint(f"v{first+1}-oath-confirm",hero=sworn)
+            checkpoint(f"v{target}-oath-confirm",hero=sworn)
             tap("Bind one life")
         wait(f"World {slot} is ready",seconds=90)
         if sworn:
-            checkpoint(f"v{first+1}-oath-ready",hero=sworn)
+            checkpoint(f"v{target}-oath-ready",hero=sworn)
         tap("Enter expedition")
         settle()
         wait("Equipment · "+(sworn or "Lark"))
@@ -379,7 +380,7 @@ def exercise(args, adb, wait, tap, tap_id, nodes, position, stock, png, tap_sett
             return
         close()
         adb("logcat","-c")
-        need(install(args.apk,first+1)==uid,"Application UID changed")
+        need(install(args.apk,target)==uid,"Application UID changed")
         report["candidate"]=digest(args.apk)
         open_title()
         heard=adb("logcat","-d","-s","VesperScore:I")
@@ -389,15 +390,15 @@ def exercise(args, adb, wait, tap, tap_id, nodes, position, stock, png, tap_sett
             time.sleep(.4)
             heard=adb("logcat","-d","-s","VesperScore:I")
         need("playing house-at-the-rainline.ogg" in heard,"No menu playback marker")
-        checkpoint(f"v{first+1}-title",menu_playback=True)
+        checkpoint(f"v{target}-title",menu_playback=True)
         tap_id("awakening_enter")
         settle()
         wait("Equipment · Lark")
         need((position(1),stock())==(saved,inventory),"Update changed pose or inventory")
-        checkpoint(f"v{first+1}-upgraded",hero="Lark",uid=uid,position=saved,inventory=inventory,presentation=presentation())
+        checkpoint(f"v{target}-upgraded",hero="Lark",uid=uid,position=saved,inventory=inventory,presentation=presentation())
         list_worlds()
         need(verified_discovery_row(wait,active,saved_omen)==known,"Lost discoveries or changed prior affliction")
-        checkpoint(f"v{first+1}-worlds",discovered=known)
+        checkpoint(f"v{target}-worlds",discovered=known)
         close()
         need(resume()==(saved,inventory),"Update failed to reopen after upgrade")
         wait("Equipment · Lark")
@@ -414,7 +415,7 @@ def exercise(args, adb, wait, tap, tap_id, nodes, position, stock, png, tap_sett
                 wait("Combat screen shake")
                 for label in ("Off", "Light", "Full"):
                     wait(label)
-                checkpoint(f"v{first+1}-effects")
+                checkpoint(f"v{target}-effects")
                 tap("Off")
                 settle()
             if first >= 24:
@@ -425,14 +426,14 @@ def exercise(args, adb, wait, tap, tap_id, nodes, position, stock, png, tap_sett
                 wait("✦  Balanced")
                 tap_setting("Medium")
                 wait("✦  Medium")
-                checkpoint(f"v{first+1}-graphics",profile="Balanced",scenery="Medium")
+                checkpoint(f"v{target}-graphics",profile="Balanced",scenery="Medium")
                 tap("Apply")
                 settle()
             old_box=xy(wait("Use"))
             tap("Pause")
             tap_setting("Edit HUD layout")
             wait("Shrink selected control")
-            checkpoint(f"v{first+1}-editor",original=old_box)
+            checkpoint(f"v{target}-editor",original=old_box)
             tap("Shrink selected control")
             tap("Save")
             settle()
@@ -440,7 +441,7 @@ def exercise(args, adb, wait, tap, tap_id, nodes, position, stock, png, tap_sett
             need(resized[2]-resized[0]<old_box[2]-old_box[0],"Attack control did not shrink")
             if first >= 29:
                 profile=hud_style(wait,tap,tap_setting,checkpoint,prior_profile,
-                                  version=first+1,upgraded=first>=30)
+                                  version=target,upgraded=first>=30)
                 settle()
                 need(xy(wait("Use"))==resized and stock()==inventory,
                      "Changing HUD style changed control geometry or materials")
@@ -457,7 +458,7 @@ def exercise(args, adb, wait, tap, tap_id, nodes, position, stock, png, tap_sett
                     need(wait("Target lock").get("selected")==expected,"Wrong weapon stance")
                     need(stock()==before_aim,"Weapon switch changed stock")
                 change_stance(True)
-                checkpoint(f"v{first+1}-drawn",armed=True,inventory=before_aim)
+                checkpoint(f"v{target}-drawn",armed=True,inventory=before_aim)
                 change_stance(False)
             tap("Aim mode")
             x0,y0,x1,y1=xy(wait("Use"))
@@ -465,28 +466,28 @@ def exercise(args, adb, wait, tap, tap_id, nodes, position, stock, png, tap_sett
             adb("shell","input","touchscreen","swipe",cx,cy,cx-(x1-x0),cy+(y1-y0)//2,1200,limit=20)
             time.sleep(.6)
             need(stock()==before_aim,"Aim Only consumed or mined a block")
-            checkpoint(f"v{first+1}-aim-only",inventory=before_aim)
+            checkpoint(f"v{target}-aim-only",inventory=before_aim)
             tap("Aim mode")
         mine_behind(baseline,adb,wait,stock,radial=first>=7)
         more=stock()
         need(sum(more.values())>sum(inventory.values()),"No progress after upgrade")
-        checkpoint(f"v{first+1}-play",inventory=more)
+        checkpoint(f"v{target}-play",inventory=more)
         close()
         need(resume()==(saved,more),"Further progress lost on cold reopen")
         wait("Equipment · Lark")
-        checkpoint(f"v{first+1}-reopened",inventory=more,position=saved,hero="Lark")
+        checkpoint(f"v{target}-reopened",inventory=more,position=saved,hero="Lark")
         if first>=7:
             need(xy(wait("Use"))==resized,"Custom control bounds lost on cold reopen")
-            checkpoint(f"v{first+1}-layout-return",control=resized)
+            checkpoint(f"v{target}-layout-return",control=resized)
             if first >= 29:
-                hud_style(wait,tap,tap_setting,checkpoint,profile,version=first+1)
+                hud_style(wait,tap,tap_setting,checkpoint,profile,version=target)
                 settle()
                 need(stock()==more,"Inventory changed during HUD inspection")
             if first >= 9:
                 tap("Pause")
                 tap_setting("Combat effects")
                 need(wait("Off").get("checked") == "true", "Combat motion setting lost after reopen")
-                checkpoint(f"v{first+1}-effects-return", shake="off")
+                checkpoint(f"v{target}-effects-return", shake="off")
                 tap("Light")
                 settle()
         # Exercise the same title path as a player who has just created a
@@ -496,24 +497,24 @@ def exercise(args, adb, wait, tap, tap_id, nodes, position, stock, png, tap_sett
         select_hero("Wren")
         create_continent(2,"Stillwater","Nightfall",sworn="Wren")
         oath_start=position(1),stock()
-        checkpoint(f"v{first+1}-oath-entered",hero="Wren",position=oath_start[0],inventory=oath_start[1])
+        checkpoint(f"v{target}-oath-entered",hero="Wren",position=oath_start[0],inventory=oath_start[1])
         close()
         need(resume()==oath_start,"Permanent Death slot did not survive a cold reopen")
         wait("Equipment · Wren")
-        checkpoint(f"v{first+1}-oath-reopened",hero="Wren",position=oath_start[0],inventory=oath_start[1])
+        checkpoint(f"v{target}-oath-reopened",hero="Wren",position=oath_start[0],inventory=oath_start[1])
         list_worlds()
         world_style="Archipelago" if first>=17 else "Continental"
         verified_discovery_row(wait,f"World 2 · Stillwater · {world_style} · Nightfall · seed 142 · active",
                                "Convergence" if first>=25 else None)
         if first>=25:
-            checkpoint(f"v{first+1}-convergence",seed=142,hero="Wren",affliction="Convergence")
+            checkpoint(f"v{target}-convergence",seed=142,hero="Wren",affliction="Convergence")
         original="World 1 · Starfall · Continental · Nightfall · seed 142"
         wait(original,prefix=True)
         tap(original,prefix=True)
         settle()
         wait("Equipment · Lark")
         need((position(1),stock())==(saved,more),"Binding Wren affected Starfall")
-        checkpoint(f"v{first+1}-original-return",hero="Lark",position=saved,inventory=more)
+        checkpoint(f"v{target}-original-return",hero="Lark",position=saved,inventory=more)
         if first>=17:
             tap("Pack")
             if first>=25:
@@ -523,7 +524,7 @@ def exercise(args, adb, wait, tap, tap_id, nodes, position, stock, png, tap_sett
                 wait("Expedition Journal")
                 wait("Next step")
                 wait("Field guide")
-                checkpoint(f"v{first+1}-journal",hero="Lark")
+                checkpoint(f"v{target}-journal",hero="Lark")
                 if first>=26:
                     # No Bestiary was opened on this clean install. The reader
                     # must learn how to record a sighting without being given one.
@@ -531,7 +532,7 @@ def exercise(args, adb, wait, tap, tap_id, nodes, position, stock, png, tap_sett
                     tap_setting("Field album   ·   Wildlife")
                     wait("Close field album")
                     read_field(nodes,adb,"Spot an animal on Trail.",prefix=True)
-                    checkpoint(f"v{first+1}-album",hero="Lark",species=0)
+                    checkpoint(f"v{target}-album",hero="Lark",species=0)
                     tap("Close field album")
                     wait("Field album   ·   Wildlife")
                 tap("Back")
@@ -539,14 +540,14 @@ def exercise(args, adb, wait, tap, tap_id, nodes, position, stock, png, tap_sett
                 if first==27:
                     inspect_hearth(adb,wait,tap,tap_setting,nodes,checkpoint)
                 if first>=28:
-                    inspect_house_plan(adb,wait,tap,tap_setting,nodes,checkpoint,first+1)
+                    inspect_house_plan(adb,wait,tap,tap_setting,nodes,checkpoint,target)
                 if find(nodes(),"Craft") is None:
                     tap("More")
                 tap("Craft")
                 tap("Crafting Codex")
                 wait("Craftable now")
                 wait("All stations")
-                checkpoint(f"v{first+1}-codex",hero="Lark")
+                checkpoint(f"v{target}-codex",hero="Lark")
                 tap("Back")
                 wait("Crafting Codex")
                 if find(nodes(),"Pack") is None:
@@ -557,13 +558,13 @@ def exercise(args, adb, wait, tap, tap_id, nodes, position, stock, png, tap_sett
             if first>=25:
                 tap("Bestiary",prefix=True)
                 wait("Close bestiary")
-                checkpoint(f"v{first+1}-bestiary",hero="Lark")
+                checkpoint(f"v{target}-bestiary",hero="Lark")
                 tap("Close bestiary")
             read_field(nodes,adb,"Wildlife nearby")
             read_field(nodes,adb,"Sky and shelter")
             terrain=read_field(nodes,adb,"Rebuilds",prefix=True).get("text","")
             need("parallel" in terrain and "Pans" in terrain,"Missing terrain reading "+terrain)
-            checkpoint(f"v{first+1}-field-report",terrain=terrain)
+            checkpoint(f"v{target}-field-report",terrain=terrain)
             if first >= 18:
                 read_field(nodes,adb,"Display and pacing")
                 if first >= 21:
@@ -574,7 +575,7 @@ def exercise(args, adb, wait, tap, tap_id, nodes, position, stock, png, tap_sett
                                    if "Thermal status" in n.get("text","")), "")
                     need(all(term in measured for term in ("Callbacks", "p95", "Terrain surveys")),
                          "Missing display callback readings "+measured)
-                    checkpoint(f"v{first+1}-pacing",display=measured)
+                    checkpoint(f"v{target}-pacing",display=measured)
                     if first >= 23:
                         tap_setting("Show performance details")
                         totals=read_field(nodes,adb,"Latest  ·",prefix=True).get("text","")
@@ -584,10 +585,10 @@ def exercise(args, adb, wait, tap, tap_id, nodes, position, stock, png, tap_sett
                         if first >= 24:
                             need("Aegis  ·  Balanced" in totals and "Oracle  ·" in totals and
                                  "sampled steps" in totals, "Missing persisted AION readings "+totals)
-                        checkpoint(f"v{first+1}-detail",history=totals)
+                        checkpoint(f"v{target}-detail",history=totals)
                 else:
-                    checkpoint(f"v{first+1}-pacing")
-        stage("SIGNED_CROSSROADS_UPGRADE_PASS" if first==32 else "SIGNED_BEDROCK_UPGRADE_PASS" if first==31 else "SIGNED_WAYKEEPER_UPGRADE_PASS" if first==30 else "SIGNED_HORIZON_UPGRADE_PASS" if first==29 else "SIGNED_KINROOT_UPGRADE_PASS" if first==28 else "SIGNED_HEARTH_UPGRADE_PASS" if first==27 else "SIGNED_GLASSWAKE_UPGRADE_PASS" if first==26 else "SIGNED_TWINROOT_UPGRADE_PASS" if first==25 else "SIGNED_STARDRIFT_UPGRADE_PASS" if first==24 else "SIGNED_WATERSIGN_UPGRADE_PASS" if first==23 else "SIGNED_COUNTERMARK_UPGRADE_PASS" if first==22 else "SIGNED_RAINWARD_UPGRADE_PASS" if first==21 else "SIGNED_PATHLIGHT_UPGRADE_PASS" if first==20 else "SIGNED_SEEDKIN_UPGRADE_PASS" if first==19 else "SIGNED_DRYSTONE_UPGRADE_PASS" if first==18 else "SIGNED_STARWEAVE_UPGRADE_PASS" if first==17 else "SIGNED_KILNFALL_UPGRADE_PASS" if first==16 else "SIGNED_WAYFIRE_UPGRADE_PASS" if first==15 else "SIGNED_COUNTERLIGHT_UPGRADE_PASS" if first==14 else "SIGNED_SKYSTEP_UPGRADE_PASS" if first==13 else "SIGNED_MOONREACH_UPGRADE_PASS" if first==12 else "SIGNED_RAINFORGE_UPGRADE_PASS" if first==11 else "SIGNED_AFTERCURRENT_UPGRADE_PASS" if first==10 else "SIGNED_SPELLFLIGHT_UPGRADE_PASS" if first==9 else "SIGNED_PARALLAX_UPGRADE_PASS" if first==8 else "SIGNED_AURELIA_UPGRADE_PASS" if first==7 else "SIGNED_HEARTSTRIKE_UPGRADE_PASS" if first==6 else "SIGNED_RAINLINE_UPGRADE_PASS")
+                    checkpoint(f"v{target}-pacing")
+        stage("SIGNED_VELLUM_UPGRADE_PASS" if first==33 else "SIGNED_CROSSROADS_UPGRADE_PASS" if first==32 else "SIGNED_BEDROCK_UPGRADE_PASS" if first==31 else "SIGNED_WAYKEEPER_UPGRADE_PASS" if first==30 else "SIGNED_HORIZON_UPGRADE_PASS" if first==29 else "SIGNED_KINROOT_UPGRADE_PASS" if first==28 else "SIGNED_HEARTH_UPGRADE_PASS" if first==27 else "SIGNED_GLASSWAKE_UPGRADE_PASS" if first==26 else "SIGNED_TWINROOT_UPGRADE_PASS" if first==25 else "SIGNED_STARDRIFT_UPGRADE_PASS" if first==24 else "SIGNED_WATERSIGN_UPGRADE_PASS" if first==23 else "SIGNED_COUNTERMARK_UPGRADE_PASS" if first==22 else "SIGNED_RAINWARD_UPGRADE_PASS" if first==21 else "SIGNED_PATHLIGHT_UPGRADE_PASS" if first==20 else "SIGNED_SEEDKIN_UPGRADE_PASS" if first==19 else "SIGNED_DRYSTONE_UPGRADE_PASS" if first==18 else "SIGNED_STARWEAVE_UPGRADE_PASS" if first==17 else "SIGNED_KILNFALL_UPGRADE_PASS" if first==16 else "SIGNED_WAYFIRE_UPGRADE_PASS" if first==15 else "SIGNED_COUNTERLIGHT_UPGRADE_PASS" if first==14 else "SIGNED_SKYSTEP_UPGRADE_PASS" if first==13 else "SIGNED_MOONREACH_UPGRADE_PASS" if first==12 else "SIGNED_RAINFORGE_UPGRADE_PASS" if first==11 else "SIGNED_AFTERCURRENT_UPGRADE_PASS" if first==10 else "SIGNED_SPELLFLIGHT_UPGRADE_PASS" if first==9 else "SIGNED_PARALLAX_UPGRADE_PASS" if first==8 else "SIGNED_AURELIA_UPGRADE_PASS" if first==7 else "SIGNED_HEARTSTRIKE_UPGRADE_PASS" if first==6 else "SIGNED_RAINLINE_UPGRADE_PASS")
 
     def upgrade_overdrive():
         uid=install(old,4)
@@ -639,7 +640,7 @@ def exercise(args, adb, wait, tap, tap_id, nodes, position, stock, png, tap_sett
 
     adb("shell","input","keyevent","KEYCODE_WAKEUP")
     adb("shell","wm","dismiss-keyguard")
-    if baseline in (WAYFARER,RAINLINE,HEARTSTRIKE,AURELIA,PARALLAX,SPELLFLIGHT,AFTERCURRENT,RAINFORGE,MOONREACH,SKYSTEP,COUNTERLIGHT,WAYFIRE,KILNFALL,STARWEAVE,DRYSTONE,SEEDKIN,PATHLIGHT,RAINWARD,COUNTERMARK,WATERSIGN,STARDRIFT,TWINROOT,GLASSWAKE,HEARTH,KINROOT,HORIZON,WAYKEEPER,BEDROCK):
+    if baseline in (WAYFARER,RAINLINE,HEARTSTRIKE,AURELIA,PARALLAX,SPELLFLIGHT,AFTERCURRENT,RAINFORGE,MOONREACH,SKYSTEP,COUNTERLIGHT,WAYFIRE,KILNFALL,STARWEAVE,DRYSTONE,SEEDKIN,PATHLIGHT,RAINWARD,COUNTERMARK,WATERSIGN,STARDRIFT,TWINROOT,GLASSWAKE,HEARTH,KINROOT,HORIZON,WAYKEEPER,BEDROCK,CROSSROADS):
         return upgrade_nightfall()
     if baseline==OVERDRIVE:
         return upgrade_overdrive()

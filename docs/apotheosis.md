@@ -36,6 +36,24 @@
 
 [PR 222](https://github.com/ShamelesAbyss/Vesperwake/pull/222) passed 40 checks. Signed Android 14 preserved two saves across the upgrade and captured the guide and shop. The separate Android 15 journey exercised the household trade and reload. See the [release record](../release/v0.0.28.md).
 
+### Vellum · consolidated release qualification
+
+One update from the public Crossroads ARM64 package (code 33) to Vellum (42). No intermediate releases. PR 234 now carries all nine branch tips, including the late Bellfoundry release record. The individual development notes below describe earlier checkpoints. The final integrated checks supersede those checkpoints.
+
+| Milestone | PR | Included tip |
+| --- | --- | --- |
+| Capstan | [#234](https://github.com/ShamelesAbyss/Vesperwake/pull/234) | `120b9116` |
+| Bellfoundry | [#236](https://github.com/ShamelesAbyss/Vesperwake/pull/236) | `90f014b5` |
+| Sightglass | [#241](https://github.com/ShamelesAbyss/Vesperwake/pull/241) | `c0995129` |
+| Hearthward | [#238](https://github.com/ShamelesAbyss/Vesperwake/pull/238) | `7a69ec38` |
+| Highbough | [#240](https://github.com/ShamelesAbyss/Vesperwake/pull/240) | `dc0eac3e` |
+| Prismway | [#242](https://github.com/ShamelesAbyss/Vesperwake/pull/242) | `a6c2205d` |
+| Glint | [#243](https://github.com/ShamelesAbyss/Vesperwake/pull/243) | `a163db8a` |
+| Starwell | [#244](https://github.com/ShamelesAbyss/Vesperwake/pull/244) | `da2db048` |
+| Vellum | [#245](https://github.com/ShamelesAbyss/Vesperwake/pull/245) | `ae6c3f39` |
+
+Android 15 failed in the second timber sale on the [earlier Vellum branch](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52162202914/job/161297521922). The offer showed nine logs, an airborne hero and a disabled stall. The journey now waits for a rendered grounded pose before pausing for Market. The original 100 copper sale, confirmation, saved balance and 40 copper lamp checks remain in force.
+
 ### Vellum · nine remembered addresses
 
 [Travel sketches](horizon.md#travel-sketches) · [Candidate](../release/v0.0.42.md). WAY1 runtime word 21 carries bit 29 and three bits per visited site. The stored nine-bit discovery mask stays unchanged. The same Rust function now supplies the HZN1 skyline and WAY1 profile. Zero is a valid design. Older pages, malformed profiles and hidden lanes cannot create an illustration. The journal uses the current WAY1 object to follow a place. The map checks the session and disclosed object again.

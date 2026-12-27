@@ -59,6 +59,15 @@ def verified(apk, tools):
     return record
 
 
+def upgrade_target(previous_sha256, first):
+    """Keep the APK gate and installed-version check on the same release path."""
+    # Only the published Crossroads APK skips the interim development builds.
+    if previous_sha256 == CROSSROADS:
+        enforce(first == 33, "Expected the published Crossroads baseline")
+        return 42
+    return first + 1
+
+
 def compare(previous, current):
     if previous["sha256"] == CONVERGENCE:
         first = 3
@@ -70,7 +79,7 @@ def compare(previous, current):
     elif previous["sha256"] == CROSSROADS:
         first = 33
         enforce(current["sha256"] not in (CONVERGENCE, OVERDRIVE, WAYFARER, RAINLINE, HEARTSTRIKE, AURELIA, PARALLAX, SPELLFLIGHT, AFTERCURRENT, RAINFORGE, MOONREACH, SKYSTEP, COUNTERLIGHT, WAYFIRE, KILNFALL, STARWEAVE, DRYSTONE, SEEDKIN, PATHLIGHT, RAINWARD, COUNTERMARK, WATERSIGN, STARDRIFT, TWINROOT, GLASSWAKE, HEARTH, KINROOT, HORIZON, WAYKEEPER, BEDROCK, CROSSROADS),
-                "Expected a new Capstan candidate")
+                "Expected a new Vellum candidate")
     elif previous["sha256"] == BEDROCK:
         first = 32
         enforce(current["sha256"] not in (CONVERGENCE, OVERDRIVE, WAYFARER, RAINLINE, HEARTSTRIKE, AURELIA, PARALLAX, SPELLFLIGHT, AFTERCURRENT, RAINFORGE, MOONREACH, SKYSTEP, COUNTERLIGHT, WAYFIRE, KILNFALL, STARWEAVE, DRYSTONE, SEEDKIN, PATHLIGHT, RAINWARD, COUNTERMARK, WATERSIGN, STARDRIFT, TWINROOT, GLASSWAKE, HEARTH, KINROOT, HORIZON, WAYKEEPER, BEDROCK),
@@ -182,7 +191,8 @@ def compare(previous, current):
         first = 4
         enforce(previous["sha256"] == OVERDRIVE, "Expected the published v0.0.4 baseline")
         enforce(current["sha256"] == WAYFARER, "Expected the published Wayfarer APK")
-    for record, code in ((previous, first), (current, first+1)):
+    target = upgrade_target(previous["sha256"], first)
+    for record, code in ((previous, first), (current, target)):
         version = f"0.0.{code}"
         enforce(record["package"] == PKG and record["certificate_sha256"] == OWNER_CERT,
                 "Unexpected application ID or certificate")
