@@ -1,0 +1,101 @@
+// SPDX-License-Identifier: Apache-2.0
+package com.shamelessabyss.vesperwake
+
+import java.util.UUID
+import kotlin.math.abs
+
+/** A fresh production world through the Android bridge. All resources come
+ * from two trees, three purchases and a moss cut. No edits to player slots. */
+internal object LanternHouseJourney {
+    fun verify(rt:EidolithNativeRuntime) {
+        val id=UUID(0x1c1c1c1c1c1c1c1cL,0x1c1c1c1c1c1c1c1cL)
+        val start=checkNotNull(rt.forgeBirth(541L,id,0,1,null,IntArray(24),0))
+        var sid=rt.worldDecode(start)
+        check(sid>0)
+        val pose=DoubleArray(3)
+        val meta=LongArray(3)
+        val result=IntArray(28)
+        fun step(axis:Double=0.0) { check(rt.worldStepTick(axis,false,pose,meta)>=0) }
+        fun waitTicks(count:Int)=repeat(count){ step() }
+        fun page(key:Int,query:Int=RootsPanel.QUERY)=IntArray(28).apply {
+            check(rt.waterRoad(sid,key,0,query,this)==0)
+        }
+        fun act(key:Int,verb:Int) {
+            val p=page(key)
+            check(p[0]==RootsPanel.QUERY && (3..6).any {p[it]==verb}) { "No $verb in ${p.contentToString()}" }
+            check(rt.waterRoad(sid,p[1],verb,0,result)==1)
+        }
+        fun walk(x:Int) {
+            repeat(100) {
+                val dx=x+0.5-pose[0]
+                if(abs(dx)<0.01 && meta[2] and 1L!=0L)return
+                step((dx/0.11).coerceIn(-1.0,1.0))
+            }
+            error("Cannot reach $x from ${pose[0]}")
+        }
+        fun reload() {
+            val saved=checkNotNull(rt.worldEncode())
+            val prior=sid
+            sid=rt.worldDecode(saved)
+            check(sid>0 && prior!=sid && saved.contentEquals(rt.worldEncode()))
+            waitTicks(10)
+        }
+        fun receipt()=checkNotNull(LanternOrders.read(page(LanternOrders.PAGE)))
+        fun trade(trader:NightStores.Trader) {
+            val receipt=receipt()
+            val item=receipt.offers.single {it.person==trader}
+            check(receipt.accepts(item))
+            check(rt.waterRoad(sid,receipt.revision,item.verb,0,result)==1)
+            val committed=rt.worldEncode()
+            check(rt.waterRoad(sid,receipt.revision,item.verb,0,result)==0)
+            check(checkNotNull(committed).contentEquals(rt.worldEncode()))
+        }
+        waitTicks(30)
+        check(page(LanternOrders.PAGE).all {it==0})
+        for(verb in 120..123)act(1,verb)
+        for(x in listOf(66,72)) {
+            walk(x)
+            repeat(page(1)[19]) {
+                act(1,124)
+                waitTicks(15)
+            }
+            waitTicks(30)
+            act(1,125)
+        }
+        walk(69)
+        for(verb in listOf(163,165,165,165))act(3,verb)
+        for(turn in 1..40) {
+            step()
+            when(val mined=rt.worldWorkMine(sid,meta[0],70,-18)) {
+                2->Unit
+                3->break
+                else->error("Moss cut $mined")
+            }
+        }
+        walk(67)
+        act(6,215)
+        act(6,218)
+        check(receipt().offers.none {it.ready})
+        repeat(4){act(8,132)}
+        reload()
+        val initial=receipt()
+        val wild=page(0,0x574c4431)
+        check(rt.waterRoad(sid,wild[10],258,-100 and 65535,result)==1)
+        for(turn in 1..160) {
+            step()
+            if(page(3)[7]<100)break
+        }
+        check(receipt().offers.all {it.ready})
+        check(rt.waterRoad(sid,initial.revision,275,0,result)==0)
+        trade(NightStores.Trader.WICK)
+        check(receipt().copper==1L)
+        trade(NightStores.Trader.BRAN)
+        check(receipt().copper==261L)
+        trade(NightStores.Trader.IVY)
+        val final=page(LanternOrders.PAGE)
+        check(final.slice(7..12)==listOf(100,9,1,0,3,29) && receipt().copper==249L)
+        reload()
+        check(page(LanternOrders.PAGE).slice(2..27)==final.slice(2..27))
+        android.util.Log.i("WorldForge","HOUSE_JNI_PASS seed=541 copper=249 health=100 lamps=29")
+    }
+}

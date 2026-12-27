@@ -502,21 +502,58 @@ internal class NightPack(
         body.scrollTo(0,0)
     }
 
-    /** Only show the actual offers from this paused world's Hearth page.
-     * The player still chooses and pays at the live counter after resuming. */
+    var houseOrders:LanternOrders?=null
+    var onTrade:(LanternOrders,LanternOrders.Offer)->Boolean={_,_->false}
+
+    // Keep the spend button out of the first tap's target rectangle. A
+    // second tap on the original row cancels the quote. Closing is free.
+    private fun commissionCard(quote:LanternOrders,offer:LanternOrders.Offer)=stack().apply {
+        val accent=offer.person==quote.worker
+        val ownerName=offer.person.label
+        full(text(if(accent)"On shift" else "Commission",if(accent)golden else lilac,14f,true))
+        full(text(offer.deal,white,15f,true))
+        full(text(offer.advice,if(offer.ready)teal else lilac))
+        if(offer.ready) {
+            val confirm=stack().apply { visibility=View.GONE }
+            lateinit var review:Button
+            review=button("Review · "+ownerName,accent) {
+                val open=confirm.visibility!=View.VISIBLE
+                review.text=if(open)"Cancel · "+ownerName else "Review · "+ownerName
+                confirm.visibility=if(open)View.VISIBLE else View.GONE
+                if(open)confirm.post {
+                    if(confirm.isShown)confirm.requestRectangleOnScreen(
+                        android.graphics.Rect(0,0,confirm.width,confirm.height),true)
+                }
+            }
+            full(review)
+            confirm.full(text("This trade resumes play and saves your expedition.",lilac))
+            val send=button("Confirm · "+offer.deal,true) {
+                if(leaf==Leaf.SHOP && confirm.isShown && houseOrders===quote && quote.accepts(offer)) {
+                    if(!onTrade(quote,offer))review.announceForAccessibility("Trade unavailable. Reopen the shop.")
+                }
+            }
+            confirm.full(send)
+            full(confirm)
+        }
+    }
+
+    /** Standard Market offers remain on the live action strip. The paused
+     * commission book needs an explicit confirmation and a fresh HSE1 check. */
     private fun drawMarket() {
         val snap=stores
         val stall=snap?.stall
         if(stall==null)content.full(text(if(snap==null)"Checking the stall…" else "Stall unavailable"))
         else {
             val boards=stall.boards
+            val receipt=houseOrders?.takeIf { canVisit && it.boards==boards && it.copper==stall.coins }
             content.full(text("${stall.coins} copper   ·   "+stall.summary,teal,15f,true))
             if(boards!=null) {
                 content.full(text("Lantern House   ·   $boards / 6 boards",golden,16f,true))
                 content.full(text(LanternHouse.next(boards),white))
+                if(receipt!=null)content.full(text(receipt.announcement,teal,15f,true))
             }
             if(canVisit)content.full(button("Open Market",true){onRoad(checkNotNull(road).session,3)})
-            if(stall.offers.isNotEmpty())content.full(text("Choose an offer in the live Market.",lilac))
+            if(stall.offers.isNotEmpty() && receipt==null)content.full(text("Choose an offer in the live Market.",lilac))
             val workers=mutableListOf<View>()
             for(who in NightStores.Trader.entries) {
                 if(boards==null || boards<who.boards)continue
@@ -529,7 +566,9 @@ internal class NightPack(
                         compoundDrawablePadding=dp(10)
                         setCompoundDrawablesRelative(icons.portrait(who,dp(42)),null,null,null)
                     })
-                    if(offers.isEmpty())full(text("No current offer",lilac))
+                    if(receipt!=null)full(commissionCard(receipt,receipt.offers[who.ordinal]))
+                    if(offers.isEmpty() && receipt==null)full(text("No current offer",lilac))
+                    if(offers.isNotEmpty() && receipt!=null)full(text("At Market",lilac))
                     for(offer in offers)full(text(offer.caption,teal,15f,true))
                 })
             }

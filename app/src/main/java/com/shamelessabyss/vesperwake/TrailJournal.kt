@@ -170,7 +170,7 @@ internal class TrailJournal private constructor(
             val boards=stores?.stall?.boards
             val inn=if(boards==null)"Set home in a cabin, then open Market inside and enter Loft." else
                 "At home   ·   $boards of 6 boards. "+LanternHouse.next(boards)+"."
-            add(Note("Lantern House","$inn Stow timber to welcome Wick, Ivy and Bran. Wick sells lamps. Ivy heals. Bran buys logs.",lampIcon,listOf(Link.Work(3),Link.Work(6))))
+            add(Note("Lantern House","$inn Stow timber to welcome Wick, Ivy and Bran. Wick sells lamps. Ivy heals. Bran buys logs. At home, open Pack → Shop for their commissions. Each takes a turn offering a better price.",lampIcon,listOf(Link.Work(3),Link.Work(6))))
             add(Note("A line in the water","At a fishing bank, open Market and cast. Wait for a bite. The catch costs one moss. Keep one log for Cook or reel for Lumen.",mossIcon,listOf(Link.Work(3))))
             add(Note("A first weapon","In Kit, one timber and one stone make a reed spear. Equip it for reach. Draw your weapon to face patrols and sheathe it to mine again.",1,listOf(Link.Work(5),Link.Defense)))
             add(Note("A break in the warning","Draw the Windlass and attack during a patrol’s amber warning. The paired bolts spend two arrows and can stop the shot. Your last arrow flies alone. Use the skill for one aimed arrow.",1,listOf(Link.Work(5))))
