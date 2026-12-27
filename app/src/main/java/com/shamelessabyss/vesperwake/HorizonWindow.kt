@@ -6,6 +6,11 @@ internal data class HorizonMark(val slot:Int,val x:Int,val y:Int,val variant:Int
     val known:Boolean,val restored:Boolean,val socket:Int,val bearing:Int=0,val home:Boolean=false) {
     val clue get()=SiteClue.entries.first { it.code=='1'+slot }
     val direction get()=when(bearing) { -1->"West"; 1->"East"; else->"Here" }
+    // The view and discovery page can be one publication apart. Neither
+    // a stale pin nor a newly sampled lamp should reveal the chamber early.
+    fun forPage(recorded:Boolean)=if(recorded && known)this else
+        copy(known=false,restored=false,home=false,socket=0)
+
     private val history get()=when(slot) {
         0 -> "The rope between the firs once carried sick travelers over the snow."
         1 -> "Seven cuts in the sandstone mark a descent. The masons called the third chamber their chapel."

@@ -19,7 +19,8 @@ internal class TrailJournal private constructor(
         data object Map:Link
         data object Defense:Link
     }
-    data class Note(val title:String,val text:String,val badge:Int,val links:List<Link> = emptyList())
+    data class Note(val title:String,val text:String,val badge:Int,val links:List<Link> = emptyList(),
+                    val illustration:HorizonMark?=null)
 
     companion object {
         fun read(road:WaterRoad?,stock:BackpackCatalog.Snapshot,stores:NightStores?,guide:HuntGuide):TrailJournal? {
@@ -211,10 +212,17 @@ internal class TrailJournal private constructor(
         }
         for(mark in flags) {
             val found=known.firstOrNull { it.code=='1'+mark.slot }
-            val name=found?.title ?: mark.clue.sign
-            val title=if(mark.restored)"$name   ·   Restored" else "$name   ·   "+mark.direction
-            add(Note(title,mark.account(),if(mark.restored)lampIcon else mossIcon,
-                if(found!=null)listOf(Link.Map) else emptyList()))
+            val page=mark.forPage(found!=null)
+            val name=found?.title ?: page.clue.sign
+            val state=when {
+                page.restored -> "Restored"
+                page.known -> "Visited"
+                page.bearing==0 -> "At the flag"
+                else -> "Sighted"
+            }
+            val title=if(page.bearing==0)"$name   ·   $state" else "$name   ·   $state · "+page.direction
+            add(Note(title,page.account(),if(page.restored)lampIcon else mossIcon,
+                if(found!=null)listOf(Link.Map) else emptyList(),page))
         }
         for(hunt in HuntNotes.routes)if(guide.claimed(hunt.id))
             add(Note(hunt.relic+"   ·   "+hunt.title,hunt.benefit,1,listOf(Link.Hunt(hunt.id))))
