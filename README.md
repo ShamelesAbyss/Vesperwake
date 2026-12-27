@@ -31,6 +31,8 @@ Play as the **Surveyor** or choose a **Hero**. Cut a staircase into a cliff, bui
 
 Open the Bestiary in **Pack → Field report** to study nearby animals. See the illustrations you collected in **Journal → Discoveries → Field album**.
 
+[Capstan 0.0.34](release/v0.0.34.md) is in development. [Find the boatkeeper](docs/horizon.md#reading-the-boathouse-and-the-hoist), fish for lamp oil and light a refuge.
+
 [Crossroads 0.0.33](release/v0.0.33.md) is in development. [Ask the keeper](docs/horizon.md#ask-the-keeper) for a road you haven’t walked.
 
 [Bedrock 0.0.32](release/v0.0.32.md) is in development. [Follow the vault route](docs/horizon.md#back-to-the-cairn) to read a guild mark, earn timber and climb back to daylight.

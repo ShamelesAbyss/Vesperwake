@@ -1,5 +1,12 @@
 # Changelog
 
+## In development · [Capstan 0.0.34](release/v0.0.34.md)
+
+- Light the Lantern Supper bank with the first catch to draw the next fish sooner.
+- Watch for eight reed roofs and look for the catch rack under the eaves.
+- Follow the moving weight and hear which side of a braced hoist is helping.
+- Keep fish and floats on the real waterline in shallow water.
+
 ## In development · [Crossroads 0.0.33](release/v0.0.33.md)
 
 - Ask a restored keeper about undiscovered places and check the road just outside the gate.
