@@ -3,8 +3,28 @@
 
 pub mod aegis;
 // Keep the external signatures and implementation byte-for-byte at
-// NOOSPHERE 8be5e885. Style exceptions apply only to the modules checked
+// AION 2fd85630. Style exceptions apply only to the modules checked
 // by tools/worldforge_pin.py. Game code remains under the regular lints.
+#[cfg(feature = "aegis-resource")]
+#[allow(clippy::unnecessary_map_or)]
+pub mod aegis_governor;
+#[cfg(feature = "atlas")]
+pub mod atlas;
+#[cfg(feature = "chronos")]
+#[allow(clippy::drain_collect, clippy::type_complexity)]
+pub mod chronos;
+#[cfg(feature = "entropy")]
+// ENTROPY stage 6 explicitly retains erodible mass on structural collapse.
+#[allow(clippy::self_assignment)]
+pub mod entropy;
+#[cfg(feature = "genesis-alife")]
+#[allow(clippy::unnecessary_map_or, clippy::collapsible_if, clippy::needless_range_loop)]
+pub mod genesis_alife;
+#[cfg(feature = "lumen-render")]
+#[allow(clippy::unnecessary_map_or)]
+pub mod lumen_aion;
+pub mod nexus;
+pub mod oracle;
 pub mod agent_budget;
 pub mod biosphere_v2;
 #[allow(clippy::manual_clamp, clippy::too_many_arguments, clippy::type_complexity, clippy::unnecessary_map_or)]

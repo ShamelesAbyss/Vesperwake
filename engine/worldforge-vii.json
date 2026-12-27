@@ -1,6 +1,6 @@
 {
   "repository": "https://github.com/ShamelesAbyss/EIDOLITH",
-  "commit": "8be5e885e94770352b965be508c9e097e6425de0",
+  "commit": "2fd856309ec4ab59da8cbd4d62896404790d1c62",
   "license": "Apache-2.0",
   "patches": [
     {
@@ -30,6 +30,14 @@
     {
       "path": "engine/eidolith/src/hyperion.rs",
       "source_sha256": "c69a515193d3f83309c90acd27cb7835907280a2f16334010c4649abee1d3e4c"
+    },
+    {
+      "path": "engine/eidolith/tests/aion_entropy.rs",
+      "source_sha256": "e1b4ba0c78ca1af87bf7211b06c140b49ef23ebadc584956922fd384ab4a6e49"
+    },
+    {
+      "path": "engine/eidolith/tests/aion_system_wide.rs",
+      "source_sha256": "9e3ef62e5416ec1b96ec4db331fdb937209e91d15e33699a15adc478887743c6"
     }
   ],
   "features": [
@@ -54,30 +62,46 @@
     "noosphere_neural",
     "noosphere_telemetry",
     "synapse",
+    "aegis_governor",
+    "atlas",
+    "chronos",
+    "entropy",
+    "genesis_alife",
+    "lumen_aion",
+    "nexus",
+    "oracle",
     "cataclysm::frontier::resident"
   ],
   "files": {
     "engine/eidolith/WORLD_FORGE_LICENSE": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+    "engine/eidolith/src/aegis_governor.rs": "f52d6d80f103dbf5164f84fa671512d4f5b6a20724326a3cd1ebfbbc11f4519c",
     "engine/eidolith/src/agent_budget.rs": "69eb0828b76abc99711a210a72446e9c728d25423eaea911f532170439318408",
+    "engine/eidolith/src/atlas.rs": "43734d92cf7b7adcb1bf2c6086dd3b9c265ac92f2cecc10dea63ea09a395ca67",
     "engine/eidolith/src/biosphere_v2.rs": "d524ab39af8f8a6d92b007e30dd54224f9e9a63a4b529b0fb73ebfb44596ed02",
     "engine/eidolith/src/boss_engine.rs": "fa0b9db1a16884411ae89e05e159df80b04c5a22c0687a1610580395eb27e080",
     "engine/eidolith/src/cataclysm/frontier/resident.rs": "c79d5597ea5c32ab8b7eee5d815a71144a61e3222baaff43e9803f0e1379b976",
+    "engine/eidolith/src/chronos.rs": "8dfe16daabcb0fda42c0bafaf2b6fda078b2642ce0ec3d3248bea9b0d398d497",
     "engine/eidolith/src/combat.rs": "a397c0fcf0e56b9a1ac6d448e11c59cad37e1887d238c2b35a255fa4c0cab764",
     "engine/eidolith/src/content_pack.rs": "48db709fcbb0a650bb48fb7a8e7316fc98a3dd58c26857eb6d2ebd84adf26051",
-    "engine/eidolith/src/cortex.rs": "1d219d3613d8d6f721b75168c983cc2e7d4f96e28e2e6e9c122c2c48a76850b0",
+    "engine/eidolith/src/cortex.rs": "eeeedf7e344b5c1723de318ddebfb26614a76805c6b9a0a3043ceb40c911c949",
     "engine/eidolith/src/ecosystem.rs": "42118432ab0e5366657fdfcc9a60bd1a3669459c8147b13c308d35582d253f97",
+    "engine/eidolith/src/entropy.rs": "c29227fddbc23f12050dce103c5113d7114c45f7a874adad7eeb87e50634f080",
+    "engine/eidolith/src/genesis_alife.rs": "99294c3dcd1c01c18c404b2b5bd8501f70de2a94890c835cfa6158f8a090e0a3",
     "engine/eidolith/src/hereditas.rs": "ae9446b526a8fc8db0c0a1f5a1a4c01693a5764d80fbf71523dc75bde2c5bf6f",
     "engine/eidolith/src/hyperion.rs": "3f9336c9b98c71d04181e67a7711c8816eed185706fc8a3fea297172120398fa",
     "engine/eidolith/src/kinetic_bodies.rs": "1eb8006025feffe787b26675e690c1a65f3f207cd1f5cd09b1bf4f491a34cb1e",
     "engine/eidolith/src/kinetics_v2.rs": "fa17fa4570ea438294e6e9831444914a1a92f40d6133bfb65e322fa1770b8a04",
     "engine/eidolith/src/living_terrain.rs": "ae6d84ed44b8354bfd6fda2672fd3176c5c3f4cbc6f6d6f4ea42c563835fd1b6",
+    "engine/eidolith/src/lumen_aion.rs": "c25c254d309687856622dabeffc92999dc9d9a3813217c8b52471f20ddd3c45f",
     "engine/eidolith/src/lumen_atmosphere.rs": "735482398277536013a5e3a754440cd47fd21757c22a2476db942f86592e2a95",
     "engine/eidolith/src/lumen_v2.rs": "48ec2f91021ab510d70dff8818e00d61fbdad091bfa11d2e08bc29f0215fa0b0",
     "engine/eidolith/src/mnemosyne.rs": "35d223166a1c384be954f582e62a16a1b71a91576c8866585d7c953204d659cb",
+    "engine/eidolith/src/nexus.rs": "5434ab11568004318d64fb687fa42e6d172b3bb34916ba143736d768c2bef9d1",
     "engine/eidolith/src/noosphere_checkpoint.rs": "d6864eaa0830c9321166aaa50ad1b8771958a944e987e16fc8442bab8568da04",
     "engine/eidolith/src/noosphere_learning.rs": "9226e6eb092e8bf6327c47d17398499c965f80113c028aa02f193b82d236dac2",
     "engine/eidolith/src/noosphere_neural.rs": "89ff14c646040b6f504b672baf59cf0cd457c15bd54a35145f63da831bd48253",
     "engine/eidolith/src/noosphere_telemetry.rs": "a4a39019ec4c30dc8352d7b43b749c0b4a16c24e9ad576903e00afcdbeabd52b",
+    "engine/eidolith/src/oracle.rs": "e21019a8cb04fa2e95e6bc503591b64970c7ec473d305f4fecbad61243e4b2ad",
     "engine/eidolith/src/parallel.rs": "1ef46d6db4112085ebe2022dcf657c8a00c528009d4c73109a15514af5ca1fb7",
     "engine/eidolith/src/projectiles.rs": "8a154b9a02dbb3e83c33244cf31a24d5728533e7b89e83d4074ca9acb6f2a180",
     "engine/eidolith/src/resonance_acoustics.rs": "a2cd735b115ea732e725950dff782c686de3eb0c054ec2362a7fa949d6cd8c65",
@@ -106,6 +130,15 @@
     "engine/eidolith/src/worldforge/render_snapshot.rs": "c23396a6eda354e3cac0c27e69e919553dc681905db93625cc72a9cbd0e02f63",
     "engine/eidolith/src/worldforge/terrain.rs": "147998b12140891d1568903901f910ae6be7bf3bf5c562adcd1ddf42c367faad",
     "engine/eidolith/src/worldforge/terrain/character.rs": "c40658547c6895129f2bd711d2569604f64118137fad3ed50bf0ce0f7c81ac94",
+    "engine/eidolith/tests/aion_aegis.rs": "f6680aa1dde86c2cc29d42c4bddb8a3cff297b8d53eaab17740b9541df1b24dc",
+    "engine/eidolith/tests/aion_atlas.rs": "58f348c05fc0aa491b7605091685cc5a3cec0fd153daa5e45f356568adf9ff77",
+    "engine/eidolith/tests/aion_chronos.rs": "e4bcf9b31f20d2fd27a7366d12e869b43af1c313ee79472df57de999ce990a51",
+    "engine/eidolith/tests/aion_entropy.rs": "df54661589dcbc239b3dc0f507a8413aa52849ac2ecfa996db588674bb1daf64",
+    "engine/eidolith/tests/aion_genesis.rs": "c61b1eebe28bf97d5f008b6f7fe59c3090e288a871a60fbd0b60d551d985fc8f",
+    "engine/eidolith/tests/aion_lumen.rs": "1684f2b94b311a528d7cb0d02f14a4bb6616a55816729f344f8d60db2c3f6726",
+    "engine/eidolith/tests/aion_nexus.rs": "8cee64b60cfcc519d75a64cdf98b019678f8e6a81bc15a41e0d41611f6bc32d6",
+    "engine/eidolith/tests/aion_oracle.rs": "c103bb48428555922ce729b24ecaaf932277b1155312efbc4e8255dfd2e1d77d",
+    "engine/eidolith/tests/aion_system_wide.rs": "462b2a7d85810aa66cf8a5f31b643f0999a9fe58ca19e0c611d4a5be06eea3d2",
     "engine/eidolith/tests/boss_engine.rs": "d2aabad234cc2217fdfbd2a21af9081412aa6247fea4a4ac39282a378175254f",
     "engine/eidolith/tests/combat.rs": "3138539e8b1611021c035a84e5f133178337201b54f0a49a976f167afbc7692a",
     "engine/eidolith/tests/content_pack.rs": "5a1c40ca883d3dcbc79a4af5e5e01737f8f6fdc5e5578d549f5ea1669d2a0229",

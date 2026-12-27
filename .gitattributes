@@ -62,3 +62,12 @@
 /engine/eidolith/src/synapse.rs text eol=lf
 /engine/eidolith/src/cataclysm/frontier/resident.rs text eol=lf
 /engine/eidolith/tests/noosphere*.rs text eol=lf
+/engine/eidolith/src/aegis_governor.rs text eol=lf
+/engine/eidolith/src/atlas.rs text eol=lf
+/engine/eidolith/src/chronos.rs text eol=lf
+/engine/eidolith/src/entropy.rs text eol=lf
+/engine/eidolith/src/genesis_alife.rs text eol=lf
+/engine/eidolith/src/lumen_aion.rs text eol=lf
+/engine/eidolith/src/nexus.rs text eol=lf
+/engine/eidolith/src/oracle.rs text eol=lf
+/engine/eidolith/tests/aion_*.rs text eol=lf
