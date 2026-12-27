@@ -448,29 +448,77 @@ internal object LandmarkPaint {
             flag(-7,eaves+8)
         }
 
+        // Lantern Supper. Five courses at every distance. The HZN1 pose
+        // sets the sweep, hip and shoulder independently. The lashings
+        // stay inside the reed bundles as the higher tiers fade away.
+        private fun thatch(y:Int,v:Int) {
+            val lean = if (v<4) -1 else 1
+            val hip = -5+lean
+            val crown = hip+lean
+            val skirt = 8-(v and 1)
+            val shoulder = 6-((v shr 1) and 1)
+            val reed = alpha or mix(trim,roof,.38f)
+            box(-14,y,18,1,dark)
+            box(-14,y+1,18,2,wall,roof)
+            box(hip-skirt,y+3,2*skirt,2,reed,wall)
+            box(crown-shoulder,y+5,2*shoulder,2,reed,roof)
+            box(crown-3,y+7,6,1,trim,reed)
+            detail {
+                box(-14,y+1,3,1,edge,wall)
+                box(1,y+1,3,1,edge,wall)
+                box(hip-skirt,y+4,3,1,trim,reed)
+                box(crown+shoulder-3,y+6,3,1,trim,reed)
+            }
+            fine {
+                for (i in -1..1) {
+                    shape(hip+4f*i,y+2.5f,.65f,2.5f,wall,dark)
+                    shape(-6f+i*5,y+.25f,1.5f,2.25f,reed,roof)
+                }
+            }
+        }
+
+        // A pair of salted fish hung by the tails. Keep the bellies
+        // silver so they remain distinct from the refuge lights.
+        private fun dryingRack(y:Int) {
+            box(-6,y+3,7,5,dark)
+            box(-6,y+8,7,1,edge,wall)
+            detail {
+                val silver = alpha or mix(edge,0xa1cbcb,.58f)
+                shape(-6f,y+8f,7f,.45f,trim)
+                for (i in 0..1) {
+                    val x = -5f+3*i+wind*.22f
+                    val head = y+3.5f+.75f*i
+                    shape(x,head,2f,y+8-head,silver,edge)
+                    fine {
+                        shape(x-.4f,y+7.25f,2.8f,.75f,roof,silver)
+                        shape(x,head+.5f,.55f,2f,silver,trim)
+                        shape(x+1,head+.5f,.6f,.6f,dark)
+                    }
+                }
+            }
+        }
+
         private fun lanterns(v:Int) {
             val deck = 4+(v and 3)
             box(-14,deck,28,2,edge,dark)
             for (i in -2..2) {
                 box(i*6-1,-3,2,deck+3,wall,dark)
-                fine {
-                    box(i*6-2,deck-1,4,1,trim)
-                    box(i*6-1,-3,1,deck,edge,wall)
+            }
+            fine {
+                // Knee braces meet in pairs under the two outer spans.
+                for (s in -1..1 step 2) {
+                    for (j in 0..2) box(s*(11-j)-1,deck-3+j,2,1,edge,wall)
+                    for (j in 0..1) box(s*(7+j)-1,deck-2+j,2,1,trim,edge)
                 }
             }
             box(-11,deck+2,13,7,wall,dark)
             window(-9,deck+4)
-            window(-4,deck+4)
-            gable(-5,deck+9,9,v shr 2)
+            dryingRack(deck)
+            thatch(deck+9,v)
             box(11,deck+2,1,12,wall)
             box(2,deck+10,11,1,dark)
             lantern(5,deck+10,2)
             lantern(9,deck+10,4)
-            detail {
-                box(-11,deck+2,13,1,trim)
-                box(-11,deck+2,1,7,edge)
-                box(1,deck+2,1,7,edge)
-            }
             flag(-5,deck+17)
         }
 
