@@ -1,0 +1,175 @@
+// SPDX-License-Identifier: Apache-2.0
+package com.shamelessabyss.vesperwake
+
+import android.app.Instrumentation
+import java.util.UUID
+import kotlin.math.abs
+import kotlin.math.hypot
+import kotlin.math.roundToInt
+import kotlin.math.sign
+
+/** Tiny −150. Hunt, clear and construct at the stone watch.
+ * Trade after restarting and check the same quiver on another reopen, without touching a user slot. */
+internal object GateJourney {
+    fun verify(runner:Instrumentation)=
+        expedition(runner,false)+"\n"+expedition(runner,true)
+
+    private fun expedition(runner:Instrumentation,rain:Boolean):String {
+        val seed=if(rain)969L else -150L
+        val watch=if(rain)-87 else 91
+        val center=watch-3
+        val floor=if(rain)7 else -2
+        var rt=EidolithNativeRuntime()
+        try {
+            check(rt.start())
+            val id=0x2828282828282828L
+            var sid=rt.worldDecode(checkNotNull(rt.forgeCreate(seed,UUID(id,id),0,1,null,IntArray(24))))
+            check(sid>0L)
+            val pose=DoubleArray(3)
+            val meta=LongArray(4)
+            fun step(axis:Double=0.0,jump:Boolean=false) { check(rt.worldStepTick(axis,jump,pose,meta)>=0) }
+            fun read(page:Int)=IntArray(28).also {
+                check(rt.waterRoad(sid,page,0,RootsPanel.QUERY,it)==0)
+            }
+            fun grove(verb:Int) {
+                check(rt.waterRoad(sid,read(1)[1],verb,0,IntArray(28))==1)
+            }
+            val page=IntArray(28)
+            val scratch=IntArray(28)
+            val frame=IntArray(640)
+            fun strike(x:Double,y:Double):Boolean {
+                check(rt.waterRoad(sid,0,0,0x574c4431,page)==0)
+                val d=hypot(x,y).coerceAtLeast(.001)
+                val aim=((x*95/d).roundToInt() shl 16) or ((y*95/d).roundToInt() and 65535)
+                return rt.waterRoad(sid,page[10],258,aim,scratch)==1
+            }
+            fun walk(x:Int) {
+                var blocked=false
+                repeat(1000){
+                    val before=pose[0]
+                    val d=x+.5-before
+                    if(abs(d)<.05 && meta[2] and 1L!=0L)return
+                    step((d/.11).coerceIn(-1.0,1.0),blocked)
+                    blocked=!blocked && abs(before-pose[0])<.01
+                }
+                error("Cannot reach the watch at $x")
+            }
+            fun reopen(){
+                val bytes=checkNotNull(rt.worldEncode())
+                runner.runOnMainSync { rt.close() }
+                rt=EidolithNativeRuntime()
+                check(rt.start())
+                sid=rt.worldDecode(bytes)
+                check(sid>0L && bytes.contentEquals(rt.worldEncode()))
+            }
+            fun cut(x:Int,y:Int){
+                repeat(60){
+                    step()
+                    when(rt.worldWorkMine(sid,meta[0],x,y)){
+                        2 -> Unit
+                        3 -> return
+                        else -> error("Mining refused at $x,$y")
+                    }
+                }
+                error("Seam did not open")
+            }
+            if(rain) {
+                repeat(28){step()}
+                cut(-25,6)
+                cut(-26,6)
+            } else repeat(30){step()}
+            val lip=read(4)[21]
+            val spawn=kotlin.math.floor(pose[0]).toInt()
+            val dir=lip.compareTo(spawn)
+            for(verb in 120..123)grove(verb)
+            walk(spawn+4*dir)
+            repeat(read(1)[19]){grove(124);repeat(15){step()}}
+            repeat(30){step()}
+            grove(125)
+            walk(lip-dir)
+            val seam=checkNotNull(rt.worldElevation(lip))
+            for(x in intArrayOf(lip,lip+dir))for(y in seam..seam+3)cut(x,y)
+            walk(watch)
+            repeat(30){step()}
+            check(strike(1.0,0.0))
+            for(i in 0 until 1200){
+                val used=rt.readLeviathanFrame(frame)
+                check(used in 8..640)
+                val first=8+frame[1]*6+frame[2]*3
+                check(first+frame[3]*4==used)
+                var dx=0.0
+                var dy=0.0
+                var best=Double.MAX_VALUE
+                for(n in first until used step 4) {
+                    val x=frame[n+1]/64.0-pose[0]
+                    val y=frame[n+2]/64.0-pose[1]
+                    val d=hypot(x,y)
+                    if(d<best){dx=x;dy=y;best=d}
+                }
+                if(best<3.1)strike(dx,dy)
+                step(if(abs(dx)>1.6)sign(dx) else 0.0,dy < -1.55 && i%50==0)
+                if(read(101)[1]==1)break
+            }
+            check(read(101)[1]==1)
+            walk(center)
+            repeat(30){step()}
+            fun desk():BuildWindow {
+                val fires=checkNotNull(WayfirePage.decode(read(101),read(Gatehouse.PAGE)))
+                return checkNotNull(BuildWindow.read(fires.rooms,::read))
+            }
+            val before=desk()
+            for(n in 9 downTo 1) {
+                val a=desk()
+                val room=a.gatehouses.single { it.watch==watch }
+                check(room.service==1 && room.center==center && room.floor==floor)
+                val pattern=checkNotNull(room.parts(a))
+                val plan=a.preview(a.plan(pattern,room.center-1,room.floor-3))
+                check(plan.words.size==n && plan.counts.contentEquals(pattern.cost()))
+                val word=plan.words.first()
+                check(rt.waterRoad(sid,a.revision,BuildWindow.EDIT,word,scratch)==1)
+                check(rt.waterRoad(sid,a.revision,BuildWindow.EDIT,word,scratch)==0)
+            }
+            if(rain){
+                // No pause or reload in this leg. The sheltered adult must
+                // actually arrive before the normal family offer appears.
+                walk(-84)
+                repeat(270){step()}
+                walk(-98)
+                repeat(75){step()}
+                fun family()=checkNotNull(FieldFamily.read(read(FieldFamily.PAGE)))
+                check(meta[0]==1661L && !family().ready)
+                step()
+                val offer=family()
+                check(offer.ready && offer.kind==26)
+                check(rt.waterRoad(sid,offer.revision,FieldFamily.OFFER,0,scratch)==1)
+                check(rt.waterRoad(sid,offer.revision,FieldFamily.OFFER,0,scratch)==0)
+                val nest=read(FieldFamily.PAGE)
+                check(nest[2]==5 && nest[4]==0 && nest[10]== -99 && nest[11]==7)
+                reopen()
+                check(family().nest!=null && !family().ready)
+                repeat(30){step()}
+                val back=read(FieldFamily.PAGE)
+                check(back[2]==5 && back[4]==0 && back[18]==30)
+                check(nest.copyOfRange(6,16).contentEquals(back.copyOfRange(6,16)))
+                return "SHELTER_JNI_PASS seed=969 gate=-87 arrival=1662 moss=2,0 nest=-99,7 age=30 cold=1"
+            }
+            reopen()
+            val ready=desk()
+            check(ready.stock[3]==before.stock[3]-3 && ready.stock[6]==before.stock[6]-6)
+            check(ready.gatehouses.single { it.watch==watch }.service==3)
+            val old=read(102)
+            val quote=checkNotNull(WayfireKiln.read(old))
+            val quiver=quote.offers[2]
+            check(quote.keeper && quote.coins==35L && quiver.fee==8 && quiver.verb==270)
+            check(rt.waterRoad(sid,quote.revision,quiver.verb,0,scratch)==1)
+            check(rt.waterRoad(sid,quote.revision,quiver.verb,0,scratch)==0)
+            reopen()
+            val paid=read(102)
+            check(WayfireKiln.read(paid)?.keeper==true && paid[10]==27)
+            check(paid[14]==old[14]-2 && paid[17]==old[17]+6)
+            return "GATE_JNI_PASS seed=-150 gate=91 room=88 panels=6 roof=3 copper=35,27 arrows=6 cold=2"
+        } finally {
+            runner.runOnMainSync { rt.close() }
+        }
+    }
+}

@@ -110,7 +110,7 @@ struct Path {
 }
 
 impl VesperWorld {
-    fn predator_near(&self, x: i32, row: i32) -> bool {
+    pub(in crate::wild) fn predator_near(&self, x: i32, row: i32) -> bool {
         self.herd().any(|r| {
             r.kind >= RANGE
                 && r.kind % 2 != 0
@@ -120,7 +120,7 @@ impl VesperWorld {
         })
     }
 
-    fn walkable_bank(&self, kind: i32, x: i32, row: i32) -> bool {
+    pub(in crate::wild) fn walkable_bank(&self, kind: i32, x: i32, row: i32) -> bool {
         self.visitor_cell(kind, x, row)
             && self.visitor_cell(1, x, row - 1)
             && !self.shifting_floor(x, row + 1)

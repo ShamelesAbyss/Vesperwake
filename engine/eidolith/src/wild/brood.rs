@@ -119,7 +119,8 @@ impl VesperWorld {
         let calm = |v: &Visitor| {
             v.climb.is_none()
                 && v.actor.alarm <= self.clock_ticks
-                && matches!(v.actor.intent, 1 | FEED | neighbours::REST)
+                && (matches!(v.actor.intent, 1 | FEED | neighbours::REST)
+                    || self.settled_watch_guest(*v))
         };
         let mut best = None;
         for a in adults() {

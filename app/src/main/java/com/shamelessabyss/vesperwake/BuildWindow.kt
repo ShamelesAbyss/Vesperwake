@@ -5,7 +5,7 @@ package com.shamelessabyss.vesperwake
  * preview. Rust rechecks the edit envelope and pays per accepted cell. */
 internal class BuildWindow private constructor(val revision:Int,val left:Int,val top:Int,
     val stock:IntArray,private val data:IntArray,val room:IntArray?,private val spans:ByteArray?,
-    private val footings:IntArray?) {
+    private val footings:IntArray?,val gatehouses:List<Gatehouse>) {
     fun unstable(slot:Int)=footings?.getOrNull(slot)==24
     fun footing(slot:Int):Int?=footings?.getOrNull(slot)?.takeIf { it in 8..15 }?.and(7)
     val platforms:Boolean get()=spans!=null
@@ -19,7 +19,8 @@ internal class BuildWindow private constructor(val revision:Int,val left:Int,val
         const val PLATFORM=BuildPattern.PLATFORM
         const val RECLAIM=10
         const val DECK_MARK=1024 // cutaway bit, distinct from ARC1's edit marker
-        fun read(get:(Int)->IntArray?):BuildWindow? {
+        fun read(get:(Int)->IntArray?)=read(emptyList(),get)
+        fun read(rooms:List<Gatehouse>,get:(Int)->IntArray?):BuildWindow? {
             val head=get(PAGE)?.takeIf { it.size==28 && it[0]==TAG && it[3]==EDIT } ?: return null
             val cells=IntArray(W*H)
             for(row in 0 until H){
@@ -46,7 +47,7 @@ internal class BuildWindow private constructor(val revision:Int,val left:Int,val
             }
             return BuildWindow(head[1],head[10],head[11],IntArray(7){if(it==0)0 else head[it+3]},
                 cells,get(111)?.takeIf { it.size==28 && it[0]==0x524f4d31 },spans,
-                if(head[13]==0x46495431)head.copyOfRange(14,23) else null)
+                if(head[13]==0x46495431)head.copyOfRange(14,23) else null,rooms)
         }
         /** Geometry only. A bridge keeps the starting level. Stairs use
          * each endpoint and never put two steps in the same column. */

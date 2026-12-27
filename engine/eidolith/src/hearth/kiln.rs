@@ -53,6 +53,20 @@ const RECIPES: [Recipe; 4] = [
 ];
 
 impl VesperWorld {
+    pub(super) fn kiln_safe(&self) -> bool {
+        self.is_grounded()
+            && self.wild.action.anchor.is_none()
+            && !self.wild.action.riding
+            && self.wild.hunt.is_none()
+            && !self.road.down()
+            && self.bell.view.site.is_none()
+            && self.roots.hearth.hp > 0
+            && !self.qa_force_reject_edits
+            && !self.leviathan.get().is_some_and(|s| {
+                s.ecosystem.alive.iter().any(|&v| v) || s.projectiles.active_count() > 0
+            })
+    }
+
     // One scalar per price component. No client-supplied item, quantity or rebate.
     pub(crate) fn kiln_frame(&self) -> [i32; 28] {
         let mut p = [0; 28];
@@ -61,20 +75,8 @@ impl VesperWorld {
         }
         let h = &self.roots.hearth;
         let site = self.kiln_site();
-        let (x, y, kind, mut status) = site.unwrap_or((0, 0, -1, 0));
-        if status == 3
-            && (!self.is_grounded()
-                || self.wild.action.anchor.is_some()
-                || self.wild.action.riding
-                || self.wild.hunt.is_some()
-                || self.road.down()
-                || self.bell.view.site.is_some()
-                || h.hp == 0
-                || self.qa_force_reject_edits
-                || self.leviathan.get().is_some_and(|s| {
-                    s.ecosystem.alive.iter().any(|&v| v) || s.projectiles.active_count() > 0
-                }))
-        {
+        let (x, y, kind, mut status, keeper) = site.unwrap_or((0, 0, -1, 0, false));
+        if status == 3 && !self.kiln_safe() {
             status = 4;
         }
         p[0] = TAG;
@@ -88,8 +90,9 @@ impl VesperWorld {
         p[16] = h.hp;
         p[17] = self.roots.kit.frost_arrows();
         p[26] = status;
+        p[27] = i32::from(keeper && status == 3);
         for (i, r) in RECIPES.into_iter().enumerate() {
-            let fee = if r.artisan == kind && status >= 2 {
+            let fee = if p[27] != 0 || r.artisan == kind && status >= 2 {
                 r.price / 2
             } else {
                 r.price

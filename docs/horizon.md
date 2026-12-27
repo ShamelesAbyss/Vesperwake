@@ -24,6 +24,27 @@ The first row shows an approach. After a visit, warm light picks out the details
 
 These are enlarged host prints of the paused Journal brush with synthetic discovery states. They reuse the field geometry. Seventy-two combinations checked the nine identities at each of eight variant values. The first row conceals household and restoration details until the map and skyline agree about discovery.
 
+### The keeper at the wayfire
+
+In Unified worlds, look beside a stone, waterside or clifftop wayfire for a tall lamp. A dry ledge three cells wide can support a keeper. The ledge stays on its original side as you change the terrain. The watch never cuts down a tree or replaces an Atlas entrance to make space. Other wayfires keep their usual trades.
+
+1. Defeat the patrol. Follow **Map → Guide → Repair** to the lamp.
+2. Stand at the base of the lamp. Open **Build → Plans** and preview the missing pieces. You can also place each piece by hand.
+3. Put a timber backing in each of the six cells in the bottom two rows. Set a roof of three solid stone blocks above them. Leave the room dry, open and on firm ground.
+4. Enter on foot. The high lamp turns gold. In **Pack → Kiln**, every regional half-price copper rate now applies here. Material costs and the number of fires required stay the same.
+
+A missing panel or roof stone stops the service until you repair it. A blocked arch or broken floor disables it too. The price belongs to the room. A quote from inside cannot be used back on the main platform.
+
+In rain, a calm grazer can walk up to five clear steps to shelter inside. Leave the approach dry. A sheltered animal can join a second calm adult of the same species on a suitable ledge. Wait for it to settle, then check **Pack → Field report**. **Leave 2 moss** asks separately for confirmation. Only confirm if you want a permanent nest.
+
+![The three watches before and after building](horizon/gatehouse-guilds.png)
+
+![Removing a panel, leaving the room and repairing the roof](horizon/gatehouse-minus-150.png)
+
+For a repeatable route choose Unified Tiny −150. Travel from the landing at 69 to the stone watch at 91. The lamp is at 88. Bring six timber and at least five stone. The watch pays 35 copper. Inside the completed room, two stone and eight copper make six frost arrows. Check for 27 copper and the arrows on your return. Tiny 81 has a waterside watch at −107. Tiny −155 has a cliff watch at 350. The independent Tiny −716092311 route has its room east of the watch at −16.
+
+Each image above uses an actual reopened Rust world and Kotlin art in offscreen SwiftShader Vulkan. The sky is fixed for comparison. These crops omit actors and the HUD. In 36 views, removing a top panel had made its bright window appear on the floor. The fix changed the seven affected crops and left the other 29 pixel-identical. The lamp stayed visible in all 18 views checked for obstruction. The trim alone used 12 to 30 quads in these views. The pre-existing cabin roof uses a separate foreground pass. These are host measurements.
+
 ### First Light Below
 
 Open the paired flint shaft and leave a stair back up. Take four timber and two stone to the chamber. Standing at its center, open **Build → Plans → Pit hoist** to preview the missing supports, then review and set the pieces. For a hand build, go two steps each way. Leave the original stone footing in place. Install back panels one and two cells above it. Put a solid stone three cells up. Do this on both sides.

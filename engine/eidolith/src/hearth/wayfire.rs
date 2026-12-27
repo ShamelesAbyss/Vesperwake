@@ -5,6 +5,7 @@ use crate::{
     vesper_world::{VesperWorld, TILE_AIR},
 };
 use std::sync::OnceLock;
+mod gatehouse;
 
 const MAX_SITES: usize = 131072 / 40;
 pub(crate) fn spacing(v: i8) -> i32 {
@@ -17,6 +18,7 @@ pub(crate) struct Site {
     x: i32,
     floor: i32,
     kind: i32,
+    hand: i32,
 }
 impl Site {
     fn key(self) -> i16 {
@@ -143,6 +145,7 @@ impl VesperWorld {
                     x,
                     floor,
                     kind,
+                    hand: self.gatehouse_hand(x, floor),
                     sector: key as i16,
                 });
             }
@@ -162,19 +165,35 @@ impl VesperWorld {
             .binary_search(&site.key())
             .is_ok()
     }
-    pub(super) fn kiln_site(&self) -> Option<(i32, i32, i32, i32)> {
+    fn watch_stage(&self, site: Site) -> i32 {
+        if self.lit(site) {
+            2
+        } else if self
+            .roots
+            .watch
+            .fighting
+            .is_some_and(|s| s.key() == site.key())
+        {
+            1
+        } else {
+            0
+        }
+    }
+    pub(super) fn kiln_site(&self) -> Option<(i32, i32, i32, i32, bool)> {
         let site = self.watch_site((self.x.floor() as i32).div_euclid(self.watch_span()))?;
         if !site.near(self, 5.) || !site.intact(self) {
             return None;
         }
-        let status = if !self.lit(site) {
+        let lit = self.lit(site);
+        let keeper = lit && self.inside_gatehouse(site);
+        let status = if !lit {
             1
-        } else if self.hearth_reach((site.x, site.floor - 1)) {
+        } else if keeper || self.hearth_reach((site.x, site.floor - 1)) {
             3
         } else {
             2
         };
-        Some((site.x, site.floor, site.kind, status))
+        Some((site.x, site.floor, site.kind, status, keeper))
     }
 
     pub(crate) fn challenge(&self) -> Option<Site> {
@@ -246,18 +265,7 @@ impl VesperWorld {
             {
                 continue;
             }
-            let stage = if self.lit(site) {
-                2
-            } else if self
-                .roots
-                .watch
-                .fighting
-                .is_some_and(|s| s.key() == site.key())
-            {
-                1
-            } else {
-                0
-            };
+            let stage = self.watch_stage(site);
             let index = 4 + p[3] as usize * 6;
             p[index..index + 6].copy_from_slice(&[
                 site.x,
