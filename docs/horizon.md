@@ -62,6 +62,17 @@ To print the underlying page records, set `VESPERWAKE_HOM1_PROOF=1` for the firs
 cargo test --manifest-path engine/eidolith/Cargo.toml --locked --release --lib -- roots::horizon::mason::all_four_refuges_pay_and_reopen --exact --nocapture
 ```
 
+## Android 15 · a walk from the title screen
+
+On Tiny seed 12, start Lantern Supper. Take the supplies at the landing, craft the axe, fell and replant the fir. Wait for it to mature and prune for two moss. Walk east to the bank. Reel one catch for Lumen and sell a cooked fish for 125 copper. Save, close, reopen on the wider layout and check the balance and ten timber.
+
+| Stage | [Hearth test build](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52098941966) | [Horizon test build](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52096171332) |
+|---|---|---|
+| Landing, compact | [Before](horizon/hearth-bank-start.png) | [After](horizon/horizon-bank-start.png) |
+| Reopened, expanded | [Before](horizon/hearth-bank-reopen.png) | [After](horizon/horizon-bank-reopen.png) |
+
+These are unedited emulator frames on the same route. Timing, weather and idle creatures can vary. The squat roof behind the fishing bank is regional scenery. Both journeys produced NIGHT_FISH_PASS and 22 matching capture digests each. In Horizon the compact prompt kept the bait advice but the visible balance went away with the old panel. The subsequent Quay change adds it to the ordinary bank hint. These frames predate that fix.
+
 ## Render comparisons
 
 The following are controlled host fixtures. The surface pairs use the game shaders on software Vulkan. Each sheet combines four views. The 4096 and 8192 record tiers add the distant families. On Lanternfen that native skyline is the fallback when the painted atlas is unavailable. Real landmark pennants continue to have a low-detail path on every tier.
