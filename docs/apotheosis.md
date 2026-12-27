@@ -2,14 +2,21 @@
 
 ## APOTHEOSIS progress ledger
 
-**Current checkpoint** · [Rainward 0.0.22](../release/v0.0.22.md) is in qualification. [Pathlight 0.0.21](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.21) is the stable baseline. Its [source](https://github.com/ShamelesAbyss/Vesperwake/commit/495abe57ef8199ac10f913287bd25bcfb84550a2) passed [signing](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52029244182) and the [in-place update from Seedkin](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52029879768). Local and public APK SHA-256 is `603799c460d86f0d61e1186f5157bc6a7f6120b40bcaf832311224b9be5b409b`.
+**Current checkpoint** · [Countermark 0.0.23](../release/v0.0.23.md) is in qualification. [Rainward 0.0.22](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.22) is the stable baseline. Its [source](https://github.com/ShamelesAbyss/Vesperwake/commit/36b811a96180c64942d64884a5307a2510805271) passed [signing](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52034708236) and the [in-place update from Pathlight](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52035322842). Local and public APK SHA-256 is `da72064e0c72c45279e09abe6c344f76a71331b51157ff8ae5308cb65457fa82`.
+
+### Countermark · landscapes and duel memory
+
+- Pin Continental Medium 142 in Depths at 98/160, then inspect Archipelago in Climate at 54/160. Swap twice. Reopen the editor, recall, check Hero and name, then clear. The comparison is local and optional. Recall clears Permanent Death. It stores settings, point and six survey readings. The 160 native heights must match the recalled draft's world.
+- C4 Tiny 1963716225, Rot, start 56. Travel to X251 for the Reed Regent and X80 for the Tempest Scribe. Escape three tiles left, right, left with a return to center between hits. Repeat in the mirrored direction. At the fourth mark, the one-tile gap grants a perfect dodge on a clean step. Verified early and late timing, both returns, opposite flank, blocked lane, reset and rematch. MNEMOSYNE tracks at most two associations in this encounter. No permanent combat learning or new save data.
+- Optional terrain warmup backs off 50–100 ms on size changes. Check 60, 90, 120 Hz, transitions, overlapping memory and workload vetoes. Physical cover and inner panel tests remain open.
+- Local verification passed 576 Rust tests, 15 extended, 18 FFI, strict Clippy, 92 legacy saves, 58 release checks and 110 Gradle tasks. Still require the actual Android runs and the signed upgrade. Further work includes environmental simulation beyond the current two-species flights, inherited variation in later generations and regional consequences for hunts.
 
 ### Rainward · weather, terrain and controls
 
 - In a clear Tiny Continental world, stay at spawn. Watch the Cloudpine tuft owl in seed 50 at ticks 69, 489 and 645. It visits Windgrass moss at (141, 2) and reaches its perch by tick 993. In −58, the mirror moth lands at (−320, −18) at tick 462, leaves at 618 and yields to local pollination at 954. Check Pack → Field report between legs. The paused trail mark reads FLT1 page 109. It is a horizontal bearing. Reopening discards the flight. Android checks require both arrivals again after loading the tick 150 checkpoint.
 - A held hunt strike could reach terrain after combat. Reproduced on all four API 34 host layouts before the fix. The replay then passed on compact, mirrored cover, mirrored open and landscape. Watch the movement thumb and require a fresh press for an attack after a change of opponents. Do not reset a strike at an ordinary phase change.
 - Display interval windows separate resizes, session changes and refresh changes. Only compare trace readings after settled play in each view. Still need real Pixel hardware for folding, thermal soak, audio continuity, GPU latency and frame pacing.
-- Local qualification passed 575 Rust tests, 15 extended tests, 18 FFI tests, strict Clippy, 92 legacy save comparisons, 57 release-tool tests and 110 Gradle tasks. Check the signed install and Android flight traces separately. See [NOOSPHERE](noosphere.md) for the measured costs and the heavy-edit p99 regression.
+- Local qualification passed 575 Rust tests, 15 extended tests, 18 FFI tests, strict Clippy, 92 legacy save comparisons, 57 release-tool tests and 110 Gradle tasks. Both Android flight traces passed. The signed install preserved both expeditions. See [NOOSPHERE](noosphere.md) for the measured costs and the heavy-edit p99 regression.
 
 ### Pathlight · companion and patrol behavior
 

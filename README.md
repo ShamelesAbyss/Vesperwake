@@ -4,11 +4,11 @@
 
 <h1 align="center">Vesperwake</h1>
 <p align="center"><em>The moon left memories in the stone.</em></p>
-<p align="center"><strong>Offline survival sandbox for Android &nbsp; ✦ &nbsp; v0.0.21 Pathlight &nbsp; ✦ &nbsp; EIDOLITH 0.5.0</strong></p>
+<p align="center"><strong>Offline survival sandbox for Android &nbsp; ✦ &nbsp; v0.0.22 Rainward &nbsp; ✦ &nbsp; EIDOLITH 0.5.0</strong></p>
 
 <p align="center">
-  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.21/Vesperwake-v0.0.21-android.apk"><strong>Download Pathlight · Signed ARM64 APK</strong></a><br>
-  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.21">Release notes</a> &nbsp; · &nbsp; <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.21/SHA256SUMS.txt">Checksums</a> &nbsp; · &nbsp; <a href="soundtrack/runtime/well-of-stars.ogg">Listen to the opening theme</a>
+  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.22/Vesperwake-v0.0.22-android.apk"><strong>Download Rainward · Signed ARM64 APK</strong></a><br>
+  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.22">Release notes</a> &nbsp; · &nbsp; <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.22/SHA256SUMS.txt">Checksums</a> &nbsp; · &nbsp; <a href="soundtrack/runtime/well-of-stars.ogg">Listen to the opening theme</a>
 </p>
 
 On the road to Dreadtide, you can hear the ocean before you see it. Follow the shoreline until you find the drowned beacon. Leave a lamp at the entrance. When you come back at dusk, a Mirror Moth might have found it first.
@@ -19,7 +19,9 @@ Play as the **Surveyor** or choose a **Hero**. Cut a staircase into a cliff, bui
   <a href="#first-expedition">Start playing</a> &nbsp; · &nbsp; <a href="#gallery">Screenshots</a> &nbsp; · &nbsp; <a href="#the-parallax-chronicle">Combat</a> &nbsp; · &nbsp; <a href="#the-aurelia-deck">Controls</a> &nbsp; · &nbsp; <a href="#the-world-remembers">Nine destinations</a> &nbsp; · &nbsp; <a href="#soundtrack">Music</a> &nbsp; · &nbsp; <a href="#eidolith">Engine</a> &nbsp; · &nbsp; <a href="#build">Build</a> &nbsp; · &nbsp; <a href="#in-memory">In memory</a>
 </p>
 
-**[Pathlight · v0.0.21](release/v0.0.21.md) is available.** Make two quiet visits to a young grazer. It can recognize you and lead you to food. Once you confirm the first visit, that world requires Pathlight or newer.
+**[Rainward · v0.0.22](release/v0.0.22.md) is available.** Follow a tuft owl or mirror moth across a biome boundary. The Field report shows the actual flight and food. Held attacks now stop when a hunt ends.
+
+**[Pathlight · v0.0.21](release/v0.0.21.md)** · Make two quiet visits to a young grazer. It can recognize you and lead you to food. Once you confirm the first visit, that world requires Pathlight or newer.
 
 **[Seedkin · v0.0.20](release/v0.0.20.md)** · Find a pair of calm grazers and leave moss to establish a family. Replant near a working wheel and check the new growing time in the Field report. Confirming a nest requires this version or later for that world.
 
@@ -61,13 +63,13 @@ Play as the **Surveyor** or choose a **Hero**. Cut a staircase into a cliff, bui
 ## Gallery
 
 <p align="center">
-  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.21/v21-drawn.png"><img src="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.21/v21-drawn.png" width="40%" alt="The Hero draws a weapon by holding Target lock on the trail"></a>
-  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.21/v21-reopened.png"><img src="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.21/v21-reopened.png" width="40%" alt="Lark returns to the same spot after mining and restarting"></a>
+  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.22/v22-drawn.png"><img src="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.22/v22-drawn.png" width="40%" alt="The Hero draws a weapon by holding Target lock on the trail"></a>
+  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.22/v22-reopened.png"><img src="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.22/v22-reopened.png" width="40%" alt="Lark returns to the same spot after mining and restarting"></a>
 </p>
 
-<p align="center"><sub>PATHLIGHT · Signed ARM64 upgrade on hosted Android</sub></p>
+<p align="center"><sub>RAINWARD · Signed ARM64 upgrade on hosted Android</sub></p>
 
-The [continuity run](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52029879768) checked that drawing and sheathing left the pack untouched. It also reopened two expeditions and verified the resized attack button. The field parry route is covered separately by the [native tests](engine/eidolith/tests/leviathan_vesperwake.rs).
+The [continuity run](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52035322842) checked that drawing and sheathing left the pack untouched. It also reopened two expeditions and verified the resized attack button. The field parry route is covered separately by the [native tests](engine/eidolith/tests/leviathan_vesperwake.rs).
 
 <p align="center">
   <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.14/v14-play.png"><img src="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.14/v14-play.png" width="40%" alt="A mining trip with the Skystep movement guide and action controls"></a>
@@ -216,7 +218,7 @@ Open **Pause → Edit HUD layout** or **Pause → Targeting profile**. Direct to
 
 ## First expedition
 
-**Android 8.0 or newer · ARM64 · Vulkan.** Play offline without an account. Install Pathlight directly over the official v0.0.20 build to keep your saves. **Uninstalling can erase local worlds.** River QA uses a separate app and saves.
+**Android 8.0 or newer · ARM64 · Vulkan.** Play offline without an account. Install Rainward directly over the official v0.0.21 build to keep your saves. **Uninstalling can erase local worlds.** River QA uses a separate app and saves.
 
 1. Open **New expedition** and choose an empty slot. For a short first trip, pick **Nightfall**, **Tiny**, **Medium** difficulty and seed **142**. Leave Permanent Death off.
 2. Walk west to the flint at column **42**. Drag on the left to move and aim on the right. Gather two flint and one stone for a knife.
@@ -300,6 +302,7 @@ Rainline also fixes a texture error that could put part of an animal in a tree. 
 
 | Version | Milestone |
 | --- | --- |
+| [**0.0.22 · Rainward**](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.22) | Track feeding flights and release held attacks between hunts. |
 | [**0.0.21 · Pathlight**](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.21) | Befriend young grazers and dodge predictive patrol shots. |
 | [**0.0.20 · Seedkin**](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.20) | Establish a family and irrigate a tree nursery. |
 | [**0.0.19 · Drystone**](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.19) | Mine vaults, restore Cloudpine and outwit the next flank. |
@@ -334,14 +337,14 @@ Rainline also fixes a texture error that could put part of an animal in a tree. 
 
 ## Release qualification
 
-| Evidence | Pathlight |
+| Evidence | Rainward |
 | --- | --- |
-| Release | Stable signed ARM64 APK · version code 21 |
-| Source | [495abe57e](https://github.com/ShamelesAbyss/Vesperwake/commit/495abe57ef8199ac10f913287bd25bcfb84550a2) |
-| Review | [PR #212](https://github.com/ShamelesAbyss/Vesperwake/pull/212) |
-| Production signing | [Signing run](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52029244182) |
-| Save continuity | [Signed Android 14 upgrade](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52029879768) |
-| Integrity | [SHA-256 checksums](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.21/SHA256SUMS.txt) · [Qualification manifest](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.21/APK-QUALIFICATION.json) |
+| Release | Stable signed ARM64 APK · version code 22 |
+| Source | [36b811a96](https://github.com/ShamelesAbyss/Vesperwake/commit/36b811a96180c64942d64884a5307a2510805271) |
+| Review | [PR #213](https://github.com/ShamelesAbyss/Vesperwake/pull/213) |
+| Production signing | [Signing run](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52034708236) |
+| Save continuity | [Signed Android 14 upgrade](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52035322842) |
+| Integrity | [SHA-256 checksums](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.22/SHA256SUMS.txt) · [Qualification manifest](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.22/APK-QUALIFICATION.json) |
 
 The [Wayfire record](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.16) preserves the previous build and evidence. Physical Fold frame pacing, long-session thermals and hardware haptics remain unmeasured.
 

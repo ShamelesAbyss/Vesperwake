@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.0.23 · [Countermark](release/v0.0.23.md)
+
+- Teach the Reed Regent and Tempest Scribe a pattern, then counter from the one-tile gap.
+- Keep a pinned landscape across editor sessions and swap its settings, layer and inspection point with the current draft.
+- Briefly defer speculative terrain work after a size change. Preserve foreground input and visible terrain.
+
 ## v0.0.22 · [Rainward](release/v0.0.22.md)
 
 - Follow a tuft owl or a mirror moth across a biome boundary. View the live route and feeding site in the Field report.
