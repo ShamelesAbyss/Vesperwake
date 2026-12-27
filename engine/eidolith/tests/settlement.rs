@@ -5,6 +5,8 @@ use eidolith::{genesis::Size, vesper_world::VesperWorld, worldforge::WorldKey};
 
 #[path = "settlement/commissions.rs"]
 mod commissions;
+#[path = "settlement/rooms.rs"]
+mod rooms;
 
 fn wait(w: &mut VesperWorld, ticks: i32) {
     for _ in 0..ticks {

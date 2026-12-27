@@ -562,8 +562,9 @@ impl VesperWorld {
         p[14] = SLOT - self.inventory[TILE_LUMEN as usize];
         p[15..28].fill(0);
         p[15..19].copy_from_slice(&denominations(h.coins));
-        let home = self.at_home_stall();
-        let market = if home { Some(self.home()) } else { self.market() };
+        let resident = self.occupied_stall();
+        let home = resident.is_some() || self.at_home_stall();
+        let market = if home { Some(self.stall_position()) } else { self.market() };
         let (x, y) = market.unwrap_or_else(|| self.original_bank());
         p[19] = x;
         p[20] = y;
@@ -574,9 +575,8 @@ impl VesperWorld {
             | (i32::from(h.grace > 0) * 4)
             | (i32::from(market.is_none()) * 8)
             | (i32::from(h.packs.len() == MAX_PACKS) * 32);
-        // The same live loft receipt drives services, prices and the revision
-        // hash. No additional household or NPC state needs to be saved.
-        let stall = self.stall(p[27]);
+        // Market and commissioned work share the same live occupancy.
+        let stall = resident.filter(|_| near && h.hp > 0).unwrap_or_default();
         p[27] |= stall.flags();
         let mut choices = [0; 4];
         let mut n = 0;
