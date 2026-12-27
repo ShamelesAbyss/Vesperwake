@@ -152,6 +152,10 @@ impl VesperWorld {
         })
     }
 
+    pub(super) fn vault_mouth(&self, x: i32) -> bool {
+        self.survey_vault(x).is_some_and(|s| s.x == x)
+    }
+
     fn vault_view(&self, x: i32, y: i32) -> bool {
         let dx = f64::from(x) + 0.5 - self.x;
         let dy = f64::from(y) + 0.5 - self.y;
