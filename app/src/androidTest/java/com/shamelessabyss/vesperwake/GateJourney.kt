@@ -15,9 +15,10 @@ import kotlin.math.sign
  * Trade after restarting and check the same quiver on another reopen, without touching a user slot. */
 internal object GateJourney {
     fun verify(runner:Instrumentation)=
-        expedition(runner,false)+"\n"+expedition(runner,true)
+        expedition(runner,false)+"\n"+expedition(runner,true)+"\n"+
+            expedition(runner,false,hearthward=true)
 
-    private fun expedition(runner:Instrumentation,rain:Boolean):String {
+    private fun expedition(runner:Instrumentation,rain:Boolean,hearthward:Boolean=false):String {
         val seed=if(rain)969L else -150L
         val watch=if(rain)-87 else 91
         val center=watch-3
@@ -95,6 +96,9 @@ internal object GateJourney {
             walk(watch)
             repeat(30){step()}
             check(strike(1.0,0.0))
+            // Let this patrol wound the traveller before fighting back.
+            // The ordinary trade and rain routes keep their original timing.
+            if(hearthward)repeat(1950){step()}
             for(i in 0 until 1200){
                 val used=rt.readLeviathanFrame(frame)
                 check(used in 8..640)
@@ -131,6 +135,51 @@ internal object GateJourney {
                 val word=plan.words.first()
                 check(rt.waterRoad(sid,a.revision,BuildWindow.EDIT,word,scratch)==1)
                 check(rt.waterRoad(sid,a.revision,BuildWindow.EDIT,word,scratch)==0)
+            }
+            if(hearthward){
+                fun room()=desk().gatehouses.single { it.watch==watch }
+                fun camp(verb:Int){
+                    val p=read(6)
+                    check((3..6).any { p[it]==verb })
+                    check(rt.waterRoad(sid,p[1],verb,0,scratch)==1)
+                    check(rt.waterRoad(sid,p[1],verb,0,scratch)==0)
+                }
+                fun panel(op:Int){
+                    val a=desk()
+                    val word=(op shl 10) or a.index(center,floor-1)
+                    check(a.preview(listOf(word)).words.single()==word)
+                    check(rt.waterRoad(sid,a.revision,BuildWindow.EDIT,word,scratch)==1)
+                    check(rt.waterRoad(sid,a.revision,BuildWindow.EDIT,word,scratch)==0)
+                }
+                val paid=desk().stock
+                check(paid[3]==before.stock[3]-3 && paid[6]==before.stock[6]-6)
+                val life=read(6)[7]
+                check(life in 1..78 && room().service==3 && !room().hearthward)
+                repeat(120){step()}
+                check(read(6)[7]==life)
+                camp(218)
+                reopen()
+                check(room().hearthward && read(120).take(3)==listOf(0x484f4d31,center,floor))
+                repeat(120){step()}
+                val rested=read(6)
+                check(rested[7]==life+1 && rested[17]==1)
+                panel(7)
+                check(rt.waterRoad(sid,rested[1],219,0,scratch)==0)
+                reopen()
+                val broken=room()
+                check(!broken.hearthward && broken.fitted==509 && broken.service==1)
+                check(read(6)[17]==3 && read(120).all { it==0 } && desk().stock[6]==paid[6]+1)
+                repeat(120){step()}
+                check(read(6)[7]==life+1)
+                panel(6)
+                check(room().hearthward && desk().stock.contentEquals(paid))
+                repeat(120){step()}
+                check(read(6)[7]==life+2)
+                camp(219)
+                reopen()
+                check(!room().hearthward && room().service==3 && read(6)[17]==0)
+                check(read(101)[1]==1 && read(3)[11]==35)
+                return "HEARTHWARD_JNI_PASS seed=-150 gate=91 home=88,-2 life=$life healing=2 broken=0 copper=35 cold=3"
             }
             if(rain){
                 // No pause or reload in this leg. The sheltered adult must

@@ -41,7 +41,15 @@ internal object KilnChecks {
             val broken=page.copyOf().apply { this[at]=bad }
             check(WayfirePage.decode(fire,broken)!!.rooms.isEmpty())
         }
+        val home=page.copyOf().apply { this[26]=1 }
+        val homePage=checkNotNull(WayfirePage.decode(fire,home))
+        check(homePage.rooms.single().hearthward && homePage.rooms.single().hint!!.contains("80"))
+        check(homePage.bearings.any { it.title.contains("Home") })
+        for(bad in listOf(-1,2,3,8)) {
+            check(Gatehouse.read(home.copyOf().apply { this[26]=bad },gate.sites).isEmpty())
+        }
         val damaged=page.copyOf().apply {this[8]=8;this[9]=1}
+        check(Gatehouse.read(damaged.copyOf().apply { this[26]=1 },emptyList()).isEmpty())
         check(Gatehouse.read(page,emptyList()).isEmpty())
         check(Gatehouse.read(damaged,gate.sites).isEmpty())
         check(Gatehouse.read(damaged,emptyList()).single().hint!!.contains("arch"))
