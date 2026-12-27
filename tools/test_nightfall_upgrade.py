@@ -1,7 +1,7 @@
 import unittest
 from unittest.mock import Mock, call, patch
 
-from nightfall_upgrade import inspect_hearth, mine_behind, read_field, survey_summary
+from nightfall_upgrade import inspect_hearth, inspect_house_plan, mine_behind, read_field, survey_summary
 from smoke_official_apk import close_keyboard, enter_hero_name, verified_discovery_row
 
 from verify_nightfall_upgrade import compare, CONVERGENCE, OVERDRIVE, WAYFARER, RAINLINE, HEARTSTRIKE, AURELIA, PARALLAX, SPELLFLIGHT, AFTERCURRENT, RAINFORGE, MOONREACH, SKYSTEP, COUNTERLIGHT, WAYFIRE, KILNFALL, STARWEAVE, DRYSTONE, SEEDKIN, PATHLIGHT, RAINWARD, COUNTERMARK, WATERSIGN, STARDRIFT, TWINROOT, GLASSWAKE, PKG, OWNER_CERT, NATIVE_RELEASE_MEMBER
@@ -62,6 +62,29 @@ class HearthViewTests(unittest.TestCase):
                       "0 copper   ·   Stall unavailable", "0 copper   ·   In reach"):
             with self.subTest(stale=stale), self.assertRaisesRegex(RuntimeError, "Market reading"):
                 self.visit(self.guide, stale)
+
+
+class KinrootViewTests(unittest.TestCase):
+    def plan(self, site):
+        from xml.etree import ElementTree as ET
+        def row(label):
+            return ET.Element("node", {"bounds":"[8,22][298,91]", "enabled":"true", "text":label})
+        tap, setting, capture = Mock(), Mock(), Mock()
+        wait = Mock(side_effect=lambda label, **kwargs: row(site if label.startswith("Here ") else label))
+        plan = row("Plan   ·   Three dry bays, six back panels and a solid roof.")
+        inspect_house_plan(Mock(), wait, tap, setting, lambda: [plan], capture)
+        setting.assert_called_once_with("House plan")
+        tap.assert_called_once_with("Back")
+        capture.assert_called_once_with("v29-cabin-plan", hero="Lark", site=site)
+
+    def test_plan_is_read_only(self):
+        self.plan("Here  ·  -20, 6")
+        self.plan("Here  ·  123, -48")
+
+    def test_plan_requires_a_real_site(self):
+        for bad in ("Here  ·  ?, ?", "Here  ·  3", "Home  ·  1, 2"):
+            with self.subTest(bad=bad), self.assertRaisesRegex(RuntimeError, "site address"):
+                self.plan(bad)
 
 
 class UpgradeGateTests(unittest.TestCase):

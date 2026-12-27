@@ -52,6 +52,8 @@
 - `b03927d6` adds Pack → House plan, the cabin cutaway, the loft preview and review before payment. Nine local UI tests passed including confirmation, cancellation, detached controls and rapid taps. `a15a96f3` adds glacial ridges and sandstone arches on the original native path. ARM64 compilation, 245,760 host sky fixtures and software Vulkan checks passed. Maximum draw records stayed at 767/800. Isolated desktop CPU medians per view rose from 18.4 to 24.6 μs for ice and 21.2 to 24.4 μs for desert. These are host costs only.
 - At this checkpoint 645 Rust tests, 15 extended checks, 20 FFI tests, strict Clippy and 184 older save comparisons passed. The combined Android app and instrumentation compiled and five host suites passed. Still pending are the hosted seed 50 animal and seed 541 room journeys, actual release artifact qualification and sustained Android measurements.
 
+- `d3ef2be6` follows the legacy Forge and Fatebound Gilded Rot histories on Tiny 50. The pre-arrival quote at tick 986 failed without spending. A fresh Plant spent one seed. Pruning the mature tree cost one wear and paid two moss, once. Both host routes reopened twice, retaining ten timber and trust 20. Kotlin compilation and WLF1 replay passed. Check the two KINROOT_COPPICE_PASS records and the Classic journey on Android before promotion.
+
 ### Deferred hardware validation
 
 - Physical Pixel 10 Pro Fold thermals, power, display cadence, live folding, haptics and sound are **UNMEASURED**. These are optional and do not block release or development. No personal debugging connection is required. The [two-screen route](fold-validation.md) remains available. The separate Horizon Lab APK is outside Vesperwake signing.

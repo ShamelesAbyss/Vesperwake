@@ -106,6 +106,20 @@ def inspect_hearth(adb, wait, tap, tap_setting, nodes, checkpoint):
     wait("First steps · The Chime")
 
 
+def inspect_house_plan(adb, wait, tap, tap_setting, nodes, checkpoint):
+    """Check Lark's unbuilt site without spending materials or selecting a job."""
+    tap_setting("House plan")
+    here = wait("Here  ·  ", prefix=True)
+    xy(here)
+    address = here.get("text", "")
+    need(re.fullmatch(r"Here\s+·\s+-?[0-9]+, -?[0-9]+", address),
+         "Missing site address " + address)
+    read_field(nodes, adb, "Plan   ·   Three dry bays, six back panels and a solid roof.")
+    checkpoint("v29-cabin-plan", hero="Lark", site=address)
+    tap("Back")
+    wait("First steps · The Chime")
+
+
 def exercise(args, adb, wait, tap, tap_id, nodes, position, stock, png, tap_setting):
     old = args.previous or args.apk
     baseline=digest(old)
@@ -472,6 +486,8 @@ def exercise(args, adb, wait, tap, tap_id, nodes, position, stock, png, tap_sett
                 wait("First steps · The Chime")
                 if first==27:
                     inspect_hearth(adb,wait,tap,tap_setting,nodes,checkpoint)
+                if first==28:
+                    inspect_house_plan(adb,wait,tap,tap_setting,nodes,checkpoint)
                 if find(nodes(),"Craft") is None:
                     tap("More")
                 tap("Craft")
