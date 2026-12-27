@@ -4204,6 +4204,7 @@ class GenesisSmoke : Instrumentation() {
                 BuildWindowChecks.verify()
                 MarketDeskChecks.verify()
                 FieldRibbonChecks.verify()
+                FieldNoticesChecks.verify()
                 ArchitectJourney.verify(this)
                 runOnMainSync { BuildCanvasChecks.verify(targetContext) }
                 ForgeJourney.verify(this)

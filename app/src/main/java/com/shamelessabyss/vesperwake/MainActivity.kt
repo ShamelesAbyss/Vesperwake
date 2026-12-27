@@ -1817,6 +1817,7 @@ class MainActivity : Activity(), MenuSaveOwner {
                 layer.contextual(field.handLabel(road))
                 layer.combat(road,resolve,field.fieldArmed,field.mode,lumen,scene,evade,sight)
             }
+            field.notices=layer.notices
             deck=layer
             layer.refreshHero(hero)
             field.onPortraitKit={ face.showKit(it,compact=true) }
@@ -2841,6 +2842,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         }
         ability.offer(SkillTap(action,vector,controlsGeneration.toLong(),road))
     }
+    var notices:FieldNotices?=null
+    @Volatile private var noticeWorld:java.util.UUID?=null
     var openActions:((Int)->Unit)?=null
     private var promptOwner:WaterRoad?=null
     private var promptChoice=0
@@ -3164,8 +3167,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private val colors = intArrayOf(0, 0xff437e70.toInt(), 0xff4c3255.toInt(), 0xff27233f.toInt(), 0xff472f62.toInt(), 0xff17112a.toInt())
     private val tileKinds = Tile.entries
     @Volatile private var area = Area(10, 10, 24f)
-    private var trailOpenUntil=0L
-    private var trailOrigin=0.0
+    @Volatile private var trailOpenUntil=0L
     private data class RoadTarget(val state:WaterRoad,val generation:Long,val left:Float,val top:Float,val w:Float,val h:Float,val compact:Boolean=false,val ribbon:FieldRibbon?=null) {
         fun contains(x:Float,y:Float)=(!state.duel || y>=top+h) && x in left..left+w && y in top..top+h*(if(compact || ribbon!=null)1 else if(state.roots?.dead==true)3 else if(state.extra)2 else 1)
         fun button(x:Float,y:Float):Int{
@@ -3291,6 +3293,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     fun packRoad():WaterRoad?=latest?.road?.takeIf { it.session==nativeWorldSessionId && it.roots!=null }
     fun navigatePackTab(session:Long,page:Int) {
         touchPage()
+        trailOpenUntil=if(page==0)android.os.SystemClock.uptimeMillis()+45_000L else 0L
         WorldLane.worker.execute {
             val road=packRoad() ?: return@execute
             val panel=road.roots ?: return@execute
@@ -3545,11 +3548,11 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         if(side==17) {
             val p=latest ?: return false
             if(!target.compact || !target.state.quietTrail || p.road?.session!=target.state.session)return false
-            trailOpenUntil=android.os.SystemClock.uptimeMillis()+12_000L
-            trailOrigin=p.x
+            trailOpenUntil=android.os.SystemClock.uptimeMillis()+45_000L
             return true
         }
-        if(side in 10..16 || side==18)trailOpenUntil=0L
+        if(side==10 || target.state.roots?.page==0 && trailOpenUntil>android.os.SystemClock.uptimeMillis())
+            trailOpenUntil=android.os.SystemClock.uptimeMillis()+45_000L
         return roadTap.compareAndSet(null,RoadTap(target.state,target.generation,side))
     }
     override fun getAccessibilityNodeProvider():android.view.accessibility.AccessibilityNodeProvider? =
@@ -3762,7 +3765,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         val bearing=frame?.surveyLine?.let { "Your lamp reveals natural lumen at ${it.oreX}, ${it.oreY}." }
         return FieldJournal.pages(SurveyFacts(frame?.upgraded==true,placedLampThisVisit,bearing)) +
             (frame?.twoLights ?: TwoLightsChallenge.initialPage) +
-            listOfNotNull(MechanicsJournal.insert(frame?.bell,frame?.landmark,placedLampThisVisit),witnessedCover,lightKeptPage,mothShelterPage,vitrialRoadPage,switchbackPage,weatheredInPage)
+            listOfNotNull(MechanicsJournal.insert(frame?.bell,frame?.landmark,placedLampThisVisit),witnessedCover,lightKeptPage,mothShelterPage,vitrialRoadPage,switchbackPage,weatheredInPage,notices?.journal())
     }
     fun requestTrailmark(id:Int) {
         if(!viewportPlaying) return
@@ -3893,6 +3896,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         loop.start()
     }
     fun pause() {
+        notices?.flush()
         wildlifeLifecycle++
         revokeWispInput()
         synchronized(craftGate) { active=false; recipes.clear() }
@@ -4075,6 +4079,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             }
             is SessionLoadOutcome.Ready -> outcome.world.also {
                 allowSave = outcome.mayAutosave
+                noticeWorld=if(allowSave)FieldNotices.worldId(committedBytes) else null
                 saveNotice = outcome.notice
                 world = it
                 recordedThroughMs=playTiming.activeNanos/1_000_000
@@ -4195,6 +4200,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     if(save())job.success else "Work complete · Save unconfirmed"
                 } else "Site changed · Check the house plan again"
                 post { if(active && !menuGate.open && sid==nativeWorldSessionId) {
+                    if(accepted && job.verb==215)notices?.event(FieldNotices.Event.SHELTER,sid)
                     if(accepted){if(!isNativeAudioActive())chime(GlassCue.CRAFT);tactile()}
                     announceForAccessibility(message)
                     Toast.makeText(context,message,Toast.LENGTH_SHORT).show()
@@ -4415,6 +4421,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                         post { if(active && action.session==nativeWorldSessionId) announceForAccessibility(line) }
                     }
                     val acceptedSound=NightSound.accepted(verb,action.scenery?.worn ?: 0)
+                    if(verb==215)post { notices?.event(FieldNotices.Event.SHELTER,action.session) }
                     post { if(verb==146 || verb==148) { echoTone(0); announceForAccessibility("Sand released. Move clear.") }
                     else if(verb==80) echoTone(if(action.wild!![20]>0)2 else 0)
                     else if(acceptedSound!=null && isNativeAudioActive())
@@ -6032,8 +6039,11 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     }
                         ?: statusLine.takeIf { p.target!=null || building!=null || p.mineNotice!=null ||
                             p.exhausted || wispArmed || committed!=null || lastStepHint!=null }).orEmpty().take(62)
-                    if(abs(p.x-trailOrigin)>1.5 || road?.quietTrail!=true)trailOpenUntil=0L
-                    val quiet=road?.roots?.dead==false
+                    // The manual Trail view and live encounter controls expire independently
+                    // of player motion. Blank space in ordinary exploration has no touch region.
+                    val trail=road?.roots?.page==0 && (road.actionable || road.fieldNotice ||
+                        android.os.SystemClock.uptimeMillis()<trailOpenUntil)
+                    val quiet=road?.roots?.dead==false && !trail
                     val rt=if(spec?.upper==true) edge*2+gap*3 else edge+gap*2
                     if(BuildConfig.NIGHTFALL && age>=250 && !p.exhausted && p.warning==null &&
                         p.bell?.site==null && road?.duel!=true && p.target==null && building==null &&
@@ -6133,6 +6143,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             onPortraitKit?.invoke(p.road?.scenery)
             presentedChoice(p.road,p)
             onCombatHud?.invoke(p.road,p.resolve,p.lumen,p.leviathan,shownAim)
+            notices?.present(oath?.world ?: noticeWorld,p.seed,p.road,p.clockTicks,p.earth,p.moss,p.lumen,p.stone,p.seamNote)
             if(BuildConfig.NIGHTFALL && active && !menuGate.open && viewportPlaying && atPlayerCamera())
                 nightChart.observe(nativeWorldSessionId,p.clockTicks,p.x,p.y,p.rasterEpoch,
                     p.left,p.top,p.area.cols,p.area.rows,terrainCells,p.geology,p.visibility,

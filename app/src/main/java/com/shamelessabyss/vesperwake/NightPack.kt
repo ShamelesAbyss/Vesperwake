@@ -631,7 +631,7 @@ internal class NightPack(
         }
     }
 
-    /** Standard Market offers remain on the live action strip. The paused
+    /** Standard Market offers open in a separate confirmation sheet. The paused
      * commission book needs an explicit confirmation and a fresh HSE1 check. */
     private fun drawMarket() {
         val snap=stores
@@ -648,7 +648,7 @@ internal class NightPack(
                 if(receipt!=null)content.full(text(receipt.announcement,teal,15f,true))
             }
             if(canVisit)content.full(button("Open Market",true){onRoad(checkNotNull(road).session,3)})
-            if(stall.offers.isNotEmpty() && receipt==null)content.full(text("Choose an offer in the live Market.",lilac))
+            if(stall.offers.isNotEmpty() && receipt==null)content.full(text("Open Market and review an offer before confirming.",lilac))
             val workers=mutableListOf<View>()
             for(who in NightStores.Trader.entries) {
                 if(boards==null || boards<who.boards)continue

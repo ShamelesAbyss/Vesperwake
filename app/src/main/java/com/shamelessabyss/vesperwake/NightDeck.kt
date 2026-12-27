@@ -27,6 +27,11 @@ internal class NightDeck(context:Context,private val portrait:HeroPreview,privat
     private var mirror=false
     private var key=""
     private var defaults:NightLayout?=null
+    val notices=FieldNotices(this)
+    override fun onDetachedFromWindow(){
+        notices.flush()
+        super.onDetachedFromWindow()
+    }
     private val health=AureliaHud()
     private val dial=AureliaDial()
     private val weapons=intArrayOf(1,2,13,14,15,16,23,26,27,28)
@@ -218,7 +223,7 @@ internal class NightDeck(context:Context,private val portrait:HeroPreview,privat
         },.039f)
     }
     override fun dispatchDraw(canvas:Canvas) {
-        deckBounds?.let { health.draw(canvas,it) }
+        deckBounds?.let { health.draw(canvas,it);notices.draw(canvas,it) }
         super.dispatchDraw(canvas)
         rim(canvas,guard,guardTime.toFloat()/guardMax,if(guard.isActivated)0xff8bf8de.toInt() else 0xffffa76c.toInt())
         rim(canvas,ward,lightTime/600f,0xffecadff.toInt())
@@ -283,6 +288,7 @@ internal class NightDeck(context:Context,private val portrait:HeroPreview,privat
         val bounds=spec.restore(prefs.getString(key,null),kotlin.math.ceil(48*density).toInt())
         val hidden=prefs.getInt(key+"_hidden",0)
         deckBounds=bounds
+        notices.style(prefs.getInt(key+"_noticeMs",2600),prefs.getInt(key+"_noticeAlpha",100))
         for(i in 0 until childCount) {
             val box=bounds.boxes[i]
             if(i>=12)getChildAt(i).visibility=if(box.w==0 || hidden and (1 shl i)!=0) INVISIBLE else VISIBLE
