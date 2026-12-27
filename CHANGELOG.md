@@ -1,5 +1,12 @@
 # Changelog
 
+## In development · [Waykeeper 0.0.31](release/v0.0.31.md)
+
+- Repair stone, waterside and cliff watches by hand or follow a plan. Trade inside a dry, intact room at the keeper’s rates.
+- Look for the lit roof on the ridge and listen for a quiet doorway echo. Paid timber stays visible beyond the nearby survey.
+- Watch for sheltering grazers in the rain. Keep a clear path for a possible family visit.
+- Follow outlined danger zones on bright backgrounds during a hunt.
+
 ## In development · [Horizon 0.0.30](release/v0.0.30.md)
 
 - Follow nine Atlas pennants to real places. Earn local plans, restore shelters and light the Honey Saint chapel.

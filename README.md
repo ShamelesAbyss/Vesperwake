@@ -29,6 +29,8 @@ Open the Bestiary in **Pack → Field report** to study nearby animals. See the 
 
 [Horizon 0.0.30](release/v0.0.30.md) is in development. Its forked pennants point to real Atlas destinations. [See the gallery and replay notes](docs/horizon.md).
 
+[Waykeeper 0.0.31](release/v0.0.31.md) is in development. [Repair a wayfire](docs/horizon.md#the-keeper-at-the-wayfire) to open a keeper’s kiln and offer shelter in the rain.
+
 <details>
 <summary>Earlier releases and expedition tips</summary>
 
