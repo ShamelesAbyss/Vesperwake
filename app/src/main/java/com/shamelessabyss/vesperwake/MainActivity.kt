@@ -3189,7 +3189,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     @Volatile private var area = Area(10, 10, 24f)
     @Volatile private var trailOpenUntil=0L
     private data class RoadTarget(val state:WaterRoad,val generation:Long,val left:Float,val top:Float,val w:Float,val h:Float,val compact:Boolean=false,val ribbon:FieldRibbon?=null) {
-        fun contains(x:Float,y:Float)=(!state.duel || y>=top+h) && x in left..left+w && y in top..top+h*(if(compact || ribbon!=null)1 else if(state.roots?.dead==true)3 else if(state.extra)2 else 1)
+        val bottom get()=top+h*(if(compact || ribbon!=null)1 else if(state.roots?.dead==true)3 else if(state.extra)2 else 1)
+        fun contains(x:Float,y:Float)=(!state.duel || y>=top+h) && x in left..left+w && y in top..bottom
         fun button(x:Float,y:Float):Int{
             val f=(x-left)/w
             if(ribbon!=null)return ribbon.side(f)
@@ -5632,6 +5633,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     @Volatile private var lostCosmetic=0L
     private fun renderWorldFrameVulkan(p:Frame,vkProofBuf:LongArray) {
         sceneRevision++
+        val noticeSpace=notices?.space
+        noticeSpace?.begin(width,height)
         val daylight = ((sin(2.0*PI*p.day)+1.0)*.5)
         val t = blend(p)
         var shownBuild:BuildPreview?=null
@@ -6139,6 +6142,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                             val ax=if(stacked && spec?.upper==true)(width-len)/2f else if(stacked)rx+gap else if(p.road!=null) width-pad-len else (width-len)/2f
                             val ay=if(spec?.upper==true)edge*2+gap*3 else if(stacked)gap+edge*.73f-em*.5f else edge+gap*3
                             val inset=if(stacked)scale else gap
+                            noticeSpace?.reserve(ax-inset,ay-inset,ax+len+inset,ay+em+inset)
                             vkFgBatch.rect(ax-inset,ay-inset,ax+len+inset,ay+em+inset,((opacity*2/3) shl 24) or 0x19132a,crit)
                             vkFgBatch.text(gAtlas,label,ax,ay,em,(opacity shl 24) or 0xffead2,crit)
                         }
@@ -6194,7 +6198,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                         p.bell?.site==null && road?.duel!=true && p.target==null && building==null &&
                         status.isBlank() && motionContextCurrent && atPlayerCamera() && !lumenOverlay.isOpen)
                         nightChart.mini(vkFgBatch,gAtlas,width-gap,rt,scale,
-                            if(road==null)width.toFloat() else width-rwid-gap*3,height.toFloat())
+                            if(road==null)width.toFloat() else width-rwid-gap*3,height.toFloat(),noticeSpace)
 
                     if(status.isNotBlank() && (road?.duel!=true || p.saveNotice!=null)) {
                         val aiming=building!=null || p.target!=null
@@ -6212,6 +6216,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                         val ceiling=my-2.25f*u-em-gap
                         val sy=if(base<=ceiling)desired.coerceIn(base,ceiling)
                             else maxOf(base,my+u*2.5f).coerceAtMost(height*.79f)
+                        noticeSpace?.reserve(x-gap,sy-gap,x+length+gap,sy+em+gap)
                         vkFgBatch.rect(x-gap,sy-gap,x+length+gap,sy+em+gap,0xcb19152b.toInt(),crit)
                         val before=if(BuildConfig.DEBUG) vkFgBatch.count else 0
                         vkFgBatch.text(gAtlas,status,x,sy,em,0xffefe0cc.toInt(),crit)
@@ -6236,6 +6241,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                             road.roots?.takeIf{it.dead}?.bar(vkFgBatch,gAtlas,gap,rt,rwid,rh)
                             roadTarget=RoadTarget(road,controlsGeneration,gap,rt,rwid,rh)
                         }
+                        roadTarget?.let { noticeSpace?.reserve(it.left,it.top,it.left+it.w,it.bottom) }
                     }
                 }
                 if(BuildConfig.NIGHTFALL && !stepBusy && campAction==null && !menuGate.open && atPlayerCamera()) {

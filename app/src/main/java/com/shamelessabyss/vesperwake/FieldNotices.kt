@@ -33,6 +33,7 @@ internal class FieldNotices(private val host:View) {
     private val reader=host.context.getSystemService(AccessibilityManager::class.java)
     private val log=FieldNoticesLog()
     private val ink=FieldNoticesArt()
+    val space=FieldNoticeSpace()
     private var duration=2600
     private var opacity=100
     private var previousNote:SeamNote?=null
@@ -60,6 +61,8 @@ internal class FieldNotices(private val host:View) {
     fun present(world:UUID?,seed:Long,road:WaterRoad?,tick:Long,
                 earth:Int,moss:Int,lumen:Int,stone:Int,seam:SeamNote?) {
         val prior=log.visible
+        if(space.publish() && prior!=null && opacity>0 &&
+            SystemClock.uptimeMillis()-prior.time<duration)host.invalidate()
         val p=road?.scenery?.p
         if(road==null || road.session<=0 || tick<0L ||
             road.expedition && (p==null || p.size!=28 || p[0]!=RootsPanel.QUERY)) {
@@ -135,7 +138,7 @@ internal class FieldNotices(private val host:View) {
         val alpha=if(motion)minOf(1f,(duration-age)/360f) else 1f
         ink.draw(canvas,layout,line,host.resources.displayMetrics.density,
             host.resources.configuration.fontScale,alpha*opacity*.01f,
-            if(motion)(1f-age/180f).coerceIn(0f,1f) else 0f)
+            if(motion)(1f-age/180f).coerceIn(0f,1f) else 0f,space)
         if(motion && (age<180 || age>=duration-tail))host.postInvalidateOnAnimation()
         else if(fadeAt!=line.time+duration-tail) {
             fadeAt=line.time+duration-tail

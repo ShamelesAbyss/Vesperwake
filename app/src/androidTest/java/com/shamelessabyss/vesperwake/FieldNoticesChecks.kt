@@ -3,6 +3,7 @@ package com.shamelessabyss.vesperwake
 
 import com.shamelessabyss.vesperwake.core.NightBox
 import com.shamelessabyss.vesperwake.core.MineResult
+import com.shamelessabyss.vesperwake.core.adjusted
 import com.shamelessabyss.vesperwake.core.nightLayout
 import com.shamelessabyss.vesperwake.core.overlaps
 import java.nio.ByteBuffer
@@ -71,6 +72,7 @@ internal object FieldNoticesChecks {
         check(n.history().size==FieldNoticesLog.LIMIT)
         check(n.encode().length<2048)
         workshopNotes(world)
+        presentedHud()
 
         for((w,h) in listOf(320 to 560,360 to 760,740 to 320,440 to 450,720 to 700,1344 to 700))
         for(mirror in listOf(false,true))for(lower in listOf(false,true)) {
@@ -84,6 +86,67 @@ internal object FieldNoticesChecks {
             check(moved.noticeSpace(145,38)?.overlaps(box)!=true)
             check(deck.noticeSpace(w,38)==null)
         }
+    }
+
+    private fun presentedHud() {
+        // Compact API 37, 541 x 1036 playable area, 100 px above it.
+        // Shelter complete used to cover the second and third field actions.
+        val deck=nightLayout(541,1036,1.3125f,false,false,100)
+        val seal=checkNotNull(deck.noticeSpace(243,51))
+        check(seal==NightBox(149,143,243,51))
+        val scene=FieldNoticeSpace()
+        fun stage() {
+            scene.begin(541,1036)
+            scene.reserve(5.25f,141.75f,383.25f,204.75f) // Trail + actions
+            scene.reserve(27f,204.75f,514f,229f) // return-point status
+        }
+        stage()
+        check(scene.publish() && scene.blocks(seal))
+        val safe=checkNotNull(deck.noticeSpace(243,51,scene))
+        check(safe.y>229 && !scene.blocks(safe) && deck.boxes.none(safe::overlaps))
+        stage()
+        check(!scene.publish())
+        scene.begin(541,1036)
+        scene.reserve(0f,0f,541f,450f)
+        check(!scene.blocks(safe)) // an unpresented draft cannot dislodge a live notice
+        check(scene.publish() && deck.noticeSpace(243,51,scene)==null)
+        scene.begin(541,1036)
+        check(scene.publish() && deck.noticeSpace(243,51,scene)==seal)
+
+        for((w,h) in listOf(320 to 560,740 to 320,440 to 450,720 to 700,1344 to 700))
+        for(mirror in listOf(false,true))for(lower in listOf(false,true))for(scale in listOf(100,135)) {
+            val layout=nightLayout(w,h,1f,lower,mirror,scale)
+            check(layout.noticeSpace(145,38,scene)==null || scene.matches(layout))
+            val top=if(layout.upper)2f*layout.unit+12f else layout.unit+8f
+            for(rows in 1..3) {
+                scene.begin(w,h)
+                scene.reserve(4f,top,292f,top+48f*rows)
+                scene.reserve(w-107f,top,w-4f,top+61f)
+                scene.publish()
+                val box=layout.noticeSpace(145,38,scene)
+                if(h>=560 && w>=720)checkNotNull(box)
+                if(box!=null) {
+                    check(!scene.blocks(box) && layout.boxes.none(box::overlaps))
+                    check(box.y+box.h<=h*2/5 && box.x>=0 && box.x+box.w<=w)
+                }
+            }
+        }
+        // A real editor move puts Jump at the preferred location.
+        stage()
+        scene.publish()
+        val moved=deck.adjusted(5,safe.x+120,safe.y+32,64,63)
+        check(moved!==deck && moved.boxes[5].overlaps(safe))
+        val shifted=checkNotNull(moved.noticeSpace(243,51,scene))
+        check(moved.boxes.none(shifted::overlaps) && !scene.blocks(shifted))
+        val log=FieldNoticesLog()
+        log.bind(null,541,23,1,null)
+        log.read(1,100,100,0,0,0,0,0,0,false)
+        log.event(FieldItem.SHELTER,23,150)
+        check(log.visible?.text=="Shelter complete")
+        log.read(2,200,100,1,0,0,0,0,0,true)
+        log.event(FieldItem.RECIPE,23,250)
+        check(log.visible==null && log.history().first()=="New recipe")
+        println("FIELD_NOTICE_SPACE_PASS compact $seal -> $safe remapped $shifted")
     }
 
     private fun workshopNotes(world:UUID) {
