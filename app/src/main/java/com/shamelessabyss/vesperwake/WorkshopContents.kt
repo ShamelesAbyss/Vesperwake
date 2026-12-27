@@ -21,6 +21,7 @@ internal fun workshopContent(context:Context,snapshot:BackpackCatalog.Snapshot,
                              suggestSwitchbackQuantity:Boolean=false,
                              minerals:MineralStock?=null,
                              onMineral:((Int)->Unit)?=null,
+                             vaultTool:VaultTool?=null,
                              onCraft:(BackpackCatalog.Plan,Int)->Unit):ScrollView {
     fun tileName(t:Tile)=t.name.lowercase().replaceFirstChar{it.uppercase()}
     fun dp(n:Int)=(context.resources.displayMetrics.density*n+.5f).toInt()
@@ -37,6 +38,7 @@ internal fun workshopContent(context:Context,snapshot:BackpackCatalog.Snapshot,
     val switchbackQuantity=if(suggestSwitchbackQuantity) SwitchbackPacking.read(snapshot)
         .takeIf { it.stoneMissing>1 && it.canPressMissingNow && it.pressBatchesForMissing>1 }
         ?.pressBatchesForMissing else null
+    var onFilter:((CheckBox)->Unit)?=null
     if(readyCount in 1 until total) {
         layout.addView(CheckBox(context).apply {
             text="Ready recipes only ($readyCount of $total)"
@@ -46,6 +48,7 @@ internal fun workshopContent(context:Context,snapshot:BackpackCatalog.Snapshot,
             buttonTintList=ColorStateList.valueOf(FieldworkSkin.amber)
             setOnCheckedChangeListener { _,checked ->
                 unavailable.forEach { it.visibility=if(checked) View.GONE else View.VISIBLE }
+                onFilter?.invoke(this)
             }
         })
     } else {
@@ -192,6 +195,9 @@ internal fun workshopContent(context:Context,snapshot:BackpackCatalog.Snapshot,
             textSize=15f
             FieldworkSkin.recipeBody(this)
         })
+        val target=vaultTool?.target(minerals)
+        var destination=heading
+        var shortcut="Mineral tools · ${minerals.tool}"
         for(tool in tools) {
             val missing=tool.missing(minerals)
             val status=if(missing.isEmpty())"Ready to craft" else "Missing $missing"
@@ -202,6 +208,14 @@ internal fun workshopContent(context:Context,snapshot:BackpackCatalog.Snapshot,
                     textSize=15f
                     setPadding(0,dp(10),0,0)
                     FieldworkSkin.recipeBody(this)
+                    if(tool==target) {
+                        val goal=vaultTool.goal.title
+                        val step=if(tool==vaultTool.goal)tool.title else "${tool.title} to mine copper for $goal"
+                        shortcut="Vault · $step\n$status"
+                        text="$step\n$text"
+                        ViewCompat.setAccessibilityHeading(this,true)
+                        destination=this
+                    }
                 })
                 addView(Button(context).apply {
                     text="Craft ${tool.title} (${tool.cost} ${tool.ingredient} + ${tool.stone} Stone)"
@@ -217,14 +231,23 @@ internal fun workshopContent(context:Context,snapshot:BackpackCatalog.Snapshot,
         }
         // A reachable shortcut on compact displays. Moving focus never crafts or changes the filter.
         layout.addView(Button(context).apply {
-            text="Mineral tools · ${minerals.tool}"
+            text=shortcut
             isAllCaps=false
             FieldworkSkin.craftButton(this)
+            // If this recipe is hidden, let the player return to the
+            // checkbox and choose whether to show unavailable recipes.
+            var anchor:TextView=destination
+            if(target!=null)onFilter={ filter ->
+                val hidden=(destination.parent as View).visibility==View.GONE
+                anchor=if(hidden)filter else destination
+                text=if(hidden)"Vault · Uncheck Ready recipes only to see ${target.title}" else shortcut
+            }
             setOnClickListener {
                 val scroll=layout.parent as? ScrollView ?: return@setOnClickListener
-                heading.isFocusableInTouchMode=true
-                heading.requestFocus()
-                scroll.scrollTo(0,heading.top)
+                anchor.isFocusableInTouchMode=true
+                anchor.requestFocus()
+                val card=anchor.parent as View
+                scroll.scrollTo(0,anchor.top+if(card===layout)0 else card.top)
             }
         },if(receipt==null)1 else 2)
     }

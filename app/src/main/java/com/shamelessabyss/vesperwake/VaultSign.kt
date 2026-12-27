@@ -1,9 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 package com.shamelessabyss.vesperwake
 
+/** A lit, fully excavated cache can point at a recipe. Carry no vault
+ * address, claim revision or authorization into the paused Workshop. */
+internal class VaultTool(val goal:MineralTool,private val tier:Int) {
+    fun target(stock:MineralStock):MineralTool? {
+        if(stock.tier!=tier || stock.owned(goal))return null
+        // The knife lets us mine the missing copper. It is never a cost
+        // of the pick, and someone already carrying the ore can skip it.
+        if(goal==MineralTool.PICK && tier==0 && stock.copper<goal.cost)return MineralTool.KNIFE
+        return goal
+    }
+}
+
 /** One exposed anchor. The native page never describes a buried coordinate. */
 internal class VaultSign private constructor(
-    val art:Drystone,val revision:Int,val verb:Int,val hint:String,val reward:String
+    val art:Drystone,val revision:Int,val verb:Int,val hint:String,val reward:String,val tool:VaultTool?
 ) {
     companion object {
         const val PAGE=104
@@ -25,6 +37,7 @@ internal class VaultSign private constructor(
             if(stage==4 && p[12]<p[10] || stage==7 && p[12]>=p[10])return null
             val name=materials[p[2]-1]
             val reward="+${p[11]} $name"
+            val tool=if(stage==7)VaultTool(MineralTool.entries[p[10]-1],p[12]) else null
             val hint=when(stage) {
                 1 -> "Cairn   /   Dig beneath it for $name"
                 2 -> "Vault   /   Mine both seal stones"
@@ -32,10 +45,10 @@ internal class VaultSign private constructor(
                 4 -> "Interact   /   Collect $reward"
                 5 -> "Pouch full   /   Make room for $name"
                 6 -> "Vault emptied"
-                7 -> "Vault   /   Upgrade to tool tier ${p[10]}"
+                7 -> "Vault   /   Workshop → ${checkNotNull(tool).goal.title} · Tier ${p[10]}"
                 else -> "Vault   /   Stand on dry ground on foot"
             }
-            return VaultSign(Drystone(p[8],p[9],p[2],stage),p[1],p[3],hint,reward)
+            return VaultSign(Drystone(p[8],p[9],p[2],stage),p[1],p[3],hint,reward,tool)
         }
     }
 }

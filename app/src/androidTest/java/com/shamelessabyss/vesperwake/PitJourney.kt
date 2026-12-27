@@ -108,11 +108,14 @@ internal object PitJourney {
                 return stock[3]
             }
             val stock=stone()
+            val mined=checkNotNull(rt.worldEncode())
+            var latest=byteArrayOf()
             repeat(2){
                 step()
                 check(rt.worldPlace(sid,meta[0],38,16,3)==0)
                 check(stone()==stock-1)
                 val restored=checkNotNull(rt.worldEncode())
+                latest=restored
                 check(restored.sliceArray(42..45).contentEquals(byteArrayOf(0,0,0,6)))
                 check(HeroIdentity.binding(DataInputStream(restored.inputStream()))==binding)
                 runner.runOnMainSync { rt.close() }
@@ -125,8 +128,10 @@ internal object PitJourney {
                 check(stone()==stock)
                 check(rt.worldMineralState(ore) && ore.contentEquals(intArrayOf(1,0,1,0)))
             }
+            VeinRecoveryJourney.verify(runner,rt,mined,latest)
             return "PIT_JNI_PASS seed=142 floor=17 timber=12,8 stone=12,10 ticks=8 copper=1 cold=1\n"+
-                "VEIN_JNI_PASS two_refills=2 copper=1 stone_return=2 hero=bound cold=2"
+                "VEIN_JNI_PASS two_refills=2 copper=1 stone_return=2 hero=bound cold=2\n"+
+                "VEIN_RECOVERY_JNI_PASS seed=142 read_only=1 consent=1 files_unchanged=2"
         } finally {
             runner.runOnMainSync { rt.close() }
         }

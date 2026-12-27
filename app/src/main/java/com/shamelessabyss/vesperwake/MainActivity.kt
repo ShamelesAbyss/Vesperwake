@@ -438,6 +438,7 @@ class MainActivity : Activity(), MenuSaveOwner {
                     suggestSwitchbackQuantity=suggestSwitchbackQuantity &&
                         workshopPlan==BackpackCatalog.Plan.PRESS_STONE,
                     minerals=MineralStock.read(owner.readMineralState(),snapshot.material(Tile.STONE)?.count ?: -1),
+                    vaultTool=if(workshopPlan==null)owner.workshopVaultTool() else null,
                     onMineral={ recipe ->
                         val source=workshopSource
                         if(source!=null && dialog===source && source.isShowing) {
@@ -3313,6 +3314,16 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 deliver(stores)
             } }
         }
+    }
+
+    // Only the visible, light-gated VLT1 tool hint crosses into the menu.
+    fun workshopVaultTool():VaultTool? {
+        val frame=latest ?: return null
+        val road=frame.road ?: return null
+        if(!active || !menuGate.open || nativeWorldSessionId<=0 || road.session!=nativeWorldSessionId ||
+            !road.expedition || road.duel || road.fighting || road.roots?.dead!=false || road.roots.open ||
+            frame.exhausted || frame.bell?.site!=null || !atPlayerCamera() || lumenOverlay.isOpen)return null
+        return frame.vault?.tool
     }
 
     fun packRoad():WaterRoad?=latest?.road?.takeIf { it.session==nativeWorldSessionId && it.roots!=null }
