@@ -12,43 +12,101 @@ inline unsigned grain(unsigned n) noexcept {
     return n^(n>>16);
 }
 
-// Sparse lines of wind in the high cold. The flakes use the game clock
-// and drift in world space. Frozen presentation stops both components.
+// Keep the integral band and its sub-pixel offset separate. A camera
+// reversing across x=0, or visiting a distant negative column, must see
+// precisely the same grains on both sides of every shared edge.
+struct Drift {
+    int first;
+    double offset;
+    // Width can change mid-pan on a foldable. Anchor a real-valued
+    // column to the player, changing only the projection around it.
+    Drift(double center,float width,float step) noexcept :
+        first(int(std::floor(center-.5*width/step))),
+        offset((double(first)-center)+.5*width/step) {}
+    float edge(int i,float step) const noexcept {return float(i+offset)*step;}
+};
+
+// Both regions see the same distant divide at a seam. Fade its
+// pigment to zero where even the lowest valley covers the view, so
+// the hidden part costs no fill and a crossfade reveals no hard edge.
+template<class S> void divide(S& s,float valley,Ink rim,Ink foot) noexcept {
+    const float step=std::max(s.w/62,s.u*.48f);
+    const float low=s.base-valley*s.u;
+    const Drift x(.09*s.eye+31,s.w,step);
+    for(int i=0;i<63;++i) {
+        const unsigned k=unsigned(x.first+i);
+        const auto a=grain((k>>3)^s.seed),b=grain(((k+8u)>>3)^s.seed);
+        const float h=(a&15u)*(8-(k&7u))+(b&15u)*(k&7u);
+        const float top=s.base-s.u*(5.1f+h*.035f+float((a>>(k&7u))&3u)*.17f);
+        s.wash(x.edge(i,step),top,x.edge(i+1,step),low,rim,foot);
+    }
+}
+
+// Four interlocking glacial ridges cut from a shared valley floor.
+// The lee face is indigo. Fingers of snow descend along a steeper fault
+// than the outer rock, with a narrow return of reflected blue below.
 template<class S> void peaks(S& s) noexcept {
     s.moon();
     s.wind();
     const float w=s.w,d=s.u;
-    const float stride=std::max(w*.31f,d*9.1f);
-    const float shift=s.eye*.10f*d/stride+float(s.seed%101)/101;
-    const int start=int(std::floor(shift));
-    const Ink shadow=s.lit(0xff212853,0xff435981);
-    const Ink ice=s.lit(0xff446798,0xff6994b3);
-    const Ink snow=s.lit(0xff90c4df,0xffddf5fb);
-    for(int i=0;i<5;i++){
-        const unsigned key=grain(unsigned(start+i)^s.seed);
-        const float x=(start+i-shift)*stride;
-        const float scale=(7.8f+(key%13)*.48f)*d;
-        const float top=s.base-scale;
-        if(x+stride<0 || x-stride>s.w) continue;
-        const float tilt=(key&1 ? -.24f:.24f)*stride;
-        for(int j=0;j<25;j++){
-            const float f=(j+.5f)/25;
-            const float center=x+tilt*(1-f);
-            const float y=top+j*scale/25;
-            const float tooth=float((key>>(j%16))&3u)*d*.11f;
-            const float span=stride*(.048f+f*.99f)+tooth;
-            const float ridge=center+stride*f*.18f-tooth;
-            s.bar(center-span,y,ridge,y+scale/25,ice);
-            s.bar(ridge,y,center+span,y+scale/25,shadow);
-            if(j<12){
-                const float a=std::min(1.f,j*.110f);
-                s.bar(center-span,y,ridge-span*a,y+scale/25,snow);
-                s.bar(ridge-span*(1-a)*.28f,y,ridge,y+scale/25,snow);
-                if(j<6) s.bar(ridge,y,center+span,y+scale/25,0xffa6ccdf);
-            }
+    divide(s,3.96f,s.wet(s.lit(0xae393966,0xb97a8fac),0xb349597d),0x0078c8d9);
+    constexpr unsigned char skyline[][32]={
+        {0,1,2,4,5,4,6,7,9,12,13,14,17,18,20,19,17,15,14,10,9,10,9,6,5,3,4,5,4,3,2,1},
+        {0,2,4,3,4,7,9,12,14,13,12,8,7,8,10,11,14,15,18,19,20,17,13,11,9,7,5,4,4,2,2,1},
+        {0,2,3,5,7,11,14,15,18,20,18,16,15,16,13,12,10,11,9,7,5,6,8,9,8,6,4,3,3,2,1,1},
+        {0,1,4,5,7,10,9,10,12,13,13,15,16,18,18,16,17,16,16,19,20,17,16,12,10,11,10,8,5,3,1,1}
+    };
+    constexpr int crest[]={14,20,9,20};
+    const Ink ice=s.wet(s.lit(0xff354374,0xff6389ab),0xff41597a);
+    const Ink blue=s.wet(s.lit(0xff252952,0xff425581),0xff2f415e);
+    const Ink foot=s.wet(s.lit(0xff464479,0xff7097b4),0xff5e7492);
+    const Ink snow=s.wet(s.lit(0xff89c2de,0xffeefbff),0xffa3bfd2);
+    const Ink shelf=s.wet(s.lit(0xff5976ab,0xffa6d9f0),0xff7192b5);
+    // Upper bound 791 records with moon, wind, 63 far columns, 3*133
+    // ice strokes, 2 washes, 69+52 foothill strokes, 66 flakes and vapor.
+    const float step=std::max(w/132,d*.245f);
+    const Drift drift(.39*s.eye+64+(s.seed&31u),w,step);
+    unsigned key=0;
+    for(int i=0;i<133;++i) {
+        const unsigned col=unsigned(drift.first+i);
+        if(i==0 || (col&31u)==0)key=grain((col>>5)^s.seed);
+        const int style=key&3u;
+        const bool flip=(key&4u)!=0;
+        const int j=int(col&31u)^(flip?31:0);
+        const float scale=d*(.27f+float((key>>4)&15u)*.012f);
+        const float rise=skyline[style][j]*scale;
+        const float top=s.base-3.96f*d-rise;
+        const float x=drift.edge(i,step),right=drift.edge(i+1,step);
+        const int edge=flip?crest[style]-j:j-crest[style];
+        const bool face=edge<0;
+        const bool shoulder=(style==1 && j<12) || (style==3 && j<16);
+        const bool lit=shoulder ? (j<(style==1?8:14))!=flip : face;
+        s.wash(x,top,right,s.base,lit?ice:blue,foot);
+        if (rise<2.65f*d)continue;
+        const float tooth=float((key>>(j&15))&3u)*.12f*d;
+        const float length=(rise-2.65f*d)*(lit?.64f:.34f)+tooth;
+        const float split=std::max(0.f,1.f-std::abs(edge+2)*.21f);
+        const float iceLine=top+length+split*1.68f*d;
+        s.wash(x,top,right,iceLine,lit?snow:shelf,lit?shelf:ice);
+        if (std::abs(edge)<7 || tooth>.30f*d) {
+            const float cleft=iceLine+.21f*d+tooth;
+            s.wash(x,cleft,right,cleft+length*.46f+tooth,lit?shelf:ice,lit?ice:blue);
         }
     }
-    s.wash(0,s.base-4.82f*d,s.w,s.base,0x009fe6ec,0xbea1dbe1);
+    s.wash(0,s.base-6.2f*d,s.w,s.base,0x009fe6ec,s.wet(0xe088c7df,0xe09db5c4));
+    // The closer foothills scroll faster and cut the hanging mist.
+    const Ink flank=s.wet(s.lit(0xff2a315e,0xff577193),0xff3f5877);
+    const float chip=std::max(s.w/68,d*.58f);
+    const Drift slide(.46*s.eye+26,w,chip);
+    for(int i=0;i<69;++i) {
+        const unsigned k=unsigned(slide.first+i);
+        const auto a=grain((k>>3)^s.seed^113u),b=grain(((k+8u)>>3)^s.seed^113u);
+        const float wave=(a&7u)*(8-(k&7u))+(b&7u)*(k&7u);
+        const float y=s.base-d*(.62f+wave*.062f+((a>>(k&7u))&3u)*.078f);
+        const float x=slide.edge(i,chip),right=slide.edge(i+1,chip);
+        s.wash(x,y,right,s.base,(a&7u)<(b&7u) ? flank : blue,0xff3b5073);
+        if((k&3u)!=1) s.bar(x,y,right,y+(.055f+((a>>(k&7u))&3u)*.041f)*d,shelf);
+    }
     s.wash(0,s.base,s.w,s.h,0xff3b5073,0xff1a1f40);
     for(unsigned i=0;i<66;++i){
         const unsigned key=grain(s.seed+i*787u);
@@ -61,47 +119,138 @@ template<class S> void peaks(S& s) noexcept {
     }
 }
 
+// View through a wind-carved lintel. Each row describes the outside
+// edges of the rock, plus the actual air between the piers. No sky-color
+// cutouts: the far ridge, moon and other climate can show through it.
 template<class S> void mesa(S& s) noexcept {
     s.moon();
     const float w=s.w,d=s.u;
-    const float stride=std::max(w*.42f,11.5f*d);
-    const float shift=s.eye*.18f*d/stride+float(s.seed%101)/101;
-    const int start=int(std::floor(shift));
-    for(int i=0;i<4;i++){
-        const unsigned key=grain(unsigned(start+i)^s.seed);
-        const float x=(start+i-shift)*stride;
-        const float mass=(4.8f+(key%12)*.46f)*d;
+    const Ink stone=s.wet(s.lit(0xff61395e,0xffb95749),0xff764859);
+    const Ink edge=s.wet(s.lit(0xff945061,0xffed9056),0xff996166);
+    const Ink rim=s.wet(s.lit(0xffcf806a,0xffffcd78),0xffbd8881);
+    const Ink shadow=s.wet(s.lit(0xff332544,0xff793655),0xff493154);
+    const Ink dark=s.wet(s.lit(0xff221d38,0xff522644),0xff342748);
+    const Ink fault=s.wet(s.lit(0xff452443,0xff99384a),0xff5e3750);
+    const Ink rust=s.wet(s.lit(0xff7f3f5c,0xffcd684b),0xff885769);
+    divide(s,2.1f,s.wet(s.lit(0x8f4e2c5c,0x97ae5164),0x9f505080),0x00b75d54);
+    constexpr unsigned char arch[][4]={
+        {7,0,0,14},{6,0,0,16},{6,0,0,22},{5,0,0,32},
+        {6,0,0,38},{5,0,0,41},{5,19,26,40},{6,16,30,41},
+        {5,14,33,42},{4,14,34,41},{4,12,35,42},{3,12,36,44},
+        {3,11,36,43},{2,12,36,44},{2,13,35,45},{1,14,35,45},
+        {1,15,34,46},{0,17,32,47},{0,19,30,47},{0,21,27,48}
+    };
+    // Even with three full formations of 112 strokes each the moon,
+    // far hills, dust, dunes and vapor together keep the view below 800.
+    const float stride=std::max(w*.48f,11.5f*d);
+    const Drift shift(.012*s.eye+1+double(s.seed%101)/101.,w,stride);
+    for(int i=0;i<4;++i) {
+        const auto id=unsigned(shift.first+i);
+        const unsigned key=grain(id^s.seed);
+        const float x=shift.edge(i,stride);
+        // A formation is always wholly out of view before its cell
+        // leaves the iteration span, including on very narrow screens.
+        // At most 2.084 strides visible plus .52 * .875 on either
+        // side. Four centers span three strides, so at most three draw.
+        const float span=stride*(.70f+(key%8)*.025f);
+        if(x+span*.52f<0 || x-span*.52f>=w)continue;
+        const bool bridge=((id+s.seed)&1u)==0;
+        const float mass=((bridge?9.f:7.3f)+(key%13)*.26f)*d;
         const float crown=s.base-mass;
-        for(int j=0;j<14;j++){
-            const float y=crown+j*mass/14;
-            const float wear=((key>>j)&3u)*.25f*d;
-            const float span=stride*(.17f+.0016f*j*j)+wear;
-            const float l=x-span, r=x+span;
-            s.bar(l,y,r,y+mass/14,j%3==0?0xff91445b:0xffad5354);
-            s.bar(l,y,x-.49f*span,y+mass/14,j%3==0?0xffbc6353:0xffdc875a);
-            s.bar(x+span*.61f,y,r,y+mass/14,0xff773b58);
-            if(j==0 || j==4 || j==7)
-                s.bar(l-d*.29f,y,r+d*.29f,y+d*.16f,0xffedb26b);
+        const float dy=mass/20.f;
+        if(bridge) {
+            const bool reverse=(key&32u)!=0;
+            for(int j=0;j<20;j++) {
+                const auto& line=arch[j];
+                const float y=crown+j*dy, bottom=crown+(j+1)*dy;
+                const auto cut=[&](int side) {
+                    const float position=reverse?48-line[3-side]:line[side];
+                    return x+(position-24.f)*(span/48.f);
+                };
+                const float l=cut(0),r=cut(3);
+                const float ledge=span*(.046f+.013f*float((key>>(j%16))&3u));
+                const bool shelf=j==0 || j==3 || j==6 || j==12;
+                const Ink face=shelf ? edge : j==4 || j==8 ? fault : stone;
+                const Ink inside=j==6 || j==7 ? dark : shadow;
+                if(j<6) {
+                    const float split=l+(r-l)*(.19f+.05f*(j%3));
+                    s.bar(l,y,split,bottom,shelf?rim:edge);
+                    s.wash(split,y,r-ledge,bottom,shelf ? rim : stone,face);
+                    s.bar(r-ledge,y,r,bottom,shadow);
+                    if (shelf) s.bar(l,y,r,y+.14f*d,rim);
+                    if (j>=2) {
+                        const float seam=l+(r-l)*.64f;
+                        s.bar(seam,y,seam+.12f*ledge,bottom,j==5 ? shadow : fault);
+                        s.bar(seam-.42f*ledge,y+.64f*dy,seam,bottom,stone);
+                    }
+                } else {
+                    const float a=cut(1),b=cut(2);
+                    const float ridge=std::min(l+ledge,a);
+                    s.bar(l,y,ridge,bottom,shelf?rim:edge);
+                    const float seam=std::max(ridge,a-.55f*ledge);
+                    s.wash(ridge,y,seam,bottom,face,j==6 ? shadow : stone);
+                    s.bar(seam,y,a,bottom,dark);
+                    s.wash(b,y,b+.35f*ledge,bottom,j<9 ? shadow : rust,inside);
+                    s.bar(b+.35f*ledge,y,r-ledge,bottom,inside);
+                    s.bar(r-ledge,y,r,bottom,dark);
+                }
+            }
+        } else {
+            // One tall butte and a smaller detached chimney. The top
+            // shelf juts beyond the softer rock directly underneath.
+            const bool west=(key&16u)!=0;
+            for(int k=0;k<2;++k) {
+                const int layers=k?11:16;
+                const float height=k ? mass*(.54f+.04f*(key%7)) : mass;
+                const float center=x+span*((west!=bool(k))?-.23f:.23f);
+                const float top=s.base-height;
+                const int saddle=3+int((key>>4)&3u);
+                for(int j=0;j<layers;++j) {
+                    const float t=float(j)/layers;
+                    const float y=top+height*t, bottom=top+height*((j+1.f)/layers);
+                    const float wear=.008f*((key>>j)&3u);
+                    const float spread=span*((k?.032f:.113f)+wear+.14f*t*t+(j<2?.021f:0.f));
+                    const float lean=(west?-1.f:1.f)*.028f*span*t;
+                    const float left=center-spread+lean,right=center+spread+lean;
+                    const float split=center+spread*(.032f*((key>>j)&7u)-.31f);
+                    const bool shelf=j==0 || j==saddle || j==9;
+                    const bool cleft=j==2 || j==saddle+1;
+                    const float seam=right-.30f*spread;
+                    s.wash(left,y,split,bottom,j==0 ? rim : cleft ? rust : edge,
+                           cleft ? stone : shelf ? rust : edge);
+                    s.wash(split,y,seam,bottom,shelf ? rust : stone,cleft ? shadow : stone);
+                    s.bar(seam,y,right,bottom,cleft ? dark : shadow);
+                    if(shelf) s.bar(left,y,seam,y+.12f*d,rim);
+                    // Broken erosion channels under the cap rock.
+                    if(!k && j>=2 && j<9) {
+                        const float chink=split+.17f*spread+span*wear;
+                        s.bar(chink,y,chink+.16f*spread,cleft ? y+.08f*d : bottom,fault);
+                        if (!shelf && wear>.009f)
+                            s.bar(left,y+.14f*d,left+.30f*spread,y+.22f*d,cleft ? fault : rim);
+                    }
+                }
+            }
         }
-        if(key%3==0)continue;
-        const float spur=x+stride*.39f;
-        s.wash(spur-d*.49f,crown+d,spur+d*.48f,s.base,0xff984452,0xff612f57);
-        s.bar(spur-d*.77f,crown+d,spur+d*.78f,crown+1.28f*d,0xfff9b76e);
     }
+    s.wash(0,s.base-5.6f*d,s.w,s.base,0x00e68c54,s.wet(0xb3e08758,0xa28f7382));
     for(unsigned j=0;j<2;j++) {
         const float step=std::max(s.w/62,d*.53f);
-        const float travel=s.eye*(.25f+.14f*j)*d/step;
-        const int first=int(std::floor(travel));
-        for(int i=0;i<64;i++){
-            const float x=(first+i-travel)*step;
-            const float phase=(first+i)*.132f+float(s.seed%71)+j*2;
-            const float top=s.base-d*(3.17f-1.59f*j+1.13f*std::sin(phase));
-            const float next=(first+i+1-travel)*step;
-            s.wash(x,top,next,s.base+d*1.3f,j?0xffa44f53:0xffda825b,j?0xff582e50:0xff883f55);
-            s.bar(x,top,next,top+.097f*d,j?0xffe78c53:0xffffd792);
+        const Drift travel((.47+.26*j)*s.eye+30,w,step);
+        for(int i=0;i<63;i++){
+            const float x=travel.edge(i,step);
+            const unsigned k=unsigned(travel.first+i);
+            const float f=(k&31u)/32.f;
+            const unsigned key=grain((k>>5)^s.seed^(j*129u));
+            const float peak=.31f+.025f*(key%15);
+            const float ramp=f<peak?f/peak:(1.f-f)/(1.f-peak);
+            const float ripple=ramp*ramp*(3.f-2.f*ramp);
+            const float top=s.base-d*(2.1f-1.73f*j+(.8f+.11f*((key>>8)%15))*ripple);
+            const float next=travel.edge(i+1,step);
+            s.wash(x,top,next,s.base+d*1.3f,j?stone:edge,j?dark:shadow);
+            if(!j || ramp>.59f)s.bar(x,top,next,top+.112f*d,j?edge:rim);
         }
     }
-    s.wash(0,s.base+d*1.3f,s.w,s.h,0xff582e50,0xff271b38);
+    s.wash(0,s.base+d*1.3f,s.w,s.h,dark,0xff271b38);
     for(unsigned i=0;i<26;i++) {
         const unsigned key=grain(i^s.seed);
         const float travel=(key%157)*.00636943f+s.t*.31830989f-s.eye*.21f*d/s.w;
