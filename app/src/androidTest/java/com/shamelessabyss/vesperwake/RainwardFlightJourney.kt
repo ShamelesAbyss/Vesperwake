@@ -29,6 +29,8 @@ internal object RainwardFlightJourney {
                 repeat(route.afterReopen - 150) { run.tick() }
                 val landed = run.page()
                 check(landed[1] == 2)
+                val mark = checkNotNull(FlightReading.read(landed))
+                check("Feeding" in mark.heading && "Windgrass" in mark.detail && mark.progress == 1f)
                 run.verifyActor(landed, route)
                 run.verifySite(landed, route)
             }
@@ -72,6 +74,10 @@ internal object RainwardFlightJourney {
             }
             check(p.slice(2..8) == listOf(r.species, r.origin, 11, r.homeX, r.homeY, r.siteX, r.siteY))
             check(p[11] == r.food && p[13] in 5..12 && (14..27).all { p[it] == 0 })
+            val mark = checkNotNull(FlightReading.read(p))
+            check(mark.owl == (r.species == 28))
+            check(mark.west == (if (phase == 3) r.homeX < r.siteX else r.homeX > r.siteX))
+            check(mark.progress in 0f..1f && "Windgrass" in mark.detail)
             if (t == r.start) check(p[13] == r.origin)
             if (p[13] == 11) crossed = true
             if (t == r.landing) run.verifySite(p, r)
