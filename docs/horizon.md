@@ -26,6 +26,8 @@ Both lamps belong to the world. Mining either reclaims one Lumen and breaks the 
 
 This is a fixed crop on software Vulkan with game terrain and Kotlin ornament, a reference backdrop and no actors. Frames 1–5 use reopened Tiny 12 saves from the walking route. The Hero reached the arch at tick 17,961 with six Lumen and had five after reclaim. Frame 6 adds a simulated Saint seal to the lit room for comparison. The peak of 134 counts the relief only. The ambient light field, terrain and existing lamp glyphs render separately.
 
+On the [Android 15 development run](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52104819501), the native journey on Tiny 142 reached floor 76. One lamp placed by hand and one in Build reduced six Lumen to four. A fresh session still held four. Mining one lamp returned the fifth. The native checks read the room and the stock. The screenshot above is the separate Tiny 12 host replay.
+
 ## Recover a builder’s drawing
 
 After the map records a visit, see **Journal → Discoveries → Places found** for the name. Open **Pack → Build → Plans**. The folio recovers the drawing from the current world’s existing discovery record, even after traveling away. **Aim** lets you reuse the design anywhere. Copying a drawing transfers geometry alone. It cannot record a visit, reveal a new address or start a refuge.

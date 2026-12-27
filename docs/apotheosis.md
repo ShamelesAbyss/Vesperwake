@@ -284,7 +284,9 @@ Keep this branch isolated from Starweave and Drystone qualification. The correct
 
 - [Horizon #221](https://github.com/ShamelesAbyss/Vesperwake/pull/221) passed 37 checks. Read [the gallery and route ledger](horizon.md) for the distinction between scenic families and the nine real destinations.
 - [Mason #223](https://github.com/ShamelesAbyss/Vesperwake/pull/223) adds nine recoverable plans. Android 15 verified the walk to Moonfir, one discovery, an unpaid 20-cell drawing and a native cold reopen.
-- [Haven #224](https://github.com/ShamelesAbyss/Vesperwake/pull/224) projects paid cabin changes. ARM64 assembly and lint passed locally. Quay adds a bank balance and links two placed lamps to the Honey Saint. Its Android tape still needs execution. These changes are on development branches.
+- [Haven #224](https://github.com/ShamelesAbyss/Vesperwake/pull/224) projects paid cabin changes. ARM64 assembly and lint passed locally. Quay adds a bank balance and links two placed lamps to the Honey Saint. Mason and Haven passed 35 and 32 checks respectively.
+- [Peal #225](https://github.com/ShamelesAbyss/Vesperwake/pull/225) at `badca5b7` ran the [Android 15 Classic journey](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52104819501). Tiny 142 reached floor 76. The two lamps, cold restart and reclaim reported 6 → 5 → 4 → 4 → 5 Lumen. All 22 capture checksums matched. A separate Bloom capture had the previous bolt in frame. Test change `15868ed0` awaits four native presentations at the held tick with the same pixel thresholds and timeout.
+- The integrated Horizon ARM64 build at `51739c8d` passed 110 local Gradle tasks including release lint (189 warnings, zero errors). This build contains weather and Kinroot. It remains unsigned. The Kinroot upgrade from Hearth must precede the Horizon upgrade from Kinroot.
 
 ## Work continuing
 
