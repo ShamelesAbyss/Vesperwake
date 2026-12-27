@@ -107,7 +107,7 @@ bool illuminate(Q& base,Q* second,const Sky& sky,const strata::Clock& clock,
 inline constexpr unsigned maxFlowers=8;
 template<class Q>
 bool backlight(Q& mark,const Q& sprite,const strata::Clock& clock,int width,int height) noexcept {
-    if (!clock.anchored || width!=396 || height!=156 || sprite.flags!=2u ||
+    if (!clock.anchored || (width!=396 && width!=468) || height!=156 || sprite.flags!=2u ||
         !(sprite.ta==1.f && sprite.ba==1.f && sprite.x1>sprite.x0 && sprite.y1>sprite.y0)) return false;
     const auto matches=[](float uv,float full,int px) {
         return std::abs(uv*full-float(px))<.001f;
@@ -117,7 +117,7 @@ bool backlight(Q& mark,const Q& sprite,const strata::Clock& clock,int width,int 
     if (!matches(sprite.v0,156,y) || !matches(sprite.v1,156,y+22)) return false;
     for (int frame=0;frame<4;++frame) {
         const int x=217+27*frame;
-        if (!matches(sprite.u0,396,x) || !matches(sprite.u1,396,x+24)) continue;
+        if (!matches(sprite.u0,float(width),x) || !matches(sprite.u1,float(width),x+24)) continue;
         const bool ripe=frame>=2;
         const int slot=(rot ? 2 : 0)+(ripe ? 1 : 0);
         mark=sprite;

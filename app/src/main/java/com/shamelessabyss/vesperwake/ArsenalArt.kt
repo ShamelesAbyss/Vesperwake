@@ -76,7 +76,7 @@ internal object ArsenalArt {
     }
 
     fun draw(b:LumenQuadBatch,s:RootsPanel,x:Float,y:Float,scale:Float,left:Boolean,
-             wild:IntArray?,animate:Boolean) {
+             wild:IntArray?,animate:Boolean,fieldRecovery:Int=0) {
         if(s.worn.hasKit(6)) {
             val shield=ArsenalFrames.pose6
             val raised=s.guarding in 1..24
@@ -85,7 +85,13 @@ internal object ArsenalArt {
         }
         val weapon=hand(s.worn) ?: return
         var pose=weapon.first
-        if(animate && wild!=null && wild.size>=15 && wild[0]==0x574c4431 && wild[14] in 1..4) {
+        if(animate && fieldRecovery in 1..20 && wild!=null && wild.size==28 &&
+            wild[0]==0x574c4431 && wild[14]==0) {
+            // Field action has already resolved on Rust's tick. Start at
+            // contact, then return the actual weapon as recovery expires.
+            val release=if(s.worn.hasKit(28)) 12 else 6
+            pose=weapon.frame((24-fieldRecovery*2).coerceAtLeast(release),release)
+        } else if(animate && wild!=null && wild.size>=15 && wild[0]==0x574c4431 && wild[14] in 1..4) {
             val flash=wild[5] ushr 6 and 31
             val dealt=wild[5] ushr 11 and 4095
             val burst=s.castWord ushr 12 and 15

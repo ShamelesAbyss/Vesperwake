@@ -5575,18 +5575,25 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 p.vault?.art?.draw(vkFgBatch,cx,cy,mx,my,u,p.clockTicks,canAnimateField && !weatherMotionReduced)
                 // Binding 1 keeps the same 32 × 48 character and feet anchor.
                 val kit=p.road?.scenery
-                val pose=TrailPose.choose(kit,p.grounded,p.progress>0,p.x!=p.x0,p.clockTicks,canAnimateField)
+                val pose=TrailPose.choose(kit,p.grounded,p.progress>0,p.x!=p.x0,p.clockTicks,canAnimateField,
+                    p.leviathan,p.road?.wild)
+                val faceLeft=pose.facesLeft(playerFacesLeft,p.leviathan)
                 val sFrame=SurveyorAnimation.frame(
                     p.clockTicks,p.x!=p.x0,!p.grounded,p.progress>0 && mode==Tile.AIR,
                     canAnimateField,SurveyorAnimation.flightForContext(p.flight,motionContextCurrent),p.landingAge)
                 val sx=mx+(playerX-cx).toFloat()*u
-                val sy=my+(playerY-cy).toFloat()*u
-                vkFgBatch.surveyor(sFrame,sx,sy,u,playerFacesLeft,pose)
+                val center=my+(playerY-cy).toFloat()*u
+                val sy=if(p.grounded && p.y==p.y0 && kit?.riding!=true && p.road?.expedition==true)
+                    TrailPose.plantedY(center,originY,u,p.y-p.top,sFrame) else center
+                vkFgBatch.surveyor(sFrame,sx,sy,u,faceLeft,pose)
                 val holding=kit!=null && kit.worn!=0 && !kit.dead &&
-                    kit.outfit(vkFgBatch,sx,sy,u,playerFacesLeft,sFrame,
+                    kit.outfit(vkFgBatch,sx,sy,u,faceLeft,sFrame,
                         p.progress>0 || (kit.page==1 && p.road?.duel!=true) || p.guideMode!=Tile.AIR,
-                        p.road?.wild,canAnimateField,pose)
-                if(!holding && !pose.rope && p.guideMode==Tile.AIR) Lanternfen.pick(vkFgBatch,sx,sy+u*pose.chest/32f,u,playerFacesLeft,
+                        p.road?.wild,canAnimateField,pose,
+                        p.leviathan?.takeIf {
+                            p.grounded && !kit.riding && !kit.hooked && kit.guarding==0 && it.evadeDirection==0
+                        }?.recovery ?: 0)
+                if(!holding && !pose.rope && !pose.combat && p.guideMode==Tile.AIR) Lanternfen.pick(vkFgBatch,sx,sy+u*pose.chest/32f,u,playerFacesLeft,
                     p.upgraded,p.strideAfter,p.progress,canAnimateField)
             }
 
