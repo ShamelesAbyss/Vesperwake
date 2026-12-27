@@ -24,6 +24,10 @@
 
 [PR 222](https://github.com/ShamelesAbyss/Vesperwake/pull/222) passed 40 checks. Signed Android 14 preserved two saves across the upgrade and captured the guide and shop. The separate Android 15 journey exercised the household trade and reload. See the [release record](../release/v0.0.28.md).
 
+### Hearthward · the inhabited keep
+
+[Four journeys and rendering comparisons](horizon.md#a-keep-of-your-own). GAT1 word 26 reports the active home by row. Camp 218 and 219 keep the sole address. A pulse of one life up to 80 requires the actual room to be staffed. The tests register all three guilds, reopen after damage and repair, verify a combat return and prove fallback without changing the address. The listener reads an actual Tiny −150 route and answers the registration 24 ticks after the change. Physical speaker playback and the Android registration journey remain open.
+
 ### Sightglass · the Dreadtide winch
 
 [Walk and render comparisons](horizon.md#the-drowned-beacon) cover the two coasts. TRL1 action 68 on a paid, clear Atlas beacon reuses the swept lift. RRT1 Market word 27 bit 26 is a live waiver for that exact bank. The revision covers price changes even when the player can afford either fare. Rust checks both supports, the light and the living water before payment. Host routes passed on Tiny 51, 70, 117 and 5. The Kotlin review and receipt checks passed. Android still needs to confirm the two cold restarts and copper on seed 51.
