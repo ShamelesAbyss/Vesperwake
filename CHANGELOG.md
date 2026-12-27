@@ -8,12 +8,12 @@
 - Preserve exhausted seams through stone backfill. VSPR v6 saves require Bedrock or later. An older generation can open read-only after native rejection in an eligible ordinary slot.
 - Share projected column boundaries across the Vulkan terrain pass.
 
-## In development · [Waykeeper 0.0.31](release/v0.0.31.md)
+## [Waykeeper 0.0.31](release/v0.0.31.md)
 
 - Repair stone, waterside and cliff watches by hand or follow a plan. Trade inside a dry, intact room at the keeper’s rates.
 - Look for the lit roof on the ridge and listen for a quiet doorway echo. Paid timber stays visible beyond the nearby survey.
 - Watch for sheltering grazers in the rain. Keep a clear path for a possible family visit.
-- Keep a valid Switchback Step tap through the first available simulation tick.
+- Preview all three Switchback cells or both camp sites in the live game. Keep a valid Switchback Step tap through the first available simulation tick.
 - Read the Trail and active return point without a temporary reward covering them.
 - Follow outlined danger zones on bright backgrounds during a hunt.
 
