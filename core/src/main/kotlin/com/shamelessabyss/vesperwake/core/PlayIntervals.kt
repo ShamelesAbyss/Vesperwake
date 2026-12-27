@@ -9,6 +9,27 @@ package com.shamelessabyss.vesperwake.core
  */
 class PlayIntervals {
     val recent = FrameWindow()
+    // Diagnostics retain the complete trace. The in-game comparison uses
+    // two separate windows and never crosses a resize or refresh change.
+    var display = DisplayWindow()
+        private set
+    var previousDisplay = DisplayWindow()
+        private set
+    private fun selectDisplay(session:Long,w:Int,h:Int,hz:Int):Boolean {
+        if(session!=lastSession) {
+            display.clear()
+            previousDisplay.clear()
+        }
+        if(display.matches(w,h,hz))return true
+        // Ignore transient layouts while the surface is being resized.
+        if(display.recent.samples>=2) {
+            val reusable=previousDisplay
+            previousDisplay=display
+            display=reusable
+        }
+        display.clear(w,h,hz)
+        return false
+    }
     var pairs = 0L
         private set
     var repeatedPresent = 0L
@@ -57,11 +78,12 @@ class PlayIntervals {
     }
 
     fun record(vsyncNs:Long, session:Long, proof:LongArray, frame:Long, prepUs:Long, jniUs:Long,
-               region:Int=0, below:Int=0, wet:Int=0, builderUs:Long=-1L, hz:Int=0) {
+               region:Int=0, below:Int=0, wet:Int=0, builderUs:Long=-1L, hz:Int=0, width:Int=0, height:Int=0) {
         if (proof.size < 4 || proof[0] != 1L || proof[2] == 0L || proof[3] <= 0L) {
             interrupt()
             return
         }
+        val sameDisplay=selectDisplay(session,width,height,hz)
         if (lastPresent != 0L && lastSession == session && lastEpoch == proof[1] &&
             lastGeneration == proof[2] && lastPresent <= proof[3] &&
             frame == lastFrame+1 && vsyncNs > lastVsync) {
@@ -78,6 +100,7 @@ class PlayIntervals {
                 if (!change && !dive && !storm)
                     steady.record(gap,repeated,hz,builderUs,lastBuilderUs,lastPrep,lastJni)
             } else forgetEdges()
+            if(sameDisplay && display.valid)display.recent.duration(gap)
             recent.duration(gap)
             pairs++
             if (lastPresent == proof[3]) repeatedPresent++
@@ -104,6 +127,22 @@ class PlayIntervals {
         lastFrame = frame
         lastPrep = prepUs
         lastJni = jniUs
+    }
+}
+
+/** One contiguous layout. No per-callback allocation, no device assumptions. */
+class DisplayWindow {
+    val recent=FrameWindow()
+    var width=0; private set
+    var height=0; private set
+    var hz=0; private set
+    val valid get()=width>0 && height>0 && hz>0
+    fun matches(w:Int,h:Int,rate:Int)=width==w && height==h && hz==rate
+    internal fun clear(w:Int=0,h:Int=0,rate:Int=0) {
+        recent.reset()
+        width=w
+        height=h
+        hz=rate
     }
 }
 

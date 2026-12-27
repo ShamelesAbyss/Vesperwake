@@ -2554,7 +2554,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 readLifecycleState()==StallFlightLog.LIFECYCLE_ACTIVE_PLAY) {
                 playTiming.record(frameTimeNanos,nativeWorldSessionId,proof,vulkanSubmittedFrames,
                     lastKotlinPrepUs,lastJniSubmitUs,sceneRegion,sceneDepth,sceneRain,
-                    sceneBuilderUs,(context as? MainActivity)?.liveDisplayHz ?: 0)
+                    sceneBuilderUs,(context as? MainActivity)?.liveDisplayHz ?: 0,width,height)
             } else playTiming.interrupt()
             val cbExitNs=android.os.SystemClock.elapsedRealtimeNanos()
             stallFlightLog?.let { log ->
@@ -3115,15 +3115,21 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             6->"Shutdown"
             else->"Unavailable"
         }
-        val hz=(context as? MainActivity)?.liveDisplayHz?.takeIf { it>0 }?.let { "  ·  $it Hz display" }.orEmpty()
-        val recent=playTiming.recent
+        val rate=(context as? MainActivity)?.liveDisplayHz ?: 0
+        val hz=rate.takeIf { it>0 }?.let { "  ·  $it Hz display" }.orEmpty()
+        val current=playTiming.display
+        val recent=current.recent
+        val last=playTiming.previousDisplay
         fun ms(n:Int?)=when(n){null->"—";250->"250+ ms";else->"$n ms"}
-        val readings=if(recent.samples<2)"Waiting for active play"
+        val readings=if(!current.matches(width,height,rate) || !current.valid || recent.samples<2)"Waiting for active play"
             else "Callbacks  ·  ${recent.samples} samples\nMedian ${ms(recent.percentileMs(50))}   ·   p95 ${ms(recent.percentileMs(95))}"
+        val comparison=if(!last.valid || last.recent.samples<2 || last.matches(width,height,rate))""
+            else "\nPrior view  ·  ${last.width} × ${last.height} at ${last.hz} Hz"+
+                "\n${last.recent.samples} samples   ·   p95 ${ms(last.recent.percentileMs(95))}"
         val nearby=playTiming.biome
         val crossing=if(nearby.crossings==0L)"" else
             "\nBiome crossings  ${nearby.crossings}   ·   Gaps over 50 ms within 400 ms  ${nearby.gaps}"
-        return "${width} × ${height}$hz\nThermal status  ·  $heat\n$readings$crossing" +
+        return "${width} × ${height}$hz\nThermal status  ·  $heat\n$readings$comparison$crossing" +
             "\nTerrain surveys  ${terrainRoom.surveys}   ·   Over budget  ${terrainRoom.overruns}"
     }
     fun readFieldReport(deliver:(FieldReading?)->Unit) {

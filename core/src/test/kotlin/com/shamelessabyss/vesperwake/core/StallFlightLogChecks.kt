@@ -7,6 +7,7 @@ package com.shamelessabyss.vesperwake.core
  */
 fun main() {
     checkPlayIntervals()
+    checkDisplayWindows()
     checkCrossings()
     val log = StallFlightLog()
     val timing = StallFlightLog.Entry()
@@ -97,6 +98,39 @@ fun main() {
 
 // Keep transition gaps in the main recorder only. A genuine 1.3 s stall
 // between playable frames must be visible even after the rolling window wraps.
+private fun checkDisplayWindows() {
+    val trace=PlayIntervals()
+    val proof=longArrayOf(1,3,4,1)
+    var now=0L
+    var frame=0L
+    fun tick(ms:Long,width:Int=880,hz:Int=120,sid:Long=7) {
+        now+=ms*1_000_000L
+        proof[3]++
+        trace.record(now,sid,proof,++frame,0,0,hz=hz,width=width,height=1000)
+    }
+    tick(8)
+    repeat(275){tick(8)}
+    check(trace.display.recent.samples==240)
+    tick(900,1000)
+    tick(810,1050)
+    tick(94,1600,60)
+    check(trace.display.recent.samples==0)
+    repeat(70){tick(16,1600,60)}
+    check(trace.display.matches(1600,1000,60) && trace.display.recent.percentileMs(95)==16)
+    check(trace.previousDisplay.matches(880,1000,120) && trace.previousDisplay.recent.percentileMs(99)==8)
+    tick(910,1600,120)
+    tick(8,1600,120)
+    check(trace.display.recent.samples==1 && trace.previousDisplay.recent.samples==70)
+    trace.interrupt()
+    tick(850,1600,120)
+    proof[2]++
+    tick(800,1600,120)
+    check(trace.display.recent.samples==1)
+    tick(8,1600,120,8)
+    check(trace.display.recent.samples==0 && !trace.previousDisplay.valid)
+    check(trace.stalls>=3) // Preserve the original full trace.
+}
+
 private fun checkPlayIntervals() {
     val trace = PlayIntervals()
     val proof = longArrayOf(1,3,4,6)
