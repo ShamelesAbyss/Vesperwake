@@ -2,14 +2,21 @@
 
 ## APOTHEOSIS progress ledger
 
-**Current checkpoint** · [Pathlight 0.0.21](../release/v0.0.21.md) is in qualification. [Seedkin 0.0.20](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.20) is the stable baseline. Its [source](https://github.com/ShamelesAbyss/Vesperwake/commit/a5a2b43c028c80fb35b1814a6910f22df34e5210) passed [signing](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52023618527) and the [in-place update from Drystone](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52024331889). Local and public APK SHA-256 is `14e67fa78dcd53463eb2bfeba7731170d1330f8186dac68c970342d6014ab297`.
+**Current checkpoint** · [Rainward 0.0.22](../release/v0.0.22.md) is in qualification. [Pathlight 0.0.21](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.21) is the stable baseline. Its [source](https://github.com/ShamelesAbyss/Vesperwake/commit/495abe57ef8199ac10f913287bd25bcfb84550a2) passed [signing](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52029244182) and the [in-place update from Seedkin](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52029879768). Local and public APK SHA-256 is `603799c460d86f0d61e1186f5157bc6a7f6120b40bcaf832311224b9be5b409b`.
+
+### Rainward · weather, terrain and controls
+
+- In a clear Tiny Continental world, stay at spawn. Watch the Cloudpine tuft owl in seed 50 at ticks 69, 489 and 645. It visits Windgrass moss at (141, 2) and reaches its perch by tick 993. In −58, the mirror moth lands at (−320, −18) at tick 462, leaves at 618 and yields to local pollination at 954. Check Pack → Field report between legs. The paused trail mark reads FLT1 page 109. It is a horizontal bearing. Reopening discards the flight. Android checks require both arrivals again after loading the tick 150 checkpoint.
+- A held hunt strike could reach terrain after combat. Reproduced on all four API 34 host layouts before the fix. The replay then passed on compact, mirrored cover, mirrored open and landscape. Watch the movement thumb and require a fresh press for an attack after a change of opponents. Do not reset a strike at an ordinary phase change.
+- Display interval windows separate resizes, session changes and refresh changes. Only compare trace readings after settled play in each view. Still need real Pixel hardware for folding, thermal soak, audio continuity, GPU latency and frame pacing.
+- Local qualification passed 575 Rust tests, 15 extended tests, 18 FFI tests, strict Clippy, 92 legacy save comparisons, 57 release-tool tests and 110 Gradle tasks. Check the signed install and Android flight traces separately. See [NOOSPHERE](noosphere.md) for the measured costs and the heavy-edit p99 regression.
 
 ### Pathlight · companion and patrol behavior
 
 - On Tiny 11, create the Seedkin nest at tick 225. Visit on the same dry ledge at ticks 255 and 375. Wait 90 ticks, move east for 14 more and harvest the indicated sprig at (163, −14). The route awards one moss and 1,800 ticks of treatment, then rejects a duplicate. On −29, move west 28 ticks to find a moss guide. Predator pressure on 142 prevents the visit. The map offers a session bearing to a confirmed home. It must clear with the world.
 - RRT1 108 and command 274 use a fresh session and parent record. BND1 adds 24 bytes only on voluntary first visit. Two visits restore one MNEMOSYNE record. WLF1 revision 3 passes a confirmed age marker to native command 8. The nine-species host test uses at most 136 of 176 quads across 56,160 poses.
 - On Tiny 142, profile 5, run in a straight line during the first eight warning ticks. The patrol commits to a projected lane, leaving a 30-tick warning. Reverse half a tile to spoil the shot. Keep cover, interruption, parry and ordinary 18-tick warnings in the regression set.
-- Local qualification passed 569 Rust tests, 13 extended tests, 18 FFI tests, strict Clippy, 92 legacy comparisons, 56 release-tool tests and 110 Gradle tasks. Check actual Android visits, mobile rendering and upgrade continuity. Physical Fold performance, broader wildlife migration, further inheritance and extended world progression remain open.
+- Local qualification passed 569 Rust tests, 13 extended tests, 18 FFI tests, strict Clippy, 92 legacy comparisons, 56 release-tool tests and 110 Gradle tasks. The Android 15 integration journey confirmed both visits, the harvest and cold restoration. The signed Android 14 upgrade preserved Lark and Wren. See the Pathlight notes for the control limitation. Physical Fold performance, broader wildlife migration, further inheritance and extended world progression remain open.
 
 ### NOOSPHERE follow-up · Drystone
 
