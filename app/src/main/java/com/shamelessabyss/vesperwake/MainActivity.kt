@@ -1958,7 +1958,7 @@ class MainActivity : Activity(), MenuSaveOwner {
         }
         super.onSaveInstanceState(state)
     }
-    private fun showNightMap() {
+    private fun showNightMap(follow:NightHeading?=null) {
         val owner=field
         if(dialog==null && !owner.gameplayAllowed) return
         releaseModalReads()
@@ -1976,7 +1976,7 @@ class MainActivity : Activity(), MenuSaveOwner {
         playCue(GlassCue.UI)
         presentModal(win,Panel.SURVEY)
         if(live()) {
-            map.place()
+            map.place(follow)
             owner.readNightStores { stores ->
                 if(live()) { owner.nightChart.stores(stores); map.refresh() }
             }
@@ -2124,6 +2124,11 @@ class MainActivity : Activity(), MenuSaveOwner {
             NightPack.Action.JOURNAL -> showPanel(Panel.JOURNAL)
             NightPack.Action.CRAFT -> showPanel(Panel.WORKSHOP)
         } }
+        sheet.onFollow={ session,place ->
+            val accepted=live() && owner.nightChart.followJournal(session,owner.packRoad(),place)
+            if(accepted)showNightMap(place)
+            accepted
+        }
         sheet.onRoad={ session,page -> if(live()) {
             if(page==3)showMerchant() else {
                 owner.navigatePackTab(session,page)

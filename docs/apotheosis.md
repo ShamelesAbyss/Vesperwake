@@ -24,6 +24,12 @@
 
 [PR 222](https://github.com/ShamelesAbyss/Vesperwake/pull/222) passed 40 checks. Signed Android 14 preserved two saves across the upgrade and captured the guide and shop. The separate Android 15 journey exercised the household trade and reload. See the [release record](../release/v0.0.28.md).
 
+### Vellum · nine remembered addresses
+
+[Travel sketches](horizon.md#travel-sketches) · [Candidate](../release/v0.0.42.md). WAY1 runtime word 21 carries bit 29 and three bits per visited site. The stored nine-bit discovery mask stays unchanged. The same Rust function now supplies the HZN1 skyline and WAY1 profile. Zero is a valid design. Older pages, malformed profiles and hidden lanes cannot create an illustration. The journal uses the current WAY1 object to follow a place. The map checks the session and disclosed object again.
+
+Rust coverage includes all 512 masks, all nine sites in 35 worlds and real paid trips 129 columns out and back on −33, 83 and 115. Each reopened cold and returned to recover its lamp. All 72 archived impressions passed. The 576 existing comparisons retained identical pixels. The map checks cover sealed entries, stale worlds, negative coordinates, a full pin list and four display bounds. The Rust release run passed 704 tests. A desktop JNI replay reached the mark on 83, paid for the lamp, walked inland, reopened with the skyline absent, rejected the old pin and returned for the lamp. Combined Android and production upgrade qualification are open.
+
 ### Starwell · the pilot’s star
 
 [Four approaches](horizon.md#the-pilots-star) · [Candidate](../release/v0.0.41.md). Paid Lumen, exact floor, discovery, live grounded pose, no trial, mount or grapple. No new save field. Field staff users get the existing word 24 on page 96. The low byte carries focus, kind 6 is unchanged and bit 13 means Starwell. A hunt owns its own word. The staff check fired three simultaneous bolts from the primary attack, spent the remainder via the skill and checked recovery, jump and death. The separate west bank journey reached the fourth field cast on ticks 40 and 20 in the dark and light. The starter skill is a command probe. Ordinary mobile players use the equipped staff’s Attack button.

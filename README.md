@@ -31,6 +31,8 @@ Play as the **Surveyor** or choose a **Hero**. Cut a staircase into a cliff, bui
 
 Open the Bestiary in **Pack → Field report** to study nearby animals. See the illustrations you collected in **Journal → Discoveries → Field album**.
 
+[Vellum 0.0.42](release/v0.0.42.md) is in development. [Travel sketches](docs/horizon.md#travel-sketches) keep the profile of a visited landmark after it leaves view. Choose **Follow on map** under its journal entry to find your way back.
+
 [Starwell 0.0.41](release/v0.0.41.md) is in development. [Follow a pilot’s star](docs/horizon.md#the-pilots-star) to restore a coastal observatory, then watch the two staff charges on Attack. Holding a skill through a change of boss phase can no longer spend the next skill on release.
 
 [Glint 0.0.40](release/v0.0.40.md) is in development. [Watch the shield above your hearts](docs/horizon.md#reading-the-shield) when you step onto the protected road. Slow drags now release the previous terrain target as the finger crosses the drag threshold.

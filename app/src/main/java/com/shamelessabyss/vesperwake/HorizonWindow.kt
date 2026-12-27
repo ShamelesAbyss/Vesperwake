@@ -4,13 +4,13 @@ package com.shamelessabyss.vesperwake
 /** Renderer coordinates never become destinations. Only WAY1 can register a map pin. */
 internal data class HorizonMark(val slot:Int,val x:Int,val y:Int,val variant:Int,
     val known:Boolean,val restored:Boolean,val socket:Int,val bearing:Int=0,val home:Boolean=false,
-    val linked:Boolean=false,val guarded:Boolean=false) {
+    val linked:Boolean=false,val guarded:Boolean=false,val archived:Boolean=false) {
     val clue get()=SiteClue.entries.first { it.code=='1'+slot }
     val direction get()=when(bearing) { -1->"West"; 1->"East"; else->"Here" }
     // The view and discovery page can be one publication apart. Neither
     // a stale pin nor a newly sampled lamp should reveal the chamber early.
     fun forPage(recorded:Boolean)=if(recorded && known)this else
-        copy(known=false,restored=false,home=false,socket=0,linked=false,guarded=false)
+        copy(known=false,restored=false,home=false,socket=0,linked=false,guarded=false,archived=false)
 
     private val history get()=when(slot) {
         0 -> "The rope between the firs once carried sick travelers over the snow."
@@ -24,8 +24,23 @@ internal data class HorizonMark(val slot:Int,val x:Int,val y:Int,val variant:Int
         else -> "The glass posts once rang in sequence to guide the night caravans."
     }
 
+    // A travel sketch records what was found. Only the live mark can
+    // promise a service, show a repaired socket or name a household.
+    private val returnNote get()=when(slot) {
+        0 -> "Look for the suspended lodges between the twin firs. Bring Lumen for the seed keepers."
+        1 -> "The pin marks the buried chamber. Approach from the seven cuts above it with two Lumen."
+        2 -> "Trace the wheel back to the sluice. A clear channel matters as much as the gate."
+        3 -> "Pack moss for the line. The first catch can light the boatshed."
+        4 -> "Cast from the dry bank at the navigation gallery. One early catch can light its star."
+        5 -> "The mast leans toward a pearl. Take earth and moss down to the pier."
+        6 -> "Carry stone to the lowest bell. The climb begins beside its vane."
+        7 -> "The pin is below the crane. Take four timber and two stone to the hoist."
+        else -> "Follow the glass gate toward the opposite bank. Pack Lumen for both ends."
+    }
+
     fun account():String {
         if(!known)return clue.note
+        if(archived)return history+" "+returnNote+" Return to check its condition."
         val house=if(home)"Your cabin flies the gold crossbar. " else ""
         return history+" "+house+when {
             slot==0 && socket!=0 && restored -> "Refuge lit. Take the last logs from either fir three steps from the mark for two seeds, up to 99. Plant one at the stump and carry one away. Rest within two steps for up to 60 health outside trials."

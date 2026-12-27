@@ -19,6 +19,51 @@ internal object TrailJournalChecks {
         return TrailJournal.read(road,stock,stores,HuntGuide(road,stock))
     }
 
+    private fun travelSketches() {
+        val tag=1 shl 29
+        fun read(mask:Int,profiles:Int):SiteSurvey {
+            val w=IntArray(28)
+            w[0]=SitePage.MAGIC
+            w[1]=mask
+            for(i in 0..8)if(mask and (1 shl i)!=0) {
+                w[3+2*i]=i*400-1700
+                w[4+2*i]=i-5
+            }
+            w[21]=profiles
+            return checkNotNull(SitePage().sample(2,4){ w.copyInto(it); true })
+        }
+        for(mask in 0..511) {
+            var styles=tag
+            for(i in 0..8)if(mask and (1 shl i)!=0)styles=styles or (((i+mask) and 7) shl (3*i))
+            val sites=read(mask,styles)
+            check(sites.places.size==Integer.bitCount(mask))
+            for(survey in listOf(sites,sites.convergence))for(place in survey.places) {
+                val page=checkNotNull(survey.sketch(place))
+                check(page.known && page.archived && !page.restored && !page.home && page.socket==0)
+                check(page.variant==((page.slot+mask) and 7) && page.x==place.x && page.y==place.y)
+                check(survey.sketch(place.copy())==null && !page.forPage(false).archived)
+            }
+        }
+        for(bad in listOf(0,Int.MAX_VALUE,tag or 8,tag or (1 shl 28))) {
+            val sheet=read(1,bad)
+            check(sheet.sketch(sheet.places.single())==null)
+        }
+        val sites=read(511,tag)
+        val grove=checkNotNull(sites.sketch(sites.places.first()))
+        val marks=listOf(grove.copy(archived=false,restored=true,socket=1,home=true))
+        val notes=journal(fresh(),sites=sites,marks=marks)!!.entries(Page.RECORD)
+        val pages=notes.filter { it.illustration!=null }
+        check(pages.size==9 && pages.count { "Travel sketch" in it.title }==8)
+        check(pages.count { "Restored" in it.title && "gold crossbar" in it.text }==1)
+        check(pages.count { "Return to check" in it.text }==8)
+        for(note in pages) {
+            val place=(note.links.single() as Link.Follow).place
+            check(place.code=='1'+checkNotNull(note.illustration).slot)
+        }
+        val hidden=journal(fresh(),sites=read(0,0),marks=marks)!!.entries(Page.RECORD)
+        check(hidden.none { note -> note.links.any { it is Link.Follow } || "Return to check" in note.text })
+    }
+
     private fun horizonReports() {
         val window=HorizonWindow()
         val frame=IntArray(28).apply {
@@ -132,6 +177,9 @@ internal object TrailJournalChecks {
         HighboughPaintChecks.verify()
         PrismwayPaintChecks.verify()
         StarwellPaintChecks.verify()
+        VellumInkChecks.verify()
+        JournalFollowChecks.verify()
+        travelSketches()
         // Unified Tiny −55, paid lamps at (13,2) and (27,2). Trip the
         // beam without losing either lamp or the other household flags.
         val fen=HorizonWindow()

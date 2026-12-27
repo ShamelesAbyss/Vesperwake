@@ -1,5 +1,11 @@
 # Changelog
 
+## In development · [Vellum 0.0.42](release/v0.0.42.md)
+
+- Keep a recognizable illustration, history and packing advice for visited landmarks beyond the skyline.
+- Follow a recorded place from Discoveries. The map can frame the traveler and destination together without consuming a pin or uncovering unknown terrain.
+- Check the current world and address again before following. Return to the site for a live account of repairs.
+
 ## In development · [Starwell 0.0.41](release/v0.0.41.md)
 
 - Light Auroral Net to recover field focus twice as fast on the marked bank. Four navigation instruments give the observatories eight profiles.

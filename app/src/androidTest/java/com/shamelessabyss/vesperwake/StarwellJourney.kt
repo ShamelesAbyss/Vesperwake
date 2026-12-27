@@ -35,6 +35,7 @@ internal object StarwellJourney {
                 val before=page(HorizonWindow.PAGE)
                 check(before[12]== -384 && before[13]==8 && before[24] and 16!=0)
                 check((before[2] and 16!=0)==light)
+                val way=page(SitePage.PAGE)
                 val save=checkNotNull(rt.worldEncode())
                 runner.runOnMainSync { rt.close() }
                 rt=EidolithNativeRuntime()
@@ -42,6 +43,16 @@ internal object StarwellJourney {
                 sid=rt.worldDecode(save)
                 check(sid>0 && save.contentEquals(rt.worldEncode()))
                 check(page(HorizonWindow.PAGE).contentEquals(before))
+                val survey=checkNotNull(SitePage().sample(sid,meta[0]) {
+                    page(SitePage.PAGE).copyInto(it)
+                    check(it.contentEquals(way))
+                    true
+                })
+                val bank=survey.places.single { it.code=='5' }
+                val sketch=checkNotNull(survey.sketch(bank))
+                check(sketch.known && sketch.archived && !sketch.restored && sketch.socket==0)
+                check(sketch.variant==(before[3] ushr 12 and 7))
+                check(sketch.x== -384 && sketch.y==8)
                 val fourth=if(light)20 else 40
                 fun cast()=rt.waterRoad(sid,page(0)[10],263,(-100 and 65535),reply)
                 for(tick in 0..fourth) {
@@ -51,6 +62,8 @@ internal object StarwellJourney {
                 }
             }
             repeat(30){step()}
+            val unseen=page(SitePage.PAGE)
+            check(unseen[1] and 16==0 && unseen[21] ushr 12 and 7==0)
             var cut=2
             while(cut==2 && meta[0]<100L) {
                 step()
@@ -68,7 +81,7 @@ internal object StarwellJourney {
             probe(false)
             check(rt.worldPlace(sid,meta[0],-382,4,4)==0)
             probe(true)
-            return "STARWELL_JNI_PASS seed=-33 bank=-384 tick=547 dark=40 lit=20 cold=2"
+            return "STARWELL_JNI_PASS seed=-33 bank=-384 tick=547 dark=40 lit=20 cold=2 sketch=2"
         } finally {
             runner.runOnMainSync { rt.close() }
         }
