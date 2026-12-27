@@ -164,6 +164,35 @@ internal object WatersignJourney {
 
             Log.i("Watersign", "AION_GROVE_JNI_PASS seed=541 boards=11 mature=$remoteSurvey x=69")
 
+            // Spend one of the eleven boards the player just harvested.
+            // A full close and decode must restore the same one-way lip.
+            fun desk()=checkNotNull(BuildWindow.read { n->
+                IntArray(28).takeIf { runtime.waterRoad(sid,n,0,RootsPanel.QUERY,it)==0 }
+            })
+            val site=desk()
+            val i=(0 until BuildWindow.W*BuildWindow.H).first { site.status(it,9)==0 }
+            val debit=(9 shl 10) or i
+            val refund=(10 shl 10) or i
+            check(site.stock[6]==before+11)
+            fun edit(rev:Int,word:Int)=runtime.waterRoad(sid,rev,BuildWindow.EDIT,word,scratch)
+            check(edit(site.revision,debit)==1)
+            val deck=checkNotNull(runtime.worldEncode())
+            check(edit(site.revision,refund)!=1 && deck.contentEquals(runtime.worldEncode()))
+            reopen(deck)
+            val old=desk()
+            check(old.stock[6]==before+10 && old.status(i,10)==0)
+            val bx=old.left+i%BuildWindow.W
+            val by=old.top+i/BuildWindow.W
+            check(old.capture(bx,by)==9)
+            val deckPlan=checkNotNull(BuildPattern.capture("Grove footbridge",1,1){_,_->old.capture(bx,by)})
+            val copied=checkNotNull(BuildPattern.parse(deckPlan.share()))
+            check(old.preview(old.plan(copied,bx,by)).matched==1)
+            check(edit(old.revision,refund)==1)
+            val returned=desk()
+            check(returned.stock[6]==before+11 && returned.status(i,9)==0)
+            check(edit(returned.revision,refund)!=1 && desk().stock[6]==before+11)
+            Log.i("Timber", "PLATFORM_JNI_PASS seed=541 debit=1 stale=0 refund=1 cold=1")
+
             // Same wet save, this time drain before spending the seed.
             reopen(wet)
             waitTicks(30)

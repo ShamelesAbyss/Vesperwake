@@ -11,6 +11,9 @@ const BUILT: i32 = 512;
 const PANEL: i32 = 6;
 const STRIP: i32 = 7;
 const LIFT: i32 = 8;
+const LAY_BOARD: i32 = 9;
+const TAKE_BOARD: i32 = 10;
+const SPAN: i32 = 0x5350414e;
 
 impl VesperWorld {
     pub(crate) fn architect_page(&self, page: i32) -> [i32; 28] {
@@ -35,7 +38,25 @@ impl VesperWorld {
             rev = rev.rotate_left(7) ^ (v as u32).wrapping_mul(0x7f4a7c15);
         }
         p[1] = (rev & 0x7fff_ffff) as i32;
-        if page != 112 {
+        // Keep ARC1's packed material rows intact. Three more read-only
+        // pages expose presence and the exact verdict for the opposite state.
+        if (114..=116).contains(&page) {
+            let section = page - 114;
+            let mut boards = [0; 28];
+            boards[..3].copy_from_slice(&[SPAN, p[1], section]);
+            let begin = section * 200;
+            for i in begin..(begin + 200).min(WIDTH * HEIGHT) {
+                let q = (left + i % WIDTH, top + i / WIDTH);
+                let present = self.roots.drift.flags(q) & DECK != 0;
+                let op = if present { TAKE_BOARD } else { LAY_BOARD };
+                let nibble = (i32::from(present) << 3) | self.architect_check(q, op);
+                boards[3 + (i - begin) as usize / 8] |= nibble << (4 * (i % 8));
+            }
+            return boards;
+        }
+        if page == 112 {
+            p[12] = SPAN;
+        } else {
             p[2] = page - 192;
             let y = top + p[2];
             for i in 0..WIDTH {
@@ -72,7 +93,19 @@ impl VesperWorld {
         let d = &self.roots.drift;
         match op {
             1..=4 => self.placement_check(x, y, op as u8),
-            PANEL if d.flags(q) & WALL != 0 || self.tile(x, y) != TILE_AIR => PLACE_OCCUPIED,
+            // The same dry headroom and deck flag as Camp's three-cell
+            // span. A covered plank must be uncovered before reclaim.
+            LAY_BOARD if d.flags(q) != 0 || !(y - 2..=y).all(|j| self.open_dry((x, j))) => {
+                PLACE_OCCUPIED
+            }
+            LAY_BOARD if self.roots.timber < 1 => PLACE_NO_STOCK,
+            LAY_BOARD if d.marks.len() >= CAP => PLACE_EDIT_LIMIT,
+            TAKE_BOARD if d.flags(q) & DECK == 0 || self.tile(x, y) != TILE_AIR => PLACE_OCCUPIED,
+            TAKE_BOARD if self.roots.timber >= 999 => PLACE_EDIT_LIMIT,
+            LAY_BOARD | TAKE_BOARD => PLACE_READY,
+            PANEL if d.flags(q) & (WALL | DECK) != 0 || self.tile(x, y) != TILE_AIR => {
+                PLACE_OCCUPIED
+            }
             PANEL if self.roots.timber == 0 => PLACE_NO_STOCK,
             PANEL if d.flags(q) == 0 && d.marks.len() >= CAP => PLACE_EDIT_LIMIT,
             STRIP if d.flags(q) & WALL == 0 => PLACE_OCCUPIED,
@@ -104,6 +137,11 @@ impl VesperWorld {
         }
         let (x, y) = q;
         match op {
+            LAY_BOARD | TAKE_BOARD => {
+                let d = &mut self.roots.drift;
+                d.set(q, d.flags(q) ^ DECK);
+                self.roots.timber += if op == LAY_BOARD { -1 } else { 1 };
+            }
             PANEL | STRIP => {
                 let d = &mut self.roots.drift;
                 d.set(q, d.flags(q) ^ WALL);
@@ -185,6 +223,94 @@ mod tests {
         assert!(set(&mut w, STRIP, index));
         assert!(!set(&mut w, STRIP, index));
         assert_eq!((w.inventory[4], w.roots.timber), (2, 3));
+    }
+    #[test]
+    fn platform_receipts_match_all_cells_and_reopen_into_downward_contacts() {
+        let mut w = workshop();
+        let h = w.roots_frame(112);
+        assert_eq!(h[12], SPAN);
+        let mut indices = Vec::new();
+        let before = w.encode_save();
+        for page in 114..=116 {
+            let offer = w.roots_frame(page);
+            assert_eq!(offer[..3], [SPAN, h[1], page - 114]);
+            for j in 0..200 {
+                let i = (page - 114) * 200 + j;
+                let state = (offer[3 + j as usize / 8] >> (4 * (j % 8))) & 15;
+                if i >= WIDTH * HEIGHT {
+                    assert_eq!(state, 0);
+                    continue;
+                }
+                let q = (h[10] + i % WIDTH, h[11] + i / WIDTH);
+                assert_eq!(state, w.architect_check(q, LAY_BOARD));
+                if state == 0 {
+                    indices.push(i);
+                }
+            }
+        }
+        assert_eq!(before, w.encode_save());
+        let i = indices[0];
+        let q = (h[10] + i % WIDTH, h[11] + i / WIDTH);
+        assert!(!set(&mut w, TAKE_BOARD, i));
+        assert!(set(&mut w, LAY_BOARD, i));
+        assert_eq!(w.roots.timber, 2);
+        assert!(!w.roots_command(91, h[1] as u32, 278, (TAKE_BOARD << 10) | i));
+        assert!(!set(&mut w, LAY_BOARD, i));
+        assert!(!set(&mut w, PANEL, i));
+        let mut w = VesperWorld::decode_save(&w.encode_save(), 92).unwrap();
+        let offer = w.roots_frame(114 + i / 200);
+        assert_eq!((offer[3 + (i % 200) as usize / 8] >> (4 * (i % 8))) & 15, 8);
+        let old = (w.x, w.y);
+        w.x = f64::from(q.0) + 0.5;
+        w.y = f64::from(q.1) - 0.8;
+        assert_eq!(w.deck_crossing(-0.1), None);
+        assert_eq!(w.deck_crossing(0.1), Some(q.1));
+        w.wild.action.drop_row = Some(q.1);
+        assert_eq!(w.deck_crossing(0.1), None);
+        (w.x, w.y) = old;
+        w.roots.timber = 999;
+        assert!(!set(&mut w, TAKE_BOARD, i));
+        w.roots.timber = 2;
+        assert!(set(&mut w, TAKE_BOARD, i));
+        assert!(!set(&mut w, TAKE_BOARD, i));
+        assert_eq!(w.roots.timber, 3);
+        w.roots.timber = 0;
+        assert!(!set(&mut w, LAY_BOARD, i));
+        assert_eq!(w.architect_check(q, LAY_BOARD), PLACE_NO_STOCK);
+        assert_eq!(w.roots.drift.flags(q), 0);
+    }
+    #[test]
+    fn platform_views_track_both_signed_edges_and_pan_without_terrain_queries() {
+        let mut w = workshop();
+        // The fixture injects marks directly. Match the active flag that
+        // every successful Camp or ARC1 transaction sets before encoding.
+        w.roots.active = true;
+        w.x = -5.125;
+        w.y = f64::from(w.surface(-5)) - 5.0;
+        let x = w.x.floor() as i32;
+        let y = w.y.floor() as i32;
+        assert_eq!(w.roots_frame(117), [0; 28]);
+        assert_eq!(w.roots_frame(118), [0; 28]);
+        for dx in [-33, -32, -1, 0, 31, 32] {
+            w.roots.drift.set((x + dx, y - 12), DECK);
+            w.roots.drift.set((x + dx, y + 15), WALL | DECK);
+            w.roots.drift.set((x + dx, y + 16), DECK);
+        }
+        w.roots.drift.set((x - 10, y), WALL);
+        for page in [117, 118] {
+            let p = w.roots_frame(page);
+            assert_eq!(p[0] as u32, 0x80000001);
+            assert_eq!(p[27] as u32, 0x80000001);
+            assert!(p[1..27].iter().all(|v| *v == 0));
+        }
+        w.x += 1.0;
+        assert_eq!(w.roots_frame(117)[0] as u32, 0xc0000000);
+        assert_eq!(w.roots_frame(118)[0] as u32, 0xc0000000);
+        let saved = w.encode_save();
+        let w = VesperWorld::decode_save(&saved, 999).unwrap();
+        assert_eq!(w.roots_frame(117)[27] as u32, 0xc0000000);
+        assert_eq!(w.roots_frame(118)[27] as u32, 0xc0000000);
+        assert_eq!(saved, w.encode_save());
     }
     #[test]
     fn floating_district_roundtrips_real_tile_journal() {
