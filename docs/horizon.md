@@ -354,3 +354,26 @@ On Unified Tiny **21**, make a hatchet at the landing, cut the tree four steps w
 | 1278849332 | 149, 6 | 151, 2 | 152, 6 | 11 |
 
 The seed keepers cover both original surface roots, three steps left and right. The extra seed depends on the lamp when you finish the pile. Reclaim it earlier and the final pickup yields one seed. With a full timber pack, make room and finish later. The pouch holds 99 seeds. Planting spends one. An existing sapling keeps its own growth deadline across saves.
+
+## The glass crossing
+
+At Lantern Supper the boat builders left a line of sight across the water. On the east bank, glass chimes hang over Vitrial Road. Install both Lumen blocks and watch for a thin green thread. A roof can cross above it. A block in its path breaks the protection until you clear it.
+
+![The old and new crossing with two lamps, a shade, and one lamp removed](horizon/prismway.png)
+
+The first two rows use actual Tiny −55 site and terrain records. The lower row uses three synthetic profiles. Desktop Vulkan with a fixed sky and camera omits water effects, characters and HUD. The thread carries light. To build a walkable crossing, bridge the water yourself at bank height.
+
+### Two routes to the lamps
+
+- **Trade.** In Unified Tiny −55, make a hatchet and take the tree four steps east of the landing. Return, sell timber, buy two Lumen and take earth for construction. Head east to the fishing bank. Stand at 15 and set the first lamp two steps west and four up. Cross to the gate at 25 and set the second lamp two steps east and four up. Fill the space at 24, 2. Both lamps stay lit, but the line goes out. Reopen the world and mine the obstruction.
+- **Fishing.** In Unified Tiny 29, walk west to the bank at −288. Mine moss for bait. Use the first catch to light the bank. The wait drops from 60 ticks to 30. Use the second catch at −278 to light the road.
+
+| Tiny seed | Bank | Gate | Linked at replay tick |
+|---|---|---|---|
+| −55 | 15 | 25 | 788 |
+| −52 | −43 | −33 | 945 |
+| 30 | 154 | 164 | 845 |
+| −493865335 | −100 | −90 | 688 |
+| 29 | −288 | −278 | 3249 |
+
+A clear line protects a grounded hero at the original floor level between the two marks, including the endpoints. Dropping into the water, jumping or leaving the road loses protection. An unarmored patrol wound falls from two life to one. Armor already provides that reduction. Wildlife lunges lose half their damage, rounded up to the next whole point of damage. They remain nonlethal. Hunts and bell trials keep their own rules.
