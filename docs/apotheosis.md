@@ -6,6 +6,10 @@
 
 [PR 222](https://github.com/ShamelesAbyss/Vesperwake/pull/222) passed 40 checks. Signed Android 14 preserved two saves across the upgrade and captured the guide and shop. The separate Android 15 journey exercised the household trade and reload. See the [release record](../release/v0.0.28.md).
 
+### After Horizon · Lintel
+
+In development on `astra/apotheosis-lintel`. The [wayfire gatehouse route](horizon.md#the-keeper-at-the-wayfire) uses the existing patrol, timber panels and stone blocks. GAT1 page 122 reports the eligible side, needed repairs and service from Rust. KIL1 slot 27 reflects the keeper’s price. No persistent field was added. A blocked watch loses its bearing but keeps the local repair note. Construction stays optional. Stone, waterside, cliff and holdout routes passed as host simulation tests. Kotlin checked all 512 partial builds, the scope of the guide and 103 render allowances. Two native runtime restarts and a real trade are in `GateJourney`. Android execution is still due.
+
 ### Glasswake · milestones and evidence
 
 [Glasswake 0.0.27](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.27) was the previous release. [Source](https://github.com/ShamelesAbyss/Vesperwake/commit/1b98b52c0af15f42f0f9269724d03eb8237c2cd2) · [Signing](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52089647896) · [Signed upgrade from Twinroot](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52091278957). Local, public and Drive ARM64 SHA-256 is `454129387a9967b6e9be6de6c31656589a54a99a2a74e561eb83e505d74c1335`. [AION integration and limits](aion.md) · EIDOLITH `2fd856309ec4ab59da8cbd4d62896404790d1c62`.

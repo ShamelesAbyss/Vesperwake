@@ -5698,7 +5698,11 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                         cols,terrainCells,strataRef,p.seed,daylight.toFloat(),
                         if(canAnimateField && !weatherMotionReduced) p.clockTicks else 0L)
                 }
-                if(road!=null && road.surfaceVisible(p.y)) {
+                var structures=0
+                var built=0
+                var lost=0
+                val atSurface=road!=null && road.surfaceVisible(p.y)
+                if(atSurface) {
                     val markTime=if(canAnimateField && !weatherMotionReduced)p.clockTicks else 0L
                     val issued=vkBgBatch.attempted
                     val emitted=vkBgBatch.count
@@ -5710,7 +5714,9 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                         daylight.toFloat(),p.weather==Weather.RAIN,detail?.vista ?: 800,p.x,road.landmarks.size)
                     LandmarkPaint.draw(vkBgBatch,road.landmarks,mx,my,cx,cy,u,markTime,
                         daylight.toFloat(),p.weather==Weather.RAIN,detail?.vista ?: 800,road.wheelRunning,p.x)
-                    aion.architecture(vkBgBatch.attempted-issued,vkBgBatch.count-emitted,vkBgBatch.dropped-dropped)
+                    structures=vkBgBatch.attempted-issued
+                    built=vkBgBatch.count-emitted
+                    lost=vkBgBatch.dropped-dropped
                 } else if(road?.sites?.current?.code=='2' && sceneMatchesRaster) {
                     val issued=vkBgBatch.attempted
                     val emitted=vkBgBatch.count
@@ -5723,11 +5729,16 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 p.road?.horizon(vkBgBatch,mx,my,cx,cy,u,if(canAnimateField && !weatherMotionReduced)p.clockTicks else 0L,skyDrawn=true)
                 p.road?.verge(vkBgBatch,skyTransit,mx,my,cx,cy,u,p.left,p.top,cols,rows,terrainCells,p.seed,if(canAnimateField && !weatherMotionReduced)p.clockTicks else 0L,detail?.mist ?: 2)
                 p.road?.scenery?.canopy(vkBgBatch,mx,my,cx,cy,u,if(canAnimateField && !weatherMotionReduced)p.clockTicks else 0L)
-                if(sceneMatchesRaster && road?.duel==false && !road.fighting && road.surfaceVisible(p.y)) {
-                    p.fires?.rooms?.let { rooms ->
-                        GatehousePaint.draw(vkBgBatch,rooms,cx,cy,mx,my,u,p.clockTicks,
-                            canAnimateField && !weatherMotionReduced)
+                if(atSurface) {
+                    val issued=vkBgBatch.attempted
+                    val emitted=vkBgBatch.count
+                    val dropped=vkBgBatch.dropped
+                    if(sceneMatchesRaster && !road.duel && !road.fighting) {
+                        GatehousePaint.draw(vkBgBatch,p.fires?.rooms.orEmpty(),cx,cy,mx,my,u,p.clockTicks,
+                            canAnimateField && !weatherMotionReduced,800-structures)
                     }
+                    aion.architecture(structures+(vkBgBatch.attempted-issued),
+                        built+(vkBgBatch.count-emitted),lost+(vkBgBatch.dropped-dropped))
                 }
                 p.fires?.sites?.forEach { it.draw(vkBgBatch,cx,cy,mx,my,u,p.clockTicks,canAnimateField && !weatherMotionReduced) }
                 p.road?.animal(vkBgBatch,mx,my,cx,cy,u,canAnimateField && !weatherMotionReduced,nativeField=true,

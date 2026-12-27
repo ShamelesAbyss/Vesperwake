@@ -25,16 +25,22 @@ internal object GatehousePaint {
     }
 
     fun draw(b:LumenQuadBatch,rooms:List<Gatehouse>,cx:Double,cy:Double,
-             mx:Float,my:Float,u:Float,tick:Long,animate:Boolean) {
+             mx:Float,my:Float,u:Float,tick:Long,animate:Boolean,allowance:Int=3*DETAIL) {
         if(rooms.isEmpty() || !u.isFinite() || u<1f || u>4096f || !cx.isFinite() || !cy.isFinite() ||
             mx<=0f || my<=0f || !mx.isFinite() || !my.isFinite())return
-        for(room in rooms) {
+        // Even with a full regional strip (224), player home (144) and
+        // all nine destinations (396) we have 36 of 800 left for three signs.
+        val start=b.count
+        for(i in rooms.indices) {
+            val room=rooms[i]
             if(room.faults and 8!=0)continue
             val ox=mx+(room.center+.5-cx).toFloat()*u
             val ground=my+(room.floor-cy).toFloat()*u
             if(ox+2*u<=0f || ox-2*u>=mx*2 || ground<=0 || ground-5*u>=my*2)continue
-            if(!b.canFitScene(KEEP+SIMPLE))return
-            val fine=u>=10 && b.canFitScene(KEEP+DETAIL)
+            val left=allowance-(b.count-start)
+            if(left<SIMPLE || !b.canFitScene(KEEP+SIMPLE))return
+            val reserve=(rooms.lastIndex-i)*SIMPLE
+            val fine=u>=10 && left>=DETAIL+reserve && b.canFitScene(KEEP+DETAIL+reserve)
             val unit=u/16f
             // The sunward sign projects away from the torch of the main arch.
             fun panel(x:Int,z:Int,w:Int,h:Int,top:Int,bottom:Int=top) {

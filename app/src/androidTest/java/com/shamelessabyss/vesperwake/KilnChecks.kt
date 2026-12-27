@@ -74,6 +74,13 @@ internal object KilnChecks {
             check(placed.counts[6]==6-(bits and 63).countOneBits())
             check(placed.counts[3]==3-(bits shr 6).countOneBits())
         }
+        val district=(0..2).map{Gatehouse(71+it*20,-2,-1,it,2,511,0,2)}
+        for(space in 0..102) {
+            val b=LumenQuadBatch(512,128)
+            GatehousePaint.draw(b,district,88.0,-2.0,640f,180f,20f,12,true,space)
+            check(b.count<=space && b.dropped==0 && b.canFitScene(128))
+            if(space>=36)check(b.count>=30)
+        }
         for(kind in 0..2)for(hand in intArrayOf(-1,1))for(service in 0..4){
             val room=Gatehouse(91,-2,hand,kind,if(service==0)0 else 2,if(service<2)0 else 511,0,service)
             fun paint(space:Int,cam:Double=91.0):Int {
