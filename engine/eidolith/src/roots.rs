@@ -149,6 +149,7 @@ impl VesperWorld {
             106 => return self.family_frame(),
             108 => return self.bond_frame(),
             109 => return self.flight_frame(),
+            113 => return self.market_reading(),
             111 => return self.room_page(),
             110 => return self.commission_page(),
             128..=191 => return self.grove_view_page((page - 160) * 4),
