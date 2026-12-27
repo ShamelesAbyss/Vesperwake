@@ -185,6 +185,24 @@ template<class S,class Pier> void aqueduct(S& s,SkyPaint a,float d,Pier pier) no
     const Drift road(.015*s.eye+double(s.seed%85)/85.,s.w,span);
     const float deck=s.base-7.25f*d;
     const Ink shade=tone(a.lee,194),base=tone(a.bank,0);
+    const auto arch=[&](int j) {
+        const float t=std::abs(j-9.5f)/10;
+        return deck+(.69f+2.74f*t*t*t)*d;
+    };
+    // The middle ten stones share their profile across every intact arch.
+    // Consecutive columns can share fill and trim only when both visible
+    // edges snap to exactly the same pixel. No support overlaps this run.
+    int first=20; // No joint is shared below the highest tier.
+    if(s.quality>=4) {
+        first=9;
+        const float crown=arch(first);
+        while(first>5) {
+            const float next=arch(first-1);
+            if(std::floor(crown)!=std::floor(next) ||
+               std::floor(crown+.24f*d)!=std::floor(next+.24f*d))break;
+            --first;
+        }
+    }
     for(int i=0;i<=8;++i) {
         const unsigned k=unsigned(road.first+i);
         const float left=road.edge(i,span);
@@ -196,24 +214,38 @@ template<class S,class Pier> void aqueduct(S& s,SkyPaint a,float d,Pier pier) no
         const unsigned key=grain(k^s.seed);
         const bool broken=((k+s.seed)&3u)==0;
         s.group([&] {
-            for(int j=0;j<20;++j) {
-                if(broken && j>=5 && j<15)continue;
-                const float l=left+j*(span/20),r=left+(j+1)*(span/20);
-                const float t=std::abs(j-9.5f)/10;
+            for(int j=0;j<20;) {
+                if(broken && j==5)j=15;
+                const int end=j==first ? 20-first : j+1;
+                const float l=left+j*(span/20),r=left+end*(span/20);
                 const float wear=broken ? .13f*((key>>j)&3u) : 0.f;
-                const float y=deck+(.69f+2.74f*t*t*t)*d;
+                const float y=arch(j);
                 const float top=deck+wear*d;
                 s.bar(l,top,r,y,a.bank);
                 if(broken)s.bar(l,top,r,top+.12f*d,a.rim);
                 s.bar(l,y,r,y+.24f*d,shade);
                 if(j<2 || j>=18)s.wash(l,y,r,s.base-1.36f*d,shade,base);
-                if((j&1)==1)s.bar(l,top-.18f*d,l+.17f*d,top,a.bank);
-                if(s.quality>=4 && (j<5 || j>14))
+                for(int m=j|1;m<end;m+=2) {
+                    const float post=left+m*(span/20);
+                    s.bar(post,top-.18f*d,post+.17f*d,top,a.bank);
+                }
+                if(s.quality>=4 && broken)
                     s.bar(l,top+.44f*d,r,top+.55f*d,shade);
+                j=end;
             }
             // The unbroken rim crosses twenty equal cells. Its lower edge
             // clears the arch trim, so one continuous inlay keeps coverage.
-            if(!broken)s.bar(left,deck,left+20*(span/20),deck+.12f*d,a.rim);
+            if(!broken) {
+                const float end=left+20*(span/20);
+                s.bar(left,deck,end,deck+.12f*d,a.rim);
+                // Two continuous runs on intact stone. They stop above
+                // the arch spring and never cross the open middle span.
+                if(s.quality>=4) {
+                    const float top=deck+.44f*d,bottom=deck+.55f*d;
+                    s.bar(left,top,left+5*(span/20),bottom,shade);
+                    s.bar(left+15*(span/20),top,end,bottom,shade);
+                }
+            }
             if(s.quality>=4 && key%3!=1) {
                 const float x=left+span*.12f;
                 const float bend=.2f*std::sin(4*s.t+float(k&7u));
@@ -247,20 +279,31 @@ template<class S> void windmill(S& s,SkyPaint a,float x,float floor,float d,unsi
         const float l=x+side*.67f*d;
         s.wash(l-unit,y+d*1.87f,l+unit,y+d*2.57f,a.glow,a.rim);
     }
-    const float phase=s.t+float(key%13)*.17f;
+    // Some mills have a torn sail. Reef all four cloths toward their
+    // spars in a squall without changing the clock period or the still pose.
+    const float phase=s.t+float(key%13)*.17f+.04f*s.storm*std::sin(s.t*4);
+    const float sheet=1-.49f*s.storm;
+    const auto linen=s.wet(s.lit(0xcdbfbedd,0xe4ffcd8c),0xde8b94b1);
+    const auto band=s.wet(0xf4c55146,0xf59d4558);
     const float bend=std::sin(phase),lean=std::cos(phase);
     for(int i=0;i<4;i++) {
         const float dx=i%2 ? bend : lean;
         const float dy=i%2 ? -lean : bend;
         const float sign=i<2?1.f:-1.f;
+        const bool frayed=(key&2u) && unsigned(i)==((key>>3)&3u);
         for(int j=0;j<20;++j) {
             const float l=x+sign*dx*unit*j;
             const float h=y+sign*dy*unit*j;
             s.bar(l-unit*.6f,h-unit*.6f,l+unit*.6f,h+unit*.6f,a.lee);
-            if(j>6)for(int k=1;k<=4;++k) {
-                const float sx=l-sign*dy*k*unit;
-                const float sy=h+sign*dx*k*unit;
-                s.bar(sx-unit*.7f,sy-unit*.7f,sx+unit*.7f,sy+unit*.7f,k==1?a.glow:a.rim);
+            if(j<=6)continue;
+            // A bare spar and two strips of hanging fabric.
+            const int strips=frayed && j>=13 ? (j==14 || j==16 ? 2 : 1) :
+                             (j==7 || j==19 ? 3 : 4);
+            for(int k=1;k<=strips;++k) {
+                const float width=(1+(k-1)*sheet)*unit;
+                const float sx=l-sign*dy*width,sy=h+sign*dx*width;
+                const Ink ink=k==1 ? a.glow : (j==10 || j==17 ? band : k==4 ? a.rim : linen);
+                s.bar(sx-unit*.7f,sy-unit*.7f,sx+unit*.7f,sy+unit*.7f,ink);
             }
         }
     }
@@ -359,6 +402,31 @@ template<class S> struct Rooftops {
             }
         }
     }
+    // Rain chains. The bead swells under a hooked spout, falls with a
+    // little drift and bursts against the sill. No free-standing rain
+    // particles, clocks or extra layers. All coordinates are roof-local.
+    void spout(float edge,float top,float sill,int side) const noexcept {
+        if(s.storm<=0)return;
+        const float cycle=s.t*(12*.15915494f)+float((key>>5)%17)*.061f+side*.23f+edge*.037f;
+        const float t=cycle-std::floor(cycle);
+        const float fall=std::clamp((t-.22f)*1.63f,0.f,1.f);
+        const float splash=std::max(0.f,(t-.834f)*6);
+        const auto water=s.lit(0xff92bbef,0xffa1e5ed);
+        const auto ink=tone(water,unsigned(s.storm*222));
+        const float x=edge+side*.5f;
+        const float bottom=top-2-(top-sill-2)*fall*fall;
+        block(edge-2,top,4,1,ink);
+        block(x-1,top-1,2,1,ink);
+        block(edge-.5f,sill,1,top-sill-1,tone(water,unsigned(s.storm*65)));
+        block(edge-2,sill-1,4,1,ink);
+        if(splash>0) {
+            for(int j : {-1,1})block(edge-.5f+j*splash*2,sill+6*splash*(1-splash),
+                                    1,1,tone(water,unsigned(210*s.storm*(1-splash))));
+        } else {
+            block(x-.6f-side*.5f*fall,bottom,1.2f,1+2*fall,
+                  tone(water,unsigned(s.storm*241*std::min(1.f,6*t))));
+        }
+    }
     void reedHouse(float cx,float height,float r) const noexcept {
         const Ink thatch=s.wet(s.lit(0xdd9f6b69,0xe1db9359),0xe6856c77);
         for(int j=-1;j<=1;++j) {
@@ -379,6 +447,7 @@ template<class S> struct Rooftops {
         for(int j=-1;j<=1;j+=2)block(cx+j*3-1,height+17,2,3,a.rim);
         if(s.quality>=4)for(int j=-7;j<=7;j+=2)
             block(cx+j,height+8-((key>>(j+7))&1u),1,2,thatch);
+        for(int side : {-1,1})spout(cx+side*(r+1),height+9,height,side);
     }
     void fen(bool mill) const noexcept {
         const float loft=19.f+((key>>5)&3u);
@@ -437,6 +506,15 @@ template<class S> struct Rooftops {
         }
         for(int j=-1;j<=1;++j)bay(-9+6*j,10,1.5f,5);
         bay(-9,23,2,5);
+        // Barn doors close over the loft light as rain sets in.
+        for(int side : {-1,1}) {
+            const float w=2+2*s.storm;
+            const float edge=side<0 ? -13.f : -5-w;
+            block(edge,22,w,7,s.wet(0xff93515a,0xff8a515d));
+            block(edge,23,w,1,a.rim);
+            block(edge,27,w,1,a.rim);
+            block(edge+(side<0?w-1:0),24,1,3,a.lee);
+        }
         pennant(-9,33,0xffd56746);
     }
     void canopy(float cx,float floor) const noexcept {
@@ -465,6 +543,22 @@ template<class S> struct Rooftops {
         for(int j : {-9,9}) {
             block(cx+j,floor+5,1,4,a.lee);
             block(cx+j-1,floor+4,2,2,a.glow);
+        }
+        // Hanging pine moss shelters the upper gallery. Rain weighs the
+        // tips down while gusts carry the lower tiers away from the trunk.
+        const float gust=std::sin(3*s.t+float(key%13)+cx*.2f);
+        const auto tips=s.wet(s.lit(0xd667b3a7,0xe895d9ab),0xd398ccdb);
+        const auto vine=s.wet(0xd349887d,0xee3d6579);
+        for(int side : {-1,1})for(int j=0;j<3;++j) {
+            const auto knot=key>>(j*4+(side<0?2:4)+(cx<0?12:0));
+            const float branch=cx+side*(11.f-2*j+(knot&1u));
+            const float y=floor+18+5*j;
+            const float lean=gust*(.4f+s.storm)+.95f*s.storm;
+            const float low=y-4-((knot>>1)&3u)-s.storm*2;
+            block(branch-2,y,4,1,tips);
+            block(branch-1,y-4,2,4,vine);
+            block(branch-.5f+lean*.4f,low,1.25f,y-3-low,vine);
+            block(branch-1+lean*.5f,low-1,2,1,tips);
         }
     }
     void cloudpine(bool chapel) const noexcept {
@@ -523,6 +617,14 @@ template<class S> struct Rooftops {
                 const float eave=cx+i*(half+3);
                 block(eave-1,y+9,2,3,snow);
                 if(s.quality>=4)block(eave,y+4+i,1,6-i,a.rim);
+                // Wind-packed cornices over the high gallery. The
+                // icicle never descends into the next row of windows.
+                if(s.storm>0) {
+                    const float mass=s.storm*(1.5f+((key>>(j*2+i+2))&1u));
+                    block(eave-2,y+10,4,mass,snow);
+                    block(eave-1,y+9-mass,2,mass,snow);
+                    block(eave-.5f,y+9-3*mass,1,2*mass,snow);
+                }
             }
         }
         const float apex=base+floors*13;
@@ -557,6 +659,24 @@ template<class S> struct Rooftops {
             const float w=2+rise*3;
             const float left=flue+rise*(2+5*s.storm)+std::sin(s.t*3+rise*4);
             block(left,24+rise*17,w,2,tone(snow,unsigned(rise*(1-rise)*310)));
+        }
+    }
+    // A shallow gust lifts grit off the sunward parapet. Keep the dust
+    // inside the three-tile overhang of this pier, even at the far edge.
+    void dust(float left,float y) const noexcept {
+        if(s.storm>=1)return;
+        const auto clay=s.lit(0xffe49d89,0xffffcb7b);
+        const int grains=s.quality>=4?12:7;
+        for(int i=0;i<grains;++i) {
+            const float cycle=s.t*(5*.15915494f)+i*.381966f+float(key%37)*.028f;
+            const float t=cycle-std::floor(cycle);
+            const float rise=4*t*(1-t);
+            const float h=rise*(2+((key>>(2*i))&7u));
+            const float spread=2+((key>>(i+9))&3u);
+            const float x=left+t*22;
+            const auto alpha=unsigned(190*(1-s.storm)*rise);
+            block(x,y+h,spread,1,tone(clay,alpha));
+            if(i%3==0)block(x-2,y+h-1,spread*2,2,tone(clay,alpha/3));
         }
     }
     void sunscar(bool stairs) const noexcept {
@@ -598,6 +718,7 @@ template<class S> struct Rooftops {
                 block(-w,19+j,2*w,1,j<0?rim:a.glow);
             }
         }
+        dust(stairs ? -6.f : -8.f,37);
     }
     void dreadtide(bool wreck) const noexcept {
         // A stripped hulk in the trench, or a sea gate with its bronze
@@ -674,6 +795,7 @@ template<class S> struct Rooftops {
                 block(mid-w,49+i,w,1,teal);
             }
             pennant(mid,56,teal);
+            spout(mid+side*6.f,49,40,side);
         }
         rope(-16,16,38,38,teal);
         const float buoy=23+(1+2*s.storm)*std::sin(4*s.t);

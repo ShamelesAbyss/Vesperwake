@@ -1,6 +1,37 @@
 # Changelog
 
+## In development · [Horizon 0.0.30](release/v0.0.30.md)
+
+- Follow nine Atlas pennants to real places. Earn local plans, restore shelters and light the Honey Saint chapel.
+- Read illustrated local sightings and restore the First Light hoist with four timber and two stone. A working hoist helps you cut the two ore walls.
+- Draw paid rooms, bridges and stairs. See a registered roof from a distance.
+- Customize the belt and field prompts, inspect offers before paying and follow mineral receipts back to the workshop.
+- Track the seasonal skyline, positional cues, shared-region transition fix and Continental lamp correction in the [Horizon evidence](docs/horizon.md).
+
+## v0.0.29 · [Kinroot](release/v0.0.29.md)
+
+- Follow a young grazer to a stump. Plant with its help and keep the growth deadline across saves.
+- Review a cabin cutaway, supplies and loft slots in House plan.
+- Look for new glacial ridges and eroded sandstone arches in the native landscape.
+
+## v0.0.28 · [Hearth](release/v0.0.28.md)
+
+- Review rotating household offers from Wick, Ivy and Bran at a registered home. Rust checks the quote again at confirmation.
+- Read exposed rock and pickup hints, scroll compact tool recipes and see equipped gear follow the new poses.
+- Keep existing saves and household data. The standard Android build uses version code 28.
+
+## v0.0.27 · [Glasswake](release/v0.0.27.md)
+
+[Signed ARM64 release and upgrade evidence](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.27)
+
+- Interrupt a patrol with the tip of the Reed Spear. Time a Wire Sword slash to turn its shot.
+- See the sky along pool edges, light below the waterline and the color of a ripe bloom.
+- Keep the wildlife you observe in an illustrated Field album on this device.
+- Choose Smart Cursor or Manual with the right stick. Aim Only waits for a separate Use input.
+
 ## v0.0.26 · [Twinroot](release/v0.0.26.md)
+
+[Stable ARM64 release and signed upgrade evidence](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.26)
 
 - Choose Fatebound, Nullbloom, Gilded Rot or Convergence in World Forge. Share and pin explicit choices with the terrain. Existing worlds keep their history.
 - Earn both regional seals in Convergence and gather purple and gold ingredients from the same contested bank.

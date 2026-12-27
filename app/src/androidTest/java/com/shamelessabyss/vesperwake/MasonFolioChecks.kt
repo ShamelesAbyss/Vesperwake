@@ -52,6 +52,24 @@ internal object MasonFolioChecks {
             check(plan.lamps(bank(side,10,1))==null)
         }
         check(plan.lamps(bank(12,11,0))==null)
+        val mine=places[7]
+        fun head(sign:HorizonMark=pin.copy(slot=7),here:NightHeading?=mine)=MasonFolio.recover(
+            SiteSurvey(128,here,listOf(mine)),listOf(sign)).single()
+        check(head(here=null).hoist(desk)==null && head(pin).hoist(desk)==null)
+        check(head(pin.copy(slot=7,known=false)).hoist(desk)==null)
+        val rig=checkNotNull(head().hoist(desk))
+        val weight=desk.plan(rig,10,8)
+        val preview=desk.preview(weight)
+        check(weight.size==6 && preview.counts[3]==2 && preview.counts[6]==4)
+        check(preview.counts.contentEquals(rig.cost()))
+        for(post in listOf(10,14)) {
+            check(head().hoist(bank(post,11,0))==null)
+            check(head().hoist(bank(post,10,3))==null)
+            check(head().hoist(bank(post,8,3))==null)
+            check(head().hoist(bank(post,8,3 or 512))!!.cost()[3]==1)
+            check(head().hoist(bank(post,9,256))!!.cost()[6]==3)
+            check(head().hoist(bank(post,11,4 or 512))==null)
+        }
         val drawings=mutableSetOf<List<BuildPattern.Cell>>()
         for(i in 0..8) {
             val study=example(i,-1)

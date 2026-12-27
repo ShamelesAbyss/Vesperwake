@@ -1,13 +1,62 @@
 import unittest
 from unittest.mock import Mock, call, patch
 
-from nightfall_upgrade import mine_behind, read_field, survey_summary
+from nightfall_upgrade import hud_style, require_hand, inspect_hearth, inspect_house_plan, mine_behind, read_field, survey_summary
 from smoke_official_apk import close_keyboard, enter_hero_name, verified_discovery_row
 
-from verify_nightfall_upgrade import compare, CONVERGENCE, OVERDRIVE, WAYFARER, RAINLINE, HEARTSTRIKE, AURELIA, PARALLAX, SPELLFLIGHT, AFTERCURRENT, RAINFORGE, MOONREACH, SKYSTEP, COUNTERLIGHT, WAYFIRE, KILNFALL, STARWEAVE, DRYSTONE, SEEDKIN, PATHLIGHT, RAINWARD, COUNTERMARK, WATERSIGN, STARDRIFT, PKG, OWNER_CERT, NATIVE_RELEASE_MEMBER
+from verify_nightfall_upgrade import compare, CONVERGENCE, OVERDRIVE, WAYFARER, RAINLINE, HEARTSTRIKE, AURELIA, PARALLAX, SPELLFLIGHT, AFTERCURRENT, RAINFORGE, MOONREACH, SKYSTEP, COUNTERLIGHT, WAYFIRE, KILNFALL, STARWEAVE, DRYSTONE, SEEDKIN, PATHLIGHT, RAINWARD, COUNTERMARK, WATERSIGN, STARDRIFT, TWINROOT, GLASSWAKE, HEARTH, PKG, OWNER_CERT, NATIVE_RELEASE_MEMBER
 
 
 class ViewportTests(unittest.TestCase):
+    def test_hand_needs_live_game_hold_and_visible_bounds(self):
+        hand = {"package": PKG, "class": "android.widget.Button", "enabled": "true",
+                "clickable": "true", "long-clickable": "true", "bounds": "[10,20][60,70]",
+                "content-desc": "Interact · Set home"}
+        require_hand(hand)
+        require_hand({**hand, "content-desc": "Interact"})
+        for key, value in (("class", "android.widget.TextView"), ("package", "android"),
+                           ("enabled", "false"), ("clickable", "false"), ("long-clickable", "false"),
+                           ("content-desc", "Interaction"), ("content-desc", "Interact · "),
+                           ("bounds", "[0,0][0,0]")):
+            with self.assertRaises(RuntimeError):
+                require_hand({**hand, key: value})
+
+    def test_hud_reads_saved_profile_before_reselection(self):
+        for scope in ("Compact", "Unfolded"):
+            title = "Expanded · " + scope + " layout"
+            wait, tap, setting, capture = Mock(return_value={"text":title}), Mock(), Mock(), Mock()
+            saved = hud_style(wait,tap,setting,capture)
+            self.assertEqual(saved,title)
+            hud_style(wait,tap,setting,capture,saved)
+            self.assertEqual(setting.call_args_list,[call("HUD style"),call("Expanded"),call("HUD style")])
+            self.assertEqual(tap.call_args_list,[call("Pause"),call("Apply"),call("Pause"),call("Cancel")])
+            self.assertEqual(capture.call_args_list,[call("v30-hud",profile=title),call("v30-hud-return",profile=title)])
+            for invalid in ("Minimal · Compact layout", "Expanded · Extra", "Expanded · " +
+                            ("Compact" if scope=="Unfolded" else "Unfolded") + " layout"):
+                wait.return_value = {"text": invalid}
+                with self.assertRaises(RuntimeError):
+                    hud_style(wait,tap,setting,capture,saved)
+
+    def test_disposable_launcher_wait_cannot_hide_a_game_anr(self):
+        from xml.etree import ElementTree as ET
+        from smoke_official_apk import launcher_wait
+        root = ET.Element("hierarchy")
+        title = ET.SubElement(root, "node", {"package":"android", "resource-id":"android:id/alertTitle",
+                                               "text":"Pixel Launcher isn't responding"})
+        wait = ET.SubElement(root, "node", {"package":"android", "resource-id":"android:id/aerr_wait",
+                                              "text":"Wait", "enabled":"true", "clickable":"true"})
+        self.assertIs(launcher_wait(root), wait)
+        for node, field, bad in [(title, "text", "Vesperwake isn't responding"),
+                                 (title, "package", PKG), (wait, "resource-id", "android:id/aerr_close"),
+                                 (wait, "text", "Close app"), (wait, "enabled", "false"),
+                                 (wait, "clickable", "false")]:
+            old = node.get(field)
+            node.set(field, bad)
+            self.assertIsNone(launcher_wait(root))
+            node.set(field, old)
+        root.append(ET.Element("node", wait.attrib.copy()))
+        self.assertIsNone(launcher_wait(root))
+
     def test_real_android_xml_attributes(self):
         from xml.etree import ElementTree as ET
         summary = "Surface preview. 8 biomes  ·  ≈25% water  ·  Tap to inspect. Select a sample."
@@ -32,6 +81,61 @@ class ViewportTests(unittest.TestCase):
         self.assertEqual(adb.call_count,5)
 
 
+class HearthViewTests(unittest.TestCase):
+    guide = ("Set home in a cabin, then open Market inside and enter Loft. "
+             "Stow timber to welcome Wick, Ivy and Bran. Wick sells lamps. Ivy heals. Bran buys logs. "
+             "At home, open Pack → Shop for their commissions. Each takes a turn offering a better price.")
+
+    def visit(self, guide, stall):
+        from xml.etree import ElementTree as ET
+        def row(label):
+            return ET.Element("node", {"bounds":"[24,40][320,100]", "enabled":"true", "text":label})
+        adb, tap, setting, capture = Mock(), Mock(), Mock(), Mock()
+        wait = Mock(side_effect=lambda label, **kwargs: row(stall if label=="0 copper" else label))
+        inspect_hearth(adb, wait, tap, setting, lambda:[row(guide)], capture)
+        self.assertEqual(setting.call_args_list, [call("First steps · The Chime"), call("Field guide"), call("Shop")])
+        adb.assert_called_once_with("shell", "input", "keyevent", "KEYCODE_BACK")
+        tap.assert_called_once_with("Back")
+        wait.assert_any_call("Open Market")
+        self.assertEqual(capture.call_args_list, [call("v28-lantern-house", hero="Lark", guide=guide),
+                                                  call("v28-shop", hero="Lark", stall=stall)])
+
+    def test_reads_both_market_states_without_spending(self):
+        for status in ("Visit the stall on solid ground to trade.", "In reach  ·  4 earth pairs  ·  7 lamps"):
+            self.visit(self.guide, "0 copper   ·   " + status)
+
+    def test_incomplete_guidance_or_stale_shop_fails(self):
+        with self.assertRaisesRegex(RuntimeError, "commission guidance"):
+            self.visit(self.guide.split(" At home")[0], "")
+        for stale in ("1 copper   ·   In reach  ·  4 earth pairs  ·  7 lamps",
+                      "0 copper   ·   Stall unavailable", "0 copper   ·   In reach"):
+            with self.subTest(stale=stale), self.assertRaisesRegex(RuntimeError, "Market reading"):
+                self.visit(self.guide, stale)
+
+
+class KinrootViewTests(unittest.TestCase):
+    def plan(self, site):
+        from xml.etree import ElementTree as ET
+        def row(label):
+            return ET.Element("node", {"bounds":"[8,22][298,91]", "enabled":"true", "text":label})
+        tap, setting, capture = Mock(), Mock(), Mock()
+        wait = Mock(side_effect=lambda label, **kwargs: row(site if label.startswith("Here ") else label))
+        plan = row("Plan   ·   Three dry bays, six back panels and a solid roof.")
+        inspect_house_plan(Mock(), wait, tap, setting, lambda: [plan], capture)
+        setting.assert_called_once_with("House plan")
+        tap.assert_called_once_with("Back")
+        capture.assert_called_once_with("v29-cabin-plan", hero="Lark", site=site)
+
+    def test_plan_is_read_only(self):
+        self.plan("Here  ·  -20, 6")
+        self.plan("Here  ·  123, -48")
+
+    def test_plan_requires_a_real_site(self):
+        for bad in ("Here  ·  ?, ?", "Here  ·  3", "Home  ·  1, 2"):
+            with self.subTest(bad=bad), self.assertRaisesRegex(RuntimeError, "site address"):
+                self.plan(bad)
+
+
 class UpgradeGateTests(unittest.TestCase):
     def setUp(self):
         self.old = dict(package=PKG, certificate_sha256=OWNER_CERT, debuggable=False,
@@ -40,6 +144,52 @@ class UpgradeGateTests(unittest.TestCase):
                         native_library=NATIVE_RELEASE_MEMBER, native_load_alignment_min_bytes=16384)
         self.new = dict(self.old, version_code=4, version_name="0.0.4", sha256=OVERDRIVE)
         self.wayfarer = dict(self.new, version_code=5, version_name="0.0.5", sha256=WAYFARER)
+
+    def test_kinroot_requires_exact_hearth(self):
+        old = dict(self.wayfarer, version_name="0.0.28", version_code=28, sha256=HEARTH)
+        current = dict(old, version_name="0.0.29", version_code=29, sha256="c"*64)
+        result = compare(old, current)
+        self.assertTrue(result["package_upgrade_identity_valid"])
+        self.assertFalse(result["installation_verified_by_this_check"])
+        self.assertFalse(result["save_preservation_verified_by_this_check"])
+        for change in (dict(version_code=28), dict(version_name="0.0.29-qa"),
+                       dict(sha256=HEARTH), dict(sha256=GLASSWAKE), dict(native_abis=["x86_64"]),
+                       dict(certificate_sha256="e"*64), dict(debuggable=True),
+                       dict(package=PKG+".qa"), dict(requested_permissions=["android.permission.INTERNET"]),
+                       dict(native_load_alignment_min_bytes=4096)):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                compare(old, dict(current, **change))
+        with self.assertRaises(ValueError):
+            compare(dict(old, sha256="b"*64), current)
+
+    def test_hearth_requires_exact_glasswake(self):
+        old = dict(self.wayfarer, version_name="0.0.27", version_code=27, sha256=GLASSWAKE)
+        current = dict(old, version_name="0.0.28", version_code=28, sha256="c"*64)
+        result = compare(old, current)
+        self.assertTrue(result["package_upgrade_identity_valid"])
+        self.assertFalse(result["installation_verified_by_this_check"])
+        self.assertFalse(result["save_preservation_verified_by_this_check"])
+        for change in (dict(version_code=27), dict(version_name="0.0.28-qa"),
+                       dict(sha256=GLASSWAKE), dict(sha256=TWINROOT), dict(native_abis=["x86_64"]),
+                       dict(certificate_sha256="e"*64), dict(debuggable=True),
+                       dict(package=PKG+".qa"), dict(requested_permissions=["android.permission.INTERNET"]),
+                       dict(native_load_alignment_min_bytes=4096)):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                compare(old, dict(current, **change))
+        with self.assertRaises(ValueError):
+            compare(dict(old, sha256="b"*64), current)
+
+    def test_glasswake_requires_exact_twinroot(self):
+        old = dict(self.wayfarer, version_name="0.0.26", version_code=26, sha256=TWINROOT)
+        current = dict(old, version_name="0.0.27", version_code=27, sha256="c"*64)
+        self.assertTrue(compare(old, current)["package_upgrade_identity_valid"])
+        for change in (dict(version_code=26), dict(version_name="0.0.27-qa"),
+                       dict(sha256=TWINROOT), dict(native_abis=["x86_64"]),
+                       dict(certificate_sha256="e"*64), dict(debuggable=True)):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                compare(old, dict(current, **change))
+        with self.assertRaises(ValueError):
+            compare(dict(old, sha256="b"*64), current)
 
     def test_twinroot_requires_exact_stardrift(self):
         old = dict(self.wayfarer, version_name="0.0.25", version_code=25, sha256=STARDRIFT)
@@ -338,7 +488,7 @@ class InventoryProofTests(unittest.TestCase):
     def test_mining_must_increase_live_inventory_on_both_baselines(self, _sleep):
         world = {"bounds":"[0,0][1000,1000]"}
         dock = {"bounds":"[0,800][1000,1000]"}
-        for source, label in ((CONVERGENCE, "Vesperwake inventory hotbar"), (OVERDRIVE, "Jump"), (WAYFARER, "Jump")):
+        for source, label in ((CONVERGENCE, "Vesperwake inventory hotbar"), (OVERDRIVE, "Jump"), (WAYFARER, "Jump"), (GLASSWAKE, "Jump")):
             wait = Mock(side_effect=[world, dock])
             adb = Mock()
             stock = Mock(side_effect=[{"Stone":1},{"Stone":1},{"Stone":2}])

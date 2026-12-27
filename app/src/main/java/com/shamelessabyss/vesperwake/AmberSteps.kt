@@ -204,7 +204,7 @@ internal object AmberSteps {
 
     // A conservative supercover ray through current dry, lit air. Crossing
     // a grid corner tests both sides. A lantern behind a wall is not enough.
-    private fun visible(cells:IntArray,field:ByteArray,light:LightField,
+    internal fun visible(cells:IntArray,field:ByteArray,light:LightField,
                         x:Int,y:Int,a:Int,b:Int):Boolean {
         val dx=abs(a-x)
         val dy=abs(b-y)

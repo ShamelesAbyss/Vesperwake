@@ -16,6 +16,26 @@ At Moonfir Grove, Lantern Supper, Auroral Net or Vitrial Road, stand on the gold
 
 A registered, intact surface cabin within six columns and two rows of one of those flags receives a gold crossbar. The actual roof and six rear panels matter. Moving home or removing a wall takes the crossbar down. Spring Hollow, Dreadtide Salvage and Wind Bells reflect their existing water channel, beacon and vane mechanisms.
 
+### Illumination in the field book
+
+![Nine regional pennants as a silhouette, a visited place and a restored site](horizon/journal.png)
+
+The first row shows an approach. After a visit, warm light picks out the details. A sea-green frame marks working repairs. Follow the same shape in Map → Field notes and Pack → Journal → Discoveries. The initials are local. Leaving the horizon keeps the verified map address and recovered drawing, without promising a live reading for a distant room.
+
+These are enlarged host prints of the paused Journal brush with synthetic discovery states. They reuse the field geometry. Seventy-two combinations checked the nine identities at each of eight variant values. The first row conceals household and restoration details until the map and skyline agree about discovery.
+
+### First Light Below
+
+Open the paired flint shaft and leave a stair back up. Take four timber and two stone to the chamber. Standing at its center, open **Build → Plans → Pit hoist** to preview the missing supports, then review and set the pieces. For a hand build, go two steps each way. Leave the original stone footing in place. Install back panels one and two cells above it. Put a solid stone three cells up. Do this on both sides.
+
+A moving cradle on the skyline answers the repair. Stand in the chamber and hold Mine on the remaining copper along the west wall or iron on the east wall. Tool requirements and yields stay the same. A broken footing, missing panel or missing weight stops the assist. The hoist stands down during a hunt.
+
+On the host, Tiny 142 reached the floor at (42, 17) on tick 538. Kotlin quoted each remaining part from the real Rust construction pages. Six edits took timber from 12 to 8 and stone from 12 to 10. After reopening and crafting the flint knife, the west seam gave one copper on tick 546. Rust also replayed dismantling, failed tool checks and the Mossbound pick. Its read-only MIN1 count, page 121, describes unfinished work for one strike only. This journey has an Android counterpart in `PitJourney.kt`.
+
+![The hoist in six reopened worlds](horizon/first-light-below.png)
+
+The six views above use the same First Light chamber at different stages of construction. The paired brass pulleys appear when the second stone weight goes in. Reclaiming it returns one stone and brings the room back to the earlier view, pixel for pixel. This is an offscreen SwiftShader Vulkan replay of six Rust saves with terrain and lighting. It omits actors and the HUD. The fittings use 24 to 32 quads, with room kept for encounters and controls.
+
 ### The twin lamps
 
 At the Honey Saint, follow the vertical shaft to a pair of hooded keepers. A single paid lamp throws light across the chamber. To restore the chapel, stand between the keepers and aim above each gold bracket, two tiles left and right, three tiles above the floor. For a guided preview at the chamber, open **Build → Plans → Twin lamps** on the Honey stair card. Check the missing blocks before pressing **Set**. The original **Aim** tool remains available. Leave both rows underneath clear. The middle remains open for the ascent. A pair of green lights on the surface crown recalls the change when you travel back.
@@ -25,6 +45,8 @@ Both lamps belong to the world. Mining either reclaims one Lumen and breaks the 
 ![Amber chapel from arrival to installation, reopening and reclaim](horizon/twin-lamps.png)
 
 This is a fixed crop on software Vulkan with game terrain and Kotlin ornament, a reference backdrop and no actors. Frames 1–5 use reopened Tiny 12 saves from the walking route. The Hero reached the arch at tick 17,961 with six Lumen and had five after reclaim. Frame 6 adds a simulated Saint seal to the lit room for comparison. The peak of 134 counts the relief only. The ambient light field, terrain and existing lamp glyphs render separately.
+
+On the [Android 15 development run](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52104819501), the native journey on Tiny 142 reached floor 76. One lamp placed by hand and one in Build reduced six Lumen to four. A fresh session still held four. Mining one lamp returned the fifth. The native checks read the room and the stock. The screenshot above is the separate Tiny 12 host replay.
 
 ## Recover a builder’s drawing
 
@@ -96,6 +118,14 @@ The following are controlled host fixtures. The surface pairs use the game shade
 [Underways before](horizon/caves-before.png) · [Underways after](horizon/caves-after.png)
 
 The seven deep regions from Rootlands through Infernum add fourteen background families at 1,600 records or above. The chained sluices and casting racks are scenery. Geological ribs still pass in front. The other fixed-cap cave path is unchanged. At 800 records the sampled geometry was identical across 1,120 commands. At 8,192 records a host run measured median CPU time rising from 63.6 to 66.6 microseconds, p95 from 81.2 to 84.7 and average quads from 1,340.6 to 1,405.9. These are geometry preparation costs on the Windows host. No on-device performance inference follows.
+
+### Weather on the skyline
+
+![Windgrass sails and shutters, Cloudpine moss, Rimepeak snow, Sunscar dust, Lanternfen runoff and Auroral Sea rain chains](horizon/weather.png)
+
+The first two columns use the same camera, weather and tick. The third changes the weather. The fourth shows rain 58 ticks later. These are offscreen LUMEN terrain tests using the native sky pass. Lanternfen huts use this rendering path only when the painted atlas is unavailable. The other examples also appear along ordinary routes. None creates a second Atlas marker.
+
+The C++ tests cover 110 weather cases, 4,096 signed returns and 2,400 tier projections. At 800, 1,600 and 2,048 the projection hashes matched. The two higher tiers averaged 3.3 and 3.6 extra records. At 8,192 the host sky p95 rose from 118.1 to 120.3 microseconds. In a deliberately saturated two-sky and terrain test, peak demand was 40,897 of 71,253 instances. Across three paired runs the median of the p95s rose from 923 to 1,107 microseconds. Keep monitoring that increase on device.
 
 ### Afflicted skylines
 

@@ -143,6 +143,7 @@ impl VesperWorld {
             98 => return self.waypoints(),
             119 => return self.horizon_frame(),
             120 => return self.home_profile(),
+            121 => return self.mining_receipt(),
             99 => return self.cord_page(),
             100 => return self.blight_page(),
             101 => return self.watch_frame(),

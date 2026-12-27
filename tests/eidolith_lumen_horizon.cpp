@@ -74,6 +74,119 @@ void forms() {
                 smallest,peak);
 }
 
+// Compare the actual rooftop geometry at a fixed phase. A tint change
+// alone must not pass. Every variant remains one atomic group and the
+// clock can stop, wrap and return without any retained particle state.
+void weatherline() {
+    unsigned cases=0,peak=0;
+    for(unsigned style : {0u,2u,3u,4u,5u,8u})for(bool alt : {false,true}) {
+        if(style==8 && !alt)continue; // Lighthouse has no gutter.
+        for(unsigned quality : {3u,4u})for(unsigned seed : {12u,138u,223u,541u,65535u}) {
+            auto draw=[&](Records& out,float storm,float phase) {
+                Sky s{out.data(),w,h,0,180,16,phase,.65f,seed,storm,false};
+                s.quality=quality;
+                s.limit=384;
+                s.region=style;
+                out[s.limit].flags=221;
+                s.group([&] {
+                    horizon::Rooftops<Sky>{s,horizon::colors(s),w/2,180,2,summits::grain(seed)}
+                        .draw(alt);
+                });
+                assert(out[s.limit].flags==221 && s.count && !s.dropped && !s.deferred);
+                peak=std::max(peak,s.count);
+                for(unsigned i=0;i<s.count;++i) {
+                    const auto& q=out[i];
+                    assert(q.x0>=0 && q.x1<=w && q.y0>=0 && q.y1<=h);
+                    if(style==5)assert(q.x0>=w/2-48 && q.x1<=w/2+48);
+                    assert(q.ta>=0 && q.ta<=1 && q.ba>=0 && q.ba<=1);
+                }
+                return s.count;
+            };
+            // Dry air carries grit over Sunscar, rain feeds the spouts.
+            const float active=style==5?0.f:1.f;
+            const auto n=draw(first,active,0);
+            auto shapeChanged=[&](unsigned count) {
+                if(count!=n)return true;
+                for(unsigned i=0;i<n;++i) {
+                    const auto& a=first[i];
+                    const auto& b=replay[i];
+                    if(a.x0!=b.x0 || a.y0!=b.y0 || a.x1!=b.x1 || a.y1!=b.y1)return true;
+                }
+                return false;
+            };
+            const auto reversed=draw(replay,1-active,0);
+            assert(shapeChanged(reversed));
+            // With this centered camera, the full grit arc fits, and
+            // a rain chain is never culled before it reaches the ledge.
+            if(style==5)assert(n==reversed+(quality==4?16u:10u));
+            if(style==0 || style==8 || style==4)assert(n>reversed);
+            bool moved=false;
+            for(unsigned i=1;i<=8;++i)
+                moved|=shapeChanged(draw(replay,active,.137f*i));
+            assert(moved);
+            draw(replay,.5f,6.279f);
+            assert(draw(replay,active,0)==n && !std::memcmp(first.data(),replay.data(),n*sizeof(Quad)));
+            ++cases;
+        }
+    }
+    std::printf("HORIZON_WEATHER_PASS %u dry-wet pairs, peak %u/384 records\n",cases,peak);
+}
+
+// The third tier retains the original twenty-stone faces. Reapply the
+// inlay one stone at a time and compare the entire paint stack per pixel
+// to the high tier, including translucent material order at tiny scales.
+// Center on pier zero of seed 1 so one intact arch fills the view with
+// no banners or adjacent arches falling across its outer columns.
+void seams() {
+    using Image=std::array<unsigned,320*384>;
+    static Image reference{},merged{};
+    const horizon::SkyPaint paint{0,0xffff0000,0xff00ff00,0xff0000ff,0};
+    assert(summits::grain(1)%3==1);
+    unsigned saved=0;
+    for(unsigned i=0;i<384;++i) {
+        const float unit=1.f+i*.115f;
+        const float span=unit*6.65f;
+        const int width=int(span)-2,height=int(unit*8)+5;
+        const float shift=(int(i%17)-8)*.1f;
+        const float eye=float((.5-1./85+shift/span)/.015);
+        const float base=7.25f*unit+3+(i%9)*.111f;
+        const float opacity=(i%2)?1.f:.375f;
+        auto draw=[&](Image& image,unsigned tier) {
+            image.fill(0);
+            Sky s{first.data(),float(width),float(height),eye,base,unit,0,.6f,1,0,false};
+            s.quality=tier;s.opacity=opacity;
+            horizon::aqueduct(s,paint,unit,[](float,float,unsigned){});
+            if(tier==3) {
+                const summits::Drift road(.015*eye+1./85,s.w,span);
+                const float left=road.edge(0,span),deck=base-7.25f*unit;
+                assert(road.first==0 && left<=0 && left+span>=s.w);
+                for(int j=0;j<20;++j)if(j<5 || j>14)
+                    s.bar(left+j*(span/20),deck+.44f*unit,left+(j+1)*(span/20),
+                          deck+.55f*unit,horizon::tone(paint.lee,194));
+            }
+            assert(!s.dropped && !s.deferred);
+            for(unsigned n=0;n<s.count;++n) {
+                const auto& q=first[n];
+                const unsigned mark=q.ta!=q.ba ? 4 : q.tr>0 ? 1 : q.tg>0 ? 2 : 3;
+                assert(q.ta==(mark==2 || mark==4 ? 194.f/255 : 1.f)*opacity);
+                for(int y=std::max(0,int(q.y0));y<std::min(height,int(q.y1));++y)
+                    for(int x=std::max(0,int(q.x0));x<std::min(width,int(q.x1));++x) {
+                        auto& pixel=image[y*width+x];
+                        assert(pixel<0x10000000u);
+                        pixel=(pixel<<4)|mark;
+                    }
+            }
+            return s.count;
+        };
+        const auto before=draw(reference,3);
+        const auto after=draw(merged,4);
+        assert(reference==merged && after<=before);
+        saved+=before-after;
+    }
+    assert(saved>2000);
+    std::printf("HORIZON_JOINTS_PASS 384 identical paint stacks, %u fewer records\n",saved);
+}
+
 // Isolate architecture and its supporting terraces to measure their cost
 // and exercise both edges of a view, signed travel and a return after fold.
 void sweep() {
@@ -124,5 +237,7 @@ void sweep() {
 
 int main() {
     forms();
+    weatherline();
+    seams();
     sweep();
 }

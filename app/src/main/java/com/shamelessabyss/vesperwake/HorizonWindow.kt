@@ -6,6 +6,11 @@ internal data class HorizonMark(val slot:Int,val x:Int,val y:Int,val variant:Int
     val known:Boolean,val restored:Boolean,val socket:Int,val bearing:Int=0,val home:Boolean=false) {
     val clue get()=SiteClue.entries.first { it.code=='1'+slot }
     val direction get()=when(bearing) { -1->"West"; 1->"East"; else->"Here" }
+    // The view and discovery page can be one publication apart. Neither
+    // a stale pin nor a newly sampled lamp should reveal the chamber early.
+    fun forPage(recorded:Boolean)=if(recorded && known)this else
+        copy(known=false,restored=false,home=false,socket=0)
+
     private val history get()=when(slot) {
         0 -> "The rope between the firs once carried sick travelers over the snow."
         1 -> "Seven cuts in the sandstone mark a descent. The masons called the third chamber their chapel."
@@ -26,6 +31,8 @@ internal data class HorizonMark(val slot:Int,val x:Int,val y:Int,val variant:Int
             slot==1 -> "Build → Plans → Twin lamps previews the empty gold brackets. Or place Lumen by hand, three above the floor and two steps either side of center."
             socket!=0 && restored -> "Refuge lit. Rest on the ground within two steps of the green ground mark to recover up to 60 health outside trials. Mining the lamp ends its shelter."
             socket!=0 -> "Stand on the gold ground mark. Place a Lumen block in the gold ring, two tiles "+(if(socket<0)"west" else "east")+" and four above the ground. The lamp shelters wounded travelers."
+            slot==7 && restored -> "The counterweights are set. Stand on the chamber floor and hold Mine on the west copper or east iron. The hoist helps lift the load. You still need the right tool."
+            slot==7 -> "Build → Plans → Pit hoist previews the missing parts. Two steps either side of the center, keep a stone footing or its natural Lumen. Fit two back panels up from each foot. Place stone in the third space on each side. Bring four timber and two stone."
             restored && slot==2 -> "The aqueduct is repaired. Check the gate and clear the channel if the wheel stops."
             restored && slot==6 -> "The vane is braced. Ride its gust toward the high shelves."
             restored && slot==5 -> "The pearl beacon shines offshore. Cast from the dry bank for salvage."
@@ -50,6 +57,7 @@ internal class HorizonWindow {
     private var seen=0
     private var unsupported=false
     private var marks:List<HorizonMark> = emptyList()
+    fun hasHoist(sid:Long)=sid==session && marks.any { it.slot==7 && it.known && it.restored }
 
     inline fun sample(sid:Long,time:Long,col:Int,revision:Long,mask:Int,read:(IntArray)->Boolean):List<HorizonMark> {
         if(sid<=0L || time<0L) return emptyList()

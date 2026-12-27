@@ -260,6 +260,12 @@ class GenesisSmoke : Instrumentation() {
         }
         error("No current Vulkan input surface: $failure")
     }
+    // The toolbar can be fully laid out beneath the blocking recovery
+    // notice on a cold software GPU. A stable dock alone is not input-ready.
+    private fun launchFieldFixture() {
+        launch()
+        waitForVulkanInputWitness()
+    }
     private fun dualThumbWalk() {
         repeat(2) { attempt ->
             button("Jump") // fixture must hold real window focus before a touch starts
@@ -2348,7 +2354,7 @@ class GenesisSmoke : Instrumentation() {
         val clock=java.util.concurrent.atomic.AtomicReference<MenuClockObservation>()
         WispFrameProbe.attach(sample); MenuClockProbe.attach(clock)
         try {
-            launch(); button("Jump"); waitForStableDock()
+            launchFieldFixture(); button("Jump"); waitForStableDock()
             val control=descriptiveView("Earth, 0 available")
             var px=0f; var py=0f
             runOnMainSync {
@@ -2365,7 +2371,9 @@ class GenesisSmoke : Instrumentation() {
             }
             fun arm() {
                 waitForStableDock()
-                touch("Craft"); target("Fieldwork"); dialogAction("Lumen Wisp:")
+                touch("Craft"); target("Fieldwork")
+                // Below the first three wrapping recipe rows on compact screens.
+                scrollDialogTo("Lumen Wisp:"); dialogAction("Lumen Wisp:")
                 button("Use")
                 frame("free explicit arming") { it.armed && it.carried==1 && it.live==0 }
                 val surface=descriptiveView("Vesperwake world")
@@ -2421,7 +2429,7 @@ class GenesisSmoke : Instrumentation() {
             parkAndFenceSlotWorld()
             awaitSlot(slot.basename,"saved one-Lumen Wisp charge") { it.count(com.shamelessabyss.vesperwake.core.Tile.LUMEN)==0 }
             sample.set(null)
-            launch(); button("Jump")
+            launchFieldFixture(); button("Jump")
             frame("reopening spent Lumen did not restore transient Wisps") {it.carried==0 && it.live==0}
             checkpoint("native-wisp-guard-aim-and-menu-free-single-use-charged-and-saved-without-persisting-wisp")
         } finally {
@@ -2529,7 +2537,7 @@ class GenesisSmoke : Instrumentation() {
         checkpoint("local-clipboard-diagnostics-validated")
     }
     private fun verifyFieldPack(evidence:java.util.concurrent.atomic.AtomicReference<MenuClockObservation>?=null) {
-        launch(); waitForStableDock()
+        launchFieldFixture(); waitForStableDock()
         runOnMainSync { verifyFieldworkAccessibilityForSmoke(checkNotNull(resumed)) }
         checkpoint("fieldwork-compat-accessibility-roles")
         touch("Craft"); target("Fieldwork"); dialogAction("Field Pack")
@@ -3030,7 +3038,7 @@ class GenesisSmoke : Instrumentation() {
     private fun verifyBuildTarget(commit:Boolean=false) {
         if(commit) seedBuildCommitMoss()
         val initialStock=if(commit) 1 else 0
-        launch(); button("Jump"); waitForStableDock()
+        launchFieldFixture(); button("Jump"); waitForStableDock()
         val field=descriptiveView("Vesperwake world")
         val proof=java.util.concurrent.atomic.AtomicReference<DrawnBuildPreview>()
         runOnMainSync { field.setTag(R.id.vesper_build_target_proof,proof) }
@@ -3535,7 +3543,7 @@ class GenesisSmoke : Instrumentation() {
         val clock=java.util.concurrent.atomic.AtomicReference<MenuClockObservation>()
         MenuClockProbe.attach(clock)
         try {
-            launch(); button("Jump"); waitForStableDock()
+            launchFieldFixture(); button("Jump"); waitForStableDock()
             val held=descriptiveView("Earth, 2 available")
             val xy=IntArray(2)
             runOnMainSync { held.getLocationOnScreen(xy); xy[0]+=held.width/2;xy[1]+=held.height/2 }
@@ -3564,7 +3572,7 @@ class GenesisSmoke : Instrumentation() {
         val proof=java.util.concurrent.atomic.AtomicReference<MenuClockObservation>()
         MenuClockProbe.attach(proof)
         try {
-            launch(); button("Jump"); waitForStableDock()
+            launchFieldFixture(); button("Jump"); waitForStableDock()
             fun clock(label:String,test:(MenuClockObservation)->Boolean):MenuClockObservation {
                 repeat(70) {
                     proof.get()?.let { if(test(it)) return it }
@@ -3794,7 +3802,7 @@ class GenesisSmoke : Instrumentation() {
         val proof=java.util.concurrent.atomic.AtomicReference<MenuClockObservation>()
         MenuClockProbe.attach(proof)
         try {
-            launch(); button("Jump"); waitForStableDock()
+            launchFieldFixture(); button("Jump"); waitForStableDock()
             for(name in listOf("Earth","Moss","Stone","Lumen")) descriptiveView("$name, 0 available")
             touch("Craft"); target("Fieldwork")
             val limit=SystemClock.uptimeMillis()+5_000L
@@ -4053,7 +4061,7 @@ class GenesisSmoke : Instrumentation() {
             waitForStableDock(); touch("Craft"); target("Fieldwork"); dialogAction("Field Pack")
             target("Survey stock"); dialogAction("Workshop"); target("Workshop")
         }
-        launch(); button("Jump"); counts(cost,0); workshop()
+        launchFieldFixture(); button("Jump"); counts(cost,0); workshop()
         val ready=target("Earth $cost/2").text.toString()
         check(ready.contains("Produces: 1 Stone") && ready.contains("Ready to craft"))
         if(batch==2) {
@@ -4084,7 +4092,7 @@ class GenesisSmoke : Instrumentation() {
         runOnMainSync { check(checkNotNull(resumed).moveTaskToBack(true)) }
         val after=awaitSlot(slot.basename,"crafted World 2 save") { has(it,0,batch) && it.clockTicks>stage.clockTicks }
         check(after.world.x==stage.x && craftEditJournal(after.bytes,cost+1)==edits)
-        launch(); button("Jump"); counts(0,batch)
+        launchFieldFixture(); button("Jump"); counts(0,batch)
         checkpoint("native-craft-restored-exact-ingredients-output-and-terrain-journal")
     }
 
@@ -4574,7 +4582,7 @@ class GenesisSmoke : Instrumentation() {
                 finish(Activity.RESULT_OK,result); return
             }
             if(scenario=="materialNavigation") {
-                launch()
+                launchFieldFixture()
                 qualifyMaterialInspectorKeyboard(checkNotNull(resumed))
                 verifyRecipeRequirementCopy()
                 qualifyPackLargeTextBody()
