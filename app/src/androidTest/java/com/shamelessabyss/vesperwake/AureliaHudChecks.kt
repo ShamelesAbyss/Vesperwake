@@ -10,6 +10,7 @@ import com.shamelessabyss.vesperwake.core.nightLayout
 /** A real Canvas crop of the upper HUD. No Activity, timers or game mutation. */
 internal object AureliaHudChecks {
     fun verify() {
+        StarwellDialChecks.verify()
         val layers=HorizonWindow()
         val page=intArrayOf(0x485a4e31,392,264,119539712,0,0,0,0,0,0,15,6,0,0,0,0,
             0,0,-48,6,25,6,256,264,264,136,256,512)
