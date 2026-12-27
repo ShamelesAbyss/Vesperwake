@@ -10,14 +10,14 @@ internal object HorizonSoundChecks {
 
     private fun report(vararg marks:HorizonMark,sid:Long=72,region:Int=3,
                        hunt:Int=0,intent:Int=0,hp:Int=80,opening:Boolean=false,sites:SiteSurvey?=null,
-                       guarding:Int=0):WaterRoad {
+                       guarding:Int=0,forest:IntArray=IntArray(0)):WaterRoad {
         val trail=IntArray(28).apply { this[10]=region; this[27]=0x54524c31 }
         val wild=IntArray(28).apply {
             this[0]=0x574c4431; this[5]=intent; this[14]=hunt
             if(opening)this[26]=90
         }
         val roots=IntArray(28).apply { this[0]=RootsPanel.QUERY; this[7]=hp }
-        return WaterRoad(trail,sid,wild,RootsPanel(0,roots,IntArray(0),IntArray(0),guarding=guarding),
+        return WaterRoad(trail,sid,wild,RootsPanel(0,roots,forest,IntArray(0),guarding=guarding),
             sites=sites,landmarks=marks.toList())
     }
 
@@ -182,6 +182,77 @@ internal object HorizonSoundChecks {
         check(play(1344,read(0,hand=1))==null && play(1350,east)==null && play(1374,east)==null) // same visit
     }
 
+    private fun moonfir(patrol:LeviathanScene) {
+        // Tiny 21 and 29. From spawn harvest, sell, buy a lamp, walk to
+        // the Grove and place it. The RRT1 fall poses are six ticks apart.
+        for(east in listOf(true,false)) {
+            val lamp=if(east)867L else 1396L
+            val frame=if(east)intArrayOf(0x485a4e31,193,1,6815747,-22,-9,0,0,0,0,0,0,0,0,0,0,-149,-19,38,-2,0,0,1,1,1,64,1,0)
+                else intArrayOf(0x485a4e31,129,1,10485766,163,2,0,0,0,0,0,0,0,0,0,0,0,0,45,1,0,0,0,1,1,128,1,0)
+            val site=HorizonWindow().sample(72,lamp,frame[4],1,1) { frame.copyInto(it);true }.first()
+            val dir=if(east)1 else -1
+            val hero=if(east)-19.51 else 161.5
+            val outer=if(east)4049 else 54498
+            val inner=if(east)23641 else 49532
+            val ears=HorizonSound()
+            fun play(t:Long,stage:Int,phase:Int=dir,hand:Int=dir,id:Int=outer,
+                     mark:HorizonMark=site,ground:Int=site.y,px:Double=hero,sid:Long=72,
+                     scene:LeviathanScene?=null,hunt:Int=0):HorizonSound.Cue? {
+                val forest=IntArray(84)
+                val root=site.x+3*hand
+                // Strip origin can shift by four columns mid-fall.
+                val offset=(Math.floorMod(root,4)+if(phase==dir)4 else 0)*7
+                intArrayOf(root,ground,stage,13,if(stage==2)1 else 0,phase,id).copyInto(forest,offset)
+                return ears.approach(report(mark,sid=sid,hunt=hunt,forest=forest),lamp+t,
+                    px,if(east)-9.72 else 1.277,scene)
+            }
+            fun arrive() {
+                check(play(-72,2,mark=site.copy(restored=false))==null)
+                check(play(0,2)?.fallback==GlassCue.LAMP_SETTLE)
+                check(play(42,2)==null)
+            }
+            arrive()
+            for(i in 0..3)check(play(48L+6*i,4,(1+6*i)*dir)==null)
+            val brush=checkNotNull(play(72,5))
+            check(brush.nativeId==NightSound.tread(GlassCue.STEP_MOSS) && brush.fallback==GlassCue.STEP_MOSS)
+            check(brush.dx*dir in .99f..1.02f && brush.dy< -5f)
+            check((brush.weights(1f).right>brush.weights(1f).left)==east)
+            check(brush.gain(AudioSettings(sfx=0))==0f && brush.gain(AudioSettings(ambience=0))==0f)
+            check(play(72,5)==null && play(78,6)==null)
+            check(play(300,2)==null && play(312,4)==null && play(330,5)==null)
+            check(play(1500,5)==null)
+            // The far stem leans back towards the bridge on both seeds.
+            val flank=if(east)-25.5 else 167.5
+            fun far(t:Long,stage:Int,phase:Int=dir)=play(t,stage,phase,-dir,inner,px=flank)
+            check(far(1512,2)==null && far(1518,4,7*dir)==null && far(1530,4,19*dir)==null)
+            val knock=checkNotNull(far(1536,5))
+            check(knock.nativeId==EidolithNativeRuntime.SOUND_LANDING && knock.fallback==GlassCue.LAND)
+            check(knock.dx==1.5f*dir && knock.dy>brush.dy && knock.level>brush.level)
+
+            // Missing, covered, blocked or interrupted trees cannot leave a
+            // deferred contact. A load in the middle of a fall starts silent.
+            for(i in 0..8) {
+                arrive()
+                check(when(i) {
+                    0 -> play(54,4,id=outer+1)
+                    1 -> play(54,4,ground=site.y+1)
+                    2 -> play(54,4,mark=site.copy(restored=false))
+                    3 -> play(54,4,scene=patrol)
+                    4 -> play(54,4,hunt=2)
+                    5 -> play(54,5)
+                    6 -> play(54,4,sid=88)
+                    7 -> play(54,4,21*dir)
+                    else -> play(54,4)
+                }==null)
+                val resumed=if(i==6)88L else 72L
+                check(play(if(i==8)84 else 72,5,sid=resumed)==null) { "Unexpected contact for interruption $i" }
+                // Reopening still admits its one ordinary lamp greeting.
+                val late=play(1500,5,sid=resumed)
+                check(if(i==6)late?.fallback==GlassCue.LAMP_SETTLE else late==null) { "Late cue for interruption $i, $late" }
+            }
+        }
+    }
+
     private fun skyBells(patrol:LeviathanScene) {
         // Seed 52 shelf coordinates and travel times from BelfryJourney.
         val columns=intArrayOf(20,17,25,13,26,15)
@@ -315,7 +386,8 @@ internal object HorizonSoundChecks {
         chapel(patrol)
         gatehouse(patrol)
         hearthward(patrol)
+        moonfir(patrol)
         skyBells(patrol)
-        println("HORIZON_SOUND_PASS approach, pan, recovery, mix, patrol, floor, session and simultaneous sources, hearthward")
+        println("HORIZON_SOUND_PASS approach, pan, recovery, mix, patrol, floor, session and simultaneous sources, hearthward, moonfir")
     }
 }

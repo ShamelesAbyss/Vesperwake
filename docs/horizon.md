@@ -335,3 +335,22 @@ Walk back under the lamp to rest. Every two seconds of world time a safe room re
 | −716092311 | Stone holdout | −16 | −13, −21 |
 
 The gallery comes from the first three restored Rust expeditions, rendered in desktop Vulkan with fixed skies and no actors or HUD. Removing a panel removed the crown without changing the original damaged room. In 36 paired views, the pixels outside the area above the roof stayed the same. The crown follows the active home while that room remains intact. The return point and Permanent Death rules still belong to the existing Camp and Hearth systems.
+
+## The seed keepers
+
+Follow the coral fork above the firs. A pair of high roofs faces the path. The shelters used to lower a litter to bring cold travelers off the pass.
+
+![Three canopy lodge families before and after restoration](horizon/moonfir-lodges.png)
+
+The top row shows the old crossing. The middle and lower rows show the same three variations before and after lighting. The gallery uses the field brush on desktop Vulkan with synthetic site states and a fixed sky. Terrain, tree sprites, the player and the HUD are omitted. The flag marks the real grove. The hanging bed and lodges tell its story. They have no separate collision or inventory.
+
+On Unified Tiny **21**, make a hatchet at the landing, cut the tree four steps west and take the logs. Return to the landing. Sell timber and buy one Lumen at Market. Walk west to Moonfir. Check **Journal → Discoveries**, stand on the gold mark and place Lumen in the ring two steps east and four up. The hammock lights up. Cut the tree just beyond the ring. Take the last logs while the lamp is still in place. Plant on the stump and keep the other seed for a second site.
+
+| Tiny seed | Grove center | Lamp | Harvest root | Timber in pile |
+|---|---|---|---|---|
+| 21 | −22, −9 | −20, −13 | −19, −9 | 11 |
+| 29 | 163, 2 | 161, −2 | 160, 2 | 11 |
+| 54 | −45, 6 | −43, 2 | −42, 6 | 13 |
+| 1278849332 | 149, 6 | 151, 2 | 152, 6 | 11 |
+
+The seed keepers cover both original surface roots, three steps left and right. The extra seed depends on the lamp when you finish the pile. Reclaim it earlier and the final pickup yields one seed. With a full timber pack, make room and finish later. The pouch holds 99 seeds. Planting spends one. An existing sapling keeps its own growth deadline across saves.

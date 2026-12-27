@@ -188,6 +188,12 @@ impl VesperWorld {
         ] {
             hash = hash.rotate_left(7) ^ (v as u32).wrapping_mul(0x7f4a7c15);
         }
+        // A log pickup names the remaining pile and the seed yield at
+        // the actual root. Discovery can change without a terrain edit.
+        if page == 1 && p[3..7].contains(&125) {
+            let lit = u32::from(self.moonfir_lit((p[15], p[16])));
+            hash ^= (lit << 23) | ((p[25] as u32) << 8) | p[27] as u32;
+        }
         // Leaving the ledge or losing the companion's help must not
         // silently spend the seed on a different growth window.
         if page == 1 && p[3..7].contains(&126) {

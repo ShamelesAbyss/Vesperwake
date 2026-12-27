@@ -31,6 +31,8 @@ Play as the **Surveyor** or choose a **Hero**. Cut a staircase into a cliff, bui
 
 Open the Bestiary in **Pack → Field report** to study nearby animals. See the illustrations you collected in **Journal → Discoveries → Field album**.
 
+[Highbough 0.0.38](release/v0.0.38.md) is in development. [Look for a hammock in the firs](docs/horizon.md#the-seed-keepers). Light a canopy refuge, replant the tree you cut and take a second seed with you.
+
 [Hearthward 0.0.37](release/v0.0.37.md) is in development. [Make a guild watch your home](docs/horizon.md#a-keep-of-your-own). Its banner, hearth and return point depend on the house you actually built.
 
 [Sightglass 0.0.36](release/v0.0.36.md) is in development. [Follow the broken mast](docs/horizon.md#the-drowned-beacon) below the Dreadtide waterline. Return to shore with a winch and fish by the beacon’s light.

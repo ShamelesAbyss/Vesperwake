@@ -31,6 +31,23 @@ impl VesperWorld {
         side != 0 && self.edits.get(&(x + 2 * side, y - 4)) == Some(&TILE_LUMEN)
     }
 
+    // Only Moonfir's two orchard trees belong to the seed keepers. Atlas
+    // also calls the landing and supper trees orchards. Exclude those,
+    // planted shelves and sky trees sharing the same horizontal address.
+    pub(crate) fn moonfir_lit(&self, (x, y): (i32, i32)) -> bool {
+        if self.roots.discoveries & 1 == 0 {
+            return false;
+        }
+        let Some((atlas, offset)) = self.atlas() else {
+            return false;
+        };
+        let (center, height) = atlas.places[0];
+        let floor = height - offset;
+        x.abs_diff(center) == 3
+            && y == self.surface(x)
+            && self.lamp_installed(center, floor, self.lamp_shoulder(center, floor))
+    }
+
     // A cast belongs to an exact standing tile. The four-tile discovery
     // radius would also admit neighbouring banks and player-built shelves.
     pub(crate) fn supper_lit(&self, bank: (i32, i32)) -> bool {
@@ -301,3 +318,6 @@ mod tests {
         }
     }
 }
+
+#[cfg(test)]
+mod highbough_tests;

@@ -159,7 +159,7 @@ internal object LandmarkPaint {
                     box(-14,-1,28,1,foot)
                 }
                 when(mark.slot) {
-                    0 -> roost(mark.variant)
+                    0 -> roost(mark.variant,mark.known && mark.restored && mark.socket!=0)
                     1 -> honey(mark.variant,mark.known && mark.restored)
                     2 -> wheel(mark.variant,wheelRunning)
                     3 -> lanterns(mark.variant)
@@ -335,29 +335,137 @@ internal object LandmarkPaint {
             }
         }
 
-        // Twin firs are actual harvestable trees. The crown bridge stays
-        // above the trunks and the middle of the grove remains open.
-        private fun roost(v:Int) {
-            val deck = 10+(v and 3)
+        // Moonfir Grove. Two piers straddle the live trees. Keep both lamp
+        // cells (6..10 units from centre, 12..16 up) completely clear.
+        private fun roost(v:Int,lit:Boolean) {
+            val deck = 16+(v and 3)
+            val family = v%3
+            val sap = alpha or mix(roof,0x9ad8a3,.49f)
+            val leaf = alpha or mix(roof,dark,.46f)
+            val amber = if(lit) light else trim
             for (s in -1..1 step 2) {
-                val x = s*11
-                box(x-1,0,2,deck+8,dark)
-                box(x-4,deck-1,8,2,wall,dark)
-                box(x-3,deck+1,6,5,edge,wall)
-                window(x-1,deck+1)
-                gable(x,deck+6,6,(v shr 2)*s)
-            }
-            for (i in -2..2) {
-                val y = deck-2+abs(i)
-                box(i*4-2,y,5,1,dark)
-                detail { shape(i*4-2f,y+3f,4.8f,.6f,trim) }
+                fun bough(x:Int,y:Int,w:Int,h:Int,c:Int,base:Int=c) =
+                    box(if(s<0)-x-w else x,y,w,h,c,base)
+                val rise = if(s<0) 0 else 1+v/3
+                val sill = deck+1
+                bough(10,0,2,deck,dark)
+                bough(10,0,4,5,wall,dark)
+                bough(6,deck,10,1,trim,dark)
+                when(family) {
+                    0 -> { // Flaring wings, with a second sweep over the east loft.
+                        bough(7,sill,8,4+rise,edge,wall)
+                        bough(9,sill,3,3+rise,amber,trim)
+                        val y=sill+4+rise
+                        bough(5,y,12,1,dark)
+                        bough(6,y+1,10,2,roof,leaf)
+                        bough(8,y+3,6,1,sap,roof)
+                        bough(4,y+1,3,1,sap,roof)
+                        bough(15,y+2,2,2+rise,sap,roof)
+                        bough(10,y+4,2,1,trim)
+                        bough(9,y+2,4,1,leaf)
+                        detail {
+                            bough(8,sill,1,4+rise,dark)
+                            bough(13,sill,1,4+rise,dark)
+                            bough(6,y+1,10,1,roof,leaf)
+                            bough(7,y-1,8,1,wall)
+                        }
+                        fine {
+                            bough(14,y+2,2,1,trim)
+                            bough(7,y+2,2,1,trim)
+                            bough(9,y+3,4,1,roof,sap)
+                            bough(13,y-1,1,1,trim)
+                            bough(8,y-1,1,1,trim)
+                            bough(16,y-3,1,3,wall,amber)
+                        }
+                    }
+                    1 -> { // Needle watch, one steep crown above a shorter lookout.
+                        val y=sill+3+rise*2
+                        bough(8,sill,6,y-sill,wall,dark)
+                        bough(10,sill,2,y-sill,amber,edge)
+                        bough(7,sill+1+rise,8,1,trim,leaf)
+                        bough(7,y,8,1,trim,wall)
+                        bough(6,y+1,10,1,leaf)
+                        bough(8,y+2,6,2,roof,leaf)
+                        bough(9,y+4,4,2,sap,roof)
+                        bough(10,y+6,2,3,sap,leaf)
+                        bough(10,y+9,2,1,trim)
+                        detail {
+                            bough(8,y-1,6,1,edge,wall)
+                            bough(9,sill,1,y-sill,dark)
+                            bough(12,sill,1,y-sill,dark)
+                            bough(8,y+3,6,1,sap,roof)
+                        }
+                        fine {
+                            bough(7,y+1,1,2,trim)
+                            bough(14,y+1,1,2,trim)
+                            bough(9,y+2,1,1,dark)
+                            bough(12,y+2,1,1,dark)
+                            bough(10,y+4,1,2,leaf)
+                            bough(9,sill+1+rise,4,1,trim,leaf)
+                        }
+                    }
+                    else -> { // Split seed pods suspended from a long green spar.
+                        val y=sill+7+rise
+                        bough(4,y,13,1,trim,dark)
+                        bough(6,y+1,9,2,sap,roof)
+                        bough(9,y+3,3,1,leaf)
+                        bough(8,sill+4,1,y-sill-4,wall)
+                        bough(12,sill+4,1,y-sill-4,wall)
+                        bough(8,sill,5,6,roof,leaf)
+                        bough(6,sill+1,9,4,sap,roof)
+                        bough(5,sill+2,11,2,roof,leaf)
+                        bough(8,sill+1,5,4,amber,trim)
+                        detail {
+                            bough(8,y-1,5,1,leaf)
+                            bough(7,sill+1,1,3,dark)
+                            bough(13,sill+1,1,3,dark)
+                            bough(8,sill+5,5,1,trim,roof)
+                        }
+                        fine {
+                            bough(9,sill+1,1,3,leaf)
+                            bough(11,sill+1,1,3,leaf)
+                            bough(5,sill+3,2,1,trim)
+                            bough(14,sill+3,2,1,trim)
+                            bough(5,y-2,1,2,wall,amber)
+                            bough(15,y-2,1,2,wall,amber)
+                        }
+                    }
+                }
+                detail {
+                    bough(11,2,1,deck-2,edge,wall)
+                    bough(10,6,3,1,trim,wall)
+                    bough(12,deck-2,2,2,wall,dark)
+                    bough(12,deck-3,1,1,edge,wall)
+                }
                 fine {
-                    box(i*4-2,y+1,1,2,wall)
-                    box(i*4-2,y-1,2,1,edge)
+                    bough(10,4,3,1,edge,wall)
+                    bough(10,7,2,1,wall)
+                    bough(10,10,2,1,edge)
+                    bough(13,deck-1,2,1,edge)
+                    bough(10,deck-2,2,1,trim,wall)
+                    if(family==2) bough(10,sill+1,1,1,light)
+                    else shape(s*10.5f-.24f,sill.toFloat(),.48f,3f+rise,dark)
                 }
             }
-            lantern(0,deck-2,2)
-            flag(-10,deck+14)
+            // An empty cable before discovery. A paid refuge suspends a woven
+            // rescue litter between two slings. Only the fabric moves.
+            for (i in -2..2) {
+                val y = deck-1+abs(i)
+                box(i*4-2,y,5,1,dark)
+                detail { shape(i*4-2f,y+.62f,4.8f,.38f,trim) }
+                fine { shape(i*4-.3f,y-.35f,.6f,1.7f,edge) }
+            }
+            if(lit) {
+                val y=deck-5f+wind*.42f
+                for(s in -1..1 step 2) {
+                    shape(s*3.5f-.4f,y+1.5f,.8f,deck-y-1.5f,light,roof)
+                    shape(s*3f-1f,y+.6f,2f,1.5f,light,leaf)
+                }
+                shape(-2.5f,y,5f,1.5f,light,roof)
+                detail { shape(-2.5f,y-.8f,5f,.8f,roof,leaf) }
+                fine { shape(-1.5f,y+.5f,3f,.45f,trim) }
+            }
+            flag(-10,deck+8)
         }
 
         // Corbelled sun temple. The stepped vault frames the bore, with
