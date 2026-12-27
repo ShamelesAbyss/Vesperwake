@@ -46,6 +46,12 @@
 - `b03927d6` adds Pack → House plan, the cabin cutaway, the loft preview and review before payment. Nine local UI tests passed including confirmation, cancellation, detached controls and rapid taps. `a15a96f3` adds glacial ridges and sandstone arches on the original native path. ARM64 compilation, 245,760 host sky fixtures and software Vulkan checks passed. Maximum draw records stayed at 767/800. Isolated desktop CPU medians per view rose from 18.4 to 24.6 μs for ice and 21.2 to 24.4 μs for desert. These are host costs only.
 - At this checkpoint 645 Rust tests, 15 extended checks, 20 FFI tests, strict Clippy and 184 older save comparisons passed. The combined Android app and instrumentation compiled and five host suites passed. Still pending are the hosted seed 50 animal and seed 541 room journeys, actual release artifact qualification and sustained Android measurements.
 
+### Dawnwell · light after Ascension
+
+- Development integration `963f42eb` includes Kinroot and `f9b303d9`. After six seals and a local victory, place two ordinary removable Lumen lamps to restore the seam. The brew restores up to 20 life and grants eight seconds of protection. Check the one-minute interval and the longer post-ending interval.
+- Tiny seed 541, Hard Convergence, one life. The local 38,485-tick journey passes ten bosses and both gifts, returns to three sites, lights and brews, takes the lamps back, summons and reopens. The combined tree passed 646 Rust tests, 15 extended checks, 20 FFI tests, 184 legacy save comparisons, strict Clippy, Android compilation and five host suites. Signed Android qualification is still pending.
+- Continue with freeform building alongside the optional illustrated planner, custom housing, the contextual interaction wheel, dedicated trading and compact field notices. Keep the world, inventory and settlement payments on the authoritative Rust path.
+
 ### Deferred hardware validation
 
 - Physical Pixel 10 Pro Fold thermals, power, display cadence, live folding, haptics and sound are **UNMEASURED**. These are optional and do not block release or development. No personal debugging connection is required. The [two-screen route](fold-validation.md) remains available. The separate Horizon Lab APK is outside Vesperwake signing.
