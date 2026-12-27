@@ -151,6 +151,8 @@ internal class TrailJournal private constructor(
     }
 
     private fun guidebook()=buildList {
+        if(road.landmarks.isNotEmpty())add(Note("Forked pennants",
+            "The coral and sea-glass flags mark places you can reach. Follow them until you reach the ground beneath the flag. A shaft can lead much deeper. Check Discoveries for signs and lamp sockets.",mossIcon))
         val timber=panel.p[8]
         val axe=when {
             panel.page !in 0..1->"Open Grove on solid ground."
@@ -200,6 +202,13 @@ internal class TrailJournal private constructor(
         if(survey!=null) {
             val places=known.joinToString("\n") { "${it.title}   ·   ${it.x}, ${it.y}" }
             add(Note("Places found   ·   ${known.size} of 9",places.ifEmpty { "Walk into a landmark to record it on your map." },mossIcon,if(known.isEmpty())emptyList() else listOf(Link.Map)))
+        }
+        for(mark in road.landmarks) {
+            val found=known.firstOrNull { it.code=='1'+mark.slot }
+            val name=found?.title ?: mark.clue.sign
+            val title=if(mark.restored)"$name   ·   Restored" else "$name   ·   "+mark.direction
+            add(Note(title,mark.account(),if(mark.restored)lampIcon else mossIcon,
+                if(found!=null)listOf(Link.Map) else emptyList()))
         }
         for(hunt in HuntNotes.routes)if(guide.claimed(hunt.id))
             add(Note(hunt.relic+"   ·   "+hunt.title,hunt.benefit,1,listOf(Link.Hunt(hunt.id))))

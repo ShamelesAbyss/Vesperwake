@@ -78,7 +78,8 @@ private val fauna=arrayOf(
 /** Immutable per published frame. The Rust v1 contract owns all decisions. */
 internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntArray?=null,
                         val scenery:RootsPanel?=null,sites:SiteSurvey?=null,
-                        val ember:EmberWindow?=null) {
+                        val ember:EmberWindow?=null,
+                        val landmarks:List<HorizonMark> = emptyList()) {
     // Keep scenery and river telemetry on screen during combat. Only the
     // action surface changes ownership while the boss controls the strip.
     val sites=if(wild?.getOrNull(24)==3)sites?.convergence else sites
@@ -572,7 +573,7 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
         a[10] in 1..20 -> a[10]
         else -> 1
     }
-    private fun deepBackdrop(cy:Double)=if(horizon!=null) horizon in 21..23 else expedition && cy>a[16]+1.0 && a[10] in 21..23 &&
+    internal fun deepBackdrop(cy:Double)=if(horizon!=null) horizon in 21..23 else expedition && cy>a[16]+1.0 && a[10] in 21..23 &&
             a[25]==a[10]-20 && a[26]==a[25]
 
     fun distant(b:LumenQuadBatch,width:Int,height:Int,cx:Double,cy:Double,u:Float,day:Float,

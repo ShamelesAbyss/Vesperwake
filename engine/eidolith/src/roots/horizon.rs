@@ -73,6 +73,17 @@ impl VesperWorld {
                     TILE_MOSS | TILE_EARTH | TILE_STONE
                 ),
                 _ if REFUGES.contains(&i) => {
+                    // A real, designated and intact cabin flies its household bar.
+                    // A lost roof, dismantled wall or moved home must cancel it.
+                    let home = self.home();
+                    if seen
+                        && home.0.abs_diff(x) <= 6
+                        && home.1.abs_diff(floor) <= 2
+                        && home != self.original_bank()
+                        && self.cabin_ready(home.0, home.1)
+                    {
+                        p[27] |= bit;
+                    }
                     let hand = self.lamp_shoulder(x, floor);
                     if hand != 0 {
                         p[23] |= bit;
@@ -127,6 +138,37 @@ mod tests {
     use crate::vesper_world::{VesperWorld, PLACE_READY, TILE_LUMEN};
     use crate::worldforge::watershed::UNIFIED;
     use crate::worldforge::WorldKey;
+
+    #[test]
+    fn home_standard_obeys_the_actual_paid_roof_and_panels() {
+        let key = WorldKey {
+            seed: 142,
+            size: Size::Tiny,
+            id: [83; 16],
+        };
+        let mut w = VesperWorld::begin_continental_versioned(key, UNIFIED, 1).unwrap();
+        let a = w.atlas().unwrap();
+        let (x, y) = a.0.places[0];
+        let y = y - a.1;
+        w.roots.active = true;
+        w.roots.timber = 6;
+        w.inventory[2] = 3;
+        w.x = f64::from(x) + 0.5;
+        w.y = f64::from(y) - 0.72;
+        w.discover_sites();
+        assert_eq!(w.roots_frame(119)[27], 0);
+        let c = w.roots_frame(6);
+        assert!(c[3..7].contains(&215), "{c:?}");
+        assert!(w.roots_use(1, c[1] as u32, 215));
+        assert_eq!(w.roots_frame(119)[27], 0);
+        assert!(w.roots_use(1, w.roots_frame(6)[1] as u32, 218));
+        assert_eq!(w.roots_frame(119)[27], 1);
+        let mut back = VesperWorld::decode_save(&w.encode_save(), 2).unwrap();
+        assert_eq!(back.roots_frame(119)[27], 1);
+        assert!(back.roots_use(2, back.roots_frame(6)[1] as u32, 217));
+        assert_eq!(back.roots_frame(119)[27], 0);
+        assert_eq!(back.roots_frame(119)[24] & 1, 1);
+    }
 
     #[test]
     fn lamps_require_payment_arrival_and_presence_and_are_reversible() {

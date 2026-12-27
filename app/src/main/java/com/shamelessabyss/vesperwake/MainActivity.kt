@@ -3479,6 +3479,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private var rootsTab=0
     private val rootsScratch=IntArray(28)
     private val sitePage=SitePage()
+    private val horizonWindow=HorizonWindow()
     private val groveWindow=com.shamelessabyss.vesperwake.core.GroveWindow()
     private val groveKey=IntArray(28)
     private val terrainRoom=TerrainHeadroom()
@@ -3594,7 +3595,12 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         val ember=if(BuildConfig.NIGHTFALL && wild!=null && wild[14]==3 &&
             rt.waterRoad(sid,EmberWindow.PAGE,0,RootsPanel.QUERY,rootsScratch)==0)
             EmberWindow.read(rootsScratch,wild) else null
-        val next=WaterRoad(roadBuffer.copyOf(),sid,wild?.copyOf(),panel,sites,ember)
+        val marks=if(sites==null)emptyList() else world?.let { g ->
+            horizonWindow.sample(sid,g.clockTicks,floor(g.x).toInt(),g.terrainEpoch,sites.mask) { out ->
+                rt.waterRoad(sid,HorizonWindow.PAGE,0,RootsPanel.QUERY,out)==0
+            }
+        }.orEmpty()
+        val next=WaterRoad(roadBuffer.copyOf(),sid,wild?.copyOf(),panel,sites,ember,marks)
         world?.let { g -> nightSounds.observe(sid,g.clockTicks,g.x,g.y,previous?.wild,next.wild) }?.let { voice ->
             post { if(active && !menuGate.open && nativeWorldSessionId==sid && hasWindowFocus() && viewportPlaying) {
                 if(isNativeAudioActive()) onNativeSound(voice.nativeId,voice.priority,voice.gain,voice.dx,voice.dy)
@@ -5640,6 +5646,11 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     ClassicVista.fringe(vkBgBatch,width,height,u,originX,originY,p.left,p.top,
                         cols,terrainCells,strataRef,p.seed,daylight.toFloat(),
                         if(canAnimateField && !weatherMotionReduced) p.clockTicks else 0L)
+                }
+                if(road!=null && continental && !road.deepBackdrop(cy)) {
+                    val markTime=if(canAnimateField && !weatherMotionReduced)p.clockTicks else 0L
+                    LandmarkPaint.draw(vkBgBatch,road.landmarks,mx,my,cx,cy,u,markTime,
+                        daylight.toFloat(),p.weather==Weather.RAIN,detail?.vista ?: 800)
                 }
                 p.road?.horizon(vkBgBatch,mx,my,cx,cy,u,if(canAnimateField && !weatherMotionReduced)p.clockTicks else 0L,skyDrawn=true)
                 p.road?.verge(vkBgBatch,skyTransit,mx,my,cx,cy,u,p.left,p.top,cols,rows,terrainCells,p.seed,if(canAnimateField && !weatherMotionReduced)p.clockTicks else 0L,detail?.mist ?: 2)

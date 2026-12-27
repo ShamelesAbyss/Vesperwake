@@ -76,6 +76,7 @@ internal object LandmarkPaint {
         private var trim = 0
         private var roof = 0
         private var light = 0
+        private var household=false
         private var cloth = 0
         private var braid = 0
         private var fog = 0
@@ -221,7 +222,8 @@ internal object LandmarkPaint {
             // receive a gold finial without changing either stripe.
             cloth = alpha or mix(0xff7151,fog,haze*.22f)
             braid = alpha or mix(0x81ffe4,fog,haze*.22f)
-            finial = if (m.known) light else trim
+            household=m.home
+            finial = if(m.home) alpha or 0xffd05c else if (m.known) light else trim
         }
 
         private var finial = 0
@@ -256,7 +258,7 @@ internal object LandmarkPaint {
             // Fly from the same support lower down until the crown is visible.
             val foot = min(y.toFloat(),maxOf(2f,(baseY-headroom)/step-9))
             shape(x-1f,foot,1f,8f,dark)
-            shape(x-1f,foot+8f,1f,1f,finial)
+            if(household) shape(x-3f,foot+8f,7f,1.5f,finial) else shape(x-1f,foot+8f,1f,1f,finial)
             shape(x.toFloat(),foot+5f,6f,2f,cloth)
             shape(x.toFloat(),foot+3f,6f,2f,braid)
             shape(x+6f,foot+6f+wind,2f,1f,cloth)
