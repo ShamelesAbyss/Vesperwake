@@ -417,13 +417,23 @@ def exercise(args, adb, wait, tap, tap_id, nodes, position, stock, png, tap_sett
         if first>=17:
             tap("Pack")
             if first>=25:
-                # The upgraded save is unawakened. Follow its own guidance,
+                # The Chime is still silent. Follow the saved world’s own guidance,
                 # then inspect the Codex without spending the preserved stock.
                 tap_setting("First steps · The Chime")
                 wait("Expedition Journal")
                 wait("Next step")
                 wait("Field guide")
                 checkpoint(f"v{first+1}-journal",hero="Lark")
+                if first>=26:
+                    # No Bestiary was opened on this clean install. The reader
+                    # must learn how to record a sighting without being given one.
+                    tap_setting("Discoveries")
+                    tap_setting("Field album   ·   Wildlife")
+                    wait("Close field album")
+                    read_field(nodes,adb,"Spot an animal on Trail.",prefix=True)
+                    checkpoint(f"v{first+1}-album",hero="Lark",species=0)
+                    tap("Close field album")
+                    wait("Field album   ·   Wildlife")
                 tap("Back")
                 wait("First steps · The Chime")
                 if find(nodes(),"Craft") is None:
