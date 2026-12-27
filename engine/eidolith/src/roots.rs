@@ -3,6 +3,7 @@
 //! the session, location and offered choices. Time-dependent legality is rechecked.
 use crate::{drift::Drift, grove::Grove, hearth::Hearth, vesper_world::VesperWorld};
 mod horizon;
+mod waybill;
 pub const RRT1: i32 = 0x52525431;
 #[derive(Clone, Debug, Default)]
 pub struct Roots {
@@ -146,6 +147,7 @@ impl VesperWorld {
             121 => return self.mining_receipt(),
             122 => return self.gatehouse_frame(),
             123 => return self.vault_record(),
+            124 => return self.waybill(),
             99 => return self.cord_page(),
             100 => return self.blight_page(),
             101 => return self.watch_frame(),

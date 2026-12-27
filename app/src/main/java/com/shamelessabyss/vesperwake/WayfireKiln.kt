@@ -4,7 +4,7 @@ package com.shamelessabyss.vesperwake
 /** Immutable KIL1 receipt from the paused world. No Android price or entitlement logic. */
 internal class WayfireKiln private constructor(
     val revision:Int,val lit:Int,val station:String,val access:Int,val coins:Long,
-    val supplies:String,val offers:List<Offer>,val keeper:Boolean
+    val supplies:String,val offers:List<Offer>,val keeper:Boolean,val letter:KeeperLetter?
 ) {
     class Offer(val title:String,val effect:String,val badge:Int,val price:String,
                 val reason:String?,val verb:Int,val result:String,
@@ -23,7 +23,7 @@ internal class WayfireKiln private constructor(
         private val names=listOf("Moss balm","Fired masonry","Frost quiver","Lightglass")
         private val materials=listOf("","moss","earth","stone")
         private val badges=listOf(-2,-3,4,-4)
-        fun read(p:IntArray):WayfireKiln? {
+        fun read(p:IntArray,waybill:IntArray?=null):WayfireKiln? {
             if(p.size!=28 || p[0]!=0x4b494c31 || p[1]<0 || p[2] !in -1..2 ||
                 p[7] !in 0..3276 || p[11] !in 0..499999 || (12..15).any { p[it] !in 0..8192 } ||
                 p[16] !in 1..100 || p[17] !in 0..60 || p[26] !in 0..4 || p[27] !in 0..1 || p[27]==1 && p[26]!=3 ||
@@ -73,7 +73,7 @@ internal class WayfireKiln private constructor(
                 else -> "Cold hearth"
             }
             return WayfireKiln(p[1],p[7],if(p[26]>=2)title else "Cold hearth",p[26],copper,
-                "${p[16]} HP  ·  ${p[12]} moss  ·  ${p[13]} earth  ·  ${p[14]} stone  ·  ${p[15]} Lumen  ·  ${p[17]} stone arrows",offers,p[27]==1)
+                "${p[16]} HP  ·  ${p[12]} moss  ·  ${p[13]} earth  ·  ${p[14]} stone  ·  ${p[15]} Lumen  ·  ${p[17]} stone arrows",offers,p[27]==1,KeeperLetter.read(p,waybill))
         }
     }
 }

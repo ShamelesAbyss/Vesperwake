@@ -18,6 +18,10 @@
 
 [PR 222](https://github.com/ShamelesAbyss/Vesperwake/pull/222) passed 40 checks. Signed Android 14 preserved two saves across the upgrade and captured the guide and shop. The separate Android 15 journey exercised the household trade and reload. See the [release record](../release/v0.0.28.md).
 
+### Crossroads · keeper directions and regional homes
+
+[Keeper route and visual comparisons](horizon.md#ask-the-keeper) on `astra/apotheosis-crossroads`. The paused kiln checks BILL against KIL1. Stone, waterside and cliff keepers point toward an unvisited site from the real Atlas. No new save record, map pin, game loop or purchase verb. Rust covered all 512 discovery masks for each trade and four paid routes, including a west exit where one raised block must be cleared. The Kotlin checks cover old or malformed reports, nine clues, three speakers, prices and service. The Android test extends the normal gatehouse journey through the first shaft and a cold restart. Android execution on this revision is still pending.
+
 ### Bedrock · separate development branch
 
 The [vault gallery and routes](horizon.md#read-the-walls-of-a-mineral-vault) cover earned timber, mining, physical construction and a return to an empty vault. VLR1 page 123 reads a maximum of three already-paid sector candidates from the VLT1 ledger. Guide, Journal and the Build desk reuse that read. No extra claim action, new marker or cloud data. The wall pass reserves 384 foreground records and uses at most 64 quads. Six software Vulkan comparisons matched wall coverage and left ore visible.

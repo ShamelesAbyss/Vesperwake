@@ -438,6 +438,28 @@ internal class NightPack(
         content.full(text("${q.lit} lit  ·  ${q.coins} copper",teal,16f,true))
         content.full(text(q.supplies,white))
         content.full(text(q.hint))
+        q.letter?.let { letter ->
+            val card=stack().apply {
+                visibility=View.GONE
+                background=VesperSurface(owner,VesperSurface.Kind.PAGE)
+                setPadding(dp(8),dp(6),dp(8),dp(10))
+                full(heading(letter.bearing))
+                full(text(letter.tale,white,16f))
+                letter.guidance?.let { full(text(it,teal)) }
+            }
+            val ask=if(letter.guidance==null)"Tell your story  ·  "+letter.speaker else "Ask for directions  ·  "+letter.speaker
+            lateinit var prompt:Button
+            prompt=button(ask) {
+                if(kiln===q && leaf==Leaf.KILN) {
+                    val opening=card.visibility!=View.VISIBLE
+                    card.visibility=if(opening)View.VISIBLE else View.GONE
+                    prompt.text=if(opening)"Thank "+letter.speaker.substringBefore("  ·") else ask
+                    if(opening)card.announceForAccessibility(listOfNotNull(letter.bearing,letter.tale,letter.guidance).joinToString(". "))
+                }
+            }
+            content.full(prompt)
+            content.full(card)
+        }
         for(item in q.offers)content.full(stack().apply {
             setPadding(dp(9),dp(7),dp(9),dp(7))
             background=VesperSurface(owner,VesperSurface.Kind.PAGE)

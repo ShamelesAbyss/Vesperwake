@@ -159,6 +159,8 @@ internal object KilnChecks {
     fun verify() {
         skyline()
         gatehouses()
+        GuildTimberChecks.verify()
+        KeeperLetterChecks.verify()
         val p=frame()
         val q=checkNotNull(WayfireKiln.read(p))
         check(q.offers[0].result=="Restored 2 HP")

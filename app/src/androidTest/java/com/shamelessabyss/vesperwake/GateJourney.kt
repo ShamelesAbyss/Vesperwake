@@ -2,6 +2,9 @@
 package com.shamelessabyss.vesperwake
 
 import android.app.Instrumentation
+import com.shamelessabyss.vesperwake.core.Tile
+import com.shamelessabyss.vesperwake.core.ToolRay
+import com.shamelessabyss.vesperwake.core.WorldPoint
 import java.util.UUID
 import kotlin.math.abs
 import kotlin.math.hypot
@@ -158,7 +161,11 @@ internal object GateJourney {
             check(ready.stock[3]==before.stock[3]-3 && ready.stock[6]==before.stock[6]-6)
             check(ready.gatehouses.single { it.watch==watch }.service==3)
             val old=read(102)
-            val quote=checkNotNull(WayfireKiln.read(old))
+            val letter=read(KeeperLetter.PAGE)
+            val quote=checkNotNull(WayfireKiln.read(old,letter))
+            val note=checkNotNull(quote.letter)
+            check(note.bearing=="A short walk west" && note.guidance?.contains("west exit is blocked")==true)
+            check(read(98)[1] and 128==0 && read(98)[17]==0)
             val quiver=quote.offers[2]
             check(quote.keeper && quote.coins==35L && quiver.fee==8 && quiver.verb==270)
             check(rt.waterRoad(sid,quote.revision,quiver.verb,0,scratch)==1)
@@ -166,12 +173,15 @@ internal object GateJourney {
             reopen()
             val paid=read(102)
             check(WayfireKiln.read(paid)?.keeper==true && paid[10]==27)
+            check(WayfireKiln.read(paid,letter)?.letter==null)
+            check(WayfireKiln.read(paid,read(KeeperLetter.PAGE))?.letter?.tale==note.tale)
             check(paid[14]==old[14]-2 && paid[17]==old[17]+6)
             // Walk back out with the paid quiver. The very same position
             // should yield an offscreen signal on a narrow screen and an
             // intact timber front on a wide one, beyond the 16-column survey.
             walk(center+18)
             val away=checkNotNull(WayfirePage.decode(read(101),read(Gatehouse.PAGE)))
+            check(read(KeeperLetter.PAGE).all { it==0 })
             val room=away.rooms.single { it.watch==watch }
             check(room.service==2 && room.fitted==511 && !checkNotNull(WayfireKiln.read(read(102))).keeper)
             fun projection(half:Float):LumenQuadBatch {
@@ -188,7 +198,44 @@ internal object GateJourney {
             walk(center)
             val back=read(102)
             check(WayfireKiln.read(back)?.keeper==true && back[10]==27 && back[17]==paid[17])
-            return "GATE_JNI_PASS seed=-150 gate=91 room=88 panels=6 roof=3 copper=35,27 arrows=6 cold=2"+
+            walk(center-1)
+            fun pick(x:Int,y:Int) {
+                val aimed=ToolRay.exact(pose[0],pose[1],WorldPoint(x+.5,y+.5),true) { a,b ->
+                    Tile.entries[rt.worldTile(a,b)]
+                }
+                check(aimed==ToolRay.Cell(x,y))
+                cut(x,y)
+            }
+            for(h in 2 downTo 1) {
+                val tile=Tile.entries[rt.worldTile(center-2,floor-h)]
+                if(tile!=Tile.AIR)pick(center-2,floor-h)
+            }
+            val free=checkNotNull(WayfireKiln.read(read(102),read(KeeperLetter.PAGE))?.letter)
+            check(free.tale==note.tale && free.guidance?.contains("forked pennant")==true)
+            // Walk to the physical pennant, using only the local scenery page.
+            // Neither the letter nor the map contains an unvisited address.
+            val flags=read(119)
+            check(flags[0]==HorizonWindow.MAGIC && flags[24] and 128==0)
+            check(flags[1] and 128!=0 && flags[18]==60 && flags[18]<center)
+            val shaft=flags[18]
+            walk(shaft)
+            reopen()
+            for(i in 0..39) {
+                step()
+                val foot=(pose[1]+.72).roundToInt()
+                val current=read(98)
+                if(current[1] and 128!=0 && current[18]==foot)break
+                pick(shaft,foot)
+                repeat(35){step()}
+            }
+            val record=read(98)
+            check(record[1] and 128!=0 && record[17]==60 && record[18]==12)
+            check(meta[2] and 1L!=0L && (pose[1]+.72).roundToInt()==record[18] &&
+                kotlin.math.floor(pose[0]).toInt()==shaft)
+            reopen()
+            check(read(98).contentEquals(record))
+            return "BILL_JNI_PASS seed=-150 guild=stone direction=west gate=91 shaft=60 floor=12 cold=1\n"+
+                "GATE_JNI_PASS seed=-150 gate=91 room=88 panels=6 roof=3 copper=35,27 arrows=6 cold=2"+
                 "\nRIDGE_JNI_PASS seed=-150 away=106 home=88 signal=12 front=${front.count} arrows=6"
         } finally {
             runner.runOnMainSync { rt.close() }
