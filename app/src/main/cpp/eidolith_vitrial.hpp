@@ -4,6 +4,7 @@
 #include "eidolith_summits.hpp"
 #include "eidolith_underways.hpp"
 #include "eidolith_horizon.hpp"
+#include "eidolith_blight_sky.hpp"
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -52,6 +53,7 @@ template<class Q> struct Sky {
     unsigned limit=kVistaBudget;
     unsigned region=0,quality=0;
     unsigned dropped=0,deferred=0,culled=0;
+    unsigned seam=0;
 
     // Rewind the write cursor if an optional object did not fit. Mapped
     // instance memory is write-only, with no reads or per-object scratch
@@ -126,6 +128,7 @@ template<class Q> struct Sky {
             const auto cap=limit;
             limit=count+(cap-kVistaBudget);
             horizon::beyond(*this);
+            if(seam)blight_sky::draw(*this,seam);
             limit=cap;
         }
     }
@@ -628,17 +631,20 @@ template<class Q> unsigned drawVitrial(const Q& q,Q* dst,unsigned room,float wid
        q.v1<0||q.v1>65535||std::floor(q.v1)!=q.v1)return 0;
     // The extension is private to command 11. Classic commands leave bb
     // zero and retain their exact binary weather and daylight response.
-    if(q.bb!=0.f && q.bb!=1.f)return 0;
-    if(q.bb==1.f) {
+    const unsigned seam=blight_sky::read(q.bb);
+    if(q.bb!=0.f && q.bb!=1.f && !seam)return 0;
+    if(seam && q.u1>15.f)return 0;
+    const bool extended=q.bb==1.f || seam;
+    if(extended) {
         for(float value:{q.tg,q.tb,q.ta,q.br})
             if(!std::isfinite(value) || value<0.f || value>1.f)return 0;
     }
     // Keep the parallax plane legible on cover, tablet and unfolded views.
     const float unit=std::min({q.x1,height*.038f,width*.059f});
     vitrial::Sky<Q> view{dst,width,height,q.x0,std::min(q.y0,height*.91f),unit,
-        q.y1*.00436332313f,q.u0,unsigned(q.v1),q.bb==1.f?q.br:q.v0,q.u1==1};
+        q.y1*.00436332313f,q.u0,unsigned(q.v1),extended?q.br:q.v0,q.u1==1};
     view.sun=q.u0<.36f?0.f:1.f;
-    if(q.bb==1.f) {
+    if(extended) {
         const float f=std::clamp((q.u0-.24f)/.24f,0.f,1.f);
         view.sun=f*f*(3.f-2.f*f);
         if(q.tg+q.tb+q.ta>0.f) {
@@ -651,9 +657,21 @@ template<class Q> unsigned drawVitrial(const Q& q,Q* dst,unsigned room,float wid
     view.opacity=1.f-q.bg;
     const auto style=unsigned(q.u1);
     view.region=style;
+    view.seam=seam;
     view.limit=std::min(room,kVistaMaximum);
     view.quality=view.limit>=8192 ? 4 : view.limit>=4096 ? 3 : view.limit>=2048 ? 2 : view.limit>=1600 ? 1 : 0;
-    if(style>=9 && style<=15) underways::draw(view,style,q.tr);
+    // Style zero with BW is a decor-only record above Lanternfen's
+    // resident atlas. Never replay the sun, terrain or vegetation there.
+    if(seam && style==0) {
+        blight_sky::draw(view,seam);
+        if(stats)*stats={view.count+view.dropped+view.deferred+view.culled,view.count,
+                         view.dropped,view.deferred,view.culled};
+        return view.count;
+    }
+    if(style>=9 && style<=15) {
+        underways::draw(view,style,q.tr);
+        if(seam)blight_sky::draw(view,seam);
+    }
     else if(style==4) summits::peaks(view);
     else if(style==5) summits::mesa(view);
     else if(style==16 || style==17) summits::floating(view,style==16,q.tr);
