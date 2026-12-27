@@ -8,7 +8,7 @@
 - Read the Trail and active return point without a temporary reward covering them.
 - Follow outlined danger zones on bright backgrounds during a hunt.
 
-## In development · [Horizon 0.0.30](release/v0.0.30.md)
+## v0.0.30 · [Horizon](release/v0.0.30.md)
 
 - Follow nine Atlas pennants to real places. Earn local plans, restore shelters and light the Honey Saint chapel.
 - Read illustrated local sightings and restore the First Light hoist with four timber and two stone. A working hoist helps you cut the two ore walls.
