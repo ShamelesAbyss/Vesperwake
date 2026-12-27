@@ -5,6 +5,7 @@ use crate::wild::brood::Family;
 use crate::vesper_world::{VesperWorld, MAX_EDITS, TILE_AIR, TILE_BEDROCK, TILE_EARTH, TILE_LUMEN};
 
 mod kiln;
+mod market;
 pub(crate) mod vault;
 mod shore;
 pub(crate) mod wayfire;
@@ -26,6 +27,7 @@ const LIGHT: i32 = 164;
 const SOIL: i32 = 165;
 const BULK: i32 = 166;
 const RESCUE: i32 = 167;
+const RESCUE_COST: i64 = 150;
 const WICK: i32 = 176;
 // Below the minimum buy price (2 x 25C), even with a stocked household.
 const WICK_ORDER: i64 = 44;
@@ -643,7 +645,7 @@ impl VesperWorld {
             if self.roots.timber >= 2 && h.coins <= MAX_COINS - value {
                 offer(BULK)
             }
-            if self.roots.timber == 0 && h.coins >= 150 {
+            if self.roots.timber == 0 && h.coins >= RESCUE_COST {
                 offer(RESCUE)
             }
         }
@@ -722,7 +724,7 @@ impl VesperWorld {
                 h.lamps = (h.lamps + 2).min(STOCK);
             }
             RESCUE => {
-                self.roots.hearth.coins -= 150;
+                self.roots.hearth.coins -= RESCUE_COST;
                 self.roots.timber += 1;
             }
             LIGHT => {

@@ -24,7 +24,9 @@ const DARK: i32 = 1 << 20;
 const FULL: i32 = 1 << 21;
 // Less than the 150C replacement log. Buying timber to sell supper
 // always costs money, even before the cost of bait.
-const ORDER_VALUE: i64 = 125;
+pub(super) const ORDER_VALUE: i64 = 125;
+pub(super) const HEALER_COST: i64 = 20;
+pub(super) const SUPPER_HEAL: i32 = 60;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) struct Line {
@@ -123,7 +125,7 @@ impl VesperWorld {
 
     pub(super) fn bank_offers(&self, flags: &mut i32, mut offer: impl FnMut(i32)) {
         let h = &self.roots.hearth;
-        if *flags & 128 != 0 && h.hp < 100 && h.coins >= 20 {
+        if *flags & 128 != 0 && h.hp < 100 && h.coins >= HEALER_COST {
             offer(HEALER)
         }
         let Some(site) = self.catch_site() else {
@@ -214,7 +216,7 @@ impl VesperWorld {
                     _ => {
                         self.roots.timber -= 1;
                         if verb == SUPPER {
-                            self.roots.hearth.hp = (self.roots.hearth.hp + 60).min(100);
+                            self.roots.hearth.hp = (self.roots.hearth.hp + SUPPER_HEAL).min(100);
                         } else {
                             self.roots.hearth.coins += ORDER_VALUE;
                         }
@@ -222,7 +224,7 @@ impl VesperWorld {
                 }
             }
             HEALER => {
-                self.roots.hearth.coins -= 20;
+                self.roots.hearth.coins -= HEALER_COST;
                 self.roots.hearth.hp = (self.roots.hearth.hp + healing).min(100);
             }
             _ => return false,
