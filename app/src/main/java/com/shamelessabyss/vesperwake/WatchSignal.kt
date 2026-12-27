@@ -38,11 +38,11 @@ internal object WatchSignal {
         val strength=(alpha*(244-64*retreat)).toInt()
         // lumen_quad.frag discards coverage below .01.
         if(strength<3 || !b.canFitScene(GatehousePaint.KEEP+GatehousePaint.SIMPLE))return
-        val point=mx*(.59f+.26f*retreat)
+        val point=mx*(.68f+.15f*retreat)
         val x=mx+if(dx>0)point else -point
         val unit=minOf(.122f*u,my/24f,mx/54f)*(1f-.42f*retreat)
         if(unit<.68f)return
-        val y=my*(.92f-.12f*retreat)+((room.floor-cy)*.085*u).toFloat().coerceIn(-my*.08f,my*.08f)
+        val y=my*(1.022f-.19f*retreat)+((room.floor-cy)*.085*u).toFloat().coerceIn(-my*.08f,my*.08f)
         val sun=day.coerceIn(0f,1f)*(if(rain).65f else 1f)
         val opacity=strength shl 24
         fun tone(dark:Long,bright:Long)=opacity or (ClassicVista.tint(dark,bright,sun) and 0xffffff)
@@ -59,9 +59,12 @@ internal object WatchSignal {
             val l=if(room.hand==1)a else -a-w
             b.gradient(x+l*unit,y-(h+t)*unit,x+(l+w)*unit,y-h*unit,high,low)
         }
-        cut(-10,0,20,2,night)
-        cut(-6,2,12,8,wall,night)
-        cut(-3,2,4,6,night)
+        // Stagger the buttress, doorway and mast into the haze. Even on a
+        // narrow display 11 units fit below the ridge (unit <= my / 24).
+        val haze=(night and 0xffffff) or 0x03000000
+        cut(-6,-11,12,21,wall,haze)
+        cut(-7,-6,2,16,night,haze)
+        cut(-3,-4,4,12,night,haze)
         cut(2,4,2,3,lamp)
         cut(-7,10,14,2,cap,night)
         when(room.kind){
@@ -69,7 +72,7 @@ internal object WatchSignal {
             1->{cut(-9,11,18,1,gild);cut(-5,12,10,2,cap);cut(-2,14,4,2,cap)}
             else->for(n in 0..2)cut(-6+4*n,12,4,2+2*n,cap)
         }
-        cut(6,2,1,14,night)
+        cut(6,-7,1,23,night,haze)
         cut(6,15,5,1,gild)
         cut(8,11,3,4,night)
         cut(9,12,1,2,lamp)

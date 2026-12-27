@@ -45,6 +45,28 @@ For a repeatable route choose Unified Tiny −150. Travel from the landing at 69
 
 Each image above uses an actual reopened Rust world and Kotlin art in offscreen SwiftShader Vulkan. The sky is fixed for comparison. These crops omit actors and the HUD. In 36 views, removing a top panel had made its bright window appear on the floor. The fix changed the seven affected crops and left the other 29 pixel-identical. The lamp stayed visible in all 18 views checked for obstruction. The trim alone used 12 to 30 quads in these views. The pre-existing cabin roof uses a separate foreground pass. These are host measurements.
 
+#### Inscriptions
+
+Open **Map → Guide → Field notes** at a cleared arch or in its terrace. The current tile and guild choose the inscription. Marsh ferry families, millers and high-pass archers remember different crossings. The next line reads the current room. A missing panel shows its coordinate and the remaining bill. A blocked floor takes precedence. No entry stays in the book when the watch leaves the local survey.
+
+#### On the way home
+
+![The missing timber behind the stone roof and the corrected room](horizon/waykeeper-timber.png)
+
+In Unified Tiny −716092311 the stone watch is at −16 and the room at −13. Starting from the repaired watch, walk west to −51.47, then east to −37.50, −30.50 and −12.50. The return reached these points on ticks 1,663, 1,727 and 1,891. At −30.50 the front is 18 tiles away. The near survey only spans the eight columns west and seven east of the player. The room now reads the six paid timber positions from GAT1 until the near drawing takes over. A missing panel prevents that shortcut. These are same-tick host Vulkan crops using a reopened Rust world. Actors and controls are omitted.
+
+![The footprint fades into the woods behind the light](horizon/waykeeper-ridge.png)
+
+Approaching from the east in the same holdout, an early drawing put the tower on a hard shelf against the trunk. The revised foot fades into the woods. Both drawings use twelve quads. The same software Vulkan setup shows a crop at 25 tiles. This is a bearing drawn with the scenery, so tree overlap is still possible.
+
+The longest reach is under 45 tiles, with the real arch and room taking over at different edges on east and west approaches. A cliff can hide the light. The edge test covers both directions through a 74-tile viewport and rejects records below the shader cutoff. Sky signals cannot spend the last twelve available records ahead of an on-screen room.
+
+#### Crossing a hunt
+
+![Three warning lanes in sky, dusk and amber light before and after adding a dark keyline](horizon/waykeeper-hunt.png)
+
+The lower row adds a contrasting edge without moving the lane. These are software Vulkan fixtures on controlled backgrounds. The comparison swept 6,600 host samples of the warning geometry. The peak stayed at 160 records. This is a drawing count, not a phone frame-rate test.
+
 ### First Light Below
 
 Open the paired flint shaft and leave a stair back up. Take four timber and two stone to the chamber. Standing at its center, open **Build → Plans → Pit hoist** to preview the missing supports, then review and set the pieces. For a hand build, go two steps each way. Leave the original stone footing in place. Install back panels one and two cells above it. Put a solid stone three cells up. Do this on both sides.
