@@ -100,6 +100,11 @@ Development branch `astra/apotheosis-vista32`. Inherits Hearthwright. See the [b
 - `7b7c631d` and `a2b7829a` project the discovered chamber onto visible dry stone. In Tiny 12 the held-pick route to the third chamber reached row 64 on column 267. HZN1 reports the mouth at row −6. The chamber check needs WAY1. The art responds to Chime and seal state. It adds no hidden items or destination flags.
 - 661 host Rust tests and 184 save comparisons passed. The integrated Kotlin tests passed for 17 UI groups plus both rendering harnesses. Check the signed upgrade and hosted Android walks separately. Open work includes larger inhabited interiors, routes into other caverns and in-game capture across the full day and weather matrix.
 
+### Quay · fishing receipts
+
+- On [Horizon’s Android Supper run](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52096171332) the accessible bank text included the correct purse, but the visible hint after reloading only asked for bait. The quiet bank status now includes the Rust wallet total. Bites, line timing and coast prompts still take precedence. No new touch surface or transaction.
+- Check both receipt-coins and reopened-coins on seed 12 for 125 copper, no moss and one Lumen. Keep the original 1B 25C denomination assertion alongside the visible status. The suite must exercise the first compact screen and the second layout after reopening.
+
 ### Deferred hardware validation
 
 - Physical Pixel 10 Pro Fold thermals, power, display cadence, live folding, haptics and sound are **UNMEASURED**. These are optional and do not block release or development. No personal debugging connection is required. The [two-screen route](fold-validation.md) remains available. The separate Horizon Lab APK is outside Vesperwake signing.
