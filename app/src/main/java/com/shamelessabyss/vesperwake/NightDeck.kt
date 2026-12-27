@@ -6,6 +6,7 @@ import android.app.Activity
 import android.graphics.Canvas
 import android.graphics.Paint
 import com.shamelessabyss.vesperwake.core.Tile
+import com.shamelessabyss.vesperwake.core.MobileIntent
 import com.shamelessabyss.vesperwake.core.restore
 import android.view.ViewGroup
 import android.widget.Button
@@ -27,6 +28,7 @@ internal class NightDeck(context:Context,private val portrait:HeroPreview,privat
     private var key=""
     private var defaults:NightLayout?=null
     private val health=AureliaHud()
+    private val dial=AureliaDial()
     private val weapons=intArrayOf(1,2,13,14,15,16,23,26,27,28)
     private var shownKit=-1
     private var opacity=100
@@ -52,7 +54,8 @@ internal class NightDeck(context:Context,private val portrait:HeroPreview,privat
     private var dodgeSide=0
     private var evading=false
     fun combat(road:WaterRoad?,resolve:Int,armed:Boolean=false,mode:Tile=Tile.AIR,lumen:Int=0,
-               scene:LeviathanScene?=null,evade:EvadeState=EvadeState.HIDDEN) {
+               scene:LeviathanScene?=null,evade:EvadeState=EvadeState.HIDDEN,sight:MobileIntent?=null) {
+        if(dial.update(sight,cursor,armed,tools))invalidate()
         tools[0].isActivated=cursor.smart
         tools[1].isActivated=cursor.fire
         tools[2].isActivated=cursor.locked
@@ -226,6 +229,7 @@ internal class NightDeck(context:Context,private val portrait:HeroPreview,privat
                 canvas.drawArc(x-r,y-r,x+r,y+r,-90f,360f*recovery/recoveryMax,false,stroke)
             }
         } else rim(canvas,use,recovery.toFloat()/recoveryMax,0xffffc675.toInt())
+        dial.draw(canvas,use)
         rim(canvas,interact)
     }
     private var deckBounds:NightLayout?=null

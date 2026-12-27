@@ -18,6 +18,7 @@ internal class AureliaCursor(private val context:Context,private val beforeChang
     private var display=""
     private val key get()="aim_${display}_$profile"
     @Volatile var profile=0;private set
+    val profileName get()=names[profile]
     @Volatile var showHook=true;private set
     @Volatile var smart=true;private set
     @Volatile var fire=true;private set
@@ -190,6 +191,7 @@ internal class AureliaCursor(private val context:Context,private val beforeChang
         val gain=adjust("Attack stick sensitivity",sensitivity,50,175){ pad.tune(currentZone,it) }
         val zone=adjust("Attack stick dead zone",dead,5,45){ currentZone=it; pad.tune(it,gain.progress+50) }
         heading("Direction and reach")
+        hint("The arrow on Use follows your aim. A hollow arrow means Aim Only. Tap Use to confirm. On a controller, aim with the right stick and press R1 to use.")
         hint("Hold Target lock to draw or sheathe your weapon. Tap it to track a hostile. In Aim and Use, a locked strike starts on touch.")
 
         val move=CheckBox(owner).apply { text="Movement Stick Aim";isChecked=movement;form.addView(this) }
@@ -380,9 +382,18 @@ internal class AureliaCursor(private val context:Context,private val beforeChang
         }
         return null
     }
+    /** R1 and E are deliberate even in Aim Only. A stick alone never
+     * attacks, and a held trigger cannot migrate into a new world drag. */
+    fun resolveLive(touch:MobileIntent,remote:ExternalAxes,hardwareUse:Boolean,buttonUse:Boolean,
+                    x:Double,y:Double,road:WaterRoad?,cast:Boolean,seen:AimEncounter):MobileIntent {
+        val base=remote.combine(touch,hardwareUse,buttonUse)
+        val explicit=(hardwareUse || buttonUse && remote.aiming) && base.aimActive && !direct && !dragging
+        return resolve(base,x,y,road,explicit,cast,seen,pad=remote.aiming && !touch.aimActive)
+    }
+
     /** A lock supplies direction only. Rust evaluates timing, ammo, reach and walls. */
     fun resolve(base:MobileIntent,x:Double,y:Double,road:WaterRoad?,trigger:Boolean=false,cast:Boolean=false,
-                seen:AimEncounter=encounter):MobileIntent {
+                seen:AimEncounter=encounter,pad:Boolean=false):MobileIntent {
         // WorldLane can see the next hunt before its first rendered frame.
         // Never reinterpret a held weapon as a pick or a new enemy strike.
         if(!seen.admits(encounter,road))return base.copy(mineRequested=false)
@@ -414,7 +425,15 @@ internal class AureliaCursor(private val context:Context,private val beforeChang
         val ay=if(length>.0001)dy/length else 0.0
         val use=trigger || button ||
             (direct && fire && contact.holdingUse(now)) || (!manual && fire && base.mineRequested)
-        val cursor=target ?: WorldPoint(x+ax*ToolRay.MAX_RANGE,y+ay*ToolRay.MAX_RANGE)
+        // Pad axes already passed Android's calibrated neutral zone.
+        // Use magnitude for reach only. Direction stays precise at every
+        // deflection, even for short melee, hooks and diagonal placements.
+        val range=if(pad && !manual && base.aimActive) {
+            val strength=(length*sensitivity/100.0).coerceIn(0.0,1.0)
+            if(smart)ToolRay.MIN_RANGE+(ToolRay.MAX_RANGE-ToolRay.MIN_RANGE)*strength
+            else (ToolRay.MAX_RANGE*strength).coerceAtLeast(.65)
+        } else ToolRay.MAX_RANGE
+        val cursor=target ?: WorldPoint(x+ax*range,y+ay*range)
         return base.copy(aimX=ax,aimY=ay,aimActive=true,mineRequested=use,point=cursor,
             smart=smart && !(pinned && target!=null && !tracking),locked=tracking,aimStick=FloatingAim.activeStick(base,manual),
             pickLane=when {
@@ -426,7 +445,7 @@ internal class AureliaCursor(private val context:Context,private val beforeChang
 }
 
 internal fun AureliaCursor.draw(b:LumenQuadBatch,input:MobileIntent,cx:Double,cy:Double,
-    mx:Float,my:Float,u:Float,mode:Tile,cellX:Int?,cellY:Int?,valid:Boolean,tick:Long,weapon:Boolean=false) {
+    mx:Float,my:Float,u:Float,mode:Tile,cellX:Int?,cellY:Int?,valid:Boolean,tick:Long,weapon:Boolean=false,still:Boolean=false) {
     val point=input.point
     if(u<=0f)return
     val x=cellX ?: point?.column
@@ -463,7 +482,9 @@ internal fun AureliaCursor.draw(b:LumenQuadBatch,input:MobileIntent,cx:Double,cy
         val px=mx+(point.x-input.aimX*remaining-cx).toFloat()*u
         val py=my+(point.y-input.aimY*remaining-cy).toFloat()*u
         val side=maxOf(3f,u*.12f)
-        b.strokeRect(px-side,py-side,px+side,py+side,maxOf(1f,u*.035f),(fade shl 24) or 0x92abbe)
+        val line=maxOf(1f,u*.035f)
+        b.strokeRect(px-side-line,py-side-line,px+side+line,py+side+line,line*2,(fade shl 24) or 0x201629)
+        b.strokeRect(px-side,py-side,px+side,py+side,line,(fade shl 24) or 0xb2cfde)
         return
     }
     val hue=(fade shl 24) or when {
@@ -474,16 +495,29 @@ internal fun AureliaCursor.draw(b:LumenQuadBatch,input:MobileIntent,cx:Double,cy
     val continuous=input.locked || weapon
     val sx=mx+((if(continuous)point.x else x+.5)-cx).toFloat()*u
     val sy=my+((if(continuous)point.y else y+.5)-cy).toFloat()*u
-    val h=u*(if(input.locked).55f+.08f*sin((tick%48)*.131f) else .48f)
-    val q=maxOf(1.2f,u*.043f)
-    for(i in -1..1 step 2)for(j in -1..1 step 2){
-        val a=sx+i*h;val d=sy+j*h
-        val a1=sx+i*h*.51f;val d1=sy+j*h*.51f
-        b.rect(minOf(a,a1)-q,d-q,maxOf(a,a1)+q,d+q,hue)
-        b.rect(a-q,minOf(d,d1),a+q,maxOf(d,d1),hue)
+    val h=u*when {
+        !input.locked -> .48f
+        still -> .55f
+        else -> .55f+.08f*sin((tick%48)*.131f)
     }
+    val q=maxOf(1.2f,u*.043f)
+    val ink=(fade shl 24) or 0x201629
+    // Keep the whole bracket visible on snow, lamps and noon sky. Fall
+    // back to the original silhouette before consuming the HUD reserve.
+    val outlined=b.canFitScene(25)
+    fun corners(t:Float,color:Int) {
+        for(i in -1..1 step 2)for(j in -1..1 step 2){
+            val a=sx+i*h;val d=sy+j*h
+            val a1=sx+i*h*.51f;val d1=sy+j*h*.51f
+            b.rect(minOf(a,a1)-t,d-t,maxOf(a,a1)+t,d+t,color)
+            b.rect(a-t,minOf(d,d1),a+t,maxOf(d,d1),color)
+        }
+    }
+    if(outlined)corners(q*1.65f,ink)
+    corners(q,hue)
     val px=if(!weapon && input.smart && cellX!=null)sx else mx+(point.x-cx).toFloat()*u
     val py=if(!weapon && input.smart && cellY!=null)sy else my+(point.y-cy).toFloat()*u
+    if(outlined)b.rect(px-q*1.9f,py-q*1.9f,px+q*1.9f,py+q*1.9f,ink)
     b.rect(px-q,py-q,px+q,py+q,hue)
     if(!valid && !input.smart && !weapon)for(i in -3..3){
         val a=sx+u*i*.09f;val d=sy-u*i*.09f

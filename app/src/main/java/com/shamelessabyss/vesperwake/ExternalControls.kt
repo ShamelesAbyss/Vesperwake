@@ -8,11 +8,31 @@ import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
 import com.shamelessabyss.vesperwake.core.CenteredAxis
+import com.shamelessabyss.vesperwake.core.MobileIntent
 import com.shamelessabyss.vesperwake.core.spaceUsesNativePath
 import kotlin.math.hypot
 
 internal data class ExternalAxes(val move:Double=0.0,val aimX:Double=0.0,val aimY:Double=0.0) {
     val aiming get()=aimX!=0.0 || aimY!=0.0
+
+    /** The lower thumb wins over a connected controller. A parked fixed
+     * grip is just a drawing pose and cannot shorten the right stick. */
+    fun combine(touch:MobileIntent,hardwareUse:Boolean,buttonUse:Boolean):MobileIntent {
+        val active=touch.aimActive || aiming
+        return touch.copy(moveAxis=if(touch.moveAxis!=0.0) touch.moveAxis else move,
+            aimX=if(touch.aimActive)touch.aimX else aimX,
+            aimY=if(touch.aimActive)touch.aimY else aimY,
+            aimActive=active,aimHeld=touch.aimHeld || aiming,
+            mineRequested=active && (touch.mineRequested || hardwareUse || buttonUse && aiming),
+            aimStick=if(touch.aimActive) touch.aimStick else null)
+    }
+}
+
+/** Keep controller axes paired even if one trigger shares a stick code. */
+internal inline fun rightStickX(centered:(Int)->Boolean):Int = when {
+    centered(MotionEvent.AXIS_RX) && centered(MotionEvent.AXIS_RY) -> MotionEvent.AXIS_RX
+    centered(MotionEvent.AXIS_Z) && centered(MotionEvent.AXIS_RZ) -> MotionEvent.AXIS_Z
+    else -> -1
 }
 
 /** Shared Android adapter boundary: MotionEvent and MotionRange both supply Floats. */
@@ -68,12 +88,12 @@ internal class ExternalControls(context:Context,private val update:(ExternalAxes
         if(e.actionMasked!=MotionEvent.ACTION_MOVE || !e.isFromSource(InputDevice.SOURCE_JOYSTICK)) return false
         val device=e.device ?: return false
         val x=axis(e,device,MotionEvent.AXIS_X).takeUnless{it==0.0} ?: axis(e,device,MotionEvent.AXIS_HAT_X)
-        val matched=device.getMotionRange(MotionEvent.AXIS_RX,e.source)!=null && device.getMotionRange(MotionEvent.AXIS_RY,e.source)!=null
-        val zx=if(matched) MotionEvent.AXIS_RX else MotionEvent.AXIS_Z
-        val zy=if(matched) MotionEvent.AXIS_RY else MotionEvent.AXIS_RZ
-        fun centered(code:Int)=device.getMotionRange(code,e.source)?.let { it.min<-.1f && it.max>.1f }==true
-        var aimX=if(centered(zx)&&centered(zy)) axis(e,device,zx) else 0.0
-        var aimY=if(centered(zx)&&centered(zy)) axis(e,device,zy) else 0.0
+        val zx=rightStickX { code ->
+            device.getMotionRange(code,e.source)?.let { it.min<-.1f && it.max>.1f }==true
+        }
+        val zy=if(zx==MotionEvent.AXIS_RX) MotionEvent.AXIS_RY else MotionEvent.AXIS_RZ
+        var aimX=if(zx>=0) axis(e,device,zx) else 0.0
+        var aimY=if(zx>=0) axis(e,device,zy) else 0.0
         val mag=hypot(aimX,aimY)
         if(mag>1.0) { aimX/=mag; aimY/=mag }
         onJoystickPacket(device.id,ExternalAxes(x,aimX,aimY))
