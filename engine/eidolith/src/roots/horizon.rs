@@ -87,6 +87,32 @@ impl VesperWorld {
         bank == (x, surface - offset) && self.beacon_lit(atlas.beacon, offset)
     }
 
+    // The Starwell is the actual Auroral Net socket and its original dry
+    // standing place. Neither the four-cell discovery halo nor a nearby
+    // player-built shelf can lend it to an airborne hero.
+    pub(crate) fn starwell_active(&self) -> bool {
+        const NET: usize = 4;
+        if self.roots.discoveries & (1 << NET) == 0 {
+            return false;
+        }
+        let Some((atlas, offset)) = self.atlas() else {
+            return false;
+        };
+        let (x, height) = atlas.places[NET];
+        let floor = height - offset;
+        self.x.floor() as i32 == x
+            && (self.y + 0.72).round() as i32 == floor
+            && self.roots.hearth.hp > 0
+            && !self.road.down()
+            && self.wild.hunt.is_none()
+            && self.bell.view.site.is_none()
+            && !self.wild.action.riding
+            && self.wild.action.anchor.is_none()
+            && self.is_grounded()
+            && self.hearth_stand(x, floor)
+            && self.lamp_installed(x, floor, self.lamp_shoulder(x, floor))
+    }
+
     // A deck may cross the original fen cut before either lamp is lit.
     // Keep the exception geographical, never based on a rendered socket.
     pub(crate) fn fen_waterline(&self, x: i32, y: i32) -> bool {
@@ -274,6 +300,8 @@ impl VesperWorld {
     }
 }
 
+#[cfg(test)]
+mod starwell_tests;
 #[cfg(test)]
 mod hike;
 #[cfg(test)]

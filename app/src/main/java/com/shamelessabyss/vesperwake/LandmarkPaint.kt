@@ -142,7 +142,7 @@ internal object LandmarkPaint {
                 baseX = mx+side[i]*u
                 baseY = my+ground*(1f-far)+skyline*far
                 step = u*.25f*scale[i]
-                if (baseY+step*9<0 || baseY-step*42>my*2) continue
+                if (baseY+step*(if(mark.slot==4)12 else 9)<0 || baseY-step*42>my*2) continue
                 detail = costs[i]>=DETAIL
                 fine = costs[i]>=FINE
                 detailFade = ease((92f-d)/18f)
@@ -165,7 +165,7 @@ internal object LandmarkPaint {
                     1 -> honey(mark.variant,mark.known && mark.restored)
                     2 -> wheel(mark.variant,wheelRunning)
                     3 -> lanterns(mark.variant)
-                    4 -> net(mark.variant)
+                    4 -> net(mark.variant,mark.known && mark.restored,mark.x<0)
                     5 -> wreck(mark.variant,mark.restored,mark.x<0)
                     6 -> bells(mark.variant,mark.restored)
                     7 -> crane(mark.variant,mark.known && mark.restored)
@@ -639,37 +639,160 @@ internal object LandmarkPaint {
             flag(-5,deck+17)
         }
 
-        // The net hangs over the tide from a high asymmetric lateen yard.
-        private fun net(v:Int) {
-            val mast = if(v<4) -4 else -2
-            val boom = 17+(v and 3)
-            box(-14,3,28,2,wall,dark)
-            box(-11,1,22,2,roof,dark)
-            box(-9,0,18,1,trim)
-            box(mast,5,1,boom-1,wall)
-            box(mast-8,boom,21,1,dark)
-            for (i in 0 until 6) {
-                box(mast+1,boom-i*2-2,2+i*2,2,if(i==4) roof else trim,edge)
-                detail { box(mast-3-i,boom-i*2-2,2+i,2,roof,wall) }
+        // Auroral Net occupies the last dry column. The instrument deck
+        // leaves both lamp sockets and the first two fishing tiles clear.
+        private fun net(v:Int,lit:Boolean,west:Boolean) {
+            val order=v and 3
+            val mast=if(v<4)-4 else -2
+            val snow=alpha or mix(roof,0xc5f4ff,.76f)
+            val cobalt=alpha or mix(dark,0x215978,.64f)
+            val copper=alpha or mix(wall,0xfa9b55,.66f)
+            val lens=if(lit)light else trim
+            val orbit=if(lit && tick!=0L)sin((tick%300)*(Math.PI/150)).toFloat() else 0f
+            for(s in -1..1 step 2) {
+                val sea=(s<0)==west
+                val tall=sea==(v<4)
+                fun plate(x:Int,y:Int,w:Int,h:Int,c:Int,base:Int=c) =
+                    box(if(s<0)-x-w else x,y,w,h,c,base)
+                // The Auroral shelf extends three tiles below the dry bank.
+                plate(10,if(sea)-12 else 0,3,if(sea)29 else 17,cobalt,dark)
+                plate(10,5,5,3,roof,dark)
+                plate(10,7,1,9,copper,roof)
+                plate(7,16,9,2,snow,cobalt)
+                detail {
+                    plate(11,1,1,4,wall,dark)
+                    plate(10,6,5,1,trim,wall)
+                    plate(12,10,2,4,roof,dark)
+                    plate(11,14,4,2,wall,dark)
+                    plate(11,16,3,1,lens,roof)
+                }
                 fine {
-                    box(mast+1+i*2,boom-i*2-2,2,1,light)
-                    box(mast-9+i,6,1,1,trim)
+                    plate(10,3,3,1,edge,dark)
+                    plate(13,7,1,2,snow,roof)
+                    plate(11,9,2,1,copper)
+                    plate(12,11,1,2,lens,copper)
+                    plate(10,15,6,1,trim,cobalt)
+                }
+                when(order) {
+                    0 -> { // Two unequal lunar mirrors.
+                        val r=if(tall)2 else 1
+                        plate(7,20,6,r,copper,roof)
+                        for(i in 1..2) {
+                            plate(8+2*i,20+i*r,6-i,r,snow,cobalt)
+                            plate(8+2*i,20+(7-i)*r,6-i,r,snow,cobalt)
+                            detail {
+                                plate(14-i,20+i*r,1,r,trim,copper)
+                                plate(14-i,20+(7-i)*r,1,r,trim,copper)
+                            }
+                        }
+                        plate(13,20+3*r,3,2*r,snow,cobalt)
+                        plate(7,20+7*r,6,r,lens,snow)
+                        plate(6,20+8*r,3,1,trim)
+                        fine {
+                            val y=20+4*r
+                            plate(14,y-r,1,2*r,roof,trim)
+                            plate(10,20+r,2,1,trim)
+                            plate(10,19+7*r,2,1,trim)
+                            plate(9,20,2,1,snow)
+                            plate(8,19+8*r,2,1,snow)
+                            shape(s*9f-1.4f,y-.5f+orbit,2.8f,1f,lens)
+                            shape(s*9f-.5f,y-1.6f+orbit,1f,3.2f,lens,snow)
+                        }
+                    }
+                    1 -> { // Stepped navigation cloisters with inlaid slits.
+                        val hip=if(tall)28 else 23
+                        plate(6,20,9,hip-20,roof,dark)
+                        plate(8,20,2,hip-20,lens,copper)
+                        plate(12,20,2,hip-20,lens,copper)
+                        plate(5,hip,11,2,snow,cobalt)
+                        plate(7,hip+2,7,3,roof,cobalt)
+                        plate(6,hip+5,9,1,snow)
+                        plate(8,hip+6,5,2,cobalt,roof)
+                        plate(9,hip+8,3,2,snow,copper)
+                        detail {
+                            plate(6,hip-1,9,1,dark)
+                            plate(11,20,1,hip-20,cobalt)
+                            plate(9,hip+2,3,2,lens,roof)
+                            plate(8,hip+7,5,1,snow,cobalt)
+                        }
+                        fine {
+                            for(i in 0..1) {
+                                plate(7+4*i,20,1,hip-20,copper,wall)
+                                plate(8+4*i,hip-2,2,1,trim,wall)
+                                plate(6+8*i,hip,1,1,lens)
+                            }
+                            plate(10,hip+2,1,2,dark)
+                        }
+                    }
+                    2 -> { // Brass sighting arms riding on stepped arcs.
+                        val r=if(tall)3 else 2
+                        val y=20+4*r
+                        plate(6,20,2,4*r+2,copper,roof)
+                        plate(6,y,11,2,trim,wall)
+                        for(i in 0..3)plate(8+i*2,20+i*r,3,r,snow,copper)
+                        plate(5,y-1,4,4,cobalt,dark)
+                        plate(6,y,2,2,lens,trim)
+                        detail { for(i in 0..3)plate(9+i*2,20+i*r,1,r,trim,cobalt) }
+                        fine {
+                            val angle=.73+orbit*.09f*s
+                            val dx=s*cos(angle).toFloat()
+                            val dy=sin(angle).toFloat()
+                            for(i in 1..6) {
+                                val t=i*(if(tall)1.5f else 1.15f)
+                                shape(s*7f+dx*t-1,y+.1f-dy*t,2f,1.8f,copper,roof)
+                            }
+                            plate(15,y+1,2,2,lens,snow)
+                        }
+                    }
+                    else -> { // Glass tide drums with an open gallery.
+                        val y=if(tall)30 else 24
+                        plate(7,20,7,y-20,roof,dark)
+                        plate(9,20,3,y-20,lens,cobalt)
+                        plate(5,y,11,2,copper,wall)
+                        plate(7,y+2,1,4,dark)
+                        plate(13,y+2,1,4,dark)
+                        plate(6,y+6,9,1,snow)
+                        plate(8,y+7,5,2,cobalt,roof)
+                        plate(10,y+9,1,2,lens,trim)
+                        detail {
+                            plate(6,y-1,9,1,trim,wall)
+                            plate(10,20,1,y-20,dark)
+                            plate(9,y+3,3,2,lens,roof)
+                            plate(9,y+8,3,1,snow)
+                        }
+                        fine {
+                            for(i in 0..1) {
+                                plate(8+4*i,20,1,y-20,edge,roof)
+                                plate(6+8*i,y,1,1,lens)
+                                plate(7+6*i,y+5,1,1,trim)
+                            }
+                            shape(s*10.5f+orbit-.4f,y+2f,.8f,4f,snow,lens)
+                        }
+                    }
                 }
             }
-            for(i in 0..4) {
-                val h = 8-abs(i-2)
-                box(2+i*2,5,1,h-5,dark)
-                box(2+i*2,h,2,1,braid)
-            }
-            detail { for (i in 0..4) box(i*2-12,4,1,1,trim) }
-            fine {
-                for (i in 0..5) {
-                    shape(i*2f-11f,1.3f,.8f,.8f,trim)
-                    shape(mast+1f,boom-i*2-1.9f,1.7f+2*i,.28f,roof)
-                    shape(1f+i*2,4f,1f,1f,light)
+            box(-14,17,28,3,cobalt,dark)
+            box(-15,19,30,1,copper,trim)
+            box(mast,17,1,4+order,wall)
+            for(s in -1..1 step 2) {
+                box(s*4-1,12,2,5,roof,cobalt)
+                detail {
+                    box(s*4-2,16,4,1,trim,copper)
+                    box(s*4-1,11,2,2,lens,roof)
                 }
             }
-            flag(mast+1,boom+4)
+            // The star denotes a working refuge. Rust evaluates the hero's
+            // eligibility independently. Reduced motion parks the star.
+            if(lit) {
+                val y=12.75f+orbit*.64f
+                val violet=alpha or mix(roof,0xcb8cff,.82f)
+                shape(-2.75f,y-.45f,5.5f,.9f,snow,violet)
+                shape(-1.55f,y-1.35f,3.1f,2.7f,violet,roof)
+                shape(-.85f,y-2.1f,1.7f,4.2f,snow,violet)
+                shape(-.34f,y-3f,.68f,6f,light,snow)
+            }
+            fine { for(i in -2..3)box(i*4-3,18,2,1,if(i%2==0)lens else snow,roof) }
+            flag(mast+1,21+order)
         }
 
         // Shoreward breakwater. The drowned beacon and its supports remain
