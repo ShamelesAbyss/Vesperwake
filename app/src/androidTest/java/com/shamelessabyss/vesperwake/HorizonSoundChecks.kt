@@ -106,6 +106,69 @@ internal object HorizonSoundChecks {
         check(play(102)==null && play(1800)==null) // shared cooldown
     }
 
+    private fun hearthward(patrol:LeviathanScene) {
+        // Tiny −150 stone watch. Replay the FIR1/GAT1 change from Camp 218
+        // at (88, −2), then approach the reopened keep from either side.
+        fun read(home:Int,service:Int=3,hand:Int= -1):List<Gatehouse> {
+            val watch=88-3*hand
+            val fires=IntArray(28)
+            intArrayOf(0x46495231,1,0,1,watch,-2,0,2,35,1).copyInto(fires)
+            val gates=IntArray(28)
+            intArrayOf(0x47415431,1,watch,-2,hand,0,2,if(service==1)383 else 511,0,service).copyInto(gates)
+            gates[26]=home
+            return checkNotNull(WayfirePage.decode(fires,gates)).rooms
+        }
+        val visitor=read(0)
+        val home=read(1)
+        val approach=read(1,2)
+        val quiet=report()
+        val ears=HorizonSound()
+        fun play(t:Long,g:List<Gatehouse> = home,x:Double=88.5,r:WaterRoad=quiet,
+                 scene:LeviathanScene?=null)=ears.approach(r,t,x,-2.72,scene,g)
+        check(play(0,read(0,2),78.5)==null)
+        check(play(60,read(0,2),84.5)?.fallback==GlassCue.HOME_TONE)
+        check(play(96,visitor)==null && play(102)==null && play(120)==null)
+        val earned=checkNotNull(play(126))
+        check(earned.nativeId==EidolithNativeRuntime.SOUND_WAY_YOU_MADE && earned.fallback==GlassCue.WAY_YOU_MADE)
+        check(earned.dx== -23f/16 && earned.dy== -2.655f && earned.weights(1f).left>earned.weights(1f).right)
+        check(earned.gain(AudioSettings(ambience=0))==0f)
+        check(play(126)==null && play(132,visitor)==null && play(138)==null && play(162)==null)
+        check(play(500,approach,78.5)==null && play(524,approach,84.5)==null)
+        check(play(1500)==null && play(1506,approach,96.5)==null)
+        val returned=checkNotNull(play(1536,approach,92.5))
+        check(returned.nativeId==EidolithNativeRuntime.SOUND_BELL && returned.fallback==GlassCue.ARCH)
+        check(returned.dx== -4f-23f/16 && returned.level<earned.level)
+        check(play(1542,emptyList())==null && play(1548)==null && play(3000)==null)
+        check(play(3006,approach,80.5)==null && play(3036,approach,84.5)?.dx==4f-23f/16)
+        // A cold room, a repaired wall, a lost page, unsafe service or a
+        // resumed session must never turn a saved banner into a new grant.
+        for(g in listOf(home,read(0,1),read(1,4),read(2),read(0,hand=1),emptyList())) {
+            check(play(0,g)==null && play(60,g)==null && play(66)==null && play(90)==null)
+        }
+        check(play(0,visitor)==null && play(60,visitor)==null && play(66)==null)
+        check(play(72,r=report(sid=73))==null && play(138,r=report(sid=73))==null)
+        for(i in 0..5) {
+            check(play(0,visitor)==null && play(60,visitor)==null && play(66)==null)
+            check(when(i) {
+                0 -> play(72,r=report(hunt=1))
+                1 -> play(72,scene=patrol)
+                2 -> play(72,read(1,4))
+                3 -> play(72,emptyList())
+                4 -> play(72,approach,92.5)
+                else -> play(108) // lost presentation continuity
+            }==null)
+            check(play(if(i==5)114 else 90)==null && play(144)==null && play(540)==null)
+        }
+        // Never override an unrelated landmark, even beside the counter.
+        val bell=report(HorizonMark(5,91,-2,3,true,true,0))
+        check(play(0,visitor)==null && play(60,visitor,r=bell)?.fallback==GlassCue.ARCH)
+        check(play(66)==null && play(90)==null && play(400)==null)
+        val east=read(1,hand=1)
+        check(play(0,read(0,hand=1))==null && play(60,read(0,hand=1))==null)
+        check(play(66,east)==null && play(90,east)?.dx==23f/16)
+        check(play(1344,read(0,hand=1))==null && play(1350,east)==null && play(1374,east)==null) // same visit
+    }
+
     private fun skyBells(patrol:LeviathanScene) {
         // Seed 52 shelf coordinates and travel times from BelfryJourney.
         val columns=intArrayOf(20,17,25,13,26,15)
@@ -238,7 +301,8 @@ internal object HorizonSoundChecks {
         check(arrival(road,patrol)==null)
         chapel(patrol)
         gatehouse(patrol)
+        hearthward(patrol)
         skyBells(patrol)
-        println("HORIZON_SOUND_PASS approach, pan, recovery, mix, patrol, floor, session and simultaneous sources")
+        println("HORIZON_SOUND_PASS approach, pan, recovery, mix, patrol, floor, session and simultaneous sources, hearthward")
     }
 }

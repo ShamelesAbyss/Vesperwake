@@ -168,6 +168,7 @@ internal object KilnChecks {
         skyline()
         gatehouses()
         GuildTimberChecks.verify()
+        KeepPaintChecks.verify()
         KeeperLetterChecks.verify()
         val p=frame()
         val q=checkNotNull(WayfireKiln.read(p))

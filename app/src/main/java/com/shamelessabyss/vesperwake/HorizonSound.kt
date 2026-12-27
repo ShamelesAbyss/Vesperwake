@@ -34,6 +34,11 @@ internal class HorizonSound {
     private var gateX=Int.MIN_VALUE
     private var gateFloor=0
     private var lastGate=-1L
+    private var greeting=-1L
+    private var acknowledged=false
+    private var keeper:Gatehouse?=null
+    private var homeSince=-1L
+    private var lastHome=-1L
     private var shelf=0
     private var shelfFloor=0
     private var climbing=false
@@ -102,6 +107,8 @@ internal class HorizonSound {
         if(gateX!=Int.MIN_VALUE && kotlin.math.abs(x-gateX-.5)<8.0 &&
             kotlin.math.abs(y-gateFloor+.72)<4.0)return null
         gateX=Int.MIN_VALUE
+        greeting=-1L
+        acknowledged=false
         for(i in rooms.indices) {
             val room=rooms[i]
             if(kotlin.math.abs(x-room.center-.5)>4.0 || kotlin.math.abs(y-room.floor+.72)>2.0)continue
@@ -112,9 +119,30 @@ internal class HorizonSound {
         return null
     }
 
+    // GAT1 reports one staffed counter and at most one registered home.
+    // A repair, reload or missing sample cannot establish a change of owner.
+    private fun counter(rooms:List<Gatehouse>):Gatehouse? {
+        var home:Gatehouse?=null
+        for(i in rooms.indices) {
+            val r=rooms[i]
+            if(r.stage!=2 || r.fitted!=511 || r.faults!=0)continue
+            if(r.service==3)return r
+            if(r.service==2 && r.hearthward)home=r
+        }
+        return home
+    }
+
+    // The visible wick in GatehousePaint.crown mirrors with the guild sign.
+    private fun lamp(r:Gatehouse,x:Double,y:Double,earned:Boolean)=Cue(
+        if(earned)EidolithNativeRuntime.SOUND_WAY_YOU_MADE else EidolithNativeRuntime.SOUND_BELL,
+        if(earned)GlassCue.WAY_YOU_MADE else GlassCue.ARCH,if(earned).38f else .25f,
+        (r.center+.5+r.hand*23.0/16-x).toFloat(),(r.floor-54.0/16-y).toFloat())
+
     fun approach(road:WaterRoad,tick:Long,x:Double,y:Double,scene:LeviathanScene?,
                  rooms:List<Gatehouse> = emptyList(),drum:Int=0,grounded:Boolean=false):Cue? {
         if(road.session<=0 || tick<0 || !x.isFinite() || !y.isFinite()) {
+            keeper=null
+            homeSince=-1L
             shelf=0
             climbing=false
             return null
@@ -129,6 +157,9 @@ internal class HorizonSound {
             lastChapel=-1L
             heard.fill(-1L)
             lastGate=-1L
+            lastHome=-1L
+            homeSince=-1L
+            keeper=counter(rooms)
             gateX=Int.MIN_VALUE
             doorway(rooms,x,y) // Reopening inside is not a fresh arrival.
             shelf=0
@@ -147,6 +178,10 @@ internal class HorizonSound {
             wild[5] in 8..9 || roots==null || roots.dead || roots.guarding>0
         val arrived=sky && landed(road,tick,x,y,grounded,danger || busy(scene))
         if(tick==sampled || !due && !arrived)return null
+        if(tick-sampled>30) {
+            keeper=null
+            homeSince=-1L
+        }
         sampled=tick
         val cue=localCue(road,tick,x,y,scene,rooms,drum,danger)
         if(cue!=null || !arrived || lastVoice>=0 && tick-lastVoice<300)return cue
@@ -161,8 +196,23 @@ internal class HorizonSound {
 
     private fun localCue(road:WaterRoad,tick:Long,x:Double,y:Double,scene:LeviathanScene?,
                          rooms:List<Gatehouse>,drum:Int,danger:Boolean):Cue? {
-        val gate=doorway(rooms,x,y)
-        if(!road.surfaceVisible(y)) {
+        val prior=keeper
+        val room=counter(rooms)
+        keeper=room
+        val same=room!=null && prior!=null && room.watch==prior.watch && room.hand==prior.hand &&
+            room.floor==prior.floor && room.kind==prior.kind
+        val gate=doorway(rooms,x,y)?.takeIf { !it.hearthward || same && prior.hearthward }
+        val surface=road.surfaceVisible(y)
+        // Acknowledge the change once, after the Set home impact. Consume it
+        // silently if interrupted or if the player leaves the counter.
+        if(!same || acknowledged || !room.hearthward || room.service!=3 ||
+            danger || !surface || kotlin.math.abs(x-room.center-.5)>1.5 ||
+            kotlin.math.abs(y-room.floor+.72)>.6)homeSince=-1L
+        else {
+            if(prior.service==3 && !prior.hearthward)homeSince=tick
+            if(homeSince>=0 && busy(scene))homeSince=-1L
+        }
+        if(!surface) {
             quietSince=tick
             val muted=danger || busy(scene)
             val tone=chapel(road,tick,x,y,muted)
@@ -217,15 +267,31 @@ internal class HorizonSound {
             dy=v
         }
         inside=occupied
+        if(homeSince>=0 && tick-homeSince>=24) {
+            val timely=tick-homeSince<=42
+            homeSince=-1L
+            // Only this visit's own greeting can be answered within five
+            // seconds. All unrelated voices retain the shared cooldown.
+            if(timely && nearest==null && room!=null && (lastHome<0 || tick-lastHome>=1200) &&
+                (lastVoice<0 || tick-lastVoice>=300 || lastVoice==greeting)) {
+                lastVoice=tick
+                lastGate=tick
+                lastHome=tick
+                acknowledged=true
+                return lamp(room,x,y,true)
+            }
+        }
         if(nearest==null && gate==null)return null
         if(lastVoice>=0 && tick-lastVoice<300 || busy(scene))return null
         if(nearest==null) {
-            val room=gate ?: return null
+            val door=gate ?: return null
             if(lastGate>=0 && tick-lastGate<1200)return null
             lastVoice=tick
             lastGate=tick
+            if(door.hearthward)return lamp(door,x,y,false)
+            greeting=tick
             return Cue(EidolithNativeRuntime.SOUND_ECHO,GlassCue.HOME_TONE,.24f,
-                (room.center+.5-x).toFloat(),(room.floor-1.5-y).toFloat())
+                (door.center+.5-x).toFloat(),(door.floor-1.5-y).toFloat())
         }
         val source=nearest
         heard[source.slot]=tick
