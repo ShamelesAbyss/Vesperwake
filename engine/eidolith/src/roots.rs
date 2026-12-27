@@ -111,10 +111,14 @@ impl VesperWorld {
         if let Some(i)=self.current_site().filter(|&i| mask & (1<<i)!=0) {
             page[2]=1+i as i32;
         }
+        // An empty journal retains the legacy all-zero payload. Distinguish
+        // variant zero from an older page's absent field once a site is known.
+        page[21]=i32::from(mask != 0) << 29;
         for (i,&(x,y)) in atlas.places.iter().enumerate() {
             if mask & (1<<i)!=0 {
                 page[3+i*2]=x;
                 page[4+i*2]=y-offset;
+                page[21]|=self.landmark_variant_bits(i, x);
             }
         }
         page

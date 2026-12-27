@@ -14,6 +14,14 @@ const PRISM_GUARD: i32 = 1 << 10;
 const REFUGES: [usize; 4] = [0, 3, 4, 8];
 
 impl VesperWorld {
+    // Keep the live HZN1 skyline and remembered WAY1 entry in the same
+    // three-bit lane. The Atlas address survives excavation and repair.
+    pub(super) fn landmark_variant_bits(&self, slot: usize, x: i32) -> i32 {
+        let key = self.seed as u64 ^ (x as u64).rotate_left(31) ^ slot as u64;
+        let mixed = (key ^ key.rotate_right(29)).wrapping_mul(0x9e3779b97f4a7c15);
+        ((mixed >> 61) as i32) << (3 * slot)
+    }
+
     // Choose the drier shoulder. A player edit cannot move an existing socket.
     fn lamp_shoulder(&self, x: i32, floor: i32) -> i32 {
         let west = self.surface(x - 2);
@@ -178,9 +186,7 @@ impl VesperWorld {
             };
             let bit = 1 << i;
             p[1] |= bit;
-            let mut key = self.seed as u64 ^ (x as u64).rotate_left(31) ^ i as u64;
-            key = (key ^ key.rotate_right(29)).wrapping_mul(0x9e3779b97f4a7c15);
-            p[3] |= ((key >> 61) as i32) << (3 * i);
+            p[3] |= self.landmark_variant_bits(i, x);
             p[4 + 2 * i] = x;
             p[5 + 2 * i] = floor;
             let seen = self.roots.discoveries & bit as u32 != 0;
@@ -302,6 +308,8 @@ impl VesperWorld {
 
 #[cfg(test)]
 mod starwell_tests;
+#[cfg(test)]
+mod vellum_tests;
 #[cfg(test)]
 mod hike;
 #[cfg(test)]

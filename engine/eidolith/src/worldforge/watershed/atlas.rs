@@ -534,7 +534,13 @@ mod tests {
             assert_eq!(frame[1], (1 << (i + 1)) - 1);
             assert_eq!(frame[2], i as i32 + 1);
             assert_eq!(&frame[3 + i * 2..5 + i * 2], &[x, y - offset]);
-            assert!(frame[5 + i * 2..].iter().all(|&v| v == 0));
+            assert!(frame[5 + i * 2..21].iter().all(|&v| v == 0));
+            assert!(frame[22..].iter().all(|&v| v == 0));
+            // Only the prefix visited so far may have journal variants.
+            let seen = (1 << (3 * (i + 1))) - 1;
+            assert_eq!(frame[21] & !seen, 1 << 29);
+            let site = 7 << (3 * i);
+            assert_eq!(frame[21] & site, w.roots_frame(119)[3] & site);
         }
         let bytes = w.encode_save();
         if seed == 142 && size == Size::Tiny {
