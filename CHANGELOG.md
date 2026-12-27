@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.0.29 · [Kinroot](release/v0.0.29.md)
+
+- Follow a young grazer to a stump. Plant with its help and keep the growth deadline across saves.
+- Review a cabin cutaway, supplies and loft slots in House plan.
+- Look for new glacial ridges and eroded sandstone arches in the native landscape.
+
 ## v0.0.28 · [Hearth](release/v0.0.28.md)
 
 - Review rotating household offers from Wick, Ivy and Bran at a registered home. Rust checks the quote again at confirmation.

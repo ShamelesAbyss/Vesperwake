@@ -1937,6 +1937,9 @@ class MainActivity : Activity(), MenuSaveOwner {
         sheet.onLeaveMoss={ quote ->
             if(live() && owner.offerNest(quote))win.dismiss()
         }
+        sheet.onHomeWork={ plan,work ->
+            if(live() && owner.requestHomeWork(plan,work)) { win.dismiss(); true } else false
+        }
         sheet.onTrade={ quote,order ->
             if(live() && owner.acceptOrder(quote,order)) { win.dismiss(); true } else false
         }
@@ -1977,7 +1980,8 @@ class MainActivity : Activity(), MenuSaveOwner {
         if(live()) {
             sheet.place()
             if(sheet.kilnAvailable)owner.readKiln { if(live())sheet.showKiln(it) }
-            owner.readNightStores({ quote -> if(live())sheet.houseOrders=quote }) { stores ->
+            owner.readNightStores({ quote -> if(live())sheet.houseOrders=quote },
+                { plan -> if(live())sheet.homePlan=plan }) { stores ->
                 if(live()) { owner.nightChart.stores(stores); sheet.showStores(stores) }
             }
             if(owner.hasPatternBook()) owner.readPatternBook { sid,page ->
@@ -2857,6 +2861,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             firing.set(null)
             nestRequest.set(null)
             commission.set(null)
+            homeOrders.cancel()
             revokeWispInput()
             clearSwitchback()
         }
@@ -3028,14 +3033,17 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     fun ending()=NightfallEnding.read(latest?.road?.wild)
     val nightChart=NightChart { announceForAccessibility(it) }
     var onPortraitKit:((RootsPanel?)->Unit)?=null
-    fun readNightStores(orders:((LanternOrders?)->Unit)?=null,deliver:(NightStores)->Unit) {
+    fun readNightStores(orders:((LanternOrders?)->Unit)?=null,plans:((HomePlan?)->Unit)?=null,
+                        deliver:(NightStores)->Unit) {
         val sid=nativeWorldSessionId
         val opened=menuGate
         fun live()=active && opened.open && opened===menuGate && sid>0 && sid==nativeWorldSessionId
         WorldLane.worker.execute {
             if(!live()) return@execute
             val rt=nativeWorldRuntime ?: return@execute
-            val stores=NightStores.read(rt,sid,packRoad()?.duel==false,hasPatternBook())
+            var plan:HomePlan?=null
+            val stores=NightStores.read(rt,sid,packRoad()?.duel==false,hasPatternBook(),
+                if(plans==null)null else { camp,loft,dig -> plan=HomePlan.read(sid,opened.revision,camp,loft,dig) })
             val frame=IntArray(28)
             val stall=stores.stall
             val quote=if(orders!=null && stall?.boards!=null &&
@@ -3047,6 +3055,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 FieldFamily.read(frame)?.nest else null
             post { if(live()) {
                 orders?.invoke(quote)
+                plans?.invoke(plan)
                 nightChart.nestLocation(sid,home)
                 deliver(stores)
             } }
@@ -3080,6 +3089,14 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     }
     private data class NestRequest(val session:Long,val revision:Int,val resume:Long,val visit:Boolean)
     private val nestRequest=AtomicReference<NestRequest?>()
+    private val homeOrders=HomeOrders()
+    fun requestHomeWork(plan:HomePlan,work:HomePlan.Work):Boolean {
+        val gate=menuGate
+        return active && gate.open && allowSave && atPlayerCamera() &&
+            packRoad()?.let { it.session==plan.session && it.expedition && !it.duel && it.roots?.dead==false }==true &&
+            homeOrders.queue(plan,work,nativeWorldSessionId,gate.revision)
+    }
+
     private class Commission(val session:Long,val resume:Long,val revision:Int,val order:LanternOrders.Offer)
     private val commission=AtomicReference<Commission?>()
 
@@ -3929,6 +3946,25 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     if (ok) { if(!isNativeAudioActive()) chime(GlassCue.CRAFT); tactile() }
                     Toast.makeText(context, label, Toast.LENGTH_SHORT).show()
                 }
+            }
+            // Revalidate the selected Camp, Loft or Dig receipt before the first
+            // resumed movement. The exact verb and revision belong to Rust.
+            homeOrders.take(nativeWorldSessionId,gate.revision)?.let { job ->
+                val sid=nativeWorldSessionId
+                val accepted=active && menuGate===gate && !gate.open && viewportGate===viewport && allowSave &&
+                    !encounter.isExhausted && atPlayerCamera() && rustBellSite==null &&
+                    nativeWorldRuntime?.waterRoad(sid,job.revision,job.verb,0,roadBuffer)==1
+                val message=if(accepted) {
+                    changed=true
+                    g.syncFromNativeSnapshot()
+                    rootsTab=when(job.verb) { 218->3; in 132..135->8; 154->2; else->6 }
+                    if(save())job.success else "Work complete · Save unconfirmed"
+                } else "Site changed · Check the house plan again"
+                post { if(active && !menuGate.open && sid==nativeWorldSessionId) {
+                    if(accepted){if(!isNativeAudioActive())chime(GlassCue.CRAFT);tactile()}
+                    announceForAccessibility(message)
+                    Toast.makeText(context,message,Toast.LENGTH_SHORT).show()
+                } }
             }
             // A particular Shop may submit one exact commission for the first
             // resumed tick. The Rust receipt includes prices, supplies and shift.

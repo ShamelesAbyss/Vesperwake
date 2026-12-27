@@ -1,4 +1,5 @@
 use super::*;
+mod kinroot;
 fn family(seed: i64, ticks: u64) -> VesperWorld {
     let mut w = ready(seed, ticks);
     assert_eq!(w.roots_frame(108), [0; 28]);

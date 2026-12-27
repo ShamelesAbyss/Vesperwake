@@ -1,13 +1,33 @@
 import unittest
 from unittest.mock import Mock, call, patch
 
-from nightfall_upgrade import inspect_hearth, mine_behind, read_field, survey_summary
+from nightfall_upgrade import inspect_hearth, inspect_house_plan, mine_behind, read_field, survey_summary
 from smoke_official_apk import close_keyboard, enter_hero_name, verified_discovery_row
 
-from verify_nightfall_upgrade import compare, CONVERGENCE, OVERDRIVE, WAYFARER, RAINLINE, HEARTSTRIKE, AURELIA, PARALLAX, SPELLFLIGHT, AFTERCURRENT, RAINFORGE, MOONREACH, SKYSTEP, COUNTERLIGHT, WAYFIRE, KILNFALL, STARWEAVE, DRYSTONE, SEEDKIN, PATHLIGHT, RAINWARD, COUNTERMARK, WATERSIGN, STARDRIFT, TWINROOT, GLASSWAKE, PKG, OWNER_CERT, NATIVE_RELEASE_MEMBER
+from verify_nightfall_upgrade import compare, CONVERGENCE, OVERDRIVE, WAYFARER, RAINLINE, HEARTSTRIKE, AURELIA, PARALLAX, SPELLFLIGHT, AFTERCURRENT, RAINFORGE, MOONREACH, SKYSTEP, COUNTERLIGHT, WAYFIRE, KILNFALL, STARWEAVE, DRYSTONE, SEEDKIN, PATHLIGHT, RAINWARD, COUNTERMARK, WATERSIGN, STARDRIFT, TWINROOT, GLASSWAKE, HEARTH, PKG, OWNER_CERT, NATIVE_RELEASE_MEMBER
 
 
 class ViewportTests(unittest.TestCase):
+    def test_disposable_launcher_wait_cannot_hide_a_game_anr(self):
+        from xml.etree import ElementTree as ET
+        from smoke_official_apk import launcher_wait
+        root = ET.Element("hierarchy")
+        title = ET.SubElement(root, "node", {"package":"android", "resource-id":"android:id/alertTitle",
+                                               "text":"Pixel Launcher isn't responding"})
+        wait = ET.SubElement(root, "node", {"package":"android", "resource-id":"android:id/aerr_wait",
+                                              "text":"Wait", "enabled":"true", "clickable":"true"})
+        self.assertIs(launcher_wait(root), wait)
+        for node, field, bad in [(title, "text", "Vesperwake isn't responding"),
+                                 (title, "package", PKG), (wait, "resource-id", "android:id/aerr_close"),
+                                 (wait, "text", "Close app"), (wait, "enabled", "false"),
+                                 (wait, "clickable", "false")]:
+            old = node.get(field)
+            node.set(field, bad)
+            self.assertIsNone(launcher_wait(root))
+            node.set(field, old)
+        root.append(ET.Element("node", wait.attrib.copy()))
+        self.assertIsNone(launcher_wait(root))
+
     def test_real_android_xml_attributes(self):
         from xml.etree import ElementTree as ET
         summary = "Surface preview. 8 biomes  ·  ≈25% water  ·  Tap to inspect. Select a sample."
@@ -64,6 +84,29 @@ class HearthViewTests(unittest.TestCase):
                 self.visit(self.guide, stale)
 
 
+class KinrootViewTests(unittest.TestCase):
+    def plan(self, site):
+        from xml.etree import ElementTree as ET
+        def row(label):
+            return ET.Element("node", {"bounds":"[8,22][298,91]", "enabled":"true", "text":label})
+        tap, setting, capture = Mock(), Mock(), Mock()
+        wait = Mock(side_effect=lambda label, **kwargs: row(site if label.startswith("Here ") else label))
+        plan = row("Plan   ·   Three dry bays, six back panels and a solid roof.")
+        inspect_house_plan(Mock(), wait, tap, setting, lambda: [plan], capture)
+        setting.assert_called_once_with("House plan")
+        tap.assert_called_once_with("Back")
+        capture.assert_called_once_with("v29-cabin-plan", hero="Lark", site=site)
+
+    def test_plan_is_read_only(self):
+        self.plan("Here  ·  -20, 6")
+        self.plan("Here  ·  123, -48")
+
+    def test_plan_requires_a_real_site(self):
+        for bad in ("Here  ·  ?, ?", "Here  ·  3", "Home  ·  1, 2"):
+            with self.subTest(bad=bad), self.assertRaisesRegex(RuntimeError, "site address"):
+                self.plan(bad)
+
+
 class UpgradeGateTests(unittest.TestCase):
     def setUp(self):
         self.old = dict(package=PKG, certificate_sha256=OWNER_CERT, debuggable=False,
@@ -72,6 +115,23 @@ class UpgradeGateTests(unittest.TestCase):
                         native_library=NATIVE_RELEASE_MEMBER, native_load_alignment_min_bytes=16384)
         self.new = dict(self.old, version_code=4, version_name="0.0.4", sha256=OVERDRIVE)
         self.wayfarer = dict(self.new, version_code=5, version_name="0.0.5", sha256=WAYFARER)
+
+    def test_kinroot_requires_exact_hearth(self):
+        old = dict(self.wayfarer, version_name="0.0.28", version_code=28, sha256=HEARTH)
+        current = dict(old, version_name="0.0.29", version_code=29, sha256="c"*64)
+        result = compare(old, current)
+        self.assertTrue(result["package_upgrade_identity_valid"])
+        self.assertFalse(result["installation_verified_by_this_check"])
+        self.assertFalse(result["save_preservation_verified_by_this_check"])
+        for change in (dict(version_code=28), dict(version_name="0.0.29-qa"),
+                       dict(sha256=HEARTH), dict(sha256=GLASSWAKE), dict(native_abis=["x86_64"]),
+                       dict(certificate_sha256="e"*64), dict(debuggable=True),
+                       dict(package=PKG+".qa"), dict(requested_permissions=["android.permission.INTERNET"]),
+                       dict(native_load_alignment_min_bytes=4096)):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                compare(old, dict(current, **change))
+        with self.assertRaises(ValueError):
+            compare(dict(old, sha256="b"*64), current)
 
     def test_hearth_requires_exact_glasswake(self):
         old = dict(self.wayfarer, version_name="0.0.27", version_code=27, sha256=GLASSWAKE)

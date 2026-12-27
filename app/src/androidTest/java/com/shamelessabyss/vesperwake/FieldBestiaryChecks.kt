@@ -35,7 +35,13 @@ internal object FieldBestiaryChecks {
         check(result[0].evidence.size==3 && result[0].evidence.any { "Two quiet visits" in it })
         check(result[1].evidence.single().contains("Flight"))
         check(snapshot.contentEquals(p))
+        b[2]=9; b[10]=166; b[11]=-14; b[12]=126; b[13]=2
+        val tracking=observed()
+        check(tracking[0].evidence.any { "Leading" in it })
+        b[14]=1
+        check(observed()[0].evidence.any { "Waiting" in it })
         b[6]=24
+        check(observed()[0].marks and StudyAlbum.STUMP==0L)
         check(observed()[0].evidence.none { "visits" in it })
         p[20]=25
         check(observed().none { it.kind in 24..25 })
@@ -46,6 +52,11 @@ internal object FieldBestiaryChecks {
         check(first.pages.first {it.kind==26}.marks and StudyAlbum.COMPANION!=0L)
         // Reopen against a different report. Preserve only confirmed facts,
         // never an old interaction, location of a nest or actionable quote.
+        val led=StudyAlbum.open(first.added,tracking)
+        check(led.added.keys==setOf("26"))
+        val recall=StudyAlbum.open(first.added+led.added,emptyList())
+        check(recall.pages.single { it.kind==26 }.evidence.any { "stump" in it && "166" !in it })
+        check(first.pages.none { it.marks and StudyAlbum.STUMP!=0L })
         val offTrail=StudyAlbum.open(first.added,emptyList())
         check(offTrail.pages==first.pages && offTrail.added.isEmpty())
         val repeat=StudyAlbum.open(first.added,result)

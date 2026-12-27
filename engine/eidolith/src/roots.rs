@@ -176,6 +176,15 @@ impl VesperWorld {
         ] {
             hash = hash.rotate_left(7) ^ (v as u32).wrapping_mul(0x7f4a7c15);
         }
+        // Leaving the ledge or losing the companion's help must not
+        // silently spend the seed on a different growth window.
+        if page == 1 && p[3..7].contains(&126) {
+            if let Some((x, _)) = self.kinroot_ready() {
+                // Same foot row, one or two tiles to either side.
+                let offset = x - self.x.floor() as i32;
+                hash ^= 0x4b52_0000 | (offset + 2) as u32;
+            }
+        }
         // Stock, remaining room, price inputs and home destination must
         // still match the presentation that the player accepted.
         if matches!(page, 3 | 6 | 8) {

@@ -21,6 +21,8 @@ internal object PathlightJourney {
 
     fun verify(runner: Instrumentation) {
         if (!BuildConfig.EIDOLITH_NATIVE) return
+        kinroot(runner, fatebound = false)
+        kinroot(runner, fatebound = true)
         val root = Files.createTempDirectory(runner.targetContext.cacheDir.toPath(), "pathlight-")
         val slot = WorldSlot.ONE
         try {
@@ -105,6 +107,93 @@ internal object PathlightJourney {
         }
     }
 
+    /** No injected supplies or companion state. Follow the same young animal
+     * from two quiet visits to a harvested banner poplar, then carry only the
+     * saved grove into new runtimes for the growth and coppice surveys. */
+    private fun kinroot(runner: Instrumentation, fatebound: Boolean) {
+        // The current Forge rolls Gilded Rot here. Preserve the uncommitted
+        // history of the legacy world through both cold restarts.
+        val expectedBlight = if (fatebound) 2 else 0
+        val disk = detached(runner) { rt ->
+            val id = 0x0606060606060606L
+            val birth = if (fatebound) rt.forgeBirth(50, UUID(id, id), 0, 1, null, IntArray(24), 0)
+                else rt.forgeCreate(50, UUID(id, id), 0, 1, null, IntArray(24))
+            val field = Field(rt, checkNotNull(birth))
+            with(field) {
+                for (n in 1..348) {
+                    if (n == 12 || n == 24) {
+                        check(rt.worldWorkMine(sid, n.toLong(), if (n == 12) 144 else 145, 2) == 3)
+                    }
+                    step(if (n < 180) 0.0 else 1.0, n >= 180 && n % 48 == 0)
+                }
+                val pair = page(106)
+                check(pair[0] == BRD1 && pair[3] == 273 && act(pair[1], 273) == 1)
+                repeat(30) { step() }
+                for (count in 0..1) {
+                    if (count == 1) repeat(120) { step() }
+                    val quote = bond()
+                    check(quote[3] == VISIT && quote[4] == count && act(quote[1], VISIT) == 1)
+                }
+                repeat(90) { step() }
+                for (verb in 120..123) grove(verb)
+                repeat(18) { step(1.0) }
+                repeat(3) { strike ->
+                    if (strike > 0) repeat(12) { step() }
+                    grove(124)
+                }
+                repeat(20) { step() }
+                grove(125)
+                repeat(73) { step() }
+                check(page(0, WLD1)[24] == expectedBlight)
+                val path = bond()
+                check(path[2] == 9 && path.slice(8..14) == listOf(164, 6, 170, 7, 126, 2, 0))
+                verifyGuide(path, arrived = false)
+                check(page(107).slice(1..6) == listOf(0, 170, 7, 12, 2280, 2280))
+                repeat(263) { step() }
+                val earlier = page(1)
+                check(earlier[3] == 126 && earlier[25] == 1 && page(107)[1] == 0)
+                step()
+                val waiting = bond()
+                check(waiting.slice(8..14) == listOf(170, 6, 170, 7, 126, 2, 1))
+                verifyGuide(waiting, arrived = true)
+                val planting = page(107)
+                check(planting.slice(0..6) == listOf(0x49524731, 3, 170, 7, 12, 2280, 1520))
+                check("Companion" in checkNotNull(PlantingWindow.read(planting)).message)
+                // The same button in the same slot now promises a faster tree.
+                // Replaying the pre-arrival quote cannot consume the only seed.
+                val before = save()
+                check(act(earlier[1], 126, 6) == 0 && before.contentEquals(save()))
+                val fresh = page(1)
+                check(fresh[3] == 126 && fresh[1] != earlier[1] && fresh[25] == 1)
+                grove(126)
+                check(poplar() == 1 && page(107).all { it == 0 })
+                repeat(600) { step() }
+                save()
+            }
+        }
+        val cut = detached(runner) { rt ->
+            with(Field(rt, disk)) {
+                check(poplar() == 1)
+                repeat(919) { step() }
+                check(poplar() == 1 && 131 !in page(1).slice(3..6))
+                repeat(30) { step() }
+                check(poplar() == 2 && stock() == 0 && page(1)[24] == 21)
+                grove(131)
+                check(poplar() == 1 && stock() == 2 && page(1)[24] == 20)
+                save()
+            }
+        }
+        detached(runner) { rt ->
+            with(Field(rt, cut)) {
+                val regrowth = page(1)
+                check(poplar() == 1 && 131 !in regrowth.slice(3..6))
+                check(regrowth[8] == 10 && regrowth[24] == 20 && stock() == 2)
+                check(bond()[15] == 20 && page(0, WLD1)[24] == expectedBlight)
+            }
+        }
+        android.util.Log.i("Pathlight", "KINROOT_COPPICE_PASS fatebound=$fatebound stale=0 moss=2 cold=2")
+    }
+
     private fun <T> detached(runner: Instrumentation, run: (EidolithNativeRuntime) -> T): T {
         val rt = EidolithNativeRuntime()
         try {
@@ -141,6 +230,30 @@ internal object PathlightJourney {
             check(card.ready == (it[3] == 274) && card.visits == it[4])
         }
 
+        fun poplar(): Int {
+            val tree = page(1)
+            check(tree[15] == 170 && tree[16] == 7 && tree[18] == 12 && tree[25] == 0)
+            return tree[17]
+        }
+
+        fun grove(verb: Int) {
+            val offer = page(1)
+            val rune = (3..6).first { offer[it] == verb } + 3
+            check(act(offer[1], verb, rune) == 1)
+            check(act(offer[1], verb, rune) == 0)
+        }
+
+        fun verifyGuide(state: IntArray, arrived: Boolean) {
+            verifyYoung(state, 169, 7)
+            val visit = checkNotNull(QuietVisit.read(state))
+            check(visit.guidingRoot && visit.atRoot == arrived)
+            val report = checkNotNull(FieldReading.read(page(FieldReading.PAGE),
+                FieldFamily.read(page(106)), PlantingWindow.read(page(107)), visit))
+            val deer = FieldStudy.sightings(report, null).single { it.kind == 26 }
+            check(deer.marks and StudyAlbum.STUMP != 0L)
+            check(deer.evidence.any { it.startsWith(if (arrived) "Waiting" else "Leading") })
+        }
+
         fun stock(): Int {
             val stock = IntArray(6)
             check(rt.worldReadSnapshot(pose, stock, LongArray(4)) == 0)
@@ -161,7 +274,7 @@ internal object PathlightJourney {
             check(bond()[15] == 10 * (count + 1) && stock() == 0)
         }
 
-        fun verifyYoung(state: IntArray) {
+        fun verifyYoung(state: IntArray, nestX: Int = 164, nestY: Int = -14) {
             var seen = 0
             repeat(5) { n ->
                 val rows = page(n, WLF1)
@@ -170,7 +283,7 @@ internal object PathlightJourney {
                     check(rows[j] == state[6])
                     check(Math.floorDiv(rows[j + 1], 16) == state[8])
                     check(Math.floorDiv(rows[j + 2], 16) == state[9])
-                    check(rows[j + 7] == 164 && rows[j + 8] == -14)
+                    check(rows[j + 7] == nestX && rows[j + 8] == nestY)
                     seen++
                 }
             }
