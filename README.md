@@ -69,6 +69,10 @@ Play as the **Surveyor** or choose a **Hero**. Cut a staircase into a cliff, bui
 
 [APOTHEOSIS progress and remaining work](docs/apotheosis.md) · [World Forge gallery and terrain comparison](docs/world-forge.md) · [Starweave gameplay notes](release/v0.0.18.md)
 
+## Engine and simulation
+
+[Stardrift integration status](docs/aion.md) · [Development ledger](docs/apotheosis.md) · [Compatibility baseline](docs/noosphere.md)
+
 ## Gallery
 
 [Continental survey](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.24/v24-forge-continental.png) · [Archipelago survey](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.24/v24-forge-islands.png) · [Landscape pin](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.24/v24-forge-pin.png) · [Performance details](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.24/v24-detail.png)

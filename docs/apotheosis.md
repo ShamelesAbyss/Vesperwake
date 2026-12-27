@@ -2,12 +2,19 @@
 
 ## APOTHEOSIS progress ledger
 
-**Current checkpoint** · [Watersign 0.0.24](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.24) is stable. [Source](https://github.com/ShamelesAbyss/Vesperwake/commit/7c72f7a9abe252d518628b64d33beee3cc716d13) · [Signing](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52045155947) · [Signed update from Countermark](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52045692588). Local, public and backed-up ARM64 SHA-256 is `963c1b556552f0c80299e00633ce2a558560ea5288e7263313c841fcc8af9aed`.
+**Current checkpoint** · Stable [Watersign 0.0.24](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.24) · [Stardrift 0.0.25](../release/v0.0.25.md) in qualification on `astra/apotheosis-aion25`. Game integration `a27f87c0`, source baseline `39cadae2`. The [AION integration matrix](aion.md) records the eight live paths and their limits. The pinned source is EIDOLITH `2fd856309ec4ab59da8cbd4d62896404790d1c62`.
 
-### Physical Fold validation
+### Stardrift · milestones and evidence
 
-- Follow the [two-screen route](fold-validation.md). The offline counter reader and signed emulator capture are verified. The live USB path, device thermals, actual Vulkan frame delivery and transitions between physical screens remain unverified. No physical handset was connected.
-- Keep the two-worker limit and current neural population until device measurements justify changing them. The next ecology questions include whether rooted banks should influence additional visitors and how to support later generations without stranding early saves. Keep existing deadlines, inventory and both memorials intact.
+- Baseline complete before feature activation. Both sets of 92 saves, 594 Rust tests, 15 extended checks, 18 FFI tests, Clippy and the ARM64 Gradle build passed. The SDK's 39 AION symbols matched. See the engine matrix for sampling details and the traversal tail regression.
+- Live integration includes NEXUS, the AEGIS graphics controls, ATLAS region addressing, LUMEN II sky transitions, ORACLE time samples and optional local export. A 2,200-step pressure and profile comparison preserved movement and save bytes. Keep checking actual presentation separately. Thermal hysteresis requires sustained lower pressure.
+- In Tiny 541 plant the wickwillow on the Watersign route. Leave the channel open, walk to X69 and reload one tick before maturity. At tick 2700 the root becomes a tall tree. Return to X37, chop five times and collect 11 timber and a seed once. CHRONOS and ENTROPY use the existing journal. For GENESIS in Tiny 50, raise the young grazer by tick 348 near X166. After the rain starts at 5400 compare the quieter canopy at X173 with a roof built at (170,4). The juvenile can shelter there instead.
+- Next release actions include full integrated checks, Android journeys, signed in-place upgrade from Watersign, gameplay captures and public binary and checksum checks. Use the existing Android signer and 16 KiB verifier.
+- Wave II is proceeding separately on generation-time afflictions, preservation of older Chime choices, two contested regions and clearer guidance. Prepare the native factory, slot reader and a reproducible four-choice Android route. Continue with journal, recipe and map guidance, Foundry assets and character motion, HUD, controls, weapon handling and boss progression, building and settlement life, genetics, regional ecology, fluid interactions and endgame. No global population evolution or whole-game completion claimed.
+
+### Deferred hardware validation
+
+- Physical Pixel 10 Pro Fold thermals, power, display cadence, live folding, haptics and sound are **UNMEASURED**. These are optional and do not block release or development. No personal debugging connection is required. The [two-screen route](fold-validation.md) remains available. The separate Horizon Lab APK is outside Vesperwake signing.
 
 ### Watersign · planting with live pond water
 
