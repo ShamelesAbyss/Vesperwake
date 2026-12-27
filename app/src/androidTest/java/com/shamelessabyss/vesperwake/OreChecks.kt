@@ -77,6 +77,13 @@ internal object OreChecks {
         val knife=intArrayOf(0,2,0,0)
         val flint=checkNotNull(hit(intArrayOf(0,1,0,0),knife))
         check(flint.visual.startsWith("Flint +1 · Stone +1") && flint.spoken.contains("Flint Knife"))
+        check(flint.ore==MinedOre.FLINT && flint.guide==SeamGuide(MineralTool.KNIFE,0,0,true))
+        // The third flint is still a pickup, never a second recipe unlock.
+        val extra=checkNotNull(hit(knife,intArrayOf(0,3,0,0)))
+        check(extra.ore==MinedOre.FLINT && extra.guide==null)
+        // Having enough copper can make the very next ordinary stone matter.
+        val finalStone=hit(intArrayOf(1,0,3,0),intArrayOf(1,1,3,0))
+        check(finalStone?.guide==SeamGuide(MineralTool.PICK,0,0,true))
         check(flint.current(109,7,11) && !flint.current(110,7,11) && !flint.current(14,8,11))
         check(hit(intArrayOf(1,0,2,0),intArrayOf(1,0,3,0),fast=true)?.visual?.contains("Copper Pick ready")==true)
         check(hit(intArrayOf(2,0,0,7),intArrayOf(2,0,0,8))?.spoken?.contains("8 Iron")==true)
@@ -84,9 +91,11 @@ internal object OreChecks {
         check(hit(knife,intArrayOf(1,3,0,0))==null && hit(knife,intArrayOf(0,3,0,0),gain=0)==null)
         val weak=MineResult.INSUFFICIENT_TOOL
         val unknown=checkNotNull(hit(knife,IntArray(4),weak,stone=0))
+        check(unknown.ore==null && unknown.guide==SeamGuide(MineralTool.KNIFE,0,0,false))
         check(unknown.visual.startsWith("Metal") && !unknown.visual.contains("Iron"))
         check(unknown.spoken.contains("Missing 2 flint + 1 stone"))
         val iron=checkNotNull(hit(knife,intArrayOf(1,0,2,0),weak))
+        check(iron.ore==null && iron.guide==SeamGuide(MineralTool.PICK,0,0,false))
         check(iron.visual.startsWith("Iron") && iron.visual.contains("1 copper + 1 stone"))
         check(hit(knife,intArrayOf(1,0,8192,0),MineResult.STOCK_LIMIT)?.visual?.startsWith("Copper stack")==true)
         check(hit(knife,knife,MineResult.STOCK_LIMIT,stone=8192)==null)

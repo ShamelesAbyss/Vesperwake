@@ -14,16 +14,20 @@ internal class BuildPattern(name:String,val width:Int,val height:Int,cells:List<
     val name=requireNotNull(clean(name))
     val cells:List<Cell>
     private val grid:String
+    val hasPlatforms:Boolean get()=grid.contains('p')
 
     init {
         require(validSize(width,height) && cells.size in 1..(2*width*height))
-        // One ASCII digit per position. 0..4 are the front material. Adding
-        // five denotes a separate timber backing, independent of the front.
+        // Preserve all VBP1 digits. A VBP2 walkable board occupies a
+        // position by itself, never encoded as a block, backing or removal.
         val packed=CharArray(width*height){'0'}
         for(cell in cells) {
             require(cell.x in 0 until width && cell.y in 0 until height)
             val i=cell.y*width+cell.x
-            if(cell.tile==6) {
+            if(cell.tile==PLATFORM) {
+                require(packed[i]=='0')
+                packed[i]='p'
+            } else if(cell.tile==6) {
                 require(packed[i]<'5')
                 packed[i]=packed[i]+5
             } else {
@@ -36,7 +40,12 @@ internal class BuildPattern(name:String,val width:Int,val height:Int,cells:List<
         // predictable, even for a pattern supplied in arbitrary cell order.
         val ordered=ArrayList<Cell>(cells.size)
         for(y in height-1 downTo 0)for(x in 0 until width) {
-            val pair=packed[y*width+x]-'0'
+            val mark=packed[y*width+x]
+            if(mark=='p'){
+                ordered.add(Cell(x,y,PLATFORM))
+                continue
+            }
+            val pair=mark-'0'
             if(pair>=5)ordered.add(Cell(x,y,6))
             if(pair%5!=0)ordered.add(Cell(x,y,pair%5))
         }
@@ -45,7 +54,7 @@ internal class BuildPattern(name:String,val width:Int,val height:Int,cells:List<
 
     fun mirrored()=BuildPattern(name,width,height,cells.map { it.copy(x=width-1-it.x) })
     fun renamed(name:String):BuildPattern?=clean(name)?.let { BuildPattern(it,width,height,cells) }
-    fun cost()=IntArray(7).apply { for(cell in cells)this[cell.tile]++ }
+    fun cost()=IntArray(7).apply { for(cell in cells)this[stockId(cell.tile)]++ }
 
     class Comparison(val matched:Int,val blocked:Int,val remaining:IntArray) {
         fun missing(stock:IntArray)=IntArray(7) { id ->
@@ -66,18 +75,21 @@ internal class BuildPattern(name:String,val width:Int,val height:Int,cells:List<
             if(found==cell.tile)matched++
             else {
                 if(found!=0)blocked++
-                remaining[cell.tile]++
+                remaining[stockId(cell.tile)]++
             }
         }
         return Comparison(matched,blocked,remaining)
     }
 
     fun share():String {
-        val body="VBP1/$width/$height/"+encode(name)+"/"+grid
+        val version=if(hasPlatforms)"VBP2" else "VBP1"
+        val body="$version/$width/$height/"+encode(name)+"/"+grid
         return body+"/"+checkDigits(body)
     }
 
     companion object {
+        const val PLATFORM=9
+        fun stockId(tile:Int)=if(tile==PLATFORM)6 else tile
         // The portable selection fits one native inspection window. This is
         // independent of the size of a freeform structure in the world.
         const val MAX_WIDTH=25
@@ -117,6 +129,7 @@ internal class BuildPattern(name:String,val width:Int,val height:Int,cells:List<
             val cells=ArrayList<Cell>()
             for(y in 0 until height)for(x in 0 until width) {
                 val word=read(x,y)
+                if(word==PLATFORM){cells.add(Cell(x,y,PLATFORM));continue}
                 if(word !in 0..6 && word !in 256..261)return null
                 if(word==6 || word>=256)cells.add(Cell(x,y,6))
                 val tile=word and 255
@@ -134,19 +147,22 @@ internal class BuildPattern(name:String,val width:Int,val height:Int,cells:List<
         fun parse(text:String):BuildPattern? {
             if(text.length !in 1..MAX_CODE)return null
             val fields=text.split('/',limit=7)
-            if(fields.size!=6 || fields[0]!="VBP1")return null
+            if(fields.size!=6)return null
             val width=fields[1].toIntOrNull() ?: return null
             val height=fields[2].toIntOrNull() ?: return null
             val grid=fields[4]
             if(!validSize(width,height) || width.toString()!=fields[1] || height.toString()!=fields[2] ||
-                grid.length!=width*height || grid.any { it !in '0'..'9' } ||
+                grid.length!=width*height || grid.any { it !in '0'..'9' && it!='p' } ||
+                fields[0]!=(if('p' in grid)"VBP2" else "VBP1") ||
                 checkDigits(text.substringBeforeLast('/'))!=fields[5])return null
             val raw=try { Base64.getUrlDecoder().decode(fields[3]).toString(Charsets.UTF_8) }
                 catch(_:IllegalArgumentException) { return null }
             val label=clean(raw) ?: return null
             if(encode(label)!=fields[3])return null
             return capture(label,width,height) { x,y ->
-                val digit=grid[y*width+x]-'0'
+                val mark=grid[y*width+x]
+                if(mark=='p')return@capture PLATFORM
+                val digit=mark-'0'
                 if(digit<5)digit else 256+digit-5
             }
         }

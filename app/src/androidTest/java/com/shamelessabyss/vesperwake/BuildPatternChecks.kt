@@ -46,6 +46,16 @@ internal object BuildPatternChecks {
             check(copy.share()==code && copy.cells==source.cells && copy.name==source.name)
             check(BuildPattern(source.name,source.width,source.height,source.cells.reversed()).share()==code)
         }
+        val deck=BuildPattern.capture("Boardwalk",3,1){x,_->if(x==0)6 else 9}!!
+        check(deck.hasPlatforms && deck.cost()[6]==3 && deck.share().startsWith("VBP2/"))
+        check(BuildPattern.parse(deck.share())?.cells==deck.cells)
+        val half=deck.compare { if(it.x==1)9 else 0 }
+        check(half.matched==1 && half.remaining[6]==2 && half.missing(IntArray(7){1})[6]==1)
+        check(BuildPattern.capture("Overlap",1,1){_,_->265}==null)
+        for(id in listOf(1,4,6,9))for(reverse in listOf(true,false)){
+            val pair=listOf(Cell(0,0,id),Cell(0,0,9))
+            check(runCatching{BuildPattern("Stack",1,1,if(reverse)pair.reversed() else pair)}.isFailure)
+        }
         rejectInvalid()
     }
 
@@ -59,7 +69,8 @@ internal object BuildPatternChecks {
         check(BuildPattern.parse(golden+"\n")==null && BuildPattern.parse("x".repeat(769))==null)
         // Even recomputing the checksum must not permit hidden data, a bad
         // Unicode name, an alternate number encoding or an invalid rectangle.
-        for(body in listOf("VBP2/1/1/QQ/8","VBP1/1/1/QQ/8/item","VBP1/1/1/QQ/0",
+        for(body in listOf("VBP1/1/1/QQ/p","VBP2/1/1/QQ/P","VBP3/1/1/QQ/p",
+            "VBP2/1/1/QQ/8","VBP1/1/1/QQ/8/item","VBP1/1/1/QQ/0",
             "VBP1/1/1/QQ/:","VBP1/1/1/QQ/88","VBP1/1/1/QR/8","VBP1/1/1/QQ==/8",
             "VBP1/1/1/_w/8","VBP1/1/1/AA/8","VBP1/1/1/IA/8","VBP1/1/1/**/8",
             "VBP1/01/1/QQ/8","VBP1/1/+1/QQ/8","VBP1/1/0/QQ/8","VBP1/4294967297/1/QQ/8",

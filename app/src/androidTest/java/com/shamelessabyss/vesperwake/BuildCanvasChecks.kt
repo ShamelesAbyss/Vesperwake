@@ -109,5 +109,16 @@ internal object BuildCanvasChecks {
         check(!wall.isClickable && !wall.performClick())
         check(render(wall).sameAs(render(BuildCanvas.thumbnail(context,3,1,intArrayOf(256,4,256)))))
         check(!render(wall).sameAs(render(BuildCanvas.thumbnail(context,3,1,intArrayOf(6,260,6)))))
+        val planks=BuildCanvas.thumbnail(context,3,1,intArrayOf(9,9,9))
+        check(planks.contentDescription.contains("platforms") && !render(planks).sameAs(render(wall)))
+        val under=IntArray(25*21)
+        under[262]=BuildWindow.DECK_MARK
+        view.terrain(-42,-15,25,21,under)
+        view.cursor(-30,-5)
+        check(view.contentDescription.contains("Timber platform"))
+        val board=render(view)
+        view.ghost(-30,-5,1,1,intArrayOf(10))
+        check(!board.sameAs(render(view)) && view.contentDescription.contains("Lift platform"))
+        BuildDeskChecks.verify(context)
     }
 }

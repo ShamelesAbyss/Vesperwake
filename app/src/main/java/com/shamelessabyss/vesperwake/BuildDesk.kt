@@ -21,7 +21,13 @@ internal class BuildDesk(context:Context,private val send:(BuildWindow,IntArray)
     private val storage=BuildPatternStore(context)
     private val prefs=context.getSharedPreferences("builder_profiles",Context.MODE_PRIVATE)
     private val profile=if(resources.configuration.screenWidthDp<600)"cover" else "open"
-    private var material=prefs.getInt("brush_$profile",2).takeIf { it in 1..4 || it==6 } ?: 2
+    private var material=prefs.getInt("brush_$profile",2).takeIf { it in 1..4 || it==6 || it==BuildWindow.PLATFORM } ?: 2
+    private var boardShape=0
+    private var anchor=-1
+    private var sketch:List<Int> = emptyList()
+    private var saveSpan:Button?=null
+    private val boards get()=material==BuildWindow.PLATFORM && pattern==null && !view.selecting
+    private val shaping get()=boards && boardShape!=0
     private var shape=prefs.getInt("shape_$profile",0).coerceIn(0,3)
     private var direct=prefs.getBoolean("paint_$profile",false)
     private var snapshot:BuildWindow?=null
@@ -30,14 +36,14 @@ internal class BuildDesk(context:Context,private val send:(BuildWindow,IntArray)
     private var busy=false
     private var x=0
     private var y=0
-    private val names=listOf("","Moss","Earth","Stone","Lumen","","Timber","Strip panel","Lift block")
+    private val names=listOf("","Moss","Earth","Stone","Lumen","","Timber","Strip panel","Lift block","Platform","Lift platform")
     private fun dp(n:Int)=(resources.displayMetrics.density*n+.5f).toInt()
     private fun button(title:String,lit:Boolean=false,action:()->Unit)=Button(context).apply{
         text=title;isAllCaps=false
         FieldworkSkin.craftButton(this,lit)
         minHeight=dp(48);minimumWidth=dp(54);textSize=14f
         setPadding(dp(12),dp(3),dp(12),dp(3))
-        setOnClickListener { if(!busy)action() }
+        setOnClickListener { if(!busy && view.strokeOrigin<0)action() }
     }
     private fun text(label:String)=TextView(context).apply {
         text=label;textSize=15f;setTextColor(FieldworkSkin.seaGlass)
@@ -51,6 +57,7 @@ internal class BuildDesk(context:Context,private val send:(BuildWindow,IntArray)
         orientation=VERTICAL
         setBackgroundColor(0xff16142c.toInt())
         note.setHorizontallyScrolling(false)
+        note.accessibilityLiveRegion=View.ACCESSIBILITY_LIVE_REGION_POLITE
         val top=LinearLayout(context).apply{
             gravity=Gravity.CENTER_VERTICAL
             add(button("Back"){close()})
@@ -66,16 +73,20 @@ internal class BuildDesk(context:Context,private val send:(BuildWindow,IntArray)
         shelf.orientation=VERTICAL;scroll.addView(shelf);scroll.visibility=GONE
         addView(scroll,LayoutParams(-1,0,1f))
         view.onStroke={points -> if(!busy && !view.selecting && points.size>=2)stroke(points)}
-        view.onCursor={cx,cy->if(!busy && !view.selecting){x=cx;y=cy
-            if(pattern!=null)stamp() else preview(listOf((material shl 10) or (snapshot?.index(x,y) ?: -1))) }}
+        view.onCursor={cx,cy->if(!busy && !view.selecting){x=cx;y=cy;aim()}}
+        view.onCancelDraft={if(!busy && pattern==null)preview(emptyList())}
         view.onSelection={a,b,c,d->if(!busy)capture(min(a,c),min(b,d),abs(a-c)+1,abs(b-d)+1)}
         place.isEnabled=false
     }
     fun refresh(site:BuildWindow?,result:String) {
-        busy=false;view.panOnly=false
+        busy=false;view.panOnly=false;anchor=-1
         val initial=snapshot==null
         snapshot=site
         if(site==null){place.isEnabled=false;view.panOnly=true;note.text=result.ifBlank{"Leave combat or return to the trail."};return}
+        if(!site.platforms){
+            if(material>=BuildWindow.PLATFORM)material=2
+            if(pattern?.hasPlatforms==true)pattern=null
+        }
         view.terrain(site.left,site.top,BuildWindow.W,BuildWindow.H,site.terrain())
         view.hero(site.left+12,site.top+10)
         if(initial){x=site.left+14;y=site.top+10;view.cursor(x,y)}
@@ -85,46 +96,84 @@ internal class BuildDesk(context:Context,private val send:(BuildWindow,IntArray)
     }
     private fun controls(){
         val a=snapshot ?: return
+        view.projectionOnly=shaping || pattern!=null
+        view.pin=if(shaping)anchor else -1
+        saveSpan=null
         palette.removeAllViews();tools.removeAllViews()
-        for(id in listOf(2,3,1,4,6,7,8))palette.add(button(names[id]+if(id<7)" "+a.stock[id] else "",
-            material==id && pattern==null && !view.selecting){
-            material=id;pattern=null;view.selecting=false;view.clearSelection();preview(emptyList());controls()
-        })
+        val options=if(a.platforms)listOf(2,3,9,1,4,6,7,8,10) else listOf(2,3,1,4,6,7,8)
+        for(id in options) {
+            val selected=material==id && pattern==null && !view.selecting
+            val title=names[id]+if(id<7 || id==9)" "+a.stock[BuildPattern.stockId(id)] else ""
+            palette.add(button(title,selected){brush(id)}.apply {
+                isSelected=selected
+                if(id==9)contentDescription="Timber platform. ${a.stock[6]} timber available. One per platform."
+            })
+        }
         tools.apply{
+            if(boards) {
+                for(id in 1..2)add(button(if(id==1)"Bridge" else "Stairs",boardShape==id){
+                    boardShape=if(boardShape==id)0 else id
+                    anchor=-1;preview(emptyList());controls()
+                }.apply { isSelected=boardShape==id })
+                if(shaping)add(button(if(anchor<0)"Start here" else "Release start",anchor>=0){
+                    anchor=if(anchor<0)a.index(this@BuildDesk.x,this@BuildDesk.y) else -1
+                    preview(emptyList());controls()
+                })
+                add(button("Save span"){
+                    a.boardPlan(sketch,boardShape==2)?.let(::editPlan)
+                }.also{saveSpan=it;it.isEnabled=sketch.isNotEmpty()})
+                add(button("Lift platform"){brush(BuildWindow.RECLAIM)})
+            }
             add(button("Plans",pattern!=null){library()})
             if(pattern!=null){
                 add(button("Mirror"){pattern=pattern?.mirrored();stamp()})
                 add(button("Copy"){pattern?.let{copy(it)}})
             }
             add(button("Capture",view.selecting){
-                pattern=null;view.selecting=!view.selecting;view.clearSelection();preview(emptyList());controls()
+                anchor=-1;pattern=null;view.selecting=!view.selecting;view.clearSelection();preview(emptyList());controls()
             })
             add(button("Inspect"){panel("Housing inspection");shelf.add(text(a.inspection()))
                 shelf.add(text("Stand inside. Seal the roof, leave three clear bays and a two-high doorway under a lintel. Panel only its upper half. Back the lower bays in timber, then fit upper panels. Leave room for a light."))})
-            add(button(listOf("Freehand","Line","Frame","Fill")[shape],shape!=0){
+            if(!boards)add(button(listOf("Freehand","Line","Frame","Fill")[shape],shape!=0){
                 shape=(shape+1)%4;preview(emptyList());controls()
             })
-            add(button(if(direct)"Drag & set" else "Aim only",direct){direct=!direct;controls()})
+            if(!boards && material<=6 && pattern==null)add(button(if(direct)"Drag & set" else "Aim only",direct){direct=!direct;controls()})
             add(button("Grid",view.grid){view.grid=!view.grid;controls()})
             add(button("Center"){view.resetView()})
             for((title,d) in listOf("←" to (-1 to 0),"↑" to (0 to -1),"↓" to (0 to 1),"→" to (1 to 0)))
                 add(button(title){
                     if(a.index(this@BuildDesk.x+d.first,this@BuildDesk.y+d.second)>=0){
                         this@BuildDesk.x+=d.first;this@BuildDesk.y+=d.second;view.cursor(this@BuildDesk.x,this@BuildDesk.y)
-                        if(pattern!=null)stamp() else preview(listOf((material shl 10) or a.index(this@BuildDesk.x,this@BuildDesk.y)))
+                        aim()
                     }
                 })
         }
-        prefs.edit().putInt("brush_$profile",if(material<7)material else 2).putInt("shape_$profile",shape)
+        prefs.edit().putInt("brush_$profile",if(material<7 || material==9)material else 2).putInt("shape_$profile",shape)
             .putBoolean("grid_$profile",view.grid).putBoolean("paint_$profile",direct).apply()
+    }
+    private fun brush(id:Int) {
+        material=id;pattern=null;anchor=-1;boardShape=0
+        view.selecting=false;view.clearSelection();preview(emptyList());controls()
+    }
+    private fun aim(start:Int=view.strokeOrigin){
+        val a=snapshot ?: return
+        if(pattern!=null){stamp();return}
+        val end=a.index(x,y)
+        val origin=if(anchor>=0)anchor else if(start>=0)start else end
+        val path=if(shaping)BuildWindow.spanPath(origin,end,boardShape==2) else listOf(end)
+        preview(path.map{(material shl 10) or it})
+        if(path.isEmpty())note.text="Allow at least one column per step. Drag farther sideways."
     }
     private fun stroke(points:IntArray){
         val a=snapshot ?: return
         val indices=points.asList().chunked(2).map{a.index(it[0],it[1])}.filter{it>=0}
         if(indices.isEmpty())return
+        // onCursor retains the actual release cell even when backtracking
+        // over an already visited point. Shaped spans always require Set.
+        if(shaping){aim(indices.first());return}
         x=points[points.size-2];y=points.last()
         if(pattern!=null){stamp();return}
-        val path=if(shape==0)indices else BuildWindow.outline(indices.first(),indices.last(),shape)
+        val path=if(boards || shape==0)indices else BuildWindow.outline(indices.first(),indices.last(),shape)
         preview(path.map{(material shl 10) or it})
         if(direct && material<=6 && place.isEnabled)commit()
     }
@@ -140,21 +189,42 @@ internal class BuildDesk(context:Context,private val send:(BuildWindow,IntArray)
         val a=snapshot ?: return
         val quote=a.preview(next)
         stage=quote
+        sketch=if(boards)next else emptyList()
+        saveSpan?.isEnabled=sketch.isNotEmpty()
         view.feedback(quote.feedback)
-        val remove=pattern==null && material>=7
+        val remove=pattern==null && (material==7 || material==8 || material==BuildWindow.RECLAIM)
         if(next.isEmpty())view.clearGhost() else view.ghost(a.left,a.top,BuildWindow.W,BuildWindow.H,quote.ghost,quote.words.isNotEmpty())
         place.isEnabled=!busy && quote.words.isNotEmpty()
         place.text=when{!place.isEnabled->"Set";remove->"Return ${quote.words.size}";else->"Set ${quote.words.size}"}
+        place.contentDescription=when{
+            !place.isEnabled->null
+            material==10 && remove->"Return ${quote.words.size} timber from selected platforms"
+            boards || pattern?.hasPlatforms==true->"Set ${quote.words.size}. Cost ${bill(quote.counts)}"
+            else->null
+        }
         note.text=when{
             view.selecting->"Drag around your work to save a plan."
+            next.isEmpty() && boards->when {
+                anchor>=0->"Start pinned · tap the end or use arrows, then Set."
+                boardShape==1->"Drag a level bridge or pin Start here. Set to build."
+                boardShape==2->"Drag diagonally or pin Start here. Jump up · Down to drop."
+                else->"1 timber each · Jump up, Down to drop. Tap or drag, then Set."
+            }
+            next.isEmpty() && material==10->"Mark visible platforms and confirm Return for 1 timber each."
             next.isEmpty() && remove->"Mark your work, then confirm its return. Natural blocks require a pick."
             next.isEmpty()->if(direct)"Drag to set on release. Pinch to zoom." else "Drag to preview · pinch to zoom · Set to build"
             else->listOfNotNull(pattern?.name,bill(quote.remaining).takeIf{it.isNotBlank()},
+                if(quote.remaining[6]>0 && (boards || pattern?.hasPlatforms==true))"${a.stock[6]} held" else null,
                 if(quote.matched>0)"${quote.matched} fitted" else null,
                 if(quote.distant>0)"${quote.distant} beyond reach" else null,
                 if(quote.short>0)"${quote.short} missing" else null,
                 if(quote.blocked==0)null else when(quote.firstError){
-                    5->"Leave space for your Hero";6->"Check capacity"
+                    5->"Leave space for your Hero";6->if(material==10)"Check timber space" else "Check capacity"
+                    4->when {
+                        boards->"Need dry, unmarked air and two clear spaces above"
+                        material==10->"Select exposed platforms"
+                        else->"${quote.blocked} blocked"
+                    }
                     else->"${quote.blocked} blocked"
                 },if(remove)"Confirm return" else null).joinToString(" · ")
         }
@@ -162,7 +232,7 @@ internal class BuildDesk(context:Context,private val send:(BuildWindow,IntArray)
     private fun commit(){
         val a=snapshot ?: return
         val words=stage?.words?.takeIf{it.isNotEmpty()} ?: return
-        if(busy || scroll.visibility==VISIBLE)return
+        if(busy || scroll.visibility==VISIBLE || view.strokeOrigin>=0)return
         busy=true;place.isEnabled=false;view.panOnly=true;note.text="Checking the site…"
         send(a,words)
     }
@@ -182,15 +252,21 @@ internal class BuildDesk(context:Context,private val send:(BuildWindow,IntArray)
         for(c in p.cells){val i=c.y*p.width+c.x
             this[i]=if(c.tile==6)this[i] or 256 else (this[i] and 256) or c.tile}
     }
-    private fun choose(p:BuildPattern){pattern=p;resume()}
+    private fun choose(p:BuildPattern){
+        if(p.hasPlatforms && snapshot?.platforms!=true){
+            note.text="This design needs platform building.";return
+        }
+        anchor=-1;pattern=p;resume()
+    }
     private fun copy(p:BuildPattern){
         val clipboard=context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
         clipboard.setPrimaryClip(ClipData.newPlainText(p.name,p.share()))
         note.text="Copied ${p.name} · layout only"
     }
     private fun library(){
-        panel("Builder’s folio · tap a design to aim")
-        shelf.rail(LinearLayout(context).apply{
+        panel("Builder’s folio")
+        shelf.addView(LinearLayout(context).apply{
+            gravity=Gravity.CENTER_VERTICAL
             add(button("Paste plan"){
                 val cm=context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                 val clip=cm.primaryClip?.takeIf{it.itemCount==1}?.getItemAt(0)?.text
@@ -198,10 +274,11 @@ internal class BuildDesk(context:Context,private val send:(BuildWindow,IntArray)
                 if(item==null)note.text="No compatible Vesperwake plan on the clipboard."
                 else editPlan(item)
             })
-            add(text("Only shape and materials travel between worlds."))
-        })
+            addView(text("Only the design travels."),LayoutParams(0,-2,1f))
+        },LayoutParams(-1,-2))
         val custom=storage.list()
         for(p in custom+BuildPattern.builtIns){
+            if(p.hasPlatforms && snapshot?.platforms!=true && p !in custom)continue
             val card=LinearLayout(context).apply{gravity=Gravity.CENTER_VERTICAL}
             val thumb=BuildCanvas.thumbnail(context,p.width,p.height,tiles(p))
             card.addView(thumb,LayoutParams(dp(88),dp(80)))
@@ -210,9 +287,11 @@ internal class BuildDesk(context:Context,private val send:(BuildWindow,IntArray)
                 add(text(p.name+" · "+p.width+" × "+p.height).apply{
                     setTypeface(Typeface.SERIF,Typeface.BOLD);setTextColor(0xfff6cf86.toInt())
                 })
-                add(text(bill(p.cost())))
+                add(text(bill(p.cost())+if(p.hasPlatforms)" · Jump up, Down to drop" else ""))
                 rail(LinearLayout(context).apply{
-                    add(button("Aim",true){choose(p)})
+                    add(button("Aim",true){choose(p)}.apply{
+                        contentDescription="Aim ${p.name}. Cost ${bill(p.cost())}"
+                    })
                     add(button("Copy"){copy(p)})
                     if(p in custom)add(button("Remove"){
                         panel("Remove ${p.name} from your folio?")
@@ -229,8 +308,11 @@ internal class BuildDesk(context:Context,private val send:(BuildWindow,IntArray)
     }
     private fun capture(xx:Int,yy:Int,w:Int,h:Int){
         val a=snapshot ?: return
+        if((yy until yy+h).any{r->(xx until xx+w).any{c->a.capture(c,r)<0}}){
+            note.text="Keep covered or backed platforms outside your selection.";return
+        }
         val p=BuildPattern.capture("My shelter",w,h){c,r->a.capture(xx+c,yy+r)}
-        if(p==null){note.text="Select your own placed blocks or timber panels.";return}
+        if(p==null){note.text="Select your own blocks, panels or platforms.";return}
         editPlan(p)
     }
     private fun editPlan(p:BuildPattern){

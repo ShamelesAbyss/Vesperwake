@@ -17,6 +17,7 @@ import kotlin.math.min
 internal class LumenQuadBatch(val maxQuads: Int = MAX_QUADS, private val reserveForHud:Int=0) {
     init { require(reserveForHud in 0..maxQuads) }
     internal val waylights=Waylights()
+    internal val deckPaint=DeckPaint()
     private var criticalCount=0
     private var sceneLimit=maxQuads-reserveForHud
 

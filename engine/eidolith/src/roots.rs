@@ -154,7 +154,8 @@ impl VesperWorld {
             113 => return self.market_reading(),
             111 => return self.room_page(),
             110 => return self.commission_page(),
-            112 | 192..=212 => return self.architect_page(page),
+            117 | 118 => return self.platform_view(page),
+            112 | 114..=116 | 192..=212 => return self.architect_page(page),
             128..=191 => return self.grove_view_page((page - 160) * 4),
             _ => return p,
         }

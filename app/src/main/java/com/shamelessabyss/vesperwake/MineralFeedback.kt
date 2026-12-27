@@ -81,9 +81,15 @@ internal object MineFace {
     }
 }
 
+/** An ore name requires a verified inventory delta. The guide records the
+ * Workshop step at the time of the attempt, never authority to craft. */
+internal enum class MinedOre(val title:String) { FLINT("Flint"), COPPER("Copper"), IRON("Iron") }
+internal data class SeamGuide(val tool:MineralTool,val x:Int,val y:Int,val ready:Boolean)
+
 /** A confirmed event survives lifting the finger, never a control or mode change. */
 internal class SeamNote(val visual:String,val spoken:String,val result:MineResult,
-                        val x:Int,val y:Int,private val tick:Long,private val generation:Long,private val mode:Long) {
+                        val x:Int,val y:Int,private val tick:Long,private val generation:Long,private val mode:Long,
+                        val ore:MinedOre?=null,val guide:SeamGuide?=null) {
     fun current(now:Long,controls:Long,revision:Long)=generation==controls && mode==revision &&
         now>=tick && now-tick in 0L until 96L
     fun reuse(tx:Int,ty:Int,reason:MineResult,now:Long,controls:Long,revision:Long)=
@@ -133,7 +139,8 @@ internal class MineralFeedback(private val read:(IntArray)->Boolean) {
         val c=stock.copper-old.copper
         val i=stock.iron-old.iron
         if(f<0 || c<0 || i<0 || f+c+i!=1)return null
-        val name=when { f==1 -> "Flint"; c==1 -> "Copper"; else -> "Iron" }
+        val ore=when { f==1 -> MinedOre.FLINT; c==1 -> MinedOre.COPPER; else -> MinedOre.IRON }
+        val name=ore.title
         val count=when { f==1 -> stock.flint; c==1 -> stock.copper; else -> stock.iron }
         val next=when {
             f==1 && stock.tier==0 -> MineralTool.KNIFE
@@ -142,9 +149,15 @@ internal class MineralFeedback(private val read:(IntArray)->Boolean) {
         }
         val ready=next!=null && next.missing(stock).isEmpty()
         val tail=if(ready)"${next?.title} ready" else "$count ${name.lowercase()} held"
+        // A final stone can complete a recipe even if this seam gave a
+        // different mineral. Never repeat readiness on every later strike.
+        val newlyReady=MineralTool.entries.lastOrNull {
+            !stock.owned(it) && it.missing(stock).isEmpty() && it.missing(old).isNotEmpty()
+        }
         return SeamNote("$name +1 · Stone +1 / $tail",
             "Mined one $name and one Stone. Carrying $count $name."+
-                if(ready)" Craft the ${next?.title} in Workshop." else "",MineResult.MINED,x,y,time,generation,mode)
+                if(ready)" Craft the ${next?.title} in Workshop." else "",MineResult.MINED,x,y,time,generation,mode,
+            ore,newlyReady?.let { SeamGuide(it,x,y,true) })
     }
 
     private fun refusal(stock:MineralStock,result:MineResult,x:Int,y:Int,time:Long,generation:Long,mode:Long):SeamNote? {
@@ -166,6 +179,7 @@ internal class MineralFeedback(private val read:(IntArray)->Boolean) {
         val missing=tool.missing(stock)
         val cue=if(missing.isEmpty())"Workshop · ${tool.title}" else "${tool.title} / Need $missing"
         return SeamNote("$face / $cue","$face seam. ${stock.tool} cannot cut it. Next tool in Workshop is the ${tool.title}. "+
-            if(missing.isEmpty())"Ready to craft." else "Missing $missing.",result,x,y,time,generation,mode)
+            if(missing.isEmpty())"Ready to craft." else "Missing $missing.",result,x,y,time,generation,mode,
+            guide=SeamGuide(tool,x,y,missing.isEmpty()))
     }
 }

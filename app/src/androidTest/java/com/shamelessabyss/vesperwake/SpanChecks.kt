@@ -67,7 +67,114 @@ internal object SpanChecks {
 
     private fun near(value:Float,expected:Float)=check(abs(value-expected)<.002f) { "$value / $expected" }
 
+    private fun deckWindow() {
+        val cache=DeckWindow()
+        val key=IntArray(28)
+        val scratch=IntArray(28)
+        var bits=-1
+        var calls=0
+        var failure=0
+        fun read(dx:Double=.72,dy:Double=.01,left:Int=X-32,cols:Int=64,sid:Long=8L,
+                 active:Boolean=true,playing:Boolean=true)=
+            cache.sample(sid,X+dx,ROW+dy,left,cols,key,scratch,active,playing) { page ->
+                calls++
+                check(page in 117..118)
+                scratch.fill(0)
+                scratch[0]=bits
+                scratch[27]=bits
+                page!=failure
+            }
+        check(read(active=false)==null && read(playing=false)==null)
+        check(read(left=X-8,cols=16)==null && calls==0)
+        val both=checkNotNull(read())
+        val wings=(0xffffL shl 24).inv()
+        check(calls==2 && both[0]==wings && both[27]==wings)
+        check(both.sliceArray(1..26).all{it==0L})
+        check(read(dx=.07,dy=.98)===both && read(playing=false)===both && calls==2)
+        check(read(left=X-32,cols=29)===both && calls==2)
+        key[2]++
+        check(read(playing=false)==null && calls==2)
+        check(read()===both && calls==4)
+        check(read(dx=1.01)===both && read(dy=-.01)===both && calls==8)
+        bits=0
+        failure=118
+        check(read(sid=7L)==null && calls==10 && both[0]==wings)
+        failure=0
+        check(read(sid=7L)==null && calls==12 && read(sid=7L)==null && calls==12)
+        key[3]++
+        bits=Int.MIN_VALUE
+        val right=checkNotNull(read(left=X,cols=32))
+        check(calls==13 && right[0]==Long.MIN_VALUE)
+        bits=1
+        val left=checkNotNull(read(left=X-32,cols=32))
+        check(calls==14 && left[27]==Long.MIN_VALUE+1L && right[0]==Long.MIN_VALUE)
+        check(read()===left && calls==14)
+    }
+
+    private fun wider() {
+        val batch=LumenQuadBatch(LumenQuadBatch.FIELD_FRONT,LumenQuadBatch.HUD_RESERVE)
+        val centre=IntArray(112)
+        val wings=LongArray(28)
+        val tiles=IntArray(64*28)
+        val panel=RootsPanel(1,camp(0).p,IntArray(0),centre,deckRows=wings)
+        val u=31.375f
+        val cy=ROW+.1234
+        val mx=1163.25f
+        fun draw(cx:Double=X+.2,b:LumenQuadBatch=batch) {
+            b.clear()
+            if(b===batch)b.holdForLater(LumenQuadBatch.ENCOUNTER_RESERVE)
+            panel.soil(b,mx,MY,cx,cy,u,X+.1,ROW+.01,tiles,64,28,X-32,ROW-12,0L)
+            check(b.dropped==0 && b.criticalDrops==0 && b.attempted==b.count)
+        }
+        // A free-standing end, both joins to the legacy window, opposite
+        // endpoint at bit 63 and a buried board that cannot hold the player.
+        for(i in intArrayOf(0,23,40,63))wings[12]=wings[12] or (1L shl i)
+        centre[3]=23
+        centre[15*7+3]=23
+        for(x in listOf(X+.99,X-.123,X+.99)) {
+            draw(x)
+            check(batch.count==30)
+            val f=batch.floats
+            near(f[0],mx+(X-32-x).toFloat()*u)
+            near(f[25*16+2],mx+(X+32-x).toFloat()*u)
+            near(f[1],MY+(ROW-cy).toFloat()*u)
+            for(at in intArrayOf(5,15))check(f[at*16+2]==f[(at+5)*16])
+            check(f[5*16+2+16]==f[10*16+16])
+            check(f[2*16+3]>f[3] && f[3*16]>f[2*16])
+        }
+        tiles[12*64+23]=3
+        draw()
+        check(batch.count==25)
+        tiles[12*64+23]=0
+        // Both 32-bit signs set. Max density is one continuous run per row,
+        // worst fragmentation is alternating supports with a gap at each end.
+        val outer=(0xffffL shl 24).inv()
+        wings.fill(outer)
+        centre.fill(0x17171717)
+        draw()
+        check(batch.count==56)
+        val tight=LumenQuadBatch(28)
+        draw(b=tight)
+        check(tight.count==28)
+        near(tight.floats[2]-tight.floats[0],64*u)
+        for(i in tiles.indices)tiles[i]=i and 1
+        draw()
+        check(batch.count==896 && batch.canFitScene(640))
+        for(i in 0 until batch.count)near(batch.floats[i*16+2]-batch.floats[i*16],u)
+        // A reused encoder must not replay a removed lip or a covered mask.
+        tiles.fill(1)
+        draw()
+        check(batch.count==0)
+        tiles.fill(0)
+        centre.fill(0)
+        wings.fill(0L)
+        draw()
+        check(batch.count==0)
+    }
+
     fun verify() {
+        deckWindow()
+        wider()
         cards()
         // Fractional negative x and a support row in all four byte lanes.
         // The geology sample follows the player, the raster has a different origin.
@@ -139,6 +246,6 @@ internal object SpanChecks {
                 check(b.count==0 && geo.contentEquals(original))
             }
         }
-        println("SPAN_PASS Camp card UVs and verbs, three-tile preview, signed support plane, four lanes, pan and solids")
+        println("SPAN_PASS Camp card UVs and verbs, three-tile preview, signed 64-wide support plane, four lanes, pan, solids, cache and pressure")
     }
 }

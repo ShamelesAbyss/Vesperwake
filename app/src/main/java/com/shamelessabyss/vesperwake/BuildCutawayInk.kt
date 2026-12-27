@@ -104,8 +104,8 @@ internal object BuildCutawayInk {
     }
 
     val tiles:Bitmap by lazy {
-        with(Paper(256,6*4*16)) {
-            for(id in 1..6)for(grain in 0..3)for(mask in 0..15) {
+        with(Paper(256,7*4*16)) {
+            for(id in 1..7)for(grain in 0..3)for(mask in 0..15) {
                 x=mask*16
                 y=((id-1)*4+grain)*16
                 val a=grain*3
@@ -167,8 +167,30 @@ internal object BuildCutawayInk {
                         rect(2,2,1,1,0xefac71);rect(2,12,1,1,0xc67c61)
                         rect(9-a/2,9,2,1,0x996053)
                     }
+                    7 -> {
+                        // A top-edge footfall and open air beneath it. A
+                        // brass ferrule and a little tied brace at each end.
+                        rect(0,0,16,6,0x301d35)
+                        rect(0,0,16,1,0xffedaf)
+                        rect(0,1,16,2,0xe9a256)
+                        rect(0,3,16,2,0x975054)
+                        rect(2+a,2,4,1,0xffc672)
+                        rect(8-grain,4,5,1,0x683349)
+                        rect(15,1,1,4,0x653649)
+                        for(side in 0..1){
+                            if(if(side==0)!left else !right)continue
+                            val end=if(side==0)1 else 12
+                            for(j in 0..3)rect(end+(if(side==0)j else -j),8-j,3,2,0x4d2944)
+                            rect(end,0,3,7,0x543247)
+                            rect(end,0,2,6,0xffc06e)
+                            rect(end,1,1,3,0xffedc8)
+                            rect(end,6,2,3,0xba6753)
+                        }
+                        rect(6+grain,2,2,2,0x542e42)
+                        rect(6+grain,2,1,1,0xffdd9b)
+                    }
                 }
-                if(id!=4) {
+                if(id!=4 && id!=7) {
                     if(left)rect(0,0,1,16,0x26203a)
                     if(right)rect(15,0,1,16,0x221d34)
                     if(base)rect(0,15,16,1,0x211b32)
