@@ -173,8 +173,8 @@ impl VesperWorld {
         // The journal is ordered by (column, row). Keep the same cursor
         // through visible entries, skipping untouched columns for free.
         // Seek over the rest of a buried shaft or an overhead tower:
-        // each seek advances the lower bound by at least one column.
-        // This needs at most w seeks, even through solid excavation.
+        // Each new lower bound starts at the top of a strictly later
+        // column. This needs at most w seeks even for solid excavation.
         if !self.edits.is_empty() {
             let end = (right, bottom);
             let mut edits = self.edits.range((left, top)..=end);
