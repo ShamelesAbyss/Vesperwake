@@ -107,6 +107,7 @@ internal object HorizonSoundChecks {
     }
 
     fun verify() {
+        verifyPitHoist()
         val frame=IntArray(28).apply {
             this[0]=HorizonWindow.MAGIC
             this[1]=1 shl 6

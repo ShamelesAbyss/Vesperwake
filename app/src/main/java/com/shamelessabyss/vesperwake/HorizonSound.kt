@@ -84,7 +84,7 @@ internal class HorizonSound {
     }
 
     fun approach(road:WaterRoad,tick:Long,x:Double,y:Double,scene:LeviathanScene?,
-                 rooms:List<Gatehouse> = emptyList()):Cue? {
+                 rooms:List<Gatehouse> = emptyList(),drum:Int=0):Cue? {
         if(road.session<=0 || tick<0 || !x.isFinite() || !y.isFinite())return null
         if(road.session!=session || tick<sampled) {
             session=road.session
@@ -100,9 +100,10 @@ internal class HorizonSound {
             doorway(rooms,x,y) // Reopening inside is not a fresh arrival.
             return null
         }
-        // The simulation runs at 60 Hz. Poll at most ten times a second,
-        // independent of display refresh rate, without additional native reads.
-        if(tick-sampled<6)return null
+        // Sample ordinary arrivals at 10 Hz. A fast pick can finish in
+        // four ticks. Inspect its first visible load immediately, once per
+        // simulation tick, with the same voice budget and combat vetoes.
+        if(tick==sampled || tick-sampled<6 && (drum==0 || lastVoice>=0 && tick-lastVoice<300))return null
         sampled=tick
         val gate=doorway(rooms,x,y)
         val wild=road.wild
@@ -111,7 +112,16 @@ internal class HorizonSound {
             wild[5] in 8..9 || roots==null || roots.dead || roots.guarding>0
         if(!road.surfaceVisible(y)) {
             quietSince=tick
-            return chapel(road,tick,x,y,danger || busy(scene))
+            val muted=danger || busy(scene)
+            val tone=chapel(road,tick,x,y,muted)
+            if(tone!=null || drum==0 || muted || lastVoice>=0 && tick-lastVoice<300)return tone
+            // The painter returns a side only for a visible paid drum under
+            // real load. No sound backlog after a strike or an obscured room.
+            val site=road.sites?.current ?: return null
+            if(site.code!='8' || drum !in -1..1 || !road.expedition)return null
+            lastVoice=tick
+            return Cue(EidolithNativeRuntime.SOUND_CRAFT,GlassCue.CRAFT,.22f,
+                (site.x+.5+2*drum-x).toFloat(),(site.y-1.5-y).toFloat())
         }
         chapelSince=-1L
         if(danger) {

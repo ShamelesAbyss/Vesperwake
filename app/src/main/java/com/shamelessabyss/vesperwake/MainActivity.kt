@@ -2358,7 +2358,7 @@ private data class Frame(val seed:Long,val flumeDatum:Int,val area: Area, val le
                          val lights: LightField?, val biome: Biome, val warning: StrikeWarning?,
                          val resolve: Int, val exhausted: Boolean, val reaction: EncounterEvent, val survey: SurveyStep, val guideMode:Tile,
                          val pins:List<Trailmark>, val route:TrailRoute?, val surveyLine:SurveyLine?, val camps:List<Dig>,val echo:EchoDiscovery?,val look:Look,val landmark:FieldLandmark?,val moths:List<MirrorMoth>,val strata:StrataSlice?,val twoLights:JournalPage,val mineNotice:String?,val mineReceipt:MiningReceipt?,val miningChips:MiningChipBurst?,val mineFocus:MiningRefusalFocus?,val seamFace:Dig?,val bell:BellView?,val wisps:List<WispView>,val heldBuild:HeldBuildWorker.Preview?,val step:StepPreview?,val lastStepCommit:SwitchbackCommit?,val campFootprint:CampFramePreview?,val grounded:Boolean=false,val visibility:PrismaVisibilityMask?=null,val road:WaterRoad?=null,val wildScene:WildScene?=null,val coastReceipt:String?=null,val grapple:GrapplePreview?=null,
-                         val leviathan:LeviathanScene?=null,val fires:WayfirePage?=null,val vault:VaultSign?=null,val seamNote:SeamNote?=null)
+                         val leviathan:LeviathanScene?=null,val fires:WayfirePage?=null,val vault:VaultSign?=null,val seamNote:SeamNote?=null,val hoistWork:Int=0)
 
 internal fun expeditionPreferences(context: Context) =
     context.getSharedPreferences("vesper_worlds_v1", Context.MODE_PRIVATE)
@@ -3521,6 +3521,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private val rootsScratch=IntArray(28)
     private val sitePage=SitePage()
     private val horizonWindow=HorizonWindow()
+    private val hoistStroke=HoistStroke() // world lane, same MIN1 read as the held pick
     private val homesteadWindow=HomesteadWindow()
     private val deckWindow=DeckWindow()
     private val groveWindow=com.shamelessabyss.vesperwake.core.GroveWindow()
@@ -4159,6 +4160,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 val nrt = nativeWorldRuntime
                 if (nrt != null && nrt.isActive && outcome.sessionId > 0L) {
                     val sid = outcome.sessionId
+                    val activeWorld=it
                     val continental = nrt.worldIsContinental()
                     it.nativeContinental = continental
                     var localEventId = 0L
@@ -4173,6 +4175,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                             if(nrt.waterRoad(sid,121,0,RootsPanel.QUERY,strike)!=0)return 0
                             if(strike[0]!=0x4d494e31 || strike[1]!=tx || strike[2]!=ty ||
                                 strike[3]!=Tile.STONE.ordinal)return 0
+                            hoistStroke.record(sid,activeWorld.clockTicks,strike)
                             return strike[4]
                         }
                         override fun workMine(tx: Int, ty: Int): Int {
@@ -5256,7 +5259,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         }
         latest = Frame(g.seed,g.groundElevation(Lanternfen.spill(g.seed)),a,left,top,rasterEpoch,terrainRaster,layers,raster,classicOverride,geology,rasterIndex,oreAppearance,wetLampTiles,x0,y0,g.x,g.y,strideBefore,strideAfter,surveyorFlight.pose,surveyorFlight.landingAge,time,stock.earth,stock.lumen,stock.moss,stock.stone,saveNotice,g.clockTicks,phase,weather,rainWindow,shelterSurvey.statusAt(g,sx,sy),animals,animalMotion,gate.revision,viewport.revision,motionLifecycle,reach,g.ownsMossboundPick,dig,building,buildCommitNotice,
             miningFraction,lit,RegionClimate.at(floor(g.x).toInt()),encounter.warning,encounter.resolve,encounter.isExhausted,reaction,g.currentSurveyStep(),selected,trailSnapshot,refreshTrailSurvey(g).route,surveyLine,camps,echoMark,camera,landmark,moths,strata,twoLights.page,mineNotice,mineReceipt,miningChips,mineFocus,seamFace,activeBellView,wisps.list(),holdPreview,stepPreview,lastStepCommit,campFootprint,g.isGrounded,visibility,road,wildScene,
-            coastReceipt?.takeIf { g.clockTicks<coastUntil && road?.roots?.page==receiptPage && !road.roots.dead },grapple,leviathan,fires,vault,mineralFeedback.note)
+            coastReceipt?.takeIf { g.clockTicks<coastUntil && road?.roots?.page==receiptPage && !road.roots.dead },grapple,leviathan,fires,vault,mineralFeedback.note,
+            if(miningFraction>0f && dig!=null)hoistStroke.current(road,g.clockTicks,dig.x,dig.y) else 0)
         cursor.patrol?.let { prior -> cursor.follow(prior,latest?.trackPatrol(prior)) }
         // Publish the requested pose before doing any speculative work.
         // On a spare simulation pulse, warm a bounded part of the leading
@@ -5670,6 +5674,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         val t = blend(p)
         var shownBuild:BuildPreview?=null
         var shownStep:StepPreview?=null
+        var shownDrum=0
         var shownCamp:CampFramePreview?=null
         drawnStep=null
         drawnCampFootprint=null
@@ -5815,9 +5820,9 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 val issued=vkFgBatch.attempted
                 val emitted=vkFgBatch.count
                 val dropped=vkFgBatch.dropped
-                PitHoist.draw(vkFgBatch,p.road,terrainCells,p.geology,p.lights,p.left,p.top,
+                shownDrum=PitHoist.draw(vkFgBatch,p.road,terrainCells,p.geology,p.lights,p.left,p.top,
                     cols,p.x,p.y,originX,originY,u,if(canAnimateField && !weatherMotionReduced)
-                        p.clockTicks else 0L,detail?.vista ?: 800)
+                        p.clockTicks else 0L,detail?.vista ?: 800,p.hoistWork)
                 aion.architecture(vkFgBatch.attempted-issued,vkFgBatch.count-emitted,vkFgBatch.dropped-dropped)
             }
             if(passActors) vkFgBatch.waylights.blight(p.road?.scenery?.blight)
@@ -6386,7 +6391,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 p.wildlifeLifecycle==wildlifeLifecycle && p.wildlifeMenu==menuGate.revision &&
                 p.wildlifeViewport==viewportGate.revision && hasWindowFocus() && isShown &&
                 p.bell==null && p.warning==null && !p.exhausted && !lumenOverlay.isOpen && atPlayerCamera())
-                horizonSound.approach(p.road,p.clockTicks,p.x,p.y,p.leviathan,p.fires?.rooms.orEmpty())?.let(onLandmarkSound)
+                horizonSound.approach(p.road,p.clockTicks,p.x,p.y,p.leviathan,p.fires?.rooms.orEmpty(),shownDrum)?.let(onLandmarkSound)
             notices?.present(oath?.world ?: noticeWorld,p.seed,p.road,p.clockTicks,p.earth,p.moss,p.lumen,p.stone,p.seamNote)
             if(BuildConfig.NIGHTFALL && active && !menuGate.open && viewportPlaying && atPlayerCamera())
                 nightChart.observe(nativeWorldSessionId,p.clockTicks,p.x,p.y,p.rasterEpoch,
