@@ -61,6 +61,8 @@ internal object TrailJournalChecks {
         check(record.entries(Page.RECORD).any { "Marsh Seal" in it.title })
         check(record.entries(Page.RECORD).any { "Mossbound" in it.text })
         check(record.entries(Page.GUIDE).none { pick in it.links })
+        check(record.entries(Page.GUIDE).any { "Windlass" in it.text && Link.Work(5) in it.links })
+        check(record.entries(Page.GUIDE).any { "Traces" in it.title && Link.Map in it.links })
         val older=journal(fresh(0),river=false)!!
         check(older.entries(Page.GUIDE).flatMap { it.links }.none { it==Link.Work(4) || it==Link.Work(5) })
         val orchard=NightHeading("Grove",'1',-17,-1,0)

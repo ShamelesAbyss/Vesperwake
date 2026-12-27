@@ -172,8 +172,9 @@ internal class TrailJournal private constructor(
             add(Note("Lantern House","$inn Stow timber to welcome Wick, Ivy and Bran. Wick sells lamps. Ivy heals. Bran buys logs.",lampIcon,listOf(Link.Work(3),Link.Work(6))))
             add(Note("A line in the water","At a fishing bank, open Market and cast. Wait for a bite. The catch costs one moss. Keep one log for Cook or reel for Lumen.",mossIcon,listOf(Link.Work(3))))
             add(Note("A first weapon","In Kit, one timber and one stone make a reed spear. Equip it for reach. Draw your weapon to face patrols and sheathe it to mine again.",1,listOf(Link.Work(5),Link.Defense)))
+            add(Note("A break in the warning","Draw the Windlass and attack during a patrol’s amber warning. The paired bolts spend two arrows and can stop the shot. Your last arrow flies alone. Use the skill for one aimed arrow.",1,listOf(Link.Work(5))))
         }
-        add(Note("A break in the warning","Draw the Windlass and attack during a patrol’s amber warning. The paired bolts spend two arrows and can stop the shot. Your last arrow flies alone. Use the skill for one aimed arrow.",1,listOf(Link.Work(5))))
+        if(p[24] in 1..3)add(Note("Traces on the map","V marks violet growth, G marks gold and X marks contested ground. Open Map and follow a trace to where you saw it this trip. The ground may have changed since then.",lampIcon,listOf(Link.Map)))
         add(Note("When the core opens","Move clear of the painted warning or follow Deflect or Ground on Trail. Strike the exposed core, then move close to the call site to take the relic.",6,listOf(Link.Defense)))
     }
 

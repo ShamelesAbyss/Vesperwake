@@ -66,6 +66,36 @@ internal class NightChart(private val announce:(String)->Unit={}) {
         val free=cairnSlot(mark) ?: return null
         return pin(free,mark.x,mark.y)
     }
+    // Three field notes at most. A sighting records the player's visited
+    // trail cell, never the location or extent of a hidden colony. Re-entering
+    // a region may refresh its note. Keep a selected bearing stationary.
+    private val traces=arrayOfNulls<NightHeading>(3)
+    val seamNotes get()=traces.filterNotNull()
+    private fun observeSeam(road:WaterRoad?) {
+        for(i in traces.indices) {
+            val note=traces[i] ?: continue
+            if(cell(note.x,note.y)==VOID) {
+                if(guidance===note)guidance=null
+                traces[i]=null
+            }
+        }
+        if(road==null || !road.expedition || road.session!=session || session<=0L)return
+        val p=road.wild ?: return
+        if(!SeamGarden.present(p) || p[25] !in 0..60 || cell(x,y)!=TRACK)return
+        val i=when {
+            SeamGarden.contested(p)->2
+            SeamGarden.echo(p)->0
+            else->1
+        }
+        val prior=traces[i]
+        if(prior!=null && (guidance===prior ||
+            abs(x-prior.x)<=5 && abs(y-prior.y)<=4))return
+        traces[i]=when(i) {
+            0->NightHeading("Violet trace",'V',x,y,0xffd697ff.toInt())
+            1->NightHeading("Golden trace",'G',x,y,0xffffb948.toInt())
+            else->NightHeading("Contested ground",'X',x,y,0xffff8ec2.toInt())
+        }
+    }
     private val signs=FieldSigns()
     private var seam=Int.MIN_VALUE
     private var wheel=Int.MIN_VALUE
@@ -139,7 +169,8 @@ internal class NightChart(private val announce:(String)->Unit={}) {
     }
     /** Accept only the exact address from this session's public survey. */
     fun guideToSite(point:NightHeading):Boolean {
-        if(!ready || sites.none { it===point } && fires?.bearings?.any { it===point }!=true) return false
+        if(!ready || sites.none { it===point } && fires?.bearings?.any { it===point }!=true &&
+            traces.none { it===point }) return false
         clue=null
         following=null
         destination=null
@@ -244,6 +275,7 @@ internal class NightChart(private val announce:(String)->Unit={}) {
             clue=null
             seam=Int.MIN_VALUE; wheel=Int.MIN_VALUE
             signs.clear()
+            traces.fill(null)
             arrival=null
             home=null; pack=null; nest=null
             session=sid
@@ -339,6 +371,7 @@ internal class NightChart(private val announce:(String)->Unit={}) {
                 }
             }
         }
+        observeSeam(road)
         updateLabel()
         if(landmark!=null && abs(landmark.x-x)<=1 && abs(landmark.y-y)<=1 &&
             cell(landmark.x,landmark.y)!=VOID && (light==null ||
@@ -472,6 +505,20 @@ internal class NightChart(private val announce:(String)->Unit={}) {
             }
         }
         for(loc in landmarks) marker(loc.x,loc.y,3,0xff8fead9.toInt())
+        // Ink stays below sites, flags and the player. No effect on the
+        // terrain hit plane that drives direct waypoint placement.
+        for(note in traces) if(note!=null) {
+            val xx=sx(note.x)
+            val yy=sy(note.y)
+            for(d in -3..3) {
+                dot(xx+d,yy+d,colors[0])
+                dot(xx+d,yy-d,colors[0])
+            }
+            for(d in -2..2) {
+                if(note.code!='G')dot(xx+d,yy+d,note.color)
+                if(note.code!='V')dot(xx+d,yy-d,note.color)
+            }
+        }
         for(site in sites) marker(site.x,site.y,5,site.color)
         home?.let { marker(it.x,it.y,5,0xffffd373.toInt()) }
         nest?.let { marker(it.x,it.y,4,0xff94ebce.toInt()) }
