@@ -81,9 +81,14 @@ fn held(w: &mut VesperWorld, x: i32, y: i32) -> i32 {
 fn cut(w: &mut VesperWorld, x: i32, y: i32, ticks: i32) {
     for n in 1..ticks {
         assert_eq!(held(w, x, y), MINE_WORKING, "step {n} at {x},{y}");
+        let count = if matches!(ticks, 4 | 8) { 2 * n } else { n };
+        let receipt = w.roots_frame(121);
+        assert_eq!(&receipt[..5], &[0x4d49_4e31, x, y, STONE as i32, count]);
+        assert_eq!(receipt, w.roots_frame(121));
     }
     assert_eq!(held(w, x, y), MINE_MINED);
     assert_eq!(w.tile(x, y), TILE_AIR);
+    assert_eq!(w.roots_frame(121), [0; 28]);
 }
 
 #[test]
