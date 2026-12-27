@@ -104,7 +104,7 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
             return if(a[2]==1 && a[17]!=0 && a[18]!=0) "Moths "+bearing(a[18])+"   Surf "+bearing(a[17]) else next
         }
         return when(a[2]){
-            1 -> if(a[7]!=0) "Lift active   /   jump higher" else "Follow the kite   /   rise "+a[6]
+            1 -> if(a[7]!=0) "Lift active   /   jump higher" else "Follow the kite   /   rise "+(if(a[24] in 1..5 && a[20]==0x534b03)a[6] and 65535 else a[6])
             2 -> if(a[7]!=0) "Mossbound pick   /   fast stone" else "Roof "+a[6]+"   /   depth "+max(0,a[9])
             else -> if(a[7]!=0) "Beacon lit   /   Lumen "+a[14] else "Water "+(a[4]-a[6])+"   /   wait for the ray"
         }
@@ -320,6 +320,11 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
             else->null
         }
     }
+    internal val skyTier get()=if(expedition && a[2]==1 && a[20]==0x534b03 && a[24] in 1..5)a[24] else 0
+    internal val skyBellX get()=a[3]
+    internal val skyBellFloor get()=a[4]
+    internal val skyBellIntact get()=a[13]==1
+    internal val skyBellHere get()=a[9]==0 && a[8] in -2..2
     val skyNotice get()=expedition && a[2]==1 && a[20] in 0x534b01..0x534b03 &&
         !duel && roots?.open!=true && (a[20]!=0x534b01 || a[8]==0) && (a[9]<=1 || a[20]==0x534b03)
     // Read the pier and destination from the same TRL1 receipt. The tip
@@ -1196,15 +1201,23 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
         }
         if(!expedition || a[2]==0)return
         val start=b.count
-        b.rect(mx+((a[3]+.5-cx)*u).toFloat(),my+((a[4]-cy)*u).toFloat(),u,(tick%240).toFloat(),0,7)
+        val bell=if(a[2]==1)when(a[20]){0x534b03->4;0x534b02->8;else->0} else 0
+        val paired=bell==4 && a[24] in 1..4 && a[6] ushr 16 in 4..7
+        // One existing native ruin descriptor. Show the next physical ring
+        // once the camera is nearer it. Its live supports come from Rust.
+        // Steering and repair still use the actual interaction at a[3..5].
+        val next=paired && a[22]<a[4] && cy<(a[4].toDouble()+a[22])*.5-3.5
+        val x=if(next)a[21] else a[3]
+        val y=if(next)a[22] else a[4]
+        b.rect(mx+((x+.5-cx)*u).toFloat(),my+((y-cy)*u).toFloat(),u,(tick%240).toFloat(),0,7)
         if(start==b.count)return
         val i=start*16
         b.floats[i+4]=a[2].toFloat()
         b.floats[i+5]=(a[5]-a[4]).toFloat()
-        b.floats[i+6]=(if(a[2]==3)a[6]-a[4] else a[6]).toFloat()
-        val bell=if(a[2]==1)when(a[20]){0x534b03->4;0x534b02->8;else->0} else 0
-        b.floats[i+7]=(a[7]+2*a[13]+bell).toFloat()
+        b.floats[i+6]=(if(a[2]==3)a[6]-a[4] else if(paired)a[6] and 65535 else a[6]).toFloat()
+        b.floats[i+7]=(if(next)a[6] ushr 16 else a[7]+2*a[13]+bell).toFloat()
         for(j in 0..6)b.floats[i+8+j]=a[20+j].toFloat()
+        if(next)b.floats[i+12]=(a[24]+1).toFloat()
         if(bell==8)b.floats[i+9]=(a[21]-a[3]).toFloat()
         b.floats[i+15]=(cx%256).toFloat()
     }

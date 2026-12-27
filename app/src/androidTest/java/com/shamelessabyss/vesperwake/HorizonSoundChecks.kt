@@ -106,6 +106,66 @@ internal object HorizonSoundChecks {
         check(play(102)==null && play(1800)==null) // shared cooldown
     }
 
+    private fun skyBells(patrol:LeviathanScene) {
+        // Seed 52 shelf coordinates and travel times from BelfryJourney.
+        val columns=intArrayOf(20,17,25,13,26,15)
+        val rows=intArrayOf(-7,-26,-54,-83,-111,-140)
+        val times=longArrayOf(584,742,930,1121,1309,1479)
+        fun ring(i:Int,dx:Int=0,dy:Int=0,base:WaterRoad=report(),intact:Boolean=true,
+                 tier:Int=i,kind:Int=1):WaterRoad {
+            val f=IntArray(28)
+            f[0]=if(i==5 || dx!=0)60 else if(dy<0)69 else 64
+            f[2]=kind; f[3]=columns[i]; f[4]=rows[i]
+            f[7]=if(i<5)1 else 0
+            f[8]=dx; f[9]=dy; f[10]=15+i
+            f[13]=if(intact)1 else 0
+            f[20]=if(i>0)0x534b03 else 0x534b02
+            f[21]=columns[minOf(i+1,5)]; f[22]=rows[minOf(i+1,5)]
+            f[24]=tier; f[27]=0x54524c31
+            return WaterRoad(f,base.session,base.wild,base.scenery)
+        }
+        val ears=HorizonSound()
+        fun hear(t:Long,i:Int,dx:Int=0,dy:Int=0,r:WaterRoad=ring(i,dx,dy),
+                 scene:LeviathanScene?=null,feet:Boolean=true)=
+            ears.approach(r,t,columns[i]+.5-dx,rows[i]-.72+dy,scene,grounded=feet)
+        fun fly(i:Int,start:Long=times[i]):Long {
+            val finish=start+times[i+1]-times[i]
+            check(hear(start,i)==null)
+            for(t in start+12 until finish-8 step 12) {
+                check(hear(t,i,dy=-10,feet=false)==null)
+            }
+            // The current ring reverses during the crossing. A silhouette,
+            // foot-row match or change of bearing is not a landing.
+            check(hear(finish-6,i+1,dx=2,feet=false)==null)
+            check(hear(finish-3,i,dy=rows[i+1]-rows[i],feet=false)==null)
+            return finish
+        }
+        check(hear(fly(0),1)==null) // No tier at the ground vane.
+        val east=checkNotNull(hear(fly(1),2,2))
+        check(east.nativeId==EidolithNativeRuntime.SOUND_BELL && east.fallback==GlassCue.ARCH)
+        check(east.level in .1f.. .25f && east.dx==2f && east.dy in -1.79f..-1.77f)
+        check(east.weights(1f).right>east.weights(1f).left && east.gain(AudioSettings(ambience=0))==0f)
+        check(hear(times[2],2,-2)==null && hear(fly(2),3)==null) // Shared voice cooldown.
+        check(hear(fly(3),4,-1)?.dx==-1f)
+        check(hear(fly(4),5)==null && hear(3000,5)==null) // No queued payment or delayed voice.
+        check(hear(0,5)==null && hear(60,5)==null) // Cold summit.
+        val top=checkNotNull(hear(fly(4),5,-2))
+        check(top.dx==-2f && top.weights(1f).left>top.weights(1f).right)
+        check(hear(fly(4,1800),5)==null) // Same destination under 1200 ticks.
+        check(hear(fly(4,3000),5)!=null)
+        for(bad in listOf(ring(2,intact=false),ring(2,dx=3),ring(2,dy=1),ring(2,kind=3),
+            ring(2,tier=6),ring(2,tier=0),ring(2,tier=3),ring(2,base=report(hunt=1)),
+            ring(2,base=report(guarding=1)),ring(2,base=report(sid=73)))) {
+            check(hear(fly(1),2,r=bad)==null && hear(2500,2)==null)
+        }
+        check(hear(fly(1),2,scene=patrol)==null && hear(1500,2)==null)
+        val end=fly(1)
+        check(hear(end-1,2,scene=patrol,feet=false)==null && hear(end,2)==null)
+        check(hear(fly(1)+60,2)==null) // Lost presentation continuity.
+        check(hear(fly(1),2,dx=3,r=ring(2))==null) // Stale packet vs player.
+        check(hear(fly(1),2,dy=1,r=ring(2))==null)
+    }
+
     fun verify() {
         verifyPitHoist()
         val frame=IntArray(28).apply {
@@ -178,6 +238,7 @@ internal object HorizonSoundChecks {
         check(arrival(road,patrol)==null)
         chapel(patrol)
         gatehouse(patrol)
+        skyBells(patrol)
         println("HORIZON_SOUND_PASS approach, pan, recovery, mix, patrol, floor, session and simultaneous sources")
     }
 }

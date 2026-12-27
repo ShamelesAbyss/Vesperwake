@@ -6393,7 +6393,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 p.wildlifeLifecycle==wildlifeLifecycle && p.wildlifeMenu==menuGate.revision &&
                 p.wildlifeViewport==viewportGate.revision && hasWindowFocus() && isShown &&
                 p.bell==null && p.warning==null && !p.exhausted && !lumenOverlay.isOpen && atPlayerCamera())
-                horizonSound.approach(p.road,p.clockTicks,p.x,p.y,p.leviathan,p.fires?.rooms.orEmpty(),shownDrum)?.let(onLandmarkSound)
+                horizonSound.approach(p.road,p.clockTicks,p.x,p.y,p.leviathan,p.fires?.rooms.orEmpty(),shownDrum,p.grounded)?.let(onLandmarkSound)
             notices?.present(oath?.world ?: noticeWorld,p.seed,p.road,p.clockTicks,p.earth,p.moss,p.lumen,p.stone,p.seamNote)
             if(BuildConfig.NIGHTFALL && active && !menuGate.open && viewportPlaying && atPlayerCamera())
                 nightChart.observe(nativeWorldSessionId,p.clockTicks,p.x,p.y,p.rasterEpoch,

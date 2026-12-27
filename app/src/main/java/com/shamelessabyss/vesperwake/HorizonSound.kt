@@ -7,7 +7,7 @@ import com.shamelessabyss.vesperwake.core.GlassCue
 import com.shamelessabyss.vesperwake.core.PositionalAudio
 import com.shamelessabyss.vesperwake.core.StereoGains
 
-/** One listener per field. Only presented HZN1 and GAT1 positions are sources,
+/** One listener per field. Only presented HZN1, GAT1 and TRL1 positions are sources,
  * never a pin or a distant screen projection. No timer or looping voice. */
 internal class HorizonSound {
     data class Cue(val nativeId:Int,val fallback:GlassCue,val level:Float,val dx:Float,val dy:Float) {
@@ -34,10 +34,39 @@ internal class HorizonSound {
     private var gateX=Int.MIN_VALUE
     private var gateFloor=0
     private var lastGate=-1L
+    private var shelf=0
+    private var shelfFloor=0
+    private var climbing=false
+    private var shelfTick=-1L
+    private val skyHeard=LongArray(5)
 
     private fun busy(scene:LeviathanScene?)=scene!=null && (
         scene.riposte>0 || scene.recovery>0 || scene.evading ||
         scene.patrol(0)?.hostile==true || scene.patrol(1)?.hostile==true)
+
+    // The current TRL1 ring can change several times during a gust. Only
+    // connect two real footfalls, never an aim change or the next-ring preview.
+    private fun landed(road:WaterRoad,tick:Long,x:Double,y:Double,grounded:Boolean,muted:Boolean):Boolean {
+        if(tick<shelfTick || tick-shelfTick>30 || muted || !road.expedition) {
+            shelf=0
+            climbing=false
+        }
+        shelfTick=tick
+        if(muted || !road.expedition)return false
+        if(!grounded) {
+            if(shelf!=0 && y+.72<shelfFloor-.5)climbing=true
+            return false
+        }
+        val tier=if(road.skyBellHere && road.skyBellIntact &&
+            kotlin.math.abs(x-road.skyBellX-.5)<=2.5 && kotlin.math.abs(y+.72-road.skyBellFloor)<.1)
+            road.skyTier else 0
+        val arrival=climbing && tier==shelf+1 && road.skyBellFloor<shelfFloor
+        // Consume the landing even if an earlier environmental cue wins.
+        shelf=tier
+        shelfFloor=road.skyBellFloor
+        climbing=false
+        return arrival
+    }
 
     // Listen from the chamber keystone, never the surface entrance. Delay
     // until a placement impact has decayed. Combat consumes this arrival.
@@ -84,8 +113,12 @@ internal class HorizonSound {
     }
 
     fun approach(road:WaterRoad,tick:Long,x:Double,y:Double,scene:LeviathanScene?,
-                 rooms:List<Gatehouse> = emptyList(),drum:Int=0):Cue? {
-        if(road.session<=0 || tick<0 || !x.isFinite() || !y.isFinite())return null
+                 rooms:List<Gatehouse> = emptyList(),drum:Int=0,grounded:Boolean=false):Cue? {
+        if(road.session<=0 || tick<0 || !x.isFinite() || !y.isFinite()) {
+            shelf=0
+            climbing=false
+            return null
+        }
         if(road.session!=session || tick<sampled) {
             session=road.session
             sampled=tick
@@ -98,18 +131,37 @@ internal class HorizonSound {
             lastGate=-1L
             gateX=Int.MIN_VALUE
             doorway(rooms,x,y) // Reopening inside is not a fresh arrival.
-            return null
+            shelf=0
+            climbing=false
+            skyHeard.fill(-1L)
         }
         // Sample ordinary arrivals at 10 Hz. A fast pick can finish in
         // four ticks. Inspect its first visible load immediately, once per
         // simulation tick, with the same voice budget and combat vetoes.
-        if(tick==sampled || tick-sampled<6 && (drum==0 || lastVoice>=0 && tick-lastVoice<300))return null
-        sampled=tick
-        val gate=doorway(rooms,x,y)
+        val due=tick!=sampled && (tick-sampled>=6 || drum!=0 && (lastVoice<0 || tick-lastVoice>=300))
+        val sky=shelf!=0 || road.skyTier!=0
+        if(!due && !sky)return null
         val wild=road.wild
         val roots=road.roots
         val danger=wild==null || wild[0]!=0x574c4431 || wild[14]!=0 || wild[26]==90 ||
             wild[5] in 8..9 || roots==null || roots.dead || roots.guarding>0
+        val arrived=sky && landed(road,tick,x,y,grounded,danger || busy(scene))
+        if(tick==sampled || !due && !arrived)return null
+        sampled=tick
+        val cue=localCue(road,tick,x,y,scene,rooms,drum,danger)
+        if(cue!=null || !arrived || lastVoice>=0 && tick-lastVoice<300)return cue
+        val slot=road.skyTier-1
+        val last=skyHeard[slot]
+        if(last>=0 && tick-last<1200)return null
+        skyHeard[slot]=tick
+        lastVoice=tick
+        return Cue(EidolithNativeRuntime.SOUND_BELL,GlassCue.ARCH,.22f,
+            (road.skyBellX+.5-x).toFloat(),(road.skyBellFloor-2.5-y).toFloat())
+    }
+
+    private fun localCue(road:WaterRoad,tick:Long,x:Double,y:Double,scene:LeviathanScene?,
+                         rooms:List<Gatehouse>,drum:Int,danger:Boolean):Cue? {
+        val gate=doorway(rooms,x,y)
         if(!road.surfaceVisible(y)) {
             quietSince=tick
             val muted=danger || busy(scene)

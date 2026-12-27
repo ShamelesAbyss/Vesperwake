@@ -192,6 +192,11 @@ fn ascend(w: &mut VesperWorld) -> usize {
         let view = w.field_frame();
         if p[24] > 0 && h > 3. {
             assert_eq!((view[21], view[22], view[24]), (x, y, p[24]));
+            let height = (w.y + 0.72).round() as i32 - y;
+            // Only a nearby unopened destination can supply a complete,
+            // unlit ring. The flight report never changes the source height.
+            assert_eq!(view[6] >> 16, if height <= 80 { 6 } else { 0 });
+            assert_eq!(view[6] & 0xffff, p[6] & 0xffff);
         }
         if view[0] == 64 {
             assert_eq!((view[8], view[24]), (0, p[24]));

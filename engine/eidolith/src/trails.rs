@@ -303,6 +303,16 @@ impl VesperWorld {
                 f[21] = tx;
                 f[22] = ty;
                 f[24] = tier;
+                // HIGH with a real next shelf only. Preserve the original
+                // height in the low 16 bits. The high word is a draw receipt,
+                // never an offer to use the next bell from this platform.
+                if tier < 5 && foot.abs_diff(ty) <= 80 {
+                    let sound = (-1..=1).all(|dx| self.tile(tx + dx, ty) == TILE_STONE);
+                    let fitted = tier < 4 && matches!(
+                        self.tile(tx - 1, ty - 1), TILE_MOSS | TILE_EARTH | TILE_STONE
+                    );
+                    f[6] |= (4 + 2 * i32::from(sound) + i32::from(fitted)) << 16;
+                }
                 Self::aim_gust(&mut f);
             }
         }

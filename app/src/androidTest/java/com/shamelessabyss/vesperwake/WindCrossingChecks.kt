@@ -42,6 +42,36 @@ internal object WindCrossingChecks {
             check("Release" in cue(tier,if(left)13 else -12,-64,60))
             check("Repair" !in cue(tier,0,-1,60,duel=1))
         }
+        // Stop the camera on either side of the crossing and return to the
+        // first view. No extra commands, drift, stale light or phantom pier.
+        for(tier in 1..4) for(pose in 4..7) for(u in listOf(14f,26f,51f)) {
+            val a=IntArray(28).apply {
+                this[27]=0x54524c31
+                this[0]=69
+                this[2]=1
+                this[3]=13
+                this[4]=-83
+                this[5]=-84
+                this[6]=76 or (pose shl 16)
+                this[7]=1
+                this[13]=1
+                this[20]=0x534b03
+                this[21]=26
+                this[22]=-111
+                this[24]=tier
+            }
+            val road=WaterRoad(a,1L)
+            for(near in listOf(false,true,false,true)){
+                val b=LumenQuadBatch(9,8)
+                val cy=if(near)-110.25 else -84.25
+                road.horizon(b,325f,370f,19.75,cy,u,817)
+                check(b.count==1 && b.dropped==0)
+                check(b.floats[0]==325f+(if(near)6.75f else -6.25f)*u)
+                check(b.floats[1]==370f+(if(near)-.75f else 1.25f)*u)
+                check(b.floats[6]==76f && b.floats[7]==(if(near)pose else 7).toFloat())
+                check(b.floats[12]==(if(near)tier+1 else tier).toFloat())
+            }
+        }
         check("Upper wind" in cue(0,0,0,64))
         check("Star Warden" in cue(5,0,0,60))
         println("WIND_CROSSINGS_PASS four shelves, landing, guide priority and classic gust")
