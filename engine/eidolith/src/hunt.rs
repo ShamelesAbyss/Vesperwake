@@ -960,7 +960,11 @@ impl VesperWorld {
                 // one third to half a second, including on old victories.
                 let window = if self.keeps(Boss::StarWarden) { 30 } else { 20 };
                 let parry = !avoided && self.wild.action.guard >= 13;
-                let dodge = parry || deep && avoided && a.tactics.last_danger <= window;
+                let unguarded_exit =
+                    avoided && self.wild.action.guard == 0 && self.wild.action.ward == 0;
+                let dodge = parry
+                    || deep && avoided && a.tactics.last_danger <= window
+                    || deep && unguarded_exit && a.split_cross_step(x, y);
                 let safe = avoided || self.wild.action.guard > 0 || self.wild.action.ward > 0
                     || silk
                     || lens
@@ -994,11 +998,7 @@ impl VesperWorld {
                     }
                 }
                 let a = self.wild.hunt.as_mut().unwrap();
-                a.observe_exit(
-                    x,
-                    y,
-                    avoided && self.wild.action.guard == 0 && self.wild.action.ward == 0,
-                );
+                a.observe_exit(x, y, unguarded_exit);
                 a.tactics.defense = if parry {
                     1 // precise shield timing
                 } else if dodge {

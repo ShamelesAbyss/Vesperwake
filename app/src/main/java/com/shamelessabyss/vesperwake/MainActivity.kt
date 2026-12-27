@@ -5223,6 +5223,9 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         invalidate()
     }
     override fun onSizeChanged(w:Int,h:Int,oldw:Int,oldh:Int) {
+        if(oldw>0 && oldh>0 && (w!=oldw || h!=oldh))
+            terrainRoom.resized(android.os.SystemClock.uptimeMillis(),
+                (context as? MainActivity)?.liveDisplayHz ?: 60)
         resizeTouchHud(w,h)
         refreshArea(w,h); skyBiome=null
     }

@@ -85,6 +85,75 @@ internal object ForgeControlChecks {
         val card=controls.entry.createAccessibilityNodeInfo()
         check(card.className==Button::class.java.name && card.isSelected && card.isClickable)
         check(controls.entry.performClick() && chosen)
+        checkPinActions(activity,fixture)
+    }
+
+    private fun checkPinActions(activity:Activity,fixture:android.widget.FrameLayout) {
+        val preview=ForgePreview(142L,4096,1024,320,List(160){ ForgeColumn(315,315,7,2,-1,it,0,0) })
+        val sample=ForgeSurvey.from("Continental",preview)
+        val vista=ForgeVista(activity)
+        val first=VistaPoint(VistaLayer.DEPTHS,159)
+        val second=VistaPoint(VistaLayer.CLIMATE,0)
+        val draft=ForgeChoice(142L,null)
+        var saved:String?=null
+        var allow=true
+        fun panel()=ForgeComparison(activity,saved,{ saved=it },
+            { ForgePin.capture(checkNotNull(draft.share("")),vista.point,it) },
+            {
+                if(allow) {
+                    check(draft.recall(it.code)=="142")
+                    vista.show(preview,false,it.point)
+                }
+                allow
+            }).also { fixture.mountAccessibilityFixture(it.view) }
+        var controls=panel()
+        fun button(label:String):Button {
+            val nodes=ArrayList<View>()
+            controls.view.findViewsWithText(nodes,label,View.FIND_VIEWS_WITH_TEXT)
+            return nodes.filterIsInstance<Button>().single { it.text==label && it.isShown }
+        }
+        fun tap(label:String) {
+            val node=button(label)
+            check(node.isEnabled && node.performClick())
+        }
+        check(!button("Pin landscape to compare").isEnabled)
+        vista.show(preview,false,first)
+        controls.update(sample)
+        tap("Pin landscape to compare")
+        val original=checkNotNull(saved)
+        val minTarget=48*activity.resources.displayMetrics.density
+        for(width in listOf(252,480)) {
+            val box=controls.view
+            val w=(width*activity.resources.displayMetrics.density+.5f).toInt()
+            box.measure(View.MeasureSpec.makeMeasureSpec(w,View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(0,View.MeasureSpec.UNSPECIFIED))
+            box.layout(0,0,w,box.measuredHeight)
+            for(label in listOf("Recall","Swap","Clear")) {
+                val node=button(label)
+                check(node.width+.5f>=minTarget && node.height+.5f>=minTarget)
+                check(node.lineCount==1 && node.layout.getEllipsisCount(0)==0)
+            }
+        }
+        vista.show(preview,false,second)
+        draft.difficulty=2
+        controls=panel()
+        check(!button("Swap").isEnabled)
+        controls.update(sample)
+        allow=false
+        tap("Swap")
+        check(saved==original && vista.point==second)
+        allow=true
+        tap("Swap")
+        check(vista.point==first && draft.difficulty==1 && ForgePin.decode(saved)?.point==second)
+        tap("Swap")
+        check(vista.point==second && draft.difficulty==2 && saved==original)
+        controls.update(null)
+        check(!button("Swap").isEnabled)
+        tap("Recall")
+        check(vista.point==first && saved==original)
+        check(button("Clear").contentDescription=="Clear comparison")
+        tap("Clear")
+        check(saved==null && vista.point==first)
     }
 
     @android.annotation.TargetApi(30)

@@ -36,7 +36,10 @@ private class WorldForge(activity:Activity,private val slot:WorldSlot,
     private val reader=ForgeReader()
     private val store=host.getSharedPreferences("vesper_forge_v1",0)
     private val vista=ForgeVista(host)
-    private val comparison=ForgeComparison(host)
+    private val pinKey="landscape_pin_v1"
+    private val comparison=ForgeComparison(host,store.all[pinKey] as? String,
+        { store.edit().putString(pinKey,it).apply() },::capturePin,::restorePin)
+    private var requestedPoint:VistaPoint?=null
     private val frame=FrameLayout(host)
     private val shell=column()
     private val columns=row()
@@ -177,16 +180,18 @@ private class WorldForge(activity:Activity,private val slot:WorldSlot,
         if(!live() || draft.classic)return@Runnable
         val value=draft.seed(seed.text.toString()) ?: return@Runnable
         val wanted=revision
+        val point=requestedPoint
         reader.request(value,draft.size,draft.values.copyOf()){ result ->
             if(live() && wanted==revision) {
                 if(result!=null && result.seed==value) {
-                    vista.show(result,motion)
+                    vista.show(result,motion,point)
                     comparison.update(ForgeSurvey.from(previewHeader.text.toString(),result))
                 } else vista.unavailable()
             }
         }
     }
-    private fun refresh() {
+    private fun refresh(point:VistaPoint?=null) {
+        requestedPoint=point
         val title = draft.title
         revision += 1
         frame.removeCallbacks(sample)
@@ -424,7 +429,7 @@ private class WorldForge(activity:Activity,private val slot:WorldSlot,
             controls.removeAllViews()
             tabs.forEach { (key,button) -> button.isSelected=key==group }
             for(i in ForgeSpec.names.indices)if(ForgeSpec.sections[i]==group)
-                controls.full(slider(i,draft.values,::refresh),6)
+                controls.full(slider(i,draft.values){ refresh() },6)
             controls.full(action("Reset "+group.lowercase()){
                 for(i in draft.values.indices)if(ForgeSpec.sections[i]==group)draft.values[i]=0
                 show(group)
@@ -447,19 +452,35 @@ private class WorldForge(activity:Activity,private val slot:WorldSlot,
         val code=draft.share(seed.text.toString())
         if(code==null)invalid(seed,"Enter a signed 64-bit whole number") else run(code)
     }
-    private fun recall(code:String) {
+    private fun capturePin(survey:ForgeSurvey):ForgePin? {
+        if(!live())return null
+        val code=draft.share(seed.text.toString()) ?: return null
+        return ForgePin.capture(code,vista.point,survey)
+    }
+    private fun restorePin(pin:ForgePin):Boolean {
+        if(!live())return false
+        if(page==Page.ARCHIVE && codeField.text.isNotBlank()) {
+            codeField.error="Load the code or clear it before recalling a pin"
+            codeField.requestFocus()
+            return false
+        }
+        return recall(pin.code,pin.point)
+    }
+    private fun recall(code:String,point:VistaPoint?=null):Boolean {
         val value=draft.recall(code)
         if(value==null) {
             codeField.error="Check the complete VWF1 world code"
             codeField.requestFocus()
-            return
+            return false
         }
         quiet=true
         seed.setText(value)
         quiet=false
-        codeField.setText("")
-        refresh()
+        if(point==null)codeField.setText("")
+        refresh(point)
         navigate(Page.WORLD)
+        detailScroll.scrollTo(0,0)
+        return true
     }
     private fun archive() {
         pageBody.full(heading("World codes"))

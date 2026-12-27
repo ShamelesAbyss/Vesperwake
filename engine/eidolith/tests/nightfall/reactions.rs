@@ -3,6 +3,9 @@
 //! No warps, grants, damage hooks or replacements for world movement.
 use super::*;
 
+#[path = "cross_step.rs"]
+mod cross_step;
+
 fn toward(w: &mut VesperWorld, x: i32) {
     let dx = f64::from(x) + 0.5 - w.x;
     w.step_tick(if dx.abs() > 0.11 { dx.signum() } else { 0. }, false);

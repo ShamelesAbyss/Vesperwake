@@ -85,11 +85,16 @@ internal open class ForgeVista(context:Context,private val backdrop:Boolean=fals
         scene.isFocusable=false
         scene.invalidate()
     }
-    fun show(sample:ForgePreview,animate:Boolean) {
+    val point get()=VistaPoint(selected,cursor)
+    fun show(sample:ForgePreview,animate:Boolean,restore:VistaPoint?=null) {
         if(sample.columns.isEmpty())return unavailable()
         if(this.sample!==sample) {
             cache.clear()
             cursor=-1
+        }
+        if(restore!=null) {
+            selected=restore.layer
+            cursor=restore.index.takeIf { it in sample.columns.indices } ?: -1
         }
         this.sample=sample
         this.animate=animate && ValueAnimator.areAnimatorsEnabled()
