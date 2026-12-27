@@ -207,10 +207,17 @@ internal class AionView(context:Context) {
             append("Aegis  ·  "+profiles[d[2]]+"\n"+reason[d[4]]+"  ·  "+presets[d[6]]+" ceiling")
             append(if(d[5]==0)"\nTerrain surveys resting" else "\nTerrain surveys allowed")
             if(d[12]>0)append("\nOracle  ·  "+d[12]+" sampled steps\nMedian "+d[13]+" µs  ·  p95 "+d[14]+" µs")
+            if(d[19]!=0 || d[20]+d[21]!=0)
+                append("\nGrove regions "+d[19]+"  ·  Waiting "+d[20]+"\nTracked trees "+d[21]+"  ·  Tall "+d[22])
+            if(d[23]>=0)append("\nLast save encoding  "+d[23]+" µs")
+            if(d[24]>=0)append("\nLast world decoding  "+d[24]+" µs")
         }
         fun export(d:IntArray)=JSONObject().put("profile",profiles[d[2]]).put("pressure",d[3])
             .put("reason",reason[d[4]]).put("prefetch_rings_ceiling",d[5]).put("lumen_ceiling",d[6])
             .put("step_samples",d[12]).put("step_median_us",d[13]).put("step_p95_us",d[14])
             .put("step_worst_us",d[15]).put("budget_changes",d[16])
+            .put("grove_regions",d[19]).put("pending_roots",d[20])
+            .put("tracked_standing",d[21]).put("tall",d[22])
+            .put("last_encode_us",d[23].takeIf { it>=0 }).put("last_decode_us",d[24].takeIf { it>=0 })
     }
 }

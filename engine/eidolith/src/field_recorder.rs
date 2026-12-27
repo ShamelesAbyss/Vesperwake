@@ -12,6 +12,8 @@ pub(crate) const PAGE: i32 = 105;
 
 pub(crate) struct FieldRecorder {
     pub(crate) director: Option<Box<crate::aion_host::Director>>,
+    pub(crate) encode_us: std::sync::atomic::AtomicI32,
+    pub(crate) decode_us: i32,
     samples: FlightRecorder,
     peak_us: u32,
     alarmed: u32,
@@ -21,6 +23,8 @@ impl Default for FieldRecorder {
     fn default() -> Self {
         Self {
             director: None,
+            encode_us: std::sync::atomic::AtomicI32::new(-1),
+            decode_us: -1,
             samples: FlightRecorder::new(CAP),
             peak_us: 0,
             alarmed: 0,

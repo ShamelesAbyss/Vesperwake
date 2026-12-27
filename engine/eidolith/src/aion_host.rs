@@ -270,10 +270,16 @@ mod tests {
         let save = varied.vesper_encode();
         assert_eq!(save, stable.vesper_encode());
         assert!(varied.vesper_decode(&save[..12]).is_err());
-        assert_eq!(varied.aion_host(1), record);
+        let after = varied.aion_host(1);
+        assert_eq!(after[..23], record[..23]);
+        assert!(after[23] >= 0 && after[24] == -1);
         varied.vesper_decode(&save).unwrap();
         assert_eq!(varied.aion_host(1), [0; 28]);
         assert_eq!(varied.vesper_encode(), save);
+        varied.aion_host(sample(1, 0, 33));
+        assert!(varied.aion_host(1)[24]>=0);
+        varied.shutdown();
+        assert_eq!(varied.aion_host(sample(3, 0, 33)), [0;28]);
     }
 
     #[test]
