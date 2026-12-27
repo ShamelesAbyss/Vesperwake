@@ -10,7 +10,7 @@ internal class WayfireKiln private constructor(
                 val reason:String?,val verb:Int,val result:String,
                 val material:String,val held:Int,val needed:Int,val fee:Int,val lights:Int)
 
-    val hint get()=if(keeper)"The keeper honors every regional rate here. Review the material cost and wayfire requirements before firing." else when(access) {
+    val hint get()=if(keeper)"All copper fees are halved. Material costs and required fires stay the same. Leave the doorway clear for grazers in the rain." else when(access) {
         0 -> "Find a wayfire in Map → Guide. Stand beneath its arch."
         1 -> "Draw your weapon and strike here. Clear the patrol to light this kiln."
         2 -> "Move under the flame with a clear path to the hearth."

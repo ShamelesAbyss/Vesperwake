@@ -11,12 +11,19 @@ import kotlin.math.sign
 /** Tiny −150. Hunt, clear and construct at the stone watch.
  * Trade after restarting and check the same quiver on another reopen, without touching a user slot. */
 internal object GateJourney {
-    fun verify(runner:Instrumentation):String {
+    fun verify(runner:Instrumentation)=
+        expedition(runner,false)+"\n"+expedition(runner,true)
+
+    private fun expedition(runner:Instrumentation,rain:Boolean):String {
+        val seed=if(rain)969L else -150L
+        val watch=if(rain)-87 else 91
+        val center=watch-3
+        val floor=if(rain)7 else -2
         var rt=EidolithNativeRuntime()
         try {
             check(rt.start())
             val id=0x2828282828282828L
-            var sid=rt.worldDecode(checkNotNull(rt.forgeCreate(-150,UUID(id,id),0,1,null,IntArray(24))))
+            var sid=rt.worldDecode(checkNotNull(rt.forgeCreate(seed,UUID(id,id),0,1,null,IntArray(24))))
             check(sid>0L)
             val pose=DoubleArray(3)
             val meta=LongArray(4)
@@ -66,17 +73,23 @@ internal object GateJourney {
                 }
                 error("Seam did not open")
             }
-            repeat(30){step()}
-            check(read(4)[21]==60)
+            if(rain) {
+                repeat(28){step()}
+                cut(-25,6)
+                cut(-26,6)
+            } else repeat(30){step()}
+            val lip=read(4)[21]
+            val spawn=kotlin.math.floor(pose[0]).toInt()
+            val dir=lip.compareTo(spawn)
             for(verb in 120..123)grove(verb)
-            walk(65)
+            walk(spawn+4*dir)
             repeat(read(1)[19]){grove(124);repeat(15){step()}}
             repeat(30){step()}
             grove(125)
-            walk(61)
-            val seam=checkNotNull(rt.worldElevation(60))
-            for(x in 60 downTo 59)for(y in seam..seam+3)cut(x,y)
-            walk(91)
+            walk(lip-dir)
+            val seam=checkNotNull(rt.worldElevation(lip))
+            for(x in intArrayOf(lip,lip+dir))for(y in seam..seam+3)cut(x,y)
+            walk(watch)
             repeat(30){step()}
             check(strike(1.0,0.0))
             for(i in 0 until 1200){
@@ -98,7 +111,7 @@ internal object GateJourney {
                 if(read(101)[1]==1)break
             }
             check(read(101)[1]==1)
-            walk(88)
+            walk(center)
             repeat(30){step()}
             fun desk():BuildWindow {
                 val fires=checkNotNull(WayfirePage.decode(read(101),read(Gatehouse.PAGE)))
@@ -107,8 +120,8 @@ internal object GateJourney {
             val before=desk()
             for(n in 9 downTo 1) {
                 val a=desk()
-                val room=a.gatehouses.single { it.watch==91 }
-                check(room.service==1 && room.center==88 && room.floor == -2)
+                val room=a.gatehouses.single { it.watch==watch }
+                check(room.service==1 && room.center==center && room.floor==floor)
                 val pattern=checkNotNull(room.parts(a))
                 val plan=a.preview(a.plan(pattern,room.center-1,room.floor-3))
                 check(plan.words.size==n && plan.counts.contentEquals(pattern.cost()))
@@ -116,10 +129,34 @@ internal object GateJourney {
                 check(rt.waterRoad(sid,a.revision,BuildWindow.EDIT,word,scratch)==1)
                 check(rt.waterRoad(sid,a.revision,BuildWindow.EDIT,word,scratch)==0)
             }
+            if(rain){
+                // No pause or reload in this leg. The sheltered adult must
+                // actually arrive before the normal family offer appears.
+                walk(-84)
+                repeat(270){step()}
+                walk(-98)
+                repeat(75){step()}
+                fun family()=checkNotNull(FieldFamily.read(read(FieldFamily.PAGE)))
+                check(meta[0]==1661L && !family().ready)
+                step()
+                val offer=family()
+                check(offer.ready && offer.kind==26)
+                check(rt.waterRoad(sid,offer.revision,FieldFamily.OFFER,0,scratch)==1)
+                check(rt.waterRoad(sid,offer.revision,FieldFamily.OFFER,0,scratch)==0)
+                val nest=read(FieldFamily.PAGE)
+                check(nest[2]==5 && nest[4]==0 && nest[10]== -99 && nest[11]==7)
+                reopen()
+                check(family().nest!=null && !family().ready)
+                repeat(30){step()}
+                val back=read(FieldFamily.PAGE)
+                check(back[2]==5 && back[4]==0 && back[18]==30)
+                check(nest.copyOfRange(6,16).contentEquals(back.copyOfRange(6,16)))
+                return "SHELTER_JNI_PASS seed=969 gate=-87 arrival=1662 moss=2,0 nest=-99,7 age=30 cold=1"
+            }
             reopen()
             val ready=desk()
             check(ready.stock[3]==before.stock[3]-3 && ready.stock[6]==before.stock[6]-6)
-            check(ready.gatehouses.single { it.watch==91 }.service==3)
+            check(ready.gatehouses.single { it.watch==watch }.service==3)
             val old=read(102)
             val quote=checkNotNull(WayfireKiln.read(old))
             val quiver=quote.offers[2]

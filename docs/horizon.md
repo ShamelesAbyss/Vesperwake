@@ -35,6 +35,8 @@ In Unified worlds, look beside a stone, waterside or clifftop wayfire for a tall
 
 A missing panel or roof stone stops the service until you repair it. A blocked arch or broken floor disables it too. The price belongs to the room. A quote from inside cannot be used back on the main platform.
 
+In rain, a calm grazer can walk up to five clear steps to shelter inside. Leave the approach dry. A sheltered animal can join a second calm adult of the same species on a suitable ledge. Wait for it to settle, then check **Pack → Field report**. **Leave 2 moss** asks separately for confirmation. Only confirm if you want a permanent nest.
+
 ![The three watches before and after building](horizon/gatehouse-guilds.png)
 
 ![Removing a panel, leaving the room and repairing the roof](horizon/gatehouse-minus-150.png)
