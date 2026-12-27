@@ -235,6 +235,7 @@ fn duel(w: &mut VesperWorld, boss: i32) {
     for _ in 0..4800 {
         wait(w, 1);
         let p = w.wild_frame();
+        assert_eq!(p[22], w.wild.hunt.as_ref().unwrap().y);
         match p[14] {
             1 => command(w, if p[19] % 2 == 1 { 86 } else { 87 }),
             3 if p[8] == 88 => {
@@ -245,7 +246,8 @@ fn duel(w: &mut VesperWorld, boss: i32) {
                 command(w, 89);
                 let claimed = w.wild_frame();
                 assert_eq!(claimed[12], old[12] | 1 << (boss - 1));
-                assert_eq!((claimed[22] >> 5) & 15, boss);
+                assert_eq!(claimed[22] >> 5, boss);
+                assert_eq!(claimed[22] & 8, 8);
                 assert!(strikes > 0);
                 eprintln!(
                     "boss {boss} strikes {strikes} tick {} mask {}",
@@ -330,32 +332,120 @@ fn both_native_seals_can_be_earned_in_one_walk_without_grants() {
     assert_eq!(&w.inventory[1..=4], &[6, 0, 0, 2]);
 }
 
+fn mature(w: &mut VesperWorld, x: i32, kind: i32) -> i32 {
+    walk(w, x);
+    if kind == 1 {
+        for _ in 0..8 {
+            let y = w.foot().1;
+            if w.tile(x, y) == crate::vesper_world::TILE_STONE {
+                break;
+            }
+            dig(w, x, y);
+            wait(w, 50);
+        }
+    }
+    wait(w, 660);
+    let y = w.foot().1;
+    let page = w.roots_frame(100);
+    assert_eq!(&page[..3], &[0x4352_4231, kind, 0], "at {x},{y} {page:?}");
+    assert!((1..=7).contains(&page[3]));
+    let caps = &page[4..4 + page[3] as usize * 3];
+    assert!(
+        caps.chunks_exact(3).any(|c| c[..2] == [x, y] && c[2] >= 8),
+        "{caps:?}"
+    );
+    assert!(caps
+        .chunks_exact(3)
+        .all(|c| w.local_blight(c[0], c[1]).unwrap().0 as i32 == kind));
+    y
+}
+
+fn cut_stock(mut w: VesperWorld, x: i32, kind: i32, crystals: u8, amber: u8) {
+    let y = mature(&mut w, x, kind);
+    assert_eq!(w.roots_frame(5)[9], 0);
+    let tile = w.tile(x, y) as usize;
+    let before = w.inventory[tile];
+    let expected = [0, 0, crystals, amber];
+    if kind == 2 {
+        let mut cut = w.clone();
+        // When the neighboring lamp socket is open the quick slot offers
+        // the ward instead. Occupy it with a plain block from the quarry.
+        assert_eq!(cut.wild_frame()[8], 96);
+        assert_eq!(
+            cut.place(
+                cut.world_session_id,
+                cut.clock_ticks as u64,
+                x + 1,
+                y - 1,
+                crate::vesper_world::TILE_MOSS
+            ),
+            crate::vesper_world::PLACE_READY
+        );
+        wait(&mut cut, 60);
+        assert_eq!(cut.wild_frame()[8], 80);
+        command(&mut cut, 80);
+        assert_eq!(cut.roots_frame(5)[9].to_be_bytes(), expected);
+        reopen(&mut cut);
+        assert_eq!(cut.roots_frame(5)[9].to_be_bytes(), expected);
+    }
+    dig(&mut w, x, y);
+    eprintln!(
+        "harvest {x},{y} tick {} stock {:?}",
+        w.clock_ticks,
+        w.roots_frame(5)[9].to_be_bytes()
+    );
+    assert_eq!(w.inventory[tile], before + 1);
+    assert_eq!(w.roots_frame(5)[9].to_be_bytes(), expected);
+    reopen(&mut w);
+    if (crystals, amber) == (1, 0) {
+        let bytes = w.encode_save();
+        let kit = bytes.windows(4).position(|tag| tag == b"KIT1").unwrap();
+        for (at, value) in [(16, 1), (17, 1), (18, 6), (19, 1)] {
+            let mut forged = bytes.clone();
+            forged[kit + at] = value;
+            let end = forged.len() - 4;
+            let crc = crc32_ieee(&forged[..end]);
+            forged[end..].copy_from_slice(&crc.to_be_bytes());
+            assert!(VesperWorld::decode_save(&forged, 1).is_err());
+        }
+    }
+    assert_eq!(w.tile(x, y), 0);
+    assert_eq!(w.roots_frame(100), [0; 28]);
+    assert!(!w.mine_material(x, y));
+    assert_eq!(w.roots_frame(5)[9].to_be_bytes(), expected);
+}
+
+#[test]
+fn regional_stock_requires_claiming_each_seal_and_harvesting_a_real_bed() {
+    let mut w = world(541, Size::Tiny, Blight::Convergence);
+    quarry(&mut w);
+    command(&mut w, 99);
+    walk(&mut w, 85);
+    duel(&mut w, 7);
+    reopen(&mut w);
+    assert_eq!(w.wild_frame()[22], 9);
+    cut_stock(w.clone(), 85, 1, 1, 0);
+    cut_stock(w.clone(), 89, 2, 0, 0);
+    walk(&mut w, 89);
+    duel(&mut w, 8);
+    reopen(&mut w);
+    assert_eq!(w.wild_frame()[22], 9);
+    cut_stock(w.clone(), 89, 2, 0, 1);
+    walk(&mut w, 87);
+    assert!(w.weather_is_rain(87));
+    assert_eq!(
+        w.local_blight(87, w.foot().1),
+        Some((Blight::GildedRot, true))
+    );
+    cut_stock(w, 87, 2, 1, 1);
+}
+
 #[test]
 fn natural_stone_and_soil_host_their_own_colonies_before_the_chime() {
     let mut w = world(541, Size::Tiny, Blight::Convergence);
     wait(&mut w, 30);
     for (x, kind) in [(89, 2), (85, 1)] {
-        walk(&mut w, x);
-        if kind == 1 {
-            for _ in 0..8 {
-                let y = w.foot().1;
-                if w.tile(x, y) == crate::vesper_world::TILE_STONE {
-                    break;
-                }
-                dig(&mut w, x, y);
-                wait(&mut w, 50);
-            }
-        }
-        wait(&mut w, 660);
-        let y = w.foot().1;
-        let page = w.roots_frame(100);
-        assert_eq!(&page[..3], &[0x4352_4231, kind, 0]);
-        assert!((1..=7).contains(&page[3]));
-        let caps = &page[4..4 + page[3] as usize * 3];
-        assert!(caps.chunks_exact(3).any(|c| c[..2] == [x, y] && c[2] >= 8));
-        assert!(caps
-            .chunks_exact(3)
-            .all(|c| w.local_blight(c[0], c[1]).unwrap().0 as i32 == kind));
+        let y = mature(&mut w, x, kind);
         assert_eq!(w.wild_frame()[11], 0);
         assert_eq!(w.wild.tools, 0);
         let mut harvest = w.clone();
@@ -363,6 +453,7 @@ fn natural_stone_and_soil_host_their_own_colonies_before_the_chime() {
         dig(&mut harvest, x, y);
         assert_eq!(harvest.inventory[tile], w.inventory[tile] + 1);
         reopen(&mut harvest);
+        assert_eq!(harvest.roots_frame(5)[9], 0);
         assert_eq!(harvest.roots_frame(100), [0; 28]);
         assert_eq!(harvest.tile(x, y), 0);
     }

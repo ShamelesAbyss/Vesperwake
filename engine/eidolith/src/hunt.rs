@@ -375,6 +375,11 @@ impl VesperWorld {
         {
             p[23] = h.count() as i32;
             p[24] = h.blight() as i32;
+            // Regional harvests are earned in birthbound worlds only. Idle
+            // bit 3 leaves the receipt above bit 4 and duel Y untouched.
+            if h.is_native() && (h.has(Boss::HollowChoir) || h.has(Boss::HoneySaint)) {
+                p[22] |= 1 << 3;
+            }
             if h.ending().is_some() {
                 // Idle WLD1 only. This is derived display metadata. Keep
                 // the durable tool mask and the active duel's Y untouched.
@@ -561,8 +566,21 @@ impl VesperWorld {
     }
     fn chip(&mut self, x: i32, y: i32) -> bool {
         let t = self.tile(x, y) as usize;
-        if !self.can_chip(x, y) || !self.change_tile(x, y, 0) {
+        if !self.can_chip(x, y) {
             return false;
+        }
+        // A native wild cut can take a ripe cap just like held mining. Keep
+        // legacy digs unchanged and leave protected ore to the full tool path.
+        let ripe = if self.wild.history.as_ref().is_some_and(History::is_native) {
+            self.ripe_cap(x, y)
+        } else {
+            None
+        };
+        if !self.change_tile(x, y, 0) {
+            return false;
+        }
+        if let Some(cap) = ripe {
+            self.reap_cap(x, y, cap);
         }
         self.inventory[t] += 1;
         self.cancel_mining();

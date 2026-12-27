@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 //! One living seam under observation. The native frontier owns germination,
-//! propagation and harvest. Only lamps, excavations and earned health persist.
+//! propagation and harvest. Lamps, excavations, stock and earned health persist.
 //! A reopen or leaving the bed for another expedition starts fresh growth.
 use super::*;
 use crate::{
@@ -181,34 +181,41 @@ impl VesperWorld {
             .map_or([0; 28], |b| b.page)
     }
 
-    // Validate against the very same cap as the ordinary tool check. No
-    // extra command, material, unlimited inventory grant or history flag.
-    pub(crate) fn ripe_cap(&self, x: i32, y: i32) -> Option<Ground> {
+    // Capture contested status before the normal mining commit changes the
+    // substrate. No payout unless the tool actually removes that tile.
+    pub(crate) fn ripe_cap(&self, x: i32, y: i32) -> Option<(Ground, bool)> {
         let b = self.wild.bed.as_ref()?;
         if b.y != y
             || !self.reachable(x, y)
             || self.wild.hunt.is_some()
-            || self.local_blight(x, y)?.0 != b.kind
             || b.field.level(x, self.absolute(y))? < 8
         {
             return None;
         }
-        self.bed_ground(x, y, false)
+        let (kind, contested) = self.local_blight(x, y)?;
+        if kind != b.kind {
+            return None;
+        }
+        Some((self.bed_ground(x, y, false)?, contested))
     }
-    pub(crate) fn reap_cap(&mut self, x: i32, y: i32, g: Ground) {
+    pub(crate) fn reap_cap(&mut self, x: i32, y: i32, (g, contested): (Ground, bool)) {
         let row = self.absolute(y);
         let Some(b) = self.wild.bed.as_mut() else {
             return;
         };
         let late = b.page[2] != 0;
-        match b.field.harvest(x, row, g) {
-            Some(Blight::Nullbloom) => {
+        let Some(kind) = b.field.harvest(x, row, g) else {
+            return;
+        };
+        match kind {
+            Blight::Nullbloom => {
                 self.wild.action.ward = self.wild.action.ward.max(if late { 480 } else { 240 })
             }
-            Some(Blight::GildedRot) if self.roots.hearth.hp > 0 => {
+            Blight::GildedRot if self.roots.hearth.hp > 0 => {
                 self.roots.hearth.hp = (self.roots.hearth.hp + if late { 16 } else { 8 }).min(100)
             }
-            _ => {}
+            _ => return,
         }
+        self.harvest_relic_stock(kind, contested);
     }
 }

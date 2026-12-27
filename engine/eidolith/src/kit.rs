@@ -194,8 +194,19 @@ impl Kit {
         let Some(h) = w.wild.history.as_ref() else {
             return false;
         };
-        if h.identity() != crate::wild::identity(key) || h.age() != Age::Ascension {
+        if h.identity() != crate::wild::identity(key) {
             return false;
+        }
+        // A native seal lets the player gather its own stock ahead of the
+        // Sundering. Ores, the forge and all its patterns still require it.
+        if h.age() == Age::Awakening {
+            return h.is_native()
+                && w.wild.tools == 1
+                && self.seams.is_empty()
+                && self.stock[..2] == [0, 0]
+                && !self.has(20)
+                && (self.stock[2] == 0 || h.has(Boss::HollowChoir))
+                && (self.stock[3] == 0 || h.has(Boss::HoneySaint));
         }
         let mut s = Stock {
             crystal: 5,
@@ -442,6 +453,30 @@ impl Kit {
 }
 
 impl VesperWorld {
+    pub(crate) fn harvest_relic_stock(&mut self, kind: Blight, contested: bool) {
+        let Some(h) = self.wild.history.as_ref() else {
+            return;
+        };
+        if !h.is_native() || self.wild.tools & 1 == 0 || !h.blight().includes(kind) {
+            return;
+        }
+        let choir = h.has(Boss::HollowChoir);
+        let saint = h.has(Boss::HoneySaint);
+        let both = contested && h.blight() == Blight::Convergence && choir && saint;
+        let stock = &mut self.roots.kit.stock;
+        let before = *stock;
+        if choir && (kind == Blight::Nullbloom || both) {
+            stock[2] = (stock[2] + 1).min(5);
+        }
+        if saint && (kind == Blight::GildedRot || both) {
+            stock[3] = (stock[3] + 1).min(5);
+        }
+        if *stock != before {
+            self.roots.active = true;
+            self.roots.serial = self.roots.serial.wrapping_add(1);
+        }
+    }
+
     fn kit_unlocked(&self, n: u8) -> bool {
         let Some(boss) = trophy(n) else { return true };
         self.continental_key().is_some_and(|key| {
@@ -822,6 +857,56 @@ impl VesperWorld {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn early_relic_stock_requires_the_correct_native_seal_and_stays_bounded() {
+        use crate::{cataclysm::Difficulty, genesis::Size, worldforge::WorldKey};
+        let key = WorldKey {
+            seed: 541,
+            size: Size::Tiny,
+            id: [26; 16],
+        };
+        let mut w = VesperWorld::begin_forged(key, 1, Default::default()).unwrap();
+        let identity = crate::wild::identity(key);
+        let mut h = History::native(identity, Difficulty::Medium, Blight::Convergence);
+        w.wild.tools = 1;
+        w.wild.history = Some(h.clone());
+        let mut kit = Kit::default();
+        kit.stock[2] = 1;
+        assert!(!kit.valid_for(&w));
+        h.defeat(Boss::HollowChoir).unwrap();
+        w.wild.history = Some(h.clone());
+        assert!(kit.valid_for(&w));
+        kit.stock[3] = 1;
+        assert!(!kit.valid_for(&w));
+        for _ in 0..10 {
+            w.harvest_relic_stock(Blight::GildedRot, true);
+        }
+        assert_eq!(w.roots.kit.stock, [0; 4]);
+        for _ in 0..10 {
+            w.harvest_relic_stock(Blight::Nullbloom, true);
+        }
+        assert_eq!(w.roots.kit.stock, [0, 0, 5, 0]);
+        let mut legacy = History::new(identity, Difficulty::Medium, Blight::Nullbloom);
+        legacy.defeat(Boss::HollowChoir).unwrap();
+        w.wild.history = Some(legacy);
+        assert!(!w.roots.kit.valid_for(&w));
+        h.defeat(Boss::HoneySaint).unwrap();
+        w.wild.history = Some(h);
+        let revision = w.roots.serial;
+        for _ in 0..10 {
+            w.harvest_relic_stock(Blight::Nullbloom, true);
+        }
+        assert_eq!(w.roots.serial, revision.wrapping_add(5));
+        assert_eq!(w.roots.kit.stock, [0, 0, 5, 5]);
+        assert!(Kit::read(&w.roots.kit.encode()).unwrap().valid_for(&w));
+        assert_eq!(w.kit_need(22).0, 11);
+        kit.stock[0] = 1;
+        kit.seams.insert((1, 2));
+        assert!(!Kit::read(&kit.encode()).unwrap().valid_for(&w));
+        kit.stock[3] = 6;
+        assert!(Kit::read(&kit.encode()).is_err());
+    }
 
     #[test]
     fn convergence_replays_both_relic_patterns_against_one_seam_inventory() {
