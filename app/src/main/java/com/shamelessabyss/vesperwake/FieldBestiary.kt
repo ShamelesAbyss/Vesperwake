@@ -165,8 +165,8 @@ internal class FieldBestiary(private val host:Activity,report:FieldReading?,road
             val motion=ValueAnimator.areAnimatorsEnabled() && !ControlStore(host).read().reduceWeatherMotion
             sheet.addView(StudyPlate(host,clip,study.medium,motion),LayoutParams(-1,dp(112)))
         }
-        val number=if(studies.size==1)"" else "   ·   ${index+1} of ${studies.size}"
-        val scope=if(readingAlbum)"Album   ·   "+study.medium else study.medium+" study"
+        val number=if(studies.size==1)"" else "   ·   ${index+1}\u00a0of\u00a0${studies.size}"
+        val scope=if(readingAlbum)study.medium else study.medium+" study"
         sheet.addView(label(scope+number).apply {
             gravity=Gravity.CENTER
             setTextColor(FieldworkSkin.seaGlass)
