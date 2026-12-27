@@ -1012,7 +1012,11 @@ impl VesperWorld {
                 // The Star Mantle widens the perfect escape interval from
                 // one third to half a second, including on old victories.
                 let window = if self.keeps(Boss::StarWarden) { 30 } else { 20 };
-                let parry = !avoided && self.wild.action.guard >= 13;
+                // An accurately timed Wire Sword strike sets up a riposte
+                // during either half of this warning's live guard window.
+                let prepared = a.tactics.wire_open && self.roots.kit.wire_sword();
+                let guard_threshold = if prepared { 1 } else { 13 };
+                let parry = !avoided && self.wild.action.guard >= guard_threshold;
                 let unguarded_exit =
                     avoided && self.wild.action.guard == 0 && self.wild.action.ward == 0;
                 let dodge = parry
