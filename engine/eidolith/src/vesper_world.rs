@@ -1122,7 +1122,13 @@ impl VesperWorld {
         self.mining_x = x;
         self.mining_y = y;
         self.mining_tile = t;
-        self.mining_progress += 1;
+        // Credit only the strokes made under the working pithead. Neither
+        // completing it late nor moving inside discounts earlier work.
+        let assisted = session_id == self.world_session_id
+            && event_id > self.last_edit_event_id
+            && !self.qa_force_reject_edits
+            && self.pithead_assists(x, y, mat);
+        self.mining_progress += 1 + i32::from(assisted);
         if self.mining_progress < need {
             return MINE_WORKING;
         }

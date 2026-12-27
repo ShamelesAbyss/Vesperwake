@@ -4,6 +4,7 @@
 use super::VesperWorld;
 use crate::vesper_world::{TILE_EARTH, TILE_LUMEN, TILE_MOSS, TILE_STONE};
 
+mod pithead;
 mod twin_lamps;
 
 const REFUGES: [usize; 4] = [0, 3, 4, 8];
@@ -86,6 +87,7 @@ impl VesperWorld {
                             TILE_MOSS | TILE_EARTH | TILE_STONE
                         )
                 }
+                7 => seen && self.pithead_braced(x, height - offset),
                 _ if REFUGES.contains(&i) => {
                     // A real, designated and intact cabin flies its household bar.
                     // A lost roof, dismantled wall or moved home must cancel it.
@@ -156,6 +158,8 @@ impl VesperWorld {
     }
 }
 
+#[cfg(test)]
+mod hike;
 #[cfg(test)]
 mod mason;
 
