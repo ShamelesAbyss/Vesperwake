@@ -3,6 +3,7 @@
 #include "eidolith_karst.hpp"
 #include "eidolith_summits.hpp"
 #include "eidolith_underways.hpp"
+#include "eidolith_horizon.hpp"
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -12,6 +13,12 @@ namespace eidolith::lumen {
 // The immutable camera, weather and time come from the currently displayed field.
 constexpr unsigned kVistaCommand=11;
 constexpr unsigned kVistaBudget=800;
+constexpr unsigned kVistaMaximum=8192;
+// Per command, including both viewport rejects and geometry deferred as
+// whole optional groups. The two command counts are independent during fades.
+struct VistaStats {
+    unsigned attempted=0, emitted=0, dropped=0, deferred=0, culled=0;
+};
 namespace vitrial {
 using Ink=std::uint32_t;
 inline unsigned mix(unsigned n) noexcept {
@@ -42,15 +49,36 @@ template<class Q> struct Sky {
     float opacity=1.f;
     float sun=1.f;
     Ink haze=0;
+    unsigned limit=kVistaBudget;
+    unsigned region=0,quality=0;
+    unsigned dropped=0,deferred=0,culled=0;
+
+    // Rewind the write cursor if an optional object did not fit. Mapped
+    // instance memory is write-only, with no reads or per-object scratch
+    // buffers. The abandoned tail is never included in the draw.
+    template<class Draw> void group(Draw draw) noexcept {
+        const auto start=count,prior=dropped;
+        draw();
+        if(dropped!=prior) {
+            deferred+=count-start+dropped-prior;
+            count=start;
+            dropped=prior;
+        }
+    }
     Ink wet(Ink dry,Ink rain) const noexcept {return blend(dry,rain,storm);}
     Ink lit(Ink night,Ink noon) const noexcept {return blend(night,noon,sun);}
     void wash(float l,float top,float r,float bottom,Ink a,Ink b) noexcept {
-        if(l>=w || top>=h || r<=0 || bottom<=0 || count>=kVistaBudget)return;
+        if(l>=w || top>=h || r<1 || bottom<1 || l>=r || top>=bottom) {++culled;return;}
         l=std::floor(l); top=std::floor(top); r=std::floor(r); bottom=std::floor(bottom);
-        if(r<=l || bottom<=top || r<=0 || bottom<=0)return;
-        dst[count++]={l,top,r,bottom,0,0,0,0,
-            channel(a,16),channel(a,8),channel(a,0),channel(a,24)*opacity,
-            channel(b,16),channel(b,8),channel(b,0),channel(b,24)*opacity,0u};
+        if(r<=l || bottom<=top) {++culled;return;}
+        if(count>=limit) {++dropped;return;}
+        const float red=channel(a,16),green=channel(a,8),blue=channel(a,0),alpha=channel(a,24)*opacity;
+        if(a==b) {
+            dst[count++]={l,top,r,bottom,0,0,0,0,red,green,blue,alpha,red,green,blue,alpha,0u};
+        } else {
+            dst[count++]={l,top,r,bottom,0,0,0,0,red,green,blue,alpha,
+                channel(b,16),channel(b,8),channel(b,0),channel(b,24)*opacity,0u};
+        }
     }
     void bar(float l,float top,float r,float bottom,Ink c) noexcept {
         wash(l,top,r,bottom,c,c);
@@ -91,6 +119,14 @@ template<class Q> struct Sky {
                 const float row=y+(i==0?-7.f:i==1?5.f:6.f)*unit;
                 bar(x-(31-i*4)*unit,row,x+(23+i*3)*unit,row+unit,i==2?0x86eb85ac:0x89a6ffff);
             }
+        }
+        if(quality) {
+            // The existing moon is part of the guaranteed low sky. The
+            // rest of the original scene still owns all unused low slots.
+            const auto cap=limit;
+            limit=count+(cap-kVistaBudget);
+            horizon::beyond(*this);
+            limit=cap;
         }
     }
     void wind() noexcept {
@@ -339,24 +375,26 @@ template<class Q> struct Sky {
     // Two narrow banks of scattered light in the middle distance.
     // The integer band, tint and wind phase survive a camera reversal.
     void vapor(unsigned style) noexcept {
-        if(!haze || style>=9 || count+14>=kVistaBudget)return;
-        const float span=std::max(w*.24f,u*10.f);
-        const float shift=eye*.135f*u/span-.072f*std::sin(2*t);
-        const int first=int(std::floor(shift));
-        const auto tone=wet(haze,blend(haze,0x00adcaeb,.58f));
-        for(int i=-1;i<=5;i++) {
-            const unsigned key=mix(seed^unsigned(first+i));
-            const float phase=2*t+float(key%23);
-            // Shared endpoints seal one-pixel cracks under a fractional
-            // camera. Move the bank as a whole while its depth breathes.
-            const float left=(first+i-shift)*span;
-            const float right=(first+i+1-shift)*span;
-            const float y=base-u*(2.58f+(key%5)*.067f+.13f*std::cos(phase));
-            const float depth=u*(.94f+.04f*(key%7)+.34f*storm);
-            const Ink crown=tone|(Ink(26+storm*16)<<24);
-            wash(left,y-depth,right,y,tone,crown);
-            wash(left,y,right,y+depth*.64f,crown,tone);
-        }
+        if(!haze || style>=9)return;
+        group([&] {
+            const float span=std::max(w*.24f,u*10.f);
+            const float shift=eye*.135f*u/span-.072f*std::sin(2*t);
+            const int first=int(std::floor(shift));
+            const auto tone=wet(haze,blend(haze,0x00adcaeb,.58f));
+            for(int i=-1;i<=5;i++) {
+                const unsigned key=mix(seed^unsigned(first+i));
+                const float phase=2*t+float(key%23);
+                // Shared endpoints seal one-pixel cracks under a fractional
+                // camera. Move the bank as a whole while its depth breathes.
+                const float left=(first+i-shift)*span;
+                const float right=(first+i+1-shift)*span;
+                const float y=base-u*(2.58f+(key%5)*.067f+.13f*std::cos(phase));
+                const float depth=u*(.94f+.04f*(key%7)+.34f*storm);
+                const Ink crown=tone|(Ink(26+storm*16)<<24);
+                wash(left,y-depth,right,y,tone,crown);
+                wash(left,y,right,y+depth*.64f,crown,tone);
+            }
+        });
     }
     void sea(bool trench) noexcept {
         // Sun shafts and headlands recede behind the real coast. The low
@@ -377,7 +415,7 @@ template<class Q> struct Sky {
         wash(0,water,w,h,trench?0xff284968:0xff276d86,trench?0xff0d142e:0xff161c3a);
         // Luminous, broken reflection beneath the shared celestial disc.
         // Reserve the full ribbon or omit it under pressure.
-        if(haze && count+12<kVistaBudget) {
+        if(haze)group([&] {
             const float width=std::min(u*3.7f,w*.18f);
             const Ink reflection=blend(haze,lit(0x009ed9ee,0x00ffe7ac),.8f);
             for(unsigned i=0;i<12;i++) {
@@ -389,7 +427,7 @@ template<class Q> struct Sky {
                 const Ink alpha=Ink((1.f-v)*(102-63*storm));
                 bar(mid-radius,y,mid+radius,y+std::max(1.f,.075f*u),reflection|(alpha<<24));
             }
-        }
+        });
         // Refract the existing twelve slices per shaft, with no extra
         // draw records. Direct light narrows when the cloud bank closes.
         const Ink caustic=haze ? wet(lit(0x0069a4d8,0x0096edda),0x006896c4) : 0x0073d3e3;
@@ -579,7 +617,8 @@ template<class Q> struct Sky {
 } // namespace vitrial
 
 template<class Q> unsigned drawVitrial(const Q& q,Q* dst,unsigned room,float width,float height,
-                                      karst::Exposure field={}) noexcept {
+                                      karst::Exposure field={},VistaStats* stats=nullptr) noexcept {
+    if(stats)*stats={};
     const float data[]={q.x0,q.y0,q.x1,q.y1,q.u0,q.v0,q.u1,q.v1,q.tr,q.bg,q.ba,width,height};
     for(float f:data) if(!std::isfinite(f)||std::abs(f)>20000000.f)return 0;
     if(!dst||q.flags!=kVistaCommand||q.ba!=1||room<kVistaBudget||
@@ -611,6 +650,9 @@ template<class Q> unsigned drawVitrial(const Q& q,Q* dst,unsigned room,float wid
     // Inverse coverage in the reserved word 13. A legacy command is fully opaque.
     view.opacity=1.f-q.bg;
     const auto style=unsigned(q.u1);
+    view.region=style;
+    view.limit=std::min(room,kVistaMaximum);
+    view.quality=view.limit>=8192 ? 4 : view.limit>=4096 ? 3 : view.limit>=2048 ? 2 : view.limit>=1600 ? 1 : 0;
     if(style>=9 && style<=15) underways::draw(view,style,q.tr);
     else if(style==4) summits::peaks(view);
     else if(style==5) summits::mesa(view);
@@ -619,8 +661,11 @@ template<class Q> unsigned drawVitrial(const Q& q,Q* dst,unsigned room,float wid
     else if(style==20) summits::frontier(view,q.tr);
     else view.draw(style);
     view.vapor(style);
-    if (view.count<kVistaBudget)
-        karst::galleries(view,vitrial::mix,field,q.x1,style,kVistaBudget-1u-view.count);
+    if(view.limit>view.count)
+        karst::galleries(view,vitrial::mix,field,q.x1,style,view.limit-1u-view.count,view.quality!=0);
+    if(view.quality)horizon::nearby(view,q.tr);
+    if(stats)*stats={view.count+view.dropped+view.deferred+view.culled,view.count,
+                     view.dropped,view.deferred,view.culled};
     return view.count;
 }
 } // namespace eidolith::lumen
