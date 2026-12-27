@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 #pragma once
 
+#include "eidolith_cellars.hpp"
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -275,6 +276,9 @@ template<class S> void draw(S& s,unsigned style,float cameraY) noexcept {
         s.wash(x,bank,x+step,s.h,a.stone,a.shadow);
         if(key%7==0) s.bar(x,roof-d*.11f,x+step,roof,a.border);
     }
+    // The city lies behind the near bed, great arches and real cave air.
+    // The legacy 800-quad path retains its exact command stream.
+    if(s.quality)cellars::draw(s,a,d,vertical);
     const float rib=std::max(s.w/16,2.1f*d);
     const float slide=s.eye*.18f*d/rib;
     const int spine=int(std::floor(slide));

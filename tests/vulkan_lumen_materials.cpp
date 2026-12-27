@@ -471,7 +471,7 @@ void verifySkyline(const uint8_t* data) {
 // shipped Vulkan pipeline on the CPU. It does not measure gameplay FPS or
 // substitute for an Android capture. Each panorama uses a full 640x580
 // camera, with only its upper 336 rows selected for the comparison.
-int vistaTier(const char* tier,const char* path,bool caves) {
+int vistaTier(const char* tier,const char* path,bool caves,int atlas=-1,int variant=0) {
     using namespace eidolith::lumen;
     const unsigned cap=!std::strcmp(tier,"800")?800:!std::strcmp(tier,"1600")?1600:
         !std::strcmp(tier,"2048")?2048:!std::strcmp(tier,"4096")?4096:
@@ -481,18 +481,32 @@ int vistaTier(const char* tier,const char* path,bool caves) {
     using Sheet=Probe<2*wide,2*tall,(kVistaMaximum+1)*4>;
     constexpr unsigned upper[]={0xff473662,0xff173059,0xff195288,0xff873e60};
     constexpr unsigned lower[]={0xffffc572,0xff95d8b5,0xffadf1f3,0xffffb757};
+    // Two seeds separated by 85 keep the skyline's site projection fixed.
+    // The third pass is the first seed at night in a heavy storm.
+    constexpr unsigned otherSky[]={0xff282048,0xff274977,0xff100d2b,0xff125378};
+    constexpr unsigned otherLand[]={0xffd39386,0xffa1e2dc,0xff37698a,0xff89f1e3};
+    constexpr unsigned dusk[]={0xffb76c74,0xff567993,0xff476494,0xffb75656};
+    constexpr unsigned otherDusk[]={0xffd39386,0xffa370a5,0xff37698a,0xff485aa2};
+    constexpr int otherStyles[]={0,1,7,8};
+    const bool storm=variant==2;
+    const float seed=variant==1?223.f:138.f;
+    const float day=storm?.12f:.65f,rain=storm?.85f:.1f;
     Fixture fixture;
     fixture.quads.clear();
     std::vector<Quad> rows(cap);
     for(int i=0;i<4;++i) {
         using vitrial::channel;
-        const auto a=vitrial::blend(upper[i],0xff171d3e,.1f);
-        const auto b=vitrial::blend(lower[i],0xff8faabb,.1f);
+        const auto region=atlas==1?otherStyles[i]:(caves?10:2)+i;
+        const bool enclosed=atlas==1 && (region==0 || region==7);
+        const auto clearSky=atlas==1?otherSky[i]:upper[i];
+        const auto noon=atlas==1?otherLand[i]:lower[i];
+        const auto land=storm?(atlas==1?otherDusk[i]:dusk[i]):noon;
+        const auto a=enclosed?clearSky:vitrial::blend(storm?0xff090f30:clearSky,0xff171d3e,rain);
+        const auto b=enclosed?land:vitrial::blend(land,0xff8faabb,rain);
         const float x=float(wide*(i%2)),y=float(tall*(i/2));
         fixture.quads.push_back({x,y,x+wide,y+327,0,0,0,0,channel(a,16),channel(a,8),channel(a,0),1,
                                  channel(b,16),channel(b,8),channel(b,0),1,0});
-        const int region=(caves?10:2)+i;
-        const Quad cmd{121,327,20,145,.65f,0,float(region),138,0,.87f,.68f,.74f,.1f,0,1,1,kVistaCommand};
+        const Quad cmd{121,327,20,145,day,0,float(region),seed,0,.87f,.68f,.74f,rain,0,1,1,kVistaCommand};
         VistaStats stats{};
         const auto count=drawVitrial(cmd,rows.data(),cap,wide,580,{},&stats);
         if(!count || count>cap || count!=stats.emitted || stats.dropped || stats.deferred)
@@ -539,13 +553,20 @@ int vistaTier(const char* tier,const char* path,bool caves) {
         file.write(reinterpret_cast<const char*>(row.data()),row.size());
     }
     file.close();
-    std::printf("LUMEN_VISTA_CAPTURE cap %u seed 138 eye 121 tick 145 day .65 rain .1 "
-                "instances %u draws 1 RGB digest %08x\n",cap,probe.submitted,digest);
+    std::printf("LUMEN_VISTA_CAPTURE cap %u seed %.0f eye 121 tick 145 day %.2f rain %.2f "
+                "instances %u draws 1 RGB digest %08x\n",cap,seed,day,rain,probe.submitted,digest);
     return 0;
 }
 } // namespace
 
 int main(int argc,char** argv) try {
+    if(argc==6 && !std::strcmp(argv[1],"--horizon")) {
+        const int atlas=!std::strcmp(argv[4],"inland")?0:!std::strcmp(argv[4],"outer")?1:-1;
+        const int variant=!std::strcmp(argv[5],"first")?0:!std::strcmp(argv[5],"second")?1:
+                          !std::strcmp(argv[5],"storm")?2:-1;
+        if(atlas<0 || variant<0)throw std::runtime_error("--horizon CAP output.ppm inland|outer first|second|storm");
+        return vistaTier(argv[2],argv[3],false,atlas,variant);
+    }
     if((argc==4 || (argc==5 && !std::strcmp(argv[4],"--grotto"))) && !std::strcmp(argv[1],"--vista-tier"))
         return vistaTier(argv[2],argv[3],argc==5);
     Fixture fixture;

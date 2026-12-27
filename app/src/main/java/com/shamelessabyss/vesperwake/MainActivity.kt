@@ -3484,6 +3484,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private var rootsTab=0
     private val rootsScratch=IntArray(28)
     private val sitePage=SitePage()
+    private val horizonWindow=HorizonWindow()
     private val deckWindow=DeckWindow()
     private val groveWindow=com.shamelessabyss.vesperwake.core.GroveWindow()
     private val groveKey=IntArray(28)
@@ -3603,7 +3604,12 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         val ember=if(BuildConfig.NIGHTFALL && wild!=null && wild[14]==3 &&
             rt.waterRoad(sid,EmberWindow.PAGE,0,RootsPanel.QUERY,rootsScratch)==0)
             EmberWindow.read(rootsScratch,wild) else null
-        val next=WaterRoad(roadBuffer.copyOf(),sid,wild?.copyOf(),panel,sites,ember)
+        val marks=if(sites==null)emptyList() else world?.let { g ->
+            horizonWindow.sample(sid,g.clockTicks,floor(g.x).toInt(),g.terrainEpoch,sites.mask) { out ->
+                rt.waterRoad(sid,HorizonWindow.PAGE,0,RootsPanel.QUERY,out)==0
+            }
+        }.orEmpty()
+        val next=WaterRoad(roadBuffer.copyOf(),sid,wild?.copyOf(),panel,sites,ember,marks)
         world?.let { g -> nightSounds.observe(sid,g.clockTicks,g.x,g.y,previous?.wild,next.wild) }?.let { voice ->
             post { if(active && !menuGate.open && nativeWorldSessionId==sid && hasWindowFocus() && viewportPlaying) {
                 if(isNativeAudioActive()) onNativeSound(voice.nativeId,voice.priority,voice.gain,voice.dx,voice.dy)
@@ -5653,6 +5659,18 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                         cols,terrainCells,strataRef,p.seed,daylight.toFloat(),
                         if(canAnimateField && !weatherMotionReduced) p.clockTicks else 0L)
                 }
+                if(road!=null && road.surfaceVisible(p.y)) {
+                    val markTime=if(canAnimateField && !weatherMotionReduced)p.clockTicks else 0L
+                    val issued=vkBgBatch.attempted
+                    val emitted=vkBgBatch.count
+                    val dropped=vkBgBatch.dropped
+                    RegionalHistory.draw(vkBgBatch,road,mx,my,cx,cy,u,p.left,p.top,cols,rows,
+                        terrainCells,p.geology,p.seed,daylight.toFloat(),p.weather==Weather.RAIN,
+                        markTime,detail?.vista ?: 800,road.landmarks)
+                    LandmarkPaint.draw(vkBgBatch,road.landmarks,mx,my,cx,cy,u,markTime,
+                        daylight.toFloat(),p.weather==Weather.RAIN,detail?.vista ?: 800,road.wheelRunning,p.x)
+                    aion.architecture(vkBgBatch.attempted-issued,vkBgBatch.count-emitted,vkBgBatch.dropped-dropped)
+                } else aion.architecture(-1,0,0)
                 p.road?.horizon(vkBgBatch,mx,my,cx,cy,u,if(canAnimateField && !weatherMotionReduced)p.clockTicks else 0L,skyDrawn=true)
                 p.road?.verge(vkBgBatch,skyTransit,mx,my,cx,cy,u,p.left,p.top,cols,rows,terrainCells,p.seed,if(canAnimateField && !weatherMotionReduced)p.clockTicks else 0L,detail?.mist ?: 2)
                 p.road?.scenery?.canopy(vkBgBatch,mx,my,cx,cy,u,if(canAnimateField && !weatherMotionReduced)p.clockTicks else 0L)

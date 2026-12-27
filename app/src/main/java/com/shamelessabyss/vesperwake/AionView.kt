@@ -21,6 +21,13 @@ internal class AionView(context:Context) {
     private val work=VistaPolicy.LoadWindow(12,3)
     @Volatile private var pressureNote="Waiting for the field"
     @Volatile private var adjustments=0L
+    // One atomic reading across the UI and draw lanes. These are actual
+    // Kotlin quad submissions after distance culling, before native admission.
+    @Volatile private var architectureFrame=-1L
+    fun architecture(attempted:Int,emitted:Int,dropped:Int) {
+        architectureFrame=if(attempted !in 0..65535 || emitted !in 0..attempted || dropped !in 0..attempted-emitted) -1L
+            else (attempted.toLong() shl 32) or (emitted.toLong() shl 16) or dropped.toLong()
+    }
     fun callback(us:Long,hz:Int)=cadence.observe(us,hz)
     fun worldWork(totalNs:Long)=work.observe(totalNs/1000,60)
     private var previousPresented=0L
@@ -196,6 +203,14 @@ internal class AionView(context:Context) {
             append("\n${n("skies")} skies · ${n("emitted")} emitted of ${n("attempted")} attempted")
             append("\n${n("culled")} offscreen · ${n("deferred")} deferred · ${n("dropped")} dropped")
             append("\nPeak emitted ${n("peak_emitted")} · peak attempts ${n("peak_attempted")}")
+            val skyline=architectureFrame
+            if(skyline>=0L) {
+                val issued=skyline ushr 32
+                val drawn=(skyline ushr 16) and 65535L
+                val refused=skyline and 65535L
+                append("\nRegional structures and flags · last scene batch")
+                append("\n$drawn of $issued quads · $refused dropped by the scene batch")
+            }
             append("\nInstances · terrain ${n("terrain")} · trees ${n("trees")} · wildlife ${n("creatures")}")
             append("\nOther scenery ${n("other_scenery")} · foreground ${n("foreground")}")
             append("\n${n("instances")} / ${n("slot_instances")} instances · ${n("draw_calls")} Vulkan draw")

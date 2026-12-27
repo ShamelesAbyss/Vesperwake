@@ -178,9 +178,9 @@ internal object NightWaypointChecks {
         val report=RootsPanel(1,IntArray(28),IntArray(0),IntArray(0),river)
         val packet=IntArray(28).apply {this[27]=0x54524c31;this[10]=5}
         val empty=SiteSurvey(0,null,emptyList())
-        fun see(t:Long,x:Int,y:Int,sites:SiteSurvey=empty,sid:Long=3,source:Long=sid) {
+        fun see(t:Long,x:Int,y:Int,sites:SiteSurvey=empty,sid:Long=3,source:Long=sid,marks:List<HorizonMark> = emptyList()) {
             chart.observe(sid,t,x+.25,y+.25,1,x-13,y-8,27,17,cells,null,null,null,null,emptyList(),
-                null,WaterRoad(packet,source,scenery=report,sites=sites),Biome.LANTERNFEN,24f,16f)
+                null,WaterRoad(packet,source,scenery=report,sites=sites,landmarks=marks),Biome.LANTERNFEN,24f,16f)
         }
         see(1,-14288,0)
         check(chart.notes===empty && chart.sites.isEmpty())
@@ -223,6 +223,19 @@ internal object NightWaypointChecks {
         see(1,2,1,sid=4,source=3)
         check(chart.clue==null && chart.notes==null && chart.guidance==null)
         check("River guide" !in chart.clueText(SiteClue.WHEEL))
+        val flag=HorizonMark(1,103,11,4,false,false,0)
+        see(2,15,0,sid=4,marks=listOf(flag))
+        val sig=checkNotNull(chart.notes)
+        check(chart.followClue(sig,SiteClue.VAULT))
+        check(chart.clueBearing=="Flag E" && chart.guidance==null && chart.sites.isEmpty())
+        check("visible to the east" in chart.clueText(SiteClue.VAULT))
+        check("103" !in chart.clueText(SiteClue.VAULT))
+        see(3,103,0,sid=4,marks=listOf(flag))
+        check(chart.clueBearing=="Shaft below")
+        see(4,109,0,sid=4,marks=listOf(flag))
+        check(chart.clueBearing=="Flag W" && "close to the west" in chart.clueText(SiteClue.VAULT))
+        see(5,109,0,sid=5,source=4,marks=listOf(flag))
+        check(chart.pennant(SiteClue.VAULT)==null && chart.guidance==null)
         check(!chart.followClue(outside,SiteClue.SEAM))
         println("FIELD_LEADS_PASS nine terrain clues, redacted map, River directions, arrival, stale reports, upper shelves and furnace")
     }

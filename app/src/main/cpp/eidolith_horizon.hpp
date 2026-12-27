@@ -180,7 +180,7 @@ template<class S> void palace(S& s,SkyPaint a,float x,float foot,float d,unsigne
 
 // Near a weathered span the deck stops short of a missing keystone. The
 // broken side leaves open sky all the way to the actual distant foothills.
-template<class S> void aqueduct(S& s,SkyPaint a,float d) noexcept {
+template<class S,class Pier> void aqueduct(S& s,SkyPaint a,float d,Pier pier) noexcept {
     const float span=std::max(s.w/7.2f,d*6.65f);
     const Drift road(.015*s.eye+double(s.seed%85)/85.,s.w,span);
     const float deck=s.base-7.25f*d;
@@ -188,6 +188,10 @@ template<class S> void aqueduct(S& s,SkyPaint a,float d) noexcept {
     for(int i=0;i<=8;++i) {
         const unsigned k=unsigned(road.first+i);
         const float left=road.edge(i,span);
+        // A gate can still overhang the viewport when its anchor and
+        // the following arch have just gone off the right-hand edge.
+        if(((k+s.seed)&3u)==2 && left+3*d>0 && left-3*d<s.w)
+            s.group([&] {pier(left,deck,k);});
         if(left>=s.w)continue;
         const unsigned key=grain(k^s.seed);
         const bool broken=((k+s.seed)&3u)==0;
@@ -310,8 +314,401 @@ template<class S> void belfry(S& s,SkyPaint a,float x,float deck,float d,bool co
     }
 }
 
+// These distant trades have no gameplay coordinates, discovery emblems
+// or invented occupants. Work in eighths of a skyline tile, positive up
+// from the terrace. One atomic group includes the supporting terrain.
+template<class S> struct Rooftops {
+    S& s;
+    SkyPaint a;
+    float x,deck,p;
+    unsigned key;
+
+    void block(float left,float foot,float width,float height,Ink ink) const noexcept {
+        s.bar(x+left*p,deck-(foot+height)*p,x+(left+width)*p,deck-foot*p,ink);
+    }
+    void bay(float mid,float foot,float r,float height) const noexcept {
+        const auto lamp=s.lit(a.glow,tone(a.glow,177));
+        block(mid-r-1,foot-1,r*2+2,height+2,a.lee);
+        s.wash(x+(mid-r)*p,deck-(foot+height)*p,x+(mid+r)*p,deck-foot*p,lamp,a.rim);
+        if(r>1.5f)block(mid-.5f,foot,1,height,a.lee);
+    }
+    void pennant(float mid,float foot,Ink dye) const noexcept {
+        block(mid-.5f,foot,1,9,a.rim);
+        const float gust=(.65f+s.storm)*std::sin(4*s.t+float(key%11));
+        for(int i=0;i<7;++i) {
+            const float y=foot+4+gust*i/6+.8f*std::sin(s.t*3+i);
+            block(mid+i,y+i*.25f,1,4-i*.33f,i==0?a.glow:dye);
+        }
+    }
+    // The lower walking surface carries the lanterns. The upper rope
+    // sags a little further between the two end posts.
+    void rope(float left,float right,float start,float end,Ink lamp) const noexcept {
+        for(int i=0;i<24;++i) {
+            const float t=(i+.5f)/24.f;
+            const float curve=4*t*(1-t);
+            const float y=start+t*(end-start)-5*curve;
+            const float l=left+(right-left)*(i/24.f);
+            const float width=left+(right-left)*((i+1)/24.f)-l;
+            block(l,y,width,1.7f,a.lee);
+            block(l,y+6-curve,width,1,a.rim);
+            if(i%4==0)block(l,y,1,6,a.bank);
+            if(s.quality>=4 && i%8==4) {
+                const float swing=.85f*std::sin(3*s.t+i);
+                block(l,y-3,1,4,a.lee);
+                block(l+swing-1,y-5,2,3,lamp);
+            }
+        }
+    }
+    void reedHouse(float cx,float height,float r) const noexcept {
+        const Ink thatch=s.wet(s.lit(0xdd9f6b69,0xe1db9359),0xe6856c77);
+        for(int j=-1;j<=1;++j) {
+            const float left=cx+j*(r-2);
+            block(left-1,0,2,height,a.lee);
+            block(left-1,1,1,height-1,a.bank);
+        }
+        block(cx-r-2,height-2,r*2+4,2,a.rim);
+        block(cx-r,height,r*2,10,a.lee);
+        for(int j=-1;j<=1;++j)bay(cx+4*j,height+2,1,6);
+        for(int i=0;i<9;++i) {
+            const float side=r+2-(r-2)*i/8;
+            const float y=height+9+i;
+            block(cx-side,y,2*side,1,a.bank);
+            block(cx-side,y,side*.8f,1,i==0?a.glow:thatch);
+            block(cx+side-1,y,1,1,a.rim);
+        }
+        for(int j=-1;j<=1;j+=2)block(cx+j*3-1,height+17,2,3,a.rim);
+        if(s.quality>=4)for(int j=-7;j<=7;j+=2)
+            block(cx+j,height+8-((key>>(j+7))&1u),1,2,thatch);
+    }
+    void fen(bool mill) const noexcept {
+        const float loft=19.f+((key>>5)&3u);
+        if(!mill) {
+            rope(-16,16,loft,loft+7,0xfffdaf5e);
+            reedHouse(-13,loft,8);
+            reedHouse(14,loft+7,7);
+            return;
+        }
+        reedHouse(7,loft,12);
+        block(-20,loft-2,22,3,a.lee);
+        block(-18,0,2,loft,a.bank);
+        block(-9,0,2,loft,a.lee);
+        // The spokes are cut through. Rain catches the descending buckets.
+        const float mid=loft-3;
+        const Ink wood=s.wet(a.bank,0xff668391);
+        for(int j=-11;j<=11;++j) {
+            const float r=std::sqrt(132.25f-j*j);
+            for(float sign : {-1.f,1.f})
+                block(-13+j,mid+sign*r-1.6f,1,3.2f,j<0?a.rim:a.lee);
+        }
+        for(int j=0;j<8;++j) {
+            const float angle=s.t+j*.78539816f;
+            const float dx=std::cos(angle),dy=std::sin(angle);
+            for(int i=1;i<=11;++i)block(-14+dx*i,mid+dy*i-1,2,2,wood);
+            block(-15+dx*12,mid+dy*12-1,4,2,dy<0?a.rim:a.glow);
+        }
+        block(-15,mid-2,5,5,a.lee);
+        block(-14,mid-1,2,2,a.glow);
+    }
+    void granary() const noexcept {
+        // Wheat barn with a cross-braced gable and a wind vane.
+        // Two banded silos stand in the lee.
+        for(int j=0;j<2;++j) {
+            const float cx=7.f+10*j;
+            const float height=39.f-14*j+((key>>(3*j))&7u);
+            block(cx-5,0,10,height,a.lee);
+            block(cx-5,0,4,height,a.bank);
+            for(int i=5;i<height;i+=7)block(cx-5,i,10,1,a.rim);
+            for(int i=0;i<6;i++) {
+                const int r=7-i;
+                block(cx-r,height+i,r*2,1,a.lee);
+                block(cx-r,height+i,r,1,i<2?a.bank:a.rim);
+            }
+            bay(cx,height-6,1,4);
+        }
+        block(-20,0,23,21,a.lee);
+        block(-20,18,23,2,a.rim);
+        block(-11,18,3,16,a.bank);
+        for(int i=0;i<14;++i) {
+            const float y=20.f+i;
+            block(-23+i,y,28-2*i,1,a.lee);
+            block(-23+i,y,3,1,a.rim);
+            block(2-i,y,2,1,a.bank);
+            if(i<9)for(int side : {-1,1})block(-10+side*i,19+i,2,2,a.bank);
+        }
+        for(int j=-1;j<=1;++j)bay(-9+6*j,10,1.5f,5);
+        bay(-9,23,2,5);
+        pennant(-9,33,0xffd56746);
+    }
+    void canopy(float cx,float floor) const noexcept {
+        // A living bole pierces both the balcony and the crooked hip roof.
+        const Ink moss=s.wet(0xe270a58f,0xe05a909a);
+        block(cx-3,0,6,floor+31,a.lee);
+        block(cx-3,0,1,floor+30,a.rim);
+        for(int i=0;i<4;++i) {
+            const float w=12.f-i*2.6f+((key>>(i+(cx<0?6:10)))&1u);
+            const float y=floor+15+5*i;
+            block(cx-w,y,w*2,4,a.lee);
+            block(cx-w+2,y+4,w*2-4,2,moss);
+        }
+        for(float side : {-1.f,1.f})for(int i=0;i<8;++i) {
+            block(cx-1+side*(2+i),floor-10+i,2,3,a.bank);
+            block(cx-1+side*(2+i),floor+11+i,2,3,a.bank);
+        }
+        block(cx-11,floor-2,22,2,a.lee);
+        block(cx-11,floor,22,1,a.rim);
+        block(cx-7,floor+1,14,9,a.bank);
+        bay(cx,floor+2,2,6);
+        for(int j=0;j<4;++j) {
+            block(cx-10+2*j,floor+9+j*2,20-4*j,2,j==0?moss:a.lee);
+            block(cx-10+2*j,floor+9+j*2,2,2,a.rim);
+        }
+        for(int j : {-9,9}) {
+            block(cx+j,floor+5,1,4,a.lee);
+            block(cx+j-1,floor+4,2,2,a.glow);
+        }
+    }
+    void cloudpine(bool chapel) const noexcept {
+        const float high=22.f+((key>>4)&3u);
+        rope(-17,17,high-7,high,a.glow);
+        canopy(17,high);
+        if(chapel)belfry(s,a,x-12*p,deck,p*6.6f,false);
+        else canopy(-16,high-7);
+    }
+
+    void prism() const noexcept {
+        // Vitrial. Two open tuning forks hold a slow-turning cut stone.
+        const Ink glass=s.wet(0xcd81e7f1,0xcf7a9ece);
+        for(int j=0;j<4;++j) {
+            block(-21+j*2,j*3,42-4*j,3,a.lee);
+            block(-21+j*2,j*3+2,42-4*j,1,a.rim);
+        }
+        for(int side : {-1,1}) {
+            for(int j=0;j<18;++j) {
+                const int cx=side*(11+j*(18-j)/12);
+                const int w=j<12?4:3-(j-12)/2;
+                block(cx-w,12+j*2,2*w,2,a.lee);
+                block(cx-w,12+j*2,w,2,glass);
+                block(cx-w,12+j*2,1,2,a.glow);
+                if(j==6 || j==12)block(cx-w-2,12+2*j,2*w+4,1,a.rim);
+            }
+        }
+        const float phase=(key%23)+s.t*2;
+        const float hover=30+2*std::sin(phase);
+        const float facet=std::sin(phase*1.5f);
+        for(int i=-12;i<=12;++i) {
+            const float radius=1+(12-std::abs(i))*.65f;
+            const float split=radius*(.85f+.62f*facet);
+            block(-radius,hover+i,radius*2,1,i<1?a.bank:glass);
+            block(-radius,hover+i,split,1,i<1?glass:a.glow);
+        }
+        if(s.quality>=4)for(int j=0;j<4;++j) {
+            const float orbit=phase+j*1.57079633f;
+            block(24*std::cos(orbit)-1,hover+16*std::sin(orbit),2,2,a.glow);
+        }
+    }
+    void cloister(float cx,float base,int floors,Ink snow) const noexcept {
+        for(int j=0;j<floors;++j) {
+            const float y=base+j*13;
+            const float half=11.f-2*j;
+            block(cx-half,y,2*half,12,a.lee);
+            block(cx-half,y,2,11,a.bank);
+            for(int i=-1;i<=1;++i)bay(cx+4*i,y+2,1,5);
+            block(cx-half-3,y+8,2*half+6,2,a.bank);
+            for(int i=0;i<4;++i) {
+                const float w=half+3.f-2*i;
+                block(cx-w,y+10+i,2*w,1,snow);
+                block(cx+.5f*w,y+10+i,.5f*w,1,a.rim);
+            }
+            for(int i : {-1,1}) {
+                const float eave=cx+i*(half+3);
+                block(eave-1,y+9,2,3,snow);
+                if(s.quality>=4)block(eave,y+4+i,1,6-i,a.rim);
+            }
+        }
+        const float apex=base+floors*13;
+        for(int i=0;i<6;++i)block(cx-6+i,apex+i,12-2*i,1,i<4?a.bank:snow);
+        block(cx-.5f,apex+5,1,5,a.glow);
+    }
+    void rimepeak(bool pass) const noexcept {
+        // The gallery sits well above the foreground glaciers. On a
+        // lower pass its covered bridge joins two shorter sanctuaries.
+        const Ink snow=s.wet(s.lit(0xff9cc5ed,0xffe5faff),0xffa8bbc8);
+        block(-20,0,40,7,a.lee);
+        block(-21,7,42,2,snow);
+        if(pass) {
+            block(-18,8,36,12,a.bank);
+            block(-18,19,36,2,snow);
+            for(int j=-2;j<=2;++j)bay(j*5.f,12,1,5);
+            cloister(-15,20,2,snow);
+            cloister(15,20,1,snow);
+        } else {
+            const float high=9.f+((key>>6)&3u);
+            block(-19,8,38,high,a.bank);
+            for(int j=-2;j<=2;++j)bay(j*6.f,10,1,6);
+            cloister(0,8+high,3,snow);
+        }
+        const int wisps=s.quality>=4?6:3;
+        const float flue=pass?4.f:16.f;
+        block(flue,15,3,9,a.lee);
+        block(flue-1,23,5,1,snow);
+        for(int j=0;j<wisps;++j) {
+            const float time=s.t*.318309886f+float(j)/wisps;
+            const float rise=time-std::floor(time);
+            const float w=2+rise*3;
+            const float left=flue+rise*(2+5*s.storm)+std::sin(s.t*3+rise*4);
+            block(left,24+rise*17,w,2,tone(snow,unsigned(rise*(1-rise)*310)));
+        }
+    }
+    void sunscar(bool stairs) const noexcept {
+        const auto ochre=s.wet(s.lit(0xdf994c60,0xe4ca6752),0xd5905c68);
+        const auto rim=s.wet(a.rim,0xdddea06e);
+        if(stairs) {
+            // A terraced wayhouse above two intact aqueduct spans.
+            for(int i=0;i<6;++i) {
+                const int w=22-3*i;
+                block(-w,i*4,2*w,4,a.lee);
+                block(-w,i*4,w,4,ochre);
+                block(-w,i*4+3,2*w,1,rim);
+                block(-3,4*i,6,3,a.bank);
+                block(-2,4*i+1,4,1,rim);
+            }
+            for(int i=0;i<3;++i)block(-6+5*i,24,2,9,a.lee);
+            block(-9,33,18,3,ochre);
+            block(-10,36,20,1,rim);
+            pennant(0,37,0xdfb73b58);
+        } else {
+            // Pylon gate with a split lintel and a suspended sun disc.
+            block(-19,26,38,4,a.lee);
+            for(int j : {-1,1}) {
+                const int cx=j*13;
+                for(int i=0;i<8;++i) {
+                    const int r=9-i/2;
+                    block(cx-r,4*i,2*r,4,a.lee);
+                    block(cx-r,4*i,r,4,ochre);
+                    if(i%3==1)block(cx-r,4*i,2*r,1,rim);
+                }
+                block(cx-8,32,16,3,a.bank);
+                block(cx-9,35,18,1,rim);
+                block(cx-1,12,2,9,a.glow);
+                if(((key>>(3+j))&1u)==0)pennant(cx,36,0xffea9354);
+            }
+            block(-.5f,22,1,4,rim);
+            for(int j=-3;j<=3;++j) {
+                const int w=4-std::abs(j)/2;
+                block(-w,19+j,2*w,1,j<0?rim:a.glow);
+            }
+        }
+    }
+    void dreadtide(bool wreck) const noexcept {
+        // A stripped hulk in the trench, or a sea gate with its bronze
+        // teeth held apart. The arch never paints over the open channel.
+        const auto signal=s.wet(0xeaa5fbdd,0xe598d9ef);
+        const auto pitch=s.lit(0xe2191938,0xe42b244a);
+        if(wreck) {
+            for(int i=0;i<10;++i) {
+                const int w=13+i;
+                block(-w,2*i,2*w,2,pitch);
+                if(i%3==0)block(-w,2*i,w,1,a.rim);
+            }
+            for(int side : {-1,1}) {
+                const int mast=side*10,cap=side<0?72:55;
+                block(mast-1,20,2,cap-20,pitch);
+                block(mast-9,cap-6,18,2,a.bank);
+                block(mast-9,cap-5,18,1,a.rim);
+                for(int j=0;j<15;++j) {
+                    const float l=mast-7.f+j;
+                    const float rags=5+((key>>(j+(side<0?0:6)))&7u);
+                    const float pull=(1+s.storm)*std::sin(s.t*4+.25f*j);
+                    if(rags>5)block(l,cap-6-rags+pull,1,rags-pull,tone(a.rim,185));
+                    const float rise=(cap-26)/15.f;
+                    block(mast+side*(j*.68f),cap-6-(j+1)*rise,1.4f,rise,pitch);
+                }
+                block(mast-4,cap-27,1,18,pitch);
+                for(int j=0;j<6;++j)block(mast-4,cap-11-j*3,3,1,a.bank);
+                bay(mast,12,2,5);
+                if(side<0)pennant(mast,cap-1,0xe5809dc1);
+            }
+            return;
+        }
+        for(int side : {-1,1}) {
+            for(int i=0;i<31;++i) {
+                const int cx=side*(i<19?16:16-(i-18)*(i-18)/10);
+                const int r=i<19?5:4;
+                block(cx-r,2*i,2*r,2,pitch);
+                block(cx-r,2*i,2,2,a.bank);
+                if(i<28)block(cx-side*r,2*i,1,2,a.rim);
+            }
+            const int tower=side*16;
+            block(tower-3,40,6,22,pitch);
+            for(int i=0;i<6;++i)block(tower-3+i*.5f,62+i,6-i,1,a.bank);
+            bay(tower,52,1,7);
+            block(tower-4,60,8,1,signal);
+        }
+        for(int i=-3;i<=3;++i) {
+            const float mid=i*3.f;
+            const float n=std::abs(i)*.75f;
+            block(mid,50-n,1,10-std::abs(i),a.bank);
+            block(mid-1,48-n,3,3,i==0?a.glow:signal);
+        }
+        block(-3,58,6,7,a.lee);
+        block(-1,60,2,4,signal);
+    }
+    void aurora(bool haven) const noexcept {
+        if(!haven) {
+            belfry(s,a,x,deck,p*8,true);
+            return;
+        }
+        // A signal basket hangs from the rope joining two salt piers.
+        // Its vertical motion follows the supplied storm.
+        const auto teal=s.wet(0xff6ddacf,0xff9ec6df);
+        for(int side : {-1,1}) {
+            const int mid=side*16;
+            block(mid-4,0,8,39,a.lee);
+            block(mid-3,0,3,39,a.bank);
+            block(mid-6,37,12,3,a.rim);
+            block(mid-5,40,10,9,a.lee);
+            bay(mid,41,3,7);
+            for(int i=0;i<7;++i) {
+                const int w=8-i;
+                block(mid-w,49+i,w*2,1,a.lee);
+                block(mid-w,49+i,w,1,teal);
+            }
+            pennant(mid,56,teal);
+        }
+        rope(-16,16,38,38,teal);
+        const float buoy=23+(1+2*s.storm)*std::sin(4*s.t);
+        block(-.5f,buoy,1,34-buoy,a.lee);
+        block(-3,buoy,6,5,a.lee);
+        block(-2,buoy+1,4,3,a.glow);
+        block(-1,buoy-2,2,2,teal);
+    }
+
+    void draw(bool alternate) const noexcept {
+        switch(s.region) {
+            case 0: fen(!alternate);break;
+            case 1:
+                if(alternate)prism();else palace(s,a,x,deck,p*8,key);
+                break;
+            case 2:
+                if(alternate)granary();else windmill(s,a,x,deck,p*8,key);
+                break;
+            case 3: cloudpine(alternate);break;
+            case 4: rimepeak(alternate);break;
+            case 5: sunscar(alternate);break;
+            case 7: dreadtide(alternate);break;
+            case 8: aurora(alternate);break;
+        }
+    }
+};
+
 template<class S> void landmarks(S& s,SkyPaint a,float d) noexcept {
-    if(s.region==5) {aqueduct(s,a,d);return;}
+    if(s.region==5) {
+        aqueduct(s,a,d,[&](float x,float deck,unsigned pier) {
+            Rooftops<S>{s,a,x,deck,d*.125f,grain(pier^s.seed)}
+                .draw((((pier>>2)^(s.seed>>5))&1u)!=0);
+        });
+        return;
+    }
     if(s.region>=16)return;
     const bool mill=s.region==2,forest=s.region==3 || s.region==0;
     const bool coast=s.region==7 || s.region==8;
@@ -327,7 +724,7 @@ template<class S> void landmarks(S& s,SkyPaint a,float d) noexcept {
         const float deck=s.base-(mill?5.7f:forest?6.44f:coast?3.42f:7.25f)*d;
         s.group([&] {
             const float step=radius/24;
-            const bool falls=s.quality>=4 && !mill;
+            const bool falls=s.quality>=4 && !mill && !coast;
             for(int j=-24;j<24;j++) {
                 const float left=x+j*step;
                 // The central terrace is flat from -11 through +11. Split
@@ -353,9 +750,8 @@ template<class S> void landmarks(S& s,SkyPaint a,float d) noexcept {
                     }
                 }
             }
-            if(mill)windmill(s,a,x,deck,d,key);
-            else if(forest || coast)belfry(s,a,x,deck,d,coast);
-            else palace(s,a,x,deck,d,key);
+            const bool alternate=((unsigned(site.first+i)^s.seed)&1u)==0;
+            Rooftops<S>{s,a,x,deck,d*.125f,key}.draw(alternate);
         });
     }
 }
