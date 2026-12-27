@@ -110,7 +110,10 @@ impl VesperWorld {
                 let col = x - 1 + j;
                 for d in 1..=2 {
                     let q = (col, y - d);
-                    if self.tile(q.0, q.1) != TILE_AIR || self.roots.drift.flags(q) & DECK != 0 {
+                    // A temporary scaffold is not a wall. Keep the original
+                    // alignment while the player finishes a high roof. ARC1
+                    // still requires reclaiming each board before panelling.
+                    if self.tile(q.0, q.1) != TILE_AIR {
                         continue 'site;
                     }
                     if self.wet(q) {
