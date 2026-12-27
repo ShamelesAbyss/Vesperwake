@@ -1,5 +1,13 @@
 # Changelog
 
+## In development · [Bedrock 0.0.32](release/v0.0.32.md)
+
+- Follow the nearest claimed vault back to its original cairn without using a map pin. Check its history, depth and yield in Discoveries.
+- Preview up to three timber platforms at a time below a claimed cairn. A guild lamp marks an intact route.
+- Read distinct stonework on the vault walls. Use Workshop to find a missing tool.
+- Preserve exhausted seams through stone backfill. VSPR v6 saves require Bedrock or later. An older generation can open read-only after native rejection in an eligible ordinary slot.
+- Share projected column boundaries across the Vulkan terrain pass.
+
 ## In development · [Waykeeper 0.0.31](release/v0.0.31.md)
 
 - Repair stone, waterside and cliff watches by hand or follow a plan. Trade inside a dry, intact room at the keeper’s rates.
