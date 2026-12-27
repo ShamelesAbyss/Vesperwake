@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A visitor's memory of quiet visits belongs to this nursery. Record two
 //! observed moments. Never derive affection from elapsed time or save count.
+mod kinroot;
 mod refuge;
 use super::*;
 use crate::{
@@ -8,6 +9,7 @@ use crate::{
     vesper_world::crc32_ieee,
 };
 const VISIT: i32 = 274;
+const PLANT: i32 = 126;
 const CALM: i64 = 30;
 const INTERVAL: i64 = 120;
 const GREETING: i64 = 90;
@@ -173,6 +175,7 @@ impl VesperWorld {
         let floor = row + 1;
         let mut best = None;
         if self.clock_ticks.saturating_sub(f.bond.last()) >= GREETING {
+            let stump = self.kinroot_site(v, f, path);
             for sign in [-1, 1] {
                 // The current cell is a single candidate, not one per side.
                 for step in i32::from(sign > 0)..=8 {
@@ -190,6 +193,9 @@ impl VesperWorld {
                     }
                     if tx == hero || tx.abs_diff(f.nest.0) > 8 || !self.reachable(tx, floor) {
                         continue;
+                    }
+                    if stump == Some((tx, floor)) {
+                        return (tx, PLANT);
                     }
                     let tag = if let Some(herb) = self.sprig_at(tx, floor) {
                         herb
@@ -230,7 +236,11 @@ impl VesperWorld {
         let path = self.quiet_bank(v).ok()?;
         let (tx, tag) = self.guide(v, f, path);
         if tx == path.x {
-            let pose = if tag >= 100 { FEED } else { neighbours::REST };
+            let pose = if (100..=119).contains(&tag) {
+                FEED
+            } else {
+                neighbours::REST
+            };
             Some((pose, (v.actor.x, v.actor.y)))
         } else {
             Some((neighbours::FOLLOW, (center(tx), center(path.row))))
@@ -275,10 +285,10 @@ impl VesperWorld {
                         p[12] = tag;
                         p[13] = tx - path.hero;
                         p[14] = i32::from(tx == path.x);
-                        if tag == 1 {
-                            8
-                        } else {
-                            7
+                        match tag {
+                            PLANT => 9,
+                            1 => 8,
+                            _ => 7,
                         }
                     }
                 }
