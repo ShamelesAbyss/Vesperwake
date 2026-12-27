@@ -1,6 +1,6 @@
 # Changelog
 
-## In development · [Crossroads 0.0.33](release/v0.0.33.md)
+## [Crossroads 0.0.33](release/v0.0.33.md)
 
 - Ask a restored keeper about undiscovered places and check the road just outside the gate.
 - Look for work bays, wheels and high windows at the three watches.
