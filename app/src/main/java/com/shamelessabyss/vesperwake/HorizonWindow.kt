@@ -37,7 +37,7 @@ internal data class HorizonMark(val slot:Int,val x:Int,val y:Int,val variant:Int
             slot==7 -> "Build → Plans → Pit hoist previews the missing parts. Two steps either side of the center, keep a stone footing or its natural Lumen. Fit two back panels up from each foot. Place stone in the third space on each side. Bring four timber and two stone."
             restored && slot==2 -> "The aqueduct is repaired. Check the gate and clear the channel if the wheel stops."
             restored && slot==6 -> "The vane is braced. Ride its gust toward the high shelves."
-            restored && slot==5 -> "The pearl beacon shines offshore. Cast from the dry bank for salvage."
+            restored && slot==5 -> "The beacon shines offshore. Cast from the marked dry bank. A green line means the beacon pays for light. Haul on the late bite for one moss."
             else -> clue.note
         }
     }

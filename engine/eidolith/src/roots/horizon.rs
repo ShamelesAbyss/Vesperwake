@@ -46,6 +46,26 @@ impl VesperWorld {
             && self.lamp_installed(x, bank.1, self.lamp_shoulder(x, bank.1))
     }
 
+    // A lit wreck is one physical repair. The skyline, Market quote and
+    // copper settlement must agree even if a pier is mined during a cast.
+    fn beacon_lit(&self, (x,y): (i32,i32), offset: i32) -> bool {
+        let y = y - offset;
+        self.tile(x, y) != 0 && self.tile(x - 1, y) != 0
+            && self.tile(x - 1, y - 1) == TILE_LUMEN
+    }
+
+    pub(crate) fn salvage_lit(&self, bank: (i32, i32)) -> bool {
+        const WRECK: usize = 5;
+        if self.roots.discoveries & (1 << WRECK) == 0 {
+            return false;
+        }
+        let Some((atlas, offset)) = self.atlas() else {
+            return false;
+        };
+        let (x, surface) = atlas.places[WRECK];
+        bank == (x, surface - offset) && self.beacon_lit(atlas.beacon, offset)
+    }
+
     pub(super) fn horizon_frame(&self) -> [i32; 28] {
         let mut p = [0; 28];
         let Some((atlas, offset)) = self.atlas() else {
@@ -91,10 +111,7 @@ impl VesperWorld {
                     .leat
                     .as_ref()
                     .is_some_and(|l| l.water.aqueduct_restored),
-                5 => {
-                    intact(atlas.beacon)
-                        && self.tile(atlas.beacon.0 - 1, atlas.beacon.1 - 1 - offset) == TILE_LUMEN
-                }
+                5 => self.beacon_lit(atlas.beacon, offset),
                 6 => {
                     intact(atlas.bell)
                         && matches!(

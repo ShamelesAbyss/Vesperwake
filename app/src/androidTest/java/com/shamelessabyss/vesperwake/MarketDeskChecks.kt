@@ -22,6 +22,28 @@ internal object MarketDeskChecks {
         return page to details
     }
 
+    private fun paidBeacon() {
+        val (bank,q)=stall(175)
+        val lamp=1 shl 26
+        val tide=256 or 512 or 1024 or 2048 or (2 shl 17) or (1 shl 19)
+        bank[27]=tide or lamp
+        val book=checkNotNull(MarketBook.read(bank,q))
+        check("beacon" in book.description(175) && "Lumen" !in book.stock(175))
+        check("green line" in book.description(169))
+        val offer=checkNotNull(book.order(175))
+        check("1 moss" in OceanLine.hint(bank) && "Lumen" !in OceanLine.hint(bank))
+        check(OceanLine.beacon(bank[27]) && !OceanLine.lantern(bank[27]))
+        check(!OceanLine.beacon(lamp) && !OceanLine.beacon(lamp or 256 or (1 shl 17)))
+        check(!OceanLine.beacon(bank[27] or (1 shl 20)))
+        val dark=bank.copyOf().also { it[27]=tide }
+        check(!offer.matches(dark,q) && "Lumen" in OceanLine.hint(dark))
+        check("one Lumen" in checkNotNull(MarketBook.read(dark,q)).description(175))
+        val batch=LumenQuadBatch(79,64)
+        OceanLine.draw(bank[27],batch,32f,32f,32f,90L,4)
+        check(batch.count in 1..15 && batch.dropped==0)
+        println("SIGHTGLASS_MARKET_PASS lit and unlit tariffs, stale review, region, line and 15-quad cap")
+    }
+
     private fun fishingLamp() {
         val (shore,q)=stall(169)
         val lamp=1 shl 25
@@ -104,6 +126,7 @@ internal object MarketDeskChecks {
 
     fun verify() {
         fishingLamp()
+        paidBeacon()
         val (p,q)=stall(163,164,165,166,copper=4_294_967_303L)
         val book=checkNotNull(MarketBook.read(p,q))
         check(book.balance==4_294_967_303L && book.denomination(0)==4294)

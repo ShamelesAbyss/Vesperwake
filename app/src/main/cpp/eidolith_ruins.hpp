@@ -303,11 +303,32 @@ template<class Q> unsigned drawRuin(const Q& q,Q* dst,unsigned room,float width,
         const float sea=q.u1;
         pier(-1,q.v0+1,intact?11:3);pier(1.7f,0,5);
         if(intact){
-            float y=q.v0-4.8f;
-            rect(-1.7f,y-.8f,1.4f,.74f,dark);
-            rect(-1.43f,y-.7f,.86f,.51f,lit?brass:rock);
-            for(int i=0;i<5;++i)rect(-1.99f+i*.16f,y-.83f-i*.14f,2.f-.32f*i,.17f,0xff24616b);
-            if(lit)orb(-1,y-.5f,brass);
+            // Offshore lantern. The keeper's cage rises from the real
+            // western pier, clear of the centre where the diver stands.
+            const float y=q.v0-4.8f;
+            constexpr unsigned verdigris=0xff36767b;
+            rect(-1.68f,y-.35f,1.36f,.65f,dark);
+            rect(-1.83f,y+.01f,1.66f,.16f,verdigris,dark);
+            rect(-1.89f,y-.09f,1.78f,.1f,brass,edge);
+            rect(-1.72f,y-1.09f,1.44f,1.f,dark);
+            rect(-1.52f,y-.99f,1.04f,.8f,lit?blue:verdigris,lit?verdigris:dark);
+            for(int side:{-1,1}){
+                rect(-1.05f+side*.62f,y-1.02f,.1f,.9f,brass,edge);
+                rect(-1.07f+side*.79f,y-1.59f,.14f,.52f,verdigris,dark);
+                rect(-1.08f+side*.79f,y-1.62f,.16f,.13f,brass);
+            }
+            for(int i=0;i<5;++i){
+                const float x=-1.98f+i*.16f, top=y-1.2f-i*.14f;
+                rect(x,top,1.96f-.32f*i,.18f,verdigris,0xff193950);
+                rect(x,top,.19f,.09f,i%2?edge:brass);
+            }
+            rect(-1.06f,y-2.1f,.12f,.36f,dark);
+            rect(-1.16f,y-2.16f,.32f,.17f,brass,edge);
+            if(lit){
+                const float lens=-1.f+.29f*std::cos(t);
+                orb(lens,y-.59f,brass);
+                rect(lens-.045f,y-.97f,.09f,.76f,0xffffffff,0x87ffffbf);
+            }
         }
         for(int i=0;i<14;++i){
             const float depth=float((int(v[8+i/2])>>(8*(i%2)))&255);
