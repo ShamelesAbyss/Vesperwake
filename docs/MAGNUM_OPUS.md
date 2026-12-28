@@ -10,7 +10,7 @@ The first run looked like hurried walking. The trailing boot kept brushing the g
 
 All 36 new poses are distinct. The host checks covered both facings, both gear paths, reduced motion and the original sheet. The heaviest outfit used 62 of 64 quads. The Android route now asks for two distinct walking poses between rests, a slow fall and an open sail over a player-built wall. The touch route and signed upgrade are still in qualification.
 
-On a separate [Brineglass branch](https://github.com/ShamelesAbyss/Vesperwake/tree/astra/magnum-opus-brineglass), a light under a dry roof draws a miner’s moth toward exposed ore. On Tiny 142, the first three copper cuts paid for a pick. Moving the lamp then exposed iron. These are host results. The next check is the lit chapel, where the moth must stay away because there is no workable vein.
+On a separate [Brineglass branch](https://github.com/ShamelesAbyss/Vesperwake/tree/astra/magnum-opus-brineglass), a light under a dry roof draws a miner’s moth toward exposed ore. On Tiny 142, the first three copper cuts paid for a pick. Moving the lamp then exposed iron. These are host results. The next check is the lit chapel, where the moth should hover without pointing because there is no workable vein.
 
 ## 28 December · A firebird you can build
 
