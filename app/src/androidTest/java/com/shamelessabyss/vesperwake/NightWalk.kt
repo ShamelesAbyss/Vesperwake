@@ -526,6 +526,41 @@ internal class NightWalk(
         log("SIL1_VISIBLE rect=$area jade=$jewel")
         check(jewel>=2)
     }
+    // Require the luminous gills on the west bank in the same unscaled
+    // Android frame as the whale. The old rose cap fails both regions.
+    private fun verifyBellcaps(image:Bitmap) {
+        val areas=Array(2){Rect()}
+        test.runOnMainSync {
+            val p=checkNotNull(drawn.get())
+            check(p.nativeSeed==142L && p.fossilStage==2 && p.grounded)
+            val input=field.tag as DoubleArray
+            val pos=IntArray(2)
+            field.getLocationOnScreen(pos)
+            val scale=input[0]
+            for(i in areas.indices) {
+                val x=pos[0]+field.width/2+(-18.5-3*i-p.x-input[1])*scale
+                val y=pos[1]+field.height/2+(44.0-p.y-input[2])*scale
+                areas[i].set((x-1.2*scale).roundToInt(),(y-2.3*scale).roundToInt(),
+                    (x+1.2*scale).roundToInt(),(y-1.4*scale).roundToInt())
+            }
+        }
+        var count=0
+        for(a in areas) {
+            check(a.intersect(0,0,image.width,image.height))
+            var lit=0
+            for(y in a.top until a.bottom)for(x in a.left until a.right) {
+                val c=image.getPixel(x,y)
+                val r=c ushr 16 and 255
+                val g=c ushr 8 and 255
+                val b=c and 255
+                if(g>=60 && b>=60 && g*5>r*7 && b*5>r*7)lit++
+            }
+            check(lit>=9) { "Missing bracket at $a ($lit pixels)" }
+            count+=lit
+        }
+        log("SPORELIGHT_VISIBLE seed=142 hosts=2 gillPixels=$count")
+    }
+
     private fun verifySun(image: Bitmap, whale:Boolean=false) {
         val area=Rect()
         test.runOnMainSync {
@@ -566,7 +601,10 @@ internal class NightWalk(
             if (bolt != null || name=="hollow-sun" || name=="whalefall" || name=="siltbell") {
                 val pixels = if (bitmap.config == Bitmap.Config.HARDWARE)
                     checkNotNull(bitmap.copy(Bitmap.Config.ARGB_8888, false)) else bitmap
-                try { if(bolt!=null)verifyBolt(pixels,bolt) else if(name=="siltbell")verifyPan(pixels) else verifySun(pixels,name=="whalefall") } finally { if (pixels !== bitmap) pixels.recycle() }
+                try { if(bolt!=null)verifyBolt(pixels,bolt) else if(name=="siltbell")verifyPan(pixels) else {
+                    verifySun(pixels,name=="whalefall")
+                    if(name=="whalefall")verifyBellcaps(pixels)
+                } } finally { if (pixels !== bitmap) pixels.recycle() }
             }
         } finally {
             bitmap.recycle()

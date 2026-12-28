@@ -29,7 +29,10 @@ internal class AfterBells(private val test:Instrumentation,private val bow:Boole
                 val wash=SiltbellJourney.verify(test){earned=it}
                 wash+"\n"+FordJourney.verify(test,earned)
             }
-            whale -> WhalefallJourney.verify(test){earned=it}
+            whale -> {
+                val fossil=WhalefallJourney.verify(test){earned=it}
+                fossil+"\n"+SporelightJourney.verify(test,earned)
+            }
             bow -> FletchingJourney.verify(test){earned=it}
             else -> HollowSunJourney.verify(test){earned=it}
         }

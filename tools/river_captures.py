@@ -146,6 +146,9 @@ def collect(archive, root, mode):
             check_arcfall(picked["files/journey/arcfall.tsv"])
             if not any(name.endswith(".tsv") and b"SUN1_VISIBLE rect=" in data for name, data in picked.items()):
                 raise ValueError("Missing lit Hollow Sun pointer")
+            if not any(name.endswith(".tsv") and b"SPORELIGHT_VISIBLE seed=142 hosts=2 gillPixels=" in data and
+                       b"WHL1_VISIBLE rect=" in data for name,data in picked.items()):
+                raise ValueError("Missing living brackets beside the whale")
             if not any(name.endswith(".tsv") and b"WHL1_VISIBLE rect=" in data for name, data in picked.items()):
                 raise ValueError("Missing Whalefall cue")
             if not any(name.endswith(".tsv") and (b"FORD_DRAW_PASS seed=38 stage=5 heroSlot=136" in data or

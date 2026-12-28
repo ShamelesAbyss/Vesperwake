@@ -3,6 +3,7 @@
 #include <cmath>
 #include <algorithm>
 #include "eidolith_foundry.hpp"
+#include "eidolith_sporelight.hpp"
 namespace eidolith::lumen {
 namespace timber {
 // Variation comes from the existing GRV1 root word. High and low cuts
@@ -57,9 +58,11 @@ template<class Q> unsigned drawTree(const Q& q,Q* dst,unsigned room,float width,
     const float v[]={q.x0,q.y0,q.x1,q.y1,q.u0,q.v0,q.u1,q.v1,q.tr,q.tg,q.tb,q.ta,q.br,q.bg,q.bb,q.ba};
     for(float a:v) if(!std::isfinite(a)||std::abs(a)>20000000.f)return 0;
     if(!dst || room<kTreeBudget || q.ba!=1 || q.x1<1 || q.x1>2048 || q.u0<1 || q.u0>7 ||
-       q.v0<1 || q.v0>20 || std::abs(q.v1)>20 || q.tr<0 || q.tr>65535 ||
+       q.v0<1 || q.v0>20 || std::abs(q.v1)>20 || q.tr<0 || q.tr>4194303 ||
        q.y1<0 || q.y1>=240 || std::floor(q.u0)!=q.u0 || std::floor(q.v0)!=q.v0)return 0;
-    const int stage=int(q.u0), sp=int(q.v0), variant=int(q.tr);
+    const int stage=int(q.u0), sp=int(q.v0), variant=int(q.tr)&65535;
+    const unsigned host=unsigned(q.tr)>>16;
+    if(host && (!sporelight::valid(stage,host) || std::floor(q.tr)!=q.tr))return 0;
     const float u=q.x1;
     if(q.x0< -16*u||q.x0>width+16*u||q.y0< -4*u||q.y0>height+19*u)return 0;
     unsigned n=0;
@@ -67,7 +70,11 @@ template<class Q> unsigned drawTree(const Q& q,Q* dst,unsigned room,float width,
         auto channel=[](unsigned c,unsigned bit){return float((c>>bit)&255)/255.f;};
         float l=q.x0+x*u,t=q.y0+y*u;
         float a=0,b=0,c=0,d=0;
-        if(art>=0){
+        if(art>=sporelight::halo) {
+            const auto uv=sporelight::cuts[art-sporelight::halo];
+            a=uv.x/512.f; b=uv.y/512.f; c=(uv.x+uv.w)/512.f; d=(uv.y+uv.h)/512.f;
+            if(flip)std::swap(a,c);
+        } else if(art>=0){
             // Use clear-grain cuts between knots. A full BOLE on every
             // segment used to repeat the same circular scar up the trunk.
             a=(art>=4?283.f:2.f+27.f*art)/512.f;
@@ -134,6 +141,11 @@ template<class Q> unsigned drawTree(const Q& q,Q* dst,unsigned room,float width,
             }
         }
         if(stage!=4)return n;
+    }
+    if(host) {
+        sporelight::paint(part,host,stage,sp,key,tree.cut,tree.spread,grain,color.sun,
+                          girth,rise,run,left,wind,unsigned(q.y1),q.u1<=2);
+        return n;
     }
     const float tilt=std::abs(run);
     const float bend=tree.lean*growth*(.62f+.12f*((key>>11)&7u));

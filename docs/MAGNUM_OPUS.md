@@ -1,5 +1,13 @@
 # Magnum Opus · field journal
 
+## 28 December · The two caps beside the whale
+
+The [Android 15 Whalefall run](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52325241336) showed two pink crowns to the west. They were actual Bellcaps. Their new brackets open when you light the root. Spend the Lumen you freed at the eye, then choose timber or a living shoot. [Sporelight](../release/v0.0.59.md) follows [Fordlight](../release/v0.0.57.md) and [Shorthaft](../release/v0.0.58.md) on [its own branch](https://github.com/ShamelesAbyss/Vesperwake/tree/astra/magnum-opus-sporelight).
+
+The [native study](horizon/sporelight.png) uses four ledges on 142. All 806,400 sample draws fit the existing budget. The earlier surface sweep stayed identical. On the desktop bridge, removing the lamp invalidated Prune, leaving it through regrowth earned moss alone. The Android route now asks for the two gills on the same frame as the lit eye. Shorthaft passed 757 ordinary Rust checks, 15 extended checks and 22 interface checks. The next animation pass will follow the hands up a rope.
+
+Whalefall remains the production candidate. Eighteen of nineteen original journeys passed on the first run. The two captures under review concern compact flight and the Craft tab. [Siltbell](https://github.com/ShamelesAbyss/Vesperwake/tree/astra/magnum-opus-silt) now checks for fresh panel pixels and the first live Glide frame.
+
 ## 28 December · Let the hunter commit
 
 On Tiny 142 the careful thrust and the angled thrust both cost the hunter twenty health. Only the careful one stopped the bolt. The [six poses](horizon/shorthaft.png) fit in the last row of the existing sheet. The hand changes grip while Rust counts down the same ten ticks.
