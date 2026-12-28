@@ -1,5 +1,11 @@
 # Magnum Opus · field journal
 
+## 28 December · One route through three milestones
+
+Brineglass passed 40 checks on [PR 256](https://github.com/ShamelesAbyss/Vesperwake/pull/256). Its [signed upgrade test](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52304561622) started on the exact production hashes. The chapel screenshot showed that the lit colony was too dark in fog. The next candidate checks the light on the screenshot as well as the submitted command.
+
+The branch `astra/magnum-opus-arcfall-release` brings the three playable changes together. Flint supplies the working hand, Fletching the bow and buried wheel, Arcfall the jump. The direct upgrade gate accepts the signed Brineglass digest and version 50. Versions 48 and 49 remain development records. The local engine suite passed 735 tests, 15 extended checks, 22 FFI checks and strict lint. The release tool suite passed 149 checks on Ubuntu. The next gates are Android gameplay, upgrade and qualification.
+
 ## 28 December · The last arrow on the way down
 
 ![Two Heroes and one armored silhouette, from push-off through the landing](horizon/arcfall.png)
