@@ -1,5 +1,17 @@
 # Magnum Opus · field journal
 
+## 28 December · A firebird you can build
+
+[Play Nightjar](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.44) · [Swoop PR 252](https://github.com/ShamelesAbyss/Vesperwake/pull/252) · [Kilnwing branch](https://github.com/ShamelesAbyss/Vesperwake/tree/astra/magnum-opus-kilnwing) · [Build instructions](horizon.md#kilnwing--build-a-hearth-on-the-wind)
+
+Swoop’s [Android 15 flight](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52275382129) returned 18 verified files, direct Vulkan frames and a cold return. The separate spear replay confirmed the interruption through the native command path. The Android package reports code 45. Full qualification and production upgrade remain open at this checkpoint.
+
+![Copper bird above the firebox, with pale embers marking the lift](horizon/kilnwing.png)
+
+The first wall taught us to start on the lamp. From the far side of the site, the sixth stone can sit beyond the reach of a hand. The Journal now links the stone press and Market. A bell from the landing side helps when your thumb hides the turning arrow. No new flight input, save record or separate physics system is needed.
+
+The first desktop JNI run earned the materials, built the tower at 37 on Tiny 21 and reopened on the parapet at 38. The expanded Rust tests cover both directions, staggered walls up to six stones, a seventh stone that closes the flue, blocked landings, loss of the roost and reclamation. MSVC exercised 3,840 firebird draws with a peak of 64 quads. The six-panel strip is a native host render. Both control tests passed on the Android 14 host. Next comes a third disposable River slot to fly the tower on Android and compare both neighboring saves after a display change.
+
 ## Swoop · candidate [0.0.45](../release/v0.0.45.md)
 
 [Play Nightjar](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.44) · [Swoop branch](https://github.com/ShamelesAbyss/Vesperwake/tree/astra/magnum-opus-swoop) · [Quarry and cliffs](horizon.md#reading-the-lip)

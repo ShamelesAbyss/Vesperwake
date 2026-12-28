@@ -4191,10 +4191,12 @@ class GenesisSmoke : Instrumentation() {
                 result.putString("stream","\nNIGHT_ROUTE_PASS\n")
                 finish(Activity.RESULT_OK,result); return
             }
-            if(scenario in setOf("nightReliquary","nightReliquaryReturn","nightNightjar","nightNightjarReturn")) {
+            if(scenario in setOf("nightReliquary","nightReliquaryReturn","nightNightjar","nightNightjarReturn",
+                    "nightKilnwing","nightKilnwingReturn")) {
                 val cold=scenario.endsWith("Return")
+                val kilnwing=scenario.startsWith("nightKilnwing")
                 val nightjar=scenario.startsWith("nightNightjar")
-                val route=NightFlight(this,nightjar)
+                val route=NightFlight(this,nightjar || kilnwing,kilnwing)
                 val native=route.prepare(cold)
                 launchFieldFixture()
                 waitForStableDock()
@@ -4214,7 +4216,10 @@ class GenesisSmoke : Instrumentation() {
                 val backend=org.json.JSONObject(report).getJSONObject("renderer_backend").getJSONObject("lumen")
                 check(backend.getBoolean("proven_direct_vulkan") && backend.getLong("dropped_critical_quads")==0L)
                 File(targetContext.filesDir,"journey/$scenario.json").writeText(report)
-                val receipt=if(nightjar) {
+                val receipt=if(kilnwing) {
+                    val code=if(cold)"KILNWING_RETURN_PASS" else "KILNWING_FLIGHT_PASS"
+                    "$code seed=21 ledge=38,-6 lumen=0 stone=0 slots_one_two_unchanged=1"
+                } else if(nightjar) {
                     val code=if(cold)"NIGHTJAR_RETURN_PASS" else "NIGHTJAR_FLIGHT_PASS"
                     "$code seed=21 glide=1 landing=1 slot_one_unchanged=1"
                 } else {

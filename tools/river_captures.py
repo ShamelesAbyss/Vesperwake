@@ -52,7 +52,7 @@ def collect(archive, root, mode):
     if not picked:
         raise ValueError("No captures")
     if mode != "failure":
-        expected = {"flight": 2, "bells": 1, "aurora": 2, "salvage": 2, "supper": 1, "rot": 2, "bloom": 2, "classic": 2, "lodge": 3, "reeds": 3, "watershed": 3, "displays": 0, "upgrade": 3, "outpost": 7, "full37": 3, "35": 16}[mode]
+        expected = {"flight": 3, "bells": 1, "aurora": 2, "salvage": 2, "supper": 1, "rot": 2, "bloom": 2, "classic": 2, "lodge": 3, "reeds": 3, "watershed": 3, "displays": 0, "upgrade": 3, "outpost": 7, "full37": 3, "35": 16}[mode]
         if mode == "reeds":
             for event in ("contact","offer","harvest"):
                 if sum(name.endswith(f"-reed-{event}.png") for name in picked)!=2:
@@ -78,6 +78,7 @@ def collect(archive, root, mode):
             for route, stages in (
                 ("reliquary", ("lift","brake","resume","landing","saved","reopened")),
                 ("nightjar", ("roost","flight","landing","saved","reopened","return-flight")),
+                ("kilnwing", ("hearth","flight","landing","saved","reopened")),
             ):
                 prefix = f"files/journey/{route}"
                 if picked.get(prefix+".tsv", b"").count(b"manual save verified") != 1:
