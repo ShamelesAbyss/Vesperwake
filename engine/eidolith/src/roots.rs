@@ -2,6 +2,7 @@
 //! Query pages are snapshots only. A page's input revision binds the action to
 //! the session, location and offered choices. Time-dependent legality is rechecked.
 use crate::{drift::Drift, grove::Grove, hearth::Hearth, vesper_world::VesperWorld};
+mod chandelier;
 mod horizon;
 mod waybill;
 pub const RRT1: i32 = 0x52525431;
@@ -153,6 +154,7 @@ impl VesperWorld {
             123 => return self.vault_record(),
             124 => return self.waybill(),
             125 => return self.nightjar_frame(),
+            126 => return self.chandelier_frame(),
             99 => return self.cord_page(),
             100 => return self.blight_page(),
             101 => return self.watch_frame(),

@@ -97,6 +97,7 @@ fi
 if [[ $mode == flight ]]; then
   size 540x1200 216
   step ascent nightReliquary NIGHT_RELIQUARY_PASS
+  grep -Fq 'CHN1_JNI_PASS seed=142 pendant=300,72 stage=1 variant=1 ore=0 reopen=1' ascent.log
   size 988x1024 216
   step reopen nightReliquaryReturn NIGHT_RELIQUARY_RETURN_PASS
   step roost nightNightjar NIGHTJAR_FLIGHT_PASS

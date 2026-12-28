@@ -76,13 +76,15 @@ def collect(archive, root, mode):
                     raise ValueError(f"Missing timber loft witness {stage}")
         if mode=="flight":
             for route, stages in (
-                ("reliquary", ("lift","brake","resume","landing","saved","reopened")),
+                ("reliquary", ("lift","chandelier","brake","resume","landing","saved","reopened")),
                 ("nightjar", ("roost","flight","landing","saved","reopened","return-flight")),
                 ("kilnwing", ("hearth","flight","landing","saved","reopened")),
             ):
                 prefix = f"files/journey/{route}"
                 if picked.get(prefix+".tsv", b"").count(b"manual save verified") != 1:
                     raise ValueError(f"Missing manual save for {route}")
+                if route=="reliquary" and b"CHN1_DRAW_PASS seed=142 floor=76 stage=1 lumen=4 " not in picked[prefix+".tsv"]:
+                    raise ValueError("Missing the live lamp-lit cave at the foot of the lift")
                 for stage in stages:
                     if f"{prefix}-{stage}.png" not in picked:
                         raise ValueError(f"Missing {route} witness {stage}")

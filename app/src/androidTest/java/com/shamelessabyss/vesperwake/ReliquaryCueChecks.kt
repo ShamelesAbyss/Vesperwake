@@ -50,6 +50,32 @@ internal object ReliquaryCueChecks {
         check(voice.id==NightSound.CALL && voice.dx==2f && voice.dy<0f)
         check(heard(500,null)==null && heard(960,singing)==null)
         val scene=LumenQuadBatch(2,1)
+        // Tiny 142. The lamp by the excavation reveals a copper face.
+        val copper=IntArray(28).also { intArrayOf(0x43484e31,41,14,2,2,38,15,239,1).copyInto(it) }
+        val page=copper.copyOf()
+        val cap=checkNotNull(Chandelier.read(page))
+        page.fill(0)
+        cap.draw(scene,300f,300f,41.5,14.0,24f,true)
+        check(scene.count==1 && scene.flags[0]==8 && scene.floats[0]==300f &&
+            scene.floats[1]==300f && scene.floats[3]==239f && scene.floats[4]==2f &&
+            scene.floats[5]==1f && scene.floats[6]==2f && scene.floats[8]==1f &&
+            scene.floats[9]==-3f && scene.floats[10]==1f && scene.floats[15]==9f)
+        cap.draw(scene,300f,300f,41.5,14.0,24f,true)
+        check(scene.count==1 && scene.dropped==0)
+        scene.clear()
+        cap.draw(scene,300f,300f,41.5,50.0,24f,true)
+        check(scene.count==0)
+        for(mode in 0..1) {
+            val dark=copper.copyOf().apply { this[3]=mode;fill(0,4,7) }
+            checkNotNull(Chandelier.read(dark)).draw(scene,300f,300f,41.5,14.0,24f,false)
+            check(scene.count==1 && scene.floats[4]==mode.toFloat() && scene.floats[8]==0f &&
+                scene.floats[6]==0f && scene.floats[9]==0f && scene.floats[10]==0f)
+            scene.clear()
+        }
+        for((slot,value) in listOf(0 to 0,3 to 0,3 to 1,4 to 0,4 to 4,5 to 40,5 to 36,6 to 17,7 to 240,8 to -1))
+            check(Chandelier.read(copper.copyOf().apply { this[slot]=value })==null)
+        check(Chandelier.read(copper.copyOf(27))==null)
+        check(Chandelier.read(copper.copyOf().apply { this[1]=Int.MIN_VALUE;this[5]=Int.MAX_VALUE-2 })==null)
         bird.draw(scene,300f,300f,-19.5,-13.0,24f,false)
         check(scene.count==1 && scene.flags[0]==8 && scene.floats[0]==300f &&
             scene.floats[1]==300f && scene.floats[3]==239f && scene.floats[4]==1f &&
