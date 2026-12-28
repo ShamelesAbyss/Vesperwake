@@ -1,5 +1,11 @@
 # Changelog
 
+## In development · [Flint 0.0.48](release/v0.0.48.md)
+
+- Swing a pick or axe with six new poses and three sets of hand-drawn tools. Reach high or low when setting blocks.
+- Find Glassreef colonies in dry pockets of the flooded clay. Raise another on a moss shelf by the hanging bells.
+- Follow the ray to a workable vein. A confirmed cut can earn fresh fishing bait alongside the stone and ore.
+
 ## In development · [Brineglass 0.0.47](release/v0.0.47.md)
 
 - Wait on a deep Dreadtide salvage line for a second copper ore. The crab and offer depend on the wreck, the pack and the water under the float.
