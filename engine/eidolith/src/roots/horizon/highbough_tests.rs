@@ -485,3 +485,111 @@ fn swoop_on_the_open_road_uses_a_crafted_spear() {
     assert_eq!(w.inventory, g.vesper().inventory);
     assert_eq!(hike::reopen(g.vesper()).roots_frame(5)[21], 1);
 }
+
+#[test]
+fn kilnwing_is_paid_for_reclaimable_and_needs_a_clear_landing() {
+    use crate::vesper_world::{RECIPE_PRESS_STONE, TILE_STONE};
+    let mut w = approach(21, -22, -9, 1);
+    collect(&mut w, true);
+    use_offer(&mut w, 1, 126);
+    walk(&mut w, 45);
+    for verb in [163, 164, 165, 165, 165, 165] {
+        use_offer(&mut w, 3, verb);
+    }
+    assert!(w.craft(RECIPE_PRESS_STONE, 4));
+    assert_eq!((w.inventory[3], w.inventory[4]), (4, 1));
+    let mut w = hike::reopen(&w);
+    for side in [-1, 1] {
+        let col = (37..=53).find(|&x| {
+            let g = w.surface(x);
+            [x - 1, x + 1].into_iter().all(|i| w.surface(i) == g)
+                && (x - 1..=x + 1).all(|i| !w.flowing(i, g - 1))
+        }).expect("level bench");
+        let ground = w.surface(col);
+        let face = col + side;
+        walk(&mut w, col - side);
+        let mut g = hike::reopen(&w);
+        g.step_tick(0., false);
+        hike::build(&mut g, col, ground - 1, TILE_LUMEN);
+        walk(&mut g, col);
+        for i in 1..=4 {
+            assert_eq!(g.roots_frame(125)[20], 0);
+            g.step_tick(0., false);
+            hike::build(&mut g, face, ground - i, TILE_STONE);
+        }
+        assert_eq!((g.inventory[3], g.inventory[4]), (0, 0));
+        let mut g = hike::reopen(&g);
+        let p = g.roots_frame(125);
+        assert_eq!((p[7], p[8], p[9], p[20]), (col, ground - 1, side, 1));
+        let mut broken = hike::reopen(&g);
+        hike::pick(&mut broken, face, ground - 2);
+        assert_eq!((broken.roots_frame(125)[20], broken.inventory[3]), (0, 1));
+        broken.step_tick(0., false);
+        hike::build(&mut broken, face, ground - 2, TILE_STONE);
+        assert_eq!(broken.roots_frame(125)[20], 1);
+        let mut sealed = hike::reopen(&g);
+        sealed.edits.insert((col, ground - 5), TILE_STONE);
+        assert_eq!(sealed.roots_frame(125)[20], 0);
+        // Fault fixtures branch from the paid construction. Moving a
+        // foundation, using a mixed wall or losing Moonfir stops the lift.
+        for (x, y, tile) in [
+            (face, ground, 0),
+            (col, ground, 0),
+            (face, ground - 2, TILE_LUMEN),
+            (face, ground - 5, TILE_LUMEN),
+            (-20, -13, 0),
+        ] {
+            let mut invalid = g.clone();
+            invalid.edits.insert((x, y), tile);
+            assert_eq!(invalid.roots_frame(125)[20], 0);
+        }
+        let mut tall = g.clone();
+        for blocks in 5..=7 {
+            tall.edits.insert((face, ground - blocks), TILE_STONE);
+            assert_eq!(tall.roots_frame(125)[20], i32::from(blocks <= 6));
+            if blocks <= 6 {
+                let mut pair = tall.clone();
+                for i in 1..=4 {
+                    pair.edits.insert((col - side, ground - i), TILE_STONE);
+                }
+                assert_eq!(pair.roots_frame(125)[9], side);
+                pair.step_tick(0., true);
+                wait(&mut pair, 10);
+                pair.step_tick(0., true);
+                for _ in 0..80 {
+                    if pair.roots_frame(125)[19] == side {
+                        break;
+                    }
+                    pair.step_tick(0., false);
+                }
+                assert_eq!(pair.roots_frame(125)[19], side);
+                for _ in 0..10 {
+                    pair.step_tick(f64::from(side), false);
+                }
+                hike::settle(&mut pair);
+                assert_eq!(hike::floor(&pair), ground - blocks);
+            }
+        }
+        let mut mined = hike::reopen(&g);
+        hike::pick(&mut mined, col, ground - 1);
+        assert_eq!((mined.roots_frame(125)[20], mined.inventory[4]), (0, 1));
+        g.step_tick(0., true);
+        wait(&mut g, 10);
+        g.step_tick(0., true);
+        assert!(g.gliding && g.roots_frame(125)[10] == 1);
+        for _ in 0..80 {
+            if g.roots_frame(125)[19] == side {
+                break;
+            }
+            g.step_tick(0., false);
+        }
+        assert_eq!(g.roots_frame(125)[19], side);
+        for _ in 0..10 {
+            g.step_tick(f64::from(side), false);
+        }
+        hike::settle(&mut g);
+        assert_eq!((g.x.floor() as i32, hike::floor(&g)), (face, ground - 4));
+        assert_eq!(hike::reopen(&g).inventory, g.inventory);
+        println!("KILNWING 21 {col} {ground} {face} {side}");
+    }
+}

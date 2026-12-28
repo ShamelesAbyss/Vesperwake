@@ -3729,6 +3729,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             post { if(active && !menuGate.open && nativeWorldSessionId==sid && hasWindowFocus() && viewportPlaying) {
                 if(isNativeAudioActive()) onNativeSound(voice.nativeId,voice.priority,voice.gain,voice.dx,voice.dy)
                 else if(voice.id==NightSound.CALL) spatialChime(GlassCue.CREATURE,voice.dx.toDouble(),voice.dy.toDouble())
+                else if(voice.id==EidolithNativeRuntime.SOUND_BELL || voice.id==EidolithNativeRuntime.SOUND_ECHO)
+                    spatialChime(GlassCue.ECHO,voice.dx.toDouble(),voice.dy.toDouble())
                 else chime(GlassCue.HIT)
             } }
         }

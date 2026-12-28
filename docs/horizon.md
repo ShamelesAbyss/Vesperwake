@@ -480,3 +480,13 @@ A spray of feathers and one echo from the hunter mark the interruption. A late a
 On **Unified Tiny 21**, tend the Moonfir roost first. Walk west to **−51**. Mine one stone from the surface at **−14**, then make and equip a spear in Kit. Return three steps east to **−48**. Hold Target lock to draw your weapon. Swing high to wake the patrol, jump east, glide near the crest, then press down and aim just below the eastern horizon. Tap Target lock to track the hunter or use manual aim. The close strike can interrupt the hunter without needing the full reach of a spear tip.
 
 The strip shows host renders at four points during the dive and the hit. The flare is a response to a confirmed interruption. It does not add damage, extend an existing stun or spend a second attack.
+
+## Kilnwing · Build a hearth on the wind
+
+![Six native renders of an ember bird rising beside stonework](horizon/kilnwing.png)
+
+Buy a second **Lamp** at Market. Leave the one at Moonfir burning and its young fir standing. For the smallest tower, press eight earth into four stone. Find a pair of level, dry tiles on the original surface. Lay one Lumen on the ground and step onto it. In **Pack → Build → Stone → Line**, draw straight up from the ground in the next column. Set a wall of four, five or six blocks. Building from the Lumen keeps the top within reach.
+
+When the copper bird appears, jump from the Lumen and tap Jump again to glide. Hold still until the gold arrow turns. A short bell sounds from the landing side. Steer across. Between two walls the higher open lip wins. Break a middle stone or seal the shaft and the wind disappears. Repair it to fly again. Lift the Lumen to carry the hearth elsewhere.
+
+On **Unified Tiny 21**, walk back east from Moonfir to Market at 45. Sell one timber, buy a Lamp and four pairs of soil. Set the Lumen at **37, −3**. Run a stone line from **38, −3** up to **38, −6**. After landing, you can save and reopen on the new parapet. The comparison above uses native quads on simplified walls. The walls rise three, four and five blocks above the Lumen.

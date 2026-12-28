@@ -167,6 +167,9 @@ internal class TrailJournal private constructor(
         if(road.nightjar!=null || known.any { it.code=='1' })add(Note("Swoop   ·   The hunter’s pause",
             "Tend a fir and light the lamp at Moonfir. Glide over a hunter, then press down as you fall. Aim along the copper quill on Attack. Strike before the blue rim runs out with a spear, wire sword, knives or sickle. Feathers mark a spoiled shot. Land to try again.",
             mossIcon,listOf(Link.Work(5))))
+        if(road.nightjar!=null || known.any { it.code=='1' })add(Note("Kilnwing   ·   Raise a hearthwind",
+            "Leave Moonfir lit. Buy a spare Lamp at Market. Press eight earth into four stone. Place the Lumen on flat, dry ground and stand on it. In Pack → Build, draw one stone line four to six high beside you. Keep the sky clear. Jump twice, then follow the gold arrow on Jump.",
+            mossIcon,listOf(Link.Work(3),Link.Recipe(Plan.PRESS_STONE))))
         add(Note("A naturalist’s sketchbook","When an animal appears on Trail, open Pack → Field report → Bestiary. Watch for feeding, shelter or a lunge. Opening the book records your observations. Find them again under Discoveries → Field album.",mossIcon))
         if(river)add(Note("Following a young grazer",
             "Make two quiet visits to a settled family. Carry a seed back to a stump on its moss bank in dry daylight. Let the herd settle after the axe. When the young one reaches the stump, check Field report and plant through Grove. A working wheel takes priority.",
