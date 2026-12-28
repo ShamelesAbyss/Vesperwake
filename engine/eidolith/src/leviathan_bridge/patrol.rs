@@ -13,6 +13,14 @@ const LEAD_TICKS: f32 = 32.;
 const MAX_LEAD: f32 = 2.25;
 const TURN: f32 = 0.5;
 
+// Only one accepted swing can own the current recovery pose.
+#[derive(Clone, Copy)]
+pub(super) enum GroundStrike {
+    None,
+    Shorthaft(i8),
+    Heelstrike,
+}
+
 #[derive(Clone, Copy, Default)]
 pub(super) enum Windup {
     #[default]
@@ -114,7 +122,7 @@ impl LeviathanSession {
     }
 
     pub(super) fn suspend_patrol(&mut self) {
-        self.shorthaft_side = 0;
+        self.ground_strike = GroundStrike::None;
         self.silkcut = super::silkcut::Edge::None;
         self.crosscut = super::crosscut::Pair::default();
         if self.patrol_origin.is_none() {
@@ -213,20 +221,25 @@ impl LeviathanSession {
 impl VesperWorld {
     // Page 96 can reuse the idle shot coordinate outside a hunt. The
     // existing strike recovery is the clock, so pause and expiry agree.
-    pub(crate) fn shorthaft_word(&self) -> i32 {
+    pub(crate) fn ground_strike_word(&self) -> i32 {
         let Some(s) = self.leviathan.get() else {
             return 0;
         };
-        if s.shorthaft_side == 0
+        if matches!(s.ground_strike, GroundStrike::None)
             || self.wild.hunt.is_some()
             || self.bell.view.site.is_some()
             || self.road.down()
             || self.roots.hearth.hp <= 0
-            || self.roots.kit.field_weapon() != WeaponClass::Spear
         {
             return 0;
         }
         let left = s.next_strike.saturating_sub(self.clock_ticks.max(0) as u64);
-        i32::from(s.shorthaft_side) * left.min(10) as i32
+        match (s.ground_strike, self.roots.kit.field_weapon()) {
+            (GroundStrike::Shorthaft(side), WeaponClass::Spear) => i32::from(side) * left.min(10) as i32,
+            (GroundStrike::Heelstrike, WeaponClass::Hammer) if (1..=20).contains(&left) => {
+                700 + left as i32
+            }
+            _ => 0,
+        }
     }
 }

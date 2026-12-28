@@ -2780,6 +2780,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private val fieldWild=IntArray(28)
     private var lastChannel:SpellSpindle?=null
     private var lastMaul:AnvilStroke?=null
+    private var heardHeelstrike:AnvilStroke?=null
     private var spearImpact:Longpoint?=null
     private var lastShot:Fletching?=null
     private var lastWork:WorkStroke?=null
@@ -5468,7 +5469,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             lastShot?.takeIf { it.pose(nativeWorldSessionId,g.clockTicks,road?.scenery?.worn ?: 0,
                 leviathan?.recovery ?: 0)!=null },hurtAge,
             lastMaul?.takeIf { it.current(nativeWorldSessionId,g.clockTicks,g.terrainEpoch,leviathan,
-                road?.scenery?.worn ?: 0) },
+                road?.scenery?.worn ?: 0) &&
+                (!it.heelstrike || road?.scenery?.castX==700+(leviathan?.recovery ?: 0)) },
             lastChannel?.takeIf { it.current(nativeWorldSessionId,g.clockTicks,g.terrainEpoch,leviathan,
                 road?.scenery) })
         cursor.patrol?.let { prior -> cursor.follow(prior,latest?.trackPatrol(prior)) }
@@ -6628,6 +6630,11 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     val watchHint=vaultHint ?: fire?.hint(fieldArmed)
                     val stance=if(fieldArmed && road?.duel==false && !road.fighting && road.roots?.dead==false)
                         when {
+                            p.maulHit?.heelstrike==true && p.grounded -> "Heelstrike   /   Both hunters staggered"
+                            p.leviathan!=null && p.leviathan.riposte>0 && p.leviathan.recovery==0 &&
+                                road.scenery?.worn?.hasKit(16)==true && p.grounded && p.x==p.x0 &&
+                                AnvilStroke.between(p.leviathan,p.x) ->
+                                "Heelstrike   /   Aim down on solid ground"
                             (p.leviathan?.riposte ?: 0)>0 && road.scenery?.worn?.hasKit(16)==true ->
                                 "Anvil   /   Strike while the other hunter winds up"
                             (p.leviathan?.riposte ?: 0)>0 && road.scenery?.worn?.hasKit(1)==true ->
@@ -6781,6 +6788,16 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 p.wildlifeLifecycle==wildlifeLifecycle && p.wildlifeMenu==menuGate.revision &&
                 p.wildlifeViewport==viewportGate.revision && hasWindowFocus() && isShown &&
                 !p.exhausted && !lumenOverlay.isOpen && atPlayerCamera()
+            // Deduplicate across render frames, even with motion reduction.
+            val floorHit=p.maulHit
+            if(floorHit?.heelstrike==true && floorHit!==heardHeelstrike) {
+                heardHeelstrike=floorHit
+                if(liveField && fieldArmed && p.grounded && p.controlRevision==controlsGeneration &&
+                    p.bell?.site==null && (p.leviathan?.recovery ?: 0)>=15) {
+                    chime(GlassCue.GUARD)
+                    tactile()
+                }
+            }
             if(silkRing.hear(p.road?.session ?: 0L,p.road?.scenery,p.leviathan,
                     liveField && p.controlRevision==controlsGeneration && p.bell?.site==null && fieldArmed)) {
                 chime(GlassCue.GUARD)

@@ -12,6 +12,10 @@ internal object AnvilJourney {
     private enum class Trial(val age: Int = 105, val aim: Int = EAST) {
         RIGHT, LEFT(aim = -EAST), EARLY(95), LATE(125), GAP, JUMP, PLAIN, MISS(aim = UP)
     }
+    private enum class Heel(val age: Int = 105, val aim: Int = 100, val eligible: Boolean = false) {
+        DOWN(eligible = true), WEST_EDGE(105, (-14 shl 16) or 100, true), EAST_EDGE(105, (14 shl 16) or 100, true),
+        EARLY(95), LATE(125), WEST_GAP, EAST_GAP, JUMP, PLAIN, MISS(aim = UP), TILT(aim = (15 shl 16) or 100)
+    }
 
     fun verify(rt: EidolithNativeRuntime, quarry: ByteArray): String {
         val pose = DoubleArray(3)
@@ -165,7 +169,115 @@ internal object AnvilJourney {
                 check(page(5)[7] == 98)
             }
         }
+        // Replay the paid Maul climb's save. A floor strike trades the
+        // counter for space, so both hunters must leave with their HP.
+        fun heelstrike(trial: Heel) {
+            open(earned)
+            val inventory = stock.copyOf()
+            check(act(258, UP) == 1)
+            for (age in 1..trial.age) {
+                step(jump = trial == Heel.JUMP && age == trial.age)
+                if (age == 64 && trial != Heel.PLAIN) check(act(262, 0) == 1)
+                if (age == 65) check(live().riposte == if (trial == Heel.PLAIN) 0 else 90)
+            }
+            if (trial == Heel.WEST_GAP || trial == Heel.EAST_GAP) {
+                val gap = if (trial == Heel.WEST_GAP) 51 else 53
+                check(rt.worldWorkMine(sid, meta[0], gap, 2) == 3)
+                snapshot()
+                check(rt.worldTile(gap, 2) == 0)
+            }
+            val before = live()
+            val prior = frame()
+            val start = meta[0]
+            val epoch = meta[1]
+            check(before.recovery == 0 && prior[2] == 0 && prior[3] == 2)
+            check(before.blocks == if (trial == Heel.PLAIN) 0 else 2)
+            check(prior[1] == if (trial == Heel.LATE) 2 else 0)
+            check(page(96).slice(25..27) == listOf(0, 0, 0))
+            check(act(258, trial.aim) == 1)
+            val hit = live()
+            val impact = frame()
+            val stroke = checkNotNull(AnvilStroke.read(
+                sid, start, epoch, pose[0], pose[1], trial.aim, before, hit
+            ))
+            check(stroke.heelstrike == trial.eligible) { "Unexpected floor receipt for $trial" }
+            check(stroke.left == if ((trial.aim shr 16) == 0) null else trial.aim < 0)
+            // LEV1 counts earlier reflected projectiles as well. This
+            // command must contribute zero contacts of its own.
+            check(hit.contacts == before.contacts && hit.blocks == before.blocks && hit.recovery == 20)
+            check(act(258, EAST) == 0 && impact.contentEquals(frame()))
+            if (!trial.eligible) {
+                // A blocked side cannot cancel even one warning or erase
+                // either committed bolt. The missed swing still recovers.
+                check(hit.riposte == before.riposte && (1..3).all { prior[it] == impact[it] })
+                check((6 until prior.size).all { prior[it] == impact[it] }) { "Altered patrol on $trial" }
+                check(page(96).slice(25..27) == listOf(0, 0, 0))
+                paint(stroke, hit)
+                check(wave.count == 0)
+                return
+            }
+            check(grounded() && before.riposte == 50 && hit.riposte == 0)
+            check(!stroke.current(sid + 1, start, epoch, hit, worn))
+            check(!stroke.current(sid, start, epoch + 1, hit, worn))
+            check(!stroke.current(sid, start - 1, epoch, hit, worn))
+            check(!stroke.current(sid, start, epoch, hit, 0))
+            check(!stroke.current(sid, start, epoch, before, worn))
+            val saved = checkNotNull(rt.worldEncode())
+            for (age in 0..20) {
+                if (age > 0) step()
+                val field = live()
+                val body = page(96)
+                check(meta[0] == start + age && field.recovery == 20 - age && field.riposte == 0)
+                check(field.contacts == before.contacts && field.blocks == before.blocks && frame()[1] == 0)
+                check(body[25] == (if (age == 20) 0 else 720 - age) && body[26] == 0 && body[27] == 0)
+                check(stroke.current(sid, meta[0], meta[1], field, worn) == (age < 20))
+                val expected = when (age) {
+                    in 0..2 -> TrailPose.ANVIL_CRUSH
+                    in 3..10 -> TrailPose.MAUL_DRAG
+                    in 11..15 -> TrailPose.ANVIL_RELEASE
+                    in 16..19 -> TrailPose.MAUL_RETURN
+                    else -> TrailPose.LUNGE
+                }
+                check(AnvilStroke.stance(TrailPose.LUNGE, true, field, stroke) == expected)
+                for (i in 0..1) {
+                    val hunter = checkNotNull(before.patrol(i))
+                    val now = checkNotNull(field.patrol(i))
+                    check(hunter.hostile && hunter.state == 7 && now.hp == hunter.hp &&
+                        now.species == hunter.species && now.y == hunter.y)
+                    if (age == 0) check(now.state == 9 && now.x == hunter.x)
+                    if (age == 10) {
+                        val side = if (i == 0) 1 else -1
+                        check((hunter.x - pose[0]) * side > 0)
+                        check(((now.x - hunter.x) * 64 * side).roundToInt() in 1..65)
+                    }
+                }
+                paint(stroke, field)
+                if (age == 6) {
+                    check(wave.count == 14)
+                    // After recoil begins each tip must still end directly
+                    // beneath the warning it broke at the moment of impact.
+                    val centers = (0 until wave.count).map { (wave.floats[16 * it] + wave.floats[16 * it + 2]) / 2 }
+                    check(centers.count { it < 320f } == 7 && centers.count { it > 320f } == 7)
+                    for (i in 0..1) {
+                        val tip = 320 + (checkNotNull(before.patrol(i)).x - pose[0]) * 32
+                        check(centers.any { abs(it - tip) < .01 })
+                    }
+                    paint(stroke, field, reserve = 1)
+                    check(wave.count == 0)
+                }
+                if (field.recovery <= 6) check(wave.count == 0)
+            }
+            check(page(5)[7] == 100)
+            open(saved)
+            check(stock.contentEquals(inventory) && page(5)[21] == 16)
+            check(page(96).slice(25..27) == listOf(0, 0, 0))
+            check(frame().let { it[3] == 0 && it[5] ushr 8 and 65535 == 0 })
+            check(!stroke.current(sid, start, epoch, hit, worn))
+        }
+        for (trial in Heel.entries) heelstrike(trial)
         return "ANVIL_JNI_PASS seed=142 maul=16 stone=12,8,0 strike=105 east=1 west=1 " +
-            "recovery=20 gap=0 early=95 late=125 hp=100,98 reopen=2"
+            "recovery=20 gap=0 early=95 late=125 hp=100,98 reopen=2\n" +
+            "HEELSTRIKE_JNI_PASS seed=142 strike=105 counter=50,0 hunters=2 contacts=0 " +
+            "recovery=20 wave=14 gaps=2 late_bolts=2 reopen=3"
     }
 }

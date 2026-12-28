@@ -45,7 +45,7 @@ impl VesperWorld {
             } else if self.roots.kit.twin_knives() {
                 self.crosscut_word()
             } else {
-                self.shorthaft_word()
+                self.ground_strike_word()
             };
         }
         let a = &self.wild.action;

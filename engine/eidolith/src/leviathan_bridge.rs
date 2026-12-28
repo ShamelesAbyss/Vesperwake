@@ -108,7 +108,7 @@ pub struct LeviathanSession {
     pub last_combat_hits: u32,
     pub last_parries: u32,
     next_strike: u64,
-    shorthaft_side: i8,
+    ground_strike: patrol::GroundStrike,
     silkcut: silkcut::Edge,
     crosscut: crosscut::Pair,
     blade: Option<BladeWindow>,
@@ -139,7 +139,7 @@ impl LeviathanSession {
             last_combat_hits: 0,
             last_parries: 0,
             next_strike: 0,
-            shorthaft_side: 0,
+            ground_strike: patrol::GroundStrike::None,
             silkcut: silkcut::Edge::None,
             crosscut: crosscut::Pair::default(),
             blade: None,
@@ -538,6 +538,11 @@ impl LeviathanSession {
                 hits = 1;
             }
         }
+        // A downward blow into bare ground can spend a parry for space.
+        // A body in the sweep always takes the original Maul strike instead.
+        if hits == 0 && weapon == WeaponClass::Hammer && aim_rad.sin() >= 0.99 {
+            self.heelstrike(terrain, spec.knockback);
+        }
         // A crossed cut changes the critical roll of a single real contact.
         // All normal sweep, distance, obstruction and counter rules still apply.
         let crossed = self.crosscut.contact(
@@ -636,7 +641,7 @@ impl LeviathanSession {
                     }
                     self.interrupt_windup(i);
                     if shorthaft {
-                        self.shorthaft_side = if dx < 0. { -1 } else { 1 };
+                        self.ground_strike = patrol::GroundStrike::Shorthaft(if dx < 0. { -1 } else { 1 });
                     }
                 }
             }
@@ -959,7 +964,7 @@ impl VesperWorld {
             // Capture the accepted swing direction. Moving the cursor later
             // cannot redirect an old swipe, and a skill cannot renew it.
             s.blade = None;
-            s.shorthaft_side = 0;
+            s.ground_strike = patrol::GroundStrike::None;
             s.silkcut = silkcut::Edge::None;
             if !ranged && kit.twin_knives() && self.wild.action.guard == 0
                 && !self.wild.action.crouched && s.dry_footing(&WorldTerrainQuery(self))
