@@ -1,5 +1,13 @@
 # Magnum Opus · field journal
 
+## Arcfall is live · [0.0.50](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.50)
+
+[Install and play](../release/v0.0.50.md) · [Source](https://github.com/ShamelesAbyss/Vesperwake/commit/edfd7451f9e249cd790f255178704ac16a7456c5) · [Signed upgrade](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52316638153) · [Android journeys](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52311305695)
+
+The jump and the draw finally meet in a cave. [Watch the bow](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.50/android15-arcfall.mp4) or [the pick](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.50/android15-flint.mp4) on the Android 15 emulator. The cave jump itself was checked through the game bridge. The signed upgrade passed 37 stages on Android 14 after a system dialog covered the old version on the first runner. The public APK and Drive copy matched the signed package.
+
+[Buckler](https://github.com/ShamelesAbyss/Vesperwake/tree/astra/magnum-opus-buckler) and [Anvil](https://github.com/ShamelesAbyss/Vesperwake/tree/astra/magnum-opus-anvil) feed [Whalefall](https://github.com/ShamelesAbyss/Vesperwake/tree/astra/magnum-opus-relief). This development branch adds a way to break a flanking attack and a fossil that lights up when a miner returns its missing eye.
+
 ## 28 December · One route through three milestones
 
 Brineglass passed 40 checks on [PR 256](https://github.com/ShamelesAbyss/Vesperwake/pull/256). Its [signed upgrade test](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52304561622) passed on the exact production hashes. The chapel screenshot showed that the lit colony was too dark in fog. The next candidate checks the light on the screenshot as well as the submitted command.

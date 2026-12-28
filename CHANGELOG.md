@@ -1,8 +1,8 @@
 # Changelog
 
-## In development · [Arcfall 0.0.50](release/v0.0.50.md)
+## [Arcfall 0.0.50](release/v0.0.50.md)
 
-This candidate includes the two development milestones below. It targets a direct update from Brineglass.
+Stable [signed ARM64 release](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.50) including Flint and Fletching. A direct update from Brineglass passed on Android 14.
 
 - Jump, turn and land through ten fitted poses. Keep the aim of a paid bow shot while backpedaling or falling.
 - Guard on the impact tick and retain a buffered tap through a short frame stall.
