@@ -25,6 +25,7 @@ internal object WatersignJourney {
             GlassreefJourney.verify(runner),
             WhalefallJourney.verify(runner),
             HollowSunJourney.verify(runner),
+            PivotJourney.verify(runner),
             FletchingJourney.verify(runner),
             StarwellJourney.verify(runner),
             VellumJourney.verify(runner),

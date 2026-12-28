@@ -2408,7 +2408,7 @@ internal data class DrawnBuildPreview(val material:Tile,val x:Int?,val y:Int?,va
                                      val committedStatus:PlacementStatus?=null,val committedCaption:String?=null)
 private data class Frame(val seed:Long,val flumeDatum:Int,val area: Area, val left: Int, val top: Int, val rasterEpoch:Long, val terrainRaster:FrameTerrainRaster, val layers:TerrainLayers, val cells: IntArray, val classicOverride:IntArray?, val geology:ByteArray?, val index:RasterIndex, val oreAppearance:ByteArray, val wetLampTiles:IntArray,
                          val x0: Double, val y0: Double, val x: Double, val y: Double,
-                         val strideBefore:SurveyorStride.Pose,val strideAfter:SurveyorStride.Pose,val gaitPhase:Double,
+                         val strideBefore:SurveyorStride.Pose,val strideAfter:SurveyorStride.Pose,val gaitPhase:Double,val pivotFrame:Int,val pivotLeft:Boolean,
                          val flight:SurveyorFlight.Pose,val landingAge:Int,
                          val time: Long, val earth: Int, val lumen: Int, val moss: Int, val stone: Int, val saveNotice: String?,
                          val clockTicks: Long, val day: Double, val weather: Weather,val rainWindow:RainWindow,val shelter:RainShelterStatus,
@@ -3174,6 +3174,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private var animalMotion=mosskipperMotion.clear() // World-lane immutable publication.
     private val surveyorFlight=SurveyorFlight()
     private val surveyorStride=SurveyorStride()
+    private val heroPivot=HeroPivot()
     private var strideBefore=SurveyorStride.Pose.NEUTRAL
     private var strideAfter=SurveyorStride.Pose.NEUTRAL
 
@@ -3181,6 +3182,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         surveyorFlight.clear()
         animalMotion=mosskipperMotion.clear()
         strideAfter=surveyorStride.clear()
+        heroPivot.clear()
         strideBefore=strideAfter
         miningChips=null
     }
@@ -4868,6 +4870,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             }
             strideBefore=strideAfter
             strideAfter=surveyorStride.observe(g,reduceAmbientMotion)
+            heroPivot.observe(g.clockTicks,g.x,g.y,g.isGrounded,!reduceAmbientMotion)
             surveyorFlight.observe(g)
             if(lastWildlife==Long.MIN_VALUE || g.clockTicks-lastWildlife>=wildlifeSampleTicks || changed) {
                 refreshWildlife(g)
@@ -5456,7 +5459,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             GuardMotion.age(prior.hurtAge,g.clockTicks-prior.clockTicks,
                 prior.road?.scenery?.p?.getOrNull(7) ?: 0,road.scenery?.p?.getOrNull(7) ?: 0)
             else GuardMotion.QUIET
-        latest = Frame(g.seed,g.groundElevation(Lanternfen.spill(g.seed)),a,left,top,rasterEpoch,terrainRaster,layers,raster,classicOverride,geology,rasterIndex,oreAppearance,wetLampTiles,x0,y0,g.x,g.y,strideBefore,strideAfter,surveyorStride.phase,surveyorFlight.pose,surveyorFlight.landingAge,time,stock.earth,stock.lumen,stock.moss,stock.stone,saveNotice,g.clockTicks,phase,weather,rainWindow,shelterSurvey.statusAt(g,sx,sy),animals,animalMotion,gate.revision,viewport.revision,motionLifecycle,previewGeneration,reach,g.ownsMossboundPick,dig,building,buildCommitNotice,
+        latest = Frame(g.seed,g.groundElevation(Lanternfen.spill(g.seed)),a,left,top,rasterEpoch,terrainRaster,layers,raster,classicOverride,geology,rasterIndex,oreAppearance,wetLampTiles,x0,y0,g.x,g.y,strideBefore,strideAfter,surveyorStride.phase,heroPivot.frame,heroPivot.left,surveyorFlight.pose,surveyorFlight.landingAge,time,stock.earth,stock.lumen,stock.moss,stock.stone,saveNotice,g.clockTicks,phase,weather,rainWindow,shelterSurvey.statusAt(g,sx,sy),animals,animalMotion,gate.revision,viewport.revision,motionLifecycle,previewGeneration,reach,g.ownsMossboundPick,dig,building,buildCommitNotice,
             miningFraction,lit,RegionClimate.at(floor(g.x).toInt()),encounter.warning,encounter.resolve,encounter.isExhausted,reaction,g.currentSurveyStep(),selected,trailSnapshot,refreshTrailSurvey(g).route,surveyLine,camps,echoMark,camera,landmark,moths,strata,twoLights.page,mineNotice,mineReceipt,miningChips,mineFocus,seamFace,activeBellView,wisps.list(),holdPreview,stepPreview,lastStepCommit,campFootprint,g.isGrounded,visibility,road,wildScene,
             coastReceipt?.takeIf { g.clockTicks<coastUntil && road?.roots?.page==receiptPage && !road.roots.dead },grapple,leviathan,fires,vault,mineralFeedback.note,
             if(miningFraction>0f && dig!=null)hoistStroke.current(road,g.clockTicks,dig.x,dig.y) else 0,
@@ -6311,13 +6314,22 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     p.road?.expedition==true && !p.road.duel &&
                     (p.leviathan?.recovery ?: 0)==0 && (p.leviathan?.evadeDirection ?: 0)==0)
                 val bow=release?.takeIf { body.archery || body.gait || body.arcfall }
-                val pose=tide ?: Arcfall.stride(body,p.x-p.x0,if(bow!=null)p.fletching?.left else null)
+                // Use only the ordinary dry gait. A tool, a landing, an aimed
+                // shot or another field action owns its first eligible frame.
+                val travel=PivotStep.layer(body,p.pivotFrame,p.x-p.x0,kit,
+                    canAnimateField && sceneMatchesRaster && !settling && !groveHand &&
+                    p.grounded && !p.exhausted && p.progress<=0 && work==null &&
+                    p.road?.expedition==true && !p.road.duel && p.guideMode==Tile.AIR &&
+                    release==null && (p.leviathan?.evadeDirection ?: 0)==0 &&
+                    (p.leviathan?.recovery ?: 0)==0)
+                val pose=tide ?: Arcfall.stride(travel,p.x-p.x0,if(bow!=null)p.fletching?.left else null)
                 val faceLeft=when {
                     work!=null -> work.left
                     bow!=null -> p.fletching?.left ?: playerFacesLeft
                     pose.spell -> SpellSpindle.facing(kit?.castWord ?: 0,p.spindle,playerFacesLeft)
                     pose.maul -> p.maulHit?.left ?: playerFacesLeft
                     pose.tidehand -> ((kit?.tide?.get(27) ?: 0) ushr 12 and 7)<2
+                    pose.pivot -> p.pivotLeft
                     pose.lowstep && p.x!=p.x0 -> p.x<p.x0
                     pose.highline -> Highline.left(kit,p.x,playerFacesLeft)
                     pose.shorthaft || pose.silk || pose.crosscut -> (kit?.castX ?: 0)<0

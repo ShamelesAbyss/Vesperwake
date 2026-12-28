@@ -1,0 +1,247 @@
+// SPDX-License-Identifier: Apache-2.0
+package com.shamelessabyss.vesperwake
+
+import com.shamelessabyss.vesperwake.core.PrismaAtlas
+import com.shamelessabyss.vesperwake.core.SurveyorStride
+import java.awt.image.BufferedImage
+import java.io.File
+import java.util.UUID
+import java.util.zip.GZIPInputStream
+import javax.imageio.ImageIO
+import kotlin.math.abs
+import kotlin.math.roundToInt
+
+// Headless art proof. Compile alongside the game Kotlin sources, then run
+// PivotGalleryKt from the repository root with the output PNG path.
+// No Android window, gameplay state, or Vulkan timing is simulated here.
+private fun atlas(dyes:String):IntArray {
+    val src=ImageIO.read(File("app/src/main/assets/"+PrismaAtlas.SURVEYOR_ASSET))
+    val hero=checkNotNull(HeroIdentity.decode(UUID(0,76).toString(),"1|"+dyes+"Surveyor"))
+    check(src.width==PrismaAtlas.SURVEYOR_WIDTH && src.height==PrismaAtlas.SURVEYOR_HEIGHT)
+    val w=TrailSheet.WIDTH
+    val page=IntArray(w*TrailSheet.HEIGHT)
+    src.getRGB(0,0,src.width,src.height,page,0,w)
+    for(y in 0 until BlightSheet.HEIGHT) BlightSheet.pixels.copyInto(page,
+        (y+BlightSheet.Y)*w+BlightSheet.X,y*BlightSheet.WIDTH,(y+1)*BlightSheet.WIDTH)
+    for(id in 0 until PrismaAtlas.SURVEYOR_COUNT) {
+        val r=PrismaAtlas.surveyor(id)
+        val argb=src.getRGB(r.left,r.top,32,48,null,0,32)
+        HeroPixels.tailor(argb,id,hero)
+        for(y in 0..47)argb.copyInto(page,(r.top+y)*w+r.left,y*32,y*32+32)
+    }
+    val rgba=TrailSheet.rgba(page)
+    for(i in page.indices){
+        fun byte(k:Int)=rgba[4*i+k].toInt() and 255
+        check(page[i]==(byte(3).shl(24) or byte(0).shl(16) or byte(1).shl(8) or byte(2)))
+    }
+    return page
+}
+
+private const val W=112
+private const val H=84
+private const val floorY=75
+private val gear:IntArray by lazy{
+    val a=IntArray(1280*512)
+    for(v in Regex("0x([0-9a-fA-F]{8})").findAll(File("app/src/main/cpp/arsenal_cells.inc").readText())) {
+        val n=v.groupValues[1].toLong(16).toInt()
+        a[n ushr 12]=0xff000000.toInt() or (((n ushr 8) and 15)*0x110000) or (((n ushr 4) and 15)*0x1100) or ((n and 15)*17)
+    }
+    check(a.count{it!=0}>5000)
+    a
+}
+private val fen by lazy {
+    val file=File("app/src/main/assets/prisma/lanternfen.rgba.gz")
+    val rgba=GZIPInputStream(file.inputStream()).use { it.readBytes() }
+    check(rgba.size==512*512*4)
+    IntArray(512*512) { i ->
+        fun byte(k:Int)=rgba[4*i+k].toInt() and 255
+        byte(3).shl(24) or byte(0).shl(16) or byte(1).shl(8) or byte(2)
+    }
+}
+
+private var peak=0
+private val weapons=listOf(0,1,2,13,14,15,16,23,26,27,28)
+private fun item(id:Int)=if(id==0)0 else 1 shl(id-1)
+private val mask=weapons.sumOf(::item)
+
+// Use the actual foreground batch, including the ordinary unarmed pick.
+private fun sprite(hero:IntArray,pose:TrailPose,left:Boolean,worn:Int,foundry:Boolean=true):IntArray {
+    val b=LumenQuadBatch(128,64)
+    val cy=floorY-22
+    b.artReady=foundry
+    val y=cy.toFloat()
+    val x=W/2f
+    b.surveyor(0,x,y,32f,left,pose)
+    check(b.dropped==0 && b.count==1)
+    val root=RootsPanel(0,IntArray(28).apply{this[7]=70},IntArray(0),IntArray(0),worn=worn)
+    val holding=root.outfit(b,x,y,32f,left,0,false,pose=pose)
+    check(holding==(worn and mask!=0))
+    if(!holding && foundry) Lanternfen.pick(b,x+(if(left)-pose.handX else pose.handX),
+        y+pose.handY,32f,left,false,SurveyorStride.Pose.NEUTRAL,0f,true)
+    peak=maxOf(b.count,peak)
+    check(b.dropped==0 && b.count<=64){"$pose dropped equipment $worn"}
+    val art=IntArray(W*H)
+    val f=b.floats
+    for(q in 0 until b.count) {
+        val k=q*16
+        val l=if(left)W-(W-f[k]).roundToInt() else f[k].roundToInt()
+        val t=f[k+1].roundToInt()
+        val r=if(left)W-(W-f[k+2]).roundToInt() else f[k+2].roundToInt()
+        val bottom=f[k+3].roundToInt()
+        val kind=b.flags[q] and 255
+        val full=if(kind==2)TrailSheet.WIDTH else 512
+        val u0=(f[k+4]*full).roundToInt()
+        val v0=(f[k+5]*(if(kind==2)TrailSheet.HEIGHT else 512)).roundToInt()
+        val u1=(f[k+6]*full).roundToInt()
+        if(q==0)check(v0==TrailSheet.top(pose) && minOf(u0,u1)==TrailSheet.left(pose))
+        val color=(f[k+11]*255).roundToInt().shl(24) or (f[k+8]*255).roundToInt().shl(16) or
+            (f[k+9]*255).roundToInt().shl(8) or (f[k+10]*255).roundToInt()
+        for(py in t until bottom)for(px in l until r) {
+            val dx=if(u0>u1)r-px-1 else px-l
+            val u=minOf(u0,u1)+((dx+.5)*abs(u1-u0)/(r-l)).toInt()
+            val v=v0+py-t
+            val c=when(kind) {
+                LumenQuadBatch.TEX_SURVEYOR -> hero[v*full+u]
+                LumenQuadBatch.TEX_SCENE -> if(u>=512)gear[v*1280+u-512]
+                    else fen[(v0+((py-t+.5)*FenArt.PICK.h/(bottom-t)).toInt())*512+u]
+                0 -> color
+                else -> error("Unexpected texture $kind")
+            }
+            if(c ushr 24==0)continue
+            val rel=if(left) W-1-px else px
+            if(q>0 && rel in (W/2+pose.headX)..(W/2+pose.headX+9) &&
+                    py in (cy-14+pose.headY)..(cy-11+pose.headY)) {
+                error("$pose visor obscured by $worn, scene atlas $foundry")
+            }
+            check(py in 0 until floorY && px in 0 until W){"$pose clip at $px,$py, kit $worn"}
+            val i=py*W+px
+            art[i]=if(art[i]!=0 && (c ushr 24)<255)over(art[i],c) or 0xff000000.toInt() else c
+        }
+    }
+    check((0 until W).any { art[(floorY-1)*W+it]!=0 })
+    return art
+}
+
+private fun over(a:Int,b:Int):Int {
+    val alpha=b ushr 24
+    if(alpha==255)return b and 0xffffff
+    var out=0
+    for(k in 0..16 step 8)out=out or ((((a ushr k and 255)*(255-alpha)+(b ushr k and 255)*alpha+127)/255) shl k)
+    return out
+}
+
+private val glyphs=mapOf(
+    '0' to "75557",'1' to "26227",'2' to "71747",'3' to "71717",'4' to "55711",
+    '5' to "74717",'6' to "74757",'7' to "71122",'8' to "75757",'9' to "75717",
+    'A' to "25755",'B' to "65656",'C' to "34443",'D' to "65556",'E' to "74647",'F' to "74644",
+    'G' to "34553",'H' to "55755",'I' to "72227",'J' to "11152",'K' to "55655",
+    'L' to "44447",'M' to "57755",'N' to "57775",'O' to "25552",'P' to "65644",
+    'R' to "65655",'S' to "34716",'T' to "72222",'U' to "55557",'V' to "55552",
+    'W' to "55775",'X' to "55255",'Y' to "55222",'Z' to "71247",' ' to "00000",'-' to "00700")
+private class Paper(val width:Int,val height:Int) {
+    val pixels=IntArray(width*height){0x151529}
+    fun fill(l:Int,t:Int,w:Int,h:Int,c:Int) {
+        for(y in t until t+h)pixels.fill(c,y*width+l,y*width+l+w)
+    }
+    fun text(x:Int,y:Int,msg:String,ink:Int) {
+        for((i,c) in msg.withIndex())for((row,v) in glyphs.getValue(c).withIndex())
+            for(j in 0..2)if(v.digitToInt() and (4 shr j)!=0)fill(x+i*4+j,y+row,1,1,ink)
+    }
+    fun row(y:Int,msg:String,second:Boolean){
+        val gold=if(second)0xf5b789 else 0x8ee7d8
+        fill(0,y,width,14,0x16172c)
+        text(10,y+4,msg,gold)
+        val a=10+msg.length*4+9
+        fill(a,y+6,width-a-9,1,0x453751)
+        for(c in listOf(a,width-12)){
+            fill(c,y+5,3,3,0x8c5b5c)
+            fill(c+1,y+6,1,1,gold)
+        }
+    }
+    fun panel(x:Int,y:Int,sprite:IntArray,second:Boolean) {
+        val a=if(second)0x262344 else 0x202343
+        val sky=if(second)0xe99979 else 0x85bac1
+        for(row in 0 until H){
+            var color=0
+            for(k in 0..16 step 8)color=color or ((((a shr k and 255)*(H-row)+(sky shr k and 255)*row)/H) shl k)
+            fill(x,y+row,W,1,color)
+        }
+        for(i in 0..11) {
+            val col=(i*i*7+i*3+x/4+y+8)%W
+            val row=11+(i*17)%20
+            fill(x+col,y+row,1,1,if(i%3==0)0xffdfbc else 0xb3b4cd)
+        }
+        for(col in 0 until W) {
+            val c=x+col
+            // Keep Lanternfen's real ridge and treeline quiet behind the eyes.
+            for(row in 14 until floorY) {
+                val index=(y+row)*width+c
+                val range=FenArt.RANGE
+                val wood=FenArt.WOOD
+                val hill=fen[(range.y+(row-14)*range.h/(floorY-14))*512+range.x+(c+y)%range.w]
+                if(hill!=0)pixels[index]=over(pixels[index],hill and 0xffffff or 0x66000000)
+                if(row<38)continue
+                val fir=fen[(wood.y+(row-38)*wood.h/(floorY-38))*512+wood.x+(c+y/2)%wood.w]
+                if(fir!=0)pixels[index]=over(pixels[index],fir and 0xffffff or 0x93000000.toInt())
+            }
+            val lane=c%40
+            fill(x+col,y+floorY,1,H-floorY,0x252439)
+            fill(x+col,y+floorY,1,1,if(lane in listOf(6,7,22,30))0x705471 else if(second)0xd88470 else 0x63cabe)
+            if(lane%10!=0)fill(x+col,y+floorY+1,1,1,0x65475c)
+            if(lane in 13..15 || lane in 33..34)fill(x+col,y+floorY+4,1,1,0x4b364d)
+            if(lane in 8..10 || lane==25)fill(x+col,y+floorY+3,1,1,0x46354d)
+        }
+        for(i in sprite.indices)if(sprite[i]!=0) {
+            val pixel=(y+i/W)*width+x+i%W
+            pixels[pixel]=over(pixels[pixel],sprite[i])
+        }
+        fill(x,y,1,H,0x24233f)
+    }
+    fun png(scale:Int):BufferedImage {
+        val pic=BufferedImage(width*scale,height*scale,BufferedImage.TYPE_INT_RGB)
+        val px=IntArray(pic.width*pic.height){ pixels[(it/pic.width/scale)*width+it%pic.width/scale] }
+        pic.setRGB(0,0,pic.width,pic.height,px,0,pic.width)
+        return pic
+    }
+}
+
+fun main(args:Array<String>) {
+    ImageIO.setUseCache(false)
+    val body=atlas("01223030")
+    val kit=atlas("20110111")
+    val poses=TrailPose.entries.filter{it.pivot}
+    check(poses.map { it.pivotStep }==(0..11).toList())
+    val outfits=listOf(0,item(7),item(8) or item(9),item(10) or item(22),
+        item(21) or item(11),item(6) or item(24),item(25) or item(6) or item(21),
+        item(7) or item(22) or item(9) or item(10) or item(25) or item(5) or item(21))
+    var mirrors=0
+    for(p in poses)for(id in weapons)for(layer in outfits)for(foundry in listOf(true,false)) {
+        if(layer and item(6)!=0 && id !in listOf(0,1,13,27)) continue
+        val worn=item(id) or layer
+        val east=sprite(body,p,false,worn,foundry)
+        val west=sprite(body,p,true,worn,foundry)
+        for(k in east.indices)check(east[k]==west[k/W*W+(W-1-k%W)]){"$p mirror $k"}
+        ++mirrors
+    }
+
+    val plate=Paper(W*4,22+3*(H*2+14)+14)
+    plate.text(10,8,"VESPERWAKE",0xffedca)
+    plate.text(64,8,"PIVOT",0xffbd88)
+    plate.text(plate.width-54,8,"HOST RENDER",0xb1efdd)
+    val captions=listOf("TURN    CATCH   SINK   PUSH   RECOVER",
+        "STOP    BRAKE   SET   GATHER   REST","START   COIL   LIFT   DRIVE   STRIDE")
+    for(row in 0..2) {
+        val y=22+row*(H*2+14)
+        plate.row(y,captions[row],row==1)
+        for(col in 0..3) {
+            val p=poses[4*row+col]
+            val worn=item(7) or item(9) or item(10) or item(22) or item(13)
+            plate.panel(col*W,y+14,sprite(body,p,false,0),false)
+            plate.panel(col*W,y+14+H,sprite(kit,p,true,worn),true)
+        }
+    }
+    plate.text(10,plate.height-9,"EAST   PICK",0xb1efdd)
+    plate.text(plate.width-95,plate.height-9,"WEST   WIRE SWORD",0xffbd88)
+    check(ImageIO.write(plate.png(3),"png",File(args.single())))
+    println("PIVOT_HOST_PASS $mirrors mirror pairs, peak $peak/64 quads")
+}

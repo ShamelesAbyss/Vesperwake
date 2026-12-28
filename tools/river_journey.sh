@@ -228,6 +228,7 @@ if [[ $mode == classic ]]; then
     echo "No playable Classic recording. Keep the independent PNG witnesses." >>record.log
   fi
   step thumbs nightThumbs NIGHT_THUMBS_PASS
+  grep -Fq 'PIVOT_JNI_PASS seed=142' thumbs.log
   grep -Fq 'FLETCHING_JNI_PASS seed=142 left=1 high=1 arrow=6,5 recovery=11,0 poses=6 replay=0 cold=1' thumbs.log
   grep -Fq 'HOLLOW_SUN_JNI_PASS seed=142 floor=28,53 lamp=30,52 cut=27,53 stone=7 lumen=1 refill=0 cold=3' thumbs.log
   grep -Fq 'SUNSHOT_JNI_PASS seed=142 crystal=28,53 arrows=6,5,4 locked=0 rebound=1 repeat=0 cold=2' thumbs.log

@@ -44,7 +44,7 @@ internal class AfterBells(private val test:Instrumentation,private val bow:Boole
                     check(bytes.contentEquals(branch.readBytes()))
                 }
             }
-            bow -> FletchingJourney.verify(test){earned=it}
+            bow -> PivotJourney.verify(test)+"\n"+FletchingJourney.verify(test){earned=it}
             else -> HollowSunJourney.verify(test){earned=it}
         }
         WorldLane.worker.submit {

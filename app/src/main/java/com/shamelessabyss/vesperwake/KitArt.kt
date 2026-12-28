@@ -13,7 +13,10 @@ internal fun TrailPose.bowHandX(tilt:Int):Int=when {
 
 // On a kit change during the low turn, a tall replacement weapon must
 // clear the visor. The fitted blades use their painted grips instead.
-private val TrailPose.readyX get()=if(silk || crosscut)maxOf(handX,headX+3) else handX
+// Long upright grips must follow the forward shoulder during a pivot.
+// A level Reed thrust is already clear of the visor at the glove.
+private fun TrailPose.readyX(worn:Int)=if(silk || crosscut || (pivot && !worn.hasKit(1)))
+    maxOf(handX,headX+3) else handX
 
 /** The same 32 by 48 pose coordinates as HeroPixels. Read the native worn
  * mask only. A tool swing takes the hand back for the duration of the edit. */
@@ -111,7 +114,7 @@ internal fun RootsPanel.outfit(b:LumenQuadBatch,x:Float,y:Float,u:Float,left:Boo
             -1,LumenQuadBatch.TEX_SURVEYOR or LumenQuadBatch.FLAG_CRITICAL)
     }
     if(useArt) ArsenalArt.draw(b,this,x,y+(bob+grip)*scale,scale,left,wild,animate,
-        if(pose==TrailPose.NORMAL || pose.alive || pose.spear || pose==TrailPose.LUNGE || pose==TrailPose.COIL) fieldRecovery else 0,pose.readyX,
+        if(pose==TrailPose.NORMAL || pose.alive || pose.spear || pose==TrailPose.LUNGE || pose==TrailPose.COIL) fieldRecovery else 0,pose.readyX(worn),
         // Seat the horizontal Reed on its pivot. Keep a replacement
         // staff above the floor without lifting the cuff over the eyes.
         when {
@@ -281,8 +284,8 @@ internal inline fun kitBlocks(worn:Int,busy:Boolean,foundry:Boolean=false,
     }
     // Keep the pack, armor and shield on their own anchors. Shift the
     // forward wrist and the entire grip together, before mirroring.
-    return kitHand(worn,foundry,ink,brass,ash,dusk,silver,jewel,pose.wading) { l,t,w,h,c ->
-        block(l+pose.readyX,t,w,h,c)
+    return kitHand(worn,foundry,ink,brass,ash,dusk,silver,jewel,pose.wading || (pose.pivot && !worn.hasKit(1))) { l,t,w,h,c ->
+        block(l+pose.readyX(worn),t,w,h,c)
     }
 }
 

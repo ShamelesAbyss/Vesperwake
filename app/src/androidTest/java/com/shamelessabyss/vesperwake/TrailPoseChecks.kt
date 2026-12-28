@@ -254,7 +254,7 @@ internal object TrailPoseChecks {
 
     private fun jointedGear() {
         val poses=TrailPose.entries.filter { it.arc!=null }
-        check(poses.map { it.slot }==(84..195).toList())
+        check(poses.map { it.slot }==(84..207).toList())
         val guard=poses.filter { it.buckler }
         val hurt=poses.filter { it.hurt }
         check(guard.map { it.slot }==(94..99).toList())
@@ -413,6 +413,62 @@ internal object TrailPoseChecks {
         check(loop[0].heelY>loop[0].toeY && loop[2].heelY<loop[2].toeY)
         check(loop[7].toeY<loop[6].toeY && loop[6].toeY<loop[4].toeY)
         check(loop[10].chest<loop[11].chest)
+    }
+
+    private fun pivot() {
+        val run=TrailPose.RUN_2
+        val idle=TrailPose.REST
+        val field=page()
+        val bank=IntArray(28).apply { this[0]=0x464f5231;this[6]=1;this[3]=251;this[12]=1 }
+        val wet=RootsPanel(0,field.p,field.forest,field.geology,ford=checkNotNull(Fordlight.read(bank)))
+        val turns=TrailPose.entries.filter { it.pivot }
+        check(turns.map { it.slot }==(196..207).toList())
+        check(turns.map { it.pivotStep }==(0..11).toList())
+        for((i,p) in turns.withIndex()){
+            val stop=i in 4..7
+            val dx=if(stop)0.0 else -.11
+            val ordinary=if(stop)idle else run
+            check(p.alive && !p.gait && !p.combat && !p.airborne && p.arc!=null)
+            check(PivotStep.layer(ordinary,i,dx,field,true)==p)
+            check(PivotStep.layer(ordinary,i,dx,field,false)==ordinary)
+            for(excluded in listOf(page(low=true),page(guarding=1),page(riding=true),
+                page(line=IntArray(28)),page(alive=false),wet,null)){
+                check(PivotStep.layer(ordinary,i,dx,excluded,true)==ordinary)
+            }
+            for(special in TrailPose.entries) if(!special.gait && special.slot !in 12..17)
+                check(PivotStep.layer(special,i,dx,field,true)==special)
+        }
+        val feet=HeroPivot()
+        for(side in listOf(-1,1)){
+            feet.clear()
+            var pos=-.45
+            var tick=0L
+            fun move(d:Double,enabled:Boolean=true,grounded:Boolean=true,dy:Double=0.0):Int {
+                pos+=d*side
+                tick++
+                val result=feet.observe(tick,pos,1.28+dy,grounded,enabled)
+                check(feet.observe(tick,pos,1.28+dy,grounded,enabled)==result)
+                return result
+            }
+            repeat(8){check(move(0.0)== -1)}
+            repeat(8){check(move(.11)==8+it/2 && feet.left==(side<0))}
+            repeat(8){check(move(-.11)==it/2 && feet.left==(side>0))}
+            repeat(8){check(move(0.0)==4+it/2 && feet.left==(side>0))}
+            check(move(0.0)== -1)
+            repeat(4){check(move(.03)== -1)}
+            repeat(4){check(move(-.11)== -1)}
+            check(move(.11)==0)
+            check(move(.11,grounded=false)== -1)
+            repeat(5){check(move(.11)== -1)}
+            check(move(-.11,enabled=false)== -1)
+            repeat(5){check(move(.11)== -1)}
+            check(move(-.11,dy=1.0)== -1)
+            check(move(20.0)== -1)
+            repeat(5){check(move(.11)== -1)}
+            tick++
+            check(move(-.11)== -1)
+            check(move(Double.NaN)== -1)
+        }
     }
 
     private fun tidehand() {
@@ -663,6 +719,7 @@ internal object TrailPoseChecks {
         crosscut()
         lowWalk()
         tidehand()
+        pivot()
         arcfall()
         archery()
         grips()
@@ -751,6 +808,7 @@ internal object TrailPoseChecks {
                 check(f[0]==0f && f[1]==0f && f[2]==32f && f[3]==48f)
                 val cell=if(pose.slot>=94)96+pose.slot-94 else pose.slot
                 val x=when(pose.slot) {
+                    in 196..207 -> 1202+(pose.slot-196)*36
                     in 184..195 -> 2+(pose.slot-184)*36
                     in 172..183 -> 1474+(pose.slot-172)*36
                     in 166..171 -> 802+(pose.slot-166)*36
@@ -878,7 +936,8 @@ internal object TrailPoseChecks {
             if(y>=260) {
                 val hero=x<432 && x%36 in 2..33
                 val rod=x in 432 until 1200 && (x-432)%64 in 2..61
-                if(y !in 262..309 || !hero && !rod)check(color==0) { "Tidehand gutter at $x, $y" }
+                val pivot=x in 1200 until 1632 && (x-1200)%36 in 2..33
+                if(y !in 262..309 || !hero && !rod && !pivot)check(color==0) { "Sixth row gutter at $x, $y" }
             } else if(y>=208) {
                 val hero=x<288 && x%36 in 2..33
                 val blade=x in 288 until 800 && (x-288)%64 in 2..61
