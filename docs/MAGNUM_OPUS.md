@@ -24,6 +24,10 @@ A lamp can shut one side of the fight. Lift it out, walk toward the whale and op
 
 The replay now earns both deposits, takes two real contacts in either direction and checks the same hunter with and without the angled return. Crossing on the thirteenth tick is too late. Killing the process clears the opening. Silkcut passed 116 Android build tasks. Lacewing passed 764 Rust checks, 15 extended checks, 22 FFI checks and strict Clippy. Whalefall passed all 40 pull request checks including the cold flight on a fresh worker.
 
+## 28 December · The roots beyond the lamp
+
+[Lacewing](../release/v0.0.62.md) combines nine chapters. A fifth row of Hero artwork exposed a four-row limit in the native color accents. The fix keeps the earlier sheets valid. The new field checks follow the Hero in the water and the moth against the stone. The desktop suite passed 764 Rust tests, 15 extended cases, 22 bridge tests and 151 packaging and verification checks. Whalefall is the sole signed starting point for this upgrade.
+
 ## 28 December · One lamp, two trees
 
 The Bellcaps west of the whale have just enough space for a [Lacewing](../release/v0.0.62.md). A block in either row sends it away. The [native study](horizon/lacewing.png) compares two wing positions. On Tiny 142, a desktop replay lit the west tree, moved the lamp, lit the east tree and came back to the original save. Reopening a pruned tree cannot make a second Lumen.
@@ -79,6 +83,12 @@ A second volley can leave the hand while the first is still in flight. The clien
 The Regent’s return can land one tick after the parry. Its flight clock then stops. Reading the remaining bloom as well as the flight keeps the glove moving through the impact while the shield is still raised. A second pass moved the Bell Staff clear of the visor. The desktop sweep checked 120 mirrored pairs. The [pose sheet](../docs/horizon/spindle.png) shows both the staff and the stowed weapon.
 
 On a copy of the earned second seal, the game bridge crafted and reopened the staff and followed all six release poses. The original expedition finished unchanged. Android must still show the palm during the actual fight. Physical Fold performance remains open.
+
+## Whalefall is live · [0.0.53](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.53)
+
+[Install and play](../release/v0.0.53.md) · [Source](https://github.com/ShamelesAbyss/Vesperwake/commit/220348999ad8987ec23543ef00e6ca50157d57b1) · [Signed upgrade](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52340619849) · [Android journeys](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52332009191)
+
+[The whale’s eye](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.53/android15-whalefall.png) marks an ore pocket in a high dry vault. The [recording](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.53/android15-buckler.mp4) shows the Hero on the Android 15 emulator. Flight needed a fresh worker. All 19 journeys passed and the public APK matched the signed package byte for byte. No physical Fold measurements yet.
 
 ## 28 December · Beneath the old seabed
 
