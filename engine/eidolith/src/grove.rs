@@ -237,6 +237,16 @@ impl VesperWorld {
     fn bare(&self, (x, y): Root, height: i32) -> bool {
         wood_ground(self.tile(x, y)) && (1..=height).all(|i| self.tile(x, y - i) == TILE_AIR)
     }
+    // Only a growing stem from the journal can house the nightjar. A
+    // wild fir first enters this map when hit, already below full health.
+    pub(crate) fn tended_fir(&self, root: Root) -> bool {
+        self.roots.grove.stems.get(&root).is_some_and(|t| {
+            t.species == 13
+                && (t.stage == SAPLING || matches!(t.stage, MATURE | ANCIENT) && t.hp == t.limit())
+                && self.bare(root, t.height())
+        })
+    }
+
     fn grove_species(&self, (x, y): Root) -> Option<u8> {
         let key = self.continental_key()?;
         let mut habitat = self.continental_cell(x, y)?.habitat;

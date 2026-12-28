@@ -152,6 +152,7 @@ impl VesperWorld {
             122 => return self.gatehouse_frame(),
             123 => return self.vault_record(),
             124 => return self.waybill(),
+            125 => return self.nightjar_frame(),
             99 => return self.cord_page(),
             100 => return self.blight_page(),
             101 => return self.watch_frame(),

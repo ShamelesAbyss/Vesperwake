@@ -172,3 +172,93 @@ fn split_piles_do_not_pay_seeds_twice_or_overflow_the_seed_pouch() {
         assert!(!paid[3..7].contains(&125));
     }
 }
+
+#[test]
+fn nightjar_replanted_lodge_catches_a_second_jump_on_either_coast() {
+    for (seed, x, y, hand) in [(21, -22, -9, 1), (29, 163, 2, -1), (54, -45, 6, 1)] {
+        let mut w = approach(seed, x, y, hand);
+        assert_eq!(w.roots_frame(125), [0; 28]);
+        collect(&mut w, true);
+        assert_eq!(w.roots_frame(125), [0; 28]);
+        use_offer(&mut w, 1, 126);
+        w = hike::reopen(&w);
+        let perched = w.roots_frame(125);
+        assert_eq!(perched[0], 0x4e4a5231);
+        assert!(matches!(perched[1], 2 | 3));
+        assert_eq!(&perched[2..4], &[(x + 2 * hand) * 64 + 32, (y - 4) * 64]);
+        let mut dark = hike::reopen(&w);
+        hike::pick(&mut dark, x + 2 * hand, y - 4);
+        assert_eq!(dark.roots_frame(125), [0; 28]);
+
+        walk(&mut w, x);
+        let mut ordinary = hike::reopen(&w);
+        for _ in 0..15 {
+            w.step_tick(0., true);
+            ordinary.step_tick(0., true);
+            assert!(!w.gliding);
+        }
+        w.step_tick(0., false);
+        ordinary.step_tick(0., true);
+        assert_eq!(w.roots_frame(125)[6], 1);
+        for i in 0..19 {
+            w.step_tick(0., i == 0);
+            ordinary.step_tick(0., true);
+            assert!(w.gliding && w.vy <= 0.043);
+        }
+        assert!(ordinary.is_grounded() && !ordinary.gliding);
+        assert_eq!(w.roots_frame(125)[6], 2);
+        assert!(w.y < ordinary.y - 1.4);
+        let mut resumed = hike::reopen(&w);
+        assert!(!resumed.gliding);
+        assert_eq!(resumed.roots_frame(125)[6], 1);
+        resumed.step_tick(0., true);
+        assert!(resumed.gliding);
+        w.step_tick(0., true);
+        assert!(!w.gliding && w.vy > 0.043);
+        assert_eq!(w.roots_frame(125)[1], 4);
+        let x0 = resumed.x;
+        resumed.step_tick(-1., false);
+        assert!(resumed.x < x0 && resumed.gliding);
+        assert_eq!(resumed.roots_frame(125)[4], -1);
+        resumed.step_tick(1., false);
+        assert_eq!(resumed.roots_frame(125)[4], 1);
+        hike::settle(&mut resumed);
+        assert!(!resumed.gliding);
+        assert_eq!(resumed.inventory, ordinary.inventory);
+        assert_eq!(resumed.roots_frame(1)[25], ordinary.roots_frame(1)[25]);
+    }
+}
+
+#[test]
+fn nightjar_loses_the_wind_to_a_mount_grapple_dive_or_missing_lamp() {
+    let mut w = approach(21, -22, -9, 1);
+    collect(&mut w, true);
+    use_offer(&mut w, 1, 126);
+    walk(&mut w, -22);
+    w.step_tick(0., true);
+    wait(&mut w, 13);
+    w.step_tick(0., true);
+    assert!(w.gliding);
+    w.step_tick(0., false);
+    w.wild.action.riding = true;
+    assert_eq!(w.roots_frame(125), [0; 28]);
+    w.nightjar_step(false, 0., false);
+    assert!(!w.gliding);
+    w.wild.action.riding = false;
+    w.wild.action.anchor = Some((-20, -13));
+    w.nightjar_step(true, 0., false);
+    assert!(!w.gliding);
+    w.wild.action.anchor = None;
+    w.nightjar_step(true, 0., false);
+    assert!(w.gliding);
+    assert!(w.queue_down());
+    w.step_tick(0., false);
+    assert!(!w.gliding);
+    wait(&mut w, 1);
+    w.step_tick(0., true);
+    assert!(w.gliding);
+    w.edits.remove(&(-20, -13));
+    w.step_tick(0., false);
+    assert!(!w.gliding);
+    assert_eq!(w.roots_frame(125), [0; 28]);
+}
