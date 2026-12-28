@@ -1,5 +1,10 @@
 # Changelog
 
+## In development · [Fieldnotes 0.0.80](release/v0.0.80.md)
+
+- Study eleven techniques on the equipment card with your own Hero. Tap through 33 poses or find a move by its name in recipe search.
+- Wait for an actual opening frame during Android qualification within the original launch timeout.
+
 ## In development · [Snare 0.0.79](release/v0.0.79.md)
 
 - The Hook halberd can pull a winding hunter out of formation. A live tether and five Hero poses follow the catch. The other hunter and shots already in flight remain dangerous.

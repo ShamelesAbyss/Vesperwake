@@ -1,0 +1,64 @@
+// SPDX-License-Identifier: Apache-2.0
+package com.shamelessabyss.vesperwake
+
+import com.shamelessabyss.vesperwake.TrailPose.*
+
+internal data class Technique(val name:String, val steps:List<String>, val frames:List<TrailPose>)
+
+/** Indexed by the Kit pattern, independent of inventory order or the current hand.
+ * Each caption stays beside its illustration. Only the live fight can award a move. */
+internal object Fieldnotes {
+    private fun page(name:String, first:TrailPose, a:String, second:TrailPose, b:String,
+                     third:TrailPose, c:String) =
+        Technique(name, listOf(a, b, c), listOf(first, second, third))
+
+    private val pages = mapOf(
+        1 to page("Slipwake",
+            SLIP_0, "Face the shooter on dry ground.",
+            SLIP_4, "Flick Mount toward the bolt as it nears.",
+            FLECHE, "Thrust at that hunter as your boots land."),
+        2 to page("Backdraw",
+            LOOSE_LEVEL_0, "Load arrows. Parry a hunter’s bolt.",
+            LOOSE_LEVEL_2, "Stand on dry ground 5 to 9 tiles away.",
+            LOOSE_LEVEL_5, "Land a direct shot to cover your retreat."),
+        6 to page("Parry",
+            GUARD_RAISE, "Pair the buckler with a one-handed weapon.",
+            PARRY_CONTACT, "Tap Guard just before a bolt hits.",
+            PARRY_SWEEP, "Strike while the mint ring lasts."),
+        13 to page("Silkcut",
+            SILK_0, "Face the incoming bolt with Guard down.",
+            SILK_3, "Swing level into it just before impact.",
+            SILK_6, "Strike again as the blade flashes."),
+        14 to page("Crosscut",
+            CROSS_0, "Get within two tiles on dry ground.",
+            CROSS_2, "Aim a little high and strike.",
+            CROSS_3, "As the ring clears, cut low at that foe."),
+        15 to page("Snare",
+            SNARE_0, "Keep a dry, level path to one hunter.",
+            SNARE_1, "Aim straight from about 3.5 tiles away.",
+            SNARE_3, "Strike as it takes aim. Stay grounded."),
+        16 to page("Heelstrike",
+            MAUL_LOAD, "Parry a bolt on clear, dry ground.",
+            ANVIL_TURN, "Get between two hunters within 4.5 tiles.",
+            ANVIL_CRUSH, "When both take aim, strike straight down."),
+        23 to page("Frost and Return",
+            LOOSE_HIGH_0, "Load stone arrows before a hunt.",
+            LOOSE_HIGH_2, "Hit the moving mark with Frost arrow.",
+            LOOSE_HIGH_5, "Parry. On Return, cast at the open core."),
+        26 to page("Twin shot",
+            LOOSE_LOW_0, "Load at least two arrows.",
+            LOOSE_LOW_2, "Aim at a hunter as its warning appears.",
+            LOOSE_LOW_5, "Fire the pair to interrupt its shot."),
+        27 to page("Recurve",
+            RECURVE_0, "Aim Throw blade high on a boss warning.",
+            RECURVE_4, "On a miss, stay near the green trail.",
+            RECURVE_6, "Tap Guard as the blade comes home."),
+        28 to page("Needle",
+            CHANNEL_0, "Save 60 focus and parry a hunter’s bolt.",
+            CHANNEL_2, "Stand 5 to 9 tiles away on dry ground.",
+            CHANNEL_4, "Aim straight and fire three tight bolts.")
+    )
+
+    fun forItem(item:Int):Technique? = pages[item]
+    fun matches(item:Int,term:String) = pages[item]?.name?.contains(term,ignoreCase=true)==true
+}

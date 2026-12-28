@@ -1026,6 +1026,17 @@ internal class NightWalk(
     }
 
     private fun fieldCombat() {
+        command = "study the worn Hook halberd"
+        tap("Pack")
+        tap("Gear")
+        val receipt = FieldnotesJourney.verify(test, activity, rt, sid)
+        val paused = checkNotNull(drawn.get()).tick
+        tap("Close")
+        until("return from Fieldnotes") {
+            button("Pause") != null && (drawn.get()?.tick ?: 0) > paused
+        }
+        log(receipt)
+        test.sendStatus(1, android.os.Bundle().apply { putString("stage", receipt) })
         val area=drawWeapon()
         val before = checkNotNull(drawn.get())
         log("drag Use $area from home tick=${before.tick}")

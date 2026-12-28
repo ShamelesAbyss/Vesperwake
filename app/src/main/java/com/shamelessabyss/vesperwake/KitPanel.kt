@@ -223,7 +223,7 @@ internal fun describeKit(page:IntArray,query:String,filter:Int):List<KitListing>
         val text="$id ${p.name} ${p.cost} ${p.effect} $state $role"
         if((filter==1 && n==0) || (filter==2 && !ready) || (filter==3 && !worn) ||
             (filter==4 && id !in WornSlot.HAND.patterns) || (filter==5 && id !in 21..25 && id !in 27..28) ||
-            terms.any { !text.contains(it,ignoreCase=true) }) null
+            terms.any { !text.contains(it,ignoreCase=true) && !Fieldnotes.matches(id,it) }) null
         else KitListing(id,p.name,p.cost,p.effect,state,n>0,ready,compare)
     }.sortedBy { when { it.packed->0;it.available->1;else->2 } }
 }

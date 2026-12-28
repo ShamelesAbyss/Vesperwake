@@ -111,6 +111,9 @@ if [[ $mode == bloom || $mode == rot ]]; then
   recorder=$!
   step ascend "nightAscend-$mode" NIGHT_ROUTE_PASS
   step reopen "nightReopen-$mode" NIGHT_ROUTE_PASS
+  if [[ $mode == bloom ]]; then
+    [[ $(grep -Fc 'FIELDNOTES_PASS worn=15 lesson=Snare steps=1,2,3 captions=3 closed=1 paused=1 gear=unchanged stock=unchanged' reopen.log) == 1 ]]
+  fi
   if wait "$recorder" && adb pull /sdcard/ascension.mp4 recording.tmp &&
       grep -aq moov recording.tmp && grep -aq mdat recording.tmp; then
     mv recording.tmp "ascension-$mode.mp4"

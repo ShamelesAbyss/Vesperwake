@@ -1,5 +1,11 @@
 # Magnum Opus · field journal
 
+## 28 December · Reading a hunter
+
+[Fieldnotes](../release/v0.0.80.md) grew from the difficulty of learning Snare in the few ticks before a bolt arrives. The player can now hold the three moments side by side. The [study](horizon/fieldnotes.png) fits all eleven techniques to six appearances. Its first pass allocated an extra full sheet to translate color formats. The pack now uses the fitted pixels directly. Recipe search and the 33 distinct captions passed host checks.
+
+[Heelstrike](https://github.com/ShamelesAbyss/Vesperwake/pull/264) landed at −23.004 twice after the steering test stopped holding west through a screenshot. The opening capture on the fishing lane arrived before the decoder. Fieldnotes keeps the launch deadline, waits for a visible frame and still checks the Skip control. Next up is a forge carved into an iron seam.
+
 ## 28 December · A hook in the warning
 
 [Snare](../release/v0.0.79.md) gives the Hook halberd a reason to hold its reach. Both Tiny 142 hunters started at 40 health. The one at the point came close, the one behind still fired. A jump after three ticks left the catch at 52/64 of a tile. Replacing the target, closing the path or facing a committed bolt breaks the sequence. The old library rejected the new receipt. Two desktop JNI replays with the new library matched, including both camera directions and reloads.

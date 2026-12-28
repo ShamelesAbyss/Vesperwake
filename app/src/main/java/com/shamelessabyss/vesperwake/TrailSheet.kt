@@ -629,7 +629,7 @@ internal object TrailSheet {
     fun palmX(p:TrailPose)=1906+(p.lowStep%4)*13
     fun palmY(p:TrailPose)=210+(p.lowStep/4)*11
 
-    fun rgba(pixels:IntArray):ByteArray {
+    fun bake(pixels:IntArray) {
         require(pixels.size==WIDTH*HEIGHT)
         for(pose in TrailPose.entries) if(pose!=TrailPose.NORMAL) paint(pixels,pose)
         MaulArt.bake(pixels)
@@ -638,6 +638,10 @@ internal object TrailSheet {
         CrosscutArt.bake(pixels)
         TidehandArt.bake(pixels)
         SnareArt.bake(pixels)
+    }
+
+    fun rgba(pixels:IntArray):ByteArray {
+        bake(pixels)
         val out=ByteArray(pixels.size*4)
         for(i in pixels.indices) {
             val c=pixels[i]
