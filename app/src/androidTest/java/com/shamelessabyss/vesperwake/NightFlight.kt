@@ -152,8 +152,12 @@ internal class NightFlight(private val test: Instrumentation, private val nightj
             fingers.down(2, x, y)
             await("steering window", ready)
             fingers.move(2 to (x + radius * strength to y))
-            await("sideways displacement", reached)
+            val edge = await("sideways displacement", reached)
+            // Center the stick before releasing it. A system pointer-up may
+            // wait for the compositor while another few ticks still advance.
+            fingers.move(2 to (x to y))
             fingers.up(2)
+            report("braked horizontal input from tick ${edge.tick} at ${edge.x}")
         }
     }
 
@@ -188,7 +192,7 @@ internal class NightFlight(private val test: Instrumentation, private val nightj
             report("climbing again")
             // Only steer in the final narrow bore. The wall keeps us in
             // the shaft until the actor's feet clear the surface.
-            steer(.58f, { it.y < 9 && !it.grounded }, { it.x >= 302.34 })
+            steer(.42f, { it.y < 9 && !it.grounded }, { it.x >= 302.26 })
             val end = await("east landing") { landed(it) && cue(ReliquaryCue.NONE) }
             for ((stage, bitmap) in frames) image(stage, bitmap)
             return end
