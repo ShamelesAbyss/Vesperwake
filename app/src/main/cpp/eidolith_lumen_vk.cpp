@@ -347,6 +347,7 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
     AtlasData ui_cpu{};
     AtlasData scene_cpu{};
     mutable foundry::Playback foundry_clock{};
+    mutable WingLight<QuadInstance> wingLight;
 #ifdef VESPER_RIVER_OWNERS
     mutable uint64_t foundry_seen=0;
 #endif
@@ -1818,6 +1819,8 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
         // Both slots use the same frame-local budget, independently reserved.
         unsigned skySlots=2;
         unsigned treesLeft=kMaxTrees*kTreeBudget;
+        wingLight.count=0;
+        bool checkedLight=false,lateLight=false;
         unsigned visitorsLeft=kMaxVisitors;
         const bool combined=scene_tex.resident && scene_tex.w==int32_t(foundry::width) &&
                             scene_tex.h==int32_t(foundry::height);
@@ -1845,8 +1848,17 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
                 continue;
             }
             if(q.flags==kTreeCommand){
-                const auto emitted=drawTree(q,out+n,treesLeft,frame.view_w,frame.view_h,combined);
-                treesLeft-=emitted;
+                // Only a linked tree can need the late pass. If its marker
+                // was culled, keep the original background silhouette.
+                if(!checkedLight && q.tr>=float(sporelight::relay<<16)) {
+                    checkedLight=true;
+                    lateLight=std::any_of(frame.fg_quads.begin(),frame.fg_quads.end(),
+                        [](const auto& v){return v.flags==kTreeCommand;});
+                }
+                const unsigned before=wingLight.count;
+                const auto emitted=drawTree(q,out+n,treesLeft,frame.view_w,frame.view_h,combined,
+                                            lateLight?&wingLight:nullptr);
+                treesLeft-=emitted+(wingLight.count-before);
                 ledger.trees+=emitted;
                 n+=emitted;
                 continue;
@@ -2014,7 +2026,7 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
         // foreground slots before expanding a descriptor, including HUD.
         ledger.terrain=n-terrain_start;
         const unsigned fg_start=n;
-        const auto used = static_cast<size_t>(n) + frame.fg_quads.size();
+        const auto used = static_cast<size_t>(n) + frame.fg_quads.size() + wingLight.count;
         const unsigned spare=used<capacity ? unsigned(capacity-used) : 0u;
         unsigned trim=std::min(3u*kHearthBudget,spare);
         unsigned flowers=extended && surveyor_tex.resident ?
@@ -2027,6 +2039,10 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
         bool chainUsed=false,pendantUsed=false;
         for (const auto& q : frame.fg_quads) {
             if (n >= capacity) break;
+            if (q.flags==kTreeCommand) {
+                n+=wingLight.emit(out+n,capacity-n);
+                continue;
+            }
             if (q.flags==kWildCommand && (q.ba==8.f || q.ba==9.f || q.ba==11.f || q.ba==13.f || q.ba==15.f)) {
                 const bool chain=q.ba==8.f;
                 const unsigned budget=chain ? brineglass::kBudget :
