@@ -1,6 +1,8 @@
 # Changelog
 
-## In development · [Heelstrike 0.0.72](release/v0.0.72.md)
+## [Heelstrike 0.0.72](release/v0.0.72.md)
+
+One signed update from Lacewing includes Crosscut through Heelstrike. The signed Android 14 upgrade preserved a Standard expedition and a separate Permanent Death world.
 
 - Aim down between two winding hunters after a parry. The Maul drives both back along a continuous floor without taking their health.
 - Read the warning in the field and see the wave reach both positions. A successful strike gives one Guard cue and optional haptics.
