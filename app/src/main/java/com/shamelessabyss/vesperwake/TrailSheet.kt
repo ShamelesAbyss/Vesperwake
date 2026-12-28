@@ -8,7 +8,9 @@ import com.shamelessabyss.vesperwake.core.PrismaAtlas
 internal class ArcCut(
     val rearX:Int,val rearY:Int,val leadX:Int,val leadY:Int,
     val handX:Int,val handY:Int,val elbowY:Int,val scarfY:Int,
-    val elbowX:Int=21
+    val elbowX:Int=21,
+    // Center of the second glove on a two-handed haft, in sheet texels.
+    val backX:Int=0,val backY:Int=0
 )
 
 /** Attachment points on a right-facing 32 × 48 Hero. Offsets are from the
@@ -150,7 +152,23 @@ internal enum class TrailPose(
     HURT_CATCH(102, -2,4,5, 5,22,44,40, 0,27, ArcCut(10,40,25,34, -4,0,30,13,17)),
     HURT_RECOIL(103, 4,7,7, 6,24,44,44, 0,22, ArcCut(13,41,26,39, 0,0,32,16,21)),
     HURT_REGAIN(104, 2,3,4, 8,24,43,44, 1,28, ArcCut(13,39,26,38, -1,0,30,20,20)),
-    HURT_SETTLE(105, 0,1,1, 10,22,44,44, 3,31, ArcCut(13,37,23,36, 0,0,26,25,22));
+    HURT_SETTLE(105, 0,1,1, 10,22,44,44, 3,31, ArcCut(13,37,23,36, 0,0,26,25,22)),
+
+    // Lift from the knees. The leading boot catches the downstroke,
+    // the rear heel lifts, and the weight settles on both feet.
+    MAUL_LOAD(106, -1,4,5, 8,22,44,44, 4,34, ArcCut(12,39,24,37, -5,3,30,26,19, 18,32)),
+    MAUL_LIFT(107, -4,0,1, 7,23,44,41, 3,31, ArcCut(11,36,24,34, -3,-7,23,24,22, 23,23)),
+    MAUL_DRIVE(108, -1,1,2, 7,25,42,44, 1,30, ArcCut(13,37,26,35, 0,-3,24,20,23, 22,25)),
+    MAUL_STRIKE(109, 4,6,6, 4,25,41,44, 1,29, ArcCut(13,38,26,38, 0,4,31,16,23, 21,27)),
+    MAUL_DRAG(110, 5,8,8, 4,25,44,44, 0,30, ArcCut(12,41,26,40, -1,7,34,19,22, 20,30)),
+    MAUL_RETURN(111, 2,4,4, 7,23,43,44, 3,34, ArcCut(12,39,24,37, -2,2,29,25,21, 20,29)),
+
+    // A deeper windup twists over the rear leg. The lamp and the loose
+    // pleat trail the diagonal counter through its lowest contact.
+    ANVIL_TURN(112, -6,-1,0, 6,21,44,39, 6,28, ArcCut(11,36,22,31, -5,-8,22,24,19, 21,22)),
+    ANVIL_CHOP(113, 0,-1,-1, 7,25,42,44, 2,26, ArcCut(14,33,26,34, 0,-5,21,17,23, 23,23)),
+    ANVIL_CRUSH(114, 5,7,7, 4,25,40,44, 0,25, ArcCut(12,39,26,38, 0,3,31,12,24, 21,25)),
+    ANVIL_RELEASE(115, 3,5,6, 5,24,43,44, 0,34, ArcCut(11,40,25,39, -2,6,33,22,21, 19,29));
 
     val archery get()=slot in 66..83
     val recoil get()=if(archery)(slot-66)%6 else -1
@@ -160,11 +178,13 @@ internal enum class TrailPose(
     val toolStep get()=if(slot in 54..59)slot-54 else -1
     val rope get()=slot in 3..5
     val spear get()=slot in 48..53
-    val combat get()=slot in 6..11 || spear || archery || buckler || hurt
+    val combat get()=slot in 6..11 || spear || archery || buckler || hurt || maul
     val gait get()=slot in 18..41
     val arcfall get()=slot in 84..93
     val buckler get()=slot in 94..99
     val hurt get()=slot in 100..105
+    val maul get()=slot in 106..115
+    val maulStep get()=if(maul)slot-106 else -1
     val landing get()=slot in 91..93
     val airborne get()=slot in 42..47 || slot in 84..90
     // Oppose the near knee with a backswing. The two suspension frames
@@ -294,10 +314,11 @@ internal enum class TrailPose(
 }
 
 /** Only the Vulkan upload is wider. Leave the 24 dressed cells, every gutter
- * and the CRB1 tail unchanged. Thirty-six additional columns with two-texel gutters.
+ * and the CRB1 tail unchanged. Forty body columns and a four-column maul shelf.
  * Bake on the existing upload path, never in the frame loop. */
 internal object TrailSheet {
-    const val WIDTH=PrismaAtlas.SURVEYOR_WIDTH+1296
+    const val MAUL_X=PrismaAtlas.SURVEYOR_WIDTH+1440
+    const val WIDTH=MAUL_X+192
     const val HEIGHT=PrismaAtlas.SURVEYOR_HEIGHT
     const val U=1f/WIDTH
     const val V=1f/HEIGHT
@@ -310,6 +331,7 @@ internal object TrailSheet {
     fun rgba(pixels:IntArray):ByteArray {
         require(pixels.size==WIDTH*HEIGHT)
         for(pose in TrailPose.entries) if(pose!=TrailPose.NORMAL) paint(pixels,pose)
+        MaulArt.bake(pixels)
         val out=ByteArray(pixels.size*4)
         for(i in pixels.indices) {
             val c=pixels[i]
@@ -381,16 +403,22 @@ internal object TrailSheet {
                 limb(13,28+y,arc.rearX,arc.rearY,"#hhchh#")
                 limb(arc.rearX,arc.rearY,p.heel,p.heelY-1,"#ddbd#")
                 stamp(arc.rearX-3,arc.rearY-1,rearKnee)
-                val drive=(p.buckler || p.hurt) && p.heelY<44
+                val drive=(p.buckler || p.hurt || p.maul) && p.heelY<44
                 stamp(p.heel-3,p.heelY-2,if(drive)pivot else boot)
                 // A pleat whips out behind the belt on the two heaviest
                 // changes of direction, then folds back under the lamp.
                 if(p==TrailPose.PARRY_CONTACT || p==TrailPose.PARRY_SWEEP ||
-                    p==TrailPose.HURT_CATCH || p==TrailPose.HURT_RECOIL)
+                    p==TrailPose.HURT_CATCH || p==TrailPose.HURT_RECOIL ||
+                    p==TrailPose.MAUL_STRIKE || p==TrailPose.ANVIL_CRUSH)
                     stamp(0,25+y,flyaway)
-                val backArm=if(p.lampY<24) 19+y else 23+y
-                sleeve(12,20+y,7,backArm)
-                sleeve(7,backArm,p.lampX+3,p.lampY-1)
+                if(p.maul) {
+                    // Free the off hand by hooking the lamp to the belt.
+                    limb(11,27+y,p.lampX+3,p.lampY,"#bg#")
+                } else {
+                    val backArm=if(p.lampY<24) 19+y else 23+y
+                    sleeve(12,20+y,7,backArm)
+                    sleeve(7,backArm,p.lampX+3,p.lampY-1)
+                }
                 stamp(6,24+y,skirt)
                 limb(16+p.headX,15+p.headY,16,19+y,"#dhccld#")
                 patch(8,17,17,7,8,17+y)
@@ -398,7 +426,7 @@ internal object TrailSheet {
                 limb(19,29+y,arc.leadX,arc.leadY,"#hhcccl#")
                 limb(arc.leadX,arc.leadY,p.toe,p.toeY-1,"#ddbbd#")
                 stamp(arc.leadX-3,arc.leadY-2,leadKnee)
-                if((p.hurt || p.buckler) && p.toeY<44)stamp(p.toe-3,p.toeY-4,raisedToe)
+                if((p.hurt || p.buckler || p.maul) && p.toeY<44)stamp(p.toe-3,p.toeY-4,raisedToe)
                 else stamp(p.toe-3,p.toeY-2,boot)
                 // A loose fold turns over at the apex. The tail is
                 // attached at the collar, behind the tailored braid.
@@ -408,10 +436,18 @@ internal object TrailSheet {
                 stamp(0,arc.scarfY-1,ribbon)
                 patch(8,3,18,14,8+p.headX,3+p.headY)
                 patch(8,17,4,3,8+p.headX,17+p.headY)
+                if(p.maul) {
+                    // Oppose the upper arm with the far elbow. The two
+                    // gloves stay one palm apart along the moving handle.
+                    val bend=maxOf(24+y,arc.backY+2)
+                    sleeve(12,20+y,13,bend)
+                    sleeve(13,bend,arc.backX,arc.backY)
+                }
                 sleeve(19,21+y,arc.elbowX,arc.elbowY)
                 sleeve(arc.elbowX,arc.elbowY,27+p.handX,24+p.handY)
+                if(p.maul)stamp(arc.backX-3,arc.backY-2,gauntlet)
                 stamp(25+p.handX,22+p.handY,knuckle)
-                stamp(p.lampX,p.lampY-3,wrist)
+                if(!p.maul)stamp(p.lampX,p.lampY-3,wrist)
                 patch(3,29,6,9,p.lampX,p.lampY)
                 return
             }
@@ -686,6 +722,13 @@ internal object TrailSheet {
         "#mgggr#",
         ".#rrr#",
         "..###"
+    )
+    private val gauntlet=arrayOf(
+        ".####.",
+        "#rbgg#",
+        "#mggg#",
+        "#mrrg#",
+        ".####."
     )
     private val wrist=arrayOf(
         "..#mmg#",

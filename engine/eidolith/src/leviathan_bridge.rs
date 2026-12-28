@@ -560,6 +560,9 @@ impl LeviathanSession {
             self.ecosystem.hp[i] = foe.hp;
             self.ecosystem.record_damage_threat(i, 1, x, y, damage);
             if counter {
+                if weapon == WeaponClass::Hammer && hits == 1 && damage > 0. {
+                    self.anvil(terrain, i);
+                }
                 self.player_combat.guard.counter_ready_ticks = 0;
             }
             if !foe.alive {
