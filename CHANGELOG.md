@@ -1,5 +1,10 @@
 # Changelog
 
+## In development · [Spindle 0.0.54](release/v0.0.54.md)
+
+- Follow the Bell Staff’s gem through six new poses on a paid cast.
+- See a parried spell leave the Hero’s open hand, even when the reversal lands on its first tick.
+
 ## In development · [Whalefall 0.0.53](release/v0.0.53.md)
 
 - Light a fossil in a dry natural vault. Mine its tooth from the right footing to recover one Lumen with the ore.

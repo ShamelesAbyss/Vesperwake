@@ -1,5 +1,11 @@
 # Magnum Opus · field journal
 
+## 28 December · A hand free for magic
+
+The Regent’s return can land one tick after the parry. Its flight clock then stops. Reading the remaining bloom as well as the flight keeps the glove moving through the impact while the shield is still raised. A second pass moved the Bell Staff clear of the visor. The desktop sweep checked 120 mirrored pairs. The [pose sheet](../docs/horizon/spindle.png) shows both the staff and the stowed weapon.
+
+On a copy of the earned second seal, the game bridge crafted and reopened the staff and followed all six release poses. The original expedition finished unchanged. Android must still show the palm during the actual fight. Physical Fold performance remains open.
+
 ## 28 December · Beneath the old seabed
 
 Whalefall has a place in four tested natural chambers. The lamp and the tooth use ordinary construction and mining. The paid descent on Tiny 142 reached the copper floor at 44, recovered a Lumen, refilled the hole and reopened without a second reward. A walk under the tail exposed a short search radius. Walking all ten columns now keeps the whale in view. On the desktop replay the median lit read with terrain available fell from 103 to 49 microseconds. A cold walk cost 90 instead of 82. Live edits, sluices and ore depletion still count.
