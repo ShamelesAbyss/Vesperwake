@@ -13,6 +13,8 @@ impl VesperWorld {
     // A natural ten-by-ten gallery. Exclude the player's cut rooms and
     // constructed walls. The one exception is a lamp in the eye socket.
     fn whale_hall(&self, x: i32, y: i32, side: i32) -> bool {
+        let left = x - if side > 0 { 3 } else { 6 };
+        let dry_air = self.view_proves_air(left, y - 10, 10);
         for u in -3..=6 {
             let col = x + u * side;
             if self.edits.contains_key(&(col, y)) || self.tile(col, y) != TILE_STONE {
@@ -20,9 +22,10 @@ impl VesperWorld {
             }
             for rise in 1..=10 {
                 let row = y - rise;
-                if !self
-                    .continental_cell(col, row)
-                    .is_some_and(|c| c.matter == Matter::Air)
+                if !dry_air
+                    && !self
+                        .continental_cell(col, row)
+                        .is_some_and(|c| c.matter == Matter::Air)
                     || self.flowing(col, row)
                     || self.has_platform(col, row)
                     || self.panel(col, row)
@@ -50,8 +53,22 @@ impl VesperWorld {
         if self.tile(eye.0, y) != TILE_STONE {
             return page;
         }
-        for x in eye.0 - 3..=eye.0 + 3 {
-            if self.tile(x, y) != TILE_STONE || self.edits.contains_key(&(x, y)) {
+        // Keep the original skull candidates first, then cover the end
+        // of the tail, including the mirrored silhouette.
+        let cx = eye.0;
+        let land = self.world_plan().and_then(|p| p.watershed.as_ref());
+        let row = self.absolute(y);
+        for x in (cx - 3..=cx + 3)
+            .chain(cx - 6..cx - 3)
+            .chain(cx + 4..=cx + 6)
+        {
+            // A cheap rejection only. The live seam and tool checks below
+            // still decide whether a deposit exists and can be cut.
+            if self.edits.contains_key(&(x, y))
+                || land.is_some_and(|w| {
+                    !w.vein(x, row) && w.atlas.as_deref().and_then(|a| a.ore(x, row)).is_none()
+                })
+            {
                 continue;
             }
             let kind = match self.mineral_at(x, y) {
@@ -75,7 +92,7 @@ impl VesperWorld {
             } else {
                 1
             };
-            if !self.whale_hall(x, y, side) {
+            if !(-3..=6).contains(&((cx - x) * side)) || !self.whale_hall(x, y, side) {
                 continue;
             }
             let socket = x + 2 * side;
@@ -214,6 +231,69 @@ mod tests {
         assert_eq!(&w.roots_frame(126)[..4], &[WHL, -10, 44, 0]);
         pick(&mut w, -10, 44);
         assert_eq!((w.copper, w.inventory[4]), (1, 1));
+    }
+
+    #[test]
+    fn an_earned_jump_keeps_the_tail_visible_with_or_without_a_viewport() {
+        let mut w = reopen(&shore(true));
+        let mut cold = w.clone();
+        let mut view = [0; 32 * 24];
+        assert_eq!(w.sample_field(-24, 30, 32, 24, &mut view), view.len());
+        assert!(w.view_proves_air(-13, 34, 10));
+        let before = w.river_view_stats();
+        let mut far = false;
+        for tick in 0..80 {
+            let axis = if tick < 37 { 1. } else { -1. };
+            let jump = tick == 1 || tick == 45;
+            w.step_tick(axis, jump);
+            cold.step_tick(axis, jump);
+            let page = w.roots_frame(126);
+            assert_eq!(page, cold.roots_frame(126));
+            assert_eq!(&page[..3], &[WHL, -10, 44], "lost the whale at tick {tick}");
+            far |= w.x > -5.5;
+        }
+        assert!(far);
+        assert_eq!(before, w.river_view_stats());
+    }
+
+    #[test]
+    fn a_stationary_view_rechecks_every_edit_and_the_entire_lamp_cycle() {
+        let mut w = shore(true);
+        let mut view = [0; 32 * 24];
+        w.sample_field(-24, 30, 32, 24, &mut view);
+        let before = w.river_view_stats();
+        w.step_tick(0., false);
+        build(&mut w, -11, 41, TILE_STONE);
+        assert_ne!(w.roots_frame(126)[0], WHL);
+        pick(&mut w, -11, 41);
+        assert_eq!(w.roots_frame(126)[3], 2);
+        pick(&mut w, -8, 43);
+        assert_eq!(w.roots_frame(126)[3], 0);
+        w.step_tick(0., false);
+        build(&mut w, -8, 43, TILE_LUMEN);
+        assert_eq!(w.roots_frame(126)[3], 2);
+        pick(&mut w, -10, 44);
+        w.step_tick(0., false);
+        build(&mut w, -10, 44, TILE_STONE);
+        assert_ne!(w.roots_frame(126)[0], WHL);
+        assert_eq!((w.copper, w.inventory[4]), (1, 1));
+        assert_eq!(before, w.river_view_stats());
+    }
+
+    #[test]
+    fn raw_water_or_a_partial_view_cannot_prove_a_hidden_hall_is_dry() {
+        let mut w = landing(142);
+        w.x = -17.5;
+        w.y = 7.5;
+        assert_eq!(w.continental_cell(-18, 7).unwrap().matter, Matter::Water);
+        let mut view = [0; 32 * 24];
+        w.sample_field(-26, 1, 32, 24, &mut view);
+        assert!(!w.view_proves_air(-18, 7, 1));
+        assert_eq!(w.roots_frame(126), [0; 28]);
+        let w = shore(true);
+        w.sample_field(-12, 30, 32, 24, &mut view);
+        assert!(!w.view_proves_air(-13, 34, 10));
+        assert_eq!(&w.roots_frame(126)[..4], &[WHL, -10, 44, 2]);
     }
 
     #[test]
