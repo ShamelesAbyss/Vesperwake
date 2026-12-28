@@ -254,7 +254,7 @@ internal object TrailPoseChecks {
 
     private fun jointedGear() {
         val poses=TrailPose.entries.filter { it.arc!=null }
-        check(poses.map { it.slot }==(84..241).toList())
+        check(poses.map { it.slot }==(84..252).toList())
         val guard=poses.filter { it.buckler }
         val hurt=poses.filter { it.hurt }
         check(guard.map { it.slot }==(94..99).toList())
@@ -310,7 +310,7 @@ internal object TrailPoseChecks {
                 check(!kneepads.outfit(b,16f,24f,32f,left,0,false,pose=p))
                 val expected=when {
                     p.lowstep || p.tidehand || p.lastStep in 4..6 || p.shearStep in 5..7 -> 4
-                    p.highline || p.recurve || p.tallow || p.lastwick || p.shear -> 3
+                    p.highline || p.recurve || p.tallow || p.lastwick || p.shear || p.slip -> 3
                     else -> 2
                 }
                 check(b.count==expected && b.dropped==0)
@@ -854,7 +854,22 @@ internal object TrailPoseChecks {
         check(24+cels[6].handY==cels[6].lampY-1)
     }
 
+    private fun slipwake() {
+        val cels=TrailPose.entries.filter { it.slip }
+        check(cels.map { it.slot }==(242..252).toList() && cels.map { it.slipStep }==(0..10).toList())
+        check(TrailPose.entries.all { it.slip || it.slipStep == -1 })
+        check(cels.all { it.arc!=null && !it.airborne && !it.combat && !it.working && it.heel<it.toe })
+        check(cels.map { it.heelY }==listOf(44,44,44,44,42,39,38,40,42,44,44))
+        check(cels.map { it.toeY }==listOf(44,42,39,41,44,44,44,44,44,44,44))
+        check(cels.all { maxOf(it.heelY,it.toeY)==44 })
+        check(cels.take(5).zipWithNext().all { (a,b) -> a.headY<b.headY })
+        check(cels.drop(4).zipWithNext().all { (a,b) -> a.headY>b.headY })
+        check(cels.minBy { it.lampY }.slipStep==5)
+        check(cels.minBy { checkNotNull(it.arc).scarfY }.slipStep==5)
+    }
+
     fun verify() {
+        slipwake()
         shearlight()
         lastwick()
         tallow()
@@ -958,6 +973,7 @@ internal object TrailPoseChecks {
                 check(f[0]==0f && f[1]==0f && f[2]==32f && f[3]==48f)
                 val cell=if(pose.slot>=94)96+pose.slot-94 else pose.slot
                 val x=when(pose.slot) {
+                    in 242..252 -> 722+(pose.slot-242)*36
                     in 234..241 -> 434+(pose.slot-234)*36
                     in 222..233 -> 2+(pose.slot-222)*36
                     216 -> 1406
@@ -990,11 +1006,11 @@ internal object TrailPoseChecks {
                 check((f[4]*TrailSheet.WIDTH).roundToInt()==(if(left)x+32 else x))
                 check((f[6]*TrailSheet.WIDTH).roundToInt()==(if(left)x else x+32))
                 check((f[5]*TrailSheet.HEIGHT).roundToInt()==y && (f[7]*TrailSheet.HEIGHT).roundToInt()==y+48)
-                val armed=id!=0 && !pose.rope && !pose.working && !pose.lowstep && !pose.tidehand && !pose.recurve && !pose.lastwick && !pose.shear && pose.spellStep !in 0..5
+                val armed=id!=0 && !pose.rope && !pose.working && !pose.lowstep && !pose.tidehand && !pose.recurve && !pose.lastwick && !pose.shear && !pose.slip && pose.spellStep !in 0..5
                 check(s.outfit(b,16f,24f,32f,left,22,false,pose=pose)==armed)
                 peak=maxOf(peak,b.count)
                 check(b.dropped==0 && b.count<=64)
-                if(pose.highline || pose.lowstep || pose.tidehand || pose.recurve || pose.tallow || pose.lastwick || pose.shear) {
+                if(pose.highline || pose.lowstep || pose.tidehand || pose.recurve || pose.tallow || pose.lastwick || pose.shear || pose.slip) {
                     // The swinging lamp belongs outside the gear. Its
                     // duplicate crop may never sample the neighboring cell.
                     val at=(b.count-if(pose.lowstep || pose.tidehand)2 else 1)*16
@@ -1043,7 +1059,7 @@ internal object TrailPoseChecks {
                     val k=j*16
                     check(f[k]<f[k+2] && f[k+1]<f[k+3])
                     check(f[k+3]<=50f && f[k+1]>=-18f) { "$pose weapon=$id native=$foundry quad=$j bounds="+f.slice(k..k+3) }
-                    if(pose.lastwick || pose.shear)check(f[k+3]<=if(j==0)48f else 46f) { "$pose kit $id crosses floor" }
+                    if(pose.lastwick || pose.shear || pose.slip)check(f[k+3]<=if(j==0)48f else 46f) { "$pose kit $id crosses floor" }
                     if(pose.lowstep && j>0) {
                         val l=if(left)32f-f[k+2] else f[k]
                         val r=if(left)32f-f[k] else f[k+2]
@@ -1092,10 +1108,10 @@ internal object TrailPoseChecks {
         }
         val source=IntArray(324*156) { i -> if(i%324>=216 && i/324>=104)
             BlightSheet.pixels[(i/324-104)*108+i%324-216] else 0xffad4381.toInt()+i }
-        // Hash the original six rows and the Lastwick strip using fixed synthetic
+        // Hash the original six rows and both earlier strips using fixed synthetic
         // inputs above. Hero dyes in the live page remain unconstrained.
         verifySheet(source,checkLegacy=true)
-        println("TRAIL_POSES_PASS 48 actions, 36 stride poses, 10 jump and landing poses, 12 guard and hurt poses, 10 maul poses, 12 spell poses, 12 water poses, 6 close counters, 12 highline poses, 8 wire poses, 6 twin poses, 12 low poses, 12 fishing poses, 12 pivots, 8 throws and catches, 6 lamp poses, 12 Lastwick poses, 8 Shearlight poses, 24 original frames, CRB1 bytes, mirror, two gear paths, reduced motion, peak $peak/64")
+        println("TRAIL_POSES_PASS 48 actions, 36 stride poses, 10 jump and landing poses, 12 guard and hurt poses, 10 maul poses, 12 spell poses, 12 water poses, 6 close counters, 12 highline poses, 8 wire poses, 6 twin poses, 12 low poses, 12 fishing poses, 12 pivots, 8 throws and catches, 6 lamp poses, 12 Lastwick poses, 8 Shearlight poses, 11 Slipwake poses, 24 original frames, CRB1 bytes, mirror, two gear paths, reduced motion, peak $peak/64")
     }
 
     // Invoked with both synthetic pigments and the fitted production page.
@@ -1110,6 +1126,10 @@ internal object TrailPoseChecks {
             for(y in 312..363)for(x in 0..431)for(k in 0..3)
                 prefix=31*prefix+rgba[(y*1956+x)*4+k]
             check(prefix == -958321399)
+            var shear=1
+            for(y in 312..363)for(x in 432..719)for(k in 0..3)
+                shear=31*shear+rgba[(y*1956+x)*4+k]
+            check(shear == -377544362)
         }
         val maulPixels=IntArray(10)
         for(i in page.indices) {
@@ -1117,7 +1137,7 @@ internal object TrailPoseChecks {
             val y=i/TrailSheet.WIDTH
             val color=page[i]
             if(y>=312) {
-                if(x>=720 || x%36 !in 2..33 || y !in 314..361)
+                if(x>=1116 || x%36 !in 2..33 || y !in 314..361)
                     check(color==0) { "Seventh row gutter at $x, $y" }
             } else if(y>=260) {
                 val hero=x<432 && x%36 in 2..33
@@ -1160,7 +1180,16 @@ internal object TrailPoseChecks {
             if(p.arc!=null) {
                 check(pose[p.arc.elbowY*32+p.arc.elbowX]!=0)
                 if(p.maul || p.shorthaft || p.highline || p.crosscut || p.tidehand)check(pose[p.arc.backY*32+p.arc.backX]!=0)
-                if(p.lastwick || p.shear) {
+                if(p.slip) {
+                    // Only the bearing boot(s) may touch the floor.
+                    for(x in 0..31) {
+                        val contact=p.heelY==44 && x in p.heel-3..p.heel+6 ||
+                            p.toeY==44 && x in p.toe-3..p.toe+6
+                        check((pose[45*32+x]!=0)==contact) { "$p sole $x" }
+                    }
+                    check(pose[p.arc.scarfY*32+3]!=0)
+                }
+                if(p.lastwick || p.shear || p.slip) {
                     for(y in 10..13)for(x in 15..25) {
                         val original=source[(y+2)*324+x+2]
                         if(original!=0)check(pose[32*(y+p.headY)+x+p.headX]==original) { "$p visor $x,$y" }

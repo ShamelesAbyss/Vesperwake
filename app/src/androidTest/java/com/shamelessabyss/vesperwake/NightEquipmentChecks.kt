@@ -411,6 +411,7 @@ internal object NightEquipmentChecks {
         TrailPoseChecks.verify()
         LastwickChecks.verify()
         ShearlightChecks.verify()
+        SlipwakeChecks.verify()
         ArcfallChecks.verify()
         GuardChecks.verify()
         SpindleChecks.verify()

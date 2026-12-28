@@ -8,6 +8,7 @@ pub(crate) mod longpoint_tests;
 mod patrol;
 mod silkcut;
 mod crosscut;
+mod slipwake;
 
 use crate::boss_engine::{
     BossActor2D, BossAttackSpec, BossPart, BossPartKind, BossRigKind, PhaseSpec,
@@ -560,6 +561,9 @@ impl LeviathanSession {
             let tip = lead == Some((i, true))
                 && !counter
                 && self.ecosystem.state[i] == EcologyState::Telegraph;
+            let slipped = weapon == WeaponClass::Spear && hits == 1 && !counter && !tip && !swoop
+                && best.1 < 3. && best.0.cos() >= 0.98 && dy.abs() <= 0.72
+                && self.slipwake(terrain, i, dx);
             let mut foe = Combatant::new(
                 self.ecosystem.id[i],
                 1,
@@ -574,7 +578,7 @@ impl LeviathanSession {
                 spec.poise_damage,
                 spec.element,
                 spec.is_heavy,
-                if crossed { 1. } else { spec.crit_chance },
+                if crossed || slipped { 1. } else { spec.crit_chance },
                 // The engine applies a 1.5x weak point bonus as well. Keep
                 // the grounded tip at normal spear critical damage (36).
                 if tip { 1.2 } else { spec.crit_mult },
@@ -600,6 +604,9 @@ impl LeviathanSession {
                 tick,
             );
             let damage = self.ecosystem.hp[i] - foe.hp;
+            if slipped && damage > 0. {
+                self.ground_strike = patrol::GroundStrike::Slipwake(if dx < 0. { -1 } else { 1 });
+            }
             self.ecosystem.hp[i] = foe.hp;
             self.ecosystem.record_damage_threat(i, 1, x, y, damage);
             if counter {
@@ -649,7 +656,7 @@ impl LeviathanSession {
                 self.ecosystem.x[i],
                 self.ecosystem.y[i],
                 10,
-                if counter || tip || crossed {
+                if counter || tip || crossed || slipped {
                     [0.58, 0.98, 0.86, 1.0]
                 } else {
                     [1.0, 0.78, 0.35, 1.0]
@@ -998,6 +1005,12 @@ impl VesperWorld {
                 }
             }
             s.next_strike = tick + kit.handling().1 as u64;
+            // The first accepted attack spends the opening, even a miss.
+            for read in &mut s.windups {
+                if matches!(read, patrol::Windup::Slipped { .. }) {
+                    *read = patrol::Windup::Idle;
+                }
+            }
             if ranged {
                 for _ in 0..draw.map_or(1, |d| d.shafts) {
                     self.roots.kit.loose_special();
@@ -1042,6 +1055,7 @@ impl VesperWorld {
                 s.focus = (s.focus + charge).min(120);
             }
             s.hit_grace = s.hit_grace.saturating_sub(1);
+            let incoming = s.approaching(&q);
             s.player_combat.x = px;
             s.player_combat.y = py;
             s.player_combat.locomotion = loco;
@@ -1172,6 +1186,7 @@ impl VesperWorld {
                 }
             }
             if on_trail {
+                s.read_crossing(&q, incoming);
                 s.ecosystem.step(dt, px, py, 1, 0, &[], &q);
                 s.read_patrol(&q);
                 for index in 0..s.ecosystem.events.len() {
@@ -1193,7 +1208,9 @@ impl VesperWorld {
                                 angle.cos() * 6.,
                                 angle.sin() * 6.,
                             );
-                            s.projectiles.spawn(bolt);
+                            if let Some(handle) = s.projectiles.spawn(bolt) {
+                                s.remember_shot(attacker_id, handle);
+                            }
                         }
                     }
                 }

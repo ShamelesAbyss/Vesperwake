@@ -3,6 +3,7 @@
 //! wind-up clock, threat visibility and attack event. No save or LEV1 data.
 use super::{EcologyState, LeviathanSession, SpeciesRole, WeaponClass, WorldTerrainQuery};
 use crate::combat::has_terrain_los;
+use crate::projectiles::ProjectileHandle;
 use crate::vesper_world::VesperWorld;
 
 const SAMPLE_TICKS: u16 = 8;
@@ -18,6 +19,7 @@ const TURN: f32 = 0.5;
 pub(super) enum GroundStrike {
     None,
     Shorthaft(i8),
+    Slipwake(i8),
     Heelstrike,
 }
 
@@ -31,6 +33,8 @@ pub(super) enum Windup {
         steps: u16,
     },
     Ordinary,
+    Released { bolt: ProjectileHandle, shooter: u32 },
+    Slipped { shooter: u32 },
     Committed {
         x: f32,
         y: f32,
@@ -148,6 +152,14 @@ impl LeviathanSession {
             && !action.dodge.evading();
         for i in 0..self.ecosystem.entity_count().min(self.windups.len()) {
             let e = &mut self.ecosystem;
+            // A released shot may be crossed during recovery. The next
+            // warning always begins with a fresh read, even on a miss.
+            if matches!(self.windups[i], Windup::Released { .. } | Windup::Slipped { .. }) {
+                if e.alive[i] && e.state[i] != EcologyState::Telegraph {
+                    continue;
+                }
+                self.windups[i] = Windup::Idle;
+            }
             if !e.alive[i]
                 || !matches!(
                     e.state[i],
@@ -236,6 +248,9 @@ impl VesperWorld {
         let left = s.next_strike.saturating_sub(self.clock_ticks.max(0) as u64);
         match (s.ground_strike, self.roots.kit.field_weapon()) {
             (GroundStrike::Shorthaft(side), WeaponClass::Spear) => i32::from(side) * left.min(10) as i32,
+            (GroundStrike::Slipwake(side), WeaponClass::Spear) if (1..=10).contains(&left) => {
+                i32::from(side) * (800 + left as i32)
+            }
             (GroundStrike::Heelstrike, WeaponClass::Hammer) if (1..=20).contains(&left) => {
                 700 + left as i32
             }

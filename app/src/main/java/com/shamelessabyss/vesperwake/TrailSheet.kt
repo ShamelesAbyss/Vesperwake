@@ -360,7 +360,25 @@ internal enum class TrailPose(
     SHEAR_4(238,-3, 1, 2,  8,23,44,44, 1,30, ArcCut(11,37,23,36, -1, -7,24,20,25)),
     SHEAR_5(239,-1, 3, 3,  9,22,44,44, 2,28, ArcCut(12,38,22,37,-10, -1,29,18,24)),
     SHEAR_6(240, 0, 4, 3, 10,22,44,44, 5,27, ArcCut(12,37,21,37,-17,  2,29,21,20)),
-    SHEAR_7(241,-1,-1, 0, 11,21,44,44, 1,15, ArcCut(12,35,21,35,-14, -2,26,25,20));
+    SHEAR_7(241,-1,-1, 0, 11,21,44,44, 1,15, ArcCut(12,35,21,35,-14, -2,26,25,20)),
+
+    // Slipwake, one exposure per LEV1 age. Leave the rear boot on the
+    // ground through the drive. The lead sole takes over on the bank,
+    // then the trailing boot scuffs back down during the recovery.
+    SLIP_0 (242,-2, 3,3,10,20,44,44, 4,32, ArcCut(13,38,22,37, -1, 0,30,25,21)),
+    SLIP_1 (243, 0, 8,6, 8,16,44,42, 3,31, ArcCut(14,40,22,35, -2, 3,33,22,19)),
+    SLIP_2 (244, 4,10,7, 5,18,44,39, 1,28, ArcCut(12,39,24,33,  0, 6,35,18,21)),
+    SLIP_3 (245, 6,11,8, 3,23,44,41, 0,24, ArcCut(10,40,26,34,  1, 7,35,15,23)),
+    SLIP_4 (246, 6,12,8, 3,25,42,44, 0,21, ArcCut(11,40,26,37,  1, 9,35,13,24)),
+    SLIP_5 (247, 5,11,8, 5,24,39,44, 0,20, ArcCut(12,39,25,38,  1,10,36,12,22)),
+    SLIP_6 (248, 3, 9,7, 7,23,38,44, 1,22, ArcCut(14,38,25,37,  0, 8,34,14,21)),
+    SLIP_7 (249, 0, 7,6, 9,22,40,44, 2,25, ArcCut(16,37,24,36,  0, 5,33,18,20)),
+    SLIP_8 (250,-2, 5,5, 8,22,42,44, 4,29, ArcCut(14,37,23,36,  1, 1,30,22,23)),
+    SLIP_9 (251,-1, 2,2, 8,22,44,44, 5,31, ArcCut(12,37,23,35,  0,-2,28,25,23)),
+    SLIP_10(252, 0, 0,0,10,21,44,44, 4,30, ArcCut(12,36,22,35, -1,-1,27,24,21));
+
+    val slip get()=slot in 242..252
+    val slipStep get()=if(slip)slot-242 else -1
 
     val shear get()=slot in 234..241
     val shearStep get()=if(shear)slot-234 else -1
@@ -548,6 +566,7 @@ internal object TrailSheet {
     // on a fresh row so that every old row prefix stays byte identical.
     private fun cell(pose:TrailPose)=if(pose.slot<94)pose.slot else pose.slot+2
     fun left(pose:TrailPose)=when {
+        pose.slip -> 722+pose.slipStep*36
         pose.shear -> 434+pose.shearStep*36
         pose.lastwick -> 2+pose.lastStep*36
         // Tallow fills six vacancies on the earlier rows.
@@ -566,7 +585,7 @@ internal object TrailSheet {
         else -> PrismaAtlas.SURVEYOR_WIDTH+2+(cell(pose)/6)*72+(pose.slot%2)*36
     }
     fun top(pose:TrailPose)=2+when {
-        pose.lastwick || pose.shear -> 312
+        pose.lastwick || pose.shear || pose.slip -> 312
         pose.slot in 216..219 -> 104
         pose==TrailPose.TALLOW_4 -> 156
         pose.tallow || pose.tidehand || pose.pivot || pose.recurve -> PrismaAtlas.SURVEYOR_HEIGHT+104
@@ -634,7 +653,7 @@ internal object TrailSheet {
             }
         }
         val y=p.chest
-        if(p.combat || p.alive || p.working || p.highline || p.lowstep || p.tidehand || p.lastwick || p.shear) {
+        if(p.combat || p.alive || p.working || p.highline || p.lowstep || p.tidehand || p.lastwick || p.shear || p.slip) {
             // Draw through the joints. The scarf, knee and shin move
             // independently. Ground contacts end on the original row 45.
             fun stroke(ax:Int,ay:Int,bx:Int,by:Int,art:Array<String>) {
@@ -711,7 +730,7 @@ internal object TrailSheet {
                 limb(arc.rearX,arc.rearY,p.heel,p.heelY-1,"#ddbd#")
                 stamp(arc.rearX-3,arc.rearY-1,rearKnee)
                 val twoHands=p.maul || p.shorthaft || p.highline || p.crosscut || p.tidehand
-                val planted=p.buckler || p.hurt || twoHands || p.spell || p.wading || p.silk || p.lowstep || p.pivot || p.recurve || p.shear
+                val planted=p.buckler || p.hurt || twoHands || p.spell || p.wading || p.silk || p.lowstep || p.pivot || p.recurve || p.shear || p.slip
                 if((p.wading || p.lowstep) && p.heelY<44 && p.heel>p.toe)stamp(p.heel-3,p.heelY-4,raisedToe)
                 else stamp(p.heel-3,p.heelY-2,if(planted && p.heelY<44)pivot else boot)
                 // A pleat whips out behind the belt on the two heaviest
@@ -727,6 +746,9 @@ internal object TrailSheet {
                     p.recurveStep in 1..3 || p==TrailPose.RECURVE_6 ||
                     p==TrailPose.CAST_0 || p==TrailPose.CAST_1 || p==TrailPose.CHANNEL_2)
                     stamp(0,25+y,flyaway)
+                // A driving boot pulls the coat lining taut. It catches
+                // up with the belt one beat after the lead foot lands.
+                if(p.slipStep in 2..6)stamp(0,23+y-(if(p.slipStep in 3..5)3 else 1),slipHem)
                 if(p.wading) {
                     // The wet hem trails the shoulder. As the boot rises
                     // the lined corner curls up, exposing the dark lining.
@@ -741,7 +763,7 @@ internal object TrailSheet {
                     // Free the off hand by hooking the lamp to the belt.
                     limb(11,27+y,p.lampX+3,p.lampY,"#bg#")
                 } else {
-                    val backArm=if(p.tallow || p.shear)minOf(26+y,p.lampY+3) else if(p.lampY<24) 19+y else 23+y
+                    val backArm=if(p.tallow || p.shear || p.slip)minOf(26+y,p.lampY+3) else if(p.lampY<24) 19+y else 23+y
                     sleeve(12,20+y,7,backArm)
                     sleeve(7,backArm,p.lampX+3,p.lampY-1)
                 }
@@ -757,7 +779,14 @@ internal object TrailSheet {
                 else stamp(p.toe-3,p.toeY-2,boot)
                 // A loose fold turns over at the apex. The tail is
                 // attached at the collar, behind the tailored braid.
-                if(p.pivotStep in 0..1) {
+                if(p.slipStep in 1..7) {
+                    // A forked scarf catches the air. The ribbon's end
+                    // still climbs for a tick after the shoulder banks.
+                    val kink=(18+y+arc.scarfY)/2
+                    sleeve(12,18+y,9,kink)
+                    sleeve(9,kink,5,arc.scarfY)
+                    stamp(0,arc.scarfY-2,slipTail)
+                } else if(p.pivotStep in 0..1) {
                     // On a reversal the free end still points along
                     // the old slipstream. Flip it back over the collar.
                     stamp(12,arc.scarfY-15,turnScarf)
@@ -770,6 +799,21 @@ internal object TrailSheet {
                 }
                 patch(8,3,18,14,8+p.headX,3+p.headY)
                 patch(8,17,4,3,8+p.headX,17+p.headY)
+                if(p.slip) {
+                    val hx=27+p.handX
+                    val hy=24+p.handY
+                    sleeve(19,21+y,arc.elbowX,arc.elbowY)
+                    sleeve(arc.elbowX,arc.elbowY,hx,hy)
+                    stamp(arc.elbowX-3,arc.elbowY-2,swordCuff)
+                    stamp(hx-3,hy-2,when(p.slipStep) {
+                        in 3..5 -> skidPalm
+                        2,6,7 -> slideFingers
+                        else -> knuckle
+                    })
+                    stamp(p.lampX,p.lampY-3,wrist)
+                    patch(3,29,6,9,p.lampX,p.lampY)
+                    return
+                }
                 if(p.shear) {
                     val hx=27+p.handX
                     val hy=24+p.handY
@@ -1328,6 +1372,36 @@ internal object TrailSheet {
         "#mgg##.",
         ".#rrg#.",
         "..###.."
+    )
+    private val slipHem=arrayOf(
+        "###.....######",
+        ".#ll####llllcc#",
+        "..#clllllccccch#",
+        ".#hhccccchhhhhh#",
+        "#lccchhhh######",
+        "#####ggg##"
+    )
+    private val slipTail=arrayOf(
+        "##.####",
+        "#l#llcl#",
+        ".#lcclc#",
+        "##chhh#",
+        "#cc###",
+        ".##"
+    )
+    private val slideFingers=arrayOf(
+        "..####.",
+        ".#mggw#",
+        "#msrrg#",
+        ".#gg#gw",
+        "..#g#w."
+    )
+    private val skidPalm=arrayOf(
+        ".#mm#..",
+        "#msgr#.",
+        "#mgrgg#",
+        ".#rgggw",
+        "..gw#w."
     )
     private val lowPalm=arrayOf(
         ".#mg##.",

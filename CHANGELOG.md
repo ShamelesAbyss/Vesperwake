@@ -1,5 +1,9 @@
 # Changelog
 
+## In development · [Slipwake 0.0.76](release/v0.0.76.md)
+
+- Cross a real shot and counter its shooter with a well-timed spear thrust. Eleven equipped dodge poses carry the Hero through the step and into a responsive landing. No new input or save fields.
+
 ## In development · [Shearlight 0.0.75](release/v0.0.75.md)
 
 Follow a paid Lumen harvest from the shelf to the Hero’s glove and lamp. Relayed harvests keep the moth visible through its turn. The Grove confirms the resources even when ambient motion is reduced.

@@ -26,7 +26,8 @@ internal object LongpointJourney {
             return "LONGPOINT_JNI_PASS seed=142 counter=65,0 hits=1 patrol=2,1 recovery=10 " +
                 "replay=0 misses=${Miss.entries.size} priority=1 reopen=1 " + BucklerJourney.verify(rt,spear) +
                 " " + ShorthaftJourney.verify(rt,spear) +
-                " " + HighlineJourney.verify(rt,spear)
+                " " + HighlineJourney.verify(rt,spear) +
+                "\n" + SlipwakeJourney.verify(rt,spear)
         } finally {
             runner.runOnMainSync { rt.close() }
         }

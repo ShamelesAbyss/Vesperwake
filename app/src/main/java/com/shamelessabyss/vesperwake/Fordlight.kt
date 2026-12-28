@@ -46,7 +46,7 @@ internal class Fordlight private constructor(
     // the visor instead. No independent clock or animation state.
     fun wake(b:LumenQuadBatch,pose:TrailPose,sx:Float,sy:Float,mx:Float,my:Float,
              cx:Double,cy:Double,u:Float,left:Boolean,tick:Long) {
-        if(!pose.wading || tick<0 || u !in 1f..2048f || !b.canFitScene(12))return
+        if((!pose.wading && !pose.slip) || tick<0 || u !in 1f..2048f || !b.canFitScene(12))return
         val q=u/32f
         val d=if(left)-1 else 1
         val t=(tick%96).toInt()
@@ -68,7 +68,9 @@ internal class Fordlight private constructor(
         val r=if(high)highEast else east
         val min=mx+((col-cx)*u).toFloat()-(if(l>=level)u else 0f)
         val max=mx+((col+1-cx)*u).toFloat()+(if(r>=level)u else 0f)
-        val step=pose.wadeStep
+        // The rear foot drives off the bed, then the leading heel
+        // brakes. Follow the two contacts, clipped by the live water.
+        val step=if(pose.slip)minOf(8,pose.slipStep) else pose.wadeStep
         val stride=step in 0..7
         val strike=stride && step%4==0
         val expand=if(stride)step%4*3 else abs(48-t)/8

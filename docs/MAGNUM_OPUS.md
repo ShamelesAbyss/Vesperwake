@@ -1,5 +1,11 @@
 # Magnum Opus · field journal
 
+## 28 December · Through the shot
+
+[Slipwake](../release/v0.0.76.md) starts with a threat you can see. Cross the real flight of a hunter’s bolt and land a spear thrust after protection ends. The [host strip](horizon/slipwake.png) covers 11 frames, 484 mirrored pairs and a peak of 59 of 64 actor quads. Tests exercised all 256 packed timer values, wet and dry steps and both directions of the follow-through. Tiny 142 yielded a single 36-point hit per replay with 100 Hero health and ten recovery ticks.
+
+Branch `astra/magnum-opus-slipwake` follows Shearlight. [Heelstrike](https://github.com/ShamelesAbyss/Vesperwake/pull/264) is in its second Android run. The first fishing test requested moving frames with system animation disabled. The corrected run requires live movement and the reduced motion path now has distinct waiting and bite grips. Next up are ordinary movement and underground exploration.
+
 ## 28 December · The hand and the lamp
 
 [Shearlight](../release/v0.0.75.md) follows the Lumen from a high shelf into a field lamp. The first confirmed cut can change the selected tree, so the picture follows the original coordinates, species and tree identity. It also checks for the new shoot. Movement ends the reach without delaying input. A directly lit tree cannot summon an extra visitor.

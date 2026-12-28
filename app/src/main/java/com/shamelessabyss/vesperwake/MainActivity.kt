@@ -6325,7 +6325,11 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     p.road?.expedition==true && !p.road.duel)
                 val spear=fieldArmed && kit!=null && kit.worn.hasKit(1) && !kit.dead && !kit.riding &&
                     !kit.crouched && !kit.hooked && kit.guarding==0 && p.progress<=0 && p.guideMode==Tile.AIR
-                val reach=Longpoint.stance(actionPose,spear,p.x!=p.x0,p.grounded,canAnimateField,p.leviathan,p.spearHit)
+                val through=Slipwake.thrust(actionPose,kit,p.leviathan,
+                    spear && canAnimateField && sceneMatchesRaster && p.grounded && !p.exhausted &&
+                        !groveHand && p.road?.expedition==true && !p.road.duel)
+                val wakeHit=through!=actionPose
+                val reach=Longpoint.stance(through,spear,p.x!=p.x0,p.grounded,canAnimateField,p.leviathan,p.spearHit)
                 val point=Shorthaft.stance(reach,spear && !groveHand && !p.exhausted,p.grounded,
                     canAnimateField && sceneMatchesRaster && p.road?.expedition==true && !p.road.duel,
                     p.leviathan,kit)
@@ -6394,14 +6398,18 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     !settling && !groveHand && work==null && release==null && !fieldArmed &&
                     p.guideMode==Tile.AIR && mode==Tile.AIR && armedCamp==null &&
                     Tallow.quiet(controls) && atPlayerCamera())
+                val slip=Slipwake.travel(quiet,kit,p.leviathan,canAnimateField && sceneMatchesRaster &&
+                    p.grounded && !p.exhausted && !groveHand && work==null && release==null &&
+                    p.progress<=0 && p.road?.expedition==true && !p.road.duel)
                 val fallen=kit?.dead==true && p.road?.expedition==true
                 val wickStep=if(fallen || p.lastwick!=null)Lastwick.frame(p.lastwick,fallen,
                     canAnimateField && sceneMatchesRaster,Tallow.quiet(controls) && work==null &&
                         !groveHand && p.progress<=0 && !p.exhausted && mode==Tile.AIR &&
                         release==null && tide==null && p.guideMode==Tile.AIR,System.nanoTime()) else -1
                 val pose=if(wickStep>=0)TrailPose.entries[TrailPose.LASTWICK_0.ordinal+wickStep]
-                    else harvest?.pose(p.clockTicks) ?: tide ?: Arcfall.stride(quiet,p.x-p.x0,if(bow!=null)p.fletching?.left else null)
+                    else harvest?.pose(p.clockTicks) ?: tide ?: Arcfall.stride(slip,p.x-p.x0,if(bow!=null)p.fletching?.left else null)
                 val faceLeft=when {
+                    pose.slip -> p.leviathan?.evadeDirection== -1
                     pose.lastwick -> playerFacesLeft
                     pose.shear && harvest!=null -> harvest.left
                     work!=null -> work.left
@@ -6414,6 +6422,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     pose.lowstep && p.x!=p.x0 -> p.x<p.x0
                     pose.highline -> Highline.left(kit,p.x,playerFacesLeft)
                     pose.shorthaft || pose.silk || pose.crosscut -> (kit?.castX ?: 0)<0
+                    pose.spear && wakeHit -> (kit?.castX ?: 0)<0
                     pose.spear && sceneMatchesRaster && p.spearHit!=null -> p.spearHit.facing(p.x,playerFacesLeft)
                     else -> pose.facesLeft(playerFacesLeft,p.leviathan)
                 }
@@ -6436,6 +6445,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     if(weatherMotionReduced)0L else p.clockTicks,vkTerrainIds,p.left,p.top,cols,tide,sx,sy)
                 if(BuildConfig.NIGHTFALL && passHud && p.road?.duel==true)
                     castDrawn=Corolla.behind(vkFgBatch,kit,sx,center,u,playerX,playerY)
+                if(pose.slip && !weatherMotionReduced)
+                    Slipwake.dust(vkFgBatch,pose,p.leviathan,sx,sy,u,kit?.ford!=null)
                 val beforeHero=vkFgBatch.count
                 vkFgBatch.surveyor(sFrame,sx,sy,u,faceLeft,pose)
                 if(BuildConfig.DEBUG && vkFgBatch.count>beforeHero)heroSlot=pose.slot
@@ -6452,9 +6463,11 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     Recurve.ring(vkFgBatch,pose,kit,sx,sy,u,faceLeft)
                 if(holding && pose.crosscut && !weatherMotionReduced)
                     CrosscutGlint.draw(vkFgBatch,pose,kit?.castX ?: 0,sx,sy,u,faceLeft)
+                if(wakeHit && !weatherMotionReduced)
+                    Slipwake.flash(vkFgBatch,pose,p.leviathan,sx,sy,u,faceLeft)
                 if(pose.shorthaft && !weatherMotionReduced)
                     Shorthaft.sparks(vkFgBatch,pose,sx,sy,u,faceLeft)
-                if(pose.wading && !weatherMotionReduced)
+                if((pose.wading || pose.slip) && !weatherMotionReduced)
                     kit?.ford?.wake(vkFgBatch,pose,sx,sy,mx,my,cx,cy,u,faceLeft,p.clockTicks)
                 if(pose.spell && !weatherMotionReduced) {
                     if(p.spindle?.needle==true && p.road?.duel==false)
@@ -6470,7 +6483,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 if(!pose.lastwick && !drawnTool && work?.axe==true) {
                     WorkToolArt.hatchet(vkFgBatch,sx+(if(faceLeft)-1f else 1f)*(11.5f+pose.handX)*u/32f,
                         sy+(.5f+pose.handY)*u/32f,u,faceLeft,work.upgraded)
-                } else if(!pose.lastwick && !pose.shear && !drawnTool && !groveAxe && !holding && !pose.rope && !pose.combat && !pose.lowstep && !pose.tidehand &&
+                } else if(!pose.lastwick && !pose.shear && !pose.slip && !drawnTool && !groveAxe && !holding && !pose.rope && !pose.combat && !pose.lowstep && !pose.tidehand &&
                     p.guideMode==Tile.AIR && vkFgBatch.canFitScene(1)) Lanternfen.pick(vkFgBatch,
                     sx+u*(if(faceLeft)-pose.handX else pose.handX)/32f,
                     sy+u*(if(pose.alive)pose.handY else pose.chest)/32f,u,faceLeft,

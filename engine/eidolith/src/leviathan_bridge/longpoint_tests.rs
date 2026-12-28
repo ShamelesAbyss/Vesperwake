@@ -3,6 +3,7 @@
 use crate::{genesis::Size, runtime::EidolithRuntime, vesper_world::*, worldforge::WorldKey};
 
 mod shorthaft;
+mod slipwake;
 
 fn equipped(seed: i64) -> Vec<u8> {
     kit(seed, false)
