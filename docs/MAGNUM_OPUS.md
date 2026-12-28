@@ -1,5 +1,13 @@
 # Magnum Opus · field journal
 
+## Brineglass is live · [0.0.47](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.47)
+
+[Download and routes](../release/v0.0.47.md) · [Source](https://github.com/ShamelesAbyss/Vesperwake/commit/88c5d12eb30c47a55e68b3f76664f33646531199) · [Signed upgrade](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52304561622) · [Android journeys](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52298459746)
+
+The same lamp that feeds a rooftop lift can now guide a miner to copper. The Android test captured the lit chamber and checked the crab and counter through JNI. The signed upgrade passed all 37 stages. The public APK and Drive copy matched the production package.
+
+[Flint](https://github.com/ShamelesAbyss/Vesperwake/tree/astra/magnum-opus-flint) brings a living reef, a pick and a wood axe. [Fletching](https://github.com/ShamelesAbyss/Vesperwake/tree/astra/magnum-opus-fletching) turns a parry into an escape for archers and a buried crystal into the axle of a sun. Both feed [Arcfall](https://github.com/ShamelesAbyss/Vesperwake/tree/astra/magnum-opus-arcfall-release), a single development candidate. Its Hero can turn while firing and leap off the light in a Hollow Sun. The three are still undergoing qualification.
+
 ## 28 December · How the moth earns your trust
 
 [Field routes](../release/v0.0.47.md) · [Kilnwing qualification](https://github.com/ShamelesAbyss/Vesperwake/pull/254) · [Development branch](https://github.com/ShamelesAbyss/Vesperwake/tree/astra/magnum-opus-brineglass)
