@@ -355,7 +355,17 @@ impl LeviathanSession {
             return false;
         }
         let windlass = draw.is_some_and(|d| d.windlass);
-        let speed = if windlass { 25.6 } else { speed };
+        // A braced Staff can spend a live counter to bind the fan.
+        // The hunter proves the sightline at release. No homing, extra
+        // bolt, direct damage or immunity follows the cast.
+        let needle = kind_code == 6 && hunter.is_some();
+        let speed = if windlass {
+            25.6
+        } else if needle {
+            20.4
+        } else {
+            speed
+        };
         let mut spec = ProjectileSpec::preset(pkind, 1, 0, x, y, ux * speed, uy * speed);
         if let Some(draw) = draw {
             // Keep the element, wall checks and status of the actual ammunition.
@@ -370,7 +380,13 @@ impl LeviathanSession {
                 ProjectileFormation::AimedFan {
                     count: u16::from(count),
                     // At ten tiles the two bolts bracket the aim by half a tile.
-                    spread_rad: if windlass { 0.10 } else { 0.32 },
+                    spread_rad: if windlass {
+                        0.10
+                    } else if needle {
+                        0.04
+                    } else {
+                        0.32
+                    },
                     speed,
                     aim_rad: dy.atan2(dx),
                 },
@@ -388,6 +404,9 @@ impl LeviathanSession {
             true
         };
         if ok {
+            if needle {
+                self.player_combat.guard.counter_ready_ticks = 0;
+            }
             self.particles
                 .emit_weapon_trail(x, y, ux, uy, [1.0, 0.85, 0.45, 0.9]);
         }
@@ -889,9 +908,11 @@ impl VesperWorld {
         // commits the loaded weapon's volley, after checking pool capacity.
         let draw = if cast { None } else { kit.bow_draw() };
         let ok = if ranged {
-            let hunter = draw.filter(|d| !d.windlass).and_then(|_| {
-                s.backdraw_target(&WorldTerrainQuery(self), (dy as f32).atan2(dx as f32))
-            });
+            let counter =
+                draw.is_some_and(|d| !d.windlass) || (!cast && kind == 6 && kit.channeling());
+            let hunter = counter
+                .then(|| s.sighted_hunter(&WorldTerrainQuery(self), (dy as f32).atan2(dx as f32)))
+                .flatten();
             s.launch(
                 (self.x as f32, self.y as f32),
                 (dx as f32, dy as f32),

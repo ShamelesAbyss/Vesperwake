@@ -2,6 +2,9 @@
 package com.shamelessabyss.vesperwake
 
 import android.app.Instrumentation
+import kotlin.math.abs
+import kotlin.math.hypot
+import kotlin.math.roundToInt
 
 /** Fork the earned Bloom save at the Bell Eater. Only this private runtime
  * can spend its supplies. The live expedition never loads the fork. */
@@ -64,7 +67,7 @@ internal object SpindleJourney {
             check(before.p[8] == kit[8] - 1 && stock[4] == lumen - 1 && minerals[2] == copper - 1)
             val aim = (-80 shl 16) or (-60 and 65535)
             val start = meta[0]
-            fun fire() = rt.waterRoad(sid, wild()[10], 258, aim, reply)
+            fun fire(vector: Int = aim) = rt.waterRoad(sid, wild()[10], 258, vector, reply)
             fun live() = LeviathanScene.decode(frame, rt.readLeviathanFrame(frame), wild())
             check(rt.waterRoad(old, wild()[10], 258, aim, reply) == -1)
             check(fire() == 1)
@@ -97,8 +100,75 @@ internal object SpindleJourney {
             check(fire() == 1)
             val next = checkNotNull(live())
             check(next.recovery == 14 && !paid.current(sid, meta[0], meta[1], next, channel(14)))
+
+            // Return up our shaft and walk east to the original cabin. Both
+            // trials start from the same save with no patrol or open parry.
+            sid = rt.worldDecode(equipped)
+            check(sid > 0)
+            snapshot()
+            fun step(axis: Double = 0.0, jump: Boolean = false) =
+                check(rt.worldStepTick(axis, jump, pose, meta) >= 0)
+            fun grounded() = meta[2] and 1L != 0L
+            val lip = checkNotNull(rt.worldElevation(pose[0].toInt())) - 2
+            var steps = 0
+            while (pose[1] >= lip) {
+                check(++steps <= 2000)
+                val w = wild()
+                if (w[9] == 83 || w[9] == 92) check(rt.waterRoad(sid, w[10], w[9], 4, reply) == 1)
+                step()
+            }
+            var stuck = 0
+            steps = 0
+            while (abs(238.5 - pose[0]) >= .03 || !grounded()) {
+                check(++steps <= 800)
+                val prev = pose[0]
+                step(((238.5 - prev) / .11).coerceIn(-1.0, 1.0), stuck > 2 && grounded())
+                stuck = if (prev == pose[0]) stuck + 1 else 0
+            }
+            val home = checkNotNull(rt.worldEncode())
+            for (precise in listOf(false, true)) {
+                sid = rt.worldDecode(home)
+                check(sid > 0 && home.contentEquals(rt.worldEncode()))
+                check(live() == null && frame[3] == 0)
+                check(fire(65536 - 100) == 1 && checkNotNull(live()).patrol(1) != null)
+                repeat(58) { step() }
+                check(rt.waterRoad(sid, wild()[10], 262, 0, reply) == 1)
+                repeat(7) { step() }
+                check(checkNotNull(live()).riposte == 90 && frame[7] == 2)
+                repeat(13) { step(-1.0) }
+                val west = pose[0]
+                step()
+                check(grounded() && pose[0] == west)
+                val open = checkNotNull(live())
+                val hunter = checkNotNull(open.patrol(0))
+                check(open.riposte == 76 && hunter.species == 25 && hunter.hp == 16)
+                val dx = hunter.x - west
+                val dy = hunter.y - pose[1]
+                val d = hypot(dx, dy)
+                check(d > 4.0 && d <= 9.0 && dx > 0)
+                val vy = if (precise) (100 * dy / d).roundToInt() else -15
+                val vector = ((100 * dx / d).roundToInt() shl 16) or (vy and 65535)
+                val prior = channel(120)
+                check(prior.guarding == 3 && fire(vector) == 1)
+                val volley = checkNotNull(live())
+                check(volley.riposte == (if (precise) 0 else 76) && frame[1] == 3)
+                val shot = checkNotNull(SpellSpindle.paid(sid, meta[0], meta[1], vector, meta[0], prior, volley, pose[0], pose[1]))
+                val current = channel(60)
+                check(shot.needle == precise && shot.current(sid, meta[0], meta[1], volley, current))
+                val brace = TrailPose.choose(current, grounded(), false, pose[0] != west, meta[0], true, volley, wild())
+                check(brace == TrailPose.BRACE)
+                val cast = SpellSpindle.layer(brace, current, true, false, shot, volley)
+                check(cast == if (precise) TrailPose.CHANNEL_0 else TrailPose.BRACE)
+                val body = GuardMotion.layer(cast, current, volley.riposte, GuardMotion.QUIET, true)
+                check(body == if (precise) TrailPose.CHANNEL_0 else TrailPose.GUARD_BRACE)
+                repeat(11) { step() }
+                val result = checkNotNull(live())
+                check(result.contacts == if (precise) 3 else 2)
+                check(result.patrol(0)?.species == if (precise) 29 else 25)
+            }
             return "SPINDLE_JNI_PASS seed=1963716225 seal=2 staff=28 cost=1,1,1 " +
-                "focus=120,60,74,14 recovery=14,0 fan=3 reopen=1 poses=${slots.size}"
+                "focus=120,60,74,14 recovery=14,0 fan=3 reopen=1 poses=${slots.size} " +
+                "NEEDLE_JNI_PASS guard=3 riposte=76,0 focus=120,60 slot=122 hit=11 miss=76"
         } finally {
             test.runOnMainSync { rt.close() }
         }

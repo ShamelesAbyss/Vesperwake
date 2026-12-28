@@ -2812,9 +2812,11 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     tactile()
                 }
             }
-            lastChannel=if(verb==258 && road?.session==session && g!=null && recent!=null)
-                SpellSpindle.paid(session,g.clockTicks,g.terrainEpoch,vector,recent.clockTicks,road.scenery)
-                else null
+            lastChannel=if(verb==258 && road?.session==session && g!=null &&
+                road.scenery?.worn?.hasKit(28)==true) {
+                val volley=leviathanReader.read(rt,session,road)
+                SpellSpindle.paid(session,g.clockTicks,g.terrainEpoch,vector,recent.clockTicks,road.scenery,volley,g.x,g.y)
+            } else null
             lastMaul=if(maul && g!=null)
                 AnvilStroke.read(session,g.clockTicks,g.terrainEpoch,g.x,g.y,vector,before,
                     leviathanReader.read(rt,session,road)) else null
@@ -6296,8 +6298,11 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                         p.leviathan?.takeIf {
                             (p.grounded || pose.airborne) && !kit.riding && !kit.hooked && kit.guarding==0 && it.evadeDirection==0
                         }?.recovery ?: 0,if(bow!=null)p.fletching else null,bow)
-                if(pose.spell && !weatherMotionReduced)
-                    SpellSpindle.thread(vkFgBatch,pose,kit?.castWord ?: 0,sx,sy,u,faceLeft)
+                if(pose.spell && !weatherMotionReduced) {
+                    if(p.spindle?.needle==true && p.road?.duel==false)
+                        NeedleArt.draw(vkFgBatch,pose,sx,sy,u,faceLeft)
+                    else SpellSpindle.thread(vkFgBatch,pose,kit?.castWord ?: 0,sx,sy,u,faceLeft)
+                }
                 if(pose.buckler && !weatherMotionReduced && kit?.worn?.hasKit(6)==true)
                     GuardMotion.glint(vkFgBatch,pose,p.leviathan?.riposte ?: 0,sx,sy,u,faceLeft)
                 val drawnTool=work!=null && pose.toolStep>=0 && WorkToolArt.draw(vkFgBatch,

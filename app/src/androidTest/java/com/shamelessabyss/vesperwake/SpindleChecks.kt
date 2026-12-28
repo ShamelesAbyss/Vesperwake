@@ -26,6 +26,31 @@ internal object SpindleChecks {
         check(!s.current(9,30,16,frame(14),kit()))
         check(!s.current(9,30,16,frame(13),kit(60)))
         check(!s.current(9,44,16,frame(14),kit(74)))
+        fun volley(speed:Int,flag:Int=0,counter:Int=0):LeviathanScene {
+            val a=IntArray(26)
+            a[0]=0x4c455631
+            a[1]=3
+            a[5]=(14 shl 16) or (counter shl 8)
+            for(i in 8..20 step 6) {
+                a[i]=1539 or (if(i==20)flag else 0)
+                a[i+3]=speed
+                a[i+4]=(i-14)*4
+            }
+            return checkNotNull(LeviathanScene.decode(a,26,wild))
+        }
+        val narrow=volley(-1305)
+        check(narrow.needleRelease(0.0,0.0) && !volley(845).needleRelease(0.0,0.0))
+        check(!volley(1305,1 shl 16).needleRelease(0.0,0.0) && !volley(1305,1 shl 24).needleRelease(0.0,0.0))
+        check(!volley(1305,counter=1).needleRelease(0.0,0.0) && !volley(Int.MIN_VALUE).needleRelease(0.0,0.0))
+        val needle=checkNotNull(SpellSpindle.paid(9,30,16,vec,30,kit(),narrow,0.0,0.0))
+        check(!narrow.needleRelease(.05,0.0) && !narrow.needleRelease(0.0,-.1))
+        check(!narrow.needleRelease(Double.NaN,0.0))
+        check(SpellSpindle.paid(9,30,16,vec,30,kit(),narrow)?.needle==false)
+        val shield=kit(60,guard=8)
+        check(needle.needle && !s.needle && needle.current(9,30,16,narrow,shield))
+        check(SpellSpindle.layer(TrailPose.BRACE,shield,true,false,needle,narrow)==TrailPose.CHANNEL_0)
+        check(SpellSpindle.layer(TrailPose.BRACE,shield,true,false,s,narrow)==TrailPose.BRACE)
+        check(SpellSpindle.layer(TrailPose.BRACE,shield,false,false,needle,narrow)==TrailPose.BRACE)
         val seen=mutableSetOf<Int>()
         val b=LumenQuadBatch(90,15)
         val small=LumenQuadBatch(20,15)
