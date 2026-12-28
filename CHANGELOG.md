@@ -1,5 +1,9 @@
 # Changelog
 
+## In development · [Highstep 0.0.77](release/v0.0.77.md)
+
+- Eight equipped climbing poses, grounded boot placement and cleaner dodge recovery. Keep the fishing cue visible after closing Market and prioritize a fresh bite.
+
 ## In development · [Slipwake 0.0.76](release/v0.0.76.md)
 
 - Cross a real shot and counter its shooter with a well-timed spear thrust. Eleven equipped dodge poses carry the Hero through the step and into a responsive landing. No new input or save fields.

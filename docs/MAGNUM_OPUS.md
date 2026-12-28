@@ -1,5 +1,11 @@
 # Magnum Opus · field journal
 
+## 28 December · A boot on the lip
+
+[Highstep](../release/v0.0.77.md) follows actual contact. Rust’s quick support probe can fire before the sole is down, so only a completed sweep plants a boot. The [outfit study](horizon/highstep.png) caught a pick across the eyes and two long weapons below the ledge. Their revised grips passed 1,248 mirrored checks. Tests interrupted a real climb on Tiny 142 and refused a blocked climb on Tiny 38.
+
+Branch `astra/magnum-opus-highstep` follows Slipwake. Heelstrike’s Android fishing run submitted two bite frames but its screenshot still showed the waiting float. Highstep now checks the actual screenshot too. The Flight replay missed the narrow west landing by 0.02 tile. The original acceptance window remains in place. Wellrise is exploring a way back up a shaft with the lamp from a catch.
+
 ## 28 December · Through the shot
 
 [Slipwake](../release/v0.0.76.md) starts with a threat you can see. Cross the real flight of a hunter’s bolt and land a spear thrust after protection ends. The [host strip](horizon/slipwake.png) covers 11 frames, 484 mirrored pairs and a peak of 59 of 64 actor quads. Tests exercised all 256 packed timer values, wet and dry steps and both directions of the follow-through. Tiny 142 yielded a single 36-point hit per replay with 100 Hero health and ten recovery ticks.

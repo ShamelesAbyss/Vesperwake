@@ -206,6 +206,35 @@ internal class RootsPanel(val page:Int,val p:IntArray,val forest:IntArray,val ge
     // Use the same balance words as the market. A live bite or hazard keeps
     // the whole line. No additional panel or touch target on the field.
     private fun bankLine(hint:String):String = if(copper<0)hint else "$copper copper  /  $hint"
+    // On Trail, p belongs to Grove. Only the live Market quote paired
+    // with the current Rust rod word may speak for the line there.
+    val lineHint: String? get() {
+        if (page != 0 || castX !in 601..612 || castY != 0 || castWord != 0 || dead) return null
+        val q = tide ?: return null
+        if (q.size != 28 || q[0] != QUERY || q[7] !in 1..100 || q[27] and 768 != 768 ||
+            (q[27] and 1024 != 0) != (castX >= 609)) return null
+        return fishingHint(q)
+    }
+
+    private fun fishingHint(q: IntArray): String {
+        if (OceanLine.present(q[27])) return OceanLine.hint(q)
+        if (q[27] and 1024 == 0) return "Wait for the bite   /   Pay 1 moss on the catch"
+        val reel = (3..6).any { q[it] == 170 }
+        val cook = (3..6).any { q[it] == 171 }
+        val sell = (3..6).any { q[it] == 173 }
+        val take = if (page == 0) "Fish" else "Reel"
+        return when {
+            GlassfinCatch.ready(q) -> "Glassfin!   /   $take for Lumen and flint"
+            reel && sell -> "Bite!   $take +1 Lumen   /   Market +125C"
+            reel && cook -> "Bite!   $take +1 Lumen   /   Cook to heal"
+            reel -> "Bite!   /   $take for 1 Lumen"
+            sell -> "Bite!   /   Market pays 125C for cooked fish"
+            cook -> "Bite!   /   Cook with 1 wood to heal"
+            q[27] and 2048 == 0 -> "Bring 1 moss for bait"
+            else -> "Make room for Lumen"
+        }
+    }
+
     val status get()=when{
         page==8->when{
             p[13]==0->"Build a cabin and set it as home"
@@ -252,10 +281,10 @@ internal class RootsPanel(val page:Int,val p:IntArray,val forest:IntArray,val ge
         page==2 && abs(p[9])==5->"Quench lamp glass   /   +1 Lumen"
         page==2 && abs(p[9]) in 2..4->"Wick buys pairs   /   Glow knot uses one"
         page==2->"Dig at the shaft   /   Camp builds a shelter"
+        page==3 && p[27] and 512!=0->fishingHint(p)
         page==3 && OceanLine.present(p[27])->OceanLine.hint(p)
         page==3 && (3..6).any { p[it]==173 }->"Sell cooked fish for 1 moss and 1 wood"
         page==3 && p[27] and 1024!=0->"Reel for lamp oil   /   Cooking also costs 1 wood"
-        page==3 && p[27] and 512!=0->"Wait for the bite   /   Pay 1 moss on the catch"
         page==3 && p[27] and 256!=0 && p[27] and 2048==0->bankLine("Bring 1 moss for bait")
         page==3 && OceanLine.lantern(p[27]) && (3..6).any { p[it]==169 }->bankLine("Lit bank · Half the wait")
         page==3 && p[27] and 256!=0 && (3..6).any { p[it]==169 }->bankLine("1 moss per catch, faster in rain")
