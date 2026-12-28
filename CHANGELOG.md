@@ -1,11 +1,16 @@
 # Changelog
 
-## In development · [Needle 0.0.55](release/v0.0.55.md)
+## In development · [Siltbell 0.0.56](release/v0.0.56.md)
+
+- Turn a natural clay bank into a flint wash. Line the pan with stone and reclaim it to make a knife.
+- Follow the actual waterline and the curved jade spout on either side of the stream.
+
+### Included work · [Needle 0.0.55](release/v0.0.55.md)
 
 - Turn a parry into a narrow, faster three-bolt Bell Staff shot. Keep the normal fan at close range.
 - Hold the shield clear of the visor through the cast and check the origin of all three bolts before showing the jeweled knot.
 
-## In development · [Spindle 0.0.54](release/v0.0.54.md)
+### Included work · [Spindle 0.0.54](release/v0.0.54.md)
 
 - Follow the Bell Staff’s gem through six new poses on a paid cast.
 - See a parried spell leave the Hero’s open hand, even when the reversal lands on its first tick.

@@ -1,5 +1,11 @@
 # Magnum Opus · field journal
 
+## 28 December · A bank of clay
+
+A dry landing and two clay layers beside a real stream make a [Siltbell](../release/v0.0.56.md). Dig too soon and the water takes the flint. Pay a stone first and recover it after the wash to make the knife. The full pan stays lit on a cold reopen without paying twice.
+
+Seed 4 exposed an awkward angle on loose sand. The marker now stays visible while you step closer to the edge. Seed 38 took six cold reopens on the desktop game bridge. The native sweep exercised 1,001 fill levels in both directions. The Android route must find the gem on screen in slot five and keep the earlier four worlds intact.
+
 ## 28 December · The eastern hunter
 
 Two patrol bolts arrive together. One well-timed guard turns them both. With the staff drawn, a short retreat puts the eastern hunter just beyond four tiles. The desktop replay answered while three guard ticks remained and the hunter fell eleven ticks later. A wide shot held the opening. The [Needle pose study](../docs/horizon/needle.png) includes the raised shield.
