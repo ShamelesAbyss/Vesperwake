@@ -818,7 +818,8 @@ internal class NightWalk(
                 }
                 val evidence=LacewingPixels(test,field,drawn,folder,stamp)
                 log(evidence.visit { log("image $it") })
-                return "LACEWING_DRAW_PASS seed=142 hosts=-22,-19 lamp=-18,43"
+                val harvest=ShearlightJourney(test,field,drawn,::log).verify()
+                return "$harvest\nLACEWING_DRAW_PASS seed=142 hosts=-22,-19 lamp=-18,43"
             }
             if(whale) {
                 val first=checkNotNull(drawn.get()).tick

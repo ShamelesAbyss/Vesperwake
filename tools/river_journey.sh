@@ -197,6 +197,7 @@ if [[ $mode == bells ]]; then
   grep -Fq 'GLASSFIN_JNI_PASS seed=38 bank=-133,1 float=-132,0 early=2 late=3 moss=1 lumen=1 stale=0 cold=1' pan.log
   grep -Fq 'SILTBELL_JNI_PASS seed=38 bank=-131,1' pan.log
   step winged nightLacewing 'LACEWING_DRAW_PASS seed=142 hosts=-22,-19 lamp=-18,43 siblings=unchanged'
+  grep -Fq 'SHEARLIGHT_HARVEST_PASS seed=142 receiver=-22,44 moss=1,3 lumen=0,1 axe=24,23' winged.log
   restore_motion
   exit 0
 fi

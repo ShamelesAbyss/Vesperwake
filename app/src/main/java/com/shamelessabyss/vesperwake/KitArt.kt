@@ -27,7 +27,7 @@ internal fun RootsPanel.outfit(b:LumenQuadBatch,x:Float,y:Float,u:Float,left:Boo
     val bob=if(pose!=TrailPose.NORMAL) 0 else when(frame){5,9,12,13,19->-1;18->-2;21,23->1;22->3;else->0}
     // Keep the hands free on the winch and when feeling the way along
     // the floor. The equipped weapon and buckler stay on the pack.
-    val stowed=pose.spellStep in 0..5 || pose.working || pose.rope || pose.lowstep || pose.tidehand || pose.recurve || pose.lastwick || (busy && !pose.combat)
+    val stowed=pose.spellStep in 0..5 || pose.working || pose.rope || pose.lowstep || pose.tidehand || pose.recurve || pose.lastwick || pose.shear || (busy && !pose.combat)
     val useArt=b.artReady && !stowed
     // Locomotion owns the grip. The accepted shot owns the tilt and string.
     if((pose.maul && worn.hasKit(16) || pose.shorthaft && worn.hasKit(1) ||
@@ -126,7 +126,17 @@ internal fun RootsPanel.outfit(b:LumenQuadBatch,x:Float,y:Float,u:Float,left:Boo
         },pose.buckler,
         if(animate && !busy)pose.spellStep else -1)
     // Expose the raised wrist and cage outside the shield and quiver.
-    if(pose.tallow && worn!=0)beltLamp(b,pose,x,y,scale,left)
+    if(pose.shearStep in 5..7 && worn!=0) {
+        // The harvest passes over the breastplate and into the cage.
+        val l=(TrailSheet.left(pose)+24+pose.handX)*TrailSheet.U
+        val r=l+7*TrailSheet.U
+        val t=(TrailSheet.top(pose)+21+pose.handY)*TrailSheet.V
+        val a=x+scale*(if(left)-15-pose.handX else 8+pose.handX)
+        val d=y+scale*(pose.handY-3)
+        b.textured(a,d,a+7*scale,d+7*scale,if(left)r else l,t,if(left)l else r,t+7*TrailSheet.V,
+            -1,LumenQuadBatch.TEX_SURVEYOR or LumenQuadBatch.FLAG_CRITICAL)
+    }
+    if((pose.tallow || pose.shear) && worn!=0)beltLamp(b,pose,x,y,scale,left)
     return holding
 }
 
@@ -176,7 +186,7 @@ private fun packedKit(worn:Int,pose:TrailPose,block:KitBlock) {
     val jewel=0xff59cfbf.toInt()
     // Active mining and placement retain the hand. Keep an equipped
     // weapon on the pack instead of dropping its silhouette entirely.
-    val sling=pose.highline || pose.lowstep || pose.tidehand || pose.recurve || pose.lastwick
+    val sling=pose.highline || pose.lowstep || pose.tidehand || pose.recurve || pose.lastwick || pose.shear
     val mount=when {
         worn.hasKit(26) -> {
             block(-19,-21,4,31,ash)
@@ -473,7 +483,7 @@ internal inline fun kitWear(worn:Int,pose:TrailPose,block:(Int,Int,Int,Int,Int)-
     val dusk=0xff534369.toInt()
     val jewel=0xff59cfbf.toInt()
     if(worn.hasKit(21)){
-        val tail=if(pose.highline || pose.lowstep || pose.tidehand || pose.recurve || pose.lastwick)-27 else -23
+        val tail=if(pose.highline || pose.lowstep || pose.tidehand || pose.recurve || pose.lastwick || pose.shear)-27 else -23
         val lift=if(pose.lowstep || pose.lastwick)maxOf(0,pose.chest-8) else 0
         for(i in 0..3){
             block(tail+i*3,-18+i*6-lift,5,10,if(i%2==0)silver else jewel)

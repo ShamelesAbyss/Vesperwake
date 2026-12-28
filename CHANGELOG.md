@@ -1,5 +1,9 @@
 # Changelog
 
+## In development · [Shearlight 0.0.75](release/v0.0.75.md)
+
+Follow a paid Lumen harvest from the shelf to the Hero’s glove and lamp. Relayed harvests keep the moth visible through its turn. The Grove confirms the resources even when ambient motion is reduced.
+
 ## In development · [Lastwick 0.0.74](release/v0.0.74.md)
 
 The Hero falls at zero health and can rise after an accepted Standard respawn. The successor in Permanent Death arrives separately. The equipped pack follows the fall and a stopped world no longer leaves a pick suspended in the air.

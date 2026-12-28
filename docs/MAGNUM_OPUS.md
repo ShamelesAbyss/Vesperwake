@@ -1,5 +1,11 @@
 # Magnum Opus · field journal
 
+## 28 December · The hand and the lamp
+
+[Shearlight](../release/v0.0.75.md) follows the Lumen from a high shelf into a field lamp. The first confirmed cut can change the selected tree, so the picture follows the original coordinates, species and tree identity. It also checks for the new shoot. Movement ends the reach without delaying input. A directly lit tree cannot summon an extra visitor.
+
+The [host study](horizon/shearlight.png) passed 176 mirrored equipment checks. The separate motion study covered 384 frames and rejected partial effects under pressure. Desktop bridge tests earned both mirrored harvests and matched all eight poses to the correct sapling. The Android route on `astra/magnum-opus-shearlight` now goes beyond watching the moth. [Heelstrike](https://github.com/ShamelesAbyss/Vesperwake/pull/264) is in qualification against the verified Lacewing baseline.
+
 ## 28 December · The last light to land
 
 [Lastwick](../release/v0.0.74.md) gives a fallen Hero a final handhold and a separate rise at home. A world clock stops at zero health, so only the cloth, gear and lamp use a presentation timer. The game can interrupt the return on any frame. The new Surveyor in Permanent Death never plays the old Hero’s recovery.
