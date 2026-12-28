@@ -23,13 +23,15 @@ internal fun RootsPanel.outfit(b:LumenQuadBatch,x:Float,y:Float,u:Float,left:Boo
     val stowed=pose.spellStep in 0..5 || pose.working || pose.rope || (busy && !pose.combat)
     val useArt=b.artReady && !stowed
     // Locomotion owns the grip. The accepted shot owns the tilt and string.
-    if(pose.maul && worn.hasKit(16) && !stowed && animate && !busy) {
+    if((pose.maul && worn.hasKit(16) || pose.shorthaft && worn.hasKit(1)) && !stowed && animate && !busy) {
+        if(pose.shorthaft && worn.hasKit(6)) ArsenalArt.pack(b,x,y+pose.chest*scale,scale,left)
         kitWear(worn,pose) { l,t,w,h,c ->
             val a=x+scale*(if(left)-l-w else l)
             val d=y+scale*(t+pose.chest)
             b.rect(a,d,a+w*scale,d+h*scale,c,LumenQuadBatch.FLAG_CRITICAL)
         }
-        MaulArt.draw(b,pose,x,y,scale,left)
+        if(pose.shorthaft)ShorthaftArt.draw(b,pose,x,y,scale,left)
+        else MaulArt.draw(b,pose,x,y,scale,left)
         return true
     }
     val bow=when {
@@ -72,6 +74,7 @@ internal fun RootsPanel.outfit(b:LumenQuadBatch,x:Float,y:Float,u:Float,left:Boo
     val grip=when {
         pose.spellStep in 6..11 && !worn.hasKit(28) -> 0
         pose.maul && !worn.hasKit(16) -> 0
+        pose.shorthaft -> 0
         pose.archery && !worn.hasKit(2) && !worn.hasKit(23) && !worn.hasKit(26) -> 0
         stowed -> pose.chest
         pose.combat || pose.alive -> pose.handY

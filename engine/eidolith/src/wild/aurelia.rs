@@ -24,6 +24,9 @@ pub(crate) struct Action {
 impl VesperWorld {
     pub(crate) fn action_report(&self, out: &mut [i32; 28]) {
         self.flight_report(out);
+        if out[25..28] == [0; 3] {
+            out[25] = self.shorthaft_word();
+        }
         let a = &self.wild.action;
         out[16] = if a.riding { 1 } else if a.crouched { 2 } else { 0 };
         out[17] = i32::from(a.guard);

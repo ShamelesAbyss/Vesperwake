@@ -106,6 +106,7 @@ pub struct LeviathanSession {
     pub last_combat_hits: u32,
     pub last_parries: u32,
     next_strike: u64,
+    shorthaft_side: i8,
     blade: Option<BladeWindow>,
     backdraw: [Option<longpoint::Backdraw>; longpoint::DRAWS],
     next_cast: u64,
@@ -134,6 +135,7 @@ impl LeviathanSession {
             last_combat_hits: 0,
             last_parries: 0,
             next_strike: 0,
+            shorthaft_side: 0,
             blade: None,
             backdraw: [None; longpoint::DRAWS],
             next_cast: 0,
@@ -603,13 +605,22 @@ impl LeviathanSession {
                     && self.patrol_origin.is_some()
                     && self.ecosystem.faction[i] == 1
                     && self.ecosystem.role[i] == SpeciesRole::PackHunter;
-                if (counter || tip || swept || spec.is_heavy || weapon == WeaponClass::HookWhip)
+                // The haft can check one committed lunge inside the tip's
+                // reach. Reuse this contact, damage roll, line and recovery.
+                let shorthaft = weapon == WeaponClass::Spear && hits == 1 && damage > 0.
+                    && !counter && !tip && !swoop && (1.25..3.).contains(&best.1)
+                    && best.0.cos() >= 0.99 && dy.abs() <= 0.72
+                    && self.can_check_lunge(terrain, i, dx);
+                if (counter || tip || swept || shorthaft || spec.is_heavy || weapon == WeaponClass::HookWhip)
                     && self.ecosystem.state[i] == EcologyState::Telegraph
                 {
                     if swept {
                         contact = Some((self.ecosystem.x[i], self.ecosystem.y[i]));
                     }
                     self.interrupt_windup(i);
+                    if shorthaft {
+                        self.shorthaft_side = if dx < 0. { -1 } else { 1 };
+                    }
                 }
             }
             self.particles.emit_impact_sparks(
@@ -930,6 +941,7 @@ impl VesperWorld {
             // Capture the accepted swing direction. Moving the cursor later
             // cannot redirect an old swipe, and a skill cannot renew it.
             s.blade = None;
+            s.shorthaft_side = 0;
             if ranged {
                 s.focus -= price;
                 s.next_cast = tick + 1;

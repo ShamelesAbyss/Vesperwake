@@ -1,5 +1,11 @@
 # Magnum Opus · field journal
 
+## 28 December · Let the hunter commit
+
+On Tiny 142 the careful thrust and the angled thrust both cost the hunter twenty health. Only the careful one stopped the bolt. The [six poses](horizon/shorthaft.png) fit in the last row of the existing sheet. The hand changes grip while Rust counts down the same ten ticks.
+
+The [Whalefall candidate](https://github.com/ShamelesAbyss/Vesperwake/pull/260) reached the lit whale, the jump, Yew and Guard on Android 15. Two separate captures needed investigation. One compact flight opened too late for a measured descent. One Craft image repeated the Gear image. The release check requires both fresh views and the full glide.
+
 ## 28 December · A foot in the current
 
 A Hero carrying a spear now lifts each knee to walk out of the pan. A loose bell on a staff had overlapped the visor in three frames. Moving the attachment clear kept all earlier artwork intact. The [Fordlight sheet](horizon/fordlight.png) shows both directions.

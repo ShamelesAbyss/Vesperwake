@@ -63,9 +63,12 @@ impl LeviathanSession {
     }
 
     fn braced(&self, terrain: &WorldTerrainQuery<'_>) -> bool {
+        self.player_combat.guard.counter_ready_ticks > 0 && self.patrol_footing(terrain)
+    }
+
+    pub(super) fn patrol_footing(&self, terrain: &WorldTerrainQuery<'_>) -> bool {
         let w = terrain.0;
-        self.player_combat.guard.counter_ready_ticks > 0
-            && self.patrol_origin.is_some()
+        self.patrol_origin.is_some()
             && self.player_combat.locomotion == CombatLocomotion::Ground
             && w.is_grounded()
             && !w.wading_at_feet()

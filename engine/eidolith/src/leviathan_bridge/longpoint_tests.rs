@@ -2,6 +2,8 @@
 //! The same public RRT1, WLD1 and LEV1 actions used by the mobile deck.
 use crate::{genesis::Size, runtime::EidolithRuntime, vesper_world::*, worldforge::WorldKey};
 
+mod shorthaft;
+
 fn equipped(seed: i64) -> Vec<u8> {
     kit(seed, false)
 }

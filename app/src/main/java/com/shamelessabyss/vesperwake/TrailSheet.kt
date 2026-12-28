@@ -204,7 +204,17 @@ internal enum class TrailPose(
     WATER_IDLE_0(136, 0,1,1, 9,22,44,44, 2,22, ArcCut(13,36,24,36, 0,-3,25,13,21)),
     WATER_IDLE_1(137, -1,0,0, 9,22,44,44, 1,20, ArcCut(14,35,23,36, -1,-4,23,11,21)),
     WATER_RISE(138, -1,-1,-1, 7,20,41,33, 1,22, ArcCut(13,34,25,28, -1,-6,20,15,22)),
-    WATER_FALL(139, 1,2,1, 9,24,38,42, 0,16, ArcCut(15,33,25,35, 0,-5,22,7,23));
+    WATER_FALL(139, 1,2,1, 9,24,38,42, 0,16, ArcCut(15,33,25,35, 0,-5,22,7,23)),
+
+    // Catch the rushing target just behind the socket. Drive off the
+    // rear boot, let the shaft run back through the hands, then lift
+    // the point clear. The off hand is a dozen pixels down the shaft.
+    SHORT_0(140, 2,2,2, 6,24,44,43, 4,33, ArcCut(12,37,25,34, -3,1,28,17,19, 12,27)),
+    SHORT_1(141, 5,5,5, 4,25,41,44, 2,33, ArcCut(13,36,27,36, 0,4,30,23,23, 15,28)),
+    SHORT_2(142, 4,7,7, 4,25,43,44, 1,30, ArcCut(12,39,27,39, -1,6,33,14,21, 14,28)),
+    SHORT_3(143, 0,5,5, 5,25,44,44, 2,31, ArcCut(10,38,24,39, -6,4,33,11,17, 9,27)),
+    SHORT_4(144, -4,2,2, 6,23,44,41, 4,34, ArcCut(10,38,22,34, -8,1,30,17,15, 8,29)),
+    SHORT_5(145, -1,0,1, 8,22,44,44, 3,26, ArcCut(12,37,24,36, -3,-2,25,23,19, 15,30));
 
     val archery get()=slot in 66..83
     val recoil get()=if(archery)(slot-66)%6 else -1
@@ -214,7 +224,7 @@ internal enum class TrailPose(
     val toolStep get()=if(slot in 54..59)slot-54 else -1
     val rope get()=slot in 3..5
     val spear get()=slot in 48..53
-    val combat get()=slot in 6..11 || spear || archery || buckler || hurt || maul || spell
+    val combat get()=slot in 6..11 || spear || archery || buckler || hurt || maul || spell || shorthaft
     val gait get()=slot in 18..41
     val arcfall get()=slot in 84..93
     val buckler get()=slot in 94..99
@@ -225,6 +235,8 @@ internal enum class TrailPose(
     val spellStep get()=if(spell)slot-116 else -1
     val wading get()=slot in 128..139
     val wadeStep get()=if(wading)slot-128 else -1
+    val shorthaft get()=slot in 140..145
+    val shortStep get()=if(shorthaft)slot-140 else -1
     val landing get()=slot in 91..93
     val airborne get()=slot in 42..47 || slot in 84..90 || this==WATER_RISE || this==WATER_FALL
     // Oppose the near knee with a backswing. The two suspension frames
@@ -354,7 +366,7 @@ internal enum class TrailPose(
 }
 
 /** Only the Vulkan upload grows. Preserve the first three rows, including
- * CRB1 and the maul shelf. Casts and wading share the fourth row.
+ * CRB1 and the maul shelf. Casts, wading and Shorthaft share row four.
  * Bake on the existing upload path, never in the frame loop. */
 internal object TrailSheet {
     const val MAUL_X=PrismaAtlas.SURVEYOR_WIDTH+1440
@@ -373,6 +385,7 @@ internal object TrailSheet {
         require(pixels.size==WIDTH*HEIGHT)
         for(pose in TrailPose.entries) if(pose!=TrailPose.NORMAL) paint(pixels,pose)
         MaulArt.bake(pixels)
+        ShorthaftArt.bake(pixels)
         val out=ByteArray(pixels.size*4)
         for(i in pixels.indices) {
             val c=pixels[i]
@@ -444,14 +457,15 @@ internal object TrailSheet {
                 limb(13,28+y,arc.rearX,arc.rearY,"#hhchh#")
                 limb(arc.rearX,arc.rearY,p.heel,p.heelY-1,"#ddbd#")
                 stamp(arc.rearX-3,arc.rearY-1,rearKnee)
-                val planted=p.buckler || p.hurt || p.maul || p.spell || p.wading
+                val twoHands=p.maul || p.shorthaft
+                val planted=p.buckler || p.hurt || twoHands || p.spell || p.wading
                 if(p.wading && p.heelY<44 && p.heel>p.toe)stamp(p.heel-3,p.heelY-4,raisedToe)
                 else stamp(p.heel-3,p.heelY-2,if(planted && p.heelY<44)pivot else boot)
                 // A pleat whips out behind the belt on the two heaviest
                 // changes of direction, then folds back under the lamp.
                 if(p==TrailPose.PARRY_CONTACT || p==TrailPose.PARRY_SWEEP ||
                     p==TrailPose.HURT_CATCH || p==TrailPose.HURT_RECOIL ||
-                    p==TrailPose.MAUL_STRIKE || p==TrailPose.ANVIL_CRUSH ||
+                    p==TrailPose.MAUL_STRIKE || p==TrailPose.ANVIL_CRUSH || p==TrailPose.SHORT_1 ||
                     p==TrailPose.CAST_0 || p==TrailPose.CAST_1 || p==TrailPose.CHANNEL_2)
                     stamp(0,25+y,flyaway)
                 if(p.wading) {
@@ -460,7 +474,7 @@ internal object TrailSheet {
                     val lift=(44-minOf(p.heelY,p.toeY))/3
                     stamp(1,26+y-lift,wetHem)
                 }
-                if(p.maul) {
+                if(twoHands) {
                     // Free the off hand by hooking the lamp to the belt.
                     limb(11,27+y,p.lampX+3,p.lampY,"#bg#")
                 } else {
@@ -486,23 +500,24 @@ internal object TrailSheet {
                 stamp(0,arc.scarfY-1,ribbon)
                 patch(8,3,18,14,8+p.headX,3+p.headY)
                 patch(8,17,4,3,8+p.headX,17+p.headY)
-                if(p.maul) {
-                    // Oppose the upper arm with the far elbow. The two
-                    // gloves stay one palm apart along the moving handle.
+                if(twoHands) {
+                    // Fold the far elbow around the second grip. The Reed
+                    // uses a wider stance between the gloves than the maul.
                     val bend=maxOf(24+y,arc.backY+2)
-                    sleeve(12,20+y,13,bend)
-                    sleeve(13,bend,arc.backX,arc.backY)
+                    val arm=if(p.shorthaft)9 else 13
+                    sleeve(12,20+y,arm,bend)
+                    sleeve(arm,bend,arc.backX,arc.backY)
                 }
                 sleeve(19,21+y,arc.elbowX,arc.elbowY)
                 sleeve(arc.elbowX,arc.elbowY,27+p.handX,24+p.handY)
-                if(p.maul)stamp(arc.backX-3,arc.backY-2,gauntlet)
+                if(twoHands)stamp(arc.backX-3,arc.backY-2,gauntlet)
                 when(p.spellStep) {
                     0,1 -> stamp(25+p.handX,20+p.handY,castPalm)
                     2,3 -> stamp(25+p.handX,21+p.handY,castCurl)
                     4 -> stamp(25+p.handX,22+p.handY,openPalm)
                     else -> stamp(25+p.handX,22+p.handY,knuckle)
                 }
-                if(!p.maul)stamp(p.lampX,p.lampY-3,wrist)
+                if(!twoHands)stamp(p.lampX,p.lampY-3,wrist)
                 patch(3,29,6,9,p.lampX,p.lampY)
                 return
             }

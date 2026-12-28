@@ -414,6 +414,7 @@ internal object NightEquipmentChecks {
         SpindleChecks.verify()
         NeedleChecks.verify()
         FordChecks.verify()
+        ShorthaftChecks.verify()
         AnvilChecks.verify()
         NightActionChecks.verify()
         verifyWarnings()

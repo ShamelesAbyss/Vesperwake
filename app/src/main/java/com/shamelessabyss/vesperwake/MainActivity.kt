@@ -6236,7 +6236,10 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     p.leviathan,p.road?.wild)
                 val spear=fieldArmed && kit!=null && kit.worn.hasKit(1) && !kit.dead && !kit.riding &&
                     !kit.crouched && !kit.hooked && kit.guarding==0 && p.progress<=0 && p.guideMode==Tile.AIR
-                val point=Longpoint.stance(actionPose,spear,p.x!=p.x0,p.grounded,canAnimateField,p.leviathan,p.spearHit)
+                val reach=Longpoint.stance(actionPose,spear,p.x!=p.x0,p.grounded,canAnimateField,p.leviathan,p.spearHit)
+                val point=Shorthaft.stance(reach,spear && !groveHand && !p.exhausted,p.grounded,
+                    canAnimateField && sceneMatchesRaster && p.road?.expedition==true && !p.road.duel,
+                    p.leviathan,kit)
                 val maul=fieldArmed && canAnimateField && sceneMatchesRaster && kit!=null &&
                     kit.worn.hasKit(16) && !kit.dead && !kit.riding && !kit.crouched && !kit.hooked &&
                     kit.guarding==0 && kit.castWord==0 && !p.exhausted && p.progress<=0 &&
@@ -6282,6 +6285,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     bow!=null -> p.fletching?.left ?: playerFacesLeft
                     pose.spell -> SpellSpindle.facing(kit?.castWord ?: 0,p.spindle,playerFacesLeft)
                     pose.maul -> p.maulHit?.left ?: playerFacesLeft
+                    pose.shorthaft -> (kit?.castX ?: 0)<0
                     pose.spear && sceneMatchesRaster && p.spearHit!=null -> p.spearHit.facing(p.x,playerFacesLeft)
                     else -> pose.facesLeft(playerFacesLeft,p.leviathan)
                 }
@@ -6308,6 +6312,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                         p.leviathan?.takeIf {
                             (p.grounded || pose.airborne) && !kit.riding && !kit.hooked && kit.guarding==0 && it.evadeDirection==0
                         }?.recovery ?: 0,if(bow!=null)p.fletching else null,bow)
+                if(pose.shorthaft && !weatherMotionReduced)
+                    Shorthaft.sparks(vkFgBatch,pose,sx,sy,u,faceLeft)
                 if(pose.wading && !weatherMotionReduced)
                     kit?.ford?.wake(vkFgBatch,pose,sx,sy,mx,my,cx,cy,u,faceLeft,p.clockTicks)
                 if(pose.spell && !weatherMotionReduced) {

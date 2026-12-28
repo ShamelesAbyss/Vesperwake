@@ -80,6 +80,20 @@ internal object ArsenalArt {
         hand(worn)?.paint(pixels)
     }
 
+    // Two-handed Reed. Keep the stowed buckler behind the rear glove
+    // and outside the swinging lantern, even at deepest compression.
+    fun pack(b:LumenQuadBatch,x:Float,y:Float,scale:Float,left:Boolean) {
+        val grip=x+scale*(if(left)6 else -19)
+        b.rect(grip,y-6*scale,grip+13*scale,y-scale,0xff211934.toInt(),LumenQuadBatch.FLAG_CRITICAL)
+        b.rect(grip,y-5*scale,grip+13*scale,y-3*scale,0xffba754e.toInt(),LumenQuadBatch.FLAG_CRITICAL)
+        if(b.artReady)place(b,x,y-4*scale,scale,left,ArsenalFrames.pose6.first,-8)
+        else kitBlocks(1 shl 5,false) { l,t,w,h,c ->
+            val a=x+scale*(if(left)8-l-w else l-8)
+            val d=y+scale*(t-4)
+            b.rect(a,d,a+w*scale,d+h*scale,c,LumenQuadBatch.FLAG_CRITICAL)
+        }
+    }
+
     fun draw(b:LumenQuadBatch,s:RootsPanel,x:Float,y:Float,scale:Float,left:Boolean,
              wild:IntArray?,animate:Boolean,fieldRecovery:Int=0,handX:Int=0,weaponDrop:Int=0,
              shieldFollow:Boolean=false,channel:Int=-1) {

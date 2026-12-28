@@ -1,5 +1,9 @@
 # Changelog
 
+## In development · [Shorthaft 0.0.58](release/v0.0.58.md)
+
+- Stop a hunter’s windup with a close, precisely aimed Reed thrust. Six poses follow the existing recovery. A looser aim can hit and still leave the hunter free to shoot.
+
 ## In development · [Fordlight 0.0.57](release/v0.0.57.md)
 
 - Wade through a broken bank with high steps, small splashes and a shifting lantern. Jump clear and land on the dry bank without losing a stride.
