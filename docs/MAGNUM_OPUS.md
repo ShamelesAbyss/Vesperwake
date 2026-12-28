@@ -1,5 +1,11 @@
 # Magnum Opus · field journal
 
+## 28 December · The boot that catches
+
+On the first [Pivot](../release/v0.0.67.md) sheet, the Windlass and some taller grips passed through the eyes. Holding those weapons forward on the deep lean fixed the silhouette. The Reed spear kept its original hand position. [The art plate](horizon/pivot.png) shows the scarf reversing before the next step.
+
+[The Lacewing stack](https://github.com/ShamelesAbyss/Vesperwake/pull/262) is in Android qualification. All 116 Android build tasks passed for Tidehand. The new Glassfin tests verified the payout on 38 and the rising water that interrupts it on 4.
+
 ## 28 December · One more flint
 
 [Glassfin](../release/v0.0.66.md) takes the space between two full cells in a Siltbell pan. A steady rod pays off. [Its lure](horizon/glassfin.png) follows the same accepted Market quote as the reel button. On 38 the first surge canceled the cast. Waiting on the natural sill let the next one go the distance. A dry step paid only the ordinary oil. The scale survived a cold reopen and funded a knife.

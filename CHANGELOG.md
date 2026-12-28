@@ -1,5 +1,11 @@
 # Changelog
 
+## In development · [Pivot 0.0.67](release/v0.0.67.md)
+
+- See the Hero plant a foot on a tight turn, ease into a stop and spring into a run.
+- Keep the visor clear of tall weapons. The lantern and scarf follow the movement.
+- Jump or attack at any point. The new drawings follow actual ground contact.
+
 ## In development · [Glassfin 0.0.66](release/v0.0.66.md)
 
 - Keep a stone lining in a flooded Siltbell and cast into the pan from a natural sill.
