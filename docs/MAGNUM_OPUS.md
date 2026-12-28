@@ -1,5 +1,11 @@
 # Magnum Opus · field journal
 
+## Nightjar is live · [0.0.44](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.44)
+
+[Download and routes](../release/v0.0.44.md) · [Source](https://github.com/ShamelesAbyss/Vesperwake/commit/fcbd3f69df516baa79133e531241bcdf40f5b64a) · [Signed upgrade](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52268738138) · [Android flight](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52263810965)
+
+The public APK and its Drive copy match the protected package. The next branch is [Swoop](https://github.com/ShamelesAbyss/Vesperwake/tree/astra/magnum-opus-swoop). Look for a copper quill that points to the hunter below. Its interruption, controller inputs and save recovery need their own Android qualification.
+
 ## 28 December · Two landings
 
 **Live** [Reliquary 0.0.43](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.43) · **Candidate** [Nightjar 0.0.44](https://github.com/ShamelesAbyss/Vesperwake/pull/250) · **In development** [Swoop](https://github.com/ShamelesAbyss/Vesperwake/tree/astra/magnum-opus-swoop)
