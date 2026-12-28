@@ -142,6 +142,18 @@ internal object ArsenalArt {
         if(front>=0)place(b,x,y,scale,left,front,26+handX)
     }
 
+    // Horizontal cuts of the existing Reed. Each pivot sits on the
+    // forearm rather than inheriting the standing swing's rotation.
+    fun charge(b:LumenQuadBatch,p:TrailPose,x:Float,y:Float,s:Float,left:Boolean) {
+        val frame=when(p.chargeStep){0->7;1->8;2->6;3->5;else->4}
+        val drop=when(frame){4->0;5->2;else->3}
+        place(b,x,y+(p.handY+drop)*s,s,left,ArsenalFrames.pose1.first+frame,p.handX+14)
+    }
+
+    fun hook(b:LumenQuadBatch,x:Float,y:Float,s:Float,left:Boolean,frame:Int,shift:Int) {
+        place(b,x,y,s,left,ArsenalFrames.pose15.first+frame,shift)
+    }
+
     private fun place(b:LumenQuadBatch,x:Float,y:Float,scale:Float,left:Boolean,pose:Int,shift:Int) {
         // Vulkan's foundry::scene converts these legacy 512-unit coordinates
         // to UVs on the combined scene + bodies page after HUD admission.

@@ -41,6 +41,11 @@ internal class Nightjar private constructor(private val pose:Int,private val x:I
     // The world supplies the whole window. Never count down on HUD frames.
     val diving get()=sweep==1
 
+    // Only a real catch in a natural or built draft lifts the coat.
+    // The visible edge, the companion and the reward window are independent.
+    val liftBeat get()=if(rising && sweep==0 && action==2)phase%20 else -1
+    val liftSide get()=side
+
     class Opening(val ticks:Int,val rotation:Float) {
         // Directions stay in world space on mirrored and remapped decks.
         val spoken get()=when {

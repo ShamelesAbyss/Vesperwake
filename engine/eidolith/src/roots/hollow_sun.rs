@@ -5,7 +5,7 @@
 use super::VesperWorld;
 use crate::vesper_world::{MAX_EDITS, TILE_AIR, TILE_LUMEN, TILE_STONE};
 
-const SUN: i32 = 0x5355_4e31;
+pub(super) const SUN: i32 = 0x5355_4e31;
 
 impl VesperWorld {
     pub(super) fn hollow_sun(&self, eye: (i32, i32)) -> [i32; 28] {

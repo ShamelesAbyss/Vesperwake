@@ -1,5 +1,49 @@
 # Magnum Opus · field journal
 
+## 28 December · From a split seam to a high crossing
+
+[Wingover](../release/v0.0.93.md) links nine chapters in one candidate. On Tiny 142 the climbing shaft passes under Moonfir’s lamp. We climbed the same shaft with the Hook bought from the first iron, replanted the tree and caught both flanks in matched saves. Both cuts dealt 18. Only the aimed descent offered a faster crossing. [Five cuts in both directions](horizon/wingover.png) show the live trace against an illustrated landscape.
+
+The first Kit drawing extended beyond its card. The Hook now follows the painted glove and blade coordinates. Forty-eight illustrations fit six appearances. The Android route adds an eighth Bells slot to check the live rose over twelve ticks, compare its visible colors and verify the seven earlier saves. These are host results and an Android test awaiting execution on `astra/magnum-opus-wingover`.
+
+## 28 December · The wind takes the coat
+
+[Kestrel](../release/v0.0.92.md) uses the last four full cuts on the lower Hero row. The nightjar could already climb beside a cliff. The rider of that air now bends into it. On Tiny 21 the west cliff and the east kiln caught the same four poses. Folding returns control on the next movement sample. [Desktop pose study](horizon/kestrel.png).
+
+## 28 December · The second light
+
+[Chorusglass](../release/v0.0.91.md) began with an awkward discovery. Nine steps of a crystal hall belonged to the sleeping sun. Walking east exposed the arch only on the last step. Now the channels share the same tick, while a working sun keeps its whole interaction. The paid route checks all nine steps. Its two iron buy the Hook halberd before the neighbor is touched.
+
+[Desktop study](horizon/chorusglass.png) · Tiny 142. A separate Tiny 11 cavern begins at 122, 69. The mobile layout keeps the sockets and the iron marker within view even when a close crop clips the upper window.
+
+## 28 December · On the reverse of a card
+
+[Marginalia](../release/v0.0.90.md) adds second techniques without another permanent HUD control. A turn changes the captions and the three fitted drawings on one plate. [Nine new moments](horizon/marginalia.png) bring the book to 45 across fifteen lessons. All the older strips match the original pixels.
+
+## 28 December · The weight of an answer
+
+[Bellvault](../release/v0.0.89.md) gives the player the choice to leave the ground after a running finisher. The second hunter keeps its shot. The [desktop study](horizon/bellvault.png) shows a grounded contact and a rising coil. Sixteen grip checks cover static and animated equipment, and eight sheets retained 25,792,512 prior bytes. The normal controls decide whether to spend the jump.
+
+## 28 December · A boot that stays put
+
+[Windrunner](../release/v0.0.88.md) began with a skid. Five pixels of movement per drawing overshot a measured 3.52. Both boots now pass through 22, 18, 15 and 11 while planted. At full extension a three-pixel shaded join keeps the jaw seated on the collar in 96 fitted poses. The [host study](horizon/windrunner.png) shows three of the surfaces. The Hero needs no new item or world.
+
+## 28 December · What the stone answered
+
+[Echohover](../release/v0.0.87.md) follows the measured roof instead of tracing a fixed arc. The first pass put a wing into the wall on 32 of 480 views. Moving the hover point inward kept every sampled pixel clear. In the [host study](horizon/echohover.png) the lower ledge stays dark until the Hero actually opens it. Tiny 142 worked from both banks and existing natural rooms on seeds 12 and 37 passed the Rust geometry checks.
+
+## 28 December · A clear point
+
+[Courser](../release/v0.0.86.md) grew out of a missed warning. A mounted thrust could hurt a hunter without stopping its shot. Now the last two measured steps can carry a level point through the warning. At the same damage, the control shot arrived nine ticks later. The successful pass broke it.
+
+The first [mounted study](horizon/courser.png) put the spearhead against the stag’s muzzle. Moving the shaft forward exposed a gap at the wrist on the last pose. Raising the final two grips brought the three central pixels into contact on all 320 checks. Velvetdeep completed 116 Android build tasks with the ARM64 package.
+
+## 28 December · A foot in the iron
+
+[Bridle](../release/v0.0.85.md) pairs sixteen new Hero poses with a sixteen-frame Crown stag. The old mount alternated two leg positions from stick input, even when blocked. The new one uses the same distance signal as the Hero. Keeping the toes on one stirrup and the hand at the same rein point made room for the elbow to absorb the landing. [Fitted sheet](horizon/bridle.png).
+
+The desktop route earned the Marsh Seal after three Regent counters. It cleared two real shelves and remounted after a cold reopen. The equipment check kept 704 packed combinations clear of the grip. Stormglass completed all 116 Android build tasks. The Velvetdeep branch merged the Heelstrike source with an identical tree. The production update check from Lacewing remains separate from these development branches.
+
 ## 28 December · Space between warnings
 
 [Released Heelstrike](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.72) from [the verified merge](https://github.com/ShamelesAbyss/Vesperwake/commit/e44f074993a24f21efce812cd49da2456284362c). The field test recorded a [lowered stance](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.72/android15-lowstep.png) and a [raised lamp](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.72/android15-tallow.png) in the same chamber. The [Regent return](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.72/android15-briar-return.png) keeps the visor clear. The fishing shot trailed the submitted bite, so Highstep checks the visible float as well.

@@ -197,7 +197,10 @@ impl VesperWorld {
         if self.lamp_count == 0 {
             return None;
         }
-        let p = self.chandelier_frame();
+        let p = self.roots_frame(126);
+        if p[15] == super::chorusglass::CHR1 && p[25] == 3 && (x, y) == (p[16], p[17]) {
+            return Some(CanonicalMaterial::IronOre);
+        }
         if p[3] != 2 {
             return None;
         }

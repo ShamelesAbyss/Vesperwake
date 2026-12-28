@@ -7,7 +7,7 @@ import kotlin.math.*
 /** A read-only overlay on the current native pose. No simulated hits or anchors. */
 internal fun aureliaField(b:LumenQuadBatch,road:WaterRoad,input:MobileIntent,x:Float,y:Float,
     u:Float,playerX:Double,playerY:Double,tick:Long,attacking:Boolean,chainDrawn:Boolean=false,
-    castDrawn:Boolean=false,grounded:Boolean=false) {
+    castDrawn:Boolean=false,grounded:Boolean=false,mountedDrawn:Boolean=false) {
     val s=road.scenery ?: return
     if(!b.canFitScene(172))return
     val gold=0xffffcd77.toInt()
@@ -35,7 +35,7 @@ internal fun aureliaField(b:LumenQuadBatch,road:WaterRoad,input:MobileIntent,x:F
             }
         }
         b.strokeRect(x+dx-.2f*u,y+dy-.2f*u,x+dx+.2f*u,y+dy+.2f*u,u*.08f,green)
-    } else if(s.riding) {
+    } else if(s.riding && !mountedDrawn) {
         val q=u/16
         val direction=if(input.moveAxis<0)-1 else 1
         val stride=if(abs(input.moveAxis)<.08)0 else if(tick%18<9)2 else -2

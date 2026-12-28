@@ -7,10 +7,13 @@ mod longpoint;
 pub(crate) mod longpoint_tests;
 mod patrol;
 mod silkcut;
+mod courser;
+mod bellvault;
 mod crosscut;
 mod slipwake;
 mod snare;
 mod stormglass;
+mod wingover;
 
 use crate::boss_engine::{
     BossActor2D, BossAttackSpec, BossPart, BossPartKind, BossRigKind, PhaseSpec,
@@ -112,6 +115,7 @@ pub struct LeviathanSession {
     pub last_parries: u32,
     next_strike: u64,
     ground_strike: patrol::GroundStrike,
+    hammer_run: i8,
     silkcut: silkcut::Edge,
     crosscut: crosscut::Pair,
     blade: Option<BladeWindow>,
@@ -145,6 +149,7 @@ impl LeviathanSession {
             last_parries: 0,
             next_strike: 0,
             ground_strike: patrol::GroundStrike::None,
+            hammer_run: 0,
             silkcut: silkcut::Edge::None,
             crosscut: crosscut::Pair::default(),
             blade: None,
@@ -622,6 +627,11 @@ impl LeviathanSession {
                 tick,
             );
             let damage = self.ecosystem.hp[i] - foe.hp;
+            if weapon == WeaponClass::Hammer && hits == 1 && damage > 0. && !foe.alive
+                && !counter && !swoop && (2.0..=2.8).contains(&best.1) && best.0.cos() >= 0.98
+            {
+                self.arm_bellvault(terrain, i, dx);
+            }
             if slipped && damage > 0. {
                 self.ground_strike = patrol::GroundStrike::Slipwake(if dx < 0. { -1 } else { 1 });
             }
@@ -658,7 +668,10 @@ impl LeviathanSession {
                     && !counter && !tip && !swoop && (1.25..3.).contains(&best.1)
                     && best.0.cos() >= 0.99 && dy.abs() <= 0.72
                     && self.can_check_lunge(terrain, i, dx);
-                if (counter || tip || swept || shorthaft || spec.is_heavy || weapon == WeaponClass::HookWhip)
+                let courser = hits == 1 && damage > 0. && !counter && !tip && !swoop
+                    && (1.25..3.).contains(&best.1) && best.0.cos() >= 0.98
+                    && self.check_courser(terrain, i);
+                if (counter || tip || swept || shorthaft || courser || spec.is_heavy || weapon == WeaponClass::HookWhip)
                     && self.ecosystem.state[i] == EcologyState::Telegraph
                 {
                     if swept {
@@ -666,12 +679,18 @@ impl LeviathanSession {
                     }
                     if weapon == WeaponClass::HookWhip && hits == 1 && damage > 0.
                         && !counter && !swoop && best.1 >= 3.25 && best.0.cos() >= 0.98
+                        && !self.wingover(terrain.0, i, dx, dy)
                     {
                         self.catch_hook(terrain, i, dx);
                     }
                     self.interrupt_windup(i);
                     if shorthaft {
                         self.ground_strike = patrol::GroundStrike::Shorthaft(if dx < 0. { -1 } else { 1 });
+                    } else if courser {
+                        self.ground_strike = patrol::GroundStrike::Courser {
+                            side: if dx < 0. { -1 } else { 1 },
+                            broken: true,
+                        };
                     }
                 }
             }
@@ -996,6 +1015,9 @@ impl VesperWorld {
             // cannot redirect an old swipe, and a skill cannot renew it.
             s.blade = None;
             s.ground_strike = patrol::GroundStrike::None;
+            if !ranged && !swoop && kit.field_weapon() == WeaponClass::Spear {
+                s.start_courser(self, dx, dy);
+            }
             s.silkcut = silkcut::Edge::None;
             if !ranged && kit.twin_knives() && self.wild.action.guard == 0
                 && !self.wild.action.crouched && s.dry_footing(&WorldTerrainQuery(self))
@@ -1026,6 +1048,9 @@ impl VesperWorld {
                     self.swoop.remaining = 18;
                     self.swoop.contact = Some(hit);
                     self.swoop.left = hit.0 < self.x as f32;
+                }
+                if matches!(s.ground_strike, patrol::GroundStrike::Wingover(_)) {
+                    self.swoop.spent = true;
                 }
             }
             s.next_strike = tick + kit.handling().1 as u64;

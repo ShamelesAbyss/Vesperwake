@@ -1,5 +1,50 @@
 # Changelog
 
+## In development · [Wingover 0.0.93](release/v0.0.93.md)
+
+- Glide into a winding hunter with the Hook halberd and steer through the opening. The tether follows the actual quarry, even after you cross over it. Release the stick to coast.
+- Open the second Hook lesson for three new illustrated steps. The Kit checks every plate against the fitted Hero before qualification.
+
+## In development · [Kestrel 0.0.92](release/v0.0.92.md)
+
+- The Hero visibly braces, rises, tucks and extends when the nightjar catches a cliff or Kilnwing current. The sail settles back into a glide beyond the crest.
+- Four poses use free space on the existing Hero sheet. Optional gold seeds trace the direction of the bank.
+
+## In development · [Chorusglass 0.0.91](release/v0.0.91.md)
+
+- Hang two lights under a crystal arch and cut the answering seam first for enough iron to make a Hook halberd. Recover the low lamp to clear your way out.
+- The dormant Hollow Sun and the hanging crystals can share the same chamber. Both follow live terrain and retain their own clues.
+
+## In development · [Marginalia 0.0.90](release/v0.0.90.md)
+
+- Turn the field cards for the Reed spear, Yew bow and Maul. Find Shorthaft, Sunshot and Bellvault by name.
+- Page turns reset the lesson to step one and retain the selected equipment.
+
+## In development · [Bellvault 0.0.89](release/v0.0.89.md)
+
+- A running Maul finisher on a winding pack hunter can buy a high, steerable jump. Follow the rising chevrons.
+- Five grounded recovery poses retain the weapon grip, including the reduced-motion coil. The opportunity belongs to this fight and expires on reload.
+
+## In development · [Windrunner 0.0.88](release/v0.0.88.md)
+
+- Reach full stride on an ordinary dry path. Twelve new poses share the existing atlas and react to actual movement.
+- Moss, grit, Lumen and stone leave different traces behind a planted boot. Touch or gamepad input keeps priority.
+
+## In development · [Echohover 0.0.87](release/v0.0.87.md)
+
+- A Pearl bat sounds thin stone above a dry landing. Its call, rim light and field note follow the live cave.
+- Sixteen poses, a motion-reduced cue and two paid lamp approaches share the existing scene and save format.
+
+## In development · [Courser 0.0.86](release/v0.0.86.md)
+
+- A level mounted Reed spear strike can spoil one hunter’s warning on dry ground. The ordinary hit retains its damage and recovery.
+- Five new fitted poses keep the rider’s hand on the spear. A fork of light marks a successful interruption.
+
+## In development · [Bridle 0.0.85](release/v0.0.85.md)
+
+- The Crown stag and its rider now share a measured canter, jump and landing. The earned mount keeps its last facing at rest.
+- The Hero rises in the stirrups. Equipment, lamp and reins stay attached as the rider moves.
+
 ## In development · [Velvetdeep 0.0.84](release/v0.0.84.md)
 
 - A lit old crown can shelter a six-step natural cave floor. Stand under it for faster spell recovery or prune for moss and light.

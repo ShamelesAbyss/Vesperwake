@@ -22,16 +22,29 @@ private fun TrailPose.readyX(worn:Int)=if(silk || crosscut || snare || ((pivot |
  * mask only. A tool swing takes the hand back for the duration of the edit. */
 internal fun RootsPanel.outfit(b:LumenQuadBatch,x:Float,y:Float,u:Float,left:Boolean,frame:Int,busy:Boolean,
     wild:IntArray?=null,animate:Boolean=true,pose:TrailPose=TrailPose.NORMAL,fieldRecovery:Int=0,
-    shot:Fletching?=null,release:TrailPose?=null):Boolean {
+    shot:Fletching?=null,release:TrailPose?=null,wing:Boolean=false):Boolean {
     val scale=u/32f
     val bob=if(pose!=TrailPose.NORMAL) 0 else when(frame){5,9,12,13,19->-1;18->-2;21,23->1;22->3;else->0}
     // Keep the hands free on the winch and when feeling the way along
     // the floor. The equipped weapon and buckler stay on the pack.
-    val stowed=pose.spellStep in 0..5 || pose.working || pose.rope || pose.lowstep || pose.tidehand || pose.recurve || pose.lastwick || pose.shear || pose.slip || pose.swimming || (busy && !pose.combat)
+    val stowed=pose.spellStep in 0..5 || pose.working || pose.rope || pose.lowstep || pose.tidehand || pose.recurve || pose.lastwick || pose.shear || pose.slip || pose.swimming || pose.bridle || (busy && !pose.combat)
     val useArt=b.artReady && !stowed
+    val wingover=wing && worn.hasKit(15) && !busy && WingoverArt.fits(pose)
+    if((wingover || pose.courser && worn.hasKit(1)) && useArt) {
+        if(worn.hasKit(6))ArsenalArt.pack(b,x,y+pose.chest*scale,scale,left)
+        kitWear(worn,pose) { l,t,w,h,c ->
+            val a=x+scale*(if(left)-l-w else l)
+            val d=y+scale*(t+pose.chest)
+            b.rect(a,d,a+w*scale,d+h*scale,c,LumenQuadBatch.FLAG_CRITICAL)
+        }
+        if(wingover)WingoverArt.draw(b,pose,x,y,scale,left)
+        else ArsenalArt.charge(b,pose,x,y,scale,left)
+        beltLamp(b,pose,x,y,scale,left)
+        return true
+    }
     // Locomotion owns the grip. The accepted shot owns the tilt and string.
     if((pose.snare && worn.hasKit(15) || pose.maul && worn.hasKit(16) || pose.shorthaft && worn.hasKit(1) ||
-            pose.silk && worn.hasKit(13) || pose.crosscut && worn.hasKit(14)) && !stowed && animate && !busy) {
+            pose.silk && worn.hasKit(13) || pose.crosscut && worn.hasKit(14)) && !stowed && (animate || pose.bellvault) && !busy) {
         if((pose.shorthaft || pose.silk || pose.crosscut || pose.snare) && worn.hasKit(6)) ArsenalArt.pack(b,x,y+pose.chest*scale,scale,left)
         kitWear(worn,pose) { l,t,w,h,c ->
             val a=x+scale*(if(left)-l-w else l)
@@ -137,7 +150,7 @@ internal fun RootsPanel.outfit(b:LumenQuadBatch,x:Float,y:Float,u:Float,left:Boo
         b.textured(a,d,a+7*scale,d+7*scale,if(left)r else l,t,if(left)l else r,t+7*TrailSheet.V,
             -1,LumenQuadBatch.TEX_SURVEYOR or LumenQuadBatch.FLAG_CRITICAL)
     }
-    if((pose.tallow || pose.shear || pose.slip || pose.swimming || pose.highstep || pose.snare) && worn!=0)beltLamp(b,pose,x,y,scale,left)
+    if((pose.tallow || pose.shear || pose.slip || pose.swimming || pose.bridle || pose.highstep || pose.snare) && worn!=0)beltLamp(b,pose,x,y,scale,left)
     return holding
 }
 
@@ -187,7 +200,7 @@ private fun packedKit(worn:Int,pose:TrailPose,block:KitBlock) {
     val jewel=0xff59cfbf.toInt()
     // Active mining and placement retain the hand. Keep an equipped
     // weapon on the pack instead of dropping its silhouette entirely.
-    val sling=pose.highline || pose.lowstep || pose.tidehand || pose.recurve || pose.lastwick || pose.shear || pose.slip || pose.swimming
+    val sling=pose.highline || pose.lowstep || pose.tidehand || pose.recurve || pose.lastwick || pose.shear || pose.slip || pose.swimming || pose.bridle
     val mount=when {
         worn.hasKit(26) -> {
             block(-19,-21,4,31,ash)
@@ -484,7 +497,7 @@ internal inline fun kitWear(worn:Int,pose:TrailPose,block:(Int,Int,Int,Int,Int)-
     val dusk=0xff534369.toInt()
     val jewel=0xff59cfbf.toInt()
     if(worn.hasKit(21)){
-        val tail=if(pose.highline || pose.lowstep || pose.tidehand || pose.recurve || pose.lastwick || pose.shear || pose.slip || pose.swimming || pose.highstep || pose.snare)-27 else -23
+        val tail=if(pose.highline || pose.lowstep || pose.tidehand || pose.recurve || pose.lastwick || pose.shear || pose.slip || pose.swimming || pose.bridle || pose.highstep || pose.snare)-27 else -23
         val lift=if(pose.lowstep || pose.lastwick)maxOf(0,pose.chest-8) else 0
         for(i in 0..3){
             block(tail+i*3,-18+i*6-lift,5,10,if(i%2==0)silver else jewel)
@@ -585,7 +598,7 @@ internal object SnareArt {
         "......#wwww##.....",
         ".......####......."
     )
-    private fun pigment(a:Int,b:Int):Int {
+    internal fun pigment(a:Int,b:Int):Int {
         if(a< -49 || a>4790)return 0
         if(a<1750 && b in -449..949) {
             when(bill[(b+450)/100][17-(a+50)/100]) {

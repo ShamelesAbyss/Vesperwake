@@ -12,7 +12,7 @@ internal object TechniqueInk {
     const val STRIP=W*3
 
     private const val WIDTH=120
-    private const val HEIGHT=88
+    private const val HEIGHT=96
     private const val X=55f
     private const val Y=53f
     private const val INK=0xff18132b.toInt()
@@ -37,18 +37,21 @@ internal object TechniqueInk {
             val thrust=item==1 && p==TrailPose.FLECHE
             b.artReady=thrust
             b.surveyor(0,X,Y,32f,false,p)
+            val hook=item==15 && WingoverArt.fits(p)
             if(p.archery) {
                 val arrow=when(item) { 2->3; 23->4; else->5 }
                 // The ammunition page demonstrates the basic Yew bow.
                 val bow=if(item==5)2 else item
                 check(FletchingArt.draw(b,X+11.5f+p.handX,Y+.5f+p.handY,32f,false,p.recoil,bow,arrow,p.tilt))
-            } else {
+            } else if(!hook) {
                 val wild=if(thrust)IntArray(28).apply { this[0]=0x574c4431 } else null
                 kit.outfit(b,X,Y,32f,false,0,false,wild,pose=p,fieldRecovery=if(thrust)10 else 0)
             }
             check(b.dropped==0)
             val art=drawings[i]
             raster(b,page,art)
+            if(hook)hookInlay(art,p)
+            if(item==16 && p.windrun)maulInlay(art,p)
             for(k in art.indices)if(art[k]!=0) {
                 l=minOf(l,k%WIDTH)
                 r=maxOf(r,k%WIDTH)
@@ -65,6 +68,51 @@ internal object TechniqueInk {
         for(i in 0..2)for(y in t..bottom)drawings[i].copyInto(
             output,(oy+y-t)*STRIP+i*W+ox,y*WIDTH+l,y*WIDTH+r+1)
         return output
+    }
+
+    // Canvas has no Foundry texture. Carry the engraved blade from the
+    // first halberd lesson along the actual glove-to-blade vector.
+    private fun hookInlay(art:IntArray,p:TrailPose) {
+        val tx=WingoverArt.tipX(p)
+        val ty=WingoverArt.tipY(p)
+        val gx=11+p.handX
+        val gy=p.handY
+        val dx=tx-gx
+        val dy=ty-gy
+        val length=kotlin.math.sqrt((dx*dx+dy*dy).toDouble())
+        val ax=(100*dx/length).roundToInt()
+        val ay=(100*dy/length).roundToInt()
+        for(y in -20..41)for(x in -15..59) {
+            val u=tx-x
+            val v=ty-y
+            val color=SnareArt.pigment(u*ax+v*ay,u*ay-v*ax)
+            if(color==0)continue
+            val at=(Y.toInt()+y)*WIDTH+X.toInt()+x
+            if(abs(x-gx)>2 || abs(y-gy)>1 || art[at]==0)art[at]=color
+        }
+    }
+
+    // The running carry uses KitArt's upright 21 x 12 maul. Engrave
+    // only its flat interior to match the brass faces and diamond pin
+    // on the two baked MaulArt follow-throughs. Keep the gameplay grip.
+    private fun maulInlay(art:IntArray,p:TrailPose) {
+        val l=X.toInt()+p.handX+5
+        val t=Y.toInt()+p.handY-28
+        for(y in 1..10)for(x in 1..19) {
+            val edge=minOf(x,20-x)
+            val d=abs(x-10)+abs(y-5)
+            art[(t+y)*WIDTH+l+x]=when {
+                edge==1 -> if(y<=7)GOLD else LEAF
+                edge==2 -> if(y<=4)GOLD else 0xffad533b.toInt()
+                edge==3 || d==4 -> INK
+                d<=1 -> GOLD
+                d<=3 -> 0xff49e0c3.toInt()
+                y==1 -> LEAF
+                y==10 -> 0xff703551.toInt()
+                y<=4 -> 0xff7a759e.toInt()
+                else -> 0xff524575.toInt()
+            }
+        }
     }
 
     private fun raster(b:LumenQuadBatch,page:IntArray,pixels:IntArray) {

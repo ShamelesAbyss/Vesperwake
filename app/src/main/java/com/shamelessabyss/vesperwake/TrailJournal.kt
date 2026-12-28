@@ -154,6 +154,9 @@ internal class TrailJournal private constructor(
     }
 
     private fun guidebook()=buildList {
+        if(road.scenery?.worn?.hasKit(16)==true)add(Note("Bellvault   ·   Borrow the blow",
+            "Run at full stride on level dry ground. Finish a hunter as it aims, two to three tiles ahead. Swing the Maul straight toward it. Jump while the two arrows rise to vault higher. Keep running or turn in the air.",
+            stoneIcon,listOf(Link.Work(5))))
         if(flags.isNotEmpty())add(Note("Forked pennants",
             "The coral and sea-glass flags mark places you can reach. Follow them until you reach the ground beneath the flag. A shaft can lead much deeper. Check Discoveries for signs and lamp sockets.",mossIcon))
         val timber=panel.p[8]
@@ -191,6 +194,12 @@ internal class TrailJournal private constructor(
         if(stock.equippedPick==BackpackCatalog.Tool.FIELD_PICK && pick!=null) {
             val cost=pick.ingredients.joinToString("   ·   ") { "${it.tile.name.lowercase()} ${it.held}/${it.required}" }
             add(Note("Mossbound pick","$cost\nIt cuts stone faster. Reserve three stone first if the Chime is still silent.",MOSSBOUND_BADGE,listOf(Link.Recipe(pick.plan))))
+        }
+        road.choir?.let { hall ->
+            add(Note("Chorusglass   ·   The answering vein",hall.hint,stoneIcon))
+        }
+        road.echo?.let { bat ->
+            add(Note("Echohover   ·   The singing stone",bat.hint,stoneIcon))
         }
         road.velvet?.let { bower ->
             add(Note("Velvetdeep   ·   A breathing roof",bower.hint,mossIcon,listOf(Link.Work(1))))
