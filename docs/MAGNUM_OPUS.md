@@ -1,5 +1,11 @@
 # Magnum Opus · field journal
 
+## 28 December · Beneath the old seabed
+
+Whalefall has a place in four tested natural chambers. The lamp and the tooth use ordinary construction and mining. The paid descent on Tiny 142 reached the copper floor at 44, recovered a Lumen, refilled the hole and reopened without a second reward. A walk under the tail exposed a short search radius. Walking all ten columns now keeps the whale in view. On the desktop replay the median lit read with terrain available fell from 103 to 49 microseconds. A cold walk cost 90 instead of 82. Live edits, sluices and ore depletion still count.
+
+The hand caption now checks the actual available width. Of 3,456 test layouts, 288 kept the spoken hint and long press without a caption. The Gear return no longer announces Mine. The combined Android journey must still show the lamp, a paid shot and a guard. The [signed Arcfall upgrade](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52316638153) is running again after an Android system dialog covered the older title.
+
 ## 28 December · A hammer and an unbroken floor
 
 The [Android 15 journey](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52311305695) captured a charged Hollow Sun, 174 gold pixels in the marked tile, a jump with takeoff 84, descent 88, landing 93 and idle 14, and the paid Yew bow release on frame 75. The compact descent showed 142 turquoise pixels in the lit colony. The bow capture also showed an unwanted Mine notification and a hand label touching the rim. Those need a separate fix.

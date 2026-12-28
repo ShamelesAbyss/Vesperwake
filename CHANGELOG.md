@@ -1,11 +1,17 @@
 # Changelog
 
-## In development · [Anvil 0.0.52](release/v0.0.52.md)
+## In development · [Whalefall 0.0.53](release/v0.0.53.md)
+
+- Light a fossil in a dry natural vault. Mine its tooth from the right footing to recover one Lumen with the ore.
+- Keep the tail visible during the crossing. Fit the hand prompt to the available room and clear the stray Mine toast.
+- Includes Anvil and Buckler below.
+
+### Included work · [Anvil 0.0.52](release/v0.0.52.md)
 
 - Answer a parry with the Maul. A grounded blow can stop a flanking hunter from firing across intact, dry ground.
 - Ten fitted stances carry the brass head through both sides of the swing. Contact starts immediately, and moving takes precedence.
 
-## In development · [Buckler 0.0.51](release/v0.0.51.md)
+### Included work · [Buckler 0.0.51](release/v0.0.51.md)
 
 - Read a guard, a reflected bolt or a lost hit point in the Hero’s stance. Keep moving or attacking through the reaction.
 - Carry the shield in front of the spear during a raised guard. The lantern and boots follow the recovery.
