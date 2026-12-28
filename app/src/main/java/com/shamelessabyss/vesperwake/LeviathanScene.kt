@@ -70,6 +70,27 @@ internal class LeviathanScene private constructor(private val words: IntArray, p
     val riposte=if(boss==0) (words[5] ushr 8 and 255).takeIf { it<=90 } ?: 0 else 0
     val contacts get()=words[6]
     val blocks get()=words[7]
+    // Sample only the freshly accepted staff volley. An ordinary fan, a
+    // hostile orb and a reflected shaft can all coexist in the same pool.
+    fun needleRelease(x:Double,y:Double):Boolean {
+        if(!x.isFinite() || !y.isFinite() || boss!=0 || recovery!=14 || riposte!=0)return false
+        var count=0
+        for(j in HEADER until links step SHOT) {
+            val info=words[j]
+            if(info and 255!=3 || info ushr 16!=0)continue
+            // Older fast bolts can still be flying at the next recovery.
+            // Only an unstepped formation shares the release origin.
+            if(kotlin.math.abs(words[j+1]-x.toFloat()*64f)>.5f ||
+                kotlin.math.abs(words[j+2]-y.toFloat()*64f)>.5f)continue
+            val dx=words[j+3]
+            val dy=words[j+4]
+            // Quantized 20.4 tiles/s in units of 1/64, rounded per axis.
+            if(dx !in -1307..1307 || dy !in -1307..1307 ||
+                dx*dx+dy*dy !in 1304*1304..1307*1307)continue
+            if(++count==3)return true
+        }
+        return false
+    }
     val recovery=if(boss==0) (words[5] ushr 16 and 255).takeIf { it<=20 } ?: 0 else 0
 
     /** A small split diamond over the hand. At most 12 quads, no idle work

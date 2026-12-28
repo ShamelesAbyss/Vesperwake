@@ -85,18 +85,25 @@ internal object ArsenalArt {
              shieldFollow:Boolean=false,channel:Int=-1) {
         val weapon=hand(s.worn)
         val raised=s.guarding in 1..24
+        val casting=animate && channel in 6..11 && weapon===ArsenalFrames.pose28
         var front=-1
         if(s.worn.hasKit(6)) {
             val shield=ArsenalFrames.pose6
             val pose=if(animate && raised) shield.frame(24-s.guarding,7) else shield.first
             // Carry a braced shield outside the shaft. Keep the stowed one behind it.
-            if(raised && shieldFollow && weapon!=null) front=pose
+            if(casting) {
+                // Keep the rim clear of the eyes as the elbow rises.
+                // At rest the shield stays on the back, not on the grip.
+                val body=TrailPose.entries[TrailPose.CHANNEL_0.ordinal+channel-6]
+                if(raised)place(b,x,y,scale,left,pose,29+handX)
+                else place(b,x,y+(body.chest-body.handY)*scale,scale,left,pose,-2)
+            } else if(raised && shieldFollow && weapon!=null) front=pose
             else place(b,x,y,scale,left,pose,if(raised && shieldFollow) 26+handX else if(raised) 24 else 0)
         }
         if(weapon==null)return
         var pose=weapon.first
         var grip=handX
-        if(animate && channel in 6..11 && weapon===ArsenalFrames.pose28) {
+        if(casting) {
             val phase=channel-6
             pose=weapon.first+staffFrame[phase]
             grip+=11-staffGrip[phase]

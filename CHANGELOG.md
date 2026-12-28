@@ -1,5 +1,10 @@
 # Changelog
 
+## In development · [Needle 0.0.55](release/v0.0.55.md)
+
+- Turn a parry into a narrow, faster three-bolt Bell Staff shot. Keep the normal fan at close range.
+- Hold the shield clear of the visor through the cast and check the origin of all three bolts before showing the jeweled knot.
+
 ## In development · [Spindle 0.0.54](release/v0.0.54.md)
 
 - Follow the Bell Staff’s gem through six new poses on a paid cast.

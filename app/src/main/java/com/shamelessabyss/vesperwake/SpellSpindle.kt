@@ -5,7 +5,7 @@ package com.shamelessabyss.vesperwake
  * Never turn a readiness light, an old projectile, or a touch into a cast. */
 internal class SpellSpindle private constructor(
     private val session:Long, private val tick:Long, private val epoch:Long,
-    val left:Boolean?, private val previous:Int, private val gap:Int
+    val left:Boolean?, private val previous:Int, private val gap:Int, val needle:Boolean
 ) {
     fun current(sid:Long,now:Long,terrain:Long,field:LeviathanScene?,s:RootsPanel?):Boolean {
         if(sid!=session || terrain!=epoch || now<tick || now-tick>=14 ||
@@ -22,7 +22,8 @@ internal class SpellSpindle private constructor(
     }
 
     companion object {
-        fun paid(sid:Long,now:Long,epoch:Long,vector:Int,reported:Long,s:RootsPanel?):SpellSpindle? {
+        fun paid(sid:Long,now:Long,epoch:Long,vector:Int,reported:Long,s:RootsPanel?,
+                 volley:LeviathanScene?=null,x:Double=Double.NaN,y:Double=Double.NaN):SpellSpindle? {
             if(sid<=0 || reported<0 || now<reported || now-reported>2 || s==null ||
                 !s.worn.hasKit(28) || s.dead || s.castWord!=0 ||
                 s.focusWord and 0x20ff.inv()!=0x600 || vector==0 ||
@@ -30,7 +31,8 @@ internal class SpellSpindle private constructor(
             val before=s.focusWord and 255
             val gap=(now-reported).toInt()
             if(before>120 || before+gap*2<60)return null
-            return SpellSpindle(sid,now,epoch,if(vector shr 16==0)null else vector<0,before,gap)
+            return SpellSpindle(sid,now,epoch,if(vector shr 16==0)null else vector<0,before,gap,
+                volley?.needleRelease(x,y)==true)
         }
 
         // A reversal can burst on the very first tick. Its projectile age
@@ -56,8 +58,9 @@ internal class SpellSpindle private constructor(
                 channel=kind==6
                 if(channel && !s.worn.hasKit(28))return base
             } else {
-                if(staff==null || field==null || field.recovery !in 1..14 || s.guarding!=0 ||
-                    (base!=TrailPose.COIL && base!=TrailPose.LUNGE))return base
+                if(staff==null || field==null || field.recovery !in 1..14)return base
+                val answer=staff.needle && base.guard && s.guarding in 1..24
+                if(!answer && (s.guarding!=0 || base!=TrailPose.COIL && base!=TrailPose.LUNGE))return base
                 age=14-field.recovery
                 channel=true
             }
@@ -71,9 +74,6 @@ internal class SpellSpindle private constructor(
             return if(word==0)staff?.left ?: fallback else if(vx!=0)vx<0 else fallback
         }
 
-        private val tipX=intArrayOf(22,22,19,11,6,2)
-        private val tipY=intArrayOf(-13,-16,-18,-23,-24,-25)
-
         /** A small torn halo unfurls from the palm. The shot, its target,
          * and the hit bloom are still drawn once by the existing passes. */
         fun thread(b:LumenQuadBatch,pose:TrailPose,word:Int,x:Float,y:Float,u:Float,left:Boolean) {
@@ -83,8 +83,8 @@ internal class SpellSpindle private constructor(
                 val i=step-6
                 val d=if(left)-1 else 1
                 val q=u/32f
-                val cx=x+d*q*(11.5f+pose.handX+if(b.artReady)tipX[i] else 1)
-                val cy=y+q*(.5f+pose.handY+if(b.artReady)tipY[i] else -25)
+                val cx=x+d*q*StaffJewel.x(pose,b.artReady)
+                val cy=y+q*StaffJewel.y(pose,b.artReady)
                 val r=q*(3+2*i)
                 val a=(210-i*49) shl 24
                 b.rect(cx-2*q,cy-2*q,cx+2*q,cy+2*q,a or 0xb7fff1)

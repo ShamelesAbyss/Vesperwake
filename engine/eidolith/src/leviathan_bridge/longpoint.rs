@@ -35,7 +35,7 @@ impl LeviathanSession {
         self.counter_target(terrain, aim, reach, LONGPOINT, 0.98)
     }
 
-    pub(super) fn backdraw_target(&self, terrain: &WorldTerrainQuery<'_>, aim: f32) -> Option<u32> {
+    pub(super) fn sighted_hunter(&self, terrain: &WorldTerrainQuery<'_>, aim: f32) -> Option<u32> {
         self.counter_target(terrain, aim, 4., 9., 0.995)
             .map(|(i, _, _)| self.ecosystem.id[i])
     }
