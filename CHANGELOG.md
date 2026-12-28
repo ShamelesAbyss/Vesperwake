@@ -46,7 +46,9 @@
 - Follow the Bell Staff’s gem through six new poses on a paid cast.
 - See a parried spell leave the Hero’s open hand, even when the reversal lands on its first tick.
 
-## In development · [Whalefall 0.0.53](release/v0.0.53.md)
+## [Whalefall 0.0.53](release/v0.0.53.md)
+
+Stable [signed ARM64 release](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.53) with a verified direct update from Arcfall on Android 14.
 
 - Light a fossil in a dry natural vault. Mine its tooth from the right footing to recover one Lumen with the ore.
 - Keep the tail visible during the crossing. Fit the hand prompt to the available room and clear the stray Mine toast.
