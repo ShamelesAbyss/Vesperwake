@@ -46,7 +46,7 @@ internal data class HorizonMark(val slot:Int,val x:Int,val y:Int,val variant:Int
         if(archived)return history+" "+returnNote+" Return to check its condition."
         val house=if(home)"Your cabin flies the gold crossbar. " else ""
         return history+" "+house+when {
-            slot==0 && socket!=0 && restored -> "Refuge lit. Take the last logs from either fir three steps from the mark for two seeds, up to 99. Replant the stump for a nightjar. Tap Jump again in the air to glide, then tap again or press down to fold. Keep the fir healthy and the lamp lit. Rest within two steps for up to 60 health outside trials."
+            slot==0 && socket!=0 && restored -> "Refuge lit. Take the last logs from either fir three steps from the mark for two seeds, up to 99. Replant the stump for a nightjar. Tap Jump again in the air to glide, then tap again or press down to fold. Keep the fir healthy and the lamp lit. At cliffs, glide into the rising gold seeds to catch an updraft. Rest within two steps for up to 60 health outside trials."
             slot==0 && socket!=0 -> "Stand on the gold mark. Fit Lumen in the ring, two tiles "+(if(socket<0)"west" else "east")+" and four above the ground. Its light brings the seed keepers back to the two firs."
             slot==1 -> chapelNote()
             linked && restored && (slot==3 || slot==8) ->

@@ -59,6 +59,20 @@ internal object ReliquaryCueChecks {
         scene.clear()
         bird.draw(scene,300f,300f,-999.0,-13.0,24f,true)
         check(scene.count==0)
+        val air=wing(5,0).apply { this[2]=0;this[3]=0;this[7]=-64;this[8]=-16;this[9]=-1 }
+        val plume=checkNotNull(Nightjar.read(air))
+        check(flight(plume)==ReliquaryCue.NONE)
+        plume.draw(scene,300f,300f,-63.5,-16.0,24f,true)
+        check(scene.count==1 && scene.flags[0]==8 && scene.floats[15]==5f)
+        air[10]=1
+        check(Nightjar.read(air)==null)
+        val soaring=checkNotNull(Nightjar.read(wing(1,2).apply { this[7]=-20;this[8]=-9;this[9]=1;this[10]=1 }))
+        val both=LumenQuadBatch(3,1)
+        soaring.draw(both,300f,300f,-19.5,-13.0,24f,true)
+        check(both.count==2 && both.floats[15]==5f && both.floats[4]==1f && both.floats[31]==4f)
+        scene.clear()
+        soaring.draw(scene,300f,300f,-19.5,-13.0,24f,true)
+        check(scene.count==1 && scene.floats[15]==4f && scene.dropped==0)
         val window=HorizonWindow()
         var reads=0
         fun sample(page:IntArray,tick:Long,row:Int,epoch:Long=1,ground:Boolean=true,

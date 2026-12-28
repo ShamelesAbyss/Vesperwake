@@ -3,6 +3,8 @@
 //! the wind anywhere above ground, even beyond the local skyline window.
 use super::VesperWorld;
 
+mod cloudbreak;
+
 impl VesperWorld {
     fn nightjar_perch(&self) -> Option<(i32, i32)> {
         if self.roots.discoveries & 1 == 0 {
@@ -70,6 +72,7 @@ impl VesperWorld {
         let Some((post, top)) = self.nightjar_perch() else {
             return p;
         };
+        let wind = self.visible_draft();
         let ground = self.is_grounded();
         let sign = if self.wing_left { -1 } else { 1 };
         let (pose, x, y, facing) = if self.wing_farewell > 0 && !self.gliding {
@@ -85,6 +88,14 @@ impl VesperWorld {
                 || (self.y - f64::from(top)).abs() > 8.
                 || self.tile(post, top - 1) != 0
             {
+                // No offscreen perch coordinates, only the local plume.
+                if let Some(draft) = wind {
+                    p[0] = 0x4e4a5231;
+                    p[1] = 5;
+                    p[4] = draft.side;
+                    p[5] = self.clock_ticks.rem_euclid(240) as i32;
+                    draft.publish(self, &mut p);
+                }
                 return p;
             }
             let x = f64::from(post) + 0.5;
@@ -119,6 +130,9 @@ impl VesperWorld {
         } else {
             1
         };
+        if let Some(draft) = wind {
+            draft.publish(self, &mut p);
+        }
         p
     }
 }

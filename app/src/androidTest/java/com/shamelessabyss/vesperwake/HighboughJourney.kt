@@ -35,7 +35,7 @@ internal object HighboughJourney {
                     step((d/.11).coerceIn(-1.0,1.0),blocked)
                     blocked=!blocked && abs(before-pose[0])<.01
                 }
-                error("No path to $x")
+                error("No path to $x from ${pose.contentToString()}, flags ${meta.contentToString()}")
             }
             fun page(n:Int=1)=IntArray(28).also {
                 check(rt.waterRoad(sid,n,0,RootsPanel.QUERY,it)==0)
@@ -169,7 +169,79 @@ internal object HighboughJourney {
             check(checkNotNull(Nightjar.read(page(Nightjar.PAGE))).action==1)
             repeat(35){ step() }
             check(meta[2] and 1L!=0L && page()[25]==2 && page()[8]==24)
-            return "HIGHBOUGH_JNI_PASS seed=21 center=-22 fir=-19 seeds=1,3,2 timber=13,24 cold=2\n"+
+            // Like hike::walk in Rust, cut a foothold only on a face a jump cannot clear.
+            fun hikeWest(target:Int) {
+                val stock=IntArray(6)
+                fun solid(col:Int,row:Int):Boolean {
+                    val cell=ByteArray(2)
+                    check(rt.worldSampleViewport(col,row,1,1,cell,true)==1)
+                    return (cell[0].toInt() and 7) in 1..3
+                }
+                fun cut(col:Int,row:Int):Boolean {
+                    repeat(64) {
+                        step()
+                        when(val result=rt.worldWorkMine(sid,meta[0],col,row)) {
+                            2 -> Unit
+                            3 -> return true
+                            0 -> if(it==0)return false else error("Pick interrupted")
+                            else -> error("Foothold pick $col,$row returned $result")
+                        }
+                    }
+                    error("Foothold pick did not finish")
+                }
+                fun settle() {
+                    repeat(120){ if(meta[2] and 1L!=0L)return;step() }
+                    error("No footing")
+                }
+                var stuck=0
+                repeat(3000) {
+                    val before=pose[0]
+                    val d=target+.5-before
+                    if(abs(d)<.05){ settle();return }
+                    step((d/.11).coerceIn(-1.0,1.0),stuck==1 && meta[2] and 1L!=0L)
+                    if(meta[2] and 1L==0L)return@repeat
+                    stuck=if(before==pose[0])stuck+1 else 0
+                    if(stuck==4) {
+                        val col=kotlin.math.floor(pose[0]).toInt()
+                        val floor=kotlin.math.round(pose[1]+.72).toInt()
+                        for(row in intArrayOf(floor-3,floor-4))if(solid(col,row))check(cut(col,row))
+                        check(rt.worldReadSnapshot(pose,stock,meta)==0)
+                        if((1..3).all{ stock[it]==0 }) {
+                            // An exposed vein can still be too hard for this pick.
+                            check(intArrayOf(3,2,1,4).any { solid(col-1,floor-it) && cut(col-1,floor-it) })
+                            check(rt.worldReadSnapshot(pose,stock,meta)==0)
+                        }
+                        val block=(3 downTo 1).first { stock[it]>0 }
+                        step()
+                        step(0.0,true)
+                        var ticks=0
+                        while(pose[1]+.72>=floor-2 && ticks++<15)step()
+                        check(rt.worldPlace(sid,meta[0],col,floor-2,block)==0)
+                        settle()
+                        check(abs(pose[1]+.72-floor+2)<.085)
+                        stuck=0
+                    }
+                }
+                error("West cliff at ${pose.contentToString()}")
+            }
+            hikeWest(-64)
+            val wind=page(Nightjar.PAGE)
+            check(checkNotNull(Nightjar.read(wind)).action==0)
+            check(wind[1]==5 && wind[7]==-64 && wind[8]==-16 && wind[9]==-1 && wind[10]==0)
+            step(0.0,true)
+            repeat(10){ step() }
+            step(0.0,true)
+            check(page(Nightjar.PAGE)[10]==1)
+            var lift=0
+            while(pose[1]+.72>=-20.12 && lift<80){ step();lift++ }
+            check(pose[1]+.72 < -20.12)
+            repeat(10){ step(-1.0) }
+            repeat(90){ step() }
+            check(meta[2] and 1L!=0L && pose[0] in -65.0..-64.0 && abs(pose[1]+.72+20)<.085)
+            reopen()
+            check(page()[25]==2 && page()[8]==24)
+            return "CLOUDBREAK_JNI_PASS seed=21 foot=-64,-16 ledge=-65,-20 cold=1\n"+
+                "HIGHBOUGH_JNI_PASS seed=21 center=-22 fir=-19 seeds=1,3,2 timber=13,24 cold=2\n"+
                 "NIGHTJAR_JNI_PASS seed=21 held=1 glide=1 reopen=1 steer=west fold=1 landing=1"
         } finally {
             runner.runOnMainSync { rt.close() }

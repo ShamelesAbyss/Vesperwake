@@ -27,3 +27,13 @@ The goal is to use the existing grove record and physical lamp, without another 
 Twelve cels fit the existing Vulkan visitor path. Host GCC and MSVC each checked 9,600 draws. Peak use was 190 of 192 quads. The roost's positional call shares the wildlife cooldown. A fresh controller press is required after a resize, remap or lost presentation. The local API 34 input checks passed for D-pad release, mirroring, resize, Jump, Brake, Glide and Fold.
 
 Branch `astra/magnum-opus-nightjar` contains [the glide](https://github.com/ShamelesAbyss/Vesperwake/commit/4b72af1f) and [the native animation](https://github.com/ShamelesAbyss/Vesperwake/commit/48439e94). Rust passed 710 ordinary tests, 15 extended tests and 22 FFI tests. Strict Clippy passed. The ARM64 archive compiled. The next check follows the real Jump button through two paid landmarks in separate slots, switching display sizes at each cold restart. Physical fold behavior remains unmeasured.
+
+## 28 December · Cloudbreak
+
+On the west road from Moonfir, a stream of gold seed wings rises above a wall four tiles tall. The nightjar now gives you a way over. The wind reads the real wall, dry footing, open air and landing. A roof closes the current. The player can pull down or tap Fold to drop out.
+
+![Rising wind and reduced motion in the native renderer](horizon/cloudbreak.png)
+
+The first version of the test traveler got stuck **before** reaching the wind. The revised route uses a pick and builds its own steps. Both desktop JNI runs now reach **−64, −16**, catch the wind and reopen on **−65, −20**. Rust also crossed a five-tile rise on Tiny 29 and three tiles on Tiny 54. Ordinary jumps fell short. Taking out the footing and adding a roof each stopped the wind. The plume used at most 62 of 64 quads in 2,880 host draws per compiler. GCC and MSVC produced identical images.
+
+Branch `astra/magnum-opus-cloudbreak` joins `astra/magnum-opus-nightjar` for 0.0.44. The local run passed 711 ordinary Rust tests, 22 FFI tests and strict Clippy. The [signed Reliquary update](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52252455445) is still in qualification. Check the real remapped Jump target, manual saves, cold displays and both guest slots before shipping Nightjar.

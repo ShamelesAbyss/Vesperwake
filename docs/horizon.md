@@ -448,3 +448,17 @@ Start on **Unified Tiny 21** with empty hands. Make a hatchet and gather the log
 The glide adds no height. It works above the surface even far from Moonfir, until the lamp or living roost is lost. It yields to a mount, grapple, dodge, trial or powered shaft. Reopening preserves the tree, lamp and player position. If you saved in the air, press Jump again to glide.
 
 The illustration shows native quads on a host test palette. The bottom row shows the mirrored reduced-motion poses.
+
+### Cloudbreak · read the air
+
+![Native wind ribbon and turning seed wings at a cliff](horizon/cloudbreak.png)
+
+A curl of pale air and rising gold seeds marks a path to the high side. Walk to the foot of the column. Jump, release, then open the glide and hold your position as the wind lifts you. The ribbon brightens. Steer towards the curl when your boots clear the ledge. Tap Fold or press down to give up the current.
+
+| Unified Tiny seed | Stand here | Steer | Land here |
+| --- | --- | --- | --- |
+| 21 | −64, −16 | West | −65, −20 |
+| 29 | 319, −11 | East | 320, −16 |
+| 54 | −128, −8 | West | −129, −11 |
+
+The summit, open air beside the cliff and dry footing below it matter. A roof across the column cuts off the wind. Clear the same gap and it can return. The comparison above uses native quads on a controlled background.

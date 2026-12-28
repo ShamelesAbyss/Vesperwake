@@ -1029,9 +1029,9 @@ impl VesperWorld {
             let gravity = if descending { 0.036 } else { 0.018 };
             self.vy = (self.vy + gravity + pull).min(0.42);
             if self.gliding {
-                // Keep the original ascent, swept collision and player steering.
-                // No impulse, even on repeated opens during the same fall.
-                self.vy = self.vy.min(0.043);
+                // Only the same exposed column that emits seed wings can
+                // add lift. Preserve the ordinary sweep and player steering.
+                self.vy = self.sail_velocity(self.vy);
             }
             if pull < 0.0 {
                 self.vy = self.vy.max(-0.42);
