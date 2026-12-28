@@ -1,5 +1,21 @@
 # Magnum Opus · field journal
 
+## 28 December · How the moth earns your trust
+
+[Field routes](../release/v0.0.47.md) · [Kilnwing qualification](https://github.com/ShamelesAbyss/Vesperwake/pull/254) · [Development branch](https://github.com/ShamelesAbyss/Vesperwake/tree/astra/magnum-opus-brineglass)
+
+![The guide moth in darkness, lamplight and the presence of workable ore](horizon/chandelier.png)
+
+It was tempting to have a moth point at the richest vein. The useful clue is the one you can act on. On Tiny 142, three copper cuts pay for the tool that reveals iron. A stone refill, the wrong tool or a blocked ray keeps the sparks dark. A second route offers two copper at a lit Dreadtide wreck. Giving up the early catch is a real decision.
+
+![The Brineglass crab on the salvage line](horizon/brineglass.png)
+
+![The fitted spear counter with two wardrobes](horizon/longpoint.png)
+
+The spear now reaches a little farther only after a parry. An early look showed the shaft grazing the chin during contact. Lowering the horizontal grip by three pixels preserved the buckler and upright pose. A retreat exposed a second problem. The rightward counter inherited the last leftward step. The Hero now turns to the struck hunter on confirmed contact. The host checked 48 draws, both directions and both wardrobes. A native replay of that retreat confirmed the direction, pose and 14 impact quads. The three plates here are native and fitted sprite studies. The chapel, counter and deep haul passed desktop JNI. Android qualification for these remains open.
+
+Kilnwing separately passed its Android 15 flight journey. In the compact return the Hero went from an idle glance through steps 19 and 20, then drew breath in pose 14. The paid tower flight landed on stone and reopened above the hearth without changing the other two expeditions.
+
 ## 28 December · Two frames without a footprint
 
 [Play Swoop](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.45) · [Kilnwing branch](https://github.com/ShamelesAbyss/Vesperwake/tree/astra/magnum-opus-kilnwing) · [Frame sheet](horizon/stride.png)
