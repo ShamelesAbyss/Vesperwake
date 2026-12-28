@@ -409,6 +409,7 @@ internal object NightEquipmentChecks {
         HorizonSoundChecks.verify()
         SpanChecks.verify()
         TrailPoseChecks.verify()
+        ZenithChecks.verify()
         LastwickChecks.verify()
         ShearlightChecks.verify()
         SlipwakeChecks.verify()

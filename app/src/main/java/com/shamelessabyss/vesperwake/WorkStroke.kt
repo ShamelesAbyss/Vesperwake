@@ -7,9 +7,13 @@ internal class WorkStroke private constructor(
     private val session:Long,private val input:Long,private val mode:Long,
     private val start:Long,private val span:Int,val left:Boolean,
     val x:Int,val y:Int,private val kind:Int,val upgraded:Boolean,
+    val overhead:Boolean=false,private val centered:Boolean=false,
 ) {
     fun matchesTarget(tx:Int?,ty:Int?,progress:Float)=
         kind!=PICK || progress>0 && tx==x && ty==y
+    // Resolve dead-center roof cuts on the draw thread, using the last
+    // walking direction without copying presentation state into simulation.
+    fun facesLeft(walkingLeft:Boolean)=if(centered)walkingLeft else left
     val axe get()=kind==CHOP
     val placing get()=kind==SET_LOW || kind==SET_HIGH
 
@@ -29,7 +33,8 @@ internal class WorkStroke private constructor(
             SET_HIGH -> 9+age*3/span
             else -> 6+age*3/span
         }
-        return TrailPose.entries[TrailPose.LIFT_TOOL.ordinal+offset]
+        val first=if(overhead)TrailPose.ZENITH_0 else TrailPose.LIFT_TOOL
+        return TrailPose.entries[first.ordinal+offset]
     }
 
     companion object {
@@ -40,11 +45,18 @@ internal class WorkStroke private constructor(
         private const val SET_HIGH=4
 
         fun pick(prior:WorkStroke?,sid:Long,input:Long,mode:Long,tick:Long,
-                 heroX:Double,x:Int,y:Int,done:Boolean,upgraded:Boolean):WorkStroke {
+                 heroX:Double,x:Int,y:Int,done:Boolean,upgraded:Boolean,
+                 heroY:Double=Double.NaN):WorkStroke {
+            val dx=x+.5-heroX
+            val rise=heroY-(y+.5)
+            val high=rise.isFinite() && rise>=.75 && kotlin.math.abs(dx)<=rise
+            val center=high && kotlin.math.abs(dx)<.08
+            val left=dx<0
             if(!done && prior!=null && prior.kind==PICK && prior.live(sid,input,mode,tick) &&
-                prior.x==x && prior.y==y && prior.upgraded==upgraded)return prior
-            return WorkStroke(sid,input,mode,tick,if(done)6 else 12,x+.5<heroX,
-                x,y,if(done)CUT else PICK,upgraded)
+                prior.x==x && prior.y==y && prior.upgraded==upgraded && prior.overhead==high &&
+                prior.centered==center && (center || prior.left==left))return prior
+            return WorkStroke(sid,input,mode,tick,if(done)6 else 12,left,
+                x,y,if(done)CUT else PICK,upgraded,high,center)
         }
 
         fun chop(sid:Long,input:Long,mode:Long,tick:Long,heroX:Double,p:IntArray):WorkStroke? {

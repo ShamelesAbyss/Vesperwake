@@ -1,5 +1,10 @@
 # Changelog
 
+## In development · [Zenith 0.0.94](release/v0.0.94.md)
+
+- Aim overhead while mining to raise the iron or Mossbound pick through six new poses. Straight-up cuts remember the last facing. The belt lamp remains visible over stowed gear.
+- Kept the original timing and geometry of the dig, extended the costume sheet and tested the new row against reflected-light sampling.
+
 ## In development · [Wingover 0.0.93](release/v0.0.93.md)
 
 - Glide into a winding hunter with the Hook halberd and steer through the opening. The tether follows the actual quarry, even after you cross over it. Release the stick to coast.

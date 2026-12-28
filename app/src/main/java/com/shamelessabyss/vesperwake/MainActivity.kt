@@ -5224,7 +5224,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 val outcome=mineralFeedback.work(g,was,aim.x,aim.y,mineInputGeneration,mineModeRevision,pan)
                 if(outcome==MineResult.MINED || outcome==MineResult.WORKING)
                     lastWork=WorkStroke.pick(lastWork,nativeWorldSessionId,mineInputGeneration,mineModeRevision,
-                        g.clockTicks,g.x,aim.x,aim.y,outcome==MineResult.MINED,g.ownsMossboundPick)
+                        g.clockTicks,g.x,aim.x,aim.y,outcome==MineResult.MINED,g.ownsMossboundPick,g.y)
                 mineNotice=when(outcome) {
                     MineResult.EDIT_LIMIT -> "Terrain journal full. Remove a placed block or restore a mined tile."
                     MineResult.VEIN_LIMIT -> MineralFeedback.VEIN_LIMIT_HINT
@@ -6511,7 +6511,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     pose.slip -> p.leviathan?.evadeDirection== -1
                     pose.lastwick -> playerFacesLeft
                     pose.shear && harvest!=null -> harvest.left
-                    work!=null -> work.left
+                    work!=null -> work.facesLeft(playerFacesLeft)
                     bow!=null -> p.fletching?.left ?: playerFacesLeft
                     pose.spell -> SpellSpindle.facing(kit?.castWord ?: 0,p.spindle,playerFacesLeft)
                     pose.bellvault -> vault<0
@@ -6596,9 +6596,13 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 }
                 if(pose.buckler && !weatherMotionReduced && kit?.worn?.hasKit(6)==true)
                     GuardMotion.glint(vkFgBatch,pose,p.leviathan?.riposte ?: 0,sx,sy,u,faceLeft)
-                val drawnTool=work!=null && pose.toolStep>=0 && WorkToolArt.draw(vkFgBatch,
-                    sx+(if(faceLeft)-1f else 1f)*(11.5f+pose.handX)*u/32f,
-                    sy+(.5f+pose.handY)*u/32f,u,faceLeft,pose.toolStep,work.axe,work.upgraded)
+                val drawnTool=when {
+                    work==null -> false
+                    pose.zenith -> ZenithArt.draw(vkFgBatch,pose,sx,sy,u,faceLeft,work.upgraded)
+                    else -> pose.toolStep>=0 && WorkToolArt.draw(vkFgBatch,
+                        sx+(if(faceLeft)-1f else 1f)*(11.5f+pose.handX)*u/32f,
+                        sy+(.5f+pose.handY)*u/32f,u,faceLeft,pose.toolStep,work.axe,work.upgraded)
+                }
                 val groveAxe=work==null && groveHand && (p.road?.roots?.p?.get(9) ?: 0)>0
                 if(!pose.lastwick && !drawnTool && work?.axe==true) {
                     WorkToolArt.hatchet(vkFgBatch,sx+(if(faceLeft)-1f else 1f)*(11.5f+pose.handX)*u/32f,

@@ -1,5 +1,11 @@
 # Magnum Opus · field journal
 
+## 28 December · The roof seam
+
+[Zenith](../release/v0.0.94.md) gives standing roof cuts a six-pose cycle with both [pick fittings](horizon/zenith.png). The tool changes direction around the glove. A stroke through the center keeps the last facing, and a confirmed cut goes directly to impact. We lifted the lamp over the stowed kit after checking the mirrored grip. No input queue or change to the tick that actually removes a block.
+
+All eight earlier costume sheets matched across the first 416 rows. Fitted art peaked at 63 of 64 quads in the host test. The 468-pixel sheet passed native water, software Vulkan material and skyline checks. The new cuts never read as flowers. Next verify the ceiling stroke in ordinary Android play.
+
 ## 28 December · From a split seam to a high crossing
 
 [Wingover](../release/v0.0.93.md) links nine chapters in one candidate. On Tiny 142 the climbing shaft passes under Moonfir’s lamp. We climbed the same shaft with the Hook bought from the first iron, replanted the tree and caught both flanks in matched saves. Both cuts dealt 18. Only the aimed descent offered a faster crossing. [Five cuts in both directions](horizon/wingover.png) show the live trace against an illustrated landscape.
