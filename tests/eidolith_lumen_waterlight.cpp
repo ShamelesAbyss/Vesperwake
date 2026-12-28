@@ -148,7 +148,7 @@ static void weather() {
 
 static void flowers() {
     std::set<int> slots;
-    for (int width : {396,468,900,972}) for (int row=0;row<2;++row) for(int frame=0;frame<4;++frame) {
+    for (int width : {396,468,900,972,1116}) for (int row=0;row<2;++row) for(int frame=0;frame<4;++frame) {
         Quad blossom{};
         blossom.flags=2;
         blossom.ta=blossom.ba=1;

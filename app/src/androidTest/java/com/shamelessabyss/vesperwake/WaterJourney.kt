@@ -732,18 +732,43 @@ internal class WaterJourney(
                 }
                 // Accumulate construction stone by ordinary held side mining.
                 // Stop at six rather than cutting through the next seam.
+                var witnessedPick:String?=null
                 for(side in listOf(-1,1,-1,1,-1,1)){
                     if(frame().stone>=if(args.getString("inlet")=="old")7 else 6)break
                     val ox=area.left+area.width()*.83f
                     val oy=area.top+area.height()*.63f
                     val last=frame()
+                    var stroke:DrawnPrisma?=null
                     send(MotionEvent.ACTION_DOWN,ox,oy)
                     try{
                         send(MotionEvent.ACTION_MOVE,ox+side*radius,oy)
-                        until(6000,"work quarry face"){frame().stone>last.stone || frame().tick-last.tick>90}
+                        until(6000,"work quarry face"){
+                            val p=frame()
+                            // Sample every rendered pose we see during the hold. Never
+                            // delay release to chase a particular animation frame.
+                            if(p.tick>last.tick && p.stone==last.stone && p.grounded && p.mineMode &&
+                                p.miningProgress>0f && p.heroSlot in 54..59)stroke=p
+                            p.stone>last.stone || p.tick-last.tick>90
+                        }
                     }finally{send(MotionEvent.ACTION_UP)}
                     waitForTicks(6)
-                    log("face $side "+frame())
+                    val after=frame()
+                    log("face $side "+after)
+                    stroke?.let { p ->
+                        if(after.stone>p.stone && after.terrainEpoch>p.terrainEpoch){
+                            witnessedPick="FLINT_WORK_PASS seed=${p.nativeSeed} tick=${p.tick} heroSlot=${p.heroSlot} "+
+                                "progress=${p.miningProgress} stone=${p.stone}->${after.stone}"
+                        }
+                    }
+                }
+                // The standard River quarry needs three side cuts. Other seams
+                // can supply all required stone through the Dig down action.
+                if(frame().nativeSeed==40101L && args.getString("kit")=="on"){
+                    val proof=checkNotNull(witnessedPick) {
+                        "No drawn pick pose during a successful held quarry cut"
+                    }
+                    log(proof)
+                    test.sendStatus(1,Bundle().apply { putString("stage",proof) })
                 }
                 hit("River")
                 watch("stock")

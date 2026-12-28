@@ -9,7 +9,7 @@ internal fun RootsPanel.outfit(b:LumenQuadBatch,x:Float,y:Float,u:Float,left:Boo
     val bob=if(pose!=TrailPose.NORMAL) 0 else when(frame){5,9,12,13,19->-1;18->-2;21,23->1;22->3;else->0}
     // Both hands are on the winch. Stow the actual kit, retaining a
     // buckler on the pack. A long shaft already reaches the ground.
-    val stowed=pose.rope || (busy && !pose.combat)
+    val stowed=pose.working || pose.rope || (busy && !pose.combat)
     val useArt=b.artReady && !stowed
     val grip=when {
         stowed -> pose.chest

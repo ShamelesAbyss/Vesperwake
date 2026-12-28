@@ -73,8 +73,25 @@ internal enum class TrailPose(
     FLECHE(50, 5,6,5, 4,25,41,44,0,24),
     EXTEND(51, 4,5,4, 5,25,42,44,0,25),
     DRAW_BACK(52, 2,3,3, 6,24,43,44,1,27),
-    GATHER(53, 0,2,2, 8,23,44,44,2,29);
+    GATHER(53, 0,2,2, 8,23,44,44,2,29),
 
+    // A driven swing and two short palms for setting blocks. The heel
+    // lifts under load. The leading sole remains on the original row.
+    LIFT_TOOL(54,-1,0,0, 8,22,44,44,3,28),
+    HIGH_TOOL(55,-3,-1,-1, 7,22,44,44,4,27),
+    CAST_TOOL(56,0,1,1, 6,23,43,44,2,27),
+    BITE_TOOL(57,4,5,5, 5,24,41,44,0,25),
+    LOW_TOOL(58,5,7,6, 6,24,42,44,1,27),
+    TUCK_TOOL(59,2,3,3, 7,23,43,44,2,28),
+    CUP(60,1,3,3, 9,22,44,44,3,30),
+    SET_LOW(61,4,6,6, 7,24,43,44,1,29),
+    RELEASE_LOW(62,3,4,4, 8,23,44,44,2,30),
+    REACH_UP(63,-1,1,1, 9,23,44,44,2,29),
+    SET_HIGH(64,0,-1,-1, 8,24,42,44,1,26),
+    RELEASE_HIGH(65,1,0,0, 8,23,43,44,2,28);
+
+    val working get()=slot in 54..65
+    val toolStep get()=if(slot in 54..59)slot-54 else -1
     val rope get()=slot in 3..5
     val spear get()=slot in 48..53
     val combat get()=slot in 6..11 || spear
@@ -84,6 +101,8 @@ internal enum class TrailPose(
     // raise both soles without changing the simulated floor or collider.
     val suspension get()=this==RUN_5 || this==RUN_11
     val handX get()=when(this) {
+        HIGH_TOOL -> -3
+        LIFT_TOOL,TUCK_TOOL,CUP,REACH_UP -> -4
         SET_POINT -> -5
         POISE,GATHER -> -3
         DRAW_BACK -> -1
@@ -107,6 +126,16 @@ internal enum class TrailPose(
         COIL -> 1
         DRIVE -> 2
         DEFLECT -> -2
+        LIFT_TOOL -> -4
+        HIGH_TOOL -> -10
+        CAST_TOOL -> -7
+        BITE_TOOL -> 2
+        LOW_TOOL,SET_LOW -> 8
+        TUCK_TOOL,RELEASE_LOW -> 4
+        CUP -> 2
+        REACH_UP -> -3
+        SET_HIGH -> -11
+        RELEASE_HIGH -> -7
         SET_POINT -> -1
         POISE -> -2
         FLECHE,EXTEND -> 1
@@ -186,10 +215,10 @@ internal enum class TrailPose(
 }
 
 /** Only the Vulkan upload is wider. Leave the 24 dressed cells, every gutter
- * and the CRB1 tail unchanged. Eighteen additional columns with two-texel gutters.
+ * and the CRB1 tail unchanged. Twenty-two additional columns with two-texel gutters.
  * Bake on the existing upload path, never in the frame loop. */
 internal object TrailSheet {
-    const val WIDTH=PrismaAtlas.SURVEYOR_WIDTH+648
+    const val WIDTH=PrismaAtlas.SURVEYOR_WIDTH+792
     const val HEIGHT=PrismaAtlas.SURVEYOR_HEIGHT
     const val U=1f/WIDTH
     const val V=1f/HEIGHT
@@ -245,7 +274,7 @@ internal object TrailSheet {
             }
         }
         val y=p.chest
-        if(p.combat || p.alive) {
+        if(p.combat || p.alive || p.working) {
             // Draw through the joints. The scarf, knee and shin move
             // independently. Ground contacts end on the original row 45.
             fun limb(ax:Int,ay:Int,bx:Int,by:Int,strip:String) {
@@ -320,6 +349,7 @@ internal object TrailSheet {
                 else -> 10
             }
             val lead=when(p) {
+                TrailPose.BITE_TOOL,TrailPose.LOW_TOOL,TrailPose.SET_LOW -> 26
                 TrailPose.FLECHE -> 27
                 TrailPose.EXTEND -> 26
                 TrailPose.POISE,TrailPose.SET_POINT -> 21
@@ -347,6 +377,18 @@ internal object TrailSheet {
             patch(10,24,14,4,10,24+y)
             patch(8,3,18,14,8+p.headX,3+p.headY)
             patch(8,17,4,3,8+p.headX,17+p.headY)
+            if(p.working) {
+                val hand=27+p.handX
+                val joint=24+p.handY
+                val high=joint<20
+                val elbow=if(high)23 else 20+p.headX/2
+                val mid=if(high)joint+7 else 25+y
+                limb(19,20+y,elbow,mid,"#hccl#")
+                limb(elbow,mid,hand,joint,"#hclm#")
+                stamp(hand-2,joint-2,if(p.toolStep<0)openPalm else knuckle)
+                patch(3,29,6,9,p.lampX,p.lampY)
+                return
+            }
             val elbow=if(p.guard) 21 else if(p.spear) 25+p.handX else if(p==TrailPose.LUNGE) 25 else 23
             val bend=if(p.spear) -y else if(p.guard) 3 else if(p==TrailPose.LUNGE) 0 else 2
             limb(21,21+y,elbow,23+y+bend,"#hccl#")
@@ -420,6 +462,13 @@ internal object TrailSheet {
         "#bmmsg#",
         "#dgggr#",
         ".#dbd#"
+    )
+    private val openPalm=arrayOf(
+        "....#g#",
+        "..##gw#",
+        ".#mggg#",
+        "#mrggg#",
+        ".####."
     )
     private val knuckle=arrayOf(
         ".#####",

@@ -2413,7 +2413,7 @@ private data class Frame(val seed:Long,val flumeDatum:Int,val area: Area, val le
                          val resolve: Int, val exhausted: Boolean, val reaction: EncounterEvent, val survey: SurveyStep, val guideMode:Tile,
                          val pins:List<Trailmark>, val route:TrailRoute?, val surveyLine:SurveyLine?, val camps:List<Dig>,val echo:EchoDiscovery?,val look:Look,val landmark:FieldLandmark?,val moths:List<MirrorMoth>,val strata:StrataSlice?,val twoLights:JournalPage,val mineNotice:String?,val mineReceipt:MiningReceipt?,val miningChips:MiningChipBurst?,val mineFocus:MiningRefusalFocus?,val seamFace:Dig?,val bell:BellView?,val wisps:List<WispView>,val heldBuild:HeldBuildWorker.Preview?,val step:StepPreview?,val lastStepCommit:SwitchbackCommit?,val campFootprint:CampFramePreview?,val grounded:Boolean=false,val visibility:PrismaVisibilityMask?=null,val road:WaterRoad?=null,val wildScene:WildScene?=null,val coastReceipt:String?=null,val grapple:GrapplePreview?=null,
                          val leviathan:LeviathanScene?=null,val fires:WayfirePage?=null,val vault:VaultSign?=null,val seamNote:SeamNote?=null,val hoistWork:Int=0,
-                         val spearHit:Longpoint?=null)
+                         val spearHit:Longpoint?=null,val toolWork:WorkStroke?=null)
 
 internal fun expeditionPreferences(context: Context) =
     context.getSharedPreferences("vesper_worlds_v1", Context.MODE_PRIVATE)
@@ -2770,6 +2770,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     // Hunts, menu actions and construction still require their displayed revision.
     private val fieldWild=IntArray(28)
     private var spearImpact:Longpoint?=null
+    private var lastWork:WorkStroke?=null
     private fun fieldCommand(session:Long,verb:Int,vector:Int):Boolean {
         val rt=nativeWorldRuntime ?: return false
         if(session<=0 || session!=nativeWorldSessionId || (verb!=258 && verb!=262 && verb!=267) ||
@@ -4571,6 +4572,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     !encounter.isExhausted && atPlayerCamera() && rustBellSite==null && allowSave &&
                     nativeWorldRuntime?.waterRoad(action.session,rev,verb,tap.rune,roadBuffer)==1) {
                     changed=true
+                    if(verb==124 && action.roots?.page==1)
+                        lastWork=WorkStroke.chop(action.session,tap.generation,buildModeRevision,g.clockTicks,g.x,action.roots.p)
                     if(action.verb==33 || action.verb==46 || action.verb==48 || action.expedition) g.syncFromNativeSnapshot()
                     if(verb==89 && nativeWorldRuntime?.waterRoad(action.session,0,0,0x574c4431,wildBuffer)==0) {
                         NightfallLoot.read(wildBuffer)?.let { receipt ->
@@ -4680,6 +4683,10 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 if(receipt!=null) {
                     if(receipt===PlacementResult.Placed) {
                         changed=true
+                        placedCoord?.let { pos ->
+                            lastWork=WorkStroke.place(nativeWorldSessionId,e.generation,e.modeRevision,
+                                g.clockTicks,g.x,g.y,pos.x,pos.y)
+                        }
                         if(committedLumen==LumenOrigin.INSTALLED_LAMP) placedLampThisVisit=true
                         // Native edit already committed atomically inside editAuthorizer before mutation.
                     }
@@ -5084,6 +5091,9 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             else {
                 val was=g.tile(aim.x,aim.y)
                 val outcome=mineralFeedback.work(g,was,aim.x,aim.y,mineInputGeneration,mineModeRevision)
+                if(outcome==MineResult.MINED || outcome==MineResult.WORKING)
+                    lastWork=WorkStroke.pick(lastWork,nativeWorldSessionId,mineInputGeneration,mineModeRevision,
+                        g.clockTicks,g.x,aim.x,aim.y,outcome==MineResult.MINED,g.ownsMossboundPick)
                 mineNotice=when(outcome) {
                     MineResult.EDIT_LIMIT -> "Terrain journal full. Remove a placed block or restore a mined tile."
                     MineResult.VEIN_LIMIT -> MineralFeedback.VEIN_LIMIT_HINT
@@ -5376,7 +5386,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             miningFraction,lit,RegionClimate.at(floor(g.x).toInt()),encounter.warning,encounter.resolve,encounter.isExhausted,reaction,g.currentSurveyStep(),selected,trailSnapshot,refreshTrailSurvey(g).route,surveyLine,camps,echoMark,camera,landmark,moths,strata,twoLights.page,mineNotice,mineReceipt,miningChips,mineFocus,seamFace,activeBellView,wisps.list(),holdPreview,stepPreview,lastStepCommit,campFootprint,g.isGrounded,visibility,road,wildScene,
             coastReceipt?.takeIf { g.clockTicks<coastUntil && road?.roots?.page==receiptPage && !road.roots.dead },grapple,leviathan,fires,vault,mineralFeedback.note,
             if(miningFraction>0f && dig!=null)hoistStroke.current(road,g.clockTicks,dig.x,dig.y) else 0,
-            spearImpact?.takeIf { it.current(nativeWorldSessionId,g.clockTicks,g.terrainEpoch,leviathan) })
+            spearImpact?.takeIf { it.current(nativeWorldSessionId,g.clockTicks,g.terrainEpoch,leviathan) },
+            lastWork?.takeIf { it.live(nativeWorldSessionId,controlsGeneration,buildModeRevision,g.clockTicks) })
         cursor.patrol?.let { prior -> cursor.follow(prior,latest?.trackPatrol(prior)) }
         // Publish the requested pose before doing any speculative work.
         // On a spare simulation pulse, warm a bounded part of the leading
@@ -5947,6 +5958,15 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 VaultMasonry.draw(vkFgBatch,vault,terrainCells,p.geology,p.lights,p.road?.scenery?.geology,
                     p.left,p.top,cols,p.x,p.y,originX,originY,u,detail?.vista ?: 800)
             }
+            val work=p.toolWork?.takeIf {
+                val kit=p.road?.scenery
+                canAnimateField && sceneMatchesRaster && !fieldArmed && p.road?.duel==false &&
+                    it.live(p.road.session,controlsGeneration,buildModeRevision,p.clockTicks) &&
+                    it.matchesTarget(p.target?.x,p.target?.y,p.progress) &&
+                    it.placing==(p.guideMode!=Tile.AIR) && p.grounded && p.x==p.x0 && !p.exhausted &&
+                    kit!=null && !kit.dead && !kit.riding && !kit.hooked && !kit.crouched && kit.guarding==0 &&
+                    (p.leviathan?.evadeDirection ?: 0)==0 && (p.leviathan?.recovery ?: 0)==0
+            }
             if(passActors)p.road?.scenery?.soil(vkFgBatch,mx,my,cx,cy,u,p.x,p.y,terrainCells,cols,rows,p.left,p.top,
                 if(canAnimateField && !weatherMotionReduced)p.clockTicks else 0L,p.geology,
                 if(sceneMatchesRaster)p.fires?.rooms.orEmpty() else emptyList())
@@ -6073,7 +6093,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     Lanternfen.animal(vkFgBatch,animal,p.animalMotion,if(motionContextCurrent) p.warning else null,
                         playerX,x,y,u,p.clockTicks,t,animOk)
                 }
-                p.road?.roots?.hands(vkFgBatch,mx,my,cx,cy,u,p.x,p.y,if(canAnimateField)p.clockTicks else 0L)
+                p.road?.roots?.hands(vkFgBatch,mx,my,cx,cy,u,p.x,p.y,if(canAnimateField)p.clockTicks else 0L,work)
                 p.road?.manifestation(vkFgBatch,mx,my,cx,cy,u,p.x,p.y,
                     if(canAnimateField && !weatherMotionReduced)p.clockTicks else 0L,
                     vkTerrainIds,p.left,p.top,cols)
@@ -6138,10 +6158,10 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 val spear=fieldArmed && kit!=null && kit.worn.hasKit(1) && !kit.dead && !kit.riding &&
                     !kit.crouched && !kit.hooked && kit.guarding==0 && p.progress<=0 && p.guideMode==Tile.AIR
                 val strike=Longpoint.stance(actionPose,spear,p.x!=p.x0,p.grounded,canAnimateField,p.leviathan,p.spearHit)
-                val pose=HeroStride.layer(strike,kit,p.grounded,p.progress>0,
+                val pose=work?.pose(p.clockTicks) ?: HeroStride.layer(strike,kit,p.grounded,p.progress>0,
                     p.x-p.x0,p.gaitPhase,t.toDouble(),p.clockTicks,canAnimateField,
                     p.flight==SurveyorFlight.Pose.LAND,p.road?.nightjar)
-                val faceLeft=pose.facesLeft(playerFacesLeft,p.leviathan)
+                val faceLeft=work?.left ?: pose.facesLeft(playerFacesLeft,p.leviathan)
                 val sFrame=SurveyorAnimation.frame(
                     p.clockTicks,p.x!=p.x0,!p.grounded,p.progress>0 && mode==Tile.AIR,
                     canAnimateField,SurveyorAnimation.flightForContext(p.flight,motionContextCurrent),p.landingAge)
@@ -6161,7 +6181,15 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                         p.leviathan?.takeIf {
                             (p.grounded || pose.airborne) && !kit.riding && !kit.hooked && kit.guarding==0 && it.evadeDirection==0
                         }?.recovery ?: 0)
-                if(!holding && !pose.rope && !pose.combat && p.guideMode==Tile.AIR) Lanternfen.pick(vkFgBatch,
+                val drawnTool=work!=null && pose.toolStep>=0 && WorkToolArt.draw(vkFgBatch,
+                    sx+(if(faceLeft)-1f else 1f)*(11.5f+pose.handX)*u/32f,
+                    sy+(.5f+pose.handY)*u/32f,u,faceLeft,pose.toolStep,work.axe,work.upgraded)
+                val groveAxe=work==null && p.road?.roots?.let { it.page==1 && it.p[9]>0 }==true
+                if(!drawnTool && work?.axe==true) {
+                    WorkToolArt.hatchet(vkFgBatch,sx+(if(faceLeft)-1f else 1f)*(11.5f+pose.handX)*u/32f,
+                        sy+(.5f+pose.handY)*u/32f,u,faceLeft,work.upgraded)
+                } else if(!drawnTool && !groveAxe && !holding && !pose.rope && !pose.combat &&
+                    p.guideMode==Tile.AIR && vkFgBatch.canFitScene(1)) Lanternfen.pick(vkFgBatch,
                     sx+u*(if(faceLeft)-pose.handX else pose.handX)/32f,
                     sy+u*(if(pose.alive)pose.handY else pose.chest)/32f,u,faceLeft,
                     p.upgraded,if(pose.alive)SurveyorStride.Pose.NEUTRAL else p.strideAfter,p.progress,canAnimateField)

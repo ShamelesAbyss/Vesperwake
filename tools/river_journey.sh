@@ -100,13 +100,24 @@ if [[ $mode == bloom || $mode == rot ]]; then
   fi
   exit 0
 fi
-if [[ $mode == flight ]]; then
+enable_motion() {
   # CI disables Android animators by default. The game respects that
   # accessibility setting and intentionally skips the live gait and sail.
   # Enable only the animator clock on this disposable guest for this leg.
   previous_animator_scale=$(adb shell settings get global animator_duration_scale | tr -d '\r')
   [[ $previous_animator_scale == null || $previous_animator_scale =~ ^[0-9]+([.][0-9]+)?$ ]]
   adb shell settings put global animator_duration_scale 1
+}
+restore_motion() {
+  if [[ $previous_animator_scale == null ]]; then
+    adb shell settings delete global animator_duration_scale
+  elif [[ -n $previous_animator_scale ]]; then
+    adb shell settings put global animator_duration_scale "$previous_animator_scale"
+  fi
+  previous_animator_scale=
+}
+if [[ $mode == flight ]]; then
+  enable_motion
   size 540x1200 216
   step ascent nightReliquary NIGHT_RELIQUARY_PASS
   grep -Fq 'CHN1_JNI_PASS seed=142 pendant=300,72 stage=1 variant=1 ore=0 reopen=1' ascent.log
@@ -294,8 +305,14 @@ if [[ ${1:-} == displays || ${1:-} == full37 ]]; then
 fi
 for leg in grove quarry regent wheel shaft recover returnhome relight bore bed compact-bed; do
   if [[ $leg == compact-bed ]]; then size 540x1200 210; fi
+  # Record a real held pick. Keep all other legs on the runner default.
+  if [[ $leg == quarry ]]; then enable_motion; fi
   action=${leg#compact-}
   step "$leg" waterJourney WATER_JOURNEY_PASS -e from "$action" -e until "$action" -e column 8 -e seed 40101 -e tree 5 -e terrain 2 -e kit on -e bow on -e index on
+  if [[ $leg == quarry ]]; then
+    restore_motion
+    grep -Fq 'FLINT_WORK_PASS seed=40101 ' quarry.log
+  fi
   adb exec-out run-as "$app" cat files/journey/backend.json >"$leg.json"
   adb exec-out run-as "$app" cat files/vesperwake-world-slot-1.bin | sha256sum >"$leg.sha256"
 done
