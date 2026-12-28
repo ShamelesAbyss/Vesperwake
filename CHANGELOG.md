@@ -1,5 +1,10 @@
 # Changelog
 
+## In development · [Chorusglass 0.0.91](release/v0.0.91.md)
+
+- Hang two lights under a crystal arch and cut the answering seam first for enough iron to make a Hook halberd. Recover the low lamp to clear your way out.
+- The dormant Hollow Sun and the hanging crystals can share the same chamber. Both follow live terrain and retain their own clues.
+
 ## In development · [Marginalia 0.0.90](release/v0.0.90.md)
 
 - Turn the field cards for the Reed spear, Yew bow and Maul. Find Shorthaft, Sunshot and Bellvault by name.

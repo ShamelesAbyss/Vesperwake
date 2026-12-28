@@ -3803,13 +3803,14 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             rt.waterRoad(sid,Nightjar.PAGE,0,RootsPanel.QUERY,rootsScratch)==0)
             Nightjar.read(rootsScratch) else null
         val cave=sites!=null && rt.waterRoad(sid,Chandelier.PAGE,0,RootsPanel.QUERY,rootsScratch)==0
-        // All four readings come from this publication. A mined tooth
+        // All cavern readings come from this publication. A mined tooth
         // invalidates the forge without a second world query or draw cache.
         val chandelier=if(cave) Chandelier.read(rootsScratch) else null
         val comb=if(cave) Cindercomb.read(rootsScratch) else null
         val velvet=if(cave) Velvetdeep.read(rootsScratch) else null
         val echo=if(cave) Echohover.read(rootsScratch) else null
-        val next=WaterRoad(roadBuffer.copyOf(),sid,wild?.copyOf(),panel,sites,ember,marks,house,bird,chandelier,comb,velvet,echo)
+        val choir=if(cave) Chorusglass.read(rootsScratch) else null
+        val next=WaterRoad(roadBuffer.copyOf(),sid,wild?.copyOf(),panel,sites,ember,marks,house,bird,chandelier,comb,velvet,echo,choir)
         world?.let { g ->
             nightSounds.observe(sid,g.clockTicks,g.x,g.y,previous?.wild,next.wild,bird,previous?.nightjar)
                 ?: if(previous?.session==sid && echo!=null && echo.callsAfter(previous.echo)) {
@@ -3817,6 +3818,10 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     val dy=echo.floor-1.6-g.y
                     if(dx*dx+dy*dy<=64.0)NightSound.Voice(EidolithNativeRuntime.SOUND_ECHO,3,.26f,
                         dx.toFloat(),dy.toFloat()) else null
+                } else if(previous?.session==sid && choir!=null && choir.ringsAfter(previous.choir)) {
+                    val dx=choir.x+.5-g.x
+                    val dy=choir.y-2.5-g.y
+                    NightSound.Voice(EidolithNativeRuntime.SOUND_BELL,3,.30f,dx.toFloat(),dy.toFloat())
                 } else null
         }?.let { voice ->
             post { if(active && !menuGate.open && nativeWorldSessionId==sid && hasWindowFocus() && viewportPlaying) {
@@ -6366,6 +6371,9 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     canAnimateField && !weatherMotionReduced)
                 if(sceneMatchesRaster)p.road?.comb?.draw(vkFgBatch,mx,my,cx,cy,u,canAnimateField && !weatherMotionReduced)
                 if(sceneMatchesRaster)p.road?.echo?.draw(vkFgBatch,mx,my,cx,cy,u,canAnimateField && !weatherMotionReduced)
+                if(sceneMatchesRaster)p.road?.choir?.let { hall ->
+                    ChorusglassArt.draw(vkFgBatch,mx,my,cx,cy,u,hall,canAnimateField && !weatherMotionReduced)
+                }
                 p.vault?.art?.draw(vkFgBatch,cx,cy,mx,my,u,p.clockTicks,canAnimateField && !weatherMotionReduced)
                 vkFgBatch.holdForLater(LumenQuadBatch.CURSOR_RESERVE)
                 // Binding 1 keeps the same 32 × 48 character and feet anchor.

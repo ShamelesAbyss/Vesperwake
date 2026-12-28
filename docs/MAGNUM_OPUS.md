@@ -1,5 +1,11 @@
 # Magnum Opus · field journal
 
+## 28 December · The second light
+
+[Chorusglass](../release/v0.0.91.md) began with an awkward discovery. Nine steps of a crystal hall belonged to the sleeping sun. Walking east exposed the arch only on the last step. Now the channels share the same tick, while a working sun keeps its whole interaction. The paid route checks all nine steps. Its two iron buy the Hook halberd before the neighbor is touched.
+
+[Desktop study](horizon/chorusglass.png) · Tiny 142. A separate Tiny 11 cavern begins at 122, 69. The mobile layout keeps the sockets and the iron marker within view even when a close crop clips the upper window.
+
 ## 28 December · On the reverse of a card
 
 [Marginalia](../release/v0.0.90.md) adds second techniques without another permanent HUD control. A turn changes the captions and the three fitted drawings on one plate. [Nine new moments](horizon/marginalia.png) bring the book to 45 across fifteen lessons. All the older strips match the original pixels.

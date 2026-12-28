@@ -3,6 +3,7 @@
 //! the session, location and offered choices. Time-dependent legality is rechecked.
 use crate::{drift::Drift, grove::Grove, hearth::Hearth, vesper_world::VesperWorld};
 mod chandelier;
+mod chorusglass;
 mod echohover;
 mod ford;
 mod hollow_sun;
@@ -163,6 +164,7 @@ impl VesperWorld {
                 let mut cave = self.chandelier_frame();
                 self.velvetdeep_frame(&mut cave);
                 self.echohover_frame(&mut cave);
+                self.chorusglass_frame(&mut cave);
                 return cave;
             }
             127 => return self.ford_frame(),
