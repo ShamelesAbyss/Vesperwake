@@ -1,5 +1,11 @@
 # Magnum Opus · field journal
 
+## 28 December · A hammer and an unbroken floor
+
+The [Android 15 journey](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52311305695) captured a charged Hollow Sun, 174 gold pixels in the marked tile, a jump with takeoff 84, descent 88, landing 93 and idle 14, and the paid Yew bow release on frame 75. The compact descent showed 142 turquoise pixels in the lit colony. The bow capture also showed an unwanted Mine notification and a hand label touching the rim. Those need a separate fix.
+
+Anvil follows Buckler on the next development stack. The Maul already hits hard enough to drop a wounded hunter. Its new counter spends that one contact to stop the other hunter winding up. A gap kills the wave. Tiny 142 earned the Maul in the same pit used to test the hoist. The desktop JNI test ran both directions and six negative cases. The previous atlas bytes survived the wider Maul page. Physical performance remains open.
+
 ## 28 December · A shield in front of the shaft
 
 [Arcfall PR 258](https://github.com/ShamelesAbyss/Vesperwake/pull/258) carries the direct Brineglass update. Local Android checks, release lint and the ARM64 package passed. The hosted journeys are underway.
