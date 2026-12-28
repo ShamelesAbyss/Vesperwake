@@ -104,6 +104,7 @@ internal class NightDeck(context:Context,private val portrait:HeroPreview,privat
     private var focus=-1
     private var spell=false
     private var counter=0
+    private var bowWindow=false
     private var talon=0
     private var quillAngle=0f
     private var diveTip:String?=null
@@ -202,10 +203,14 @@ internal class NightDeck(context:Context,private val portrait:HeroPreview,privat
         }
         val left=field?.recovery ?: 0
         val answer=field?.riposte ?: 0
-        if(recovery!=left || counter!=answer) {
+        val bow=answer>0 && Fletching.backdraw(worn)
+        val bowChanged=bow!=bowWindow
+        if(recovery!=left || counter!=answer || bowChanged) {
+            bowWindow=bow
             if(left>recovery) recoveryMax=left
             if(counter==0 && answer>0) use.announceForAccessibility(
                 if(worn.hasKit(1)) "Parried. Longpoint. Stand on dry ground and aim straight at the hunter."
+                else if(bow) "Parried. Backdraw. Stand clear and shoot a hunter just beyond four tiles."
                 else "Parried. Melee counter ready.")
             recovery=left
             counter=answer
@@ -219,10 +224,10 @@ internal class NightDeck(context:Context,private val portrait:HeroPreview,privat
         tray.combat(action,left,recoveryMax)
         val oldCharge=staff.caption
         if(staff.update(road,armed))invalidate()
-        if(shownKit!=action || cueChanged || diveChanged || oldCharge!=staff.caption){
+        if(shownKit!=action || cueChanged || diveChanged || bowChanged || oldCharge!=staff.caption){
             shownKit=action
             use.background.level=action
-            use.tooltipText=diveTip ?: when(action) {
+            use.tooltipText=diveTip ?: if(bow) "Backdraw · Shoot from dry ground, beyond 4 and up to 9 tiles" else when(action) {
                 0->"Use · Mine"
                 in 101..104->"Use · Place "+mode.name.lowercase()
                 else->if(opening==null)staff.label else "Attack · "+opening.instruction()
@@ -423,6 +428,20 @@ internal class NightDeck(context:Context,private val portrait:HeroPreview,privat
             }
         } else if(counter>0) {
             rim(canvas,use,counter/90f,0xff7cffe3.toInt())
+            if(bowWindow && use.visibility==VISIBLE) {
+                // Two fletches just inside the button. Both the cooldown
+                // and parry clocks stay visible at custom sizes.
+                val d=minOf(use.width,use.height).toFloat()
+                val x=use.left+use.width*.5f
+                val y=use.top+use.height*.5f-d*.32f
+                stroke.color=0xffb4ffe0.toInt()
+                stroke.alpha=(use.alpha*255).toInt()
+                stroke.strokeWidth=maxOf(1f,d*.026f)
+                for(i in 0..1) {
+                    val h=y+i*d*.05f
+                    for(s in -1..1 step 2)canvas.drawLine(x+s*d*.072f,h+d*.03f,x,h,stroke)
+                }
+            }
             if(recovery>0 && use.visibility==VISIBLE) {
                 val x=use.left+use.width*.5f
                 val y=use.top+use.height*.5f

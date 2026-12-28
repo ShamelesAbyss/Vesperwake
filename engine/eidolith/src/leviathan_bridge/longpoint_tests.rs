@@ -3,6 +3,10 @@
 use crate::{genesis::Size, runtime::EidolithRuntime, vesper_world::*, worldforge::WorldKey};
 
 fn equipped(seed: i64) -> Vec<u8> {
+    kit(seed, false)
+}
+
+fn kit(seed: i64, bow: bool) -> Vec<u8> {
     let key = WorldKey {
         seed,
         size: Size::Tiny,
@@ -45,6 +49,30 @@ fn equipped(seed: i64) -> Vec<u8> {
     wait(&mut w, 30);
     invoke(&mut w, 1, 125);
     walk(&mut w, spawn);
+    if bow {
+        wait(&mut w, 1);
+        assert_eq!(
+            w.work_mine(
+                w.world_session_id,
+                w.clock_ticks as u64,
+                spawn - step,
+                (w.y + 0.72).round() as i32,
+            ),
+            MINE_MINED
+        );
+        let wood = w.roots.timber;
+        for v in [211, 212, 213, 211, 212] {
+            invoke(&mut w, 5, v);
+        }
+        assert_eq!(w.roots.timber, wood - 3);
+        assert_eq!(w.roots_frame(5)[18], 6);
+        assert_eq!(w.roots_frame(5)[21], 2);
+        // Buy the soil used in the obstructed-shot regression.
+        for v in [163, 165] {
+            invoke(&mut w, 3, v);
+        }
+        return w.encode_save();
+    }
     for v in [163, 165, 165] {
         invoke(&mut w, 3, v);
     }
@@ -210,4 +238,112 @@ fn normal_contact_has_priority_and_reopening_never_banks_a_counter() {
     g.vesper_decode(&bytes).unwrap();
     assert_eq!(g.vesper().roots_frame(5)[21], 1);
     assert_eq!((scene(&g)[5] >> 8) & 255, 0);
+}
+
+#[test]
+fn backdraw_spends_one_parry_on_arrival() {
+    let mut g = patrol(&kit(142, true), true, 20);
+    let sid = g.vesper().world_session_id;
+    let (aim, d) = point(&g);
+    assert!((5.1..5.2).contains(&d));
+    let before = scene(&g);
+    assert_eq!(g.vesper().roots_frame(5)[18], 5);
+    assert!(act(&mut g, sid, 258, aim));
+    assert_eq!(g.vesper().roots_frame(5)[18], 4);
+    assert_eq!(scene(&g)[5] >> 8 & 255, 70);
+    assert_eq!(scene(&g)[5] >> 16 & 255, 11);
+    assert!(!act(&mut g, sid, 258, aim));
+    assert_eq!(g.vesper().roots_frame(5)[18], 4);
+
+    let save = g.vesper().encode_save();
+    let hp = g.vesper().roots.hearth.hp;
+    let mut bolts = vec![];
+    for tick in 1..=120 {
+        g.vesper_step_tick(0., false);
+        let w = g.vesper();
+        let s = w.leviathan.get().unwrap();
+        if tick < 13 {
+            assert_eq!(s.last_combat_hits, before[6] as u32);
+            assert_eq!(s.hit_grace, 0);
+            assert_eq!(s.player_combat.guard.counter_ready_ticks, 70 - tick);
+        } else if tick == 13 {
+            assert_eq!(s.last_combat_hits, before[6] as u32 + 1);
+            assert_eq!(s.hit_grace, 45);
+            assert_eq!(scene(&g)[5] >> 8 & 255, 0);
+            assert_eq!(scene(&g)[3], 1);
+        }
+        if s.projectiles.events.iter().any(|event| {
+            matches!(
+                event,
+                super::ProjectileEvent::HitTarget {
+                    target_id: 1,
+                    owner_id: 501,
+                    ..
+                }
+            )
+        }) {
+            bolts.push((tick, hp - w.roots.hearth.hp));
+        }
+    }
+    // The surviving hunter hits twice. Only its first shot is covered.
+    assert_eq!(bolts, [(34, 0), (114, 2)]);
+    g.vesper_decode(&save).unwrap();
+    assert_eq!(g.vesper().roots_frame(5)[18], 4);
+    assert_eq!(scene(&g)[1], 0);
+    assert_eq!(scene(&g)[5] >> 8 & 255, 0);
+}
+
+#[test]
+fn backdraw_requires_clear_precise_primary_contact_with_the_aimed_hunter() {
+    let bytes = kit(142, true);
+    for case in ["intercepted", "wide", "jump", "skill", "wall"] {
+        let mut g = patrol(&bytes, true, if case == "intercepted" { 25 } else { 20 });
+        let w = g.vesper();
+        let sid = w.world_session_id;
+        if case == "jump" {
+            g.vesper_step_tick(0., true);
+            assert!(!g.vesper().is_grounded());
+        } else if case == "wall" {
+            let (x, y) = (w.x.floor() as i32 + 2, w.y.floor() as i32);
+            let time = w.clock_ticks as u64;
+            assert_eq!(g.vesper_place(sid, time, x, y, TILE_EARTH), PLACE_READY);
+        }
+        let (aim, _) = point(&g);
+        let before = scene(&g);
+        let verb = if case == "skill" { 263 } else { 258 };
+        let aim = if case == "wide" { 65536 - 100 } else { aim };
+        assert!(act(&mut g, sid, verb, aim), "{case}");
+        for _ in 0..17 {
+            g.vesper_step_tick(0., false);
+        }
+        let after = scene(&g);
+        assert_eq!(g.vesper().roots_frame(5)[18], 4);
+        assert_eq!(
+            (after[5] >> 8) & 255,
+            ((before[5] >> 8) & 255) - 17,
+            "{case}"
+        );
+        assert_eq!(g.vesper().leviathan.get().unwrap().hit_grace, 0, "{case}");
+        if case == "intercepted" || case == "skill" {
+            assert!(after[6] > before[6], "{case}");
+        }
+    }
+}
+
+#[test]
+fn backdraw_rejects_splash_and_never_shortens_existing_protection() {
+    let mut g = patrol(&kit(142, true), true, 20);
+    let sid = g.vesper().world_session_id;
+    let (aim, _) = point(&g);
+    assert!(act(&mut g, sid, 258, aim));
+    let s = g.vesper_mut().leviathan.get_mut().unwrap();
+    let shot = s.backdraw[0].unwrap();
+    assert!(!s.cover_retreat(shot.handle, shot.hunter, shot.direct * 0.99));
+    assert_eq!(s.player_combat.guard.counter_ready_ticks, 70);
+    s.hit_grace = 90;
+    for _ in 0..13 {
+        g.vesper_step_tick(0., false);
+    }
+    assert_eq!(scene(&g)[5] >> 8 & 255, 0);
+    assert_eq!(g.vesper().leviathan.get().unwrap().hit_grace, 77);
 }

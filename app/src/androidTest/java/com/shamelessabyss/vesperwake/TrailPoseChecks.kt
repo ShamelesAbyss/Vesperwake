@@ -39,6 +39,24 @@ internal object TrailPoseChecks {
             check(choose(field(0,rest))==TrailPose.NORMAL) // wall interruption
         }
         check(choose(field(2,37))==TrailPose.NORMAL && choose(field(3,48))==TrailPose.NORMAL)
+        // A live impulse overrides the travelling pose, including movement
+        // opposite the aim. A wall or expiry must give the very next sample
+        // back to the current gait, with no leftover facing or skid.
+        for(side in 1..2) for(speed in listOf(0.0,.055,.11)) {
+            val dx=if(side==1)-speed else speed
+            fun stride(sample:LeviathanScene?):TrailPose {
+                val action=TrailPose.choose(fighter,true,false,dx!=0.0,14L,true,sample,wild)
+                return HeroStride.layer(action,fighter,true,false,dx,.25,1.0,14L,true,false,null)
+            }
+            for(rest in 48 downTo 38) {
+                val live=field(side,rest)
+                check(stride(live)==choose(live) && stride(live).facesLeft(side!=1,live)==(side==1))
+                val wall=field(0,rest)
+                check(stride(wall)==stride(null) && stride(wall).facesLeft(side!=1,wall)==(side!=1))
+            }
+            val expected=when(speed) { 0.0 -> TrailPose.REST; .055 -> TrailPose.STEP_3; else -> TrailPose.RUN_3 }
+            check(stride(field(0,37))==expected)
+        }
         fun shield(timer:Int)=RootsPanel(0,fighter.p,IntArray(0),IntArray(0),worn=32,guarding=timer)
         check(choose(null,shield(24))==TrailPose.DEFLECT && choose(null,shield(12))==TrailPose.BRACE)
         check(choose(field(counter=89),shield(11))==TrailPose.DEFLECT)
@@ -189,6 +207,8 @@ internal object TrailPoseChecks {
         for(weapon in listOf(2,23,26)) for(arrow in 3..5) {
             val bow=1 shl (weapon-1)
             val worn=bow or (1 shl (arrow-1))
+            check(Fletching.backdraw(worn)==(weapon!=26))
+            check(!Fletching.backdraw(bow) && !Fletching.backdraw(worn or 28))
             val duration=if(weapon==26)18 else 11
             for(dx in listOf(-85,0,85)) for(dy in listOf(-50,0,50)) {
                 if(dx==0 && dy==0)continue
@@ -373,6 +393,11 @@ internal object TrailPoseChecks {
             check(marks.add(pose.contentHashCode()))
             check(pose[32*(p.headY+10)+p.headX+21]==source[12*324+23])
             check(pose[32*(p.lampY+3)+p.lampX+2]==source[34*324+7])
+            if(p==TrailPose.DRIVE || p==TrailPose.SKID) {
+                check(pose[(24+p.handY)*32+27+p.handX]!=0)
+                check(pose[(p.toeY+1)*32+p.toe]!=0 && pose[(p.heelY+1)*32+p.heel]!=0)
+                check((pose[45*32+p.heel]==0)==(p==TrailPose.DRIVE))
+            }
             if(p.archery) for(row in (15+p.headY)..(19+p.chest))
                 check((10..21).any { pose[32*row+it]!=0 })
             if(p.low || p.combat || p.working || p.alive && !p.airborne) {

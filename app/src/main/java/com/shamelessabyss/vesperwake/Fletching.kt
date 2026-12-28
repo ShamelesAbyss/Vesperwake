@@ -20,6 +20,14 @@ internal class Fletching private constructor(
     }
 
     companion object {
+        // This is an equipment hint only. Rust resolves footing, the
+        // shot's path, the first contact and the expiry of the opening.
+        fun backdraw(worn:Int):Boolean {
+            val bow=worn and ((1 shl 1) or (1 shl 22) or (1 shl 25))
+            val arrow=worn and 28
+            return (bow==2 || bow==(1 shl 22)) && (arrow==4 || arrow==8 || arrow==16)
+        }
+
         fun accepted(sid:Long,tick:Long,worn:Int,vector:Int):Fletching? {
             val dx=vector shr 16
             val dy=vector.toShort().toInt()

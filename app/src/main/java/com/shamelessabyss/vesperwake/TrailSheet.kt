@@ -17,8 +17,8 @@ internal enum class TrailPose(
     REACH(4, -3,0,-1, 9,23,44,38,1,27),
     HAUL(5, -2,2,1, 6,24,42,39,3,26),
     COIL(6, 1,4,4, 10,23,44,44,2,30),
-    DRIVE(7, 5,8,7, 5,24,40,44,0,26),
-    SKID(8, -2,6,5, 8,25,44,44,2,32),
+    DRIVE(7, 4,10,7, 4,21,39,44,0,24),
+    SKID(8, -1,4,4, 10,25,44,44,2,33),
     DEFLECT(9, 2,3,3, 8,22,44,44,1,28),
     BRACE(10, -2,2,2, 8,22,44,44,3,30),
     LUNGE(11, 4,2,2, 6,25,44,44,1,26),
@@ -157,7 +157,8 @@ internal enum class TrailPose(
         else -> 0
     } else when(this) {
         COIL -> 1
-        DRIVE -> 2
+        DRIVE -> 3
+        SKID -> 1
         DEFLECT -> -2
         LIFT_TOOL -> -4
         HIGH_TOOL -> -10
@@ -370,10 +371,47 @@ internal object TrailSheet {
                 patch(3,29,6,9,p.lampX,p.lampY)
                 return
             }
+            // Only the field dodge uses these two cells. COIL is also
+            // the resting counter pose, so leave its silhouette alone.
+            if(p==TrailPose.DRIVE || p==TrailPose.SKID) {
+                val tuck=p==TrailPose.DRIVE
+                val rear=if(tuck)12 else 13
+                val lead=if(tuck)26 else 19
+                val kneeY=if(tuck)40 else 38
+                val offElbow=if(tuck)27 else 26
+                limb(13,28+y,rear,kneeY,"#hhchh#")
+                limb(rear,kneeY,p.heel,p.heelY-1,"#ddbd#")
+                stamp(rear-3,kneeY-1,rearKnee)
+                stamp(p.heel-3,p.heelY-2,boot)
+                // Fold the front shin underneath on the impulse. Shoot
+                // the sole out ahead of the hips as it takes the weight.
+                limb(lead,35,p.toe,43,"#ddbbd#")
+                stamp(p.toe-3,p.toeY-2,boot)
+                limb(12,19+y,7,offElbow,"#hccl#")
+                limb(7,offElbow,p.lampX+3,p.lampY-1,"#hclm#")
+                stamp(p.lampX,p.lampY-3,wrist)
+                patch(3,29,6,9,p.lampX,p.lampY)
+                stamp(6,24+y,skirt)
+                patch(8,17,17,7,8,17+y)
+                patch(10,24,14,4,10,24+y)
+                limb(18,29+y,lead,35,"#hhcccl#")
+                stamp(lead-3,34,leadKnee)
+                // A forked scarf flies flat above the flung-back lamp,
+                // then folds down onto the shoulder during the brake.
+                stamp(0,if(tuck)16 else 19,if(tuck)slipstream else fallingScarf)
+                patch(8,3,18,14,8+p.headX,3+p.headY)
+                patch(8,17,4,3,8+p.headX,17+p.headY)
+                val hand=27+p.handX
+                val grip=24+p.handY
+                val elbow=if(tuck)21 else 19
+                val armY=if(tuck)32 else 28
+                limb(18,21+y,elbow,armY,"#hccl#")
+                limb(elbow,armY,hand,grip,"#hclm#")
+                stamp(hand-2,grip-2,knuckle)
+                return
+            }
             val knee=when(p) {
                 TrailPose.COIL -> 8
-                TrailPose.DRIVE -> 9
-                TrailPose.SKID -> 6
                 TrailPose.FLECHE -> 7
                 TrailPose.EXTEND -> 8
                 TrailPose.SET_POINT,TrailPose.POISE -> 13
@@ -386,13 +424,11 @@ internal object TrailSheet {
                 TrailPose.FLECHE -> 27
                 TrailPose.EXTEND -> 26
                 TrailPose.POISE,TrailPose.SET_POINT -> 21
-                TrailPose.DRIVE -> 27
                 TrailPose.COIL -> 25
-                TrailPose.SKID -> 20
                 TrailPose.BRACE -> 21
                 else -> 24
             }
-            val kneeY=if(p==TrailPose.DRIVE) 37 else 36+y/2
+            val kneeY=36+y/2
             limb(14,28+y,knee,kneeY,"#hhchh#")
             limb(knee,kneeY,p.heel,p.heelY-1,"#ddbd#")
             stamp(knee-3,kneeY-1,rearKnee)
@@ -507,6 +543,28 @@ internal object TrailSheet {
         "#llcc#",
         ".#ccch#",
         "##.###"
+    )
+    private val slipstream=arrayOf(
+        ".####....####",
+        "#lllc####llcc#",
+        ".#cclllllcchcc#",
+        "..##chcccchhclc#",
+        ".#lcc######hclc#",
+        "#cc##.....#hcclc#",
+        "###........#hcclc#",
+        "............#hcclc#",
+        ".............#hcccl#",
+        "..............####"
+    )
+    private val fallingScarf=arrayOf(
+        "......#####",
+        "....##llclc#",
+        "...#lccccclc#",
+        "...#cch###hc#",
+        "..#clh#...##",
+        "##cchc#",
+        "#cch#lc#",
+        "###..##"
     )
     private val rearKnee=arrayOf(
         ".#ddbd#",

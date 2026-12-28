@@ -107,6 +107,7 @@ pub struct LeviathanSession {
     pub last_parries: u32,
     next_strike: u64,
     blade: Option<BladeWindow>,
+    backdraw: [Option<longpoint::Backdraw>; longpoint::DRAWS],
     next_cast: u64,
     focus: u8,
     hit_grace: u8,
@@ -134,6 +135,7 @@ impl LeviathanSession {
             last_parries: 0,
             next_strike: 0,
             blade: None,
+            backdraw: [None; longpoint::DRAWS],
             next_cast: 0,
             focus: 120,
             hit_grace: 0,
@@ -319,7 +321,7 @@ impl LeviathanSession {
         dy: f32,
         kind_code: i32,
     ) -> bool {
-        self.launch((x, y), (dx, dy), kind_code, None)
+        self.launch((x, y), (dx, dy), kind_code, None, None)
     }
 
     fn launch(
@@ -328,6 +330,7 @@ impl LeviathanSession {
         (dx, dy): (f32, f32),
         kind_code: i32,
         draw: Option<BowDraw>,
+        hunter: Option<u32>,
     ) -> bool {
         let len = (dx * dx + dy * dy).sqrt();
         if !len.is_finite() || len < 1e-4 {
@@ -376,7 +379,13 @@ impl LeviathanSession {
                 y,
             ) == usize::from(count)
         } else {
-            self.projectiles.spawn(spec).is_some()
+            let Some(handle) = self.projectiles.spawn(spec) else { return false };
+            if let Some(hunter) = hunter {
+                if let Some(slot) = self.backdraw.iter_mut().find(|s| s.is_none()) {
+                    *slot = Some(longpoint::Backdraw { handle, hunter, direct: spec.damage });
+                }
+            }
+            true
         };
         if ok {
             self.particles
@@ -877,11 +886,15 @@ impl VesperWorld {
         // commits the loaded weapon's volley, after checking pool capacity.
         let draw = if cast { None } else { kit.bow_draw() };
         let ok = if ranged {
+            let hunter = draw.filter(|d| !d.windlass).and_then(|_| {
+                s.backdraw_target(&WorldTerrainQuery(self), (dy as f32).atan2(dx as f32))
+            });
             s.launch(
                 (self.x as f32, self.y as f32),
                 (dx as f32, dy as f32),
                 kind,
                 draw,
+                hunter,
             )
         } else {
             true
@@ -1035,6 +1048,7 @@ impl VesperWorld {
                             .emit_impact_sparks(x, y, 8, [1.0, 0.8, 0.45, 1.0], true);
                     }
                     ProjectileEvent::HitTarget {
+                        handle,
                         target_id,
                         owner_id,
                         poise_damage,
@@ -1049,6 +1063,11 @@ impl VesperWorld {
                         } else if let Some(ei) = (0..s.ecosystem.entity_count())
                             .find(|&k| s.ecosystem.alive[k] && s.ecosystem.id[k] == target_id)
                         {
+                            if on_trail && owner_id == 1 && s.cover_retreat(handle, target_id, damage) {
+                                s.particles.emit_impact_sparks(
+                                    px, py, 14, [0.58, 0.98, 0.86, 1.0], true,
+                                );
+                            }
                             s.ecosystem.hp[ei] = (s.ecosystem.hp[ei] - damage).max(0.0);
                             s.ecosystem.record_damage_threat(ei, 1, px, py, damage);
                             if s.ecosystem.hp[ei] <= 0.0 {
@@ -1120,6 +1139,7 @@ impl VesperWorld {
             if !on_trail || self.roots.hearth.hp <= 0 || !s.ecosystem.alive.iter().any(|&a| a) {
                 s.player_combat.guard.counter_ready_ticks = 0;
             } else if reflected {
+                s.backdraw.fill(None);
                 s.player_combat.guard.counter_ready_ticks = RIPOSTE_TICKS;
                 if s.blade.take().is_some() {
                     // Return control on contact. A whiff, block or ordinary
