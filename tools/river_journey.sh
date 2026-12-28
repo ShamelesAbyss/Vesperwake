@@ -307,12 +307,24 @@ fi
 for leg in grove quarry regent wheel shaft recover returnhome relight bore bed compact-bed; do
   if [[ $leg == compact-bed ]]; then size 540x1200 210; fi
   # Record a real held pick. Keep all other legs on the runner default.
-  if [[ $leg == quarry ]]; then enable_motion; fi
+  if [[ $leg == quarry ]]; then
+    enable_motion
+    # Same 1040x850 wide surface, with a bounded guest encoder. The
+    # mining, inventory and pose witnesses remain mandatory without a codec.
+    timeout 66s adb shell screenrecord --size 832x680 --bit-rate 2400000 --time-limit 55 /sdcard/flint-quarry.mp4 >quarry-record.log 2>&1 &
+    quarry_recorder=$!
+  fi
   action=${leg#compact-}
   step "$leg" waterJourney WATER_JOURNEY_PASS -e from "$action" -e until "$action" -e column 8 -e seed 40101 -e tree 5 -e terrain 2 -e kit on -e bow on -e index on
   if [[ $leg == quarry ]]; then
     restore_motion
     grep -Fq 'FLINT_WORK_PASS seed=40101 ' quarry.log
+    if wait "$quarry_recorder" && adb pull /sdcard/flint-quarry.mp4 quarry.tmp &&
+        grep -aq moov quarry.tmp && grep -aq mdat quarry.tmp; then
+      mv quarry.tmp flint-quarry.mp4
+    else
+      echo 'Guest recording unavailable. Review the transaction log and PNGs.' >>quarry-record.log
+    fi
   fi
   adb exec-out run-as "$app" cat files/journey/backend.json >"$leg.json"
   adb exec-out run-as "$app" cat files/vesperwake-world-slot-1.bin | sha256sum >"$leg.sha256"
