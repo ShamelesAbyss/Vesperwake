@@ -223,7 +223,7 @@ def review(directory, lane, head, tree, witchlight=False):
             reports=[json.loads((directory/f"files/switch-river-{stage}.json").read_bytes()) for stage in ("before","after")]
             for report in reports:
                 require(report["game_commit"]==merge and report["snapshot_stage"]=="pre_picker_immutable","report source")
-                require(report["engine_commit"]=="e2dfc23ac1b1968cb58c879b30535070620e6360","upstream")
+                require(report["engine_commit"]=="2fd856309ec4ab59da8cbd4d62896404790d1c62","upstream")
             before,after=[report["world"] for report in reports]
             require(before["world_id"]==after["world_id"] and after["terrain_profile"]==4,"report identity")
             for key in ("ticks","terrain_epoch","reused","light_nodes","flow_cells"):
