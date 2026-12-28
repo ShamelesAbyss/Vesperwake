@@ -60,6 +60,29 @@ def check_arcfall(data):
         raise ValueError("Missing Arcfall rise, fall, landing or settled idle")
 
 
+def check_kestrel(data):
+    """Require an actual heated-column pose before the ordinary east sail."""
+    rows = [line.split("\t") for line in data.decode("utf-8").splitlines()]
+    def one(prefix):
+        found = [(i, r) for i, r in enumerate(rows) if len(r) == 6 and r[5].startswith(prefix)]
+        if len(found) != 1:
+            raise ValueError(f"Expected one Kilnwing event {prefix}")
+        return found[0]
+    a, lift = one("Kestrel lift heroSlot=")
+    b, sail = one("open sail heroSlot=")
+    c, receipt = one("KESTREL_DRAW_PASS ")
+    if not (a < b < c and int(lift[1]) < int(sail[1]) < int(receipt[1]) and
+            all(37 <= float(r[2]) < 38 and r[4] == "0" for r in (lift, sail)) and
+            -6.35 < float(lift[3]) + .72 <= -3 and -7.35 <= float(sail[3]) + .72 < -6.1 and
+            38 <= float(receipt[2]) < 39 and abs(float(receipt[3]) + .72 + 6) < .085):
+        raise ValueError("Discontinuous Kilnwing ascent, glide or landing")
+    rise = re.fullmatch(r"Kestrel lift heroSlot=(31[6-9])", lift[5])
+    coast = re.fullmatch(r"open sail heroSlot=(4[2-5])", sail[5])
+    if not rise or not coast or receipt[5] != (
+            f"KESTREL_DRAW_PASS seed=21 column=37 lift={rise[1]} sail={coast[1]}"):
+        raise ValueError("Mismatched Kestrel or ordinary sail evidence")
+
+
 def collect(archive, root, mode):
     # Android tar includes the private slot files. Never extract arbitrary
     # members, follow links or put that tar under the upload directory.
@@ -113,7 +136,7 @@ def collect(archive, root, mode):
             for route, stages in (
                 ("reliquary", ("lift","chandelier","brake","resume","landing","saved","reopened")),
                 ("nightjar", ("roost","flight","landing","saved","reopened","return-flight","stride","stride-next")),
-                ("kilnwing", ("hearth","flight","landing","saved","reopened")),
+                ("kilnwing", ("hearth","kestrel","flight","landing","saved","reopened")),
             ):
                 prefix = f"files/journey/{route}"
                 if picked.get(prefix+".tsv", b"").count(b"manual save verified") != 1:
@@ -130,6 +153,8 @@ def collect(archive, root, mode):
                     sails = re.findall(rb"open sail heroSlot=(4[2-5])$", trace, re.M)
                     if len(sails) != (4 if route=="nightjar" else 1):
                         raise ValueError(f"Missing accepted glide poses for {route}")
+                    if route=="kilnwing":
+                        check_kestrel(trace)
                     if route=="nightjar":
                         steps = re.findall(rb"stride(?:-next)? heroSlot=(1[89]|2[0-9])$", trace, re.M)
                         if len(steps)!=2 or steps[0]==steps[1] or not all(

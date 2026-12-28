@@ -5,6 +5,7 @@ import android.app.Instrumentation
 import android.graphics.Bitmap
 import android.graphics.Rect
 import android.os.Build
+import android.os.Bundle
 import android.os.SystemClock
 import android.view.View
 import android.view.ViewTreeObserver
@@ -188,6 +189,7 @@ internal class NightFlight(private val test: Instrumentation, private val nightj
     private inner class FlightTrace(private val ground:Double):Runnable, AutoCloseable {
         private val rise=AtomicReference<DrawnPrisma>()
         private val fold=AtomicReference<DrawnPrisma>()
+        private val lift=AtomicReference<DrawnPrisma>()
         private val crest=AtomicReference<DrawnPrisma>()
         private val slow=AtomicReference<DrawnPrisma>()
         private val later=AtomicReference<DrawnPrisma>()
@@ -244,12 +246,16 @@ internal class NightFlight(private val test: Instrumentation, private val nightj
                         glideOffered.countDown()
                     }
                     val rising=rise.get()
-                    // The gold arrow takes over Fold's description above
-                    // the lip. Catch both the actual height and live button
-                    // on one presented frame, never a wall-clock estimate.
-                    if(kilnwing && rising!=null && p.tick>rising.tick && p.x in 37.0..<38.0 &&
-                        p.y+.72 < -6.1 && shown("Steer right onto the ledge. Tap Jump to fold.")) {
-                        crest.compareAndSet(null,p)
+                    // The arrow starts before the last bit of lift runs out.
+                    // Keep that rising body separate from the ordinary sail
+                    // and require the live steering cue on the latter.
+                    if(kilnwing && rising!=null && p.tick>rising.tick && p.x in 37.0..<38.0) {
+                        if(p.heroSlot in 316..319 && p.y+.72 > -6.35 && p.y+.72 <= -3.0)
+                            lift.compareAndSet(null,p)
+                        if(lift.get()!=null && p.heroSlot in 42..45 && p.y+.72 < -6.1 &&
+                            shown("Steer right onto the ledge. Tap Jump to fold.")) {
+                            crest.compareAndSet(null,p)
+                        }
                     }
                     if(rising!=null && p.tick>rising.tick && shown(ReliquaryCue.FOLD)) {
                         // The first Fold acknowledgement may still show Jump.
@@ -314,7 +320,8 @@ internal class NightFlight(private val test: Instrumentation, private val nightj
                 sample.heroSlot in 42..45)
             return sample
         }
-        fun clearance()=frame("Kilnwing east arrow",crest)
+        fun kestrel()=frame("Kestrel in the heated column",lift)
+        fun clearance()=frame("Kilnwing sail and east arrow",crest)
         // A cold compact guest can expose Glide for the first time very
         // late in the jump. A single late frame cannot prove the rate. Only
         // another complete flight from this same save and landing may do so.
@@ -551,35 +558,50 @@ internal class NightFlight(private val test: Instrumentation, private val nightj
         image("hearth")
         val x = area.left + area.width() * .19f
         val y = area.top + area.height() * .80f
-        touch().use { fingers ->
-            fingers.down(2, x, y)
-            fun jumpContact() {
-                fingers.down(9, hit.exactCenterX(), hit.exactCenterY())
-                fingers.up(9)
-            }
-            FlightTrace(start.y).use { trace ->
-                report("Kilnwing foot / stick held / tap Jump")
-                jumpContact()
-                val rising = trace.rising()
-                jumpContact()
-                val crest = trace.clearance()
-                check(crest.y < start.y - 3.1 && crest.tick > rising.tick)
-                checkSail(crest)
-                report("Glide at ${rising.tick} / east arrow at ${crest.tick} height=${crest.y}")
-                // Unlike a natural jump, this column will hold the glider
-                // above the three-tile rise until we cross its boundary.
-                image("flight")
-                await("held in the updraft") {
-                    !it.grounded && it.tick > crest.tick && it.x in 37.0..<38.0 && it.y + .72 < -6.0
+        val frames = linkedMapOf<String, Bitmap>()
+        try {
+            lateinit var receipt: String
+            touch().use { fingers ->
+                fingers.down(2, x, y)
+                fun jumpContact() {
+                    fingers.down(9, hit.exactCenterX(), hit.exactCenterY())
+                    fingers.up(9)
                 }
-                fingers.move(2 to (x + radius * .40f to y))
-                val edge = await("crossed the lip") { it.x >= 38.25 }
-                fingers.move(2 to (x to y))
-                report("steered east to ${edge.x} at ${edge.tick}")
+                FlightTrace(start.y).use { trace ->
+                    report("Kilnwing foot / stick held / tap Jump")
+                    jumpContact()
+                    val rising = trace.rising()
+                    jumpContact()
+                    val lift = trace.kestrel()
+                    frames["kestrel"] = checkNotNull(ui.takeScreenshot())
+                    check(lift.tick > rising.tick && lift.nativeSeed == seed && lift.stone == 0 && lift.lumen == 0)
+                    report("Kestrel lift heroSlot=${lift.heroSlot}", lift)
+                    val crest = trace.clearance()
+                    check(crest.y < start.y - 3.1 && crest.tick > lift.tick && crest.nativeSeed == seed)
+                    checkSail(crest)
+                    report("Glide at ${rising.tick} / east arrow at ${crest.tick} height=${crest.y}")
+                    // The current holds us here until steering. Both readbacks
+                    // precede the drag; PNG compression follows touchdown.
+                    await("held in the updraft") {
+                        !it.grounded && it.tick > crest.tick && it.x in 37.0..<38.0 && it.y + .72 < -6.0
+                    }
+                    frames["flight"] = checkNotNull(ui.takeScreenshot())
+                    fingers.move(2 to (x + radius * .40f to y))
+                    val edge = await("crossed the lip") { it.x >= 38.25 }
+                    fingers.move(2 to (x to y))
+                    report("steered east to ${edge.x} at ${edge.tick}")
+                    receipt = "KESTREL_DRAW_PASS seed=21 column=37 lift=${lift.heroSlot} sail=${crest.heroSlot}"
+                }
+                fingers.up(2)
             }
-            fingers.up(2)
+            val end = await("Kilnwing landing") { landed(it) && cue(ReliquaryCue.NONE) }
+            for ((stage, bitmap) in frames) image(stage, bitmap)
+            report(receipt, end)
+            test.sendStatus(1, Bundle().apply { putString("stage", receipt) })
+            return end
+        } finally {
+            for (bitmap in frames.values) if (!bitmap.isRecycled) bitmap.recycle()
         }
-        return await("Kilnwing landing") { landed(it) && cue(ReliquaryCue.NONE) }
     }
 
     // Only after the vertical return flight and its landing checks. Retrace

@@ -154,6 +154,7 @@ if [[ $mode == flight ]]; then
   grep -Fq 'SWOOP_REOPEN_PASS seed=21 spear=1 timber=23 glide=1 free_dive=0' wing.log
   size 988x1024 216
   step kiln nightKilnwing 'KILNWING_FLIGHT_PASS seed=21 ledge=38,-6 lumen=0 stone=0 slots_one_two_unchanged=1'
+  grep -Eq 'KESTREL_DRAW_PASS seed=21 column=37 lift=31[6-9] sail=4[2-5]' kiln.log
   size 540x1200 216
   step kiln-return nightKilnwingReturn 'KILNWING_RETURN_PASS seed=21 ledge=38,-6 lumen=0 stone=0 slots_one_two_unchanged=1'
   exit 0
