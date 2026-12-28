@@ -24,6 +24,18 @@ pub(crate) struct Action {
     pub(super) line: Option<Box<super::cord::Line>>,
 }
 
+impl Action {
+    /// A catch can bring the next guard forward. It never renews this
+    /// guard, extends the parry window or grants an overlapping action.
+    pub(crate) fn catch_grip(&mut self) -> bool {
+        if !(18..=23).contains(&self.guard) || self.rest < self.guard {
+            return false;
+        }
+        self.rest = self.rest.saturating_sub(18).max(self.guard);
+        true
+    }
+}
+
 impl VesperWorld {
     pub(crate) fn action_report(&self, out: &mut [i32; 28]) {
         self.flight_report(out);

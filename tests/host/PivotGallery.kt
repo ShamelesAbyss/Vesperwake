@@ -75,8 +75,8 @@ private fun sprite(hero:IntArray,pose:TrailPose,left:Boolean,worn:Int,foundry:Bo
     check(b.dropped==0 && b.count==1)
     val root=RootsPanel(0,IntArray(28).apply{this[7]=70},IntArray(0),IntArray(0),worn=worn)
     val holding=root.outfit(b,x,y,32f,left,0,false,pose=pose)
-    check(holding==(worn and mask!=0))
-    if(!holding && foundry) Lanternfen.pick(b,x+(if(left)-pose.handX else pose.handX),
+    check(holding==(!pose.recurve && worn and mask!=0))
+    if(!holding && foundry && !pose.combat) Lanternfen.pick(b,x+(if(left)-pose.handX else pose.handX),
         y+pose.handY,32f,left,false,SurveyorStride.Pose.NEUTRAL,0f,true)
     peak=maxOf(b.count,peak)
     check(b.dropped==0 && b.count<=64){"$pose dropped equipment $worn"}
@@ -205,12 +205,17 @@ private class Paper(val width:Int,val height:Int) {
     }
 }
 
-fun main(args:Array<String>) {
+// Reuse the same two field outfits, rasterizer and mirror checks for
+// additional grounded cels. The optional probe reads finished pixels
+// in unmirrored 32x48 body coordinates, with gear already applied.
+internal fun trailGallery(output:File, name:String, poses:List<TrailPose>, captions:List<String>,
+                          west:String, shield:Boolean=false,
+                          probe:((TrailPose,IntArray,(Int,Int)->Int)->Unit)?=null) {
+    check(poses.size==4*captions.size)
     ImageIO.setUseCache(false)
+    peak=0
     val body=atlas("01223030")
     val kit=atlas("20110111")
-    val poses=TrailPose.entries.filter{it.pivot}
-    check(poses.map { it.pivotStep }==(0..11).toList())
     val outfits=listOf(0,item(7),item(8) or item(9),item(10) or item(22),
         item(21) or item(11),item(6) or item(24),item(25) or item(6) or item(21),
         item(7) or item(22) or item(9) or item(10) or item(25) or item(5) or item(21))
@@ -221,27 +226,34 @@ fun main(args:Array<String>) {
         val east=sprite(body,p,false,worn,foundry)
         val west=sprite(body,p,true,worn,foundry)
         for(k in east.indices)check(east[k]==west[k/W*W+(W-1-k%W)]){"$p mirror $k"}
+        probe?.invoke(p,body) { x,y -> east[(floorY-46+y)*W+W/2-16+x] }
         ++mirrors
     }
 
-    val plate=Paper(W*4,22+3*(H*2+14)+14)
+    val plate=Paper(W*4,22+captions.size*(H*2+14)+14)
     plate.text(10,8,"VESPERWAKE",0xffedca)
-    plate.text(64,8,"PIVOT",0xffbd88)
+    plate.text(64,8,name,0xffbd88)
     plate.text(plate.width-54,8,"HOST RENDER",0xb1efdd)
-    val captions=listOf("TURN    CATCH   SINK   PUSH   RECOVER",
-        "STOP    BRAKE   SET   GATHER   REST","START   COIL   LIFT   DRIVE   STRIDE")
-    for(row in 0..2) {
+    for(row in captions.indices) {
         val y=22+row*(H*2+14)
         plate.row(y,captions[row],row==1)
         for(col in 0..3) {
             val p=poses[4*row+col]
-            val worn=item(7) or item(9) or item(10) or item(22) or item(13)
+            val worn=item(7) or item(9) or item(10) or item(22) or item(13) or (if(shield)item(6) else 0)
             plate.panel(col*W,y+14,sprite(body,p,false,0),false)
             plate.panel(col*W,y+14+H,sprite(kit,p,true,worn),true)
         }
     }
-    plate.text(10,plate.height-9,"EAST   PICK",0xb1efdd)
-    plate.text(plate.width-95,plate.height-9,"WEST   WIRE SWORD",0xffbd88)
-    check(ImageIO.write(plate.png(3),"png",File(args.single())))
-    println("PIVOT_HOST_PASS $mirrors mirror pairs, peak $peak/64 quads")
+    plate.text(10,plate.height-9,if(poses.first().combat)"EAST   FREE HAND" else "EAST   PICK",0xb1efdd)
+    plate.text(plate.width-95,plate.height-9,west,0xffbd88)
+    check(ImageIO.write(plate.png(3),"png",output))
+    println("${name}_HOST_PASS $mirrors mirror pairs, peak $peak/64 quads")
+}
+
+fun main(args:Array<String>) {
+    val poses=TrailPose.entries.filter{it.pivot}
+    check(poses.map { it.pivotStep }==(0..11).toList())
+    val captions=listOf("TURN    CATCH   SINK   PUSH   RECOVER",
+        "STOP    BRAKE   SET   GATHER   REST","START   COIL   LIFT   DRIVE   STRIDE")
+    trailGallery(File(args.single()),"PIVOT",poses,captions,"WEST   WIRE SWORD")
 }

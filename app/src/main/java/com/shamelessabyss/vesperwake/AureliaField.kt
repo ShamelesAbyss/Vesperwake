@@ -53,6 +53,13 @@ internal fun aureliaField(b:LumenQuadBatch,road:WaterRoad,input:MobileIntent,x:F
                 dot(px+cos(a)*reach,py+sin(a)*reach*height,u*.068f,if(i%3==0)pearl else hue)
             }
         }else if(kind<=2){
+            val returning=Recurve.age(s) in 33..47
+            if(returning && b.canFitScene(20)) {
+                val vx=(s.castWord shl 8 shr 24)/128f
+                val vy=(s.castWord shr 24)/128f
+                for(i in 4 downTo 1)dot(px-vx*u*.48f*i,py-vy*u*.48f*i,
+                    (.125f-.018f*i)*u,if(i==1)pearl else 0xb374f9d7.toInt())
+            }
             val a=age*.46f*if(s.castWord shl 8 shr 24<0)-1 else 1
             for(i in -3..3)dot(px+cos(a)*u*.11f*i,py+sin(a)*u*.11f*i,u*.07f,if(i>0)pearl else gold)
             if(kind==1)for(j in -2..2){

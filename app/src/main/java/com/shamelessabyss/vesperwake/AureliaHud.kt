@@ -47,6 +47,7 @@ internal class AureliaHud {
     private var ability=0
     private var windup=0
     private var guardBeat=0
+    private var returnHint:String?=null
     private var ember:EmberWindow?=null
     private var shortCue=""
     private val crest=Path()
@@ -84,11 +85,13 @@ internal class AureliaHud {
         val messageChanged=opening?.cue!=prior?.cue ||
             opening!=null && prior!=null && opening.bonus!=prior.bonus
         val litRoad=w==null && prismwayGuard(road)
-        val redraw=guarded!=litRoad || windup!=remaining || focus!=focusStep || beat!=guardBeat ||
+        val recurve=Recurve.cue(skill,next,w?.get(15) ?: 0)
+        val redraw=recurve!=returnHint || guarded!=litRoad || windup!=remaining || focus!=focusStep || beat!=guardBeat ||
             opening!=null && prior!=null && (opening.remaining!=prior.remaining || opening.span!=prior.span)
         guarded=litRoad
         ember=opening
         guardBeat=beat
+        returnHint=recurve
         windup=remaining
         focus=focusStep
         val slots=when {
@@ -376,6 +379,7 @@ internal class AureliaHud {
             val window=ember
             val label=when {
                 guardBeat in 1..11 -> "Parry now"
+                returnHint!=null -> returnHint.orEmpty()
                 window!=null && width<8*line.h -> shortCue
                 else -> cue
             }

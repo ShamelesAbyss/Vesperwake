@@ -6291,7 +6291,11 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     p.grounded && p.x==p.x0 && !p.exhausted && p.progress<=0 && p.guideMode==Tile.AIR &&
                     !groveHand && p.road?.expedition==true && (p.road.duel || fieldArmed),
                     p.road?.duel==true,p.spindle,p.leviathan)
-                val base=work?.pose(p.clockTicks) ?: loose ?: HeroStride.layer(cast,kit,p.grounded,p.progress>0,
+                val recurve=Recurve.layer(cast,kit,canAnimateField && sceneMatchesRaster &&
+                    p.road?.wild?.get(14)==1 && p.grounded && p.x==p.x0 && !p.exhausted &&
+                    !settling && p.progress<=0 && p.guideMode==Tile.AIR && !groveHand &&
+                    (p.leviathan?.evadeDirection ?: 0)==0)
+                val base=work?.pose(p.clockTicks) ?: loose ?: HeroStride.layer(recurve,kit,p.grounded,p.progress>0,
                     p.x-p.x0,p.gaitPhase,t.toDouble(),p.clockTicks,canAnimateField,settling,p.road?.nightjar)
                 val jumpBody=Arcfall.layer(base,kit,flight,p.landingAge,p.y-p.y0,
                     canAnimateField && p.road?.expedition==true && !p.road.duel &&
@@ -6329,6 +6333,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     pose.spell -> SpellSpindle.facing(kit?.castWord ?: 0,p.spindle,playerFacesLeft)
                     pose.maul -> p.maulHit?.left ?: playerFacesLeft
                     pose.tidehand -> ((kit?.tide?.get(27) ?: 0) ushr 12 and 7)<2
+                    pose.recurve && kit!=null -> Recurve.left(kit,pose,playerFacesLeft)
                     pose.pivot -> p.pivotLeft
                     pose.lowstep && p.x!=p.x0 -> p.x<p.x0
                     pose.highline -> Highline.left(kit,p.x,playerFacesLeft)
@@ -6363,6 +6368,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                         p.leviathan?.takeIf {
                             (p.grounded || pose.airborne) && !kit.riding && !kit.hooked && kit.guarding==0 && it.evadeDirection==0
                         }?.recovery ?: 0,if(bow!=null)p.fletching else null,bow)
+                if(pose.recurve && kit!=null && !weatherMotionReduced)
+                    Recurve.ring(vkFgBatch,pose,kit,sx,sy,u,faceLeft)
                 if(holding && pose.crosscut && !weatherMotionReduced)
                     CrosscutGlint.draw(vkFgBatch,pose,kit?.castX ?: 0,sx,sy,u,faceLeft)
                 if(pose.shorthaft && !weatherMotionReduced)

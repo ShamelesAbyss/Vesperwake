@@ -254,7 +254,7 @@ internal object TrailPoseChecks {
 
     private fun jointedGear() {
         val poses=TrailPose.entries.filter { it.arc!=null }
-        check(poses.map { it.slot }==(84..207).toList())
+        check(poses.map { it.slot }==(84..215).toList())
         val guard=poses.filter { it.buckler }
         val hurt=poses.filter { it.hurt }
         check(guard.map { it.slot }==(94..99).toList())
@@ -308,7 +308,7 @@ internal object TrailPoseChecks {
             for(left in listOf(false,true)) {
                 b.clear()
                 check(!kneepads.outfit(b,16f,24f,32f,left,0,false,pose=p))
-                check(b.count==(if(p.highline)3 else if(p.lowstep || p.tidehand)4 else 2) && b.dropped==0)
+                check(b.count==(if(p.highline || p.recurve)3 else if(p.lowstep || p.tidehand)4 else 2) && b.dropped==0)
                 for(i in 0..1) {
                     val kneeX=if(i==0)arc.rearX else arc.leadX
                     val kneeY=if(i==0)arc.rearY else arc.leadY
@@ -413,6 +413,55 @@ internal object TrailPoseChecks {
         check(loop[0].heelY>loop[0].toeY && loop[2].heelY<loop[2].toeY)
         check(loop[7].toeY<loop[6].toeY && loop[6].toeY<loop[4].toeY)
         check(loop[10].chest<loop[11].chest)
+    }
+
+    private fun recurve() {
+        val set=TrailPose.entries.filter { it.recurve }
+        check(set.map { it.slot }==(208..215).toList())
+        check(set.map { it.recurveStep }==(0..7).toList())
+        val b=LumenQuadBatch(256,16)
+        val normal=TrailPose.NORMAL
+        for(kind in 1..2)for(left in listOf(true,false)) {
+            fun snapshot(t:Int,grip:Int=0,held:Int=0,burst:Int=0):RootsPanel {
+                val vx=if((t>32) xor left) -36 else 36
+                val word=if(t<0)0 else kind or (t shl 4) or (burst shl 12) or ((vx and 255) shl 16)
+                return RootsPanel(0,IntArray(28).apply { this[7]=80 },IntArray(0),IntArray(0),
+                    guarding=held,guardRest=if(held==0)0 else held+6,
+                    focusWord=(kind shl 8) or (grip shl 16) or 80 or (if(left && grip>0)1 shl 20 else 0),
+                    castWord=word)
+            }
+            for(t in 0..48) {
+                val s=snapshot(t)
+                val pose=Recurve.layer(normal,s,true)
+                val step=when(t){
+                    in 0..7 -> t/2
+                    in 33..40 -> 4
+                    in 41..47 -> 5
+                    else -> -1
+                }
+                check(pose.recurveStep==step)
+                if(pose.recurve)check(Recurve.left(s,pose,!left)==left)
+                check(Recurve.layer(normal,s,false)==normal)
+                check(Recurve.layer(TrailPose.DRIVE,s,true)==TrailPose.DRIVE)
+                check((Recurve.cue(s,1,100)!=null)==(t in 33..47))
+                check(Recurve.cue(s,1,24)==null && Recurve.cue(s,3,100)==null)
+            }
+            for(t in 1..8) {
+                val s=snapshot(-1,t,11+t)
+                val pose=Recurve.layer(TrailPose.DEFLECT,s,true)
+                check(pose.recurveStep==if(t>4)6 else 7)
+                check(Recurve.left(s,pose,!left)==left)
+                check(Recurve.cue(s,1,30)?.startsWith("Caught")==true)
+                b.clear()
+                Recurve.ring(b,pose,s,48f,48f,32f,left)
+                check(b.count==8 && b.dropped==0)
+            }
+            check(Recurve.caught(snapshot(-1,9,20))==0)
+            check(Recurve.caught(snapshot(-1,8,0))==0)
+            check(Recurve.age(snapshot(33,burst=1))== -1)
+            check(Recurve.age(snapshot(1,burst=12))==1)
+            check(Recurve.age(snapshot(5,burst=8))== -1)
+        }
     }
 
     private fun pivot() {
@@ -720,6 +769,7 @@ internal object TrailPoseChecks {
         lowWalk()
         tidehand()
         pivot()
+        recurve()
         arcfall()
         archery()
         grips()
@@ -808,6 +858,7 @@ internal object TrailPoseChecks {
                 check(f[0]==0f && f[1]==0f && f[2]==32f && f[3]==48f)
                 val cell=if(pose.slot>=94)96+pose.slot-94 else pose.slot
                 val x=when(pose.slot) {
+                    in 208..215 -> 1634+(pose.slot-208)*36
                     in 196..207 -> 1202+(pose.slot-196)*36
                     in 184..195 -> 2+(pose.slot-184)*36
                     in 172..183 -> 1474+(pose.slot-172)*36
@@ -824,16 +875,16 @@ internal object TrailPoseChecks {
                     pose.slot>=116 -> 158
                     else -> 2+cell%6/2*52
                 }
-                val limit=if(pose.highline || pose.lowstep)TrailSheet.WIDTH else TrailSheet.MAUL_X
+                val limit=if(pose.highline || pose.lowstep || pose.recurve)TrailSheet.WIDTH else TrailSheet.MAUL_X
                 check(x>=2 && x+34<=limit && y+50<=TrailSheet.HEIGHT)
                 check((f[4]*TrailSheet.WIDTH).roundToInt()==(if(left)x+32 else x))
                 check((f[6]*TrailSheet.WIDTH).roundToInt()==(if(left)x else x+32))
                 check((f[5]*TrailSheet.HEIGHT).roundToInt()==y && (f[7]*TrailSheet.HEIGHT).roundToInt()==y+48)
-                val armed=id!=0 && !pose.rope && !pose.working && !pose.lowstep && !pose.tidehand && pose.spellStep !in 0..5
+                val armed=id!=0 && !pose.rope && !pose.working && !pose.lowstep && !pose.tidehand && !pose.recurve && pose.spellStep !in 0..5
                 check(s.outfit(b,16f,24f,32f,left,22,false,pose=pose)==armed)
                 peak=maxOf(peak,b.count)
                 check(b.dropped==0 && b.count<=64)
-                if(pose.highline || pose.lowstep || pose.tidehand) {
+                if(pose.highline || pose.lowstep || pose.tidehand || pose.recurve) {
                     // The swinging lamp belongs outside the gear. Its
                     // duplicate crop may never sample the neighboring cell.
                     val at=(b.count-if(pose.lowstep || pose.tidehand)2 else 1)*16
@@ -919,7 +970,7 @@ internal object TrailPoseChecks {
         val source=IntArray(324*156) { i -> if(i%324>=216 && i/324>=104)
             BlightSheet.pixels[(i/324-104)*108+i%324-216] else 0xffad4381.toInt()+i }
         verifySheet(source)
-        println("TRAIL_POSES_PASS 48 actions, 36 stride poses, 10 jump and landing poses, 12 guard and hurt poses, 10 maul poses, 12 spell poses, 12 water poses, 6 close counters, 12 highline poses, 8 wire poses, 6 twin poses, 12 low poses, 12 fishing poses, 24 original frames, CRB1 bytes, mirror, two gear paths, reduced motion, peak $peak/64")
+        println("TRAIL_POSES_PASS 48 actions, 36 stride poses, 10 jump and landing poses, 12 guard and hurt poses, 10 maul poses, 12 spell poses, 12 water poses, 6 close counters, 12 highline poses, 8 wire poses, 6 twin poses, 12 low poses, 12 fishing poses, 12 pivots, 8 throws and catches, 24 original frames, CRB1 bytes, mirror, two gear paths, reduced motion, peak $peak/64")
     }
 
     // Invoked with both synthetic pigments and the fitted production page.
@@ -937,7 +988,8 @@ internal object TrailPoseChecks {
                 val hero=x<432 && x%36 in 2..33
                 val rod=x in 432 until 1200 && (x-432)%64 in 2..61
                 val pivot=x in 1200 until 1632 && (x-1200)%36 in 2..33
-                if(y !in 262..309 || !hero && !rod && !pivot)check(color==0) { "Sixth row gutter at $x, $y" }
+                val recurve=x in 1632 until 1920 && (x-1632)%36 in 2..33
+                if(y !in 262..309 || !hero && !rod && !pivot && !recurve)check(color==0) { "Sixth row gutter at $x, $y" }
             } else if(y>=208) {
                 val hero=x<288 && x%36 in 2..33
                 val blade=x in 288 until 800 && (x-288)%64 in 2..61

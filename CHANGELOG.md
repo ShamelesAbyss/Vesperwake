@@ -1,5 +1,11 @@
 # Changelog
 
+## In development · [Recurve 0.0.68](release/v0.0.68.md)
+
+- Catch an axe or sickle after a clean miss during a boss warning. A timed Guard recovers up to 18 ticks sooner.
+- Follow the green trail, eight new hand and body poses and a flash at the glove.
+- Keep ordinary hits, wall collisions, boss cues and save data intact.
+
 ## In development · [Pivot 0.0.67](release/v0.0.67.md)
 
 - See the Hero plant a foot on a tight turn, ease into a stop and spring into a run.

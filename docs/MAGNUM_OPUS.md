@@ -1,5 +1,11 @@
 # Magnum Opus · field journal
 
+## 28 December · An open hand
+
+[Recurve](../release/v0.0.68.md) turns an early miss into a decision. Catch the returning weapon for a faster second Guard or keep moving out of the boss mark. The Rust trajectory retraces both half steps, including a fresh collision check. The hand opens toward the throw even after the weapon reverses. [Eight drawings](horizon/recurve.png) occupy unused sheet space.
+
+All 775 engine tests, 15 extended tests and 22 interface tests passed. The 2,391,936 bytes outside the new cells match Pivot. In the first Android 15 Lacewing run the moth disappeared under cave fog and the outbound sail check missed its measurement window. [PR 262](https://github.com/ShamelesAbyss/Vesperwake/pull/262) now carries a light pass and a fresh airborne height check. The hosted retry is in progress.
+
 ## 28 December · The boot that catches
 
 On the first [Pivot](../release/v0.0.67.md) sheet, the Windlass and some taller grips passed through the eyes. Holding those weapons forward on the deep lean fixed the silhouette. The Reed spear kept its original hand position. [The art plate](horizon/pivot.png) shows the scarf reversing before the next step.

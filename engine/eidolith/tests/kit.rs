@@ -116,6 +116,8 @@ fn earned_harvest() -> VesperWorld {
 
 #[path = "kit/steel.rs"]
 mod steel;
+#[path = "kit/recurve.rs"]
+mod recurve;
 
 #[test]
 fn harvest_carve_load_and_hunt_without_fixture_stock() {

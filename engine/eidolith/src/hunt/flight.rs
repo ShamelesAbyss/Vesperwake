@@ -13,6 +13,10 @@ pub(super) struct Cast {
     last_launch_tick: i64,
     // A reversal spends the current perfect defense, never a stored item.
     returned_on: Option<i32>,
+    // Ephemeral, like the shot. At most one guard saving per warning.
+    caught_on: Option<i32>,
+    caught_ticks: u8,
+    caught_left: bool,
     bloom_used: bool,
     starting_life: i32,
 }
@@ -23,6 +27,9 @@ impl Default for Cast {
             shots: Vec::new(),
             last_launch_tick: -1,
             returned_on: None,
+            caught_on: None,
+            caught_ticks: 0,
+            caught_left: false,
             bloom_used: false,
             starting_life: 0,
         }
@@ -42,6 +49,27 @@ struct Shot {
     kind: i32,
     time: i32,
     burst: i32,
+}
+
+impl Shot {
+    fn gravity(self) -> f64 {
+        match self.kind {
+            1 => 0.006,
+            2 => 0.002,
+            3..=5 => 0.003,
+            _ => 0.,
+        }
+    }
+
+    // During a return vx and vy still describe the outbound integrator.
+    // Both rendering packets report actual travel over the last tick.
+    fn travel(self) -> (f64, f64) {
+        if self.time > 32 && matches!(self.kind, 1 | 2) {
+            (-2. * self.vx, -2. * self.vy - self.gravity())
+        } else {
+            (self.vx, self.vy)
+        }
+    }
 }
 
 fn cost(kind: i32) -> i32 {
@@ -144,7 +172,14 @@ impl VesperWorld {
         };
         let (kind, ready) = a.skill(self.roots.kit.cast_kind(), self.clock_ticks);
         out[24] = a.cast.focus | (kind << 8) | (i32::from(ready) << 12);
+        // Upper bits mark a real catch, independent of the latest shot.
+        // Never reuse a damage burst, phase, spell or a saved counter.
+        if a.cast.caught_ticks != 0 && a.state == 1 && a.cast.caught_on == Some(a.cycle) {
+            out[24] |= i32::from(a.cast.caught_ticks) << 16
+                | i32::from(a.cast.caught_left) << 20;
+        }
         if let Some(s) = a.cast.shots.last().copied() {
+            let (vx, vy) = s.travel();
             out[25] = (s.x * 64.).round() as i32;
             out[26] = (s.y * 64.).round() as i32;
             // Quantize vel only for drawing. Gameplay retains the live trajectory.
@@ -152,8 +187,8 @@ impl VesperWorld {
             out[27] = s.kind
                 | (s.time << 4)
                 | (s.burst << 12)
-                | (signed(s.vx) << 16)
-                | (signed(s.vy) << 24);
+                | (signed(vx) << 16)
+                | (signed(vy) << 24);
         }
     }
 
@@ -216,12 +251,13 @@ impl VesperWorld {
             .chunks_exact_mut(6)
             .zip(hunt.cast.shots.iter().filter(|s| s.burst == 0))
         {
+            let (vx, vy) = shot.travel();
             dst.copy_from_slice(&[
                 (1 << 25) | shot.kind,
                 (shot.x * 64.).round() as i32,
                 (shot.y * 64.).round() as i32,
-                (shot.vx * 60. * 64.).round() as i32,
-                (shot.vy * 60. * 64.).round() as i32,
+                (vx * 60. * 64.).round() as i32,
+                (vy * 60. * 64.).round() as i32,
                 8,
             ]);
             count += 1;
@@ -276,12 +312,45 @@ impl VesperWorld {
         false
     }
 
+    /// Only clear misses can reverse. Undo gravity before each of two
+    /// backward steps, checking the terrain again in case a wall changed.
+    /// The return is harmless even when it crosses an exposed weak point.
+    fn recurve_step(&mut self, s: &mut Shot) -> bool {
+        if !matches!(s.kind, 1 | 2) || s.time >= 48 {
+            return false;
+        }
+        s.time += 1;
+        for _ in 0..2 {
+            s.vy -= s.gravity();
+            if !self.clear_segment(s.x, s.y, -s.vx, -s.vy) {
+                return false;
+            }
+            s.x -= s.vx;
+            s.y -= s.vy;
+            let (dx, dy) = (self.x - s.x, self.y - s.y);
+            if dx * dx + dy * dy > 0.44 * 0.44 || !self.clear_segment(s.x, s.y, dx, dy) {
+                continue;
+            }
+            let Some(hunt) = self.wild.hunt.as_mut() else {
+                return false;
+            };
+            if hunt.cast.caught_on != Some(hunt.cycle) && self.wild.action.catch_grip() {
+                hunt.cast.caught_on = Some(hunt.cycle);
+                hunt.cast.caught_ticks = 8;
+                hunt.cast.caught_left = s.vx < 0.;
+                return false;
+            }
+        }
+        s.time < 48
+    }
+
     pub(super) fn flight_step(&mut self) {
         let Some(mut pending) = self.wild.hunt.as_mut().map(|a| {
             if a.cast.starting_life == 0 {
                 a.cast.starting_life = a.life;
             }
             a.cast.focus = (a.cast.focus + 1).min(120);
+            a.cast.caught_ticks = a.cast.caught_ticks.saturating_sub(1);
             std::mem::take(&mut a.cast.shots)
         }) else {
             return;
@@ -311,7 +380,14 @@ impl VesperWorld {
             } else {
                 a.state != 1 || a.shell_broken()
             };
-            if expired || s.time >= 32 {
+            if expired {
+                continue;
+            }
+            if s.time >= 32 {
+                if a.timer > 0 && self.recurve_step(&mut s) {
+                    pending[kept] = s;
+                    kept += 1;
+                }
                 continue;
             }
             let (tx, ty, open) = a.target();
@@ -322,12 +398,7 @@ impl VesperWorld {
             }
             s.x += s.vx;
             s.y += s.vy;
-            s.vy += match s.kind {
-                1 => 0.006,
-                2 => 0.002,
-                3..=5 => 0.003,
-                _ => 0.,
-            };
+            s.vy += s.gravity();
             let dx = f64::from(tx) / 16. - s.x;
             let dy = f64::from(ty) / 16. - s.y;
             let distance = dx * dx + dy * dy;
