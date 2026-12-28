@@ -14,11 +14,11 @@ if [[ "$home" == com.google.android.apps.nexuslauncher/* ]]; then
     "${guest[@]}" am force-stop com.google.android.apps.nexuslauncher
 fi
 mkdir -p continuity
-old=Vesperwake-v0.0.46-android.apk
+old=Vesperwake-v0.0.47-android.apk
 args=("$old")
 source_sha="$GITHUB_SHA"
 if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
-    args=(signed/Vesperwake-v0.0.47-android.apk --previous "$old")
+    args=(signed/Vesperwake-v0.0.48-android.apk --previous "$old")
     source_sha="$(cat signed/SOURCE-COMMIT.txt)"
 fi
 trap 'adb -s emulator-5554 logcat -d -t 1200 > continuity/log.txt || true' EXIT
