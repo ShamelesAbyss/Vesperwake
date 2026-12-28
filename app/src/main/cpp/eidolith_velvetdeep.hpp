@@ -78,9 +78,11 @@ template<unsigned Width> struct Ink {
     void shelf(int x,int y,int radius,int length,unsigned color) const noexcept {
         for(int i=0;i<length;i++) {
             const int at=x+i*i/(length*6);
-            span(at-2,y+i,5,night);
-            span(at-1,y+i,3,mix(shoal,bruise,i*200/length));
+            // Keep outline, stem and highlight runs disjoint.
+            dot(at-2,y+i,night);
+            span(at-1,y+i,2,mix(shoal,bruise,i*200/length));
             dot(at+1,y+i,i<length/2?mint:violet);
+            dot(at+2,y+i,night);
         }
         for(int i=-radius;i<=radius;i++) {
             const int k=radius*radius-i*i;
