@@ -1594,7 +1594,7 @@ class MainActivity : Activity(), MenuSaveOwner {
         hotbar=Hotbar(this,{ if(BuildConfig.NIGHTFALL) showNightPack() else showPanel(Panel.BACKPACK) }) { material -> selectTool(material) }
         controls=ControlStore(this)
         hardware=ExternalControls(this,field::hardwareAxes,{field.jump.set(1)},field::holdHardware,field::resetControl,
-            field::queueGamepadJump,field::revokeGamepadJump)
+            field::queueGamepadJump,field::revokeGamepadJump,allowDown=BuildConfig.NIGHTFALL)
         field.onControlsReset={ hardware.releaseHeld(); deck?.resetControls() }
         applyControlProfile()
         val layout = FrameLayout(this).apply { setMotionEventSplittingEnabled(true) }
@@ -3056,6 +3056,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private var observedControls=-1L
     private val autoHop=AutoHop()
     private val verticalGrip=VerticalGrip()
+    private val externalDown=ExternalDown()
     private var world: Sandbox? = null
     @Volatile private var heldBuildWorker:HeldBuildWorker?=null
     @Volatile private var aimRise=0L
@@ -4697,11 +4698,18 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             val digital=if(held!=0) held else tap
             val axis=if(gesture.moveAxis!=0.0) gesture.moveAxis else digital.toDouble()
             val currentGeneration=controlsGeneration
-            if(observedControls!=currentGeneration) { autoHop.reset(); observedControls=currentGeneration }
+            if(observedControls!=currentGeneration) {
+                autoHop.reset()
+                externalDown.reset()
+                observedControls=currentGeneration
+            }
             val directJump=jump.getAndSet(0)!=0
             val manual=gamepadJump.take() || directJump
             val upward=verticalGrip.take(g.isGrounded,controlProfile.stickJump)
-            val lower=BuildConfig.NIGHTFALL && !manual && !upward && verticalGrip.descending(controlProfile)
+            val padLower=BuildConfig.NIGHTFALL &&
+                externalDown.sample(hardware,controlProfile,manual || upward || mobile.moveHeld)
+            val lower=BuildConfig.NIGHTFALL && !manual && !upward &&
+                (verticalGrip.descending(controlProfile) || padLower)
             usedTool=usedTool || (gesture.aimActive && gesture.mineRequested && mode==Tile.AIR)
             val assisted=if(manual || upward || lower || !controlProfile.autoHop) { autoHop.reset(); false }
                 else autoHop.request(g,axis,usedTool)
