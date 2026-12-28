@@ -148,7 +148,7 @@ static void weather() {
 
 static void flowers() {
     std::set<int> slots;
-    for (int height : {156,208,260}) for (int width : {396,468,900,972,1116,1332,1476,1620,1956})
+    for (int height : {156,208,260,312}) for (int width : {396,468,900,972,1116,1332,1476,1620,1956})
     for (int row=0;row<2;++row) for(int frame=0;frame<4;++frame) {
         Quad blossom{};
         blossom.flags=2;
@@ -166,7 +166,7 @@ static void flowers() {
         assert(!water::backlight(first,blossom,{0,0,0},324,height));
         assert(!water::backlight(first,blossom,{0,0,0},width+1,height));
         assert(!water::backlight(first,blossom,{0,0,0},width,height+1));
-        for (int other : {156,208,260}) if(other!=height)
+        for (int other : {156,208,260,312}) if(other!=height)
             assert(!water::backlight(first,blossom,{0,0,0},width,other));
         for(int k=0;k<4;++k) {
             auto other=blossom;
@@ -192,7 +192,7 @@ static void flowers() {
         assert(same(first,last));
     }
     assert(slots.size()==4);
-    std::puts("NIMBUS_PASS 8 CRB1 regions on 11 sheets, 4 accents, 1440-tick wraps and alternate sheets");
+    std::puts("NIMBUS_PASS 8 CRB1 regions on 12 sheets, 4 accents, 1440-tick wraps and alternate sheets");
 }
 int main() {
     pool();

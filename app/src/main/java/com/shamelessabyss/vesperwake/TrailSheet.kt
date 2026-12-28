@@ -270,7 +270,26 @@ internal enum class TrailPose(
     LOW_REST(180,    5,14,11, 7,21,44,44, 1,34, ArcCut(13,41,24,36,  0,19,36,28,27)),
     LOW_IN(181,      5,12,10, 7,21,44,44, 2,33, ArcCut(13,41,24,35, -1,18,35,29,27)),
     LOW_LISTEN(182,  4, 8, 8, 7,21,44,44, 3,30, ArcCut(13,40,24,34, -3,13,35,30,21)),
-    LOW_RELEASE(183, 3, 5, 4, 8,22,44,44, 3,31, ArcCut(13,38,24,35, -2, 7,31,29,20));
+    LOW_RELEASE(183, 3, 5, 4, 8,22,44,44, 3,31, ArcCut(13,38,24,35, -2, 7,31,29,20)),
+
+    // Pay out, load the cane and cast. One hand steers above the
+    // spool. The other keeps the heel of the rod against the coat.
+    TIDE_0(184, -2,2,2, 8,22,44,44, 4,32, ArcCut(12,37,24,36, -1,-3,25,22,19, 20,27)),
+    TIDE_1(185, -5,-1,0, 7,23,44,40, 6,33, ArcCut(11,37,21,33, 0,-9,22,27,23, 26,23)),
+    TIDE_2(186,  1,1,1, 6,24,43,44, 2,33, ArcCut(14,37,26,34, 1,-2,23,18,22, 21,26)),
+    TIDE_3(187,  4,5,5, 4,25,41,44, 0,30, ArcCut(13,38,27,37, 1, 4,26,10,23, 20,29)),
+    // Let the wrists rise and fall slowly. Keep the feet anchored
+    // and let the scarf tip lag one beat behind the shoulders.
+    TIDE_4(188, 1,2,2, 8,23,44,44, 3,30, ArcCut(13,37,24,36, 0, 0,26,24,22, 21,30)),
+    TIDE_5(189, 0,1,1, 8,23,44,44, 4,31, ArcCut(13,37,24,36, -1,-1,25,25,21, 20,29)),
+    TIDE_6(190, 0,0,0, 8,23,44,44, 5,31, ArcCut(13,37,24,36, 0,-2,24,27,21, 21,28)),
+    TIDE_7(191, 1,1,1, 8,23,44,44, 4,30, ArcCut(13,37,24,36, 0,-1,25,26,22, 21,29)),
+    // The float pulls first. Brace the front knee, reel back through
+    // the shoulder, then give the flexed tip room to come forward.
+    TIDE_8(192,  4,5,5, 6,25,43,44, 1,28, ArcCut(12,38,27,38, 1, 3,29,15,22, 21,31)),
+    TIDE_9(193,  0,4,4, 6,25,44,44, 2,32, ArcCut(10,39,25,37, 0, 0,28,19,20, 22,31)),
+    TIDE_10(194,-5,1,1, 6,24,44,42, 6,33, ArcCut(10,37,22,33, -1,-5,25,28,21, 24,27)),
+    TIDE_11(195,-2,3,3, 7,24,44,44, 5,32, ArcCut(12,38,24,36, 0,-1,26,24,21, 22,30));
 
     val archery get()=slot in 66..83
     val recoil get()=if(archery)(slot-66)%6 else -1
@@ -304,6 +323,8 @@ internal enum class TrailPose(
     val crossStep get()=if(crosscut)slot-166 else -1
     val lowstep get()=slot in 172..183
     val lowStep get()=if(lowstep)slot-172 else -1
+    val tidehand get()=slot in 184..195
+    val tideStep get()=if(tidehand)slot-184 else -1
     val landing get()=slot in 91..93
     val airborne get()=slot in 42..47 || slot in 84..90 || this==WATER_RISE || this==WATER_FALL || lineStep in 0..9
     // Oppose the near knee with a backswing. The two suspension frames
@@ -432,19 +453,20 @@ internal enum class TrailPose(
     }
 }
 
-/** Preserve all four rows, including CRB1, the maul and the Reed.
- * The fifth row holds Wire, Twins and the low walk with its palms.
+/** Preserve the five rows through Lowstep. The sixth holds the
+ * Tidehand cast, both fitted gloves and the corresponding rods.
  * Bake on the existing upload path, never in the frame loop. */
 internal object TrailSheet {
     const val MAUL_X=PrismaAtlas.SURVEYOR_WIDTH+1440
     const val WIDTH=MAUL_X+192
-    const val HEIGHT=PrismaAtlas.SURVEYOR_HEIGHT+104
+    const val HEIGHT=PrismaAtlas.SURVEYOR_HEIGHT+156
     const val U=1f/WIDTH
     const val V=1f/HEIGHT
     // Arcfall ends with two empty cells. Start the next pair of columns
     // on a fresh row so that every old row prefix stays byte identical.
     private fun cell(pose:TrailPose)=if(pose.slot<94)pose.slot else pose.slot+2
     fun left(pose:TrailPose)=when {
+        pose.tidehand -> 2+pose.tideStep*36
         pose.lowstep -> 1474+pose.lowStep*36
         pose.crosscut -> 802+pose.crossStep*36
         pose.silk -> 2+pose.silkStep*36
@@ -454,6 +476,7 @@ internal object TrailSheet {
         else -> PrismaAtlas.SURVEYOR_WIDTH+2+(cell(pose)/6)*72+(pose.slot%2)*36
     }
     fun top(pose:TrailPose)=2+when {
+        pose.tidehand -> PrismaAtlas.SURVEYOR_HEIGHT+104
         pose.silk || pose.crosscut || pose.lowstep -> PrismaAtlas.SURVEYOR_HEIGHT+52
         pose.slot>=116 -> PrismaAtlas.SURVEYOR_HEIGHT
         else -> (cell(pose)%6/2)*52
@@ -471,6 +494,7 @@ internal object TrailSheet {
         ShorthaftArt.bake(pixels)
         SilkcutArt.bake(pixels)
         CrosscutArt.bake(pixels)
+        TidehandArt.bake(pixels)
         val out=ByteArray(pixels.size*4)
         for(i in pixels.indices) {
             val c=pixels[i]
@@ -517,7 +541,7 @@ internal object TrailSheet {
             }
         }
         val y=p.chest
-        if(p.combat || p.alive || p.working || p.highline || p.lowstep) {
+        if(p.combat || p.alive || p.working || p.highline || p.lowstep || p.tidehand) {
             // Draw through the joints. The scarf, knee and shin move
             // independently. Ground contacts end on the original row 45.
             fun stroke(ax:Int,ay:Int,bx:Int,by:Int,art:Array<String>) {
@@ -542,7 +566,7 @@ internal object TrailSheet {
                 limb(13,28+y,arc.rearX,arc.rearY,"#hhchh#")
                 limb(arc.rearX,arc.rearY,p.heel,p.heelY-1,"#ddbd#")
                 stamp(arc.rearX-3,arc.rearY-1,rearKnee)
-                val twoHands=p.maul || p.shorthaft || p.highline || p.crosscut
+                val twoHands=p.maul || p.shorthaft || p.highline || p.crosscut || p.tidehand
                 val planted=p.buckler || p.hurt || twoHands || p.spell || p.wading || p.silk || p.lowstep
                 if((p.wading || p.lowstep) && p.heelY<44 && p.heel>p.toe)stamp(p.heel-3,p.heelY-4,raisedToe)
                 else stamp(p.heel-3,p.heelY-2,if(planted && p.heelY<44)pivot else boot)
@@ -554,6 +578,7 @@ internal object TrailSheet {
                     p==TrailPose.HIGH_TUCK_0 || p==TrailPose.HIGH_TUCK_1 ||
                     p==TrailPose.SILK_1 || p==TrailPose.SILK_2 || p==TrailPose.SILK_6 ||
                     p==TrailPose.CROSS_1 || p==TrailPose.CROSS_3 ||
+                    p==TrailPose.TIDE_3 || p==TrailPose.TIDE_8 ||
                     p==TrailPose.CAST_0 || p==TrailPose.CAST_1 || p==TrailPose.CHANNEL_2)
                     stamp(0,25+y,flyaway)
                 if(p.wading) {
@@ -592,6 +617,23 @@ internal object TrailSheet {
                 stamp(0,arc.scarfY-1,ribbon)
                 patch(8,3,18,14,8+p.headX,3+p.headY)
                 patch(8,17,4,3,8+p.headX,17+p.headY)
+                if(p.tidehand) {
+                    val bend=minOf(32,arc.backY+2)
+                    sleeve(12,20+y,14,bend)
+                    sleeve(19,21+y,arc.elbowX,arc.elbowY)
+                    patch(3,29,6,9,p.lampX,p.lampY)
+                    // The reel, cuffs and both grips stay in front of
+                    // the breastplate. Only the belt holds the lamp.
+                    repeat(2) { pass ->
+                        if(pass==1)base=TidehandArt.foreground(p)
+                        sleeve(14,bend,arc.backX,arc.backY)
+                        sleeve(arc.elbowX,arc.elbowY,27+p.handX,24+p.handY)
+                        stamp(arc.elbowX-3,arc.elbowY-2,swordCuff)
+                        stamp(arc.backX-3,arc.backY-2,gauntlet)
+                        stamp(24+p.handX,22+p.handY,knuckle)
+                    }
+                    return
+                }
                 if(p.lowstep) {
                     val hx=27+p.handX
                     val hy=24+p.handY

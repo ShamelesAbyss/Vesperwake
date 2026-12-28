@@ -238,6 +238,7 @@ if [[ $mode == classic ]]; then
   grep -Fq 'HIGHLINE_JNI_PASS seed=142 anchors=50,54 row=-3 paid=2 reel=2 payout=10 release=2 reopen=2 stale=0' thumbs.log
   grep -Fq 'SHORTHAFT_JNI_PASS seed=142 side=10,-10 hit=40,20 recovery=10 bolts=0,30,42 hp=100,98 reopen=1' thumbs.log
   grep -Fq 'LONGPOINT_JNI_PASS seed=142 counter=65,0 hits=1 patrol=2,1 recovery=10 replay=0 misses=5 priority=1 reopen=1' thumbs.log
+  grep -Fq 'TIDEHAND_JNI_PASS seed=29 bank=-288,6 float=-287,6 bite=60 moss=1 lumen=1 walk=2 stale=0 cold=2' thumbs.log
   grep -Fq 'BRINEGLASS_JNI_PASS seed=51 bank=384,8 cast=919 late=1129 deep=1189 moss=1 lumen=2 copper=2 stale=0 cold=2' thumbs.log
   grep -Fq 'NIGHTJAR_JNI_PASS seed=21 held=1 glide=1 reopen=1 steer=west fold=1 landing=1' thumbs.log
   grep -Fq 'CLOUDBREAK_JNI_PASS seed=21 foot=-64,-16 ledge=-65,-20 cold=1' thumbs.log

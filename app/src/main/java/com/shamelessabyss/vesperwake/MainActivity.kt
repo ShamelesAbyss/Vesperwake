@@ -3690,6 +3690,14 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         val stag=rootsScratch[23]==1
         val focus=rootsScratch[24];val shotX=rootsScratch[25]
         val shotY=rootsScratch[26];val shot=rootsScratch[27]
+        // Keep a live float when Market is closed. Ask for one fresh
+        // quote only while Rust has an active fishing pose on this tick.
+        val tide=when {
+            shotX !in 601..612 || shotY!=0 || shot!=0 -> null
+            page==3 -> p
+            page==0 && read(3) && rootsScratch[27] and 512!=0 -> rootsScratch.copyOf()
+            else -> null
+        }
         val cord=if(hooked && read(99) && Mooring.accepts(rootsScratch,anchorX,anchorY))
             rootsScratch.copyOf() else null
         val blight=if(wild.getOrNull(24) in 1..3 && read(100) && rootsScratch[0]==0x43524231 &&
@@ -3704,7 +3712,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             deckWindow.sample(sid,g.x,g.y,left,cols,groveKey,rootsScratch,p[2]==1,gameplayAllowed){ read(it) }
         }
         return RootsPanel(page,p,trees,if(page==2 || p[2]==1)columns(70,4) else IntArray(0),river,worn,RootsPanel.victoryMask(wild),
-            groveKey[6],groveKey[7],groveKey[8],groveKey[9],groveKey[10],groveKey[11],groveKey[12],groveKey[13],groveKey[14],groveKey[15],riding,guarding,ward,rest,hooked,anchorX,anchorY,stag,focus,shotX,shotY,shot,cord,blight,crouched,if(page==0)nearbyHint else 0,deckRows=deckRows,ford=ford)
+            groveKey[6],groveKey[7],groveKey[8],groveKey[9],groveKey[10],groveKey[11],groveKey[12],groveKey[13],groveKey[14],groveKey[15],riding,guarding,ward,rest,hooked,anchorX,anchorY,stag,focus,shotX,shotY,shot,cord,blight,crouched,if(page==0)nearbyHint else 0,deckRows=deckRows,ford=ford,tide=tide)
     }
     private var roadTarget:RoadTarget?=null
     private var roadDown:RoadTarget?=null
@@ -6168,9 +6176,18 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                         playerX,x,y,u,p.clockTicks,t,animOk)
                 }
                 p.road?.roots?.hands(vkFgBatch,mx,my,cx,cy,u,p.x,p.y,if(canAnimateField)p.clockTicks else 0L,work,groveHand)
+                val tide=p.road?.roots?.takeIf { it.tide!=null }?.let { gear ->
+                    Tidehand.pose(gear,p.grounded,canAnimateField && sceneMatchesRaster &&
+                        p.road.expedition && !p.road.duel && !p.exhausted && p.x==p.x0 &&
+                        p.progress<=0 && work==null && !groveHand && (gear.page==3 || p.guideMode==Tile.AIR) &&
+                        (p.leviathan?.recovery ?: 0)==0 && (p.leviathan?.evadeDirection ?: 0)==0 &&
+                        vkFgBatch.canFitScene(117))?.takeIf {
+                            Tidehand.visible(gear,vkTerrainIds,p.left,p.top,cols,p.x,p.y,mx,my,cx,cy,u)
+                        }
+                }
                 p.road?.manifestation(vkFgBatch,mx,my,cx,cy,u,p.x,p.y,
                     if(canAnimateField && !weatherMotionReduced)p.clockTicks else 0L,
-                    vkTerrainIds,p.left,p.top,cols)
+                    vkTerrainIds,p.left,p.top,cols,tide!=null)
                 p.road?.encode(vkFgBatch,mx,my,cx,cy,u,p.flumeDatum,if(canAnimateField) p.clockTicks else 0L)
                 // Bell Below
                 p.bell?.let { trial ->
@@ -6294,12 +6311,13 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     p.road?.expedition==true && !p.road.duel &&
                     (p.leviathan?.recovery ?: 0)==0 && (p.leviathan?.evadeDirection ?: 0)==0)
                 val bow=release?.takeIf { body.archery || body.gait || body.arcfall }
-                val pose=Arcfall.stride(body,p.x-p.x0,if(bow!=null)p.fletching?.left else null)
+                val pose=tide ?: Arcfall.stride(body,p.x-p.x0,if(bow!=null)p.fletching?.left else null)
                 val faceLeft=when {
                     work!=null -> work.left
                     bow!=null -> p.fletching?.left ?: playerFacesLeft
                     pose.spell -> SpellSpindle.facing(kit?.castWord ?: 0,p.spindle,playerFacesLeft)
                     pose.maul -> p.maulHit?.left ?: playerFacesLeft
+                    pose.tidehand -> ((kit?.tide?.get(27) ?: 0) ushr 12 and 7)<2
                     pose.lowstep && p.x!=p.x0 -> p.x<p.x0
                     pose.highline -> Highline.left(kit,p.x,playerFacesLeft)
                     pose.shorthaft || pose.silk || pose.crosscut -> (kit?.castX ?: 0)<0
@@ -6321,12 +6339,14 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     p.fletching?.burst?.draw(vkFgBatch,mx,my,cx,cy,u,p.clockTicks)
                 if(pose.highline && kit!=null)chainDrawn=Highline.chain(vkFgBatch,pose,kit,faceLeft,
                     sx,center,sy,u,playerX,playerY)
+                if(tide!=null && kit!=null)kit.drawCast(vkFgBatch,mx,my,cx,cy,u,p.x,p.y,
+                    if(weatherMotionReduced)0L else p.clockTicks,vkTerrainIds,p.left,p.top,cols,tide,sx,sy)
                 val beforeHero=vkFgBatch.count
                 vkFgBatch.surveyor(sFrame,sx,sy,u,faceLeft,pose)
                 if(BuildConfig.DEBUG && vkFgBatch.count>beforeHero)heroSlot=pose.slot
-                val holding=kit!=null && kit.worn!=0 && !kit.dead &&
+                val holding=kit!=null && (kit.worn!=0 || pose.tidehand) && !kit.dead &&
                     kit.outfit(vkFgBatch,sx,sy,u,faceLeft,sFrame,
-                        p.progress>0 || groveHand || p.guideMode!=Tile.AIR,
+                        p.progress>0 || groveHand || (p.guideMode!=Tile.AIR && !pose.tidehand),
                         p.road?.wild,canAnimateField,pose,
                         p.leviathan?.takeIf {
                             (p.grounded || pose.airborne) && !kit.riding && !kit.hooked && kit.guarding==0 && it.evadeDirection==0
@@ -6351,7 +6371,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 if(!drawnTool && work?.axe==true) {
                     WorkToolArt.hatchet(vkFgBatch,sx+(if(faceLeft)-1f else 1f)*(11.5f+pose.handX)*u/32f,
                         sy+(.5f+pose.handY)*u/32f,u,faceLeft,work.upgraded)
-                } else if(!drawnTool && !groveAxe && !holding && !pose.rope && !pose.combat && !pose.lowstep &&
+                } else if(!drawnTool && !groveAxe && !holding && !pose.rope && !pose.combat && !pose.lowstep && !pose.tidehand &&
                     p.guideMode==Tile.AIR && vkFgBatch.canFitScene(1)) Lanternfen.pick(vkFgBatch,
                     sx+u*(if(faceLeft)-pose.handX else pose.handX)/32f,
                     sy+u*(if(pose.alive)pose.handY else pose.chest)/32f,u,faceLeft,

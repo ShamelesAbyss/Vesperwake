@@ -48,6 +48,9 @@ impl VesperWorld {
                 }
             }
         }
+        if out[25..28] == [0; 3] {
+            out[25] = self.rod_pose();
+        }
         out[16] = if a.riding { 1 } else if a.crouched { 2 } else { 0 };
         out[17] = i32::from(a.guard);
         out[18] = i32::from(a.ward);

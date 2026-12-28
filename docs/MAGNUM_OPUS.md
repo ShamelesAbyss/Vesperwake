@@ -1,5 +1,11 @@
 # Magnum Opus · field journal
 
+## 28 December · The pull on the line
+
+[Tidehand](../release/v0.0.65.md) reads an accepted cast. Follow [the pearl tip](horizon/tidehand.png) as the line goes taut. The first drawing test produced a thick staircase from the shoulder to the water. The line now follows the tip through up to 48 fine segments with a bounded fallback. The real Tiny 29 replay earned the lamp from one catch and took the second in its light.
+
+Lowstep passed 767 Rust checks, 15 extended checks, 22 interface tests and strict Clippy. Crosscut and Lacewing passed 116 Android build tasks each. All eight flower accents were retested through twelve versions of the atlas, including the three older rows, larger weapons and the new fishing row.
+
 ## 28 December · A palm on the stone
 
 [Lowstep](../release/v0.0.64.md) uses the Hero’s interpolated position. One tile takes eight drawings even when the player inches toward a ledge. The lamp moves with the belt and both hands can reach the ground. [Compare the twelve poses](horizon/lowstep.png).

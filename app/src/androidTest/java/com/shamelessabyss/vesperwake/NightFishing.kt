@@ -208,6 +208,22 @@ internal class NightFishing(
             prompt("Reel +1 Lumen")
             check(frame().moss == 2 - index)
             if (index == 0) {
+                // Require two distinct live pulls after the bite. Neither the
+                // cast receipt nor a static idle frame proves that the armed
+                // Hero has handed control to the rod.
+                var first:DrawnPrisma?=null
+                var next:DrawnPrisma?=null
+                until("two different rod poses while the float is down") {
+                    val p=frame()
+                    if(!p.grounded || p.nativeSeed!=12L || p.moss!=2 ||
+                        p.heroSlot !in 192..195)return@until false
+                    val a=first
+                    if(a==null)first=p
+                    else if(p.tick>a.tick && p.heroSlot!=a.heroSlot && p.x==a.x)next=p
+                    next!=null
+                }
+                report("TIDEHAND_DRAW_PASS seed=12 first="+checkNotNull(first).heroSlot+
+                    " next="+checkNotNull(next).heroSlot)
                 photo("bite-$stage")
                 tap(action)
             } else {
@@ -226,6 +242,7 @@ internal class NightFishing(
                 text("1B  25C")
             }
             until("accepted $action") { frame().moss == 1 - index && frame().lumen == 1 }
+            until("stow rod after taking the catch") { frame().heroSlot !in 184..195 }
             report("accepted $action")
             text("Fishing bank")
             advance(9)

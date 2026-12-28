@@ -50,6 +50,7 @@ pub(super) struct Line {
     bank: Point,
     float: Point,
     lit: bool,
+    cast: i64,
     bite: i64,
     end: i64,
 }
@@ -127,6 +128,24 @@ impl VesperWorld {
             sea
         } else {
             0
+        }
+    }
+
+    /// A transient pose on the existing idle action channel. The live
+    /// Market quote still owns the float position, bite, expiry and catch.
+    pub(crate) fn rod_pose(&self) -> i32 {
+        let Some(line) = self.roots.hearth.line else { return 0 };
+        let t = self.clock_ticks;
+        if t < line.cast || t >= line.end || self.wild.hunt.is_some()
+            || self.catch_site() != Some((line.bank, line.float))
+        {
+            return 0;
+        }
+        if t >= line.bite {
+            609 + ((t - line.bite) / 4 % 4) as i32
+        } else {
+            let beat = (t - line.cast) / 4;
+            if beat < 4 { 601 + beat as i32 } else { 605 + (beat % 4) as i32 }
         }
     }
 
@@ -244,6 +263,7 @@ impl VesperWorld {
                     bank,
                     float,
                     lit,
+                    cast: self.clock_ticks,
                     bite: self.clock_ticks.saturating_add(lead),
                     end: self.clock_ticks.saturating_add(delay + BITE_WINDOW),
                 });

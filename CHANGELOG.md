@@ -1,5 +1,11 @@
 # Changelog
 
+## In development · [Tidehand 0.0.65](release/v0.0.65.md)
+
+- Follow a cast from the shoulder to the water. The Hero shifts weight and braces when the float dips.
+- See the line while standing on the bank after closing Market. Walk off the bank to cancel.
+- Keep the existing catch window and stow gear for the twelve rod poses. The drawing follows the live fishing offer.
+
 ## In development · [Lowstep 0.0.64](release/v0.0.64.md)
 
 - Crouch and edge along a ledge with a hand on the floor. The coat, lamp and slung gear follow the turn.
