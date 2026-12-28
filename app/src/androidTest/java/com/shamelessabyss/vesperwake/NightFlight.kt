@@ -250,7 +250,8 @@ internal class NightFlight(private val test: Instrumentation, private val nightj
                         crest.compareAndSet(null,p)
                     }
                     if(rising!=null && p.tick>rising.tick && shown(ReliquaryCue.FOLD)) {
-                        fold.compareAndSet(null,p)
+                        // The first Fold acknowledgement may still show Jump.
+                        if(p.heroSlot in 42..45)fold.compareAndSet(null,p)
                         if(p.tick>=rising.tick+32 && p.y<ground-.65)slow.compareAndSet(null,p)
                         val a=slow.get()
                         if(a!=null && p.tick>=a.tick+6)later.compareAndSet(null,p)
@@ -270,17 +271,28 @@ internal class NightFlight(private val test: Instrumentation, private val nightj
             check(glideOffered.await(15, TimeUnit.SECONDS)) { "Timed out waiting for Glide offered at tick ${pose.get()?.tick}" }
             return checkNotNull(rise.get())
         }
-        fun opening()=frame("Fold offered",fold)
-        // If the emulator has already landed, waiting 15 seconds for a
-        // nonexistent Fold cannot prove anything. An unobserved opening
-        // contributes no samples. A retry must earn the entire arc again.
-        fun compactOpening(rising:DrawnPrisma):DrawnPrisma? {
-            val p=await("Fold or compact landing after Glide") {
+        // Wait for the actual open-wing slot before the compositor readback.
+        // A late offer that has already landed supplies no evidence.
+        fun sailOrLanding(rising:DrawnPrisma):DrawnPrisma? {
+            val p=await("open sail or landing after Glide") {
                 fold.get()!=null || (it.grounded && it.tick>rising.tick)
             }
-            val open=fold.get()
-            if(open==null)report("compact landing before Fold / rise="+rising.tick,p)
-            return open
+            if(!p.grounded)return checkNotNull(fold.get())
+            report("landing before sail capture / rise="+rising.tick,p)
+            return null
+        }
+
+        // Stay on the same column until the first admissible frame. Once
+        // steering starts this attempt must pass all checks, without a retry.
+        fun readyToSteer():Boolean {
+            val first=checkNotNull(fold.get())
+            val p=await("first descent sample or landing") {
+                (!it.grounded && it.y<ground-.65 && it.heroSlot in 42..45 && slow.get()!=null) ||
+                    (it.grounded && it.tick>first.tick)
+            }
+            if(!p.grounded)return true
+            report("landed before steering / fold="+first.tick+" first="+slow.get()?.tick,p)
+            return false
         }
         fun clearance()=frame("Kilnwing east arrow",crest)
         // A cold compact guest can expose Glide for the first time very
@@ -437,38 +449,41 @@ internal class NightFlight(private val test: Instrumentation, private val nightj
         // enough for an ordinary jump to land on software Vulkan.
         val x = area.left + area.width() * .19f
         val y = area.top + area.height() * .80f
-        val attempts=if(cold)3 else 1
+        val attempts=3
         for(attempt in 1..attempts) {
             var witnessed=false
             touch().use { fingers ->
                 fingers.down(2, x, y)
-                fun jumpContact() {
-                    fingers.down(9, hit.exactCenterX(), hit.exactCenterY())
-                    fingers.up(9)
-                }
                 report("grounded / stick held / tap Jump")
                 FlightTrace(start.y).use flight@ { trace ->
                     // Let the software compositor finish the preceding screenshot.
                     // Wake on live cues; only the test thread ever injects input.
                     trace.readyToJump()
                     val begin = SystemClock.uptimeMillis()
-                    jumpContact()
+                    fingers.down(9, hit.exactCenterX(), hit.exactCenterY())
+                    fingers.up(9)
                     val rising = trace.rising()
                     val gap = SystemClock.uptimeMillis() - begin
-                    jumpContact()
-                    report("second contact issued after ${gap}ms / attempt=$attempt",rising)
-                    val open = if(cold)trace.compactOpening(rising) ?: return@flight else trace.opening()
-                    report("Glide at ${rising.tick} / second tap after ${gap}ms / Fold at ${open.tick}")
-                    if (!cold) {
-                        fingers.move(2 to (x - radius * .50f to y))
-                        await("west in flight") { it.x <= start.x - .66 && !it.grounded }
-                        fingers.move(2 to (x to y))
-                        report("steered west in flight")
+                    // Jump fires on DOWN. Leave the stick centered, get the
+                    // sail immediately and defer all disk I/O until braking.
+                    fingers.down(9, hit.exactCenterX(), hit.exactCenterY())
+                    val open = trace.sailOrLanding(rising)
+                    if (open == null) {
+                        fingers.up(9)
+                        return@flight
                     }
-                    // Take the screen while the wings are open. PNG encoding
-                    // and input acknowledgements do not stop the frame witness.
-                    val screen=checkNotNull(ui.takeScreenshot())
+                    val screen = try { checkNotNull(ui.takeScreenshot()) } finally { fingers.up(9) }
                     try {
+                        var west: DrawnPrisma? = null
+                        if (!cold) {
+                            if (!trace.readyToSteer()) return@flight
+                            fingers.move(2 to (x - radius to y))
+                            west = await("west in flight") { it.x <= start.x - .66 && !it.grounded }
+                            fingers.move(2 to (x to y))
+                        }
+                        report("second contact issued after ${gap}ms / attempt=$attempt",rising)
+                        report("Glide at ${rising.tick} / second tap after ${gap}ms / Fold at ${open.tick}",open)
+                        if (west != null) report("steered west in flight",west)
                         if(!cold || trace.completeDescent()) {
                             trace.verify()
                             image(if(cold)"return-flight" else "flight",screen)
@@ -481,12 +496,12 @@ internal class NightFlight(private val test: Instrumentation, private val nightj
                 fingers.up(2)
             }
             if(witnessed)break
-            val rest=await("compact roost after missed samples") { it.grounded && cue(ReliquaryCue.NONE) }
+            val rest=await("unchanged roost after missed samples") { it.grounded && cue(ReliquaryCue.NONE) }
             check(attempt<attempts && rest.nativeSeed==start.nativeSeed &&
                 abs(rest.x-start.x)<.05 && abs(rest.y-start.y)<.085 &&
                 rest.stone==start.stone && rest.lumen==start.lumen &&
                 rest.moss==start.moss && rest.earth==start.earth) {
-                "No complete compact glide from the unchanged roost in $attempt attempts"
+                "No complete glide from the unchanged roost in $attempt attempts"
             }
         }
         val end = await("Moonfir landing") { it.grounded && cue(ReliquaryCue.NONE) }
