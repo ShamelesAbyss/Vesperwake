@@ -816,11 +816,12 @@ internal class NightWalk(
                     p.tick>=first+12 && p.nativeSeed==142L && p.grounded && p.velvetDrawn &&
                         abs(p.x+18.4)<.04 && abs(p.y+.72-44)<.08 && p.lumen==0 && p.stone==8
                 }
-                log("VELVETDEEP_DRAW_PASS seed=142 host=-19,44 lamp=-18,43")
+                val velvet="VELVETDEEP_DRAW_PASS seed=142 host=-19,44 lamp=-18,43"
+                log(velvet)
                 val evidence=LacewingPixels(test,field,drawn,folder,stamp)
                 log(evidence.visit { log("image $it") })
                 val harvest=ShearlightJourney(test,field,drawn,::log).verify()
-                return "$harvest\nLACEWING_DRAW_PASS seed=142 hosts=-22,-19 lamp=-18,43"
+                return "$velvet\n$harvest\nLACEWING_DRAW_PASS seed=142 hosts=-22,-19 lamp=-18,43"
             }
             if(whale) {
                 val first=checkNotNull(drawn.get()).tick
