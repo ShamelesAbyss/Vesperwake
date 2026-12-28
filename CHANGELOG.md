@@ -8,7 +8,9 @@
 - See your own Hero breathe, glance, walk, run, glide and dive in 36 new poses. Boots follow distance traveled, and the weapon and lamp move with the hands.
 - Replay populated saves from Nightjar and Swoop as part of engine regression testing.
 
-## In development · [Swoop 0.0.45](release/v0.0.45.md)
+## [Swoop 0.0.45](release/v0.0.45.md)
+
+Stable [signed ARM64 release](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.45) with an in-place upgrade from Nightjar verified on Android 14.
 
 - Interrupt one warning from a glide with a light weapon. Look for a copper quill on Attack, gold feathers and a directional echo.
 - Steer toward the gold chevron as a glide clears a cliff. Follow the locked hunter through the dive. The rim respects cover, distance and the hunter’s timing.

@@ -24,6 +24,12 @@ The first wall taught us to start on the lamp. From the far side of the site, th
 
 The first desktop JNI run earned the materials, built the tower at 37 on Tiny 21 and reopened on the parapet at 38. The expanded Rust tests cover both directions, staggered walls up to six stones, a seventh stone that closes the flue, blocked landings, loss of the roost and reclamation. MSVC exercised 3,840 firebird draws with a peak of 64 quads. The six-panel strip is a native host render. Both control tests passed on the Android 14 host. Next comes a third disposable River slot to fly the tower on Android and compare both neighboring saves after a display change.
 
+## Swoop is live · [0.0.45](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.45)
+
+[Download and routes](../release/v0.0.45.md) · [Source](https://github.com/ShamelesAbyss/Vesperwake/commit/2266f1141f08f1572b486460ca282f6fa9e9d2da) · [Signed upgrade](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52280203823) · [Android flight](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52275382129)
+
+The public APK and Drive copy matched the protected package. The signed upgrade checked 37 stages. Separate populated desktop saves retained the Moonfir discovery, lamp, planted fir and spear. The next [Kilnwing branch](https://github.com/ShamelesAbyss/Vesperwake/tree/astra/magnum-opus-kilnwing) carries those saves into a player-built wind column. Its firebird, paid construction and timing checks passed on the host. The new touch flight and third-slot restart still need Android qualification.
+
 ## Swoop · candidate [0.0.45](../release/v0.0.45.md)
 
 [Play Nightjar](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.44) · [Swoop branch](https://github.com/ShamelesAbyss/Vesperwake/tree/astra/magnum-opus-swoop) · [Quarry and cliffs](horizon.md#reading-the-lip)
