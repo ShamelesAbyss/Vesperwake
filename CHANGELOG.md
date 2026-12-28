@@ -1,5 +1,9 @@
 # Changelog
 
+## In development · [Lastwick 0.0.74](release/v0.0.74.md)
+
+The Hero falls at zero health and can rise after an accepted Standard respawn. The successor in Permanent Death arrives separately. The equipped pack follows the fall and a stopped world no longer leaves a pick suspended in the air.
+
 ## In development · [Plumbline 0.0.73](release/v0.0.73.md)
 
 - Follow three guild inscriptions through a shaft you excavate. The marks count the open, dry descent and respond to construction.

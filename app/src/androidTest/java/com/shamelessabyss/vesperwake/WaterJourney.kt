@@ -1016,11 +1016,45 @@ internal class WaterJourney(
                     val successor=args.getString("oath")=="on"
                     val resume=if(successor)"New scout" else "Respawn"
                     prompt(resume,22000)
+                    // Rust stops the world clock at zero HP. Wait for a
+                    // second presented frame, not for another game tick.
+                    until(7000,"settled Lastwick pose"){frame().heroSlot==227}
+                    val fallen=frame()
+                    check(fallen.heroSlot==227)
+                    until(7000,"fallen Hero held on the same tick"){
+                        val p=frame()
+                        p!==fallen && p.heroSlot==227 && p.tick==fallen.tick &&
+                            p.x==fallen.x && p.y==fallen.y && p.nativeSeed==fallen.nativeSeed
+                    }
                     photo("death")
                     check(labels().none {it.label==if(successor)"Respawn" else "New scout"})
+                    check(frame().let { it.tick==fallen.tick && it.heroSlot==227 })
                     tap(prompt(resume))
-                    until(7000,"home after death"){abs(frame().x-.5)<.7 && frame().grounded}
+                    // A slow compositor can skip the short rising sequence.
+                    // Always require a drawn live Hero after recovery.
+                    var rise:Int?=null
+                    fun standingAtHome(p:DrawnPrisma)=
+                        p.nativeSeed==fallen.nativeSeed && p.grounded && abs(p.x-.5)<.7 &&
+                            (p.heroSlot==TrailPose.NORMAL.slot || p.heroSlot in 12..17 || p.heroSlot in 216..221)
+                    until(7000,"home after death"){
+                        val p=frame()
+                        if(p.heroSlot in 228..233)rise=p.heroSlot
+                        abs(p.x-.5)<.7 && p.grounded && p.tick>fallen.tick
+                    }
+                    val landing=frame().tick
+                    until(7000,"ordinary Hero after $resume"){
+                        val p=frame()
+                        if(p.heroSlot in 228..233)rise=p.heroSlot
+                        p.tick>landing && standingAtHome(p) &&
+                            labels().none { it.label=="Respawn" || it.label=="New scout" }
+                    }
                     photo("home")
+                    val home=frame()
+                    check(home.tick>landing && standingAtHome(home))
+                    val proof="LASTWICK_DRAW_PASS seed=${home.nativeSeed} fallen=${fallen.heroSlot} " +
+                        "action=$resume rise=${rise ?: "unobserved"} home=${home.heroSlot} ticks=${fallen.tick},${home.tick}"
+                    log(proof)
+                    test.sendStatus(1,Bundle().apply { putString("stage",proof) })
                 }
             }
             "recover"->{

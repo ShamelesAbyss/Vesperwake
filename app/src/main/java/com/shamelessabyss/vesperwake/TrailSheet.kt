@@ -333,8 +333,26 @@ internal enum class TrailPose(
     TALLOW_2(218,-2, 1,1, 11,21,44,44, 0,22, ArcCut(14,36,23,36, 1,-1,26,14,23)),
     TALLOW_3(219,-3,-1,0, 11,21,44,44, 0,17, ArcCut(13,36,22,36, 0,-1,25,19,23)),
     TALLOW_4(220,-3,-2,-1,11,21,44,44, 0,13, ArcCut(12,35,22,36, 0,-2,24,22,22)),
-    TALLOW_5(221,-2,-1,0, 11,21,44,44, 0,14, ArcCut(13,36,22,36, 1,-1,25,23,23));
+    TALLOW_5(221,-2,-1,0, 11,21,44,44, 0,14, ArcCut(13,36,22,36, 1,-1,25,23,23)),
 
+    // Lastwick. The unarmed palm breaks the fall. The cage reaches the
+    // floor before the chin. On return the near knee bears the first lift.
+    LASTWICK_0 (222,-4, 0, 1,10,22,44,39, 1,24, ArcCut(12,36,22,32, -2,-8,21,24,22)),
+    LASTWICK_1 (223,-2, 4, 4, 9,24,44,44, 0,28, ArcCut(12,38,22,35,  0, 1,28,19,22)),
+    LASTWICK_2 (224, 1,10, 8, 6,24,42,44, 0,34, ArcCut(13,42,24,35,  1,10,33,17,23)),
+    LASTWICK_3 (225, 4,16,12, 4,22,44,44, 1,37, ArcCut(13,42,21,38,  1,19,36,21,25)),
+    LASTWICK_4 (226, 6,22,13, 4,16,44,44, 3,37, ArcCut(11,42,17,42,  0,19,41,27,22)),
+    LASTWICK_5 (227, 6,28,14, 3,13,44,44, 5,37, ArcCut(10,42,16,42, -3,19,42,36,17)),
+
+    LASTWICK_6 (228, 5,20,13, 4,19,44,44, 4,37, ArcCut(12,42,20,38, -1,19,40,30,21)),
+    LASTWICK_7 (229, 2,14,11, 5,23,44,44, 1,34, ArcCut(13,42,23,35,  1,19,36,31,26)),
+    LASTWICK_8 (230, 1,10, 8, 6,24,42,44, 0,28, ArcCut(13,42,23,33, -3, 8,33,32,21)),
+    LASTWICK_9 (231,-1, 6, 5, 7,23,41,44, 1,22, ArcCut(12,38,23,34, -5, 5,28,30,20)),
+    LASTWICK_10(232,-2, 1, 1, 9,22,44,44, 0,20, ArcCut(12,36,22,36, -6,-3,25,27,22)),
+    LASTWICK_11(233, 0, 0, 0,11,21,44,44, 2,27, ArcCut(12,35,21,35, -1, 3,26,24,22));
+
+    val lastwick get()=slot in 222..233
+    val lastStep get()=if(lastwick)slot-222 else -1
     val tallow get()=slot in 216..221
 
     val archery get()=slot in 66..83
@@ -509,14 +527,16 @@ internal enum class TrailPose(
 internal object TrailSheet {
     const val MAUL_X=PrismaAtlas.SURVEYOR_WIDTH+1440
     const val WIDTH=MAUL_X+192
-    const val HEIGHT=PrismaAtlas.SURVEYOR_HEIGHT+156
+    // Append one row without moving a single existing texel.
+    const val HEIGHT=PrismaAtlas.SURVEYOR_HEIGHT+208
     const val U=1f/WIDTH
     const val V=1f/HEIGHT
     // Arcfall ends with two empty cells. Start the next pair of columns
     // on a fresh row so that every old row prefix stays byte identical.
     private fun cell(pose:TrailPose)=if(pose.slot<94)pose.slot else pose.slot+2
     fun left(pose:TrailPose)=when {
-        // Fill the six vacant cells. Keep every existing UV and page size.
+        pose.lastwick -> 2+pose.lastStep*36
+        // Tallow fills six vacancies on the earlier rows.
         pose.slot in 216..217 -> 1406+(pose.slot-216)*36
         pose.slot in 218..219 -> 1694+(pose.slot-218)*36
         pose.tallow -> 1922
@@ -532,6 +552,7 @@ internal object TrailSheet {
         else -> PrismaAtlas.SURVEYOR_WIDTH+2+(cell(pose)/6)*72+(pose.slot%2)*36
     }
     fun top(pose:TrailPose)=2+when {
+        pose.lastwick -> 312
         pose.slot in 216..219 -> 104
         pose==TrailPose.TALLOW_4 -> 156
         pose.tallow || pose.tidehand || pose.pivot || pose.recurve -> PrismaAtlas.SURVEYOR_HEIGHT+104
@@ -599,7 +620,7 @@ internal object TrailSheet {
             }
         }
         val y=p.chest
-        if(p.combat || p.alive || p.working || p.highline || p.lowstep || p.tidehand) {
+        if(p.combat || p.alive || p.working || p.highline || p.lowstep || p.tidehand || p.lastwick) {
             // Draw through the joints. The scarf, knee and shin move
             // independently. Ground contacts end on the original row 45.
             fun stroke(ax:Int,ay:Int,bx:Int,by:Int,art:Array<String>) {
@@ -618,6 +639,57 @@ internal object TrailSheet {
                 fun sleeve(ax:Int,ay:Int,bx:Int,by:Int) {
                     if(kotlin.math.abs(bx-ax)>=kotlin.math.abs(by-ay))stroke(ax,ay,bx,by,lining)
                     else limb(ax,ay,bx,by,"#hccl#")
+                }
+                if(p.lastwick) {
+                    val i=p.lastStep
+                    val hx=27+p.handX
+                    val hy=24+p.handY
+                    // A grounded leg folds underneath the hem. Lay a
+                    // horizontal shin with the same weight as a vertical one.
+                    fun shin(kx:Int,ky:Int,foot:Int,sole:Int) {
+                        if(kotlin.math.abs(foot-kx)>kotlin.math.abs(sole-ky))
+                            stroke(kx,ky,foot,sole-1,foldedShin)
+                        else limb(kx,ky,foot,sole-1,"#ddbd#")
+                        stamp(foot-3,sole-2,if(sole<44)pivot else boot)
+                    }
+                    val neck=12+p.headX
+                    val collar=17+p.headY
+                    limb(13,27+y,arc.rearX,arc.rearY,"#hhchh#")
+                    shin(arc.rearX,arc.rearY,p.heel,p.heelY)
+                    stamp(arc.rearX-3,arc.rearY-1,rearKnee)
+                    sleeve(11,20+y,7,21+y)
+                    sleeve(7,21+y,p.lampX+3,p.lampY-1)
+                    if(i in 3..7)stamp(2,32,fold)
+                    else stamp(5,24+y,skirt)
+                    patch(8,17,17,7,8,17+y)
+                    patch(10,24,14,4,10,24+y)
+                    limb(19,28+y,arc.leadX,arc.leadY,"#hhcccl#")
+                    shin(arc.leadX,arc.leadY,p.toe,p.toeY)
+                    stamp(arc.leadX-3,arc.leadY-2,leadKnee)
+                    // The loose end overtakes the shoulder, then pools
+                    // beside the wick. Draw the face in front on the fold.
+                    val bend=(arc.scarfY+collar)/2-2
+                    sleeve(neck,minOf(42,collar),9,bend)
+                    sleeve(9,bend,4,arc.scarfY)
+                    stamp(0,arc.scarfY-2,ribbon)
+                    limb(16,19+y,16+p.headX,minOf(41,collar),"#dhccld#")
+                    fun face()=patch(8,3,18,14,8+p.headX,3+p.headY)
+                    if(i !in 4..6)face()
+                    sleeve(19,21+y,arc.elbowX,arc.elbowY)
+                    sleeve(arc.elbowX,arc.elbowY,hx,hy)
+                    stamp(arc.elbowX-3,arc.elbowY-2,swordCuff)
+                    if(i in 4..6)face()
+                    val palm=when(i) {
+                        0,1 -> openPalm
+                        2,3,4,6,7 -> lowPalm
+                        5 -> slackPalm
+                        8,9 -> gauntlet
+                        else -> knuckle
+                    }
+                    stamp(hx-3,hy-2,palm)
+                    stamp(p.lampX,p.lampY-3,wrist)
+                    patch(3,29,6,9,p.lampX,p.lampY)
+                    return
                 }
                 // Keep the rear knee behind the coat. The lifted front
                 // boot crosses the hem, then reaches out to catch the fall.
@@ -1025,6 +1097,14 @@ internal object TrailSheet {
         "#cc##hhhccllllcchhhhh#",
         "###.##hhhhhhcccc####",
         ".....###########"
+    )
+    private val foldedShin=arrayOf("#","d","b","d","#")
+    private val slackPalm=arrayOf(
+        ".......",
+        ".####..",
+        "#mggr##",
+        "#rrggg#",
+        ".######"
     )
     private val lining=arrayOf("#","l","c","h","#")
     private val nearRing=arrayOf(

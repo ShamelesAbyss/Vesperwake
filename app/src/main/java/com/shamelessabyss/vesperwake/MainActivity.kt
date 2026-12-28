@@ -2421,7 +2421,7 @@ private data class Frame(val seed:Long,val flumeDatum:Int,val area: Area, val le
                          val leviathan:LeviathanScene?=null,val fires:WayfirePage?=null,val vault:VaultSign?=null,val seamNote:SeamNote?=null,val hoistWork:Int=0,
                          val spearHit:Longpoint?=null,val toolWork:WorkStroke?=null,
                          val fletching:Fletching?=null,val hurtAge:Int=GuardMotion.QUIET,
-                         val maulHit:AnvilStroke?=null,val spindle:SpellSpindle?=null)
+                         val maulHit:AnvilStroke?=null,val spindle:SpellSpindle?=null,val lastwick:Lastwick?=null)
 
 internal fun expeditionPreferences(context: Context) =
     context.getSharedPreferences("vesper_worlds_v1", Context.MODE_PRIVATE)
@@ -4392,6 +4392,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         if (now - time < PERIOD && !gate.open) return
         time = max(time, now - PERIOD*4)
         var x0 = g.x; var y0 = g.y; var changed = false
+        var returnedHome=false
         val tickBefore=g.clockTicks
         while (now - time >= PERIOD) {
             if(!active || viewportGate!==viewport || menuGate!==gate || gate.open || !vulkanSurfaceAttached || !vulkanProvenCurrentEpoch) { time=0L; break }
@@ -4622,6 +4623,9 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     !encounter.isExhausted && atPlayerCamera() && rustBellSite==null && allowSave &&
                     nativeWorldRuntime?.waterRoad(action.session,rev,verb,tap.rune,roadBuffer)==1) {
                     changed=true
+                    // Only a confirmed Respawn can raise the fallen Hero.
+                    // A Permanent Death successor (168) arrives independently.
+                    if(verb==160 && action.roots?.dead==true)returnedHome=true
                     if(verb==124 && action.roots?.page==1)
                         lastWork=WorkStroke.chop(action.session,tap.generation,buildModeRevision,g.clockTicks,g.x,action.roots.p)
                     if(action.verb==33 || action.verb==46 || action.verb==48 || action.expedition) g.syncFromNativeSnapshot()
@@ -5454,6 +5458,17 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             }
         }
         val prior=latest
+        val wick=if(road?.expedition==true && road.scenery!=null)Lastwick.next(
+            prior?.lastwick,prior!=null && road.session==prior.road?.session &&
+                prior.wildlifeLifecycle==motionLifecycle && prior.wildlifeViewport==viewport.revision &&
+                prior.wildlifeMenu==gate.revision && !gate.open && !reduceAmbientMotion &&
+                classicOverride==null && prior.classicOverride==null,
+            prior?.road?.scenery?.dead,road.scenery.dead,returnedHome,
+            Tallow.quiet(aimed) && (returnedHome || prior!=null && prior.x==g.x && prior.y==g.y) &&
+                road.scenery.guarding==0 && road.scenery.castWord==0 && !road.scenery.crouched &&
+                !road.scenery.riding && !road.scenery.hooked && miningFraction<=0f &&
+                (leviathan?.recovery ?: 0)==0 && (leviathan?.evadeDirection ?: 0)==0,
+            System.nanoTime()) else null
         val hurtAge=if(road?.expedition==true && prior!=null && road.session==prior.road?.session &&
             prior.wildlifeLifecycle==motionLifecycle && prior.wildlifeViewport==viewport.revision &&
             prior.wildlifeMenu==gate.revision && !gate.open)
@@ -5482,7 +5497,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 road?.scenery?.worn ?: 0) &&
                 (!it.heelstrike || road?.scenery?.castX==700+(leviathan?.recovery ?: 0)) },
             lastChannel?.takeIf { it.current(nativeWorldSessionId,g.clockTicks,g.terrainEpoch,leviathan,
-                road?.scenery) })
+                road?.scenery) },wick)
         cursor.patrol?.let { prior -> cursor.follow(prior,latest?.trackPatrol(prior)) }
         // Publish the requested pose before doing any speculative work.
         // On a spare simulation pulse, warm a bounded part of the leading
@@ -6347,8 +6362,15 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     !settling && !groveHand && work==null && release==null && !fieldArmed &&
                     p.guideMode==Tile.AIR && mode==Tile.AIR && armedCamp==null &&
                     Tallow.quiet(controls) && atPlayerCamera())
-                val pose=tide ?: Arcfall.stride(quiet,p.x-p.x0,if(bow!=null)p.fletching?.left else null)
+                val fallen=kit?.dead==true && p.road?.expedition==true
+                val wickStep=if(fallen || p.lastwick!=null)Lastwick.frame(p.lastwick,fallen,
+                    canAnimateField && sceneMatchesRaster,Tallow.quiet(controls) && work==null &&
+                        !groveHand && p.progress<=0 && !p.exhausted && mode==Tile.AIR &&
+                        release==null && tide==null && p.guideMode==Tile.AIR,System.nanoTime()) else -1
+                val pose=if(wickStep>=0)TrailPose.entries[TrailPose.LASTWICK_0.ordinal+wickStep]
+                    else tide ?: Arcfall.stride(quiet,p.x-p.x0,if(bow!=null)p.fletching?.left else null)
                 val faceLeft=when {
+                    pose.lastwick -> playerFacesLeft
                     work!=null -> work.left
                     bow!=null -> p.fletching?.left ?: playerFacesLeft
                     pose.spell -> SpellSpindle.facing(kit?.castWord ?: 0,p.spindle,playerFacesLeft)
@@ -6371,20 +6393,20 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     TrailPose.plantedY(center,originY,u,p.y-p.top,sFrame) else center
                 if(spear && canAnimateField && sceneMatchesRaster && p.spearHit!=null)
                     p.spearHit.mark(vkFgBatch,mx,my,cx,cy,u,p.leviathan?.recovery ?: 0)
-                if(maul && !weatherMotionReduced)
+                if(!pose.lastwick && maul && !weatherMotionReduced)
                     p.maulHit?.wave(vkFgBatch,mx,my,cx,cy,u,p.leviathan?.recovery ?: 0)
-                if(bow!=null && !weatherMotionReduced)
+                if(!pose.lastwick && bow!=null && !weatherMotionReduced)
                     p.fletching?.burst?.draw(vkFgBatch,mx,my,cx,cy,u,p.clockTicks)
                 if(pose.highline && kit!=null)chainDrawn=Highline.chain(vkFgBatch,pose,kit,faceLeft,
                     sx,center,sy,u,playerX,playerY)
-                if(tide!=null && kit!=null)kit.drawCast(vkFgBatch,mx,my,cx,cy,u,p.x,p.y,
+                if(!pose.lastwick && tide!=null && kit!=null)kit.drawCast(vkFgBatch,mx,my,cx,cy,u,p.x,p.y,
                     if(weatherMotionReduced)0L else p.clockTicks,vkTerrainIds,p.left,p.top,cols,tide,sx,sy)
                 if(BuildConfig.NIGHTFALL && passHud && p.road?.duel==true)
                     castDrawn=Corolla.behind(vkFgBatch,kit,sx,center,u,playerX,playerY)
                 val beforeHero=vkFgBatch.count
                 vkFgBatch.surveyor(sFrame,sx,sy,u,faceLeft,pose)
                 if(BuildConfig.DEBUG && vkFgBatch.count>beforeHero)heroSlot=pose.slot
-                val holding=kit!=null && (kit.worn!=0 || pose.tidehand) && !kit.dead &&
+                val holding=kit!=null && (kit.worn!=0 || pose.tidehand) && (!kit.dead || pose.lastwick) &&
                     kit.outfit(vkFgBatch,sx,sy,u,faceLeft,sFrame,
                         p.progress>0 || groveHand || (p.guideMode!=Tile.AIR && !pose.tidehand),
                         p.road?.wild,canAnimateField,pose,
@@ -6410,10 +6432,10 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     sx+(if(faceLeft)-1f else 1f)*(11.5f+pose.handX)*u/32f,
                     sy+(.5f+pose.handY)*u/32f,u,faceLeft,pose.toolStep,work.axe,work.upgraded)
                 val groveAxe=work==null && groveHand && (p.road?.roots?.p?.get(9) ?: 0)>0
-                if(!drawnTool && work?.axe==true) {
+                if(!pose.lastwick && !drawnTool && work?.axe==true) {
                     WorkToolArt.hatchet(vkFgBatch,sx+(if(faceLeft)-1f else 1f)*(11.5f+pose.handX)*u/32f,
                         sy+(.5f+pose.handY)*u/32f,u,faceLeft,work.upgraded)
-                } else if(!drawnTool && !groveAxe && !holding && !pose.rope && !pose.combat && !pose.lowstep && !pose.tidehand &&
+                } else if(!pose.lastwick && !drawnTool && !groveAxe && !holding && !pose.rope && !pose.combat && !pose.lowstep && !pose.tidehand &&
                     p.guideMode==Tile.AIR && vkFgBatch.canFitScene(1)) Lanternfen.pick(vkFgBatch,
                     sx+u*(if(faceLeft)-pose.handX else pose.handX)/32f,
                     sy+u*(if(pose.alive)pose.handY else pose.chest)/32f,u,faceLeft,

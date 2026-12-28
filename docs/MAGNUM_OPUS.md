@@ -1,5 +1,11 @@
 # Magnum Opus · field journal
 
+## 28 December · The last light to land
+
+[Lastwick](../release/v0.0.74.md) gives a fallen Hero a final handhold and a separate rise at home. A world clock stops at zero health, so only the cloth, gear and lamp use a presentation timer. The game can interrupt the return on any frame. The new Surveyor in Permanent Death never plays the old Hero’s recovery.
+
+The first version exceeded Kotlin’s method limit. The outfit now sends integer rectangles through a small typed callback. The [twelve drawings](horizon/lastwick.png) fit into one new row, adding 406,848 bytes per RGBA copy. Host timing covered 1,402 samples. The shaft journey checks submitted Hero frames on Android. Branch `astra/magnum-opus-lastwick` follows Plumbline. Next up is the moment a lit crown changes hands.
+
 ## 28 December · Who worked the shaft
 
 [Plumbline](../release/v0.0.73.md) follows three guilds from the surface cairn down a shaft dug by the player. Rust reports the length of a continuous dry cut in the existing read-only vault view. An early sketch showed the fifth notch twice. The [corrected study](horizon/plumbline.png) and 12,000 host frames now show each depth once, with a peak of 44 of 64 quads. The paid vault routes cover refilling the mouth, reloading and cutting it free. No buried coordinate, new command or save field.

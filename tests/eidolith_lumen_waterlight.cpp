@@ -148,7 +148,8 @@ static void weather() {
 
 static void flowers() {
     std::set<int> slots;
-    for (int height : {156,208,260,312}) for (int width : {396,468,900,972,1116,1332,1476,1620,1956})
+    constexpr int heights[]={156,208,260,312,364};
+    for (int height : heights) for (int width : {396,468,900,972,1116,1332,1476,1620,1956})
     for (int row=0;row<2;++row) for(int frame=0;frame<4;++frame) {
         Quad blossom{};
         blossom.flags=2;
@@ -166,7 +167,7 @@ static void flowers() {
         assert(!water::backlight(first,blossom,{0,0,0},324,height));
         assert(!water::backlight(first,blossom,{0,0,0},width+1,height));
         assert(!water::backlight(first,blossom,{0,0,0},width,height+1));
-        for (int other : {156,208,260,312}) if(other!=height)
+        for (int other : heights) if(other!=height)
             assert(!water::backlight(first,blossom,{0,0,0},width,other));
         for(int k=0;k<4;++k) {
             auto other=blossom;
@@ -192,7 +193,20 @@ static void flowers() {
         assert(same(first,last));
     }
     assert(slots.size()==4);
-    std::puts("NIMBUS_PASS 8 CRB1 regions on 12 sheets, 4 accents, 1440-tick wraps and alternate sheets");
+    // Normalize the cut to each rejected sheet. A wrong denominator alone
+    // must not be the reason an unsupported dimension fails.
+    for (int width : {324,1955,1956,1957}) for (int height : {311,313,363,364,365,416}) {
+        if (width==1956 && height==364) continue;
+        Quad sprite{},mark{};
+        sprite.flags=2;
+        sprite.ta=sprite.ba=1;
+        sprite.x1=24; sprite.y1=22;
+        sprite.u0=217.f/width; sprite.u1=241.f/width;
+        sprite.v0=106.f/height; sprite.v1=128.f/height;
+        assert(!water::backlight(mark,sprite,{0,0,0},width,height));
+        assert(same(mark,{}));
+    }
+    std::puts("NIMBUS_PASS 8 CRB1 regions on 13 sheets, 4 accents, 1440-tick wraps and alternate sheets");
 }
 int main() {
     pool();

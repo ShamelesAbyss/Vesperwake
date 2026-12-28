@@ -254,7 +254,7 @@ internal object TrailPoseChecks {
 
     private fun jointedGear() {
         val poses=TrailPose.entries.filter { it.arc!=null }
-        check(poses.map { it.slot }==(84..221).toList())
+        check(poses.map { it.slot }==(84..233).toList())
         val guard=poses.filter { it.buckler }
         val hurt=poses.filter { it.hurt }
         check(guard.map { it.slot }==(94..99).toList())
@@ -308,7 +308,12 @@ internal object TrailPoseChecks {
             for(left in listOf(false,true)) {
                 b.clear()
                 check(!kneepads.outfit(b,16f,24f,32f,left,0,false,pose=p))
-                check(b.count==(if(p.highline || p.recurve || p.tallow)3 else if(p.lowstep || p.tidehand)4 else 2) && b.dropped==0)
+                val expected=when {
+                    p.lowstep || p.tidehand || p.lastStep in 4..6 -> 4
+                    p.highline || p.recurve || p.tallow || p.lastwick -> 3
+                    else -> 2
+                }
+                check(b.count==expected && b.dropped==0)
                 for(i in 0..1) {
                     val kneeX=if(i==0)arc.rearX else arc.leadX
                     val kneeY=if(i==0)arc.rearY else arc.leadY
@@ -826,7 +831,18 @@ internal object TrailPoseChecks {
         }
     }
 
+    private fun lastwick() {
+        val cels=TrailPose.entries.filter { it.lastwick }
+        check(cels.map { it.slot }==(222..233).toList() && cels.map { it.lastStep }==(0..11).toList())
+        check(TrailPose.entries.all { it.lastwick || it.lastStep == -1 })
+        check(cels.all { !it.airborne && !it.combat && !it.alive && maxOf(it.heelY,it.toeY)==44 })
+        check(cels.take(6).zipWithNext().all { (a,b) -> a.headY<b.headY })
+        check(cels.drop(5).zipWithNext().all { (a,b) -> a.headY>b.headY })
+        check(cels[5].headY>=26 && cels[5].lampY==37 && cels[11].headY==0)
+    }
+
     fun verify() {
+        lastwick()
         tallow()
         jointedGear()
         casting()
@@ -875,7 +891,7 @@ internal object TrailPoseChecks {
         check(layer(air=true,bird=dive,t=4)==TrailPose.PLUNGE)
         check(layer(air=true,bird=dive,animate=false)==TrailPose.NORMAL)
         check(layer(air=true)==TrailPose.NORMAL)
-        check(TrailSheet.MAUL_X==1764 && TrailSheet.WIDTH==1956 && TrailSheet.HEIGHT==312)
+        check(TrailSheet.MAUL_X==1764 && TrailSheet.WIDTH==1956 && TrailSheet.HEIGHT==364)
         for(unit in listOf(9f,17.25f,32f,44.125f,72f)) for(row in 1..127) {
             val origin=-85.27f
             val body=origin+(row-.72f)*unit
@@ -928,6 +944,7 @@ internal object TrailPoseChecks {
                 check(f[0]==0f && f[1]==0f && f[2]==32f && f[3]==48f)
                 val cell=if(pose.slot>=94)96+pose.slot-94 else pose.slot
                 val x=when(pose.slot) {
+                    in 222..233 -> 2+(pose.slot-222)*36
                     216 -> 1406
                     217 -> 1442
                     218 -> 1694
@@ -945,6 +962,7 @@ internal object TrailPoseChecks {
                     else -> 326+cell/6*72+cell%2*36
                 }
                 val y=when {
+                    pose.slot>=222 -> 314
                     pose.slot in 216..219 -> 106
                     pose.slot==220 -> 158
                     pose.slot>=184 -> 262
@@ -957,11 +975,11 @@ internal object TrailPoseChecks {
                 check((f[4]*TrailSheet.WIDTH).roundToInt()==(if(left)x+32 else x))
                 check((f[6]*TrailSheet.WIDTH).roundToInt()==(if(left)x else x+32))
                 check((f[5]*TrailSheet.HEIGHT).roundToInt()==y && (f[7]*TrailSheet.HEIGHT).roundToInt()==y+48)
-                val armed=id!=0 && !pose.rope && !pose.working && !pose.lowstep && !pose.tidehand && !pose.recurve && pose.spellStep !in 0..5
+                val armed=id!=0 && !pose.rope && !pose.working && !pose.lowstep && !pose.tidehand && !pose.recurve && !pose.lastwick && pose.spellStep !in 0..5
                 check(s.outfit(b,16f,24f,32f,left,22,false,pose=pose)==armed)
                 peak=maxOf(peak,b.count)
                 check(b.dropped==0 && b.count<=64)
-                if(pose.highline || pose.lowstep || pose.tidehand || pose.recurve || pose.tallow) {
+                if(pose.highline || pose.lowstep || pose.tidehand || pose.recurve || pose.tallow || pose.lastwick) {
                     // The swinging lamp belongs outside the gear. Its
                     // duplicate crop may never sample the neighboring cell.
                     val at=(b.count-if(pose.lowstep || pose.tidehand)2 else 1)*16
@@ -998,6 +1016,7 @@ internal object TrailPoseChecks {
                     val k=j*16
                     check(f[k]<f[k+2] && f[k+1]<f[k+3])
                     check(f[k+3]<=50f && f[k+1]>=-18f) { "$pose weapon=$id native=$foundry quad=$j bounds="+f.slice(k..k+3) }
+                    if(pose.lastwick)check(f[k+3]<=if(j==0)48f else 46f) { "$pose kit $id crosses floor" }
                     if(pose.lowstep && j>0) {
                         val l=if(left)32f-f[k+2] else f[k]
                         val r=if(left)32f-f[k] else f[k+2]
@@ -1046,22 +1065,28 @@ internal object TrailPoseChecks {
         }
         val source=IntArray(324*156) { i -> if(i%324>=216 && i/324>=104)
             BlightSheet.pixels[(i/324-104)*108+i%324-216] else 0xffad4381.toInt()+i }
-        verifySheet(source)
-        println("TRAIL_POSES_PASS 48 actions, 36 stride poses, 10 jump and landing poses, 12 guard and hurt poses, 10 maul poses, 12 spell poses, 12 water poses, 6 close counters, 12 highline poses, 8 wire poses, 6 twin poses, 12 low poses, 12 fishing poses, 12 pivots, 8 throws and catches, 6 lamp poses, 24 original frames, CRB1 bytes, mirror, two gear paths, reduced motion, peak $peak/64")
+        // Hash only the original six rows using the fixed synthetic
+        // inputs above. Hero dyes in the live page remain unconstrained.
+        verifySheet(source,checkLegacy=true)
+        println("TRAIL_POSES_PASS 48 actions, 36 stride poses, 10 jump and landing poses, 12 guard and hurt poses, 10 maul poses, 12 spell poses, 12 water poses, 6 close counters, 12 highline poses, 8 wire poses, 6 twin poses, 12 low poses, 12 fishing poses, 12 pivots, 8 throws and catches, 6 lamp poses, 12 Lastwick poses, 24 original frames, CRB1 bytes, mirror, two gear paths, reduced motion, peak $peak/64")
     }
 
     // Invoked with both synthetic pigments and the fitted production page.
-    fun verifySheet(source:IntArray) {
+    fun verifySheet(source:IntArray,checkLegacy:Boolean=false) {
         val page=IntArray(TrailSheet.WIDTH*TrailSheet.HEIGHT)
         for(y in 0 until 156) source.copyInto(page,y*TrailSheet.WIDTH,y*324,y*324+324)
         val rgba=TrailSheet.rgba(page)
         check(rgba.size==TrailSheet.WIDTH*TrailSheet.HEIGHT*4)
+        if(checkLegacy)check(rgba.copyOf(1956*312*4).contentHashCode()==-1522626479)
         val maulPixels=IntArray(10)
         for(i in page.indices) {
             val x=i%TrailSheet.WIDTH
             val y=i/TrailSheet.WIDTH
             val color=page[i]
-            if(y>=260) {
+            if(y>=312) {
+                if(x>=432 || x%36 !in 2..33 || y !in 314..361)
+                    check(color==0) { "Lastwick gutter at $x, $y" }
+            } else if(y>=260) {
                 val hero=x<432 && x%36 in 2..33
                 val rod=x in 432 until 1200 && (x-432)%64 in 2..61
                 val pivot=x in 1200 until 1632 && (x-1200)%36 in 2..33
@@ -1102,6 +1127,16 @@ internal object TrailPoseChecks {
             if(p.arc!=null) {
                 check(pose[p.arc.elbowY*32+p.arc.elbowX]!=0)
                 if(p.maul || p.shorthaft || p.highline || p.crosscut || p.tidehand)check(pose[p.arc.backY*32+p.arc.backX]!=0)
+                if(p.lastwick) {
+                    for(y in 10..13)for(x in 15..25) {
+                        val original=source[(y+2)*324+x+2]
+                        if(original!=0)check(pose[32*(y+p.headY)+x+p.headX]==original) { "$p visor $x,$y" }
+                    }
+                    for(y in 0..8)for(x in 0..5) {
+                        val original=source[(31+y)*324+5+x]
+                        if(original!=0)check(pose[32*(p.lampY+y)+p.lampX+x]==original) { "$p lamp $x,$y" }
+                    }
+                }
                 if(p.tidehand) {
                     val rod=262*TrailSheet.WIDTH+434+p.tideStep*64
                     fun pigment(x:Int,y:Int)=page[rod+(y+34)*TrailSheet.WIDTH+x+12]
