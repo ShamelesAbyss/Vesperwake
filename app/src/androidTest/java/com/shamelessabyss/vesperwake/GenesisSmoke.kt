@@ -401,12 +401,15 @@ class GenesisSmoke : Instrumentation() {
         } finally { buffer.recycle() }
     }
 
+    private fun savePng(name:String,image:Bitmap) {
+        File(targetContext.filesDir,name).outputStream().use { out ->
+            check(image.compress(Bitmap.CompressFormat.PNG,100,out))
+        }
+    }
     private fun capture(name:String) {
         val image=uiAutomation.takeScreenshot() ?: error("Missing $name emulator screenshot")
         try {
-            File(targetContext.filesDir,name).outputStream().use { out ->
-                check(image.compress(Bitmap.CompressFormat.PNG,100,out))
-            }
+            savePng(name,image)
             if(name.startsWith("switch-") && "-to-" in name)riverWitness(name.removeSuffix(".png"))
             if(name.startsWith("switch-") || name=="create-opening.png") {
                 val colors=HashSet<Int>()
@@ -506,9 +509,9 @@ class GenesisSmoke : Instrumentation() {
         val last=decoded(fileName)
         error("No matching $why in $fileName; last decoded seed=${last?.world?.seed}, x=${last?.world?.x}, tick=${last?.world?.clockTicks}, size=${last?.bytes?.size}")
     }
-    private fun scrollDialogTo(label:String):AccessibilityNodeInfo {
+    private fun scrollDialogTo(label:String,exact:Boolean=false):AccessibilityNodeInfo {
         repeat(10) {
-            find(label)?.let { return it }
+            find(label,exact)?.let { return it }
             val root=uiAutomation.rootInActiveWindow
             val nodes=ArrayDeque<AccessibilityNodeInfo>()
             if(root?.packageName?.toString()==targetContext.packageName) nodes.add(root)
@@ -528,8 +531,8 @@ class GenesisSmoke : Instrumentation() {
         }
         error("No visible scrollable dialog item: $label")
     }
-    private fun dialogAction(label:String) {
-        var item:AccessibilityNodeInfo?=target(label)
+    private fun dialogAction(label:String,row:AccessibilityNodeInfo=target(label)) {
+        var item:AccessibilityNodeInfo?=row
         repeat(4) {
             val n=item ?: error("No actionable dialog row: $label")
             if(n.isVisibleToUser && n.isEnabled && n.isClickable) {
@@ -935,6 +938,108 @@ class GenesisSmoke : Instrumentation() {
         check(!WaterRoad(profile.copyOf().apply { this[2]=1 },1L,pulse,page).quietTrail)
         check(!WaterRoad(profile,1L,pulse.copyOf().apply { this[19]=0x42570005 },page).quietTrail)
     }
+    private fun packShots() {
+        data class Page(val window:Int,val button:Boolean,val title:Rect,val marker:Rect)
+        var lastTitle:IntArray?=null
+        fun select(tab:String) {
+            // A narrow header puts hidden destinations under More. Only
+            // accept the tab itself, never a recipe containing its name.
+            if(find(tab,true)==null) {
+                dialogAction("More")
+                target("Destinations")
+            }
+            dialogAction(tab,scrollDialogTo(tab,true))
+        }
+        fun pageShot(tab:String,label:String,file:String) {
+            fun active():AccessibilityNodeInfo? {
+                val item=find(tab,true) ?: return null
+                if(item.isClickable)return item.takeIf { it.isSelected && it.isEnabled }
+                // NightPack's menu-only layout replaces the selected key
+                // with the active tab's teal heading inside the scroll view.
+                return item.takeIf { find("More",true)?.windowId==it.windowId &&
+                    (android.os.Build.VERSION.SDK_INT<28 || it.isHeading) }
+            }
+            fun witness():Page? {
+                val title=active() ?: return null
+                val marker=find(label,true) ?: return null
+                if(marker.isClickable!=(tab!="Gear"))return null
+                if(title.windowId!=marker.windowId || title.windowId!=uiAutomation.rootInActiveWindow?.windowId)return null
+                val a=Rect().also { title.getBoundsInScreen(it) }
+                val b=Rect().also { marker.getBoundsInScreen(it) }
+                if(a.isEmpty || b.isEmpty || a.bottom>b.top)return null
+                return Page(title.windowId,title.isClickable,a,b)
+            }
+            val end=SystemClock.uptimeMillis()+8000
+            while(active()==null && SystemClock.uptimeMillis()<end)SystemClock.sleep(65)
+            check(active()!=null) { "No active Pack tab $tab" }
+            val marker=scrollDialogTo(label,true)
+            marker.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SHOW_ON_SCREEN.id)
+            uiAutomation.waitForIdle(300,3000)
+            // The tree and the compositor can be several frames apart.
+            // Measure within the actual on-screen bounds, not nominal dp
+            // offsets. Ignore the lit/focused rim and the moving world.
+            fun pixels(image:Bitmap,r:Rect):IntArray? {
+                if(r.left<0 || r.top<0 || r.right>image.width || r.bottom>image.height)return null
+                val box=Rect(r).apply { inset(width()/12,height()/6) }
+                return IntArray(box.width()*box.height()).also {
+                    image.getPixels(it,0,box.width(),box.left,box.top,box.width(),box.height())
+                }
+            }
+            fun presented(image:Bitmap,page:Page):IntArray? {
+                val title=pixels(image,page.title) ?: return null
+                val row=pixels(image,page.marker) ?: return null
+                if(title.contentEquals(lastTitle))return null
+                fun teal(c:Int)=android.graphics.Color.red(c) in 90..170 &&
+                    android.graphics.Color.green(c)>180 && android.graphics.Color.blue(c)>170
+                if(page.button) {
+                    // VesperSurface.ACTION has a blue-green face and
+                    // amber label. KEY is purple even when focused.
+                    if(title.count { android.graphics.Color.green(it)-android.graphics.Color.red(it)>22 &&
+                        android.graphics.Color.blue(it) in 60..110 } < title.size/2)return null
+                    if(title.count { android.graphics.Color.red(it)>195 &&
+                        android.graphics.Color.green(it)-android.graphics.Color.blue(it)>24 }<4)return null
+                } else if(title.count(::teal)<4)return null
+                if(row.count { if(tab=="Gear")teal(it) else android.graphics.Color.red(it)>190 &&
+                        android.graphics.Color.blue(it)>190 }<4)return null
+                return title
+            }
+            var attempts=0
+            var prior:Page?=null
+            var priorInk:IntArray?=null
+            while(SystemClock.uptimeMillis()<end && attempts<20) {
+                attempts++
+                val before=witness()
+                if(before!=null) {
+                    val raw=uiAutomation.takeScreenshot()
+                    val image=if(raw!=null && android.os.Build.VERSION.SDK_INT>=26 && raw.config==Bitmap.Config.HARDWARE)
+                        try { raw.copy(Bitmap.Config.ARGB_8888,false) } finally { raw.recycle() }
+                    else raw
+                    if(image!=null)try {
+                        val title=presented(image,before)
+                        // Keep only a stable header, even while the sheet
+                        // resizes or the body scrolls to expose the row.
+                        if(title!=null && prior==before && title.contentEquals(priorInk) && witness()==before) {
+                            // Write this very bitmap. A second capture would
+                            // disconnect the pixel proof from the artifact.
+                            savePng(file,image)
+                            lastTitle=title
+                            checkpoint("pack-presented-$tab-attempt-$attempts")
+                            return
+                        }
+                        prior=before
+                        priorInk=title
+                    } finally { image.recycle() }
+                }
+                SystemClock.sleep(90)
+            }
+            error("No fresh compositor frame for $tab / $label ($file) after $attempts attempts")
+        }
+        pageShot("Pack","Favorites","create-pack.png")
+        select("Gear")
+        pageShot("Gear","Tools and building materials","create-gear.png")
+        select("Craft")
+        pageShot("Craft","Pinned","create-recipes.png")
+    }
     private fun nightThumbs() {
         verifyActionStrip()
         launch()
@@ -1100,20 +1205,7 @@ class GenesisSmoke : Instrumentation() {
         dialogAction("Close")
         waitForVulkanInputWitness()
         touch("Pack")
-        // A tab click can return before its layout and the compositor swap.
-        // Require a distinctive row from the new panel before taking evidence.
-        fun pageShot(label:String,file:String) {
-            target(label)
-            waitForIdleSync()
-            uiAutomation.waitForIdle(300,3000)
-            check(find(label)!=null) { "Panel changed before $file" }
-            capture(file)
-        }
-        pageShot("Favorites","create-pack.png")
-        dialogAction("Gear")
-        pageShot("Tools and building materials","create-gear.png")
-        dialogAction("Craft")
-        pageShot("Pinned","create-recipes.png")
+        packShots()
         dialogAction("Close")
         waitForVulkanInputWitness()
         witnessThumb(false,false,lost)

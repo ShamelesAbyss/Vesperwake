@@ -16,6 +16,7 @@ import com.shamelessabyss.vesperwake.core.WorldSlot
 import com.shamelessabyss.vesperwake.core.WorldSlots
 import java.io.DataInputStream
 import java.io.File
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.math.abs
@@ -189,18 +190,39 @@ internal class NightFlight(private val test: Instrumentation, private val nightj
         private val crest=AtomicReference<DrawnPrisma>()
         private val slow=AtomicReference<DrawnPrisma>()
         private val later=AtomicReference<DrawnPrisma>()
+        private val startTick=pose.get()?.tick ?: Long.MIN_VALUE
+        private val ready=CountDownLatch(1)
+        private val glideOffered=CountDownLatch(1)
         private var lastTick=Long.MIN_VALUE
         private var closed=false
+
+        // Vulkan publishes the button and pose in its own frame callback.
+        // If ours ran first, read again after this dispatch, before waiting
+        // for another vsync. Both callbacks run on the UI thread.
+        private val afterFrame=Runnable { if(!closed) observe() }
 
         init { test.runOnMainSync { jump.postOnAnimation(this) } }
 
         override fun run() {
             if(closed)return
+            observe()
+            if(rise.get()==null) {
+                jump.removeCallbacks(afterFrame)
+                jump.post(afterFrame)
+            }
+            jump.postOnAnimation(this)
+        }
+
+        private fun observe() {
             val p=pose.get()
             if(p!=null && p.tick>lastTick) {
                 lastTick=p.tick
-                if(!p.grounded) {
-                    if(p.y<ground-.5 && shown(ReliquaryCue.GLIDE))rise.compareAndSet(null,p)
+                if(p.grounded) {
+                    if(p.tick>startTick && ready.count!=0L && shown(ReliquaryCue.NONE))ready.countDown()
+                } else {
+                    if(p.y<ground-.5 && shown(ReliquaryCue.GLIDE) && rise.compareAndSet(null,p)) {
+                        glideOffered.countDown()
+                    }
                     val rising=rise.get()
                     // The gold arrow takes over Fold's description above
                     // the lip. Catch both the actual height and live button
@@ -217,14 +239,19 @@ internal class NightFlight(private val test: Instrumentation, private val nightj
                     }
                 }
             }
-            jump.postOnAnimation(this)
         }
 
         private fun frame(stage:String,ref:AtomicReference<DrawnPrisma>):DrawnPrisma {
             await(stage) { ref.get()!=null }
             return checkNotNull(ref.get())
         }
-        fun rising()=frame("Glide offered",rise)
+        fun readyToJump() {
+            check(ready.await(15, TimeUnit.SECONDS)) { "No fresh grounded Jump after capture at tick ${pose.get()?.tick}" }
+        }
+        fun rising():DrawnPrisma {
+            check(glideOffered.await(15, TimeUnit.SECONDS)) { "Timed out waiting for Glide offered at tick ${pose.get()?.tick}" }
+            return checkNotNull(rise.get())
+        }
         fun opening()=frame("Fold offered",fold)
         fun clearance()=frame("Kilnwing east arrow",crest)
         fun verify() {
@@ -243,6 +270,7 @@ internal class NightFlight(private val test: Instrumentation, private val nightj
             test.runOnMainSync {
                 closed=true
                 jump.removeCallbacks(this)
+                jump.removeCallbacks(afterFrame)
             }
         }
     }
@@ -373,6 +401,9 @@ internal class NightFlight(private val test: Instrumentation, private val nightj
             }
             report("grounded / stick held / tap Jump")
             FlightTrace(start.y).use { trace ->
+                // Let the software compositor finish the preceding screenshot.
+                // Wake on live cues; only the test thread ever injects input.
+                trace.readyToJump()
                 val begin = SystemClock.uptimeMillis()
                 jumpContact()
                 val rising = trace.rising()
