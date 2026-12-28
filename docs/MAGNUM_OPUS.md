@@ -1,5 +1,11 @@
 # Magnum Opus · field journal
 
+## 28 December · From a split seam to a high crossing
+
+[Wingover](../release/v0.0.93.md) links nine chapters in one candidate. On Tiny 142 the climbing shaft passes under Moonfir’s lamp. We climbed the same shaft with the Hook bought from the first iron, replanted the tree and caught both flanks in matched saves. Both cuts dealt 18. Only the aimed descent offered a faster crossing. [Five cuts in both directions](horizon/wingover.png) show the live trace against an illustrated landscape.
+
+The first Kit drawing extended beyond its card. The Hook now follows the painted glove and blade coordinates. Forty-eight illustrations fit six appearances. The Android route adds an eighth Bells slot to check the live rose over twelve ticks, compare its visible colors and verify the seven earlier saves. These are host results and an Android test awaiting execution on `astra/magnum-opus-wingover`.
+
 ## 28 December · The wind takes the coat
 
 [Kestrel](../release/v0.0.92.md) uses the last four full cuts on the lower Hero row. The nightjar could already climb beside a cliff. The rider of that air now bends into it. On Tiny 21 the west cliff and the east kiln caught the same four poses. Folding returns control on the next movement sample. [Desktop pose study](horizon/kestrel.png).

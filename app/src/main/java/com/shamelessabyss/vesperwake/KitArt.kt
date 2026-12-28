@@ -22,21 +22,23 @@ private fun TrailPose.readyX(worn:Int)=if(silk || crosscut || snare || ((pivot |
  * mask only. A tool swing takes the hand back for the duration of the edit. */
 internal fun RootsPanel.outfit(b:LumenQuadBatch,x:Float,y:Float,u:Float,left:Boolean,frame:Int,busy:Boolean,
     wild:IntArray?=null,animate:Boolean=true,pose:TrailPose=TrailPose.NORMAL,fieldRecovery:Int=0,
-    shot:Fletching?=null,release:TrailPose?=null):Boolean {
+    shot:Fletching?=null,release:TrailPose?=null,wing:Boolean=false):Boolean {
     val scale=u/32f
     val bob=if(pose!=TrailPose.NORMAL) 0 else when(frame){5,9,12,13,19->-1;18->-2;21,23->1;22->3;else->0}
     // Keep the hands free on the winch and when feeling the way along
     // the floor. The equipped weapon and buckler stay on the pack.
     val stowed=pose.spellStep in 0..5 || pose.working || pose.rope || pose.lowstep || pose.tidehand || pose.recurve || pose.lastwick || pose.shear || pose.slip || pose.swimming || pose.bridle || (busy && !pose.combat)
     val useArt=b.artReady && !stowed
-    if(pose.courser && worn.hasKit(1) && !stowed && b.artReady) {
+    val wingover=wing && worn.hasKit(15) && !busy && WingoverArt.fits(pose)
+    if((wingover || pose.courser && worn.hasKit(1)) && useArt) {
         if(worn.hasKit(6))ArsenalArt.pack(b,x,y+pose.chest*scale,scale,left)
         kitWear(worn,pose) { l,t,w,h,c ->
             val a=x+scale*(if(left)-l-w else l)
             val d=y+scale*(t+pose.chest)
             b.rect(a,d,a+w*scale,d+h*scale,c,LumenQuadBatch.FLAG_CRITICAL)
         }
-        ArsenalArt.charge(b,pose,x,y,scale,left)
+        if(wingover)WingoverArt.draw(b,pose,x,y,scale,left)
+        else ArsenalArt.charge(b,pose,x,y,scale,left)
         beltLamp(b,pose,x,y,scale,left)
         return true
     }
@@ -596,7 +598,7 @@ internal object SnareArt {
         "......#wwww##.....",
         ".......####......."
     )
-    private fun pigment(a:Int,b:Int):Int {
+    internal fun pigment(a:Int,b:Int):Int {
         if(a< -49 || a>4790)return 0
         if(a<1750 && b in -449..949) {
             when(bill[(b+450)/100][17-(a+50)/100]) {

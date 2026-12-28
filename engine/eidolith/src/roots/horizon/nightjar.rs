@@ -62,6 +62,19 @@ impl VesperWorld {
         self.gliding = open;
     }
 
+    pub(crate) fn wingover_glide(&self) -> bool {
+        self.gliding
+            && self.swoop.remaining == 0
+            && !self.wild.action.down_held
+            && !self.wild.action.crouched
+            && self.wild.action.guard == 0
+            && self.wild.action.dodge.stride().is_none()
+            && self.nightjar_clear()
+            && !self.is_grounded()
+            && !self.wading_at_feet()
+            && self.nightjar_perch().is_some()
+    }
+
     fn can_swoop(&self) -> bool {
         self.nightjar_clear()
             && !self.gliding

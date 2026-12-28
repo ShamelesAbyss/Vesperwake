@@ -1030,8 +1030,11 @@ impl VesperWorld {
         let riding = self.wild.action.riding;
         let saddle = (self.x, self.y, self.grounded_last_tick);
         let dodge = self.dodge_step(axis, wading);
+        let wingover = self.wingover_stride(axis, edge || descending || dodge.is_some() || drift != 0.);
         let next_x = if let Some(impulse) = dodge {
             self.x + impulse
+        } else if wingover {
+            self.x + axis * 0.23
         } else {
             self.x + drift + axis * if wading {0.068} else if riding {0.155} else {0.11}
         };

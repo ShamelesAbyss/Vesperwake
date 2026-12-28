@@ -150,6 +150,10 @@ internal object ArsenalArt {
         place(b,x,y+(p.handY+drop)*s,s,left,ArsenalFrames.pose1.first+frame,p.handX+14)
     }
 
+    fun hook(b:LumenQuadBatch,x:Float,y:Float,s:Float,left:Boolean,frame:Int,shift:Int) {
+        place(b,x,y,s,left,ArsenalFrames.pose15.first+frame,shift)
+    }
+
     private fun place(b:LumenQuadBatch,x:Float,y:Float,scale:Float,left:Boolean,pose:Int,shift:Int) {
         // Vulkan's foundry::scene converts these legacy 512-unit coordinates
         // to UVs on the combined scene + bodies page after HUD admission.

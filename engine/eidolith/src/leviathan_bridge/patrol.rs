@@ -24,6 +24,7 @@ pub(super) enum GroundStrike {
     Snare(super::snare::Catch),
     Courser { side: i8, broken: bool },
     Bellvault(i8),
+    Wingover(super::wingover::Wingover),
 }
 
 #[derive(Clone, Copy, Default)]
@@ -271,6 +272,9 @@ impl VesperWorld {
             }
             (GroundStrike::Snare(catch), WeaponClass::HookWhip) if (1..=15).contains(&left) => {
                 catch.word(s, self, left as i32)
+            }
+            (GroundStrike::Wingover(turn), WeaponClass::HookWhip) if (1..=15).contains(&left) => {
+                turn.word(s, self, left as i32)
             }
             (GroundStrike::Courser { side, broken }, WeaponClass::Spear)
                 if (1..=10).contains(&left) && self.courser_seated() =>

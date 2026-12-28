@@ -26,7 +26,7 @@ internal object WatersignJourney {
             OvertonesJourney.verify(runner),
             CindercombJourney.verify(runner),
             EchohoverJourney.verify(runner),
-            ChorusglassJourney.verify(runner),
+            WingoverJourney.verify(runner),
             StormglassJourney.verify(runner),
             WhalefallJourney.verify(runner),
             HollowSunJourney.verify(runner),

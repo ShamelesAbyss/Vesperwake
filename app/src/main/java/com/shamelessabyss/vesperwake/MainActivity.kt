@@ -23,7 +23,7 @@ data class DrawnPrisma(val tick:Long,val x:Double,val y:Double,val moss:Int,val 
     val mineMode:Boolean,val contextual:Boolean,val profile:Int=-1,val nativeSeed:Long=0,
     val wildlife:IntArray?=null,val geology:ByteArray?=null,val fieldLeft:Int=0,val fieldTop:Int=0,val fieldWidth:Int=0,val reflected:ByteArray?=null, val heroSlot:Int=-2,
     val chandelierStage:Int=-1,val solarStage:Int=-1,val weaponDrawn:Boolean=false,val fossilStage:Int=-1,val washStage:Int=-1,
-    val velvetDrawn:Boolean=false)
+    val velvetDrawn:Boolean=false,val choirStage:Int=-1)
 
 private data class TrailSurveyView(
     val pins:List<Trailmark>,val focused:Int?,val route:TrailRoute?,val bearing:TrailmarkBearing?=null, val arrival:Trailmark?=null,
@@ -5998,6 +5998,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         var buildAction=""
         var chandelierStage=-1
         var velvetDrawn=false
+        var choirStage= -1
         var shownCommit:BuildCommitNotice?=null
         var heroSlot=-2
         var mountedDrawn=false
@@ -6372,7 +6373,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 if(sceneMatchesRaster)p.road?.comb?.draw(vkFgBatch,mx,my,cx,cy,u,canAnimateField && !weatherMotionReduced)
                 if(sceneMatchesRaster)p.road?.echo?.draw(vkFgBatch,mx,my,cx,cy,u,canAnimateField && !weatherMotionReduced)
                 if(sceneMatchesRaster)p.road?.choir?.let { hall ->
-                    ChorusglassArt.draw(vkFgBatch,mx,my,cx,cy,u,hall,canAnimateField && !weatherMotionReduced)
+                    if(ChorusglassArt.draw(vkFgBatch,mx,my,cx,cy,u,hall,canAnimateField && !weatherMotionReduced)
+                        && BuildConfig.DEBUG)choirStage=hall.stage
                 }
                 p.vault?.art?.draw(vkFgBatch,cx,cy,mx,my,u,p.clockTicks,canAnimateField && !weatherMotionReduced)
                 vkFgBatch.holdForLater(LumenQuadBatch.CURSOR_RESERVE)
@@ -6478,7 +6480,14 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     canAnimateField && sceneMatchesRaster,Tallow.quiet(controls) && work==null &&
                         !groveHand && p.progress<=0 && !p.exhausted && mode==Tile.AIR &&
                         release==null && tide==null && p.guideMode==Tile.AIR,System.nanoTime()) else -1
+                val wing=Wingover.caught(kit,p.leviathan,p.road?.nightjar,
+                    sceneMatchesRaster && fieldArmed && !p.grounded && !p.exhausted &&
+                    p.progress<=0 && p.guideMode==Tile.AIR && !groveHand && !fallen && wickStep<0 &&
+                    work==null && release==null && harvest==null && tide==null &&
+                    p.road?.expedition==true && !p.road.duel)
                 val onFoot=if(wickStep>=0)TrailPose.entries[TrailPose.LASTWICK_0.ordinal+wickStep]
+                    else if(wing!=null) Wingover.pose(if(canAnimateField && !weatherMotionReduced)
+                        p.leviathan?.recovery ?: 0 else 11)
                     else harvest?.pose(p.clockTicks) ?: tide ?: Arcfall.stride(slip,p.x-p.x0,if(bow!=null)p.fletching?.left else null)
                 val sx=mx+(playerX-cx).toFloat()*u
                 val center=my+(playerY-cy).toFloat()*u
@@ -6497,6 +6506,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     else if(mountedDrawn && onFoot==TrailPose.NORMAL && work==null &&
                     p.progress<=0 && !groveHand && kit?.guarding==0)Bridle.pose(saddle) else onFoot
                 val faceLeft=when {
+                    wing!=null -> (kit?.castX ?: 0)<0
                     pose.bridle || pose.courser -> rideLeft
                     pose.slip -> p.leviathan?.evadeDirection== -1
                     pose.lastwick -> playerFacesLeft
@@ -6558,7 +6568,10 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                         p.road?.wild,canAnimateField,pose,
                         p.leviathan?.takeIf {
                             (p.grounded || pose.airborne) && !kit.riding && !kit.hooked && kit.guarding==0 && it.evadeDirection==0
-                        }?.recovery ?: 0,if(bow!=null)p.fletching else null,bow)
+                        }?.recovery ?: 0,if(bow!=null)p.fletching else null,bow,wing=wing!=null)
+                if(holding && wing!=null && canAnimateField && !weatherMotionReduced)
+                    WingoverLine.draw(vkFgBatch,pose,wing,p.leviathan?.recovery ?: 0,faceLeft,
+                        sx,sy,mx,my,cx,cy,u)
                 if(pose.courser && holding && Courser.broke(pass) && !weatherMotionReduced)
                     Courser.flare(vkFgBatch,pose,sx,sy,u,faceLeft)
                 if(pose.shear && harvest!=null && !weatherMotionReduced)
@@ -6822,6 +6835,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     val stance=if(fieldArmed && road?.duel==false && !road.fighting && road.roots?.dead==false)
                         when {
                             road.scenery?.storm!=null -> "Stormglass   /   Aim broken"
+                            Wingover.caught(road.scenery,p.leviathan,road.nightjar,!p.grounded && p.progress<=0)!=null ->
+                                if((road.scenery?.castX ?: 0)<0)"Wingover   /   Steer left" else "Wingover   /   Steer right"
                             Snare.caught(road.scenery,p.leviathan,p.grounded && p.progress<=0)!=null ->
                                 "Snare   /   Hook set"
                             p.maulHit?.heelstrike==true && p.grounded -> "Heelstrike   /   Both hunters staggered"
@@ -6835,6 +6850,9 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                                 "Longpoint   /   Plant your feet and aim straight"
                             (p.leviathan?.riposte ?: 0)>0 -> "Parried!   /   Strike in melee for a critical"
                             watchHint!=null -> watchHint
+                            cursor.patrol!=null && !p.grounded && road.nightjar?.action==2 &&
+                                road.scenery?.worn?.hasKit(15)==true ->
+                                "Wingover   /   Aim down at the warning"
                             cursor.patrol!=null && road.scenery?.worn?.hasKit(15)==true ->
                                 "Snare   /   Hook a warning at the tip"
                             cursor.patrol!=null && road.scenery?.worn?.hasKit(13)==true ->
@@ -7041,7 +7059,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     p.rasterEpoch,p.progress,p.guideMode==Tile.AIR,armedCamp!=null || stepLease.isEngaged(),p.road?.wild?.get(27) ?: -1,p.seed,p.road?.wild?.copyOf(),proofRock,p.left,p.top,p.area.cols,proofLight,heroSlot,chandelierStage,
                     if(p.road?.chandelier?.sun==true)chandelierStage else -1,fieldArmed,
                     if(p.road?.chandelier?.fossil==true)chandelierStage else -1,
-                    if(p.road?.chandelier?.pan==true)chandelierStage else -1,velvetDrawn))
+                    if(p.road?.chandelier?.pan==true)chandelierStage else -1,velvetDrawn,choirStage))
                 p.bell?.let { trial ->
                     trial.site?.takeIf { trial.state in BELL_VISIBLE }?.let { site ->
                         val bx=mx+(site.x+.5-cx).toFloat()*u

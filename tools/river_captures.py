@@ -162,10 +162,13 @@ def collect(archive, root, mode):
                 raise ValueError("Missing Siltbell gem")
             if not any(name.endswith(".tsv") and b"LACEWING_VISIBLE " in data for name,data in picked.items()):
                 raise ValueError("Missing paired Lacewing captures")
+            if not any(name.endswith(".tsv") and b"CHR1_READY seed=142 " in data and
+                       b"CHR1_VISIBLE rect=" in data for name, data in picked.items()):
+                raise ValueError("Missing the live light and the stained rose in Chorusglass")
             for label, stage in (("nightLacewing","lacewing"), ("nightLacewing","lacewing-next"),
                                  ("nightSiltbell","siltbell"), ("nightHollowSun","hollow-sun"), ("nightBow","bow-return"),
                                  ("nightWhalefall","whalefall"), ("nightWhalefall","lowstep"),
-                                 ("nightWhalefall","tallow")):
+                                 ("nightWhalefall","tallow"), ("nightChorusglass","chorusglass")):
                 key = f"files/journey/{label}.json"
                 lumen = json.loads(picked[key])["renderer_backend"]["lumen"]
                 if not lumen["proven_direct_vulkan"] or lumen["dropped_critical_quads"] != 0:

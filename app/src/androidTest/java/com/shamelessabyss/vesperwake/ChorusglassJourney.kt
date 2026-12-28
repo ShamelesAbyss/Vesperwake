@@ -9,7 +9,8 @@ import kotlin.math.roundToInt
 /** Reach the chamber through the paid Echohover shaft. Both lamps, the
  * Copper Pick and the paired seam are real edits in a fresh Tiny world. */
 internal object ChorusglassJourney {
-    fun verify(runner: Instrumentation): String {
+    fun verify(runner: Instrumentation, readyHall: ((ByteArray) -> Unit)? = null,
+               exit: ((ByteArray) -> Unit)? = null): String {
         var rt = EidolithNativeRuntime()
         try {
             check(rt.start())
@@ -190,6 +191,7 @@ internal object ChorusglassJourney {
             val ready = save()
             hall(3, 3)
             check(ready.contentEquals(save()))
+            readyHall?.invoke(ready.copyOf())
 
             // Leaving a partial swing to stand on the seam forfeits the
             // bonus. Reclaiming the east lamp also leaves ordinary iron.
@@ -249,6 +251,7 @@ internal object ChorusglassJourney {
             check(gear[21] == 15 && gear[17].hasKit(15))
             check(abs(pose[0] - 214.5) < .01 && row() == 51 && page(126)[0] == 0x53554e31)
             check(cold == 4)
+            exit?.invoke(save())
             return "CHORUSGLASS_JNI_PASS seed=142 echo=42,13 iron=220,52 lamps=218,222 " +
                 "stages=1,2,3,4 first=2 refill=0 neighbor=1 polearm=15 exit=214 cold=$cold"
         } finally {

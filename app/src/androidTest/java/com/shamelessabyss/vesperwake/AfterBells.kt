@@ -9,18 +9,27 @@ import java.util.concurrent.TimeUnit
 import java.io.File
 
 /** Open only the next unused slot on a disposable River guest. */
-internal class AfterBells(private val test:Instrumentation,private val bow:Boolean,private val whale:Boolean=false,private val pan:Boolean=false,private val wing:Boolean=false,private val undertow:Boolean=false) {
+internal class AfterBells(private val test:Instrumentation,private val bow:Boolean,private val whale:Boolean=false,private val pan:Boolean=false,private val wing:Boolean=false,private val undertow:Boolean=false,private val choir:Boolean=false) {
     private val context=test.targetContext
     private val directory=SlotDirectory(context.filesDir.toPath())
     private val previous=linkedMapOf<WorldSlot,ByteArray>()
     private val prefs=expeditionPreferences(context)
-    private val slot=if(undertow)WorldSlot.numbered(7) else if(wing)WorldSlot.SIX else if(pan)WorldSlot.FIVE else if(whale)WorldSlot.FOUR else if(bow)WorldSlot.THREE else WorldSlot.TWO
+    private val slot=when {
+        choir -> WorldSlot.numbered(8)
+        undertow -> WorldSlot.numbered(7)
+        wing -> WorldSlot.SIX
+        pan -> WorldSlot.FIVE
+        whale -> WorldSlot.FOUR
+        bow -> WorldSlot.THREE
+        else -> WorldSlot.TWO
+    }
 
     fun prepare():String {
         check(BuildConfig.DEBUG && BuildConfig.RIVER_REPORT && BuildConfig.NIGHTFALL &&
             context.packageName=="com.shamelessabyss.vesperwake.qa.river")
         check(directory.files(slot).vacant)
-        for(other in WorldSlot.entries.subList(1,slot.number)) {
+        for(number in 1 until slot.number) {
+            val other=WorldSlot.numbered(number)
             previous[other]=checkNotNull(directory.files(other).primary.bytes)
         }
         check(prefs.getString("active",null)==previous.keys.last().name)
@@ -28,6 +37,7 @@ internal class AfterBells(private val test:Instrumentation,private val bow:Boole
         val branch=File(context.filesDir,"river-lacewing.bin")
         val pool=File(context.noBackupFilesDir,"river-undertow.bin")
         val native=when {
+            choir -> ChorusglassJourney.verify(test,readyHall={earned=it})
             undertow -> {
                 check(pool.isFile && pool.length()>0)
                 earned=pool.readBytes()

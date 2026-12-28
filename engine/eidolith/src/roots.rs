@@ -307,6 +307,9 @@ impl VesperWorld {
             if matches!(page, 5 | 7) && self.roots.kit.field_weapon() != crate::combat::WeaponClass::Hammer {
                 self.end_bellvault();
             }
+            if matches!(page, 5 | 7) && self.roots.kit.field_weapon() != crate::combat::WeaponClass::HookWhip {
+                self.end_wingover();
+            }
             self.roots.serial = self.roots.serial.wrapping_add(1);
             if matches!(v, 124 | 125 | 129 | 131) {
                 self.disturb(p[15], p[16])

@@ -1349,6 +1349,20 @@ internal object TrailPoseChecks {
         for(y in 0 until 156) source.copyInto(page,y*TrailSheet.WIDTH,y*324,y*324+324)
         val rgba=TrailSheet.rgba(page)
         check(rgba.size==TrailSheet.WIDTH*TrailSheet.HEIGHT*4)
+        if(!checkLegacy) {
+            // A single oversized drawing can cancel the entire Kit book.
+            // Fit every leaf against both real packaged and dressed sheets.
+            val strips=mutableSetOf<Int>()
+            for(id in 1..KIT_LAST)for(lesson in Fieldnotes.lessons(id)) {
+                val strip=TechniqueInk.figures(page,id,lesson.frames)
+                check(strip.size==TechniqueInk.STRIP*TechniqueInk.H)
+                check(strips.add(strip.contentHashCode()))
+                for(i in 0..2)check(strip.indices.any { n ->
+                    n%TechniqueInk.STRIP/TechniqueInk.W==i && strip[n]!=0
+                })
+            }
+            check(strips.size==16)
+        }
         if(checkLegacy) {
             // Reconstruct each complete synthetic sheet. The only
             // ignored texels are in the later additions to the last row.

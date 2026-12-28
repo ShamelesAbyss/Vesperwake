@@ -3,6 +3,8 @@ use super::CHR1;
 use crate::{roots::horizon::hike::*, vesper_world::*};
 use std::sync::OnceLock;
 
+mod wingover;
+
 fn quarry(bat: bool) -> VesperWorld {
     let (mut w, _, shaft) = trade_for_light(142);
     assert_eq!(shaft, 42);
@@ -153,8 +155,7 @@ fn chorusglass_awards_one_extra_iron_only_on_the_first_clean_cut() {
     assert_eq!(w.iron, 3);
 }
 
-#[test]
-fn chorusglass_paid_echohover_descent_can_fund_a_hook_from_the_first_cut() {
+fn paid_hook() -> VesperWorld {
     let mut w = quarry(true);
     walk(&mut w, 221);
     hanging(&mut w, 218);
@@ -170,6 +171,12 @@ fn chorusglass_paid_echohover_descent_can_fund_a_hook_from_the_first_cut() {
     let w = reopen(&w);
     assert_eq!((w.iron, w.roots_frame(5)[21]), (0, 15));
     assert!(w.is_placed_lumen(40, 12));
+    w
+}
+
+#[test]
+fn chorusglass_paid_echohover_descent_can_fund_a_hook_from_the_first_cut() {
+    paid_hook();
 }
 
 #[test]

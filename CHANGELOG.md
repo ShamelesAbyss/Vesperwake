@@ -1,5 +1,10 @@
 # Changelog
 
+## In development · [Wingover 0.0.93](release/v0.0.93.md)
+
+- Glide into a winding hunter with the Hook halberd and steer through the opening. The tether follows the actual quarry, even after you cross over it. Release the stick to coast.
+- Open the second Hook lesson for three new illustrated steps. The Kit checks every plate against the fitted Hero before qualification.
+
 ## In development · [Kestrel 0.0.92](release/v0.0.92.md)
 
 - The Hero visibly braces, rises, tucks and extends when the nightjar catches a cliff or Kilnwing current. The sail settles back into a glide beyond the crest.

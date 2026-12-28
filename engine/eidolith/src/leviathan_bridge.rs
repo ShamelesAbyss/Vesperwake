@@ -13,6 +13,7 @@ mod crosscut;
 mod slipwake;
 mod snare;
 mod stormglass;
+mod wingover;
 
 use crate::boss_engine::{
     BossActor2D, BossAttackSpec, BossPart, BossPartKind, BossRigKind, PhaseSpec,
@@ -678,6 +679,7 @@ impl LeviathanSession {
                     }
                     if weapon == WeaponClass::HookWhip && hits == 1 && damage > 0.
                         && !counter && !swoop && best.1 >= 3.25 && best.0.cos() >= 0.98
+                        && !self.wingover(terrain.0, i, dx, dy)
                     {
                         self.catch_hook(terrain, i, dx);
                     }
@@ -1046,6 +1048,9 @@ impl VesperWorld {
                     self.swoop.remaining = 18;
                     self.swoop.contact = Some(hit);
                     self.swoop.left = hit.0 < self.x as f32;
+                }
+                if matches!(s.ground_strike, patrol::GroundStrike::Wingover(_)) {
+                    self.swoop.spent = true;
                 }
             }
             s.next_strike = tick + kit.handling().1 as u64;
