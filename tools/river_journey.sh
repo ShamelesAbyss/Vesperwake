@@ -34,6 +34,7 @@ fi
 adb logcat -v threadtime -s AndroidRuntime:E WaterJourney:I HorizonView:I RiverStrip:I RiverOwners:I RiverAlloc:I Vulkan:E libc:F >guest.log &
 logpid=$!
 mode=${1:-35}
+previous_animator_scale=
 finish() {
   local result=$? archive
   trap - EXIT
@@ -44,6 +45,11 @@ finish() {
   timeout 8s adb shell dumpsys SurfaceFlinger --list >layers.txt
   timeout 8s adb shell dumpsys window windows >focus.txt
   timeout 8s adb shell dumpsys activity exit-info "$app" >exit-info.txt
+  if [[ $previous_animator_scale == null ]]; then
+    timeout 8s adb shell settings delete global animator_duration_scale
+  elif [[ -n $previous_animator_scale ]]; then
+    timeout 8s adb shell settings put global animator_duration_scale "$previous_animator_scale"
+  fi
   archive=$(mktemp "${RUNNER_TEMP:-/tmp}/river.XXXXXXXX") || exit 1
   # shell v2 reports the remote exit code and keeps stderr out of the tar.
   # A short transfer must not silently turn a green run into missing evidence.
@@ -95,6 +101,12 @@ if [[ $mode == bloom || $mode == rot ]]; then
   exit 0
 fi
 if [[ $mode == flight ]]; then
+  # CI disables Android animators by default. The game respects that
+  # accessibility setting and intentionally skips the live gait and sail.
+  # Enable only the animator clock on this disposable guest for this leg.
+  previous_animator_scale=$(adb shell settings get global animator_duration_scale | tr -d '\r')
+  [[ $previous_animator_scale == null || $previous_animator_scale =~ ^[0-9]+([.][0-9]+)?$ ]]
+  adb shell settings put global animator_duration_scale 1
   size 540x1200 216
   step ascent nightReliquary NIGHT_RELIQUARY_PASS
   size 988x1024 216
@@ -102,9 +114,14 @@ if [[ $mode == flight ]]; then
   step roost nightNightjar NIGHTJAR_FLIGHT_PASS
   grep -Fq 'CLOUDBREAK_JNI_PASS seed=21 foot=-64,-16 ledge=-65,-20 cold=1' roost.log
   grep -Fq 'SWOOP_JNI_PASS seed=21 stone=1 timber=1 warning=7 recovery=9 replay=0 cold=2' roost.log
+  grep -Fq 'KILNWING_JNI_PASS seed=21 lumen=1 stone=4 foot=37,-3 ledge=38,-6 cold=2' roost.log
   size 540x1200 216
   step wing nightNightjarReturn NIGHTJAR_RETURN_PASS
   grep -Fq 'SWOOP_REOPEN_PASS seed=21 spear=1 timber=23 glide=1 free_dive=0' wing.log
+  size 988x1024 216
+  step kiln nightKilnwing 'KILNWING_FLIGHT_PASS seed=21 ledge=38,-6 lumen=0 stone=0 slots_one_two_unchanged=1'
+  size 540x1200 216
+  step kiln-return nightKilnwingReturn 'KILNWING_RETURN_PASS seed=21 ledge=38,-6 lumen=0 stone=0 slots_one_two_unchanged=1'
   exit 0
 fi
 if [[ $mode == bells ]]; then
@@ -148,6 +165,7 @@ if [[ $mode == classic ]]; then
   grep -Fq 'NIGHTJAR_JNI_PASS seed=21 held=1 glide=1 reopen=1 steer=west fold=1 landing=1' thumbs.log
   grep -Fq 'CLOUDBREAK_JNI_PASS seed=21 foot=-64,-16 ledge=-65,-20 cold=1' thumbs.log
   grep -Fq 'SWOOP_JNI_PASS seed=21 stone=1 timber=1 warning=7 recovery=9 replay=0 cold=2' thumbs.log
+  grep -Fq 'KILNWING_JNI_PASS seed=21 lumen=1 stone=4 foot=37,-3 ledge=38,-6 cold=2' thumbs.log
   grep -Fq 'HORIZON_JNI_PASS seed=541 landing=' thumbs.log
   grep -Fq 'PLATFORM_JNI_PASS seed=541 debit=1 refund=1 captured=9' thumbs.log
   exit 0

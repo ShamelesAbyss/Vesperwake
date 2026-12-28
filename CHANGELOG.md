@@ -1,5 +1,13 @@
 # Changelog
 
+## In development · [Kilnwing 0.0.46](release/v0.0.46.md)
+
+- Build a wind column beside four to six stone using a spare Lumen. Recover it to move the lift.
+- Follow a copper bird at the hearth and a directional bell at the ledge. Combat takes priority.
+- Find the stone recipe and Market from the new Journal entry.
+- See your own Hero breathe, glance, walk, run, glide and dive in 36 new poses. Boots follow distance traveled, and the weapon and lamp move with the hands.
+- Replay populated saves from Nightjar and Swoop as part of engine regression testing.
+
 ## [Swoop 0.0.45](release/v0.0.45.md)
 
 Stable [signed ARM64 release](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.45) with an in-place upgrade from Nightjar verified on Android 14.

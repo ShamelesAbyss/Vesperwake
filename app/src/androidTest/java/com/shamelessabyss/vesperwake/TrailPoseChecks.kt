@@ -75,7 +75,37 @@ internal object TrailPoseChecks {
 
     fun verify() {
         combat()
-        check(TrailSheet.WIDTH==468 && TrailSheet.HEIGHT==156)
+        val hero=page()
+        fun layer(dx:Double=0.0,phase:Double=0.0,t:Long=0,animate:Boolean=true,air:Boolean=false,
+                  landing:Boolean=false,bird:Nightjar?=null,prior:TrailPose=TrailPose.NORMAL,
+                  edit:Boolean=false,alpha:Double=1.0)=
+            HeroStride.layer(prior,hero,!air,edit,dx,phase,alpha,t,animate,landing,bird)
+        for(speed in listOf(.055,.11)) for(i in 0..11) {
+            val phase=(i+.5)/12.0
+            val step=layer(speed,phase)
+            check(step.gait && step.slot==i+if(speed<.08)18 else 30)
+            check(layer(-speed,phase,900)==step)
+            check(step.suspension==(step.slot==35 || step.slot==41))
+            check(maxOf(step.heelY,step.toeY)==if(step.suspension)42 else 44)
+            check(step.handX in -4..0)
+            check(layer(speed,phase,animate=false)==TrailPose.NORMAL)
+            check(layer(speed,phase,landing=true)==TrailPose.NORMAL)
+            check(layer(speed,phase,edit=true)==TrailPose.NORMAL)
+            check(layer(speed,phase,prior=TrailPose.DRIVE)==TrailPose.DRIVE)
+        }
+        check(layer(.11,.01,alpha=0.0)==TrailPose.RUN_11)
+        check(layer(.11,.01,alpha=1.0)==TrailPose.RUN_0)
+        check((0L..479L).map{layer(t=it)}.toSet().size==6)
+        val sail=Nightjar.read(IntArray(28).apply {this[0]=0x4e4a5231;this[1]=1;this[4]=1;this[6]=2})
+        check((0L..27L).map{layer(t=it,air=true,bird=sail)}.toSet().size==4)
+        val dive=Nightjar.read(IntArray(28).apply {
+            this[0]=0x4e4a5231;this[4]=1;this[6]=1;this[11]=1;this[15]=1
+        })
+        check(layer(air=true,bird=dive)==TrailPose.STOOP)
+        check(layer(air=true,bird=dive,t=4)==TrailPose.PLUNGE)
+        check(layer(air=true,bird=dive,animate=false)==TrailPose.NORMAL)
+        check(layer(air=true)==TrailPose.NORMAL)
+        check(TrailSheet.WIDTH==900 && TrailSheet.HEIGHT==156)
         for(unit in listOf(9f,17.25f,32f,44.125f,72f)) for(row in 1..127) {
             val origin=-85.27f
             val body=origin+(row-.72f)*unit
@@ -141,10 +171,23 @@ internal object TrailPoseChecks {
                 }
             }
         }
+        // Both procedural and Foundry spear grips track the hand and face.
+        for(foundry in listOf(false,true)) for(left in listOf(false,true)) {
+            fun spear(p:TrailPose):Float {
+                b.clear()
+                b.artReady=foundry
+                check(page(worn=item(1)).outfit(b,16f,24f,32f,left,22,false,pose=p))
+                return b.floats[(b.count-1)*16]
+            }
+            val neutral=spear(TrailPose.REST)
+            for(p in TrailPose.entries.filter{it.alive}) {
+                check(spear(p)-neutral==(if(left)-p.handX else p.handX).toFloat())
+            }
+        }
         val source=IntArray(324*156) { i -> if(i%324>=216 && i/324>=104)
             BlightSheet.pixels[(i/324-104)*108+i%324-216] else 0xffad4381.toInt()+i }
         verifySheet(source)
-        println("TRAIL_POSES_PASS twelve actions, 24 frames, CRB1 bytes, mirror, two gear paths, reduced motion, peak $peak/64")
+        println("TRAIL_POSES_PASS 12 actions, 36 stride poses, 24 original frames, CRB1 bytes, mirror, two gear paths, reduced motion, peak $peak/64")
     }
 
     // Invoked with both synthetic pigments and the fitted production page.
@@ -168,9 +211,10 @@ internal object TrailPoseChecks {
             check(marks.add(pose.contentHashCode()))
             check(pose[32*(p.headY+10)+p.headX+21]==source[12*324+23])
             check(pose[32*(p.lampY+3)+p.lampX+2]==source[34*324+7])
-            if(p.low || p.combat) {
-                check(pose.sliceArray(45*32 until 46*32).any { it!=0 })
-                check(pose.sliceArray(46*32 until 48*32).all { it==0 })
+            if(p.low || p.combat || p.alive && !p.airborne) {
+                val sole=if(p.suspension)43 else 45
+                check(pose.sliceArray(sole*32 until (sole+1)*32).any { it!=0 })
+                check(pose.sliceArray((sole+1)*32 until 48*32).all { it==0 })
             }
         }
     }

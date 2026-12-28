@@ -64,6 +64,13 @@ internal object ReliquaryCueChecks {
         check(flight(plume)==ReliquaryCue.NONE)
         plume.draw(scene,300f,300f,-63.5,-16.0,24f,true)
         check(scene.count==1 && scene.flags[0]==8 && scene.floats[15]==5f)
+        val kiln=checkNotNull(Nightjar.read(air.copyOf().apply { this[20]=1 }))
+        scene.clear()
+        kiln.draw(scene,300f,300f,-63.5,-16.0,24f,false)
+        check(scene.count==1 && scene.floats[15]==7f && scene.floats[4]==0f &&
+            scene.floats[5]==-1f && scene.floats[8]==0f && scene.dropped==0)
+        check(Nightjar.read(air.copyOf().apply { this[20]=2 })==null)
+        check(Nightjar.read(wing(0,1).apply { this[20]=1 })==null)
         air[10]=1
         check(Nightjar.read(air)==null)
         val soaring=checkNotNull(Nightjar.read(wing(1,2).apply { this[7]=-20;this[8]=-9;this[9]=1;this[10]=1 }))
@@ -73,6 +80,30 @@ internal object ReliquaryCueChecks {
         scene.clear()
         soaring.draw(scene,300f,300f,-19.5,-13.0,24f,true)
         check(scene.count==1 && scene.floats[15]==4f && scene.dropped==0)
+        val riding=checkNotNull(Nightjar.read(wing(1,2).apply {
+            this[7]=-20;this[8]=-9;this[9]=1;this[10]=1;this[20]=1
+        }))
+        both.clear()
+        riding.draw(both,300f,300f,-19.5,-13.0,24f,true)
+        check(both.count==2 && both.floats[15]==7f && both.floats[4]==1f &&
+            both.floats[5]==1f && both.floats[8]==1f && both.floats[31]==4f)
+        scene.clear()
+        riding.draw(scene,300f,300f,-19.5,-13.0,24f,false)
+        check(scene.count==1 && scene.floats[15]==4f && scene.dropped==0)
+        val chimes=NightSound.Listener()
+        fun cleared(side:Int)=checkNotNull(Nightjar.read(wing(1,2).apply {
+            this[7]=-20;this[8]=-9;this[9]=side;this[19]=side;this[20]=1
+        }))
+        fun bell(tick:Long,was:Nightjar?,next:Nightjar,hunt:Boolean=false)=
+            chimes.observe(11,tick,-19.5,-13.0,null,
+                if(hunt)quiet.copyOf().apply { this[14]=1 } else quiet,next,was)
+        val right=cleared(1)
+        check(bell(0,null,right)==null && bell(31,null,right)==null)
+        val east=checkNotNull(bell(32,riding,right))
+        check(east.id==EidolithNativeRuntime.SOUND_BELL && east.dx>0 && east.gain<.4f)
+        check(bell(33,riding,right)==null && bell(65,right,right)==null)
+        check(bell(66,riding,right,true)==null && bell(67,bird,cleared(-1))?.dx==-2f)
+        check(bell(1,riding,right)==null)
         val talon=wing(4,1).apply {
             this[11]=2;this[12]=17;this[13]=-1248;this[14]=-832;this[15]=-1
         }

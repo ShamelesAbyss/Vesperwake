@@ -67,10 +67,12 @@ internal object NightSound {
         private var lastSession=0L
         private var last=Long.MIN_VALUE
         private var lastCut=Long.MIN_VALUE
+        private var lastLip=Long.MIN_VALUE
         fun observe(sid:Long,tick:Long,x:Double,y:Double,before:IntArray?,now:IntArray?,
                     bird:Nightjar?=null,previousBird:Nightjar?=null):Voice? {
             if(sid<=0 || tick<0 || now==null || now.size!=28 || now[0]!=0x574c4431) return null
-            if(sid!=lastSession || tick<last || tick<lastCut) {
+            if(sid!=lastSession || tick<last || tick<lastCut || tick<lastLip) {
+                lastLip=tick
                 lastCut=tick
                 lastSession=sid
                 last=tick
@@ -95,6 +97,13 @@ internal object NightSound {
             if(tick-lastCut>=18L)bird?.interruption(x,y)?.let {
                 lastCut=tick
                 return it
+            }
+            // One quiet bell from the safe side when the gold arrow
+            // appears. No guessed height, delayed cue or redraw replay.
+            if(tick-lastLip>=30L && bird!=null && bird.ledge!=0 &&
+                previousBird?.action==2 && previousBird.ledge==0) {
+                lastLip=tick
+                return Voice(EidolithNativeRuntime.SOUND_BELL,3,.32f,bird.ledge*2f,-.5f)
             }
             if(tick-last<480L)return null
             bird?.call(previousBird,x,y)?.let { last=tick; return it }

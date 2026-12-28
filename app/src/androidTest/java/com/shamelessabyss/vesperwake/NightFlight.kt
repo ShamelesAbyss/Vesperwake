@@ -20,17 +20,18 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.math.abs
 
-/** Disposable River guest only. JNI earns both checkpoints. From the chapel
- * or roost onward, use the focused window, live cues and presented Vulkan poses. */
-internal class NightFlight(private val test: Instrumentation, private val nightjar: Boolean) {
+/** Disposable River guest only. JNI earns each checkpoint. From the chapel,
+ * roost or hearth onward, use the focused window, live cues and presented Vulkan poses. */
+internal class NightFlight(private val test: Instrumentation, private val nightjar: Boolean,
+                          private val kilnwing: Boolean = false) {
     private val context = test.targetContext
     private val folder = File(context.filesDir, "journey")
-    private val name = if (nightjar) "nightjar" else "reliquary"
+    private val name = if (kilnwing) "kilnwing" else if (nightjar) "nightjar" else "reliquary"
     private val log = File(folder, "$name.tsv")
     private val pose = AtomicReference<DrawnPrisma>()
-    private val slot = if (nightjar) WorldSlot.TWO else WorldSlot.ONE
+    private val slot = if (kilnwing) WorldSlot.THREE else if (nightjar) WorldSlot.TWO else WorldSlot.ONE
     private val seed = if (nightjar) 21L else 142L
-    private var sibling: ByteArray? = null
+    private val siblings = linkedMapOf<WorldSlot, ByteArray>()
     private lateinit var initial: Sandbox
     private val directory = SlotDirectory(context.filesDir.toPath())
     private val prefs = expeditionPreferences(context)
@@ -40,8 +41,7 @@ internal class NightFlight(private val test: Instrumentation, private val nightj
     private var radius = 0f
     private lateinit var jump: Button
 
-    private fun report(event: String) {
-        val p = pose.get()
+    private fun report(event: String, p: DrawnPrisma? = pose.get()) {
         log.appendText("${SystemClock.uptimeMillis()}\t${p?.tick}\t${p?.x}\t${p?.y}\t${p?.lumen}\t$event\n")
     }
 
@@ -55,6 +55,14 @@ internal class NightFlight(private val test: Instrumentation, private val nightj
         check(opening.mayAutosave && world.usesContinentalGenerator && world.seed == seed)
         val id = if (nightjar) "21212121-2121-2121-2121-212121212121" else "23232323-2323-2323-2323-232323232323"
         check(binding == "continental/${world.savedTerrainProfile}/$id/$seed/0")
+        if (kilnwing) {
+            check(world.tile(-20, -13) == Tile.LUMEN && world.tile(37, -3) == Tile.LUMEN)
+            for (y in -6..-3) check(world.tile(38, y) == Tile.STONE)
+            check(world.count(Tile.STONE) == 0 && world.count(Tile.LUMEN) == 0)
+            check(if (landing) world.x in 38.0..<39.0 else abs(world.x - 37.5) < .05)
+            check(abs(world.y + .72 + (if (landing) 6 else 3)) < .085)
+            return world
+        }
         if (nightjar) {
             check(world.tile(-20, -13) == Tile.LUMEN && abs(world.y + .72 + 9) < .085)
             check(if (landing) world.x in -24.0..-22.0 else abs(world.x + 21.5) < .05)
@@ -77,27 +85,44 @@ internal class NightFlight(private val test: Instrumentation, private val nightj
         if (nightjar) {
             val first = File(folder, "reliquary.tsv")
             check(first.isFile && first.readText().contains("reopened east lip"))
-            sibling = checkNotNull(directory.files(WorldSlot.ONE).primary.bytes)
+            siblings[WorldSlot.ONE] = checkNotNull(directory.files(WorldSlot.ONE).primary.bytes)
             check(directory.open(WorldSlot.ONE).let { it.mayAutosave && it.seed == 142L })
         }
+        if (kilnwing) {
+            val second = File(folder, "nightjar.tsv")
+            check(second.isFile && second.readText().contains("cold=true"))
+            siblings[WorldSlot.TWO] = checkNotNull(directory.files(WorldSlot.TWO).primary.bytes)
+            check(directory.open(WorldSlot.TWO).let { it.mayAutosave && it.seed == 21L })
+        }
         val strike = File(context.filesDir, "river-swoop.bin")
+        val hearth = File(context.filesDir, "river-kilnwing.bin")
         if (cold) {
             check(log.isFile && log.readText().contains("manual save verified"))
             initial = verifySlot(true)
-            return if (nightjar) HighboughJourney.restoreSwoop(test, strike.readBytes()) else ""
+            return if (nightjar && !kilnwing) HighboughJourney.restoreSwoop(test, strike.readBytes()) else ""
         }
-        val previous = if (nightjar) WorldSlot.ONE else null
+        val previous = siblings.keys.lastOrNull()
         check(prefs.getString("active", null) == previous?.name && !log.exists() &&
-            directory.slots().all { it == previous || directory.files(it).vacant }) {
+            directory.slots().all { it in siblings || directory.files(it).vacant }) {
             "$name requires a disposable River installation and vacant ${slot.displayName}"
         }
         lateinit var checkpoint: ByteArray
-        val native = if (nightjar) HighboughJourney.nightjar(test, afterStrike = { bytes ->
-            check(strike.createNewFile())
-            strike.outputStream().use { it.write(bytes); it.fd.sync() }
-            check(bytes.contentEquals(strike.readBytes()))
-        }) { checkpoint = it }
-            else TwinLampJourney.verifyReliquary(test) { checkpoint = it }
+        fun store(file: File, bytes: ByteArray) {
+            check(file.createNewFile())
+            file.outputStream().use { it.write(bytes); it.fd.sync() }
+            check(bytes.contentEquals(file.readBytes()))
+        }
+        val native = when {
+            // Fork only the paid save made during the preceding roost leg.
+            // Neither the player pose nor the terrain is supplied by this test.
+            kilnwing -> {
+                checkpoint = hearth.readBytes()
+                ""
+            }
+            nightjar -> HighboughJourney.nightjarAndKiln(test,
+                afterStrike = { store(strike, it) }, hearth = { store(hearth, it) }) { checkpoint = it }
+            else -> TwinLampJourney.verifyReliquary(test) { checkpoint = it }
+        }
         WorldLane.worker.submit {
             val result = directory.createContinentalWithReceipt(slot, checkpoint)
             check(result.status == WorldCreationStatus.CREATED)
@@ -106,7 +131,8 @@ internal class NightFlight(private val test: Instrumentation, private val nightj
         initial = verifySlot(false)
         folder.mkdirs()
         log.writeText("uptime_ms\ttick\tx\ty\tlumen\tevent\n")
-        report(if (nightjar) "JNI checkpoint seed=21 planted=-19 floor=-9"
+        report(if (kilnwing) "JNI checkpoint seed=21 hearth=37,-3 stone=4"
+            else if (nightjar) "JNI checkpoint seed=21 planted=-19 floor=-9"
             else "JNI checkpoint seed=142 stone=2 lamps=2 floor=76")
         return native
     }
@@ -127,11 +153,12 @@ internal class NightFlight(private val test: Instrumentation, private val nightj
             SystemClock.sleep(8)
         } while (SystemClock.uptimeMillis() < deadline)
         val p = pose.get()
-        error("Timed out waiting for $stage at tick ${p?.tick}, position ${p?.x},${p?.y}")
+        error("Timed out waiting for $stage at tick ${p?.tick}, position ${p?.x},${p?.y}, heroSlot=${p?.heroSlot}")
     }
 
-    private fun shown(expected: ReliquaryCue): Boolean {
-        val spoken = expected.spoken.takeIf { expected.button }
+    private fun shown(expected: ReliquaryCue) = shown(expected.spoken.takeIf { expected.button })
+
+    private fun shown(spoken: String?): Boolean {
         return jump.isShown && jump.isEnabled && jump.hasWindowFocus() &&
             jump.contentDescription.toString() == "Jump" && jump.tooltipText?.toString() == (spoken ?: "Jump") &&
             (Build.VERSION.SDK_INT < 30 || jump.stateDescription?.toString() == spoken)
@@ -142,12 +169,20 @@ internal class NightFlight(private val test: Instrumentation, private val nightj
         return ready
     }
 
+    private fun checkSail(p: DrawnPrisma) {
+        check(!p.grounded && p.heroSlot in 42..45) {
+            "Expected an open sail at tick ${p.tick}, got heroSlot=${p.heroSlot}"
+        }
+        report("open sail heroSlot=${p.heroSlot}", p)
+    }
+
     // The Android input service may hold a caller while a transaction
     // finishes. Record the presented pose and the accessible button on
     // the UI thread together, including frames while a tap is in flight.
     private inner class FlightTrace(private val ground:Double):Runnable, AutoCloseable {
         private val rise=AtomicReference<DrawnPrisma>()
         private val fold=AtomicReference<DrawnPrisma>()
+        private val crest=AtomicReference<DrawnPrisma>()
         private val slow=AtomicReference<DrawnPrisma>()
         private val later=AtomicReference<DrawnPrisma>()
         private var lastTick=Long.MIN_VALUE
@@ -163,6 +198,13 @@ internal class NightFlight(private val test: Instrumentation, private val nightj
                 if(!p.grounded) {
                     if(p.y<ground-.5 && shown(ReliquaryCue.GLIDE))rise.compareAndSet(null,p)
                     val rising=rise.get()
+                    // The gold arrow takes over Fold's description above
+                    // the lip. Catch both the actual height and live button
+                    // on one presented frame, never a wall-clock estimate.
+                    if(kilnwing && rising!=null && p.tick>rising.tick && p.x in 37.0..<38.0 &&
+                        p.y+.72 < -6.1 && shown("Steer right onto the ledge. Tap Jump to fold.")) {
+                        crest.compareAndSet(null,p)
+                    }
                     if(rising!=null && p.tick>rising.tick && shown(ReliquaryCue.FOLD)) {
                         fold.compareAndSet(null,p)
                         if(p.tick>=rising.tick+32 && p.y<ground-.65)slow.compareAndSet(null,p)
@@ -180,11 +222,16 @@ internal class NightFlight(private val test: Instrumentation, private val nightj
         }
         fun rising()=frame("Glide offered",rise)
         fun opening()=frame("Fold offered",fold)
+        fun clearance()=frame("Kilnwing east arrow",crest)
         fun verify() {
             val a=frame("slow fall",slow)
             val b=frame("continued slow fall",later)
             val rate=(b.y-a.y)/(b.tick-a.tick)
             check(rate>0 && rate<=.043001) { "Nightjar fall was $rate tiles/tick" }
+            // These are the accepted frames used to measure the fall. The
+            // first input acknowledgement can still show the jump pose.
+            checkSail(a)
+            checkSail(b)
             report("Fold held from ${a.tick} to ${b.tick} fall=$rate")
         }
 
@@ -304,6 +351,99 @@ internal class NightFlight(private val test: Instrumentation, private val nightj
         return end
     }
 
+    private fun kiln(start: DrawnPrisma, cold: Boolean): DrawnPrisma {
+        fun landed(p: DrawnPrisma) = p.grounded && p.x in 38.0..<39.0 && abs(p.y + .72 + 6) < .085
+        if (cold) {
+            check(landed(start))
+            val end = await("Kilnwing ledge after restart") {
+                it.tick > start.tick && landed(it) && cue(ReliquaryCue.NONE)
+            }
+            image("reopened")
+            report("reopened Kilnwing ledge")
+            return end
+        }
+        await("Kilnwing foot") { it.grounded && cue(ReliquaryCue.NONE) }
+        image("hearth")
+        val x = area.left + area.width() * .19f
+        val y = area.top + area.height() * .80f
+        touch().use { fingers ->
+            fingers.down(2, x, y)
+            fun jumpContact() {
+                fingers.down(9, hit.exactCenterX(), hit.exactCenterY())
+                fingers.up(9)
+            }
+            FlightTrace(start.y).use { trace ->
+                report("Kilnwing foot / stick held / tap Jump")
+                jumpContact()
+                val rising = trace.rising()
+                jumpContact()
+                val crest = trace.clearance()
+                check(crest.y < start.y - 3.1 && crest.tick > rising.tick)
+                checkSail(crest)
+                report("Glide at ${rising.tick} / east arrow at ${crest.tick} height=${crest.y}")
+                // Unlike a natural jump, this column will hold the glider
+                // above the three-tile rise until we cross its boundary.
+                image("flight")
+                await("held in the updraft") {
+                    !it.grounded && it.tick > crest.tick && it.x in 37.0..<38.0 && it.y + .72 < -6.0
+                }
+                fingers.move(2 to (x + radius * .40f to y))
+                val edge = await("crossed the lip") { it.x >= 38.25 }
+                fingers.move(2 to (x to y))
+                report("steered east to ${edge.x} at ${edge.tick}")
+            }
+            fingers.up(2)
+        }
+        return await("Kilnwing landing") { landed(it) && cue(ReliquaryCue.NONE) }
+    }
+
+    // Only after the vertical return flight and its landing checks. Retrace
+    // a fraction of the Moonfir approach east, away from the outer edge.
+    // The Kilnwing landing is one block wide and never hosts this test.
+    private fun walkFromRoost(landing: DrawnPrisma) {
+        val idle = await("Moonfir idle after landing") {
+            it.tick > landing.tick && it.grounded && it.heroSlot in 12..17
+        }
+        report("roost idle heroSlot=${idle.heroSlot}", idle)
+        val x = area.left + area.width() * .19f
+        val y = area.top + area.height() * .80f
+        val frames = linkedMapOf<String, Bitmap>()
+        try {
+            touch().use { fingers ->
+                fingers.down(2, x, y)
+                fingers.move(2 to (x + radius * .28f to y))
+                fun walking(after: DrawnPrisma, stage: String): DrawnPrisma {
+                    val step = await(stage) {
+                        check(it.x < idle.x + 1.0) { "Left the short Moonfir walk at ${it.x}" }
+                        it.tick > after.tick && it.grounded && it.x > after.x + .12 &&
+                            it.heroSlot in 18..29 && it.heroSlot != after.heroSlot
+                    }
+                    // The compositor can advance during capture. Keep the
+                    // accepted tick and slot with the triggering observation.
+                    // Center immediately on the second witness, before a
+                    // software screenshot can carry the stick down the hill.
+                    if(stage=="stride-next")fingers.move(2 to (x to y))
+                    frames[stage] = checkNotNull(ui.takeScreenshot())
+                    report("$stage heroSlot=${step.heroSlot}", step)
+                    return step
+                }
+                val first = walking(idle, "stride")
+                walking(first, "stride-next")
+                fingers.up(2)
+            }
+            val rest = await("grounded after releasing the stick") {
+                it.tick > idle.tick && it.grounded && it.heroSlot in 12..17
+            }
+            check(rest.x > idle.x + .24 && rest.x < idle.x + 1.0 && abs(rest.y - idle.y) < .085)
+            check(rest.stone == landing.stone && rest.lumen == landing.lumen &&
+                rest.earth == landing.earth && rest.moss == landing.moss)
+            report("stride stopped heroSlot=${rest.heroSlot}", rest)
+            for ((stage, bitmap) in frames) image(stage, bitmap)
+        } finally {
+            for (bitmap in frames.values) if (!bitmap.isRecycled) bitmap.recycle()
+        }
+    }
+
     fun run(field: View, floor: View, button: Button, cold: Boolean, save: () -> Unit) {
         jump = button
         test.runOnMainSync {
@@ -327,7 +467,11 @@ internal class NightFlight(private val test: Instrumentation, private val nightj
             check(start.nativeSeed == seed && start.lumen == initial.count(Tile.LUMEN))
             check(abs(start.x - initial.x) < .05 && abs(start.y - initial.y) < .085)
             report("field=$area jump=$hit cold=$cold")
-            val end = if (nightjar) glide(start, cold) else climb(start, cold)
+            val end = when {
+                kilnwing -> kiln(start, cold)
+                nightjar -> glide(start, cold)
+                else -> climb(start, cold)
+            }
             check(start.stone == end.stone && start.lumen == end.lumen &&
                 start.earth == end.earth && start.moss == end.moss)
             report("landing, unchanged stock")
@@ -339,9 +483,10 @@ internal class NightFlight(private val test: Instrumentation, private val nightj
                 report("manual save verified")
                 image("saved")
             }
-            sibling?.let {
-                check(it.contentEquals(directory.files(WorldSlot.ONE).primary.bytes))
-                report("slot one unchanged")
+            if (cold && nightjar && !kilnwing) walkFromRoost(end)
+            for ((other, before) in siblings) {
+                check(before.contentEquals(directory.files(other).primary.bytes))
+                report("slot ${other.name.lowercase()} unchanged")
             }
         } catch (failure: Throwable) {
             report("failed $failure")

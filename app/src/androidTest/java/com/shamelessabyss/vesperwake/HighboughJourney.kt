@@ -13,6 +13,10 @@ internal object HighboughJourney {
     fun nightjar(runner:Instrumentation,afterStrike:((ByteArray)->Unit)?=null,roost:(ByteArray)->Unit):String =
         walkFromLanding(runner,21,roost,afterStrike)
 
+    fun nightjarAndKiln(runner:Instrumentation,afterStrike:(ByteArray)->Unit,
+                        hearth:(ByteArray)->Unit,roost:(ByteArray)->Unit):String =
+        walkFromLanding(runner,21,roost,afterStrike,hearth)
+
     // Also replayed by a separate instrumentation process. This native
     // snapshot lives outside the active world library on the River guest.
     fun restoreSwoop(runner:Instrumentation,bytes:ByteArray):String {
@@ -41,7 +45,8 @@ internal object HighboughJourney {
     }
 
     private fun walkFromLanding(runner:Instrumentation,seed:Long,roost:((ByteArray)->Unit)?=null,
-                                afterStrike:((ByteArray)->Unit)?=null):String {
+                                afterStrike:((ByteArray)->Unit)?=null,
+                                onHearth:((ByteArray)->Unit)?=null):String {
         var rt=EidolithNativeRuntime()
         try {
             check(rt.start())
@@ -331,7 +336,44 @@ internal object HighboughJourney {
             afterStrike?.invoke(checkNotNull(rt.worldEncode()))
             reopen()
             check(page(5)[21]==1 && page(Nightjar.PAGE)[11]==0)
-            return "SWOOP_JNI_PASS seed=21 stone=1 timber=1 warning=7 recovery=9 replay=0 cold=2\n"+
+            // Make a second road from the same earned roost. The lift is
+            // entirely ordinary edited terrain, including after reopening.
+            runner.runOnMainSync { rt.close() }
+            rt=EidolithNativeRuntime()
+            check(rt.start())
+            sid=rt.worldDecode(orchard)
+            check(sid>0 && rt.worldReadSnapshot(pose,stock,meta)==0 && stock.all { it==0 })
+            walk(45)
+            for(verb in intArrayOf(163,164,165,165,165,165))accept(verb,3)
+            check(rt.worldCraft(0,4))
+            check(rt.worldReadSnapshot(pose,stock,meta)==0 && stock[3]==4 && stock[4]==1)
+            walk(36)
+            step()
+            check(rt.worldPlace(sid,meta[0],37,-3,4)==0)
+            walk(37)
+            for(row in -3 downTo -6) {
+                check(page(Nightjar.PAGE)[20]==0)
+                step()
+                check(rt.worldPlace(sid,meta[0],38,row,3)==0)
+            }
+            check(rt.worldReadSnapshot(pose,stock,meta)==0 && stock.all { it==0 })
+            reopen()
+            val hearth=page(Nightjar.PAGE)
+            check(hearth[20]==1 && hearth[7]==37 && hearth[8]==-3 && hearth[9]==1 && Nightjar.read(hearth)!=null)
+            onHearth?.invoke(checkNotNull(rt.worldEncode()))
+            step(0.0,true)
+            repeat(10){ step() }
+            step(0.0,true)
+            check(page(Nightjar.PAGE)[10]==1)
+            for(tick in 1..80) { if(page(Nightjar.PAGE)[19]==1)break;step() }
+            check(Nightjar.read(page(Nightjar.PAGE))?.ledge==1)
+            repeat(10){ step(1.0) }
+            repeat(90){ step() }
+            check(meta[2] and 1L!=0L && pose[0] in 38.0..39.0 && abs(pose[1]+.72+6)<.085)
+            reopen()
+            check(rt.worldReadSnapshot(pose,stock,meta)==0 && stock.all { it==0 } && page()[8]==23)
+            return "KILNWING_JNI_PASS seed=21 lumen=1 stone=4 foot=37,-3 ledge=38,-6 cold=2\n"+
+                "SWOOP_JNI_PASS seed=21 stone=1 timber=1 warning=7 recovery=9 replay=0 cold=2\n"+
                 "CLOUDBREAK_JNI_PASS seed=21 foot=-64,-16 ledge=-65,-20 cold=1\n"+
                 "HIGHBOUGH_JNI_PASS seed=21 center=-22 fir=-19 seeds=1,3,2 timber=13,24 cold=2\n"+
                 "NIGHTJAR_JNI_PASS seed=21 held=1 glide=1 reopen=1 steer=west fold=1 landing=1"
