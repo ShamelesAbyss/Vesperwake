@@ -1,5 +1,11 @@
 # Changelog
 
+## In development · [Overtones 0.0.70](release/v0.0.70.md)
+
+- Light the cut sockets in a dry Chandelier pit to recover copper from the opposite wall.
+- Follow three sparks to a marked iron vein. The trail journal gives its exact position.
+- Preserve existing depletion and save records. Check the lamp and corridor again at the final cut.
+
 ## In development · [Corolla 0.0.69](release/v0.0.69.md)
 
 - Follow a five-point blossom on a successful Briar return.

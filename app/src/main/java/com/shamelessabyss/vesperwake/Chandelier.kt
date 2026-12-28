@@ -5,7 +5,11 @@ package com.shamelessabyss.vesperwake
  * line of sight and mineral depletion. No retargeting or retained scratch. */
 internal class Chandelier private constructor(private val x:Int,private val y:Int,
     val stage:Int,private val variation:Int,private val mineral:Int,
-    private val dx:Int,private val dy:Int,private val phase:Int) {
+    private val dx:Int,private val dy:Int,private val phase:Int,private val interval:Int=0) {
+    val tuned get()=interval!=0
+    val overtoneHint get()="Three empty copper sockets are singing. Follow the sparks to the "+
+        (if(dx>0)"right" else "left")+" and mine iron at "+(x+dx)+", "+(y+dy)+
+        ". Keep the lamp lit and the pit dry to recover one copper with the iron."
     val reef get()=variation==3
     val sun get()=variation==4
     val fossil get()=variation==5
@@ -69,8 +73,10 @@ internal class Chandelier private constructor(private val x:Int,private val y:In
                 } else if(p[5]!=0 || p[6]!=0)return null
                 return Chandelier(p[1],p[2],p[3],4,0,p[4],0,p[7])
             }
-            if(p[0]!=0x43484e31 ||
-                p[8] !in 0..3)return null
+            if(p[0]!=0x43484e31 || p[8] !in 0..3)return null
+            val link=p[9]
+            if(link!=0 && (p[3]!=2 || p[4]!=3 || p[8]==3 || link!=8 && link!= -8 ||
+                p[1] !in -65536..65535 || p[2] !in -4096..4095))return null
             if(p[3]!=2) {
                 if(p[4]!=0 || p[5]!=0 || p[6]!=0)return null
                 return Chandelier(p[1],p[2],p[3],p[8],0,0,0,p[7])
@@ -81,7 +87,8 @@ internal class Chandelier private constructor(private val x:Int,private val y:In
                 dx==0L -> dy!= -1L && dy !in 3L..6L
                 else -> dy!=2L && (dy!=1L || dx in -1L..1L)
             })return null
-            return Chandelier(p[1],p[2],2,p[8],p[4],dx.toInt(),dy.toInt(),p[7])
+            if(link!=0 && (dy!=1L || dx*link>=0))return null
+            return Chandelier(p[1],p[2],2,p[8],p[4],dx.toInt(),dy.toInt(),p[7],link)
         }
     }
 
@@ -107,6 +114,7 @@ internal class Chandelier private constructor(private val x:Int,private val y:In
         b.floats[i+4]=stage.toFloat()
         b.floats[i+5]=variation.toFloat()
         b.floats[i+6]=mineral.toFloat()
+        b.floats[i+7]=interval.toFloat()
         b.floats[i+8]=if(animate)1f else 0f
         b.floats[i+9]=dx.toFloat()
         b.floats[i+10]=dy.toFloat()

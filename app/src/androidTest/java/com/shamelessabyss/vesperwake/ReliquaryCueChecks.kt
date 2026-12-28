@@ -91,6 +91,20 @@ internal object ReliquaryCueChecks {
         cap.draw(scene,300f,300f,41.5,14.0,24f,true)
         check(scene.count==1 && scene.dropped==0)
         scene.clear()
+        for(side in intArrayOf(-1,1)) {
+            val hit=IntArray(28)
+            intArrayOf(0x43484e31,43,14,2,3,43+3*side,15,239,0,-8*side).copyInto(hit)
+            val c=checkNotNull(Chandelier.read(hit))
+            check(c.tuned && c.overtoneHint.contains((43+3*side).toString()+", 15"))
+            for((word,value) in listOf(3 to 0,4 to 2,5 to 43,6 to 16,8 to 3,9 to 8*side,9 to 7))
+                check(Chandelier.read(hit.copyOf().apply { this[word]=value })==null)
+            hit[9]=0
+            check(Chandelier.read(hit)?.tuned==false)
+            c.draw(scene,300f,300f,43.5,14.0,24f,false)
+            check(scene.count==1 && scene.floats[7]==-8f*side && scene.floats[8]==0f &&
+                scene.floats[9]==3f*side && scene.floats[15]==9f)
+            scene.clear()
+        }
         for(side in intArrayOf(-1,1))for(stage in 0..5) {
             val p=IntArray(28)
             p[0]=0x53494c31;p[1]=-131;p[2]=1;p[3]=stage;p[4]=side;p[7]=239

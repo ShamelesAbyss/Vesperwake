@@ -40,6 +40,59 @@ unsigned render(Frame& f,Target p,int variant,unsigned t,bool still) {
     return n;
 }
 
+unsigned rgb(const Q&);
+void chord() {
+    Frame a{},b{},f{};
+    unsigned peak=0,count=0;
+    for(int side:{-1,1})for(int d:{2,3,4})for(int cap:{0,1,2})for(int t=0;t<240;++t) {
+        Q q=command({2,3,side*d,1},cap,t,false);
+        q.x0=200; q.v1=float(-8*side);
+        const auto wave=[&](Q m,Frame& dst) {
+            dst.back().flags=0xface;
+            const unsigned n=drawWild(m,dst.data(),kBudget,400,80);
+            assert(n && n<kBudget && dst.back().flags==0xface);
+            return n;
+        };
+        const auto n=wave(q,a);
+        peak=std::max(n,peak);++count;
+        assert(rgb(a[n-3])==0xfffcd6);
+        // The moving sparks and all three lips mirror around the ceiling.
+        Q other=q;
+        other.v1*=-1;other.tg*=-1;
+        assert(wave(other,b)==n);
+        unsigned lips=0,brackets=0;
+        for(unsigned i=0;i<n;++i) {
+            if(rgb(a[i])==0xffce76) {
+                const int cx=200+20*side*(d-8-(lips==2));
+                assert(a[i].x0==cx-6 && a[i].x1==cx+6 && a[i].y0==kTop+(lips?48:28));
+                ++lips;
+            } else if(rgb(a[i])==0xffad69) {
+                assert(a[i].x0==200+20*side*d-7);
+                ++brackets;
+            } else continue;
+            assert(a[i].x0+b[i].x1==400 && a[i].y0==b[i].y0);
+        }
+        assert(lips==3 && brackets==1);
+        q.tr=0;
+        const auto held=wave(q,a);
+        q.y1=0;
+        assert(wave(q,b)==held && !std::memcmp(a.data(),b.data(),held*sizeof(Q)));
+    }
+    for(int i=0;i<=6;++i) {
+        Q q=command({2,3,3,1},1,6,false);
+        q.v1=-8;
+        if(i==0)q.tg=-3;
+        if(i==1)q.tb=2;
+        if(i==2)q.u1=2;
+        if(i==3)q.v0=3;
+        if(i==4)q.v1=-7;
+        if(i==5)q.v1=-8.5f;
+        if(i==6)q.u0=1;
+        assert(!drawWild(q,f.data(),kBudget,400,80));
+    }
+    std::printf("OVERTONES_PASS %u poses, 3 sockets, both walls, reduced motion, peak %u/%u\n",count,peak,kBudget);
+}
+
 void admission() {
     Frame f{},empty{};
     const auto q=command(samples[2],1,6,false);
@@ -227,6 +280,7 @@ void sheet(const char* path,bool reef) {
 
 int main(int argc,char** argv) {
     admission();
+    chord();
     sweep(false);
     sweep(true);
     if(argc>=2)sheet(argv[1],false);

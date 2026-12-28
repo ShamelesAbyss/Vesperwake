@@ -1,5 +1,11 @@
 # Magnum Opus · field journal
 
+## 28 December · The answering wall
+
+[Overtones](../release/v0.0.70.md) connects three copper cuts, an awakened Chime and a lamp across a dry pit. The clue is something the player made. The existing depletion record prevents a second payment. [The three pulses](horizon/overtones.png) reuse the smaller tendrils and droplets in the cave budget.
+
+The first desktop route used a legacy birth and offered a different choice. A fresh Nullbloom start earned the actual Chime on Tiny 142. Three runs compared plain and tuned cuts and checked four cold reopens each. Native tests covered 4,320 positions and both directions. The integration branch is `astra/magnum-opus-overtones`. [Lacewing](https://github.com/ShamelesAbyss/Vesperwake/pull/262) remains the release candidate. The next focus is Hero motion during ordinary cave work.
+
 ## 28 December · Finding the face in a shower of sparks
 
 On Android 15 the perfect parry read clearly, then the return covered 100 of 168 pixels in a tight visor crop. [Corolla](../release/v0.0.69.md) gives the Hero the foreground during a close return. [The host sequence](horizon/corolla.png) uses the same projectile geometry as play. A new check counts surviving dark edges and the bright petals outside the helmet.

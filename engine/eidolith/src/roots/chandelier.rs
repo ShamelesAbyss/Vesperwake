@@ -2,6 +2,7 @@
 //! CHN1 is a local reading of a dry cave, never a stored actor or reward.
 //! Ore only enters this page if the held pick could work it right now.
 use super::VesperWorld;
+use crate::materials::CanonicalMaterial;
 use crate::vesper_world::{MAX_EDITS, TILE_AIR, TILE_STONE};
 
 type Cell = (i32, i32);
@@ -138,10 +139,59 @@ fn reef(w: &VesperWorld, x: i32, top: i32) -> bool {
     false
 }
 
+// An iron face and three worked copper sockets form a single instrument.
+// The lamp hangs one step inside the iron wall, above both sounding rows.
+// The signed interval is measured from the iron, not the moving observer.
+fn overtone(w: &VesperWorld, x: i32, top: i32, iron: Cell) -> i32 {
+    if !w.roots.active
+        || w.wild.tools & 1 == 0
+        || w.wild.history.is_none()
+        || w.copper >= MAX_EDITS as i32
+    {
+        return 0;
+    }
+    sounding_interval(
+        (x, top),
+        iron,
+        |x, y| w.is_placed_lumen(x, y),
+        |x, y| w.spent_copper_socket(x, y),
+        |x, y| w.open_dry((x, y)),
+    )
+}
+
+fn sounding_interval(
+    (x, top): Cell,
+    (iron, y): Cell,
+    lamp: impl FnOnce(i32, i32) -> bool,
+    socket: impl Fn(i32, i32) -> bool,
+    dry: impl Fn(i32, i32) -> bool,
+) -> i32 {
+    if y != top + 1 || !(2..=4).contains(&iron.abs_diff(x)) {
+        return 0;
+    }
+    let side = (x - iron).signum();
+    let offset = side * 8;
+    let mouth = iron + offset;
+    if !lamp(iron + side, top)
+        || !socket(mouth, y)
+        || !socket(mouth, y + 1)
+        || !socket(mouth + side, y + 1)
+    {
+        return 0;
+    }
+    for n in 1..8 {
+        let col = iron + n * side;
+        if !dry(col, y) || !dry(col, y + 1) {
+            return 0;
+        }
+    }
+    offset
+}
+
 impl VesperWorld {
     // Read the very same guide as the player. Check only on a completed
     // natural ore cut. Depletion belongs to the original edit transaction.
-    pub(crate) fn cave_yield(&self, x: i32, y: i32) -> Option<u8> {
+    pub(crate) fn cave_yield(&self, x: i32, y: i32) -> Option<CanonicalMaterial> {
         if self.lamp_count == 0 {
             return None;
         }
@@ -150,11 +200,13 @@ impl VesperWorld {
             return None;
         }
         match p[0] {
-            0x4348_4e31 if self.roots.active && p[8] == 3 && (p[5], p[6]) == (x, y) => {
-                Some(crate::vesper_world::TILE_MOSS)
-            }
+            0x4348_4e31 if self.roots.active && (p[5], p[6]) == (x, y) => match (p[8], p[9]) {
+                (3, _) => Some(CanonicalMaterial::Moss),
+                (0..=2, -8 | 8) => Some(CanonicalMaterial::CopperOre),
+                _ => None,
+            },
             super::whalefall::WHL if (p[1], p[2]) == (x, y) => {
-                Some(crate::vesper_world::TILE_LUMEN)
+                Some(CanonicalMaterial::NaturalLumenSeam)
             }
             _ => None,
         }
@@ -212,6 +264,11 @@ impl VesperWorld {
                 p[4] = kind;
                 p[5] = tx;
                 p[6] = ty;
+                // Only a visible, currently workable iron target can sing.
+                // A Glassreef keeps its own harvest and ordinary packet.
+                if kind == 3 && p[8] != 3 {
+                    p[9] = overtone(self, x, top, (tx, ty));
+                }
             }
         }
         if p[0] != 0 {
@@ -234,6 +291,8 @@ mod tests {
     use super::super::horizon::hike::*;
     use super::*;
     use crate::vesper_world::*;
+
+    mod overtones;
 
     fn buy_light(seed: i64) -> VesperWorld {
         orchard(seed, false)
@@ -415,10 +474,9 @@ mod tests {
         }
     }
 
-    #[test]
-    fn move_the_same_lamp_across_the_pit_after_crafting_a_copper_pick() {
-        let mut w = buy_light(142);
-        let (x, y) = (42, 17);
+    fn worked_pit(seed: i64) -> (VesperWorld, i32, i32) {
+        let mut w = buy_light(seed);
+        let (x, y) = (w.x.floor() as i32, floor(&w));
         assert!(w.craft_mineral_tool(RECIPE_FLINT_KNIFE));
         w.step_tick(0., false);
         build(&mut w, x - 3, y - 3, TILE_LUMEN);
@@ -432,10 +490,18 @@ mod tests {
         w.step_tick(0., false);
         build(&mut w, x + 3, y - 3, TILE_LUMEN);
         assert_eq!(&w.roots_frame(126)[3..7], &[1, 0, 0, 0]);
+        (w, x, y)
+    }
+
+    #[test]
+    fn move_the_same_lamp_across_the_pit_after_crafting_a_copper_pick() {
+        let (mut w, x, y) = worked_pit(142);
+        assert_eq!((x, y), (42, 17));
         assert!(w.craft_mineral_tool(RECIPE_COPPER_PICK));
         let mut w = reopen(&w);
         let iron = w.roots_frame(126);
         assert_eq!(&iron[3..7], &[2, 3, x + 4, y - 2]);
+        assert_eq!(iron[9], 0);
         pick(&mut w, iron[5], iron[6]);
         let w = reopen(&w);
         assert_eq!((w.iron, w.copper, w.inventory[4]), (1, 0, 0));

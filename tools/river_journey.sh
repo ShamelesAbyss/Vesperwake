@@ -230,6 +230,7 @@ if [[ $mode == classic ]]; then
   fi
   step thumbs nightThumbs NIGHT_THUMBS_PASS
   grep -Fq 'RECURVE_JNI_PASS seed=142' thumbs.log
+  grep -Fq 'OVERTONES_JNI_PASS seed=142 lamp=45,14 iron=46,15 sockets=3 chime=3 offset=-8 ordinary=1,0 tuned=1,1 replay=0 cold=4 fresh=1' thumbs.log
   grep -Fq 'PIVOT_JNI_PASS seed=142' thumbs.log
   grep -Fq 'FLETCHING_JNI_PASS seed=142 left=1 high=1 arrow=6,5 recovery=11,0 poses=6 replay=0 cold=1' thumbs.log
   grep -Fq 'HOLLOW_SUN_JNI_PASS seed=142 floor=28,53 lamp=30,52 cut=27,53 stone=7 lumen=1 refill=0 cold=3' thumbs.log

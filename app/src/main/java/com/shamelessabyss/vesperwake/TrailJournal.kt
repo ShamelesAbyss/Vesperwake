@@ -200,8 +200,13 @@ internal class TrailJournal private constructor(
             road.chandelier.washHint,mossIcon,listOf(Link.Work(2))))
         else if(road.chandelier?.reef==true)add(Note("Glassreef   ·   A garden of bait",
             "Light the coral with a Lumen. Cut the vein marked by its swimming ray to collect moss with the ore. Leave room for moss in your pack. The stone can be replaced, but the vein is gone. Take your moss fishing or start another garden.",mossIcon,listOf(Link.Work(2),Link.Work(3))))
+        else if(road.chandelier?.tuned==true)add(Note("Overtones   ·   The answering wall",
+            road.chandelier.overtoneHint,mossIcon,listOf(Link.Work(2))))
         else if(road.chandelier!=null)add(Note("The miner’s moth",
             "Hang a Lumen near the bells under a dry stone roof. The caps glow in its light. Watch the moth. Three sparks lead to a vein within reach. Orange means copper, blue means iron, and lilac means flint. No sparks? Move the lamp or try a stronger tool. To grow a reef, set moss on stone two tiles to the side, in sight of the bells.",mossIcon,listOf(Link.Work(2))))
+        if(road.chandelier?.let { !it.mural && !it.reef && !it.tuned }==true)
+            add(Note("Chime   ·   A hollow chord",
+                "Look for three copper veins in a step across a dry pit from iron. Mine all three and keep the sockets empty. Awaken the Chime. Hang a lamp just inside the iron wall, one row above the ore. A thread of sparks means the far wall will give back copper.",mossIcon,listOf(Link.Work(2))))
         add(Note("Into the caves","Brace loose sand before digging. If sand traps you, open Dig and use Dig free. Carry a lamp and leave steps back to daylight.",0,listOf(Link.Work(2))))
         if(river) {
             val boards=stores?.stall?.boards

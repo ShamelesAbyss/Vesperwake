@@ -674,6 +674,13 @@ impl VesperWorld {
         self.edits.get(&(x, y)).copied() == Some(TILE_LUMEN) && self.natural(x, y) != TILE_LUMEN
     }
 
+    // A hollow in ordinary stone cannot stand in for an extracted vein.
+    pub(crate) fn spent_copper_socket(&self, x: i32, y: i32) -> bool {
+        self.depleted_veins.contains(&(x, y))
+            && self.open_dry((x, y))
+            && self.virgin_mineral(x, y) == crate::materials::CanonicalMaterial::CopperOre
+    }
+
     /// Canonical mineral resolution for a cell:
     /// - Edited cells NEVER generate natural ore (player-placed stone stays stone;
     ///   reinstalled lamps preserve provenance).
@@ -1320,8 +1327,12 @@ impl VesperWorld {
         self.inventory[usize::from(t)] += 1;
         self.award_mineral(mat);
         if let Some(bonus) = bounty {
-            let stock = &mut self.inventory[usize::from(bonus)];
-            *stock = (*stock + 1).min(MAX_EDITS as i32);
+            if let Some(tile) = crate::materials::to_legacy_tile(bonus) {
+                let stock = &mut self.inventory[usize::from(tile)];
+                *stock = (*stock + 1).min(MAX_EDITS as i32);
+            } else {
+                self.award_mineral(bonus);
+            }
         }
         true
     }
