@@ -1,5 +1,11 @@
 # Changelog
 
+## In development · [Glassfin 0.0.66](release/v0.0.66.md)
+
+- Keep a stone lining in a flooded Siltbell and cast into the pan from a natural sill.
+- Watch the lure turn gold and reel a little later for one flint alongside the usual Lumen.
+- Read the reward on Fish and in Market. A wave that covers the float cancels the line and leaves the moss in your pack.
+
 ## In development · [Tidehand 0.0.65](release/v0.0.65.md)
 
 - Follow a cast from the shoulder to the water. The Hero shifts weight and braces when the float dips.

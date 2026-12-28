@@ -4655,7 +4655,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                         266 -> "Span reclaimed   /   +3 timber"
                         155,156 -> "Seam fired   /   +"+kotlin.math.abs(action.roots!!.p[9])+" Lumen"
                         176 -> "Wick paid   /   +44 copper"
-                        170 -> "Reeled in   /   +1 Lumen"
+                        170 -> action.roots?.takeIf { it.page==3 }?.let { GlassfinCatch.receipt(it.p) }
                         174 -> "Shoal netted   /   +2 Lumen"
                         175 -> action.roots?.takeIf { it.page==3 }?.let { OceanLine.receipt(it.p) }
                         else -> null

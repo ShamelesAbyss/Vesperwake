@@ -1,5 +1,11 @@
 # Magnum Opus · field journal
 
+## 28 December · One more flint
+
+[Glassfin](../release/v0.0.66.md) takes the space between two full cells in a Siltbell pan. A steady rod pays off. [Its lure](horizon/glassfin.png) follows the same accepted Market quote as the reel button. On 38 the first surge canceled the cast. Waiting on the natural sill let the next one go the distance. A dry step paid only the ordinary oil. The scale survived a cold reopen and funded a knife.
+
+[Lowstep](../release/v0.0.64.md) passed all 116 Android build tasks. Tidehand passed the 767 ordinary, 15 extended and 22 interface tests with strict Clippy. The production update remains [Whalefall](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.53).
+
 ## 28 December · The pull on the line
 
 [Tidehand](../release/v0.0.65.md) reads an accepted cast. Follow [the pearl tip](horizon/tidehand.png) as the line goes taut. The first drawing test produced a thick staircase from the shoulder to the water. The line now follows the tip through up to 48 fine segments with a bounded fallback. The real Tiny 29 replay earned the lamp from one catch and took the second in its light.

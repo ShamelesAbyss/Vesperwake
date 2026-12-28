@@ -105,7 +105,8 @@ internal class RootsPanel(val page:Int,val p:IntArray,val forest:IntArray,val ge
         198->"Dam outlet";199->"Clear dam";200->"Fix bed";201->"Drain roots";202->"Prime mill";203->"Fit inlet"
         160->"Respawn";161->"Recover";162->"Coins";163->quote("Sell1",logPrice);164->quote("Lamp",if(boards>0)-25 else -40)
         165->quote("Soil2",if(boards>=4)-8 else -10);166->quote("Sell"+p[8],logPrice*p[8]);167->quote("Log",-150);168->"New scout"
-        169->"Cast line";170->"Reel +1 Lumen"
+        169->if(GlassfinCatch.offered(p))"Cast in pan" else "Cast line"
+        170->if(GlassfinCatch.ready(p))"Reel + flint" else "Reel +1 Lumen"
         171->"Cook +"+min(60,100-p[7]);172->quote("Heal +"+min(if(boards>=2)70 else 40,100-p[7]),-20)
         173->quote("Cook",125)
         174->"Net +2 Lumen";175->if(OceanLine.pearl(p))"Haul +2 Cu ore" else "Haul +1 Cu ore"
@@ -152,6 +153,9 @@ internal class RootsPanel(val page:Int,val p:IntArray,val forest:IntArray,val ge
         page==2 && abs(p[9])==5->"Rain kiln   /   "+if(p[9]<0)"West" else "East"
         page==2 && abs(p[9]) in 2..4->Delve.title(p[9])
         page==2 ->material(p[23])+"  /  "+when(p[17]){2->"Loose roof";5->"Braced";6->"Settled";else->"Wood "+p[8]}
+        page==3 && GlassfinCatch.ready(p)->"Glassfin   /   Golden scale"
+        page==3 && GlassfinCatch.active(p)->if(p[27] and 1024!=0)"Glassfin   /   A bite!" else "Glassfin   /   Hold still"
+        page==3 && GlassfinCatch.offered(p)->"Glassfin   /   Siltbell pan"
         page==3 && OceanLine.present(p[27])->OceanLine.title(p)
         page==3 && p[27] and 1024!=0->"A bite!   /   Life "+p[7]
         page==3 && OceanLine.lantern(p[27]) && p[27] and 512!=0->"Fish in the lamplight"
@@ -189,6 +193,10 @@ internal class RootsPanel(val page:Int,val p:IntArray,val forest:IntArray,val ge
         page==2 && abs(p[9]) in 2..4->Delve.recipe(p[9],p[10])
         page==2 && p[22]==2 && p[10]==4->"Dig down with moss to find glass seams"
         page==2 && p[22]==2->"No gallery found nearby"
+        page==3 && GlassfinCatch.ready(p)->"Reel now   /   1 moss for Lumen and flint"
+        page==3 && GlassfinCatch.active(p) && (3..6).any { p[it]==170 }->"Reel for Lumen or wait for gold"
+        page==3 && GlassfinCatch.active(p) && p[27] and 1024==0->"Stay on the sill   /   Watch the lure"
+        page==3 && GlassfinCatch.offered(p)->"Cast for 1 moss   /   Pay on the catch"
         page==3 && OceanLine.present(p[27])->OceanLine.hint(p)
         homeMarket && (3..6).any { p[it]==176 }->"Wick   /   44C for two Lumen"
         homeMarket->LanternHouse.greeting(boards,p[7])
@@ -332,6 +340,18 @@ internal class RootsPanel(val page:Int,val p:IntArray,val forest:IntArray,val ge
         for(side in -1..1 step 2) {
             val edge=endX+side*span
             b.rect(edge-.11f*u,endY,edge+.11f*u,endY+stroke,accent)
+        }
+        if(GlassfinCatch.active(quote)) {
+            // The pan lies one whole row below the float cell. Its upper
+            // waterline may move, but the two submerged cells must be full.
+            // A lamp can hasten the bite without adding a second fish.
+            val peer=endX+d*u
+            val below=row.toInt()+1
+            if(ids!=null && waterTop+2*u<=2*my && peer-u*.5f>=0f && peer+u*.5f<=2*mx &&
+                OceanLine.fill(ids,left,top,cols,col.toInt(),below)==15 &&
+                OceanLine.fill(ids,left,top,cols,col.toInt()+dx.sign,below)==15)
+                Glassfin.draw(b,endX,waterTop+u,u,tick,dx.sign,GlassfinCatch.ready(quote))
+            return
         }
         if(OceanLine.present(quote[27]) && (waterTop+2*u>2*my ||
             ids!=null && OceanLine.fill(ids,left,top,cols,col.toInt(),row.toInt()+1)!=15))return
