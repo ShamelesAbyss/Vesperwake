@@ -27,6 +27,11 @@ const FEN_LIGHT: i32 = 1 << 25;
 // This word participates in the existing revision hash, including when
 // both tariffs are affordable and the offered verbs stay identical.
 const WRECK_LIGHT: i32 = 1 << 26;
+// A Brineglass crab climbs the chain for one second. Only its raised
+// pearl guarantees the second ore. Both flags participate in the quote.
+const CRAB: i32 = 1 << 27;
+const PEARL: i32 = 1 << 28;
+const CLIMB: i64 = 60;
 // Market flags above the two signed float offsets. Only a real wet column
 // in a marine habitat can publish these. The coast can swap sides by seed.
 const AURORA: i32 = 1 << 17;
@@ -194,6 +199,19 @@ impl VesperWorld {
                     offer(SHOAL);
                 }
                 if catch && sea == DREAD && late {
+                    // A lit wreck draws the crab up a third cell of open
+                    // sea. A new shelf under the float leaves the ordinary
+                    // two-cell dredge intact. Never burn a full pack's ore.
+                    let (x, y) = line.float;
+                    if *flags & WRECK_LIGHT != 0
+                        && self.copper <= SLOT - 2
+                        && self.sea_catch((x, y + 1)) == DREAD
+                    {
+                        *flags |= CRAB;
+                        if self.clock_ticks >= line.bite.saturating_add(BITE_WINDOW / 2 + CLIMB) {
+                            *flags |= PEARL;
+                        }
+                    }
                     offer(DREDGE);
                 }
             }
@@ -240,7 +258,7 @@ impl VesperWorld {
                         if flags & WRECK_LIGHT == 0 {
                             self.inventory[TILE_LUMEN as usize] -= 1;
                         }
-                        self.copper += 1;
+                        self.copper += 1 + i32::from(flags & PEARL != 0);
                     }
                     _ => {
                         self.roots.timber -= 1;

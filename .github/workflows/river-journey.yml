@@ -41,6 +41,8 @@ jobs:
         run: |
           g++ -std=c++17 -O2 -Wall -Wextra -Werror -pedantic -Iapp/src/main/cpp tests/eidolith_nightjar.cpp -o "$RUNNER_TEMP/nightjar"
           "$RUNNER_TEMP/nightjar"
+          g++ -std=c++17 -O2 -Wall -Wextra -Werror -pedantic -Iapp/src/main/cpp tests/eidolith_brineglass.cpp -o "$RUNNER_TEMP/brineglass"
+          "$RUNNER_TEMP/brineglass"
           g++ -std=c++17 -O2 -Wall -Wextra -Werror -pedantic -Iapp/src/main/cpp tests/eidolith_kilnwing.cpp -o "$RUNNER_TEMP/kilnwing"
           "$RUNNER_TEMP/kilnwing"
           g++ -std=c++17 -O2 -Wall -Wextra -Werror -pedantic -Iapp/src/main/cpp tests/eidolith_cloudbreak.cpp -o "$RUNNER_TEMP/cloudbreak"

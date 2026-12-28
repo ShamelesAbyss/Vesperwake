@@ -16,6 +16,31 @@ internal object OceanLine {
     private const val BITE=1024
     private const val CAST=512
     private const val BANK=256
+    private const val CRAB=1 shl 27
+    private const val PEARL=1 shl 28
+    private const val CLIMB=CRAB or CAST or BITE or BAIT or LATE
+
+    // The hook follows the exact cast. Animation time never selects a reward.
+    // Require an admitted Dredge verb and a real, nonzero float offset.
+    private fun climbing(f:Int):Boolean {
+        val dx=(f ushr 12 and 7)-2
+        return beacon(f) && f and CLIMB==CLIMB && f and (FULL or (1 shl 25))==0 &&
+            dx in -2..2 && dx!=0 && (f ushr 15 and 3)<3
+    }
+
+    private fun offered(p:IntArray)=p.size==28 && p[0]==RootsPanel.QUERY &&
+        p[7] in 1..100 && (3..6).any { p[it]==175 }
+    fun crab(p:IntArray)=offered(p) && climbing(p[27])
+    fun pearl(p:IntArray)=crab(p) && p[27] and PEARL!=0
+    fun tagged(f:Int)=f and (CRAB or PEARL)!=0
+
+    // Called only on the detached, accepted pre-haul page. The refreshed
+    // page already has an empty line and cannot identify a two-ore haul.
+    fun receipt(p:IntArray):String?=when {
+        !offered(p) || tagged(p[27]) && !crab(p) -> null
+        pearl(p) -> "Brineglass   /   +2 copper ore"
+        else -> "Salvaged   /   +1 copper ore"
+    }
 
     // Market bit 25 comes from Rust. Bits 22..24 still describe the loft.
     fun lantern(f:Int)=f and BANK!=0 && f and (1 shl 25)!=0 && f and SEA==0
@@ -48,6 +73,8 @@ internal object OceanLine {
         val f=p[27]
         val sea=if(f and SEA==AURORA)"Auroral Sea" else "Dreadtide"
         val phase=when {
+            pearl(p) -> "Pearl raised"
+            crab(p) -> "Crab climbing"
             f and BITE!=0 -> if(f and LATE==0)"First bite" else "Late bite"
             f and CAST!=0 -> "Line out"
             else -> "Life "+p[7]
@@ -62,6 +89,8 @@ internal object OceanLine {
             f and BAIT==0 -> "Bring 1 moss per catch"
             f and FULL!=0 -> if(aurora)"Net needs room for 2 Lumen" else "No room for copper ore"
             f and DARK!=0 -> "Reel once for light, then cast again"
+            pearl(p) -> "Haul 2 copper ore   /   1 moss"
+            crab(p) -> "1 moss   /   Wait for the pearl"
             (3..6).any { p[it]==174 } -> "Net the shoal now for 1 moss"
             (3..6).any { p[it]==175 } -> if(beacon(f))"Beacon lit   /   Haul for 1 moss"
                 else "Haul copper ore for 1 moss + 1 Lumen"
@@ -71,6 +100,27 @@ internal object OceanLine {
             beacon(f) -> "Beacon lit   /   Wait for late bite"
             else -> "Wait for late bite   /   1 moss + 1 Lumen"
         }
+    }
+
+    fun drawCast(p:IntArray,b:LumenQuadBatch,x:Float,y:Float,u:Float,tick:Long,fill:Int) {
+        if(!crab(p)) {
+            draw(p[27],b,x,y,u,tick,fill)
+            return
+        }
+        // Keep the second cell clear for the shell and put its command
+        // after the chain. Never spend reserved HUD space on either part.
+        if(!b.canFitScene(2) || !x.isFinite() || !y.isFinite() || u !in 1f..2048f ||
+            fill !in 4..15 || tick<0L)return
+        val f=p[27]
+        val hook=y+u*(1f+fill/15f)*.60f
+        b.rect(x-.022f*u,y,x+.022f*u,hook,0xffffce72.toInt())
+        val i=b.count*16
+        b.rect(x,y,u,(tick%240L).toFloat(),0,8)
+        b.floats[i+4]=if(f and PEARL!=0)1f else 0f
+        b.floats[i+5]=if((f ushr 12 and 7)<2)-1f else 1f
+        b.floats[i+8]=if(tick==0L)0f else 1f
+        b.floats[i+9]=fill.toFloat()
+        b.floats[i+15]=8f
     }
 
     fun draw(f:Int,b:LumenQuadBatch,x:Float,y:Float,u:Float,tick:Long,fill:Int=15) {

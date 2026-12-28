@@ -79,7 +79,7 @@ internal class MarketBook private constructor(private val p:IntArray,private val
         172 -> "Healing"
         173 -> "Cooked fish  ·  1 catch"
         174 -> "Net shoal  ·  2 Lumen"
-        175 -> "Dredge  ·  1 copper ore"
+        175 -> if(OceanLine.pearl(p))"Dredge  ·  2 copper ore" else "Dredge  ·  1 copper ore"
         176 -> "Glass order  ·  2 Lumen"
         else -> error("Unknown market item")
     }
@@ -94,7 +94,7 @@ internal class MarketBook private constructor(private val p:IntArray,private val
         167 -> "An emergency log for travellers carrying no timber."
         168 -> "Continue with a new surveyor. The fallen Hero remains retired."
         169 -> if(OceanLine.beacon(flags))
-            "Follow the green line. Wait for a late bite and spend one moss to dredge copper. The beacon supplies the light."
+            "Follow the green line. On a late bite, one moss buys a haul. Leave room for two copper ore and watch for a crab in deep water."
         else if(OceanLine.lantern(flags))
             "Lantern Supper · Fish bite in half the time. Pay one moss only when you take the catch."
         else "Cast from the bank. Spend one moss only when you take the catch."
@@ -103,8 +103,12 @@ internal class MarketBook private constructor(private val p:IntArray,private val
         172 -> "Recover "+q[9]+" life here at home."
         173 -> "Spend one moss and one timber to cook and sell the catch."
         174 -> "Spend one moss to net a bright shoal before the bite fades."
-        175 -> if(OceanLine.beacon(flags))"Spend one moss to dredge copper ore. The pearl beacon supplies the light."
-        else "Spend one moss and one Lumen to dredge copper ore."
+        175 -> when {
+            OceanLine.pearl(p) -> "The Brineglass crab has raised its pearl. Spend one moss for two copper ore in the beacon light."
+            OceanLine.crab(p) -> "Spend one moss for one copper ore now. For two, close Market and wait for the crab to lift its pearl."
+            OceanLine.beacon(flags) -> "Spend one moss to dredge copper ore. The pearl beacon supplies the light."
+            else -> "Spend one moss and one Lumen to dredge copper ore."
+        }
         176 -> "Wick buys a pair of Lumen for the bank."
         else -> error("Unknown market item")
     }
@@ -157,6 +161,7 @@ internal class MarketBook private constructor(private val p:IntArray,private val
                 q[3]<=0 || q[4]<=0 || (5..8).any { q[it] !in 0..q[3] } ||
                 p[14]!=q[3]-q[5] || p[10]!=q[3]-q[6] || (9..10).any { q[it] !in 0..100-p[7] } ||
                 p[15]<0 || (16..18).any { p[it] !in 0..99 })return null
+            if(OceanLine.tagged(p[27]) && (!OceanLine.crab(p) || q[7]==0 || q[3]-q[8]<2))return null
             val book=MarketBook(p,q)
             if((15..18).fold(0L){ n,i -> n*100+p[i] }!=book.balance)return null
             for(v in 160..176) {

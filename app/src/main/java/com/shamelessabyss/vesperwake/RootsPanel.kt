@@ -107,7 +107,7 @@ internal class RootsPanel(val page:Int,val p:IntArray,val forest:IntArray,val ge
         169->"Cast line";170->"Reel +1 Lumen"
         171->"Cook +"+min(60,100-p[7]);172->quote("Heal +"+min(if(boards>=2)70 else 40,100-p[7]),-20)
         173->quote("Cook",125)
-        174->"Net +2 Lumen";175->"Haul +1 Cu ore"
+        174->"Net +2 Lumen";175->if(OceanLine.pearl(p))"Haul +2 Cu ore" else "Haul +1 Cu ore"
         215->"Build "+p[22]+"W "+p[23]+"S";216->"Panel 1W";217->"Lift +"+p[9]+"W"
         218->"Set home";219->"Use spawn";220->"Stew +"+min(40,100-p[7]);221->"Rest +"+min(15,100-p[7])
         222->"Brace 1W";223->"Unbrace";224->"Cut roof"
@@ -325,7 +325,7 @@ internal class RootsPanel(val page:Int,val p:IntArray,val forest:IntArray,val ge
         }
         if(OceanLine.present(p[27]) && (waterTop+2*u>2*my ||
             ids!=null && OceanLine.fill(ids,left,top,cols,col.toInt(),row.toInt()+1)!=15))return
-        OceanLine.draw(p[27],b,endX,surface,u,tick,fill)
+        OceanLine.drawCast(p,b,endX,surface,u,tick,fill)
     }
     fun bar(b:LumenQuadBatch,font:LumenUiAtlas,x:Float,y:Float,w:Float,h:Float) =
         FieldStrip.draw(this,b,font,x,y,w,h)

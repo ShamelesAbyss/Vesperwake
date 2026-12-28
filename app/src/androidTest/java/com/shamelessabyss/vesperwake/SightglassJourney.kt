@@ -7,11 +7,15 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /** Tiny 51 earns its earth and bait, binds the submerged pearl and returns
- * to the surveyed bank. Both cold loads use disposable in-memory worlds. */
+ * to the surveyed bank. Two trips branch from the same earned, pre-cast
+ * bytes. All cold loads are detached from the player's world library. */
 internal object SightglassJourney {
     private const val SALVAGE=1 shl 5
     private const val LATE=1 shl 19
     private const val DARK=1 shl 20
+    private const val DEEP_WATER=1 shl 27
+    private const val DOUBLE_HAUL=1 shl 28
+    private const val DEPTH=DEEP_WATER or DOUBLE_HAUL
 
     fun verify(runner:Instrumentation):String {
         var rt=EidolithNativeRuntime()
@@ -47,15 +51,17 @@ internal object SightglassJourney {
                 checkNotNull(MarketBook.read(market,detail))
                 check(detail[5]==lumen && detail[6]==earth && detail[7]==moss && detail[8]==copper)
             }
-            fun reopen(){
-                val sites=page(SitePage.PAGE)
-                val landmarks=page(HorizonWindow.PAGE)
-                val bytes=checkNotNull(rt.worldEncode())
+            fun load(bytes:ByteArray){
                 runner.runOnMainSync { rt.close() }
                 rt=EidolithNativeRuntime()
                 check(rt.start())
                 sid=rt.worldDecode(bytes)
                 check(sid>0 && bytes.contentEquals(rt.worldEncode()))
+            }
+            fun reopen(){
+                val sites=page(SitePage.PAGE)
+                val landmarks=page(HorizonWindow.PAGE)
+                load(checkNotNull(rt.worldEncode()))
                 check(sites.contentEquals(page(SitePage.PAGE)))
                 check(landmarks.contentEquals(page(HorizonWindow.PAGE)))
             }
@@ -128,7 +134,8 @@ internal object SightglassJourney {
             walk(bank,false,120)
             check(meta[0]==919L && (pose[1]+.72).roundToInt()==8)
             val cast=page(3)
-            check(OceanLine.beacon(cast[27]))
+            check(OceanLine.beacon(cast[27]) && cast[27] and DEPTH==0)
+            val bankSave=checkNotNull(rt.worldEncode())
             use(cast,169)
             repeat(59){ step() }
             check(page(3)[27] and (512 or 1024)==512)
@@ -141,6 +148,7 @@ internal object SightglassJourney {
             val haul=page(3)
             check(meta[0]==1129L && OceanLine.beacon(haul[27]) && haul[27] and LATE!=0)
             check(rt.waterRoad(sid,early[1],175,0,receipt)==0)
+            check(haul[27] and DEPTH==DEEP_WATER)
             stock(1,0,2,0)
             use(haul,175)
             stock(0,0,2,1)
@@ -148,7 +156,39 @@ internal object SightglassJourney {
             stock(0,0,2,1)
             val settled=page(3)
             check(OceanLine.beacon(settled[27]) && (3..6).none { settled[it]==169 || settled[it]==175 })
-            return "SIGHTGLASS_JNI_PASS seed=51 bank=384,8 dive=853 winch=919 haul=1129 lumen=2 copper=1 cold=2"
+            // A line is transient. Cast again from the same pre-cast
+            // checkpoint, then hold the one-ore review across the seam.
+            load(bankSave)
+            val secondCast=page(3)
+            check(secondCast.contentEquals(cast))
+            use(secondCast,169)
+            repeat(209){ step() }
+            check(meta[0]==1128L && page(3)[27] and (DEPTH or LATE)==0)
+            step()
+            val firstLate=page(3)
+            check(firstLate.contentEquals(haul))
+            val order=checkNotNull(checkNotNull(MarketBook.read(firstLate,page(113))).order(175))
+            repeat(59){ step() }
+            val before=page(3)
+            check(meta[0]==1188L && before[27] and DEPTH==DEEP_WATER)
+            check(order.matches(before,page(113)))
+            step()
+            val deep=page(3)
+            check(meta[0]==1189L && OceanLine.beacon(deep[27]) && deep[27] and (LATE or DEPTH)==(LATE or DEPTH))
+            check(deep[1]!=order.revision && !order.matches(deep,page(113)))
+            check(rt.waterRoad(sid,order.revision,175,0,receipt)==0)
+            stock(1,0,2,0)
+            use(deep,175)
+            stock(0,0,2,2)
+            reopen()
+            stock(0,0,2,2)
+            val paid=page(3)
+            check(OceanLine.beacon(paid[27]) && paid[27] and (LATE or DEPTH or 512 or 1024)==0)
+            check((3..6).none { paid[it]==169 || paid[it]==175 })
+            check(rt.waterRoad(sid,deep[1],175,0,receipt)==0)
+            stock(0,0,2,2)
+            return "SIGHTGLASS_JNI_PASS seed=51 bank=384,8 dive=853 winch=919 haul=1129 lumen=2 copper=1 cold=2\n"+
+                "BRINEGLASS_JNI_PASS seed=51 bank=384,8 cast=919 late=1129 deep=1189 moss=1 lumen=2 copper=2 stale=0 cold=2"
         } finally {
             runner.runOnMainSync { rt.close() }
         }

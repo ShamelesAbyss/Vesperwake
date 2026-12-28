@@ -2019,8 +2019,18 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
         unsigned trim=std::min(3u*kHearthBudget,spare);
         unsigned flowers=extended && surveyor_tex.resident ?
             std::min(waterlight::maxFlowers,spare-trim) : 0u;
+        // The salvage chain belongs in front of the water. Admit one
+        // attachment only after reserving all later HUD and hearth draws.
+        bool chainRoom=spare-trim-flowers>=brineglass::kBudget;
         for (const auto& q : frame.fg_quads) {
             if (n >= capacity) break;
+            if (q.flags==kWildCommand && q.ba==8.f) {
+                if (chainRoom && capacity-n>=brineglass::kBudget) {
+                    chainRoom=false;
+                    n+=drawWild(q,out+n,brineglass::kBudget,frame.view_w,frame.view_h);
+                }
+                continue;
+            }
             if (q.flags==2u && flowers && n+1<capacity &&
                 waterlight::backlight(out[n],q,strataClock,surveyor_tex.w,surveyor_tex.h)) {
                 ++n;

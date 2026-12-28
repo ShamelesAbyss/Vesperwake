@@ -124,7 +124,71 @@ internal object MarketDeskChecks {
         check(projected().count==36 && projected(cy=-4.03125).count==21)
     }
 
+    private fun brineglass() {
+        val (coast,q)=stall(175)
+        val crab=1 shl 27
+        val pearl=1 shl 28
+        val late=256 or 512 or 1024 or 2048 or (2 shl 17) or (1 shl 19) or (1 shl 26)
+        val climbing=late or crab or (3 shl 12)
+        val ready=climbing or pearl
+        coast[27]=climbing
+        val review=checkNotNull(MarketBook.read(coast,q))
+        val old=checkNotNull(review.order(175))
+        val panel=RootsPanel(3,coast,IntArray(0),IntArray(0))
+        check("Crab climbing" in panel.title && "Wait" in panel.status && panel.label(6)=="Haul +1 Cu ore")
+        check("1 copper ore" in review.title(175) && "close Market" in review.description(175))
+        check("+1 copper ore" in checkNotNull(OceanLine.receipt(coast)))
+        coast[27]=ready
+        val fresh=checkNotNull(MarketBook.read(coast,q))
+        check(!old.matches(coast,q) && fresh.order(175)?.matches(coast,q)==true)
+        check("Pearl raised" in panel.title && "2 copper ore" in panel.detail && panel.label(6)=="Haul +2 Cu ore")
+        check("2 copper ore" in fresh.title(175) && "one moss" in fresh.description(175))
+        check("1 moss" in panel.status && "Lumen" !in fresh.stock(175))
+        check("+2 copper ore" in checkNotNull(OceanLine.receipt(coast)))
+        check("1 copper ore" in review.title(175))
+        check(MarketBook.read(coast,q.copyOf().apply { this[7]=0 })==null)
+        check(MarketBook.read(coast,q.copyOf().apply { this[8]=this[3]-1 })==null)
+        for(change in listOf(256,512,1024,2048,1 shl 17,1 shl 19,1 shl 20,1 shl 21,
+                1 shl 25,1 shl 26,crab,1 shl 12,3 shl 15)) {
+            val invalid=coast.copyOf().apply { this[27]=ready xor change }
+            check(!OceanLine.pearl(invalid) && OceanLine.receipt(invalid)==null)
+            check(MarketBook.read(invalid,q)==null)
+        }
+        val missing=coast.copyOf().apply { this[3]=0 }
+        check(OceanLine.receipt(missing)==null && MarketBook.read(missing,q)==null)
+        check(OceanLine.receipt(IntArray(0))==null)
+        val water=ShortArray(25){0x41ff}
+        fun draw(tick:Long,room:Int=23):LumenQuadBatch {
+            val b=LumenQuadBatch(room+64,64)
+            panel.drawCast(b,128f,96f,-2.625,-1.875,32f,-2.5,-2.72,tick,water,-4,-4,5)
+            check(b.dropped==0 && b.criticalDrops==0 && b.attempted==b.count)
+            return b
+        }
+        check(draw(1L,22).count==21)
+        for(side in listOf(-1,1))for(fill in 4..15)for(phase in 0..1)for(tick in listOf(0L,239L,240L)) {
+            coast[27]=late or crab or ((side+2) shl 12) or (phase shl 28)
+            val col=6+side
+            water[col]=(0x6100 or (239+fill)).toShort()
+            val top=92f-32f*(fill/15f)
+            val b=draw(tick)
+            val i=22*16
+            check(b.count==23 && b.flags[22]==8 && b.flags[21]==0)
+            check(b.floats[i]==132f+side*32f && kotlin.math.abs(b.floats[i+1]-top)<.001f)
+            check(b.floats[i+2]==32f && b.floats[i+3]==(tick%240).toFloat())
+            check(b.floats[i+4]==phase.toFloat() && b.floats[i+5]==side.toFloat())
+            check(b.floats[i+8]==(if(tick==0L)0f else 1f) && b.floats[i+9]==fill.toFloat())
+            check(b.floats[i+15]==8f && b.floats[i-15]==b.floats[i+1])
+            check(kotlin.math.abs(b.floats[i-13]-top-32f*(1f+fill/15f)*.60f)<.001f)
+        }
+        water[12]=-1
+        check(draw(20L).count==21)
+        println("BRINEGLASS_MARKET_PASS 1 or 2 copper ore, 1 moss, changed offers and 144 live line projections")
+    }
+
+    @JvmStatic fun main(args:Array<String>)=verify()
+
     fun verify() {
+        brineglass()
         fishingLamp()
         paidBeacon()
         val (p,q)=stall(163,164,165,166,copper=4_294_967_303L)

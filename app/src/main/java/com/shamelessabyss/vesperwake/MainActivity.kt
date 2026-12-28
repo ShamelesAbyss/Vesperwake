@@ -4589,7 +4589,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                         176 -> "Wick paid   /   +44 copper"
                         170 -> "Reeled in   /   +1 Lumen"
                         174 -> "Shoal netted   /   +2 Lumen"
-                        175 -> "Salvaged   /   +1 copper ore"
+                        175 -> action.roots?.takeIf { it.page==3 }?.let { OceanLine.receipt(it.p) }
                         else -> null
                     }
                     coastReceipt?.let { line ->
