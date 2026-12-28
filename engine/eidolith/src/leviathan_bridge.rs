@@ -428,7 +428,9 @@ impl LeviathanSession {
         weapon: WeaponClass,
         tick: u64,
         terrain: &WorldTerrainQuery<'_>,
-    ) -> u32 {
+        swoop: bool,
+    ) -> Option<(f32, f32)> {
+        let mut contact = None;
         let (x, y) = (terrain.0.x as f32, terrain.0.y as f32);
         let spec = MeleeAttackSpec::preset(weapon);
         let kit = &terrain.0.roots.kit;
@@ -551,9 +553,19 @@ impl LeviathanSession {
                 // Catch a winding-up hunter with a hook or a heavy blow.
                 // Committed bolts remain in flight and light hits cannot
                 // continuously reset the recovery clock.
-                if (counter || tip || spec.is_heavy || weapon == WeaponClass::HookWhip)
+                // Only the aimed, visible patrol hunter below the hero.
+                // Never cancel a bolt in flight, roll damage twice or extend recovery.
+                let swept = swoop && dy > 0. && damage > 0. && !counter && !tip
+                    && lead.is_some_and(|(slot, _)| slot == i)
+                    && self.patrol_origin.is_some()
+                    && self.ecosystem.faction[i] == 1
+                    && self.ecosystem.role[i] == SpeciesRole::PackHunter;
+                if (counter || tip || swept || spec.is_heavy || weapon == WeaponClass::HookWhip)
                     && self.ecosystem.state[i] == EcologyState::Telegraph
                 {
+                    if swept {
+                        contact = Some((self.ecosystem.x[i], self.ecosystem.y[i]));
+                    }
                     self.interrupt_windup(i);
                 }
             }
@@ -570,7 +582,7 @@ impl LeviathanSession {
             );
         }
         self.last_combat_hits = self.last_combat_hits.saturating_add(hits as u32);
-        hits as u32
+        contact
     }
 
     /// Write a single-lock packed frame snapshot for `nativeReadLeviathanFrame`.
@@ -673,6 +685,13 @@ impl<'a> TerrainQuery2D for WorldTerrainQuery<'a> {
 }
 
 impl VesperWorld {
+    #[cfg(test)]
+    pub(crate) fn wake_test_patrol(&mut self) {
+        let mut cell = std::mem::take(&mut self.leviathan);
+        self.wake_patrol(cell.ensure_mut());
+        self.leviathan = cell;
+    }
+
     /// An intentional attack wakes a small patrol in reachable local habitat.
     /// The simulation sleeps until the player draws a weapon and strikes.
     fn wake_patrol(&mut self, s: &mut LeviathanSession) {
@@ -813,6 +832,7 @@ impl VesperWorld {
         };
         if ok {
             self.wake_patrol(s);
+            let swoop = self.take_swoop(!ranged && dy > 0);
             let kit = &self.roots.kit;
             // Capture the accepted swing direction. Moving the cursor later
             // cannot redirect an old swipe, and a skill cannot renew it.
@@ -828,12 +848,17 @@ impl VesperWorld {
                         direction: (angle.cos(), angle.sin()),
                     });
                 }
-                s.open_world_melee(
+                if let Some(hit) = s.open_world_melee(
                     angle,
                     kit.field_weapon(),
                     tick,
                     &WorldTerrainQuery(self),
-                );
+                    swoop,
+                ) {
+                    self.swoop.remaining = 18;
+                    self.swoop.contact = Some(hit);
+                    self.swoop.left = hit.0 < self.x as f32;
+                }
             }
             s.next_strike = tick + kit.handling().1 as u64;
             if ranged {

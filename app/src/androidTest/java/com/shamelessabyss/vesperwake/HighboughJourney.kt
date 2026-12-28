@@ -152,7 +152,8 @@ internal object HighboughJourney {
             check(checkNotNull(Nightjar.read(perched)).action==0)
             check(perched[1] in 2..3 && perched[2]==-1248 && perched[3]==-832)
             walk(-22)
-            roost?.invoke(checkNotNull(rt.worldEncode()))
+            val orchard=checkNotNull(rt.worldEncode())
+            roost?.invoke(orchard)
             repeat(15) { step(0.0,true) }
             step()
             check(checkNotNull(Nightjar.read(page(Nightjar.PAGE))).action==1)
@@ -240,7 +241,53 @@ internal object HighboughJourney {
             check(meta[2] and 1L!=0L && pose[0] in -65.0..-64.0 && abs(pose[1]+.72+20)<.085)
             reopen()
             check(page()[25]==2 && page()[8]==24)
-            return "CLOUDBREAK_JNI_PASS seed=21 foot=-64,-16 ledge=-65,-20 cold=1\n"+
+            // Fork the earned Moonfir save. The spear must be paid for on
+            // this road. Neither the player nor the hunter is repositioned.
+            runner.runOnMainSync { rt.close() }
+            rt=EidolithNativeRuntime()
+            check(rt.start())
+            sid=rt.worldDecode(orchard)
+            val stock=IntArray(6)
+            check(sid>0 && rt.worldReadSnapshot(pose,stock,meta)==0 && stock.all { it==0 })
+            walk(-51)
+            var mined=false
+            for(hit in 1..64) {
+                step()
+                val outcome=rt.worldWorkMine(sid,meta[0],-51,-14)
+                if(outcome==3){mined=true;break}
+                check(outcome==2)
+            }
+            check(mined && rt.worldReadSnapshot(pose,stock,meta)==0 && stock[3]==1)
+            accept(212,5)
+            accept(213,5)
+            check(page()[8]==23 && page(5)[21]==1)
+            for(col in -50..-48)walk(col)
+            reopen()
+            fun strike(aim:Int):Boolean {
+                val wild=IntArray(28)
+                check(rt.waterRoad(sid,0,0,0x574c4431,wild)==0)
+                return rt.waterRoad(sid,wild[10],258,aim,reply)==1
+            }
+            fun leadState():Int {
+                val frame=IntArray(640)
+                val used=rt.readLeviathanFrame(frame)
+                val lead=8+frame[1]*6+frame[2]*3
+                check(used in 12..640 && frame[3]>0 && used==lead+frame[3]*4)
+                return frame[lead] ushr 16
+            }
+            check(strike(65536-95))
+            repeat(19){ step(if(it<12)1.0 else 0.0,it==0 || it==17) }
+            check(rt.waterRoad(sid,meta[0].toInt(),264,1,reply)==1)
+            step()
+            check(page(Nightjar.PAGE)[11]==1 && leadState()==7)
+            val aim=(94 shl 16) or 12
+            check(strike(aim))
+            check(leadState()==9 && page(Nightjar.PAGE)[11]==2 && !strike(aim))
+            check(rt.worldReadSnapshot(pose,stock,meta)==0 && stock.all { it==0 })
+            reopen()
+            check(page(5)[21]==1 && page(Nightjar.PAGE)[11]==0)
+            return "SWOOP_JNI_PASS seed=21 stone=1 timber=1 warning=7 recovery=9 replay=0 cold=2\n"+
+                "CLOUDBREAK_JNI_PASS seed=21 foot=-64,-16 ledge=-65,-20 cold=1\n"+
                 "HIGHBOUGH_JNI_PASS seed=21 center=-22 fir=-19 seeds=1,3,2 timber=13,24 cold=2\n"+
                 "NIGHTJAR_JNI_PASS seed=21 held=1 glide=1 reopen=1 steer=west fold=1 landing=1"
         } finally {

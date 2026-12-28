@@ -320,3 +320,135 @@ fn cloudbreak_crosses_the_living_face_on_both_coasts() {
         println!("CLOUDBREAK {seed} {col} {floor} {side} {rise} tick {}",w.clock_ticks);
     }
 }
+
+#[test]
+fn swoop_uses_one_real_down_edge_per_flight_and_only_staggers_the_lead() {
+    use crate::ecosystem::{EcologyState, SpeciesRole};
+    let mut w = approach(21, -22, -9, 1);
+    collect(&mut w, true);
+    use_offer(&mut w, 1, 126);
+    walk(&mut w, -22);
+    let mut kit = [0_u8; 20];
+    kit[..4].copy_from_slice(b"KIT1");
+    kit[8] = 1;
+    kit[12] = 1;
+    w.roots.kit = crate::kit::Kit::read(&kit).unwrap();
+    w.step_tick(0., true);
+    wait(&mut w, 16);
+    w.step_tick(0., true);
+    assert!(w.gliding);
+    wait(&mut w, 2);
+    let mut folded = w.clone();
+    folded.step_tick(0., true);
+    assert!(!folded.gliding && folded.swoop.remaining == 0);
+    let mut dark = w.clone();
+    dark.edits.remove(&(-20, -13));
+    assert!(dark.queue_down());
+    dark.step_tick(0., false);
+    assert!(!dark.gliding && dark.swoop.remaining == 0);
+    assert!(w.queue_down());
+    w.step_tick(0., false);
+    assert!(!w.gliding);
+    assert_eq!(&w.roots_frame(125)[11..13], &[1,0]);
+    assert_eq!(hike::reopen(&w).swoop.remaining, 0);
+    let mut unarmed = w.clone();
+    unarmed.roots.kit = Default::default();
+    assert!(unarmed.field_attack(0, 1, false));
+    assert_eq!(unarmed.swoop.remaining, 0);
+    let mut miss = w.clone();
+    assert!(miss.field_attack(0, -1, false));
+    assert_eq!(miss.swoop.remaining, 0);
+    assert!(!miss.field_attack(0, 1, false));
+    miss.step_tick(0., true);
+    assert!(miss.gliding);
+    assert!(miss.queue_down());
+    miss.step_tick(0., false);
+    assert!(!miss.gliding && miss.swoop.remaining == 0);
+    hike::settle(&mut miss);
+    assert!(!miss.swoop.spent);
+    // Wake an ordinary local pair, then pin their positions and wind-up
+    // for a reproducible comparison against the same strike without Down.
+    let mut baseline = None;
+    for case in ["ordinary", "prey", "committed", "swoop"] {
+        let mut g = w.clone();
+        if case=="ordinary" { g.swoop = Default::default(); }
+        g.wake_test_patrol();
+        let e = &mut g.leviathan.get_mut().unwrap().ecosystem;
+        assert_eq!(e.entity_count(), 2);
+        for i in 0..2 {
+            e.x[i] = g.x as f32 + i as f32 * 0.4;
+            e.y[i] = g.y as f32 + 1.5;
+            e.state[i] = EcologyState::Telegraph;
+        }
+        if case=="prey" { e.role[0] = SpeciesRole::Prey; }
+        if case=="committed" { e.state[0] = EcologyState::Recover; e.state_ticks[0] = 7; }
+        assert!(g.field_attack(0, 1, false));
+        assert!(!g.field_attack(0, 1, false));
+        let e = &g.leviathan.get().unwrap().ecosystem;
+        assert!(e.hp[0] < 40. && e.hp[0] > 0.);
+        assert!(e.hp[1] < 40. && e.state[1] == EcologyState::Telegraph);
+        let health = (e.hp[0], e.hp[1]);
+        if let Some(hp) = baseline {assert_eq!(hp,health);} else {baseline=Some(health);}
+        if case=="swoop" {
+            assert_eq!(e.state[0], EcologyState::Recover);
+            assert_eq!((e.state_ticks[0], e.attack_cooldown[0]), (20,55));
+            assert_eq!(&g.roots_frame(125)[11..13], &[2,0]);
+            g.step_tick(0.,true);
+            assert!(g.gliding);
+            let page=g.roots_frame(125);
+            assert_eq!((page[6],page[11],page[12]),(2,2,1));
+        } else {
+            assert_eq!(g.swoop.remaining, 0);
+            if case=="committed" { assert_eq!(e.state_ticks[0], 7); }
+            else { assert_eq!(e.state[0], EcologyState::Telegraph); }
+        }
+        assert_eq!(g.inventory, w.inventory);
+    }
+}
+
+#[test]
+fn swoop_on_the_open_road_uses_a_crafted_spear() {
+    use crate::{ecosystem::EcologyState, runtime::EidolithRuntime};
+    let mut w = approach(21, -22, -9, 1);
+    collect(&mut w, true);
+    use_offer(&mut w, 1, 126);
+    walk(&mut w, -51);
+    hike::pick(&mut w, -51, -14);
+    assert_eq!(w.inventory[3], 1);
+    use_offer(&mut w, 5, 212);
+    use_offer(&mut w, 5, 213);
+    assert_eq!((w.inventory[3], w.roots_frame(5)[21]), (0, 1));
+    for x in -50..=-48 {
+        walk(&mut w, x);
+    }
+    let mut g = EidolithRuntime::new(Default::default()).unwrap();
+    let sid = g.vesper_decode(&w.encode_save()).unwrap();
+    let strike = |g: &mut EidolithRuntime, aim| {
+        let revision = g.vesper().wild_frame()[10] as u32;
+        g.road_use(sid, revision, 258, aim)
+    };
+    // Wake the local patrol with a miss, run east twelve ticks, and
+    // glide. No substitutions for either the hunters or their clocks.
+    assert!(strike(&mut g, 65536 - 95));
+    for i in 0..19 {
+        g.vesper_step_tick(if i < 12 { 1. } else { 0. }, i == 0 || i == 17);
+    }
+    let t = g.vesper().clock_ticks as u32;
+    assert!(g.road_use(sid, t, 264, 1));
+    g.vesper_step_tick(0., false);
+    assert_eq!(g.vesper().roots_frame(125)[11], 1);
+    let mut before = [0; 640];
+    g.vesper().read_leviathan_frame(&mut before);
+    let j = (8 + before[1]*6 + before[2]*3) as usize;
+    assert!(before[3] > 0);
+    assert_eq!(before[j] >> 16, EcologyState::Telegraph as i32);
+    let aim = (94 << 16) | 12;
+    assert!(strike(&mut g, aim));
+    let mut after = [0; 640];
+    g.vesper().read_leviathan_frame(&mut after);
+    assert_eq!(after[j] >> 16, EcologyState::Recover as i32);
+    assert_eq!(g.vesper().roots_frame(125)[11], 2);
+    assert!(!strike(&mut g, aim));
+    assert_eq!(w.inventory, g.vesper().inventory);
+    assert_eq!(hike::reopen(g.vesper()).roots_frame(5)[21], 1);
+}

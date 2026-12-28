@@ -73,6 +73,22 @@ internal object ReliquaryCueChecks {
         scene.clear()
         soaring.draw(scene,300f,300f,-19.5,-13.0,24f,true)
         check(scene.count==1 && scene.floats[15]==4f && scene.dropped==0)
+        val talon=wing(4,1).apply {
+            this[11]=2;this[12]=17;this[13]=-1248;this[14]=-832;this[15]=-1
+        }
+        scene.clear()
+        checkNotNull(Nightjar.read(talon)).draw(scene,300f,300f,-19.5,-13.0,24f,false)
+        check(scene.count==1 && scene.floats[15]==6f && scene.floats[4]==1f &&
+            scene.floats[5]==-1f && scene.floats[3]==17f && scene.floats[8]==0f && scene.dropped==0)
+        // Reopening the wings during a hit flash must preserve the Fold cue.
+        talon[1]=1
+        talon[6]=2
+        check(flight(Nightjar.read(talon))==ReliquaryCue.FOLD)
+        talon[11]=1
+        check(Nightjar.read(talon)==null)
+        talon[11]=2
+        talon[12]=18
+        check(Nightjar.read(talon)==null)
         val window=HorizonWindow()
         var reads=0
         fun sample(page:IntArray,tick:Long,row:Int,epoch:Long=1,ground:Boolean=true,
