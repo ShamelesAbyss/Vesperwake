@@ -1,5 +1,11 @@
 # Changelog
 
+## In development · [Silkcut 0.0.61](release/v0.0.61.md)
+
+- Read a Wire Sword sweep through the Hero’s stance, the edge of the blade and the return of a hunter’s bolt.
+- Hear a successful blade reflection once, with a pulse when haptics are enabled. A tracking hint explains when to cut.
+- Follow a continuous route from a whale tooth and a cave tree to a workbench and your first counterattack.
+
 ## In development · [Highline 0.0.60](release/v0.0.60.md)
 
 - Read a grapple through the Hero’s hands, heels and knees. Twelve poses follow the actual length, slack and tension on the line.

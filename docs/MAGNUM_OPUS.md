@@ -1,5 +1,11 @@
 # Magnum Opus · field journal
 
+## 28 December · The lamp blocks a shot
+
+The same lamp that wakes a bracket can close a hunter’s firing lane. Leave it by the trunk and face west. Mine it back out and the second hunter has a clear shot from the east. [Silkcut](../release/v0.0.61.md) carries the player from the tooth to the forge and tests both fights from real inventory. The blade flashes only on a return. Guard still pays the recovery cost.
+
+The [sword study](horizon/silkcut.png) passed 2,288 mirror comparisons. Ten desktop trials reached the new poses and verified a same-tick riposte. Sporelight passed all 116 Android build tasks. [Whalefall’s Android checks](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52332009191) captured the lit whale, a jump, Yew and Guard. Compact flight remains under review.
+
 ## 28 December · The last link
 
 A short rope showed a gap near the first coil. The new wire joins the actual solver points, with a ferrule on each one. The last four ease into the correct glove. [Highline](../release/v0.0.60.md) fits twelve poses into the spare cells around the fourth row of the sheet. The [study](horizon/highline.png) uses a paid pair of earth anchors on Tiny 142. The desktop replay checked the joint between every link at three display scales.

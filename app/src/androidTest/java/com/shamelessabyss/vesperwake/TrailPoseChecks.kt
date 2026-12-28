@@ -254,7 +254,7 @@ internal object TrailPoseChecks {
 
     private fun jointedGear() {
         val poses=TrailPose.entries.filter { it.arc!=null }
-        check(poses.map { it.slot }==(84..157).toList())
+        check(poses.map { it.slot }==(84..165).toList())
         val guard=poses.filter { it.buckler }
         val hurt=poses.filter { it.hurt }
         check(guard.map { it.slot }==(94..99).toList())
@@ -415,6 +415,51 @@ internal object TrailPoseChecks {
         check(loop[10].chest<loop[11].chest)
     }
 
+    private fun silkcut() {
+        val cuts=TrailPose.entries.filter { it.silk }
+        check(cuts.map { it.slot }==(158..165).toList())
+        check(cuts.map { it.silkStep }==(0..7).toList())
+        check(TrailPose.entries.all { it.silk || it.silkStep == -1 })
+        val sword=page(worn=1 shl 12)
+        val b=LumenQuadBatch(1,1)
+        val other=LumenQuadBatch(32,32)
+        for((i,p) in cuts.withIndex()) {
+            check(p.combat && !p.guard && !p.spear && !p.maul && !p.working && !p.airborne)
+            check(p.facesLeft(true,null) && !p.facesLeft(false,null))
+            check(maxOf(p.heelY,p.toeY)==44)
+            val dx=SilkcutArt.tipX(p)-11-p.handX
+            val dy=SilkcutArt.tipY(p)-p.handY
+            check(dx*dx+dy*dy in 1080..1240)
+            for(left in listOf(false,true))for(foundry in listOf(false,true)) {
+                b.clear()
+                b.artReady=foundry
+                check(sword.outfit(b,16f,24f,32f,left,0,false,pose=p))
+                check(b.count==1 && b.dropped==0)
+                check(b.flags[0]==(LumenQuadBatch.TEX_SURVEYOR or LumenQuadBatch.FLAG_CRITICAL))
+                val f=b.floats
+                check(f[0]==(if(left)-38f else 10f) && f[1]==-2f && f[2]-f[0]==60f && f[3]==46f)
+                val x=290+i*64
+                check((f[4]*TrailSheet.WIDTH).roundToInt()==if(left)x+60 else x)
+                check((f[6]*TrailSheet.WIDTH).roundToInt()==if(left)x else x+60)
+                check((f[5]*TrailSheet.HEIGHT).roundToInt()==210 && (f[7]*TrailSheet.HEIGHT).roundToInt()==258)
+                // A changed kit, editing or disabled animation cannot
+                // put a lit Wire edge over a different live action.
+                for(which in 0..2) {
+                    other.clear()
+                    other.artReady=foundry
+                    val s=if(which==0)page(worn=1) else sword
+                    s.outfit(other,16f,24f,32f,left,0,which==1,animate=which!=2,pose=p)
+                    check(other.dropped==0 && other.count>0)
+                    for(q in 0 until other.count)check(other.flags[q] and 255!=LumenQuadBatch.TEX_SURVEYOR)
+                }
+            }
+        }
+        check(SilkcutArt.tipY(cuts[0])<0 && SilkcutArt.tipY(cuts[2])>0)
+        check(SilkcutArt.tipX(cuts[1])>SilkcutArt.tipX(cuts[0]))
+        check(SilkcutArt.tipY(cuts[7])<SilkcutArt.tipY(cuts[6]))
+        check(cuts[2].heelY<44 && cuts[4].toeY<44 && cuts[7].toeY<cuts[6].toeY)
+    }
+
     private fun shorthaft() {
         val cuts=TrailPose.entries.filter { it.shorthaft }
         check(cuts.map { it.slot }==(140..145).toList())
@@ -496,6 +541,7 @@ internal object TrailPoseChecks {
         wading()
         shorthaft()
         highline()
+        silkcut()
         arcfall()
         archery()
         grips()
@@ -531,7 +577,7 @@ internal object TrailPoseChecks {
         check(layer(air=true,bird=dive,t=4)==TrailPose.PLUNGE)
         check(layer(air=true,bird=dive,animate=false)==TrailPose.NORMAL)
         check(layer(air=true)==TrailPose.NORMAL)
-        check(TrailSheet.MAUL_X==1764 && TrailSheet.WIDTH==1956 && TrailSheet.HEIGHT==208)
+        check(TrailSheet.MAUL_X==1764 && TrailSheet.WIDTH==1956 && TrailSheet.HEIGHT==260)
         for(unit in listOf(9f,17.25f,32f,44.125f,72f)) for(row in 1..127) {
             val origin=-85.27f
             val body=origin+(row-.72f)*unit
@@ -584,12 +630,13 @@ internal object TrailPoseChecks {
                 check(f[0]==0f && f[1]==0f && f[2]==32f && f[3]==48f)
                 val cell=if(pose.slot>=94)96+pose.slot-94 else pose.slot
                 val x=when(pose.slot) {
+                    in 158..165 -> 2+(pose.slot-158)*36
                     in 155..157 -> 1814+(pose.slot-155)*36
                     in 146..154 -> 2+(pose.slot-146)*36
                     in 116..145 -> 326+(pose.slot-116)*36
                     else -> 326+cell/6*72+cell%2*36
                 }
-                val y=if(pose.slot>=116)158 else 2+cell%6/2*52
+                val y=if(pose.slot>=158)210 else if(pose.slot>=116)158 else 2+cell%6/2*52
                 val limit=if(pose.highline)TrailSheet.WIDTH else TrailSheet.MAUL_X
                 check(x>=2 && x+34<=limit && y+50<=TrailSheet.HEIGHT)
                 check((f[4]*TrailSheet.WIDTH).roundToInt()==(if(left)x+32 else x))
@@ -630,6 +677,15 @@ internal object TrailPoseChecks {
                     // planted floor, even in the deepest compression.
                     if((pose.buckler || pose.hurt) && id==1 && b.flags[j] and 255==LumenQuadBatch.TEX_SCENE)
                         check(f[k+3]<=46f)
+                    if(pose.silk && id==28) {
+                        if(b.flags[j] and 255==LumenQuadBatch.TEX_SCENE)check(f[k+3]<=46f)
+                        if(j>0 && b.flags[j] and 255==LumenQuadBatch.TEX_SOLID) {
+                            val l=if(left)32f-f[k+2] else f[k]
+                            val r=if(left)32f-f[k] else f[k+2]
+                            check(f[k+3]<=10+pose.headY || f[k+1]>=14+pose.headY ||
+                                l>=26+pose.headX || r<=16+pose.headX)
+                        }
+                    }
                 }
             }
         }
@@ -649,7 +705,7 @@ internal object TrailPoseChecks {
         val source=IntArray(324*156) { i -> if(i%324>=216 && i/324>=104)
             BlightSheet.pixels[(i/324-104)*108+i%324-216] else 0xffad4381.toInt()+i }
         verifySheet(source)
-        println("TRAIL_POSES_PASS 48 actions, 36 stride poses, 10 jump and landing poses, 12 guard and hurt poses, 10 maul poses, 12 spell poses, 12 water poses, 6 close counters, 12 highline poses, 24 original frames, CRB1 bytes, mirror, two gear paths, reduced motion, peak $peak/64")
+        println("TRAIL_POSES_PASS 48 actions, 36 stride poses, 10 jump and landing poses, 12 guard and hurt poses, 10 maul poses, 12 spell poses, 12 water poses, 6 close counters, 12 highline poses, 8 wire poses, 24 original frames, CRB1 bytes, mirror, two gear paths, reduced motion, peak $peak/64")
     }
 
     // Invoked with both synthetic pigments and the fitted production page.
@@ -663,7 +719,11 @@ internal object TrailPoseChecks {
             val x=i%TrailSheet.WIDTH
             val y=i/TrailSheet.WIDTH
             val color=page[i]
-            if(y>=156) {
+            if(y>=208) {
+                val hero=x<288 && x%36 in 2..33
+                val blade=x in 288 until 800 && (x-288)%64 in 2..61
+                if(y !in 210..257 || !hero && !blade)check(color==0) { "Silkcut gutter at $x, $y" }
+            } else if(y>=156) {
                 val hero=y in 158..205 && (x<1404 && x%36 in 2..33 ||
                     x in 1812 until 1920 && (x-1812)%36 in 2..33)
                 val reed=x in 1404 until 1812 && (x-1404)%68 in 2..65 && y in 158..197
@@ -697,6 +757,21 @@ internal object TrailPoseChecks {
                     for(y in 6..13)for(x in 15..25) {
                         val original=source[(y+2)*324+x+2]
                         if(original!=0)check(pose[32*(y+p.headY)+x+p.headX]==original)
+                    }
+                }
+                if(p.silk) {
+                    val weapon=210*TrailSheet.WIDTH+290+p.silkStep*64
+                    fun pigment(x:Int,y:Int)=page[weapon+(y+26)*TrailSheet.WIDTH+x+6]
+                    val tx=SilkcutArt.tipX(p)
+                    val ty=SilkcutArt.tipY(p)
+                    check(pigment(tx,ty)!=0)
+                    check(pigment(11+p.handX,p.handY)==pose[(24+p.handY)*32+27+p.handX])
+                    check(pigment(p.arc.elbowX-16,p.arc.elbowY-24)==pose[p.arc.elbowY*32+p.arc.elbowX])
+                    check((pigment(tx+5,ty-2)==0xfffff6cb.toInt())==(p.silkStep>=6))
+                    for(y in 6..13)for(x in 15..25) {
+                        val original=source[(y+2)*324+x+2]
+                        if(original!=0)check(pose[32*(y+p.headY)+x+p.headX]==original)
+                        check(pigment(x-16+p.headX,y-24+p.headY)==0)
                     }
                 }
                 if(p.shorthaft) {

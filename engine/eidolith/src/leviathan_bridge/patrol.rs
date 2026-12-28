@@ -115,6 +115,7 @@ impl LeviathanSession {
 
     pub(super) fn suspend_patrol(&mut self) {
         self.shorthaft_side = 0;
+        self.silkcut = super::silkcut::Edge::None;
         if self.patrol_origin.is_none() {
             return;
         }

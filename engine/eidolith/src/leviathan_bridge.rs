@@ -6,6 +6,7 @@ mod longpoint;
 #[cfg(test)]
 pub(crate) mod longpoint_tests;
 mod patrol;
+mod silkcut;
 
 use crate::boss_engine::{
     BossActor2D, BossAttackSpec, BossPart, BossPartKind, BossRigKind, PhaseSpec,
@@ -107,6 +108,7 @@ pub struct LeviathanSession {
     pub last_parries: u32,
     next_strike: u64,
     shorthaft_side: i8,
+    silkcut: silkcut::Edge,
     blade: Option<BladeWindow>,
     backdraw: [Option<longpoint::Backdraw>; longpoint::DRAWS],
     next_cast: u64,
@@ -136,6 +138,7 @@ impl LeviathanSession {
             last_parries: 0,
             next_strike: 0,
             shorthaft_side: 0,
+            silkcut: silkcut::Edge::None,
             blade: None,
             backdraw: [None; longpoint::DRAWS],
             next_cast: 0,
@@ -942,12 +945,14 @@ impl VesperWorld {
             // cannot redirect an old swipe, and a skill cannot renew it.
             s.blade = None;
             s.shorthaft_side = 0;
+            s.silkcut = silkcut::Edge::None;
             if ranged {
                 s.focus -= price;
                 s.next_cast = tick + 1;
             } else {
                 let angle = (dy as f32).atan2(dx as f32);
                 if kit.wire_sword() && self.wild.action.guard == 0 {
+                    s.silkcut = silkcut::Edge::swing(dx, dy);
                     s.blade = Some(BladeWindow {
                         until: tick + BLADE_TICKS,
                         direction: (angle.cos(), angle.sin()),
@@ -1014,6 +1019,11 @@ impl VesperWorld {
             s.player_combat.y = py;
             s.player_combat.locomotion = loco;
             let crouched = on_trail && self.wild.action.crouched;
+            if !on_trail || !self.roots.kit.wire_sword() || guard_ticks != 0
+                || self.wild.action.dodge.evading() || self.roots.hearth.hp <= 0
+            {
+                s.silkcut = silkcut::Edge::None;
+            }
             s.blade = s.blade.filter(|blade| {
                 tick <= blade.until
                     && on_trail
@@ -1180,6 +1190,7 @@ impl VesperWorld {
                 if s.blade.take().is_some() {
                     // Return control on contact. A whiff, block or ordinary
                     // guard parry still pays the full weapon recovery.
+                    s.silkcut = s.silkcut.reflected();
                     s.next_strike = tick;
                 }
             }

@@ -175,9 +175,10 @@ internal object SporelightJourney {
             tree(6, 0)
             inventory(1, 0)
 
+            val silk=SilkcutJourney.verify(rt,save())
             open(full)
             check(original.contentEquals(full) && page(Chandelier.PAGE).contentEquals(skull))
-            return "SPORELIGHT_JNI_PASS seed=142 bellcap=-19,44 lamp=-18,43 moss=2 lumen=1 chop=8 replay=0 restore=1"
+            return "SPORELIGHT_JNI_PASS seed=142 bellcap=-19,44 lamp=-18,43 moss=2 lumen=1 chop=8 replay=0 restore=1\n$silk"
         } finally {
             runner.runOnMainSync { rt.close() }
         }

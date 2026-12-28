@@ -11,6 +11,10 @@ internal fun TrailPose.bowHandX(tilt:Int):Int=when {
     else -> handX
 }
 
+// On a kit change during the low turn, a tall replacement weapon must
+// clear the visor. The fitted Wire uses its painted grip instead.
+private val TrailPose.readyX get()=if(silk)maxOf(handX,headX+3) else handX
+
 /** The same 32 by 48 pose coordinates as HeroPixels. Read the native worn
  * mask only. A tool swing takes the hand back for the duration of the edit. */
 internal fun RootsPanel.outfit(b:LumenQuadBatch,x:Float,y:Float,u:Float,left:Boolean,frame:Int,busy:Boolean,
@@ -23,15 +27,22 @@ internal fun RootsPanel.outfit(b:LumenQuadBatch,x:Float,y:Float,u:Float,left:Boo
     val stowed=pose.spellStep in 0..5 || pose.working || pose.rope || (busy && !pose.combat)
     val useArt=b.artReady && !stowed
     // Locomotion owns the grip. The accepted shot owns the tilt and string.
-    if((pose.maul && worn.hasKit(16) || pose.shorthaft && worn.hasKit(1)) && !stowed && animate && !busy) {
-        if(pose.shorthaft && worn.hasKit(6)) ArsenalArt.pack(b,x,y+pose.chest*scale,scale,left)
+    if((pose.maul && worn.hasKit(16) || pose.shorthaft && worn.hasKit(1) ||
+            pose.silk && worn.hasKit(13)) && !stowed && animate && !busy) {
+        if((pose.shorthaft || pose.silk) && worn.hasKit(6)) ArsenalArt.pack(b,x,y+pose.chest*scale,scale,left)
         kitWear(worn,pose) { l,t,w,h,c ->
             val a=x+scale*(if(left)-l-w else l)
             val d=y+scale*(t+pose.chest)
             b.rect(a,d,a+w*scale,d+h*scale,c,LumenQuadBatch.FLAG_CRITICAL)
         }
-        if(pose.shorthaft)ShorthaftArt.draw(b,pose,x,y,scale,left)
-        else MaulArt.draw(b,pose,x,y,scale,left)
+        when {
+            pose.shorthaft -> ShorthaftArt.draw(b,pose,x,y,scale,left)
+            pose.silk -> {
+                if(worn!=(1 shl 12))beltLamp(b,pose,x,y,scale,left)
+                SilkcutArt.draw(b,pose,x,y,scale,left)
+            }
+            else -> MaulArt.draw(b,pose,x,y,scale,left)
+        }
         return true
     }
     val bow=when {
@@ -74,7 +85,7 @@ internal fun RootsPanel.outfit(b:LumenQuadBatch,x:Float,y:Float,u:Float,left:Boo
     val grip=when {
         pose.spellStep in 6..11 && !worn.hasKit(28) -> 0
         pose.maul && !worn.hasKit(16) -> 0
-        pose.shorthaft -> 0
+        pose.shorthaft || pose.silk -> 0
         pose.archery && !worn.hasKit(2) && !worn.hasKit(23) && !worn.hasKit(26) -> 0
         stowed -> pose.chest
         pose.combat || pose.alive -> pose.handY
@@ -86,23 +97,30 @@ internal fun RootsPanel.outfit(b:LumenQuadBatch,x:Float,y:Float,u:Float,left:Boo
         val d=y+scale*(t+bob+grip)
         b.rect(a,d,a+w*scale,d+h*scale,c,LumenQuadBatch.FLAG_CRITICAL)
     }
-    if(pose.highline && worn!=0) {
-        // The lantern swings outside the rear knee and quiver. Reuse the
-        // fitted cage from this exact cel so dyes and facing stay intact.
-        val l=(TrailSheet.left(pose)+pose.lampX)*TrailSheet.U
-        val r=l+6*TrailSheet.U
-        val t=(TrailSheet.top(pose)+pose.lampY)*TrailSheet.V
-        val a=x+scale*(if(left)10-pose.lampX else pose.lampX-16)
-        val d=y+scale*(pose.lampY-24)
-        b.textured(a,d,a+6*scale,d+9*scale,if(left)r else l,t,if(left)l else r,t+9*TrailSheet.V,
-            -1,LumenQuadBatch.TEX_SURVEYOR or LumenQuadBatch.FLAG_CRITICAL)
-    }
+    if(pose.highline && worn!=0)beltLamp(b,pose,x,y,scale,left)
     if(useArt) ArsenalArt.draw(b,this,x,y+(bob+grip)*scale,scale,left,wild,animate,
-        if(pose==TrailPose.NORMAL || pose.alive || pose.spear || pose==TrailPose.LUNGE || pose==TrailPose.COIL) fieldRecovery else 0,pose.handX,
-        // The horizontal Reed shaft sits three pixels above its pivot.
-        if(worn.hasKit(1) && (pose==TrailPose.FLECHE || pose==TrailPose.EXTEND))3 else 0,pose.buckler,
+        if(pose==TrailPose.NORMAL || pose.alive || pose.spear || pose==TrailPose.LUNGE || pose==TrailPose.COIL) fieldRecovery else 0,pose.readyX,
+        // Seat the horizontal Reed on its pivot. Keep a replacement
+        // staff above the floor without lifting the cuff over the eyes.
+        when {
+            worn.hasKit(1) && (pose==TrailPose.FLECHE || pose==TrailPose.EXTEND) -> 3
+            pose.silk && worn.hasKit(28) -> -1
+            else -> 0
+        },pose.buckler,
         if(animate && !busy)pose.spellStep else -1)
     return holding
+}
+
+// The lantern swings outside the rear knee and quiver. Reuse the
+// fitted cage from this exact cel so dyes and facing stay intact.
+private fun beltLamp(b:LumenQuadBatch,pose:TrailPose,x:Float,y:Float,scale:Float,left:Boolean) {
+    val l=(TrailSheet.left(pose)+pose.lampX)*TrailSheet.U
+    val r=l+6*TrailSheet.U
+    val t=(TrailSheet.top(pose)+pose.lampY)*TrailSheet.V
+    val a=x+scale*(if(left)10-pose.lampX else pose.lampX-16)
+    val d=y+scale*(pose.lampY-24)
+    b.textured(a,d,a+6*scale,d+9*scale,if(left)r else l,t,if(left)l else r,t+9*TrailSheet.V,
+        -1,LumenQuadBatch.TEX_SURVEYOR or LumenQuadBatch.FLAG_CRITICAL)
 }
 
 internal fun Int.hasKit(id:Int)=this and (1 shl(id-1))!=0
@@ -251,7 +269,7 @@ internal inline fun kitBlocks(worn:Int,busy:Boolean,foundry:Boolean=false,
     // Keep the pack, armor and shield on their own anchors. Shift the
     // forward wrist and the entire grip together, before mirroring.
     return kitHand(worn,foundry,ink,brass,ash,dusk,silver,jewel,pose.wading) { l,t,w,h,c ->
-        block(l+pose.handX,t,w,h,c)
+        block(l+pose.readyX,t,w,h,c)
     }
 }
 

@@ -2668,6 +2668,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             postDelayed(this,1000)
         }
     }
+    private val silkRing=Silkcut.Ring()
     private var lastFrameVsyncNs=0L
     private var lastFrameExitNs=0L
     private var lastGcCount=0L
@@ -6248,7 +6249,11 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     kit.worn.hasKit(16) && !kit.dead && !kit.riding && !kit.crouched && !kit.hooked &&
                     kit.guarding==0 && kit.castWord==0 && !p.exhausted && p.progress<=0 &&
                     p.road?.duel==false && p.guideMode==Tile.AIR && !groveHand
-                val strike=AnvilStroke.stance(point,maul && p.grounded && p.x==p.x0,p.leviathan,p.maulHit)
+                val slash=Silkcut.stance(point,kit,p.leviathan,
+                    fieldArmed && canAnimateField && sceneMatchesRaster && !groveHand &&
+                    !p.exhausted && p.grounded && p.progress<=0 && p.guideMode==Tile.AIR &&
+                    p.road?.expedition==true && !p.road.duel)
+                val strike=AnvilStroke.stance(slash,maul && p.grounded && p.x==p.x0,p.leviathan,p.maulHit)
                 // The firing vector is sealed by the actual command. Never
                 // steer a released bow with the next thumb sample.
                 val release=if(fieldArmed && canAnimateField && sceneMatchesRaster &&
@@ -6290,7 +6295,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     pose.spell -> SpellSpindle.facing(kit?.castWord ?: 0,p.spindle,playerFacesLeft)
                     pose.maul -> p.maulHit?.left ?: playerFacesLeft
                     pose.highline -> Highline.left(kit,p.x,playerFacesLeft)
-                    pose.shorthaft -> (kit?.castX ?: 0)<0
+                    pose.shorthaft || pose.silk -> (kit?.castX ?: 0)<0
                     pose.spear && sceneMatchesRaster && p.spearHit!=null -> p.spearHit.facing(p.x,playerFacesLeft)
                     else -> pose.facesLeft(playerFacesLeft,p.leviathan)
                 }
@@ -6575,6 +6580,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                                 "Longpoint   /   Plant your feet and aim straight"
                             (p.leviathan?.riposte ?: 0)>0 -> "Parried!   /   Strike in melee for a critical"
                             watchHint!=null -> watchHint
+                            cursor.patrol!=null && road.scenery?.worn?.hasKit(13)==true ->
+                                "Wire Sword   /   Cut into the incoming bolt"
                             cursor.patrol!=null -> "Tracking   /   Guard as the bolt arrives"
                             else -> "Weapon drawn   /   Hold lock to sheathe"
                         } else null
@@ -6720,6 +6727,11 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 p.wildlifeLifecycle==wildlifeLifecycle && p.wildlifeMenu==menuGate.revision &&
                 p.wildlifeViewport==viewportGate.revision && hasWindowFocus() && isShown &&
                 !p.exhausted && !lumenOverlay.isOpen && atPlayerCamera()
+            if(silkRing.hear(p.road?.session ?: 0L,p.road?.scenery,p.leviathan,
+                    liveField && p.controlRevision==controlsGeneration && p.bell?.site==null && fieldArmed)) {
+                chime(GlassCue.GUARD)
+                tactile()
+            }
             onCombatHud?.invoke(p.road,p.resolve,p.lumen,p.leviathan,shownAim,
                 liveField && p.controlRevision==controlsGeneration && p.bell?.site==null)
             if(liveField && p.bell==null && p.warning==null)
