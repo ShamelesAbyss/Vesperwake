@@ -3,7 +3,7 @@ package com.shamelessabyss.vesperwake
 /** Main-thread release gate for the normalized joystick stream, independent of buttons. */
 internal class ExternalAnalogLease {
     private val blocked=LinkedHashSet<Int>()
-    private fun neutral(axes:ExternalAxes)=axes.move==0.0 && !axes.aiming
+    private fun neutral(axes:ExternalAxes)=axes.move==0.0 && axes.down==0.0 && !axes.aiming
 
     fun revoke(id:Int,axes:ExternalAxes) {
         if(neutral(axes) || id in blocked) return
