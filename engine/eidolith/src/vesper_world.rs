@@ -292,6 +292,8 @@ pub struct VesperWorld {
     // Derived Classic plan and inspection only. Never written to VSPR.
     pub(crate) works: std::sync::OnceLock<Option<crate::water_sites::Site>>,
     pub(crate) lift_ticks: u8,
+    // Only the paid hardware persists. A returning hero must choose to ride again.
+    pub(crate) winding: bool,
     pub wild: crate::wild::Wild,
     pub roots: crate::roots::Roots,
     pub(crate) routes: std::sync::OnceLock<crate::trails::Plan>,
@@ -346,6 +348,7 @@ impl VesperWorld {
             works: Default::default(),
             rating: None,
             lift_ticks: 0,
+            winding: false,
             wild: Default::default(),
             roots: Default::default(),
             routes: Default::default(),
@@ -999,13 +1002,17 @@ impl VesperWorld {
                 self.vy = 0.0;
             }
         }
-        if jump && !self.jump_held && self.is_grounded() {
+        let edge = jump && !self.jump_held;
+        let winch = self.winding_step(edge, descending || self.wild.action.crouched);
+        if edge && !winch && self.is_grounded() {
             self.vy = if riding { -0.37 } else { -0.30 };
         }
         self.jump_held = jump;
         // Transient wind assistance uses the ordinary four swept collision steps.
         // The installed vane and opened shaft survive a restart, a gust does not.
-        if self.sky_duel() { self.vy=0.; } else if self.lift_ticks>0 {
+        if winch {
+            self.vy = -0.30;
+        } else if self.sky_duel() { self.vy=0.; } else if self.lift_ticks>0 {
             self.lift_ticks-=1;
             self.vy = -0.30;
             if self.blocked(self.x,self.y-0.31){ self.lift_ticks=0; }
@@ -1034,6 +1041,9 @@ impl VesperWorld {
                 self.vy = 0.0;
             }
         }
+        // The swept actor is also the brake. The first ceiling, including
+        // an ordinary block placed in the bore, stops the drive entirely.
+        if winch && self.vy == 0.0 { self.winding = false; }
         if !self.grounded_last_tick { self.wild.action.crouched = false; }
         self.clock_ticks = self.clock_ticks.saturating_add(1);
         self.road_tick();

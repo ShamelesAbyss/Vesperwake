@@ -61,6 +61,38 @@ internal object LandmarkPaintChecks {
         return rows
     }
 
+    // Compare the roof above the lintel, normalized for each gate height.
+    // Ignore colour, flag and all work below the roof line, including lamps.
+    private fun crown(b:LumenQuadBatch,v:Int,lit:Boolean):List<Long> {
+        val f=b.floats
+        val lintel=288f-6f*(12+(v and 3))
+        val silhouette=LongArray(24)
+        var bowls=0
+        for(i in 0 until b.count-6) {
+            val p=i*16
+            check(f[p+3]<=288f && f[p+1]>=36f && f[p]>=375f && f[p+2]<=585f)
+            if(f[p+3]>lintel) {
+                check(f[p+2]<=444f || f[p]>=516f) // Three clear columns over the shaft.
+                if(f[p+1]==lintel+12 && f[p+3]==lintel+30 &&
+                    f[p+9]>f[p+8] && f[p+10]>f[p+8]) {
+                    if(f[p]==390f)bowls=bowls or 1
+                    if(f[p]==558f)bowls=bowls or 2
+                }
+                continue
+            }
+            for(row in silhouette.indices) {
+                val y=lintel-(row+4.5f)*6
+                if(y<f[p+1] || y>=f[p+3])continue
+                for(x in 0..33) {
+                    val center=480f+(x-16.5f)*6
+                    if(center>=f[p] && center<f[p+2])silhouette[row]=silhouette[row] or (1L shl x)
+                }
+            }
+        }
+        check(bowls==if(lit)3 else 0)
+        return silhouette.toList()
+    }
+
     fun verify() {
         homestead()
         val b = LumenQuadBatch(512)
@@ -140,6 +172,37 @@ internal object LandmarkPaintChecks {
         check(chapel.account()==chapel.clue.note)
         check(chapel.copy(known=true).account().contains("gold brackets"))
         check(chapel.copy(known=true,restored=true).account().contains("60 health"))
+        val crowns=HashSet<List<Long>>()
+        for(v in 0..7) {
+            val gate=chapel.copy(known=true,variant=v)
+            frame(gate,budget=800)
+            val profile=crown(b,v,false)
+            check(crowns.add(profile))
+            for(tier in intArrayOf(800,1600,2048)) {
+                frame(gate,budget=tier)
+                val idle=hash(b.count-6)
+                check(crown(b,v,false)==profile)
+                frame(gate,clock=60,budget=tier)
+                check(hash(b.count-6)==idle)
+                val twin=gate.copy(restored=true)
+                frame(twin,budget=tier)
+                val parked=hash(b.count-6)
+                check(crown(b,v,true)==profile)
+                frame(twin,clock=60,budget=tier)
+                val lifted=hash(b.count-6)
+                check(parked!=lifted && crown(b,v,true)==profile)
+                frame(twin,clock=180,budget=tier)
+                check(lifted!=hash(b.count-6) && crown(b,v,true)==profile)
+                frame(twin,clock=240,budget=tier)
+                check(hash(b.count-6)==parked)
+                frame(twin,budget=tier)
+                check(hash(b.count-6)==parked)
+                frame(chapel.copy(variant=v,restored=true),budget=tier)
+                check(crown(b,v,false)==profile)
+                frame(gate,budget=tier)
+                check(hash(b.count-6)==idle)
+            }
+        }
         for(tier in listOf(800,1600,2048,4096,8192))for(v in 0..7)for(dx in listOf(0.0,-46.0,107.0)){
             val temple=chapel.copy(known=true,variant=v)
             val old=frame(temple,dx,budget=tier)

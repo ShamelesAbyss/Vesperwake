@@ -9,7 +9,14 @@ import kotlin.math.roundToInt
 /** The Tiny 142 input tape uses three uphill jumps and a held pick.
  * No editor, supplied inventory or externally generated save. */
 internal object TwinLampJourney {
-    fun verify(runner:Instrumentation):String {
+    private const val WEIGHTS=1 shl 13
+    private const val POWER=1 shl 11
+    private const val RIDE=1 shl 12
+
+    fun verify(runner:Instrumentation)=journey(runner,false)
+    fun verifyReliquary(runner:Instrumentation)=journey(runner,true)
+
+    private fun journey(runner:Instrumentation,reliquary:Boolean):String {
         var rt=EidolithNativeRuntime()
         try {
             check(rt.start())
@@ -25,6 +32,26 @@ internal object TwinLampJourney {
             }
             fun read(page:Int)=IntArray(28).also{
                 check(rt.waterRoad(sid,page,0,RootsPanel.QUERY,it)==0)
+            }
+            fun reopen(){
+                val bytes=checkNotNull(rt.worldEncode())
+                runner.runOnMainSync { rt.close() }
+                rt=EidolithNativeRuntime()
+                check(rt.start())
+                sid=rt.worldDecode(bytes)
+                check(sid>0L && bytes.contentEquals(rt.worldEncode()))
+            }
+            fun winding():Int{
+                val page=read(HorizonWindow.PAGE)
+                val flags=page[27]
+                val mark=HorizonWindow().sample(sid,meta[0],pose[0].toInt(),meta[1],
+                    read(SitePage.PAGE)[1],row=(pose[1]+.72).roundToInt()){
+                    page.copyInto(it);true
+                }.single { it.slot==1 }
+                check(mark.counterweights==(flags and WEIGHTS!=0))
+                check(mark.lift==(flags and POWER!=0) && mark.ascending==(flags and RIDE!=0))
+                if(flags ushr 16!=0)check(mark.windingFloor==52)
+                return flags and (WEIGHTS or POWER or RIDE)
             }
             fun mine(x:Int,y:Int){
                 repeat(64){
@@ -64,6 +91,18 @@ internal object TwinLampJourney {
             for(y in 6..70) {
                 if(y in 24..28 || y in 47..51)continue
                 check((pose[1]+.72).roundToInt()==y)
+                if(reliquary && y==52){
+                    val room=read(HorizonWindow.PAGE)
+                    check(room[27] ushr 16==16384+52 && room[24] and 2==0)
+                    check(rt.worldReadSnapshot(pose,inv,meta)==0 && inv[3]>=2)
+                    val stones=inv[3]
+                    for(x in listOf(299,303)){
+                        step()
+                        check(rt.worldPlace(sid,meta[0],x,49,3)==0)
+                    }
+                    check(rt.worldReadSnapshot(pose,inv,meta)==0 && inv[3]==stones-2)
+                    check(winding()==0) // No discovery or service until the third chamber.
+                }
                 mine(301,y)
                 var waits=0
                 while(meta[2] and 1L==0L || (pose[1]+.72).roundToInt()==y){
@@ -71,7 +110,8 @@ internal object TwinLampJourney {
                     step()
                 }
             }
-            check(meta[0]==3770L && rt.worldReadSnapshot(pose,inv,meta)==0 && inv[4]==6)
+            check(meta[0]==(if(reliquary)3772L else 3770L) && rt.worldReadSnapshot(pose,inv,meta)==0 && inv[4]==6)
+            if(reliquary)check(winding()==WEIGHTS)
             for(x in listOf(299,303)){
                 step()
                 val sites=checkNotNull(SitePage().sample(sid,meta[0]){
@@ -94,14 +134,47 @@ internal object TwinLampJourney {
                     check(rt.waterRoad(sid,desk.revision,BuildWindow.EDIT,word,out)==0)
                 }
                 survey(if(x==299)5 else 4,x==303)
+                if(reliquary)check(winding()==(if(x==299)WEIGHTS else WEIGHTS or POWER))
             }
-            val bytes=checkNotNull(rt.worldEncode()) // includes the paid east socket
-            runner.runOnMainSync { rt.close() }
-            rt=EidolithNativeRuntime()
-            check(rt.start())
-            sid=rt.worldDecode(bytes)
-            check(sid>0L && bytes.contentEquals(rt.worldEncode()))
+            reopen() // includes the paid east socket
             survey(4,true)
+            if(reliquary){
+                val idle=WEIGHTS or POWER
+                val driven=idle or RIDE
+                val stock=inv.copyOf()
+                val terrain=meta[1]
+                check(winding()==idle && abs(pose[0]-301.5)<.05)
+                step(jump=true)
+                repeat(12){step()}
+                check(winding()==driven && abs(pose[2]+.30)<1e-6)
+                // A second press brakes in air. Release, then press again to climb.
+                step(jump=true)
+                check(winding()==idle && pose[2]>=0.0 && meta[2] and 1L==0L)
+                step()
+                step(jump=true)
+                check(winding()==driven)
+                var ticks=0
+                while(pose[1]+.72>mouth[7]){
+                    check(++ticks<=260)
+                    val before=pose[1]
+                    step()
+                    check(abs(before-pose[1]-.30)<1e-6)
+                }
+                repeat(10){step(1.0)}
+                var waits=0
+                while(meta[2] and 1L==0L){
+                    check(++waits<=120)
+                    step()
+                }
+                check(pose[0].toInt()==302 && (pose[1]+.72).roundToInt()==mouth[7] && winding()==idle)
+                val x=pose[0]
+                val y=pose[1]
+                check(rt.worldReadSnapshot(pose,inv,meta)==0 && meta[1]==terrain && inv.contentEquals(stock))
+                reopen()
+                check(rt.worldReadSnapshot(pose,inv,meta)==0 && pose[0]==x && pose[1]==y)
+                check(winding()==idle && inv.contentEquals(stock))
+                return "RELIQUARY_JNI_PASS seed=142 floors=52,76 stone=2 lamps=2 brake=1 resume=1 landing=302,6 cold=2"
+            }
             mine(303,73)
             survey(5,false)
             return "TWIN_LAMPS_JNI_PASS seed=142 floor=76 lumen=6,5,4,4,5"

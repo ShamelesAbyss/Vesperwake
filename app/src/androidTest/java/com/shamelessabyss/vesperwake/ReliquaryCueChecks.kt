@@ -1,0 +1,106 @@
+// SPDX-License-Identifier: Apache-2.0
+package com.shamelessabyss.vesperwake
+
+/** Tiny 142, recorded HZN1 rows on the descent and powered return. */
+internal object ReliquaryCueChecks {
+    @JvmStatic fun main(args:Array<String>)=verify()
+
+    fun verify() {
+        val landing=intArrayOf(0x485a4e31,19,0,8231,211,6,301,6,0,0,0,0,384,8,0,0,0,0,
+            0,0,0,0,1,17,1,1,2,1077149696)
+        val weights=8192
+        val power=weights or 2048
+        val ride=power or 4096
+        val lamps=landing.copyOf().apply { this[2]=2;this[24]=3;this[27]=power }
+        val rising=lamps.copyOf().apply { this[27]=1077164032 }
+        check(rising[27]==(ride or landing[27]))
+        val fir=NightHeading("Twin firs",'1',211,6,1)
+        val chapel=NightHeading("Honey Saint",'2',301,76,1)
+        val unseen=SiteSurvey(1,null,listOf(fir))
+        val inside=SiteSurvey(3,chapel,listOf(fir,chapel))
+        val outside=SiteSurvey(3,null,inside.places)
+        val hearth=IntArray(28).apply { this[0]=RootsPanel.QUERY;this[7]=100 }
+        fun panel(mount:Boolean=false,hook:Boolean=false,down:Boolean=false)=
+            RootsPanel(0,hearth,IntArray(0),IntArray(0),riding=mount,hooked=hook,crouched=down)
+        val trail=IntArray(28).apply { this[27]=0x54524c31;this[10]=3 }
+        fun cue(marks:List<HorizonMark>,sites:SiteSurvey,root:RootsPanel=panel(),
+                hunt:Boolean=false,dodge:Boolean=false):ReliquaryCue {
+            val wild=IntArray(28).apply { this[0]=0x574c4431;if(hunt)this[14]=1 }
+            return ReliquaryCue.read(WaterRoad(trail,7,wild,root,sites,landmarks=marks),dodge)
+        }
+        val window=HorizonWindow()
+        var reads=0
+        fun sample(page:IntArray,tick:Long,row:Int,epoch:Long=1,ground:Boolean=true,
+                   col:Int=301,session:Long=7,ok:Boolean=true)=
+            window.sample(session,tick,col,epoch,page[24],ground,row) {
+                reads++
+                page.copyInto(it)
+                ok
+            }
+        // No disclosure at the mouth or in the approach. Outside the
+        // shaft ordinary vertical motion still reuses the 6-tick sample.
+        val dry=landing.copyOf().apply { this[27]=0 }
+        val far=sample(dry,1,40,col=296)
+        check(sample(dry,2,41,col=296)===far && reads==1)
+        check(cue(sample(dry,3,48),unseen)==ReliquaryCue.NONE)
+        val empty=sample(landing,4,49)
+        check(cue(empty,unseen)==ReliquaryCue.STONE)
+        // Both real stone payments advance the terrain revision, but
+        // the room publishes exactly the same local brackets until WAY1.
+        check(sample(landing,5,52,2)===empty && sample(landing,6,52,3)===empty)
+        check(empty.all { !it.lift && !it.ascending && !it.counterweights })
+        val local=empty.single { it.slot==1 }
+        check(!local.known && local.windingFloor==52 && local.forPage(false).windingFloor==null)
+        check("chapel" !in local.account() && "Lift" !in local.account())
+        check(cue(sample(dry,7,56,3),unseen)==ReliquaryCue.NONE)
+
+        val dark=lamps.copyOf().apply { this[27]=weights;this[2]=0 }
+        val paid=sample(dark,8,76,4)
+        check(cue(paid,inside)==ReliquaryCue.LAMPS)
+        check("gold brackets" in paid.single { it.slot==1 }.account())
+        val unweighted=sample(lamps.copyOf().apply { this[27]=0 },9,76,5)
+        check(cue(unweighted,inside)==ReliquaryCue.WEIGHTS)
+        val lit=sample(lamps,10,76,6)
+        check(cue(lit,inside)==ReliquaryCue.LIFT && cue(lit,unseen)==ReliquaryCue.NONE)
+        check(lit.filter { it.lift || it.counterweights }.single().account().contains("60 health"))
+        check(lit.none { it.home || it.guarded || it.linked })
+        check(cue(lit,inside,panel(mount=true))==ReliquaryCue.NONE)
+        check(cue(lit,inside,panel(hook=true))==ReliquaryCue.NONE)
+        check(cue(lit,inside,panel(down=true))==ReliquaryCue.NONE)
+        check(cue(lit,inside,hunt=true)==ReliquaryCue.NONE && cue(lit,inside,dodge=true)==ReliquaryCue.NONE)
+        val beside=lamps.copyOf().apply { this[25]=3;this[26]=0 }
+        val offCenter=HorizonWindow().sample(9,10,302,6,3,true,76) { beside.copyInto(it);true }
+        check(cue(offCenter,inside)==ReliquaryCue.NONE)
+        val buried=landing.copyOf().apply { this[6]=-301;this[7]=-70;this[27]=(16384-24) shl 16 }
+        val negative=HorizonWindow().sample(10,3,-301,5,1,true,-24) { buried.copyInto(it);true }
+        check(negative.single { it.slot==1 }.windingFloor==-24 && cue(negative,unseen)==ReliquaryCue.STONE)
+        val up=lamps.copyOf().apply { this[27]=ride }
+        check(cue(sample(up,11,76,6,false),inside)==ReliquaryCue.BRAKE)
+        val high=sample(rising,80,52,6,false)
+        check(cue(high,outside)==ReliquaryCue.BRAKE)
+        check(high.single { it.slot==1 }.forPage(false).run {
+            !ascending && !lift && !counterweights && windingFloor==null
+        })
+        // Brake, release and resume without a change of column, tile or stock.
+        val idle=rising.copyOf().apply { this[27]=this[27] and 4096.inv() }
+        check(cue(sample(idle,81,52,6,false),outside)==ReliquaryCue.LIFT)
+        check(cue(sample(rising,82,52,6,false),outside)==ReliquaryCue.BRAKE)
+        check(cue(sample(rising,83,52,6,false,ok=false),outside)==ReliquaryCue.NONE)
+        check(cue(sample(rising,84,52,6,false),outside)==ReliquaryCue.BRAKE)
+        check(cue(sample(lamps,200,6,6,false),outside)==ReliquaryCue.NONE)
+        check(cue(sample(lamps,201,6,6,true),outside)==ReliquaryCue.NONE)
+        check(cue(sample(dry,1,76,session=8),inside)==ReliquaryCue.NONE)
+        check(ReliquaryCue.read(null,false)==ReliquaryCue.NONE)
+        // Reject unsupported flags, a motor without both payments,
+        // an old frame outside the room, or an undisclosed paid site.
+        fun rejected(page:IntArray,row:Int=76)=check(HorizonWindow().sample(1,1,301,0,page[24],true,row) {
+            page.copyInto(it);true
+        }.isEmpty())
+        for(f in intArrayOf(2048,4096,4096 or weights,16384,32768,Int.MIN_VALUE))
+            rejected(lamps.copyOf().apply { this[27]=f })
+        rejected(lamps.copyOf().apply { this[2]=0 })
+        rejected(lamps.copyOf().apply { this[24]=1 })
+        rejected(landing)
+        println("RELIQUARY_CUE_PASS local stone brackets, paid lift, midair brake and resume, stale clearing")
+    }
+}

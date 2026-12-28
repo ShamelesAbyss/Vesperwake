@@ -82,6 +82,8 @@ To claim a watch, clear its patrol and enclose a dry room with **six timber back
 
 Ask a keeper for directions under **Pack → Kiln**. Nera knows the mines, Orrin follows the water and Siv watches the high roads. At a registered cabin, **Pack → Shop** opens the household market.
 
+[Reliquary in development](docs/horizon.md#the-winding-house) connects two underground chambers. Fit the stone counterweights on your way down and light the chapel to ride the open shaft back.
+
 ## Gallery
 
 <p align="center">

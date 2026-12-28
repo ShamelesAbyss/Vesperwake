@@ -477,46 +477,156 @@ internal object LandmarkPaint {
             flag(-10,deck+8)
         }
 
-        // Corbelled sun temple. The stepped vault frames the bore, with
-        // bands of amber rather than indicating a second mineral seam.
+        // A Sunscar gate over the bore. The high side follows HZN1, never
+        // the camera. Keep the three columns between the piers open.
         private fun honey(v:Int,lit:Boolean) {
-            val cap = 12+(v and 3)
-            for (s in -1..1 step 2) {
-                val x = if(s<0) -10 else 5
-                box(x,0,5,cap,edge,wall)
-                box(x+4,0,1,cap,dark)
-                box(x-1,cap,7,2,trim,wall)
-                box(x-1,0,7,3,wall,dark)
-                box(x-1+3*s,0,7,6,edge,wall)
-                box(x-1+5*s,0,7,3,wall,dark)
+            val order=v and 3
+            val cap=12+order
+            val ivory=alpha or mix(trim,0xffebbb,.46f)
+            val shale=alpha or mix(dark,0x39566e,.43f)
+            val crest=alpha or mix(roof,0xff8233,.27f)
+            val sway=if(lit && tick!=0L)sin((tick%240)*(Math.PI/120)).toFloat() else 0f
+            for(s in -1..1 step 2) {
+                val high=(s>0)==(v<4)
+                fun wing(x:Int,y:Int,w:Int,h:Int,c:Int,low:Int=c) =
+                    box(if(s<0)-x-w else x,y,w,h,c,low)
+
+                // Red sandstone, narrow glazed reveals and worn foundation.
+                wing(6,0,5,cap,if(order%2==0)roof else wall,shale)
+                wing(6,0,1,cap,trim,wall)
+                wing(6,0,7,5,roof,dark)
+                wing(6,0,10,3,wall,dark)
+                wing(6,cap-2,9,2,trim,roof)
                 detail {
-                    box(x+1,4,2,cap-6,wall)
-                    for(j in 5 until cap-1 step 3) box(x+1,j,1,1,light)
+                    wing(8,5,2,cap-7,if(order==3)edge else shale,dark)
+                    wing(6,4,7,1,trim,wall)
+                    wing(6,cap-3,6,1,wall,dark)
                 }
                 fine {
-                    for (j in 1..5) {
-                        box(x+1+3*s,j,2,1,if(j%2==0)edge else wall)
-                        box(x+3*s,j,1,1,dark)
-                        shape(x+1f,j*1.8f+2f,2.8f,.27f,trim)
-                        shape(x+.2f,j*1.8f+1.8f,.65f,.4f,dark)
+                    for(j in 0..1) {
+                        wing(7+4*j,1,3,1,edge,wall)
+                        when(order) {
+                            0 -> wing(7,5+3*j,4,1,edge,shale)
+                            1 -> wing(8,6+2*j,1,1,trim)
+                            2 -> wing(7+2*j,6+j,2,3,trim,roof)
+                            else -> wing(8+j,5+2*j,1,4,shale,wall)
+                        }
+                        wing(8+j*4,cap-2,1,1,shale)
                     }
                 }
+                val y=cap+4
+                when(order) {
+                    0 -> { // Solar horns. The two tips bend back over the gate.
+                        val h=if(high)9 else 4
+                        wing(5,y,8,2,crest,wall)
+                        wing(8,y+2,7,3,roof,shale)
+                        wing(12,y+5,4,h,wall,shale)
+                        wing(10,y+5+h,5,2,trim,roof)
+                        wing(8,y+7+h,5,2,ivory,trim)
+                        wing(6,y+9+h,4,1,trim)
+                        wing(2,y,3,3,trim,roof)
+                        detail {
+                            wing(9,y+3,5,1,ivory,trim)
+                            wing(13,y+5,2,h,edge,roof)
+                            wing(11,y+6+h,2,1,shale)
+                            wing(3,y+1,1,2,ivory)
+                        }
+                        fine {
+                            wing(6,y+1,2,1,ivory)
+                            wing(12,y+5,1,h,trim,roof)
+                            wing(14,y+5,2,1,shale)
+                            wing(10,y+7+h,1,1,crest)
+                            wing(6,y+9+h,1,1,ivory)
+                        }
+                    }
+                    1 -> { // The honeycomb cloister hangs a brass weight in each arch.
+                        val h=if(high)10 else 5
+                        wing(5,y,10,3,roof,shale)
+                        wing(6,y+3,2,h,edge,wall)
+                        wing(12,y+3,2,h,edge,wall)
+                        wing(4,y+3+h,12,2,trim,shale)
+                        wing(6,y+5+h,8,2,crest,wall)
+                        wing(8,y+7+h,4,2,ivory,roof)
+                        wing(9,y+1+h,2,2,trim)
+                        detail {
+                            wing(6,y+2,8,1,trim,edge)
+                            wing(9,y+1+h,2,1,crest)
+                            wing(7,y+3+h,6,1,shale)
+                            wing(6,y+6+h,8,1,ivory)
+                        }
+                        fine {
+                            wing(7,y+3,1,h,shale,wall)
+                            wing(12,y+3,1,h,shale,wall)
+                            wing(10,y+1+h,1,1,ivory)
+                            wing(5,y+4+h,1,1,ivory)
+                            wing(14,y+4+h,1,1,ivory)
+                        }
+                    }
+                    2 -> { // Fanned stone feathers, with an open notch at the heel.
+                        val r=if(high)3 else 2
+                        for(j in 0..3) {
+                            wing(3+3*j,y+j*r,5,r+1,if(j%2==0)crest else trim,shale)
+                            detail { wing(4+3*j,y+j*r,1,r,roof,wall) }
+                            fine { wing(5+3*j,y+(j+1)*r-1,3,1,ivory,trim) }
+                        }
+                        wing(13,y+4*r,3,r,trim,roof)
+                        wing(14,y+5*r,1,2,ivory)
+                        wing(10,y,3,3,roof,wall)
+                        fine { wing(11,y+2,1,1,trim) }
+                    }
+                    else -> { // Terraced burial shrine, one tall funerary obelisk.
+                        val h=if(high)11 else 4
+                        wing(0,y,9,3,roof,wall)
+                        wing(0,y+3,7,3,trim,crest)
+                        wing(0,y+6,4,3,crest,wall)
+                        wing(0,y+9,2,2,ivory,trim)
+                        wing(10,y,4,h,edge,shale)
+                        wing(10,y+h,4,2,trim,wall)
+                        wing(11,y+h+2,2,3,ivory,crest)
+                        detail {
+                            wing(2,y+6,1,3,wall)
+                            wing(5,y+3,1,3,wall)
+                            wing(8,y,1,3,shale)
+                            wing(11,y+1,2,h-1,roof,wall)
+                        }
+                        fine {
+                            wing(4,y+4,1,1,ivory)
+                            wing(6,y+4,1,1,ivory)
+                            wing(7,y+2,1,1,trim)
+                            wing(11,y+h,2,1,shale)
+                            wing(12,y+h+2,1,2,trim,roof)
+                        }
+                    }
+                }
+                // Only a confirmed pair of lamps below lights these braziers.
+                // The bowls are fixed. Tick zero parks both flames upright.
+                if(lit) {
+                    val flame=s*14f+sway*.35f
+                    val tip=cap-4.5f+s*sway*.65f
+                    wing(11,cap-7,5,2,trim,shale)
+                    wing(13,cap-5,2,3,light,shale)
+                    detail {
+                        wing(11,cap-7,2,1,edge,dark)
+                        shape(flame-1.5f,cap-5f,3f,1.5f,light,shale)
+                    }
+                    fine {
+                        wing(12,cap-6,4,1,ivory,trim)
+                        shape(flame-3f,cap-6f,6f,5f,faded(light,.05f),faded(light,.18f))
+                    }
+                    shape(flame-.5f,tip,1f,2.5f,alpha or 0xfffee0,light)
+                }
             }
-            box(-9,cap+2,18,2,dark)
-            box(-10,cap+4,20,2,edge,wall)
-            box(-7,cap+6,14,2,trim,roof)
-            box(-5,cap+8,10,2,roof)
-            // Two lights break the outline of the cornice even at low detail.
-            // Keep the pennant and both pillars anchored to the same bore.
-            box(-3,cap+10,6,2,if(lit)light else trim)
-            box(-2,cap+2,4,5,light,trim)
-            box(-1,cap+3,2,3,if(lit)light else roof)
-            if(lit)for(s in -1..1 step 2){
-                box(9*s-1,cap+6,2,3,light,trim)
-                detail { box(9*s-2,cap+7,4,1,light) }
+            box(-14,cap,28,3,if(order==2)roof else wall,shale)
+            box(-15,cap+3,30,1,ivory,trim)
+            box(-3,cap+1,6,6,shale,dark)
+            box(-2,cap+2,4,4,if(lit)light else trim,crest)
+            detail {
+                box(-1,cap+3,2,2,shale,roof)
+                box(-2,cap+6,4,1,trim)
             }
-            detail { for (i in -2..2) box(i*3,cap+7,1,1,dark) }
-            flag(if (v<4) 0 else -6,cap+if(v<4)12 else 7)
+            fine { for(i in -2..2)if(i!=0)box(5*i-1,cap+1,2,1,ivory,trim) }
+            val mast=when(v){3->15;7->10;else->if(v<4)7 else 4}
+            flag(if(v<4)0 else -6,cap+mast)
         }
 
         // Spring Hollow. Only restoration sets the paddles in motion. The

@@ -20,6 +20,11 @@ pub(crate) struct Atlas {
 }
 
 impl Atlas {
+    // Second vault of the existing Honey Saint bore, in plan coordinates.
+    pub(crate) fn winding_floor(&self) -> i32 {
+        self.chambers[1]
+    }
+
     // These are the actual generated Aetherstone floors, in plan coordinates.
     pub(crate) fn wind_shelves(&self) -> &[Point; 5] {
         &self.shelves

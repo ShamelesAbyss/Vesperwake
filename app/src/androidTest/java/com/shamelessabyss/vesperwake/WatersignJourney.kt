@@ -14,6 +14,7 @@ internal object WatersignJourney {
             WindGuardJourney.verify(runner),
             MasonJourney.verify(runner),
             TwinLampJourney.verify(runner),
+            TwinLampJourney.verifyReliquary(runner),
             PitJourney.verify(runner),
             GateJourney.verify(runner),
             LanternJourney.verify(runner),

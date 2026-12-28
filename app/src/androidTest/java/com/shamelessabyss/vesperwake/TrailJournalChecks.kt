@@ -179,6 +179,7 @@ internal object TrailJournalChecks {
         StarwellPaintChecks.verify()
         VellumInkChecks.verify()
         JournalFollowChecks.verify()
+        ReliquaryCueChecks.verify()
         travelSketches()
         // Unified Tiny −55, paid lamps at (13,2) and (27,2). Trip the
         // beam without losing either lamp or the other household flags.

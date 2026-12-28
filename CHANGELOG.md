@@ -1,5 +1,11 @@
 # Changelog
 
+## In development · [Reliquary 0.0.43](release/v0.0.43.md)
+
+- Use paired stone weights in Sporewood and two placed lamps in the chapel to ride a cleared shaft.
+- Read the lift state on Jump. Brake and resume in midair, or steer onto the next ledge.
+- Recognize eight Honey Saint entrances above ground and in the Journal.
+
 ## [Vellum 0.0.42](release/v0.0.42.md)
 
 Stable ARM64 release [v0.0.42](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.42). The signed direct update from Crossroads passed on Android 14. The following entries describe development milestones included together in Vellum. Versions 34 through 41 were never distributed as individual production builds.
