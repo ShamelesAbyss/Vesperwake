@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 //! One reading per member of a woken field pair. The ecosystem owns the
 //! wind-up clock, threat visibility and attack event. No save or LEV1 data.
-use super::{EcologyState, LeviathanSession, WorldTerrainQuery};
+use super::{EcologyState, LeviathanSession, SpeciesRole, WeaponClass, WorldTerrainQuery};
 use crate::combat::has_terrain_los;
+use crate::vesper_world::VesperWorld;
 
 const SAMPLE_TICKS: u16 = 8;
 const EXTRA_TICKS: u16 = 12;
@@ -83,6 +84,25 @@ impl Windup {
 }
 
 impl LeviathanSession {
+    // This hunter must have read eight real strides towards it. A brief
+    // check-step still works, but reversing a half-tile spoils the read
+    // by itself. Never disarm a committed projectile or the opposite flank.
+    pub(super) fn can_check_lunge(
+        &self,
+        terrain: &WorldTerrainQuery<'_>,
+        i: usize,
+        dx: f32,
+    ) -> bool {
+        let w = terrain.0;
+        matches!(self.windups.get(i), Some(Windup::Committed { sign, .. }) if dx * sign > 0.)
+            && self.ecosystem.faction[i] == 1
+            && self.ecosystem.role[i] == SpeciesRole::PackHunter
+            && w.wild.action.guard == 0
+            && w.swoop.remaining == 0
+            && self.patrol_footing(terrain)
+            && w.open_dry(w.wading_cell())
+    }
+
     pub(super) fn interrupt_windup(&mut self, i: usize) {
         if let Some(read) = self.windups.get_mut(i) {
             *read = Windup::Idle;
@@ -94,6 +114,8 @@ impl LeviathanSession {
     }
 
     pub(super) fn suspend_patrol(&mut self) {
+        self.shorthaft_side = 0;
+        self.silkcut = super::silkcut::Edge::None;
         if self.patrol_origin.is_none() {
             return;
         }
@@ -184,5 +206,26 @@ impl LeviathanSession {
         }
         self.interrupt_windup(i);
         None
+    }
+}
+
+impl VesperWorld {
+    // Page 96 can reuse the idle shot coordinate outside a hunt. The
+    // existing strike recovery is the clock, so pause and expiry agree.
+    pub(crate) fn shorthaft_word(&self) -> i32 {
+        let Some(s) = self.leviathan.get() else {
+            return 0;
+        };
+        if s.shorthaft_side == 0
+            || self.wild.hunt.is_some()
+            || self.bell.view.site.is_some()
+            || self.road.down()
+            || self.roots.hearth.hp <= 0
+            || self.roots.kit.field_weapon() != WeaponClass::Spear
+        {
+            return 0;
+        }
+        let left = s.next_strike.saturating_sub(self.clock_ticks.max(0) as u64);
+        i32::from(s.shorthaft_side) * left.min(10) as i32
     }
 }

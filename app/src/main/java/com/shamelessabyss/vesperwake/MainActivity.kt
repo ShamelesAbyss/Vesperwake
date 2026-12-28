@@ -22,7 +22,7 @@ data class DrawnPrisma(val tick:Long,val x:Double,val y:Double,val moss:Int,val 
     val grounded:Boolean,val terrainSlots:Int,val terrainAndLightBytes:Long,val terrainEpoch:Long,val miningProgress:Float,
     val mineMode:Boolean,val contextual:Boolean,val profile:Int=-1,val nativeSeed:Long=0,
     val wildlife:IntArray?=null,val geology:ByteArray?=null,val fieldLeft:Int=0,val fieldTop:Int=0,val fieldWidth:Int=0,val reflected:ByteArray?=null, val heroSlot:Int=-2,
-    val chandelierStage:Int=-1,val solarStage:Int=-1,val weaponDrawn:Boolean=false,val fossilStage:Int=-1)
+    val chandelierStage:Int=-1,val solarStage:Int=-1,val weaponDrawn:Boolean=false,val fossilStage:Int=-1,val washStage:Int=-1)
 
 private data class TrailSurveyView(
     val pins:List<Trailmark>,val focused:Int?,val route:TrailRoute?,val bearing:TrailmarkBearing?=null, val arrival:Trailmark?=null,
@@ -2421,7 +2421,7 @@ private data class Frame(val seed:Long,val flumeDatum:Int,val area: Area, val le
                          val leviathan:LeviathanScene?=null,val fires:WayfirePage?=null,val vault:VaultSign?=null,val seamNote:SeamNote?=null,val hoistWork:Int=0,
                          val spearHit:Longpoint?=null,val toolWork:WorkStroke?=null,
                          val fletching:Fletching?=null,val hurtAge:Int=GuardMotion.QUIET,
-                         val maulHit:AnvilStroke?=null)
+                         val maulHit:AnvilStroke?=null,val spindle:SpellSpindle?=null)
 
 internal fun expeditionPreferences(context: Context) =
     context.getSharedPreferences("vesper_worlds_v1", Context.MODE_PRIVATE)
@@ -2668,6 +2668,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             postDelayed(this,1000)
         }
     }
+    private val silkRing=Silkcut.Ring()
     private var lastFrameVsyncNs=0L
     private var lastFrameExitNs=0L
     private var lastGcCount=0L
@@ -2777,6 +2778,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     // movement for defenses and after movement for directional attacks.
     // Hunts, menu actions and construction still require their displayed revision.
     private val fieldWild=IntArray(28)
+    private var lastChannel:SpellSpindle?=null
     private var lastMaul:AnvilStroke?=null
     private var spearImpact:Longpoint?=null
     private var lastShot:Fletching?=null
@@ -2811,6 +2813,11 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     tactile()
                 }
             }
+            lastChannel=if(verb==258 && road?.session==session && g!=null &&
+                road.scenery?.worn?.hasKit(28)==true) {
+                val volley=leviathanReader.read(rt,session,road)
+                SpellSpindle.paid(session,g.clockTicks,g.terrainEpoch,vector,recent.clockTicks,road.scenery,volley,g.x,g.y)
+            } else null
             lastMaul=if(maul && g!=null)
                 AnvilStroke.read(session,g.clockTicks,g.terrainEpoch,g.x,g.y,vector,before,
                     leviathanReader.read(rt,session,road)) else null
@@ -3688,6 +3695,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         val blight=if(wild.getOrNull(24) in 1..3 && read(100) && rootsScratch[0]==0x43524231 &&
             rootsScratch[1] in 1..2 && (wild[24]==3 || wild[24]==rootsScratch[1]) &&
             rootsScratch[3] in 1..7) rootsScratch.copyOf() else null
+        val ford=if(!riding && !hooked && !crouched && guarding==0 && wild[14]==0 &&
+            !reduceAmbientMotion && read(Fordlight.PAGE))Fordlight.read(rootsScratch) else null
         val trees=groveWindow.read(sid,left,cols,groveKey) { id,out,offset ->
             if(!read(id))false else { rootsScratch.copyInto(out,offset); true }
         } ?: return null
@@ -3695,7 +3704,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             deckWindow.sample(sid,g.x,g.y,left,cols,groveKey,rootsScratch,p[2]==1,gameplayAllowed){ read(it) }
         }
         return RootsPanel(page,p,trees,if(page==2 || p[2]==1)columns(70,4) else IntArray(0),river,worn,RootsPanel.victoryMask(wild),
-            groveKey[6],groveKey[7],groveKey[8],groveKey[9],groveKey[10],groveKey[11],groveKey[12],groveKey[13],groveKey[14],groveKey[15],riding,guarding,ward,rest,hooked,anchorX,anchorY,stag,focus,shotX,shotY,shot,cord,blight,crouched,if(page==0)nearbyHint else 0,deckRows=deckRows)
+            groveKey[6],groveKey[7],groveKey[8],groveKey[9],groveKey[10],groveKey[11],groveKey[12],groveKey[13],groveKey[14],groveKey[15],riding,guarding,ward,rest,hooked,anchorX,anchorY,stag,focus,shotX,shotY,shot,cord,blight,crouched,if(page==0)nearbyHint else 0,deckRows=deckRows,ford=ford)
     }
     private var roadTarget:RoadTarget?=null
     private var roadDown:RoadTarget?=null
@@ -5139,7 +5148,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             if(aim==null || encounter.isExhausted) { g.cancelMining(); mineNotice=null; mineFocus=null }
             else {
                 val was=g.tile(aim.x,aim.y)
-                val outcome=mineralFeedback.work(g,was,aim.x,aim.y,mineInputGeneration,mineModeRevision)
+                val pan=was==Tile.EARTH && latest?.road?.chandelier?.sealAt(aim.x,aim.y)==true
+                val outcome=mineralFeedback.work(g,was,aim.x,aim.y,mineInputGeneration,mineModeRevision,pan)
                 if(outcome==MineResult.MINED || outcome==MineResult.WORKING)
                     lastWork=WorkStroke.pick(lastWork,nativeWorldSessionId,mineInputGeneration,mineModeRevision,
                         g.clockTicks,g.x,aim.x,aim.y,outcome==MineResult.MINED,g.ownsMossboundPick)
@@ -5447,7 +5457,9 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             lastShot?.takeIf { it.pose(nativeWorldSessionId,g.clockTicks,road?.scenery?.worn ?: 0,
                 leviathan?.recovery ?: 0)!=null },hurtAge,
             lastMaul?.takeIf { it.current(nativeWorldSessionId,g.clockTicks,g.terrainEpoch,leviathan,
-                road?.scenery?.worn ?: 0) })
+                road?.scenery?.worn ?: 0) },
+            lastChannel?.takeIf { it.current(nativeWorldSessionId,g.clockTicks,g.terrainEpoch,leviathan,
+                road?.scenery) })
         cursor.patrol?.let { prior -> cursor.follow(prior,latest?.trackPatrol(prior)) }
         // Publish the requested pose before doing any speculative work.
         // On a spare simulation pulse, warm a bounded part of the leading
@@ -5880,6 +5892,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         var chandelierStage=-1
         var shownCommit:BuildCommitNotice?=null
         var heroSlot=-2
+        var chainDrawn=false
         val playerX=p.x0+(p.x-p.x0)*t; val playerY=p.y0+(p.y-p.y0)*t
         val shake=huntFeedback.recoil(p.road,controlProfile.reduceWeatherMotion || menuGate.open)
         val cx=playerX+p.look.x+shake; val cy=playerY+p.look.y-shake*.45
@@ -5915,6 +5928,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     if(canAnimateField && !weatherMotionReduced)(p.clockTicks%1440L).toFloat() else 0f,(detail?.vista ?: 800).toFloat(),0,12)
             if(p.x!=p.x0) playerFacesLeft=p.x<p.x0
 
+            var wingLight=false
             // BG layer: moon, stars, parallax skyline, strata cave backing
             if((qaPassMask and 4)!=0) {
                 val road=p.road
@@ -5972,7 +5986,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 } else aion.architecture(-1,0,0)
                 p.road?.horizon(vkBgBatch,mx,my,cx,cy,u,if(canAnimateField && !weatherMotionReduced)p.clockTicks else 0L,skyDrawn=true)
                 p.road?.verge(vkBgBatch,skyTransit,mx,my,cx,cy,u,p.left,p.top,cols,rows,terrainCells,p.seed,if(canAnimateField && !weatherMotionReduced)p.clockTicks else 0L,detail?.mist ?: 2)
-                p.road?.scenery?.canopy(vkBgBatch,mx,my,cx,cy,u,if(canAnimateField && !weatherMotionReduced)p.clockTicks else 0L)
+                wingLight=p.road?.scenery?.canopy(vkBgBatch,mx,my,cx,cy,u,if(canAnimateField && !weatherMotionReduced)p.clockTicks else 0L)==true
                 if(atSurface) {
                     val issued=vkBgBatch.attempted
                     val emitted=vkBgBatch.count
@@ -6210,9 +6224,11 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     vkFgBatch.rect(x-u*0.04f,y-u*0.8f,x+u*0.04f,y,0xffcbb8e6.toInt())
                     vkFgBatch.rect(x,y-u*0.8f,x+u*0.38f,y-u*0.48f,if(p.route?.mark==pin) 0xffffd880.toInt() else 0xff9ecae1.toInt())
                 }
+                // Release only the linked moths from the accepted tree stream.
+                if(wingLight && sceneMatchesRaster)vkFgBatch.rect(0f,0f,0f,0f,0,9)
                 // Draw lit caps after the fog and before the Hero. Dark
                 // colonies still belong to the distant cave wall.
-                if(sceneMatchesRaster)p.road?.chandelier?.takeIf { it.stage>0 }?.let { cap ->
+                if(sceneMatchesRaster)p.road?.chandelier?.takeIf { it.stage>0 || it.pan }?.let { cap ->
                     val beforeCap=vkFgBatch.count
                     cap.draw(vkFgBatch,mx,my,cx,cy,u,canAnimateField && !weatherMotionReduced,cap.mural)
                     if(BuildConfig.DEBUG && vkFgBatch.count>beforeCap)chandelierStage=cap.stage
@@ -6221,16 +6237,26 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 vkFgBatch.holdForLater(LumenQuadBatch.CURSOR_RESERVE)
                 // Binding 1 keeps the same 32 × 48 character and feet anchor.
                 val kit=p.road?.scenery
-                val actionPose=TrailPose.choose(kit,p.grounded,p.progress>0,p.x!=p.x0,p.clockTicks,canAnimateField,
+                val fieldPose=TrailPose.choose(kit,p.grounded,p.progress>0,p.x!=p.x0,p.clockTicks,canAnimateField,
                     p.leviathan,p.road?.wild)
+                val actionPose=Highline.stance(fieldPose,kit,p.x,p.y,p.x-p.x0,p.y-p.y0,p.grounded,p.clockTicks,
+                    canAnimateField && sceneMatchesRaster && p.progress<=0 && !p.exhausted && !groveHand &&
+                    p.road?.expedition==true && !p.road.duel)
                 val spear=fieldArmed && kit!=null && kit.worn.hasKit(1) && !kit.dead && !kit.riding &&
                     !kit.crouched && !kit.hooked && kit.guarding==0 && p.progress<=0 && p.guideMode==Tile.AIR
-                val point=Longpoint.stance(actionPose,spear,p.x!=p.x0,p.grounded,canAnimateField,p.leviathan,p.spearHit)
+                val reach=Longpoint.stance(actionPose,spear,p.x!=p.x0,p.grounded,canAnimateField,p.leviathan,p.spearHit)
+                val point=Shorthaft.stance(reach,spear && !groveHand && !p.exhausted,p.grounded,
+                    canAnimateField && sceneMatchesRaster && p.road?.expedition==true && !p.road.duel,
+                    p.leviathan,kit)
                 val maul=fieldArmed && canAnimateField && sceneMatchesRaster && kit!=null &&
                     kit.worn.hasKit(16) && !kit.dead && !kit.riding && !kit.crouched && !kit.hooked &&
                     kit.guarding==0 && kit.castWord==0 && !p.exhausted && p.progress<=0 &&
                     p.road?.duel==false && p.guideMode==Tile.AIR && !groveHand
-                val strike=AnvilStroke.stance(point,maul && p.grounded && p.x==p.x0,p.leviathan,p.maulHit)
+                val slash=Silkcut.stance(point,kit,p.leviathan,
+                    fieldArmed && canAnimateField && sceneMatchesRaster && !groveHand &&
+                    !p.exhausted && p.grounded && p.progress<=0 && p.guideMode==Tile.AIR &&
+                    p.road?.expedition==true && !p.road.duel)
+                val strike=AnvilStroke.stance(slash,maul && p.grounded && p.x==p.x0,p.leviathan,p.maulHit)
                 // The firing vector is sealed by the actual command. Never
                 // steer a released bow with the next thumb sample.
                 val release=if(fieldArmed && canAnimateField && sceneMatchesRaster &&
@@ -6243,22 +6269,36 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 // A held direction carries straight out of the landing after
                 // contact. A stationary Hero can take the full six-tick breath.
                 val settling=flight==SurveyorFlight.Pose.LAND && (p.x==p.x0 || p.landingAge<=1)
-                val base=work?.pose(p.clockTicks) ?: loose ?: HeroStride.layer(strike,kit,p.grounded,p.progress>0,
+                val cast=SpellSpindle.layer(strike,kit,canAnimateField && sceneMatchesRaster &&
+                    p.grounded && p.x==p.x0 && !p.exhausted && p.progress<=0 && p.guideMode==Tile.AIR &&
+                    !groveHand && p.road?.expedition==true && (p.road.duel || fieldArmed),
+                    p.road?.duel==true,p.spindle,p.leviathan)
+                val base=work?.pose(p.clockTicks) ?: loose ?: HeroStride.layer(cast,kit,p.grounded,p.progress>0,
                     p.x-p.x0,p.gaitPhase,t.toDouble(),p.clockTicks,canAnimateField,settling,p.road?.nightjar)
                 val jumpBody=Arcfall.layer(base,kit,flight,p.landingAge,p.y-p.y0,
                     canAnimateField && p.road?.expedition==true && !p.road.duel &&
                     p.progress<=0 && !p.exhausted && (release!=null || (p.leviathan?.recovery ?: 0)==0) &&
                     (p.leviathan?.evadeDirection ?: 0)==0)
-                val body=GuardMotion.layer(jumpBody,kit,p.leviathan?.riposte ?: 0,p.hurtAge,
+                val defended=GuardMotion.layer(jumpBody,kit,p.leviathan?.riposte ?: 0,p.hurtAge,
                     canAnimateField && sceneMatchesRaster && p.grounded && p.x==p.x0 &&
                     p.road?.expedition==true && p.progress<=0 && p.guideMode==Tile.AIR &&
                     !p.exhausted && !groveHand)
+                val body=if(canAnimateField && sceneMatchesRaster && kit?.ford!=null &&
+                    release==null && work==null && !groveHand && !p.exhausted && p.progress<=0 &&
+                    p.road?.expedition==true && !p.road.duel && kit.castWord==0 && kit.guarding==0 &&
+                    !kit.dead && !kit.crouched && !kit.riding && !kit.hooked &&
+                    (p.leviathan?.recovery ?: 0)==0 && (p.leviathan?.evadeDirection ?: 0)==0)
+                    kit.ford.layer(defended,p.x,p.y,p.grounded,p.x-p.x0,p.y-p.y0,p.gaitPhase,t.toDouble(),p.clockTicks)
+                    else defended
                 val bow=release?.takeIf { body.archery || body.gait || body.arcfall }
                 val pose=Arcfall.stride(body,p.x-p.x0,if(bow!=null)p.fletching?.left else null)
                 val faceLeft=when {
                     work!=null -> work.left
                     bow!=null -> p.fletching?.left ?: playerFacesLeft
+                    pose.spell -> SpellSpindle.facing(kit?.castWord ?: 0,p.spindle,playerFacesLeft)
                     pose.maul -> p.maulHit?.left ?: playerFacesLeft
+                    pose.highline -> Highline.left(kit,p.x,playerFacesLeft)
+                    pose.shorthaft || pose.silk -> (kit?.castX ?: 0)<0
                     pose.spear && sceneMatchesRaster && p.spearHit!=null -> p.spearHit.facing(p.x,playerFacesLeft)
                     else -> pose.facesLeft(playerFacesLeft,p.leviathan)
                 }
@@ -6275,6 +6315,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     p.maulHit?.wave(vkFgBatch,mx,my,cx,cy,u,p.leviathan?.recovery ?: 0)
                 if(bow!=null && !weatherMotionReduced)
                     p.fletching?.burst?.draw(vkFgBatch,mx,my,cx,cy,u,p.clockTicks)
+                if(pose.highline && kit!=null)chainDrawn=Highline.chain(vkFgBatch,pose,kit,faceLeft,
+                    sx,center,sy,u,playerX,playerY)
                 val beforeHero=vkFgBatch.count
                 vkFgBatch.surveyor(sFrame,sx,sy,u,faceLeft,pose)
                 if(BuildConfig.DEBUG && vkFgBatch.count>beforeHero)heroSlot=pose.slot
@@ -6285,6 +6327,15 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                         p.leviathan?.takeIf {
                             (p.grounded || pose.airborne) && !kit.riding && !kit.hooked && kit.guarding==0 && it.evadeDirection==0
                         }?.recovery ?: 0,if(bow!=null)p.fletching else null,bow)
+                if(pose.shorthaft && !weatherMotionReduced)
+                    Shorthaft.sparks(vkFgBatch,pose,sx,sy,u,faceLeft)
+                if(pose.wading && !weatherMotionReduced)
+                    kit?.ford?.wake(vkFgBatch,pose,sx,sy,mx,my,cx,cy,u,faceLeft,p.clockTicks)
+                if(pose.spell && !weatherMotionReduced) {
+                    if(p.spindle?.needle==true && p.road?.duel==false)
+                        NeedleArt.draw(vkFgBatch,pose,sx,sy,u,faceLeft)
+                    else SpellSpindle.thread(vkFgBatch,pose,kit?.castWord ?: 0,sx,sy,u,faceLeft)
+                }
                 if(pose.buckler && !weatherMotionReduced && kit?.worn?.hasKit(6)==true)
                     GuardMotion.glint(vkFgBatch,pose,p.leviathan?.riposte ?: 0,sx,sy,u,faceLeft)
                 val drawnTool=work!=null && pose.toolStep>=0 && WorkToolArt.draw(vkFgBatch,
@@ -6532,6 +6583,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                                 "Longpoint   /   Plant your feet and aim straight"
                             (p.leviathan?.riposte ?: 0)>0 -> "Parried!   /   Strike in melee for a critical"
                             watchHint!=null -> watchHint
+                            cursor.patrol!=null && road.scenery?.worn?.hasKit(13)==true ->
+                                "Wire Sword   /   Cut into the incoming bolt"
                             cursor.patrol!=null -> "Tracking   /   Guard as the bolt arrives"
                             else -> "Weapon drawn   /   Hold lock to sheathe"
                         } else null
@@ -6623,7 +6676,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 val latestCast=if(p.leviathan!=null && p.road?.duel==true && vkFgBatch.canFitScene(172)) p.road.scenery else null
                 if(BuildConfig.NIGHTFALL && p.road!=null)
                     aureliaField(vkFgBatch,p.road,resolvedControls(),mx+(playerX-cx).toFloat()*u,
-                        my+(playerY-cy).toFloat()*u,u,playerX,playerY,p.clockTicks,controls.mineRequested)
+                        my+(playerY-cy).toFloat()*u,u,playerX,playerY,p.clockTicks,controls.mineRequested,chainDrawn)
                 if(BuildConfig.NIGHTFALL && p.road?.duel==true) {
                     huntFeedback.draw(vkFgBatch,gAtlas,p.road,mx+(playerX-cx).toFloat()*u,
                         my+(playerY-cy).toFloat()*u,u,playerX,playerY)
@@ -6677,6 +6730,11 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 p.wildlifeLifecycle==wildlifeLifecycle && p.wildlifeMenu==menuGate.revision &&
                 p.wildlifeViewport==viewportGate.revision && hasWindowFocus() && isShown &&
                 !p.exhausted && !lumenOverlay.isOpen && atPlayerCamera()
+            if(silkRing.hear(p.road?.session ?: 0L,p.road?.scenery,p.leviathan,
+                    liveField && p.controlRevision==controlsGeneration && p.bell?.site==null && fieldArmed)) {
+                chime(GlassCue.GUARD)
+                tactile()
+            }
             onCombatHud?.invoke(p.road,p.resolve,p.lumen,p.leviathan,shownAim,
                 liveField && p.controlRevision==controlsGeneration && p.bell?.site==null)
             if(liveField && p.bell==null && p.warning==null)
@@ -6713,7 +6771,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     vkTerrainIds.size,2L*vkTerrainIds.size+vkLightLevels.size,
                     p.rasterEpoch,p.progress,p.guideMode==Tile.AIR,armedCamp!=null || stepLease.isEngaged(),p.road?.wild?.get(27) ?: -1,p.seed,p.road?.wild?.copyOf(),proofRock,p.left,p.top,p.area.cols,proofLight,heroSlot,chandelierStage,
                     if(p.road?.chandelier?.sun==true)chandelierStage else -1,fieldArmed,
-                    if(p.road?.chandelier?.fossil==true)chandelierStage else -1))
+                    if(p.road?.chandelier?.fossil==true)chandelierStage else -1,
+                    if(p.road?.chandelier?.pan==true)chandelierStage else -1))
                 p.bell?.let { trial ->
                     trial.site?.takeIf { trial.state in BELL_VISIBLE }?.let { site ->
                         val bx=mx+(site.x+.5-cx).toFloat()*u

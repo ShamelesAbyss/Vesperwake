@@ -76,6 +76,7 @@ internal class NightWalk(
     private data class Frame(val name: String, val tick: Long, val receipt: String, val phase: Int,
                              val bolt: Bolt? = null)
     private data class Bolt(val x64: Int, val y64: Int, val hostile: Boolean)
+    @Volatile private var spindle: ByteArray? = null
     @Volatile private var pending: Frame? = null
     @Volatile private var done = false
     @Volatile private var failure: Throwable? = null
@@ -312,6 +313,9 @@ internal class NightWalk(
                     act(89)
                     cleared = cleared or (1 shl (id - 1))
                     check(wild()[12] == cleared)
+                    // Keep the expedition's earned gear, stock and RNG intact.
+                    // Only the copy spends materials on the Bell Staff.
+                    if(!rot && id==2)spindle=checkNotNull(rt.worldEncode())
                     photo("seal-$id")
                     return
                 }
@@ -496,6 +500,67 @@ internal class NightWalk(
     }
     // Check the two opaque colors in the single tile above the marked
     // stone. The lamp, wheel, Hero and adjacent lens are outside this box.
+    private fun verifyPan(image:Bitmap) {
+        val area=Rect()
+        test.runOnMainSync {
+            val p=checkNotNull(drawn.get())
+            check(p.washStage==5 && p.nativeSeed==38L)
+            val input=field.tag as DoubleArray
+            val pos=IntArray(2)
+            field.getLocationOnScreen(pos)
+            val scale=input[0]
+            // Copper shell on the right bank. Check only the gem in its
+            // spiral, clear of the waterline, Hero and HUD.
+            val x=pos[0]+field.width/2+((-130.78125-p.x-input[1])*scale).roundToInt()
+            val y=pos[1]+field.height/2+((-.34375-p.y-input[2])*scale).roundToInt()
+            val h=maxOf(3,(scale*.21).roundToInt())
+            area.set(x-h,y-h,x+h,y+h)
+        }
+        check(area.intersect(0,0,image.width,image.height))
+        var jewel=0
+        for(y in area.top until area.bottom)for(x in area.left until area.right) {
+            val c=image.getPixel(x,y)
+            if((c ushr 16 and 255) in 112..160 && (c ushr 8 and 255)>235 &&
+                (c and 255) in 200..245)jewel++
+        }
+        log("SIL1_VISIBLE rect=$area jade=$jewel")
+        check(jewel>=2)
+    }
+    // Require the luminous gills on the west bank in the same unscaled
+    // Android frame as the whale. The old rose cap fails both regions.
+    private fun verifyBellcaps(image:Bitmap) {
+        val areas=Array(2){Rect()}
+        test.runOnMainSync {
+            val p=checkNotNull(drawn.get())
+            check(p.nativeSeed==142L && p.fossilStage==2 && p.grounded)
+            val input=field.tag as DoubleArray
+            val pos=IntArray(2)
+            field.getLocationOnScreen(pos)
+            val scale=input[0]
+            for(i in areas.indices) {
+                val x=pos[0]+field.width/2+(-18.5-3*i-p.x-input[1])*scale
+                val y=pos[1]+field.height/2+(44.0-p.y-input[2])*scale
+                areas[i].set((x-1.2*scale).roundToInt(),(y-2.3*scale).roundToInt(),
+                    (x+1.2*scale).roundToInt(),(y-1.4*scale).roundToInt())
+            }
+        }
+        var count=0
+        for(a in areas) {
+            check(a.intersect(0,0,image.width,image.height))
+            var lit=0
+            for(y in a.top until a.bottom)for(x in a.left until a.right) {
+                val c=image.getPixel(x,y)
+                val r=c ushr 16 and 255
+                val g=c ushr 8 and 255
+                val b=c and 255
+                if(g>=60 && b>=60 && g*5>r*7 && b*5>r*7)lit++
+            }
+            check(lit>=9) { "Missing bracket at $a ($lit pixels)" }
+            count+=lit
+        }
+        log("SPORELIGHT_VISIBLE seed=142 hosts=2 gillPixels=$count east=${areas[0]} west=${areas[1]}")
+    }
+
     private fun verifySun(image: Bitmap, whale:Boolean=false) {
         val area=Rect()
         test.runOnMainSync {
@@ -533,10 +598,13 @@ internal class NightWalk(
             val file = File(folder, "$stamp-nightfall-$name.png")
             file.outputStream().use { check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) }
             log("image ${file.name}")
-            if (bolt != null || name=="hollow-sun" || name=="whalefall") {
+            if (bolt != null || name=="hollow-sun" || name=="whalefall" || name=="siltbell") {
                 val pixels = if (bitmap.config == Bitmap.Config.HARDWARE)
                     checkNotNull(bitmap.copy(Bitmap.Config.ARGB_8888, false)) else bitmap
-                try { if(bolt!=null)verifyBolt(pixels,bolt) else verifySun(pixels,name=="whalefall") } finally { if (pixels !== bitmap) pixels.recycle() }
+                try { if(bolt!=null)verifyBolt(pixels,bolt) else if(name=="siltbell")verifyPan(pixels) else {
+                    verifySun(pixels,name=="whalefall")
+                    if(name=="whalefall")verifyBellcaps(pixels)
+                } } finally { if (pixels !== bitmap) pixels.recycle() }
             }
         } finally {
             bitmap.recycle()
@@ -632,8 +700,19 @@ internal class NightWalk(
                         ready
                     }
                     log("Vulkan ${frame.name} epoch=${proof[1]} gen=${proof[2]} presents=${presented.start}..${proof[3]}")
+                    if(frame.name=="briar-return") {
+                        val p=checkNotNull(drawn.get())
+                        check(p.tick==frame.tick && p.heroSlot in 116..121) {
+                            "Missing reversal at ${frame.tick}, presented ${p.tick} pose ${p.heroSlot}"
+                        }
+                        log("SPINDLE_RETURN_PASS tick=${p.tick} heroSlot=${p.heroSlot}")
+                    }
                     log(frame.receipt)
                     shot(frame.name, frame.bolt)
+                    if(!rot && frame.name=="seal-2") {
+                        log(SpindleJourney.verify(test,checkNotNull(spindle)))
+                        spindle=null
+                    }
                     pending = null
                 }
                 done
@@ -646,11 +725,37 @@ internal class NightWalk(
 
     // These live expeditions follow the existing bell journey on the
     // same isolated guest. No debug drive, injected pose or paused tick.
-    fun observeField(bow:Boolean,whale:Boolean=false):String {
+    fun observeField(bow:Boolean,whale:Boolean=false,pan:Boolean=false,wing:Boolean=false):String {
         startTrace()
         try {
+            if(pan) {
+                until("Tiny 38 stone pan",15000) {
+                    drawn.get()?.let { it.nativeSeed==38L && it.washStage==5 && it.heroSlot>=0 }==true
+                }
+                val first=checkNotNull(drawn.get()).tick
+                until("live wash",15000) {
+                    val p=checkNotNull(drawn.get())
+                    p.tick>=first+12 && p.washStage==5 && p.nativeSeed==38L && abs(p.x+132.5)<.12 &&
+                        p.grounded && p.heroSlot in 136..137
+                }
+                log("FORD_DRAW_PASS seed=38 stage=5 heroSlot=${checkNotNull(drawn.get()).heroSlot}")
+                shot("siltbell")
+                observeWade()
+                return "SIL1_DRAW_PASS seed=38 bank=-131,1 stage=5"
+            }
             until("Tiny 142 field",15000) {
                 drawn.get()?.let { it.nativeSeed==142L && it.grounded && it.heroSlot>=0 }==true
+            }
+            if(wing) {
+                val first=checkNotNull(drawn.get()).tick
+                until("Lacewing clearing",15000) {
+                    val p=checkNotNull(drawn.get())
+                    p.tick>=first+12 && p.nativeSeed==142L && p.grounded &&
+                        abs(p.x+18.4)<.04 && abs(p.y+.72-44)<.08 && p.lumen==0 && p.stone==8
+                }
+                val evidence=LacewingPixels(test,field,drawn,folder,stamp)
+                log(evidence.visit { log("image $it") })
+                return "LACEWING_DRAW_PASS seed=142 hosts=-22,-19 lamp=-18,43"
             }
             if(whale) {
                 val first=checkNotNull(drawn.get()).tick
@@ -707,6 +812,56 @@ internal class NightWalk(
         } finally {
             test.runOnMainSync { field.setTag(R.id.vesper_prisma_proof,null) }
         }
+    }
+
+    // The water is released by a real cut and remains stable at this bank.
+    // Press the floating move stick, walk west, then let go. Require two
+    // different moving poses on different ticks. Do not assume every tick
+    // reaches the screen on the software Vulkan device.
+    private fun observeWade() {
+        val loc=IntArray(2)
+        val area=Rect()
+        test.runOnMainSync {
+            field.getLocationOnScreen(loc)
+            area.set(loc[0],loc[1],loc[0]+field.width,loc[1]+field.height)
+        }
+        check(!area.isEmpty)
+        val start=checkNotNull(drawn.get())
+        val down=now()
+        fun send(action:Int,x:Float) {
+            val touch=MotionEvent.obtain(down,now(),action,area.left+area.width()*x,
+                area.top+area.height()*.76f,0)
+            touch.source=InputDevice.SOURCE_TOUCHSCREEN
+            try { check(ui.injectInputEvent(touch,false)) } finally { touch.recycle() }
+        }
+        var first:DrawnPrisma?=null
+        var second:DrawnPrisma?=null
+        // A half-throw on the default move stick keeps this a walk.
+        // Full travel can carry the Hero clear of the water before the
+        // software compositor presents a second step.
+        val size=com.shamelessabyss.vesperwake.core.ControlProfile().sizeDp
+        val radius=minOf(size*field.resources.displayMetrics.density,area.width()*.14f,area.height()*.17f)
+        val west=.20f-.49f*radius/area.width()
+        send(MotionEvent.ACTION_DOWN,.20f)
+        try {
+            send(MotionEvent.ACTION_MOVE,west)
+            until("west through the stone pan",8000) {
+                val p=checkNotNull(drawn.get())
+                if(p.nativeSeed!=38L || !p.grounded || p.x>=start.x || p.heroSlot !in 128..135)
+                    return@until false
+                val a=first
+                if(a==null)first=p
+                else if(a.tick<p.tick && a.x>p.x && a.heroSlot!=p.heroSlot)second=p
+                second!=null
+            }
+        } finally { send(MotionEvent.ACTION_UP,west) }
+        val a=checkNotNull(first)
+        val b=checkNotNull(second)
+        until("balance after wading") {
+            val p=checkNotNull(drawn.get())
+            p.tick>b.tick && p.nativeSeed==38L && p.grounded && p.heroSlot in 136..137 && p.x<=b.x
+        }
+        log("FORD_WALK_PASS seed=38 first="+a.heroSlot+" next="+b.heroSlot+" rest=1")
     }
 
     // A paid Yew shot has woken the patrol. This is the ordinary Guard

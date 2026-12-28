@@ -130,6 +130,9 @@ impl VesperWorld {
 }
 
 #[cfg(test)]
+mod sporelight;
+
+#[cfg(test)]
 mod tests {
     use super::super::horizon::hike::*;
     use super::*;
@@ -147,7 +150,7 @@ mod tests {
         panic!("blocked before {x}");
     }
 
-    fn shore(knife: bool) -> VesperWorld {
+    pub(super) fn shore(knife: bool) -> VesperWorld {
         let mut w = landing(142);
         for _ in 0..30 {
             w.step_tick(0., false);

@@ -169,7 +169,7 @@ impl Catchments {
 }
 
 impl VesperWorld {
-    fn generated_water(&self, x: i32, y: i32) -> bool {
+    pub(crate) fn generated_water(&self, x: i32, y: i32) -> bool {
         let mut material = 0;
         self.natural_classified(x, y, &mut material) == TILE_AIR && material == 1
     }
@@ -202,36 +202,45 @@ impl VesperWorld {
                 .is_some_and(|(i, j)| p.water.try_place_solid(i, j).is_ok())
         })
     }
+    // The original breach stays identifiable even if the player closes it.
+    pub(crate) fn catchment_origin(&self, x: i32, y: i32) -> bool {
+        self.roots.drift.pools.0.iter().any(|p| (p.x + 8, p.y + 5) == (x, y))
+    }
+    // Shared by the dry-bank preview and the actual edit. Do not advertise
+    // another pool when the finite budget is exhausted or a window overlaps.
+    pub(crate) fn can_open_catchment(&self, x: i32, y: i32) -> bool {
+        let pools = &self.roots.drift.pools.0;
+        let (left, top) = (x - 8, y - 5);
+        if pools.len() >= LIMIT
+            || pools.iter().any(|p| p.overlaps(left, top))
+            || !Pool::eligible(self, left, top)
+            || self.tile(x, y - 1) != TILE_AIR
+        {
+            return false;
+        }
+        // Do not put a dynamic sluice or a scripted mill inside a closed
+        // watershed. It has its own irreversible water-road transaction.
+        !self.world_plan().is_some_and(|plan| {
+            plan.reservations.iter().any(|q| {
+                q.anchor_x.abs_diff(x) <= 10 && (q.anchor_y - plan.y_offset).abs_diff(y) <= 15
+            })
+        })
+    }
     pub(crate) fn catchment_edit(&mut self, x: i32, y: i32, solid: bool) {
         if self.terrain_version() < COSMO_RIVER {
             return;
         }
-        let pools = &mut self.roots.drift.pools.0;
-        for p in pools.iter_mut() {
+        for p in &mut self.roots.drift.pools.0 {
             if let Some((i, j)) = p.local(x, y) {
                 debug_assert!(!solid || p.water.cell(i, j).amount == 0);
                 p.water.set_solid(i, j, solid);
                 return;
             }
         }
+        if solid || !self.can_open_catchment(x, y) {
+            return;
+        }
         let (left, top) = (x - 8, y - 5);
-        if solid
-            || pools.len() >= LIMIT
-            || pools.iter().any(|p| p.overlaps(left, top))
-            || !Pool::eligible(self, left, top)
-            || self.tile(x, y - 1) != TILE_AIR
-        {
-            return;
-        }
-        // Do not put a dynamic sluice or a scripted mill inside a closed
-        // watershed. It has its own irreversible water-road transaction.
-        if self.world_plan().is_some_and(|plan| {
-            plan.reservations.iter().any(|q| {
-                q.anchor_x.abs_diff(x) <= 10 && (q.anchor_y - plan.y_offset).abs_diff(y) <= 15
-            })
-        }) {
-            return;
-        }
         let mut water = FluidGrid::new(W, H);
         let mut sources = 0;
         for j in 0..H {

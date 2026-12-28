@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 package com.shamelessabyss.vesperwake
 
-import kotlin.math.hypot
-import kotlin.math.roundToInt
+import kotlin.math.abs
+import kotlin.math.ceil
 
 /** Draw the chain that moved the Hero. Two fixed endpoints come from the
  * same field snapshot. CRD1 interior nodes are relative to the anchor. */
@@ -16,10 +16,11 @@ internal object Mooring {
             (6..27).all { p[it] in -LIMIT..LIMIT }
 
     fun draw(b:LumenQuadBatch,p:IntArray?,ax:Int,ay:Int,x:Float,y:Float,
-             dx:Float,dy:Float,u:Float):Boolean {
+             dx:Float,dy:Float,u:Float,gripX:Float=0f,gripY:Float=0f):Boolean {
         if(p==null || !accepts(p,ax,ay) || !u.isFinite() || u<=0f ||
             !x.isFinite() || !y.isFinite() || !dx.isFinite() || !dy.isFinite() ||
-            !b.canFitScene(60))return false
+            !gripX.isFinite() || !gripY.isFinite() || kotlin.math.abs(gripX)>u ||
+            kotlin.math.abs(gripY)>u || !b.canFitScene(60))return false
         val anchorX=x+dx
         val anchorY=y+dy
         val winding=p[3]>p[4]+1
@@ -28,20 +29,39 @@ internal object Mooring {
             p[5]>52 -> 0xffff8858.toInt()
             else -> 0xffe6af64.toInt()
         }
+        val shade=when {
+            winding -> 0xff247777.toInt()
+            p[5]>52 -> 0xffa24039.toInt()
+            else -> 0xff835033.toInt()
+        }
         var sx=anchorX
         var sy=anchorY
         for(i in 1..12) {
-            val ex=if(i==12)x else anchorX+p[i*2+4]*(u/1024f)
-            val ey=if(i==12)y else anchorY+p[i*2+5]*(u/1024f)
-            val count=(hypot(ex-sx,ey-sy)*6/u).roundToInt().coerceIn(1,5)
+            // The solver pins the end to the body. Ease the last links
+            // into the glove so a short line does not double back through
+            // the Hero. The anchor and the first eight knots stay fixed.
+            val pull=when(i){9->.15625f;10->.5f;11->.84375f;12->1f;else->0f}
+            val ex=(if(i==12)x else anchorX+p[i*2+4]*(u/1024f))+gripX*pull
+            val ey=(if(i==12)y else anchorY+p[i*2+5]*(u/1024f))+gripY*pull
+            // Span each step continuously, including the anchor. Split by
+            // the minor axis so near vertical drops stay fine. The ferrule
+            // closes the joint and the final one sits exactly in the hand.
+            val count=ceil(minOf(abs(ex-sx),abs(ey-sy))*12f/u).toInt().coerceIn(1,4)
+            var lx=sx
+            var ly=sy
+            val edge=maxOf(.56f,u*.027f)
             for(j in 1..count) {
                 val t=j.toFloat()/count
                 val px=sx+t*(ex-sx)
                 val py=sy+t*(ey-sy)
-                val link=j==count
-                val r=if(link)u*.098f else u*.066f
-                b.rect(px-r,py-r,px+r,py+r,if(link && i%2==0)0xfffff3c4.toInt() else wire)
+                b.gradient(minOf(lx,px)-edge,minOf(ly,py)-edge,
+                    maxOf(lx,px)+edge,maxOf(ly,py)+edge,wire,shade)
+                lx=px
+                ly=py
             }
+            val radius=maxOf(.85f,if(i%2==0)u*.073f else u*.052f)
+            b.gradient(ex-radius,ey-radius,ex+radius,ey+radius,
+                if(i%2==0)0xfffff3c4.toInt() else wire,wire)
             sx=ex
             sy=ey
         }

@@ -3,8 +3,10 @@
 //! the session, location and offered choices. Time-dependent legality is rechecked.
 use crate::{drift::Drift, grove::Grove, hearth::Hearth, vesper_world::VesperWorld};
 mod chandelier;
+mod ford;
 mod hollow_sun;
 mod horizon;
+mod siltbell;
 mod waybill;
 mod whalefall;
 pub const RRT1: i32 = 0x52525431;
@@ -157,6 +159,7 @@ impl VesperWorld {
             124 => return self.waybill(),
             125 => return self.nightjar_frame(),
             126 => return self.chandelier_frame(),
+            127 => return self.ford_frame(),
             99 => return self.cord_page(),
             100 => return self.blight_page(),
             101 => return self.watch_frame(),

@@ -6,6 +6,7 @@ mod longpoint;
 #[cfg(test)]
 pub(crate) mod longpoint_tests;
 mod patrol;
+mod silkcut;
 
 use crate::boss_engine::{
     BossActor2D, BossAttackSpec, BossPart, BossPartKind, BossRigKind, PhaseSpec,
@@ -106,6 +107,8 @@ pub struct LeviathanSession {
     pub last_combat_hits: u32,
     pub last_parries: u32,
     next_strike: u64,
+    shorthaft_side: i8,
+    silkcut: silkcut::Edge,
     blade: Option<BladeWindow>,
     backdraw: [Option<longpoint::Backdraw>; longpoint::DRAWS],
     next_cast: u64,
@@ -134,6 +137,8 @@ impl LeviathanSession {
             last_combat_hits: 0,
             last_parries: 0,
             next_strike: 0,
+            shorthaft_side: 0,
+            silkcut: silkcut::Edge::None,
             blade: None,
             backdraw: [None; longpoint::DRAWS],
             next_cast: 0,
@@ -355,7 +360,17 @@ impl LeviathanSession {
             return false;
         }
         let windlass = draw.is_some_and(|d| d.windlass);
-        let speed = if windlass { 25.6 } else { speed };
+        // A braced Staff can spend a live counter to bind the fan.
+        // The hunter proves the sightline at release. No homing, extra
+        // bolt, direct damage or immunity follows the cast.
+        let needle = kind_code == 6 && hunter.is_some();
+        let speed = if windlass {
+            25.6
+        } else if needle {
+            20.4
+        } else {
+            speed
+        };
         let mut spec = ProjectileSpec::preset(pkind, 1, 0, x, y, ux * speed, uy * speed);
         if let Some(draw) = draw {
             // Keep the element, wall checks and status of the actual ammunition.
@@ -370,7 +385,13 @@ impl LeviathanSession {
                 ProjectileFormation::AimedFan {
                     count: u16::from(count),
                     // At ten tiles the two bolts bracket the aim by half a tile.
-                    spread_rad: if windlass { 0.10 } else { 0.32 },
+                    spread_rad: if windlass {
+                        0.10
+                    } else if needle {
+                        0.04
+                    } else {
+                        0.32
+                    },
                     speed,
                     aim_rad: dy.atan2(dx),
                 },
@@ -388,6 +409,9 @@ impl LeviathanSession {
             true
         };
         if ok {
+            if needle {
+                self.player_combat.guard.counter_ready_ticks = 0;
+            }
             self.particles
                 .emit_weapon_trail(x, y, ux, uy, [1.0, 0.85, 0.45, 0.9]);
         }
@@ -584,13 +608,22 @@ impl LeviathanSession {
                     && self.patrol_origin.is_some()
                     && self.ecosystem.faction[i] == 1
                     && self.ecosystem.role[i] == SpeciesRole::PackHunter;
-                if (counter || tip || swept || spec.is_heavy || weapon == WeaponClass::HookWhip)
+                // The haft can check one committed lunge inside the tip's
+                // reach. Reuse this contact, damage roll, line and recovery.
+                let shorthaft = weapon == WeaponClass::Spear && hits == 1 && damage > 0.
+                    && !counter && !tip && !swoop && (1.25..3.).contains(&best.1)
+                    && best.0.cos() >= 0.99 && dy.abs() <= 0.72
+                    && self.can_check_lunge(terrain, i, dx);
+                if (counter || tip || swept || shorthaft || spec.is_heavy || weapon == WeaponClass::HookWhip)
                     && self.ecosystem.state[i] == EcologyState::Telegraph
                 {
                     if swept {
                         contact = Some((self.ecosystem.x[i], self.ecosystem.y[i]));
                     }
                     self.interrupt_windup(i);
+                    if shorthaft {
+                        self.shorthaft_side = if dx < 0. { -1 } else { 1 };
+                    }
                 }
             }
             self.particles.emit_impact_sparks(
@@ -889,9 +922,11 @@ impl VesperWorld {
         // commits the loaded weapon's volley, after checking pool capacity.
         let draw = if cast { None } else { kit.bow_draw() };
         let ok = if ranged {
-            let hunter = draw.filter(|d| !d.windlass).and_then(|_| {
-                s.backdraw_target(&WorldTerrainQuery(self), (dy as f32).atan2(dx as f32))
-            });
+            let counter =
+                draw.is_some_and(|d| !d.windlass) || (!cast && kind == 6 && kit.channeling());
+            let hunter = counter
+                .then(|| s.sighted_hunter(&WorldTerrainQuery(self), (dy as f32).atan2(dx as f32)))
+                .flatten();
             s.launch(
                 (self.x as f32, self.y as f32),
                 (dx as f32, dy as f32),
@@ -909,12 +944,15 @@ impl VesperWorld {
             // Capture the accepted swing direction. Moving the cursor later
             // cannot redirect an old swipe, and a skill cannot renew it.
             s.blade = None;
+            s.shorthaft_side = 0;
+            s.silkcut = silkcut::Edge::None;
             if ranged {
                 s.focus -= price;
                 s.next_cast = tick + 1;
             } else {
                 let angle = (dy as f32).atan2(dx as f32);
                 if kit.wire_sword() && self.wild.action.guard == 0 {
+                    s.silkcut = silkcut::Edge::swing(dx, dy);
                     s.blade = Some(BladeWindow {
                         until: tick + BLADE_TICKS,
                         direction: (angle.cos(), angle.sin()),
@@ -981,6 +1019,11 @@ impl VesperWorld {
             s.player_combat.y = py;
             s.player_combat.locomotion = loco;
             let crouched = on_trail && self.wild.action.crouched;
+            if !on_trail || !self.roots.kit.wire_sword() || guard_ticks != 0
+                || self.wild.action.dodge.evading() || self.roots.hearth.hp <= 0
+            {
+                s.silkcut = silkcut::Edge::None;
+            }
             s.blade = s.blade.filter(|blade| {
                 tick <= blade.until
                     && on_trail
@@ -1147,6 +1190,7 @@ impl VesperWorld {
                 if s.blade.take().is_some() {
                     // Return control on contact. A whiff, block or ordinary
                     // guard parry still pays the full weapon recovery.
+                    s.silkcut = s.silkcut.reflected();
                     s.next_strike = tick;
                 }
             }

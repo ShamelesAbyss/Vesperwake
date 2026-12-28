@@ -168,7 +168,85 @@ internal enum class TrailPose(
     ANVIL_TURN(112, -6,-1,0, 6,21,44,39, 6,28, ArcCut(11,36,22,31, -5,-8,22,24,19, 21,22)),
     ANVIL_CHOP(113, 0,-1,-1, 7,25,42,44, 2,26, ArcCut(14,33,26,34, 0,-5,21,17,23, 23,23)),
     ANVIL_CRUSH(114, 5,7,7, 4,25,40,44, 0,25, ArcCut(12,39,26,38, 0,3,31,12,24, 21,25)),
-    ANVIL_RELEASE(115, 3,5,6, 5,24,43,44, 0,34, ArcCut(11,40,25,39, -2,6,33,22,21, 19,29));
+    ANVIL_RELEASE(115, 3,5,6, 5,24,43,44, 0,34, ArcCut(11,40,25,39, -2,6,33,22,21, 19,29)),
+
+    // The spell has already left the fingers. Snap the palm open, take
+    // the recoil on the rear heel, then curl the hand back into the cuff.
+    CAST_0(116, 1,3,3, 5,25,41,44, 0,24, ArcCut(12,36,26,37, 0,0,24,14,23)),
+    CAST_1(117, -1,0,0, 6,25,43,44, 0,21, ArcCut(11,36,24,36, -1,-2,24,10,22)),
+    CAST_2(118, -4,1,2, 6,24,44,41, 3,24, ArcCut(9,38,22,33, -3,-2,27,12,18)),
+    CAST_3(119, -3,3,4, 6,23,44,43, 5,31, ArcCut(10,39,22,36, -3,-1,29,18,18)),
+    CAST_4(120, -1,2,2, 8,23,44,44, 4,33, ArcCut(12,38,24,37, -2,1,29,25,19)),
+    CAST_5(121, 0,1,1, 10,22,44,44, 3,31, ArcCut(13,37,23,36, -1,0,27,27,21)),
+
+    // Channel with a higher, sustained wrist. The leading knee floats
+    // free, then the boot plants before the weight of the staff returns.
+    CHANNEL_0(122, -2,-1,0, 7,25,43,44, 0,26, ArcCut(13,36,25,35, 0,-5,22,16,23)),
+    CHANNEL_1(123, -4,-2,-1, 7,25,44,42, 1,22, ArcCut(11,35,24,34, -1,-6,21,12,22)),
+    CHANNEL_2(124, -5,-2,0, 7,23,44,38, 2,19, ArcCut(10,36,24,31, -2,-6,22,8,21)),
+    CHANNEL_3(125, -4,0,1, 7,24,44,41, 3,22, ArcCut(10,37,25,33, -1,-4,24,10,21)),
+    CHANNEL_4(126, -2,3,4, 7,25,44,44, 2,28, ArcCut(11,39,26,38, 0,-3,27,16,22)),
+    CHANNEL_5(127, 0,1,1, 9,23,44,44, 3,32, ArcCut(13,37,24,36, 0,-2,26,24,22)),
+
+    // Pull one boot free before pushing the next knee forward. The other
+    // sole travels 17 texels along the bed. Never suspend both at once.
+    WADE_0(128, 1,1,1, 7,24,44,44, 1,20, ArcCut(12,36,25,36, 0,-4,24,11,22)),
+    WADE_1(129, 1,2,2, 6,20,39,44, 0,18, ArcCut(14,34,24,37, 0,-3,26,10,22)),
+    WADE_2(130, 0,0,0, 14,15,34,44, 0,17, ArcCut(22,29,21,36, 0,-4,24,8,21)),
+    WADE_3(131, -1,-1,-1, 23,11,38,44, 1,18, ArcCut(24,31,18,35, -1,-5,22,9,20)),
+    WADE_4(132, 0,1,1, 24,7,44,44, 2,21, ArcCut(24,35,15,36, -1,-5,22,12,20)),
+    WADE_5(133, 1,2,2, 20,6,44,39, 2,22, ArcCut(21,37,16,34, 0,-4,24,14,21)),
+    WADE_6(134, 0,0,0, 15,14,44,34, 1,21, ArcCut(16,36,25,29, 0,-6,21,12,23)),
+    WADE_7(135, -1,-1,-1, 11,23,44,38, 0,19, ArcCut(14,35,26,31, 0,-6,21,9,22)),
+
+    // Balance on a broad stance. On the way down the lifted lamp and
+    // the loose end of the hood float up before the reaching foot.
+    WATER_IDLE_0(136, 0,1,1, 9,22,44,44, 2,22, ArcCut(13,36,24,36, 0,-3,25,13,21)),
+    WATER_IDLE_1(137, -1,0,0, 9,22,44,44, 1,20, ArcCut(14,35,23,36, -1,-4,23,11,21)),
+    WATER_RISE(138, -1,-1,-1, 7,20,41,33, 1,22, ArcCut(13,34,25,28, -1,-6,20,15,22)),
+    WATER_FALL(139, 1,2,1, 9,24,38,42, 0,16, ArcCut(15,33,25,35, 0,-5,22,7,23)),
+
+    // Catch the rushing target just behind the socket. Drive off the
+    // rear boot, let the shaft run back through the hands, then lift
+    // the point clear. The off hand is a dozen pixels down the shaft.
+    SHORT_0(140, 2,2,2, 6,24,44,43, 4,33, ArcCut(12,37,25,34, -3,1,28,17,19, 12,27)),
+    SHORT_1(141, 5,5,5, 4,25,41,44, 2,33, ArcCut(13,36,27,36, 0,4,30,23,23, 15,28)),
+    SHORT_2(142, 4,7,7, 4,25,43,44, 1,30, ArcCut(12,39,27,39, -1,6,33,14,21, 14,28)),
+    SHORT_3(143, 0,5,5, 5,25,44,44, 2,31, ArcCut(10,38,24,39, -6,4,33,11,17, 9,27)),
+    SHORT_4(144, -4,2,2, 6,23,44,41, 4,34, ArcCut(10,38,22,34, -8,1,30,17,15, 8,29)),
+    SHORT_5(145, -1,0,1, 8,22,44,44, 3,26, ArcCut(12,37,24,36, -3,-2,25,23,19, 15,30)),
+
+    // The two gloves trade the high ring. As the elbow drives down the
+    // near leg extends and the other heel folds up behind the belt.
+    HIGH_REACH_0(146, -4,-1,-1, 10,22,43,36, 6,30, ArcCut(15,34,25,29, 0,-19,14,24,26, 24,17)),
+    HIGH_PULL_0(147, -2,2,2, 7,22,37,42, 5,28, ArcCut(12,35,23,33, 1,-11,20,17,26, 24,22)),
+    HIGH_REACH_1(148, -5,-1,-1, 12,20,36,43, 8,27, ArcCut(20,28,21,35, -1,-20,13,14,25, 24,16)),
+    HIGH_PULL_1(149, -3,3,3, 9,22,42,37, 6,31, ArcCut(14,36,26,31, 0,-10,21,20,25, 25,23)),
+
+    // Free hang, then a hard tuck. The legs travel ahead of the hips
+    // while the loose end of the scarf and the lantern trail behind.
+    HIGH_SWING_0(150, -4,0,0, 10,22,43,38, 6,31, ArcCut(14,35,24,32, -1,-17,15,26,25, 24,17)),
+    HIGH_SWING_1(151, -3,1,1, 13,24,42,40, 7,32, ArcCut(16,34,26,34, 0,-15,16,23,26, 24,19)),
+    HIGH_TUCK_0(152, -4,2,1, 11,23,39,33, 4,28, ArcCut(17,33,26,27, 1,-16,17,17,26, 25,18)),
+    HIGH_TUCK_1(153, -6,3,1, 14,25,36,31, 3,25, ArcCut(20,29,26,25, 1,-14,19,12,26, 25,19)),
+
+    // Gather the loose bight or set both heels against the pull.
+    HIGH_COIL_0(154, -3,1,1, 9,20,42,40, 6,29, ArcCut(13,35,24,32, 0,-13,18,24,26, 25,21)),
+    HIGH_COIL_1(155, -4,2,2, 8,22,41,39, 5,30, ArcCut(12,36,25,32, -1,-10,21,26,25, 24,22)),
+    HIGH_BRACE_0(156, -3,2,3, 7,24,44,44, 6,33, ArcCut(12,38,23,37, 1,-15,17,23,27, 25,19)),
+    HIGH_BRACE_1(157, -5,4,5, 5,25,44,44, 4,32, ArcCut(10,40,21,38, 1,-12,20,19,27, 25,22)),
+
+    // The sweep opens with the point already across the incoming path.
+    // Turn on the trailing heel, gather the point beneath the knuckles,
+    // then step out. Only a returned bolt snaps the arm back up (6–7).
+    SILK_0(158, -2,1,1, 8,23,44,41, 3,29, ArcCut(12,36,24,33, 0,-2,26,21,19)),
+    SILK_1(159,  3,3,3, 5,25,42,44, 1,28, ArcCut(12,37,27,35, 1,1,24,15,20)),
+    SILK_2(160,  5,5,5, 4,25,41,44, 0,25, ArcCut(11,36,27,38, 1,5,27,10,21)),
+    SILK_3(161,  3,7,6, 4,25,44,44, 1,30, ArcCut(11,39,26,39, -2,7,33,13,19)),
+    SILK_4(162, -1,4,4, 7,25,44,42, 4,34, ArcCut(13,38,23,35, -5,4,32,20,15)),
+    SILK_5(163, -1,1,1, 9,22,44,44, 3,31, ArcCut(13,37,24,36, -2,0,28,24,19)),
+    SILK_6(164,  1,2,2, 4,25,42,44, 0,31, ArcCut(12,35,27,37, 1,-1,24,19,21)),
+    SILK_7(165, -4,-1,0, 7,24,44,39, 4,33, ArcCut(11,37,22,32, -1,-3,26,25,20));
 
     val archery get()=slot in 66..83
     val recoil get()=if(archery)(slot-66)%6 else -1
@@ -176,17 +254,30 @@ internal enum class TrailPose(
 
     val working get()=slot in 54..65
     val toolStep get()=if(slot in 54..59)slot-54 else -1
-    val rope get()=slot in 3..5
+    val highline get()=slot in 146..157
+    val lineStep get()=if(highline)slot-146 else -1
+    // Center of the upper eyelet, from the Hero origin before mirroring.
+    val lineX get()=11.5f+handX
+    val lineY get()=.5f+handY
+    val rope get()=slot in 3..5 || highline
     val spear get()=slot in 48..53
-    val combat get()=slot in 6..11 || spear || archery || buckler || hurt || maul
+    val combat get()=slot in 6..11 || spear || archery || buckler || hurt || maul || spell || shorthaft || silk
     val gait get()=slot in 18..41
     val arcfall get()=slot in 84..93
     val buckler get()=slot in 94..99
     val hurt get()=slot in 100..105
     val maul get()=slot in 106..115
     val maulStep get()=if(maul)slot-106 else -1
+    val spell get()=slot in 116..127
+    val spellStep get()=if(spell)slot-116 else -1
+    val wading get()=slot in 128..139
+    val wadeStep get()=if(wading)slot-128 else -1
+    val shorthaft get()=slot in 140..145
+    val shortStep get()=if(shorthaft)slot-140 else -1
+    val silk get()=slot in 158..165
+    val silkStep get()=if(silk)slot-158 else -1
     val landing get()=slot in 91..93
-    val airborne get()=slot in 42..47 || slot in 84..90
+    val airborne get()=slot in 42..47 || slot in 84..90 || this==WATER_RISE || this==WATER_FALL || lineStep in 0..9
     // Oppose the near knee with a backswing. The two suspension frames
     // raise both soles without changing the simulated floor or collider.
     val suspension get()=this==RUN_5 || this==RUN_11
@@ -206,7 +297,7 @@ internal enum class TrailPose(
         STEP_3,STEP_9,RUN_4,RUN_8,INHALE,RELEASE,PLUNGE -> -1
         else -> 0
     }
-    val alive get()=slot in 12..47 || arcfall
+    val alive get()=slot in 12..47 || arcfall || wading
     val dodge get()=slot in 6..8
     fun facesLeft(facing:Boolean,field:LeviathanScene?)=if(!dodge) facing else when(field?.evadeDirection) {
         -1 -> true
@@ -313,25 +404,37 @@ internal enum class TrailPose(
     }
 }
 
-/** Only the Vulkan upload is wider. Leave the 24 dressed cells, every gutter
- * and the CRB1 tail unchanged. Forty body columns and a four-column maul shelf.
+/** Preserve all four rows, including CRB1, the maul and the Reed.
+ * The fifth row begins with eight Wire poses and their sword cels.
  * Bake on the existing upload path, never in the frame loop. */
 internal object TrailSheet {
     const val MAUL_X=PrismaAtlas.SURVEYOR_WIDTH+1440
     const val WIDTH=MAUL_X+192
-    const val HEIGHT=PrismaAtlas.SURVEYOR_HEIGHT
+    const val HEIGHT=PrismaAtlas.SURVEYOR_HEIGHT+104
     const val U=1f/WIDTH
     const val V=1f/HEIGHT
     // Arcfall ends with two empty cells. Start the next pair of columns
     // on a fresh row so that every old row prefix stays byte identical.
     private fun cell(pose:TrailPose)=if(pose.slot<94)pose.slot else pose.slot+2
-    fun left(pose:TrailPose)=PrismaAtlas.SURVEYOR_WIDTH+2+(cell(pose)/6)*72+(pose.slot%2)*36
-    fun top(pose:TrailPose)=2+(cell(pose)%6/2)*52
+    fun left(pose:TrailPose)=when {
+        pose.silk -> 2+pose.silkStep*36
+        pose.lineStep>=9 -> 1814+(pose.lineStep-9)*36
+        pose.highline -> 2+pose.lineStep*36
+        pose.slot>=116 -> PrismaAtlas.SURVEYOR_WIDTH+2+(pose.slot-116)*36
+        else -> PrismaAtlas.SURVEYOR_WIDTH+2+(cell(pose)/6)*72+(pose.slot%2)*36
+    }
+    fun top(pose:TrailPose)=2+when {
+        pose.silk -> PrismaAtlas.SURVEYOR_HEIGHT+52
+        pose.slot>=116 -> PrismaAtlas.SURVEYOR_HEIGHT
+        else -> (cell(pose)%6/2)*52
+    }
 
     fun rgba(pixels:IntArray):ByteArray {
         require(pixels.size==WIDTH*HEIGHT)
         for(pose in TrailPose.entries) if(pose!=TrailPose.NORMAL) paint(pixels,pose)
         MaulArt.bake(pixels)
+        ShorthaftArt.bake(pixels)
+        SilkcutArt.bake(pixels)
         val out=ByteArray(pixels.size*4)
         for(i in pixels.indices) {
             val c=pixels[i]
@@ -378,7 +481,7 @@ internal object TrailSheet {
             }
         }
         val y=p.chest
-        if(p.combat || p.alive || p.working) {
+        if(p.combat || p.alive || p.working || p.highline) {
             // Draw through the joints. The scarf, knee and shin move
             // independently. Ground contacts end on the original row 45.
             fun stroke(ax:Int,ay:Int,bx:Int,by:Int,art:Array<String>) {
@@ -403,15 +506,26 @@ internal object TrailSheet {
                 limb(13,28+y,arc.rearX,arc.rearY,"#hhchh#")
                 limb(arc.rearX,arc.rearY,p.heel,p.heelY-1,"#ddbd#")
                 stamp(arc.rearX-3,arc.rearY-1,rearKnee)
-                val drive=(p.buckler || p.hurt || p.maul) && p.heelY<44
-                stamp(p.heel-3,p.heelY-2,if(drive)pivot else boot)
+                val twoHands=p.maul || p.shorthaft || p.highline
+                val planted=p.buckler || p.hurt || twoHands || p.spell || p.wading || p.silk
+                if(p.wading && p.heelY<44 && p.heel>p.toe)stamp(p.heel-3,p.heelY-4,raisedToe)
+                else stamp(p.heel-3,p.heelY-2,if(planted && p.heelY<44)pivot else boot)
                 // A pleat whips out behind the belt on the two heaviest
                 // changes of direction, then folds back under the lamp.
                 if(p==TrailPose.PARRY_CONTACT || p==TrailPose.PARRY_SWEEP ||
                     p==TrailPose.HURT_CATCH || p==TrailPose.HURT_RECOIL ||
-                    p==TrailPose.MAUL_STRIKE || p==TrailPose.ANVIL_CRUSH)
+                    p==TrailPose.MAUL_STRIKE || p==TrailPose.ANVIL_CRUSH || p==TrailPose.SHORT_1 ||
+                    p==TrailPose.HIGH_TUCK_0 || p==TrailPose.HIGH_TUCK_1 ||
+                    p==TrailPose.SILK_1 || p==TrailPose.SILK_2 || p==TrailPose.SILK_6 ||
+                    p==TrailPose.CAST_0 || p==TrailPose.CAST_1 || p==TrailPose.CHANNEL_2)
                     stamp(0,25+y,flyaway)
-                if(p.maul) {
+                if(p.wading) {
+                    // The wet hem trails the shoulder. As the boot rises
+                    // the lined corner curls up, exposing the dark lining.
+                    val lift=(44-minOf(p.heelY,p.toeY))/3
+                    stamp(1,26+y-lift,wetHem)
+                }
+                if(twoHands) {
                     // Free the off hand by hooking the lamp to the belt.
                     limb(11,27+y,p.lampX+3,p.lampY,"#bg#")
                 } else {
@@ -426,7 +540,8 @@ internal object TrailSheet {
                 limb(19,29+y,arc.leadX,arc.leadY,"#hhcccl#")
                 limb(arc.leadX,arc.leadY,p.toe,p.toeY-1,"#ddbbd#")
                 stamp(arc.leadX-3,arc.leadY-2,leadKnee)
-                if((p.hurt || p.buckler || p.maul) && p.toeY<44)stamp(p.toe-3,p.toeY-4,raisedToe)
+                if(p.wading && p.toeY<44 && p.toe<p.heel)stamp(p.toe-3,p.toeY-2,pivot)
+                else if(planted && p.toeY<44)stamp(p.toe-3,p.toeY-4,raisedToe)
                 else stamp(p.toe-3,p.toeY-2,boot)
                 // A loose fold turns over at the apex. The tail is
                 // attached at the collar, behind the tailored braid.
@@ -436,18 +551,51 @@ internal object TrailSheet {
                 stamp(0,arc.scarfY-1,ribbon)
                 patch(8,3,18,14,8+p.headX,3+p.headY)
                 patch(8,17,4,3,8+p.headX,17+p.headY)
-                if(p.maul) {
-                    // Oppose the upper arm with the far elbow. The two
-                    // gloves stay one palm apart along the moving handle.
+                if(p.highline) {
+                    val hx=27+p.handX
+                    val hy=24+p.handY
+                    val reverse=p.lineStep in 2..3
+                    // Cross the lower arm below the chin on the return
+                    // stroke. The high cuff always remains outside the face.
+                    val shoulder=if(reverse)15 else 20
+                    sleeve(if(reverse)20 else 12,20+y,17,23+y)
+                    sleeve(17,23+y,arc.backX,arc.backY)
+                    sleeve(shoulder,20+y,arc.elbowX,arc.elbowY)
+                    sleeve(arc.elbowX,arc.elbowY,hx,hy)
+                    // The moving line above this glove belongs to Mooring.
+                    // Only the short tail through the ratchet lives here.
+                    limb(hx,hy,arc.backX,arc.backY,"#wg#")
+                    limb(arc.backX,arc.backY,24,25+y,"#rg#")
+                    if(p.lineStep in 8..9)stamp(24,24+y,bight)
+                    stamp(21,23+y,ratchet)
+                    stamp(arc.backX-3,arc.backY-2,if(reverse)knuckle else gauntlet)
+                    stamp(hx-3,hy-3,if(reverse)farRing else nearRing)
+                    patch(3,29,6,9,p.lampX,p.lampY)
+                    return
+                }
+                if(twoHands) {
+                    // Fold the far elbow around the second grip. The Reed
+                    // uses a wider stance between the gloves than the maul.
                     val bend=maxOf(24+y,arc.backY+2)
-                    sleeve(12,20+y,13,bend)
-                    sleeve(13,bend,arc.backX,arc.backY)
+                    val arm=if(p.shorthaft)9 else 13
+                    sleeve(12,20+y,arm,bend)
+                    sleeve(arm,bend,arc.backX,arc.backY)
                 }
                 sleeve(19,21+y,arc.elbowX,arc.elbowY)
                 sleeve(arc.elbowX,arc.elbowY,27+p.handX,24+p.handY)
-                if(p.maul)stamp(arc.backX-3,arc.backY-2,gauntlet)
-                stamp(25+p.handX,22+p.handY,knuckle)
-                if(!p.maul)stamp(p.lampX,p.lampY-3,wrist)
+                if(p.silk) {
+                    // A folded silk edge at the sword elbow. Keep the
+                    // gloved knuckles open to the light above the cup.
+                    stamp(arc.elbowX-3,arc.elbowY-2,swordCuff)
+                }
+                if(twoHands)stamp(arc.backX-3,arc.backY-2,gauntlet)
+                when(p.spellStep) {
+                    0,1 -> stamp(25+p.handX,20+p.handY,castPalm)
+                    2,3 -> stamp(25+p.handX,21+p.handY,castCurl)
+                    4 -> stamp(25+p.handX,22+p.handY,openPalm)
+                    else -> stamp((if(p.silk)24 else 25)+p.handX,22+p.handY,knuckle)
+                }
+                if(!twoHands)stamp(p.lampX,p.lampY-3,wrist)
                 patch(3,29,6,9,p.lampX,p.lampY)
                 return
             }
@@ -670,6 +818,33 @@ internal object TrailSheet {
         ".....###########"
     )
     private val lining=arrayOf("#","l","c","h","#")
+    private val nearRing=arrayOf(
+        "..###..",
+        ".#gww#.",
+        "#rg#gg#",
+        "#bbsmr#",
+        "#bgwgr#",
+        ".#rrr#.",
+        "..###.."
+    )
+    private val farRing=arrayOf(
+        "..###..",
+        ".#wwg#.",
+        "#gg#gr#",
+        "#rmsbb#",
+        "#rgwg#.",
+        ".#rr#..",
+        "..##..."
+    )
+    private val bight=arrayOf(
+        "..####.",
+        ".#wggg#",
+        ".#g##g#",
+        ".#g##r#",
+        ".#g##r#",
+        ".#grrr#",
+        "..####."
+    )
     private val ribbon=arrayOf(
         "..###",
         "#llcc#",
@@ -715,6 +890,30 @@ internal object TrailSheet {
         ".#mggg#",
         "#mrggg#",
         ".####."
+    )
+    private val castPalm=arrayOf(
+        "...#w#",
+        "...#g##",
+        ".##gggw",
+        "#msmg#.",
+        "#mgggg#",
+        ".#rr#g#",
+        "..###.#"
+    )
+    private val castCurl=arrayOf(
+        "..#w##.",
+        "..#ggw#",
+        ".#msgg#",
+        "#mgg##.",
+        ".#rrg#.",
+        "..###.."
+    )
+    private val swordCuff=arrayOf(
+        ".#lsm#.",
+        "#lccmg#",
+        "#hccgr#",
+        ".#hgr#.",
+        "..###.."
     )
     private val knuckle=arrayOf(
         ".#####",
@@ -775,6 +974,16 @@ internal object TrailSheet {
         "..##chhh###",
         ".#lc####",
         ".###"
+    )
+    private val wetHem=arrayOf(
+        "........#######",
+        "......##llccch#",
+        "....##llccchhh#",
+        "..##llccchhh##",
+        "##llccchhh##",
+        "#cchhhh###",
+        ".#hch##",
+        "..###"
     )
     private val raisedToe=arrayOf(
         "......###",

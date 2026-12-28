@@ -107,15 +107,17 @@ bool illuminate(Q& base,Q* second,const Sky& sky,const strata::Clock& clock,
 inline constexpr unsigned maxFlowers=8;
 template<class Q>
 bool backlight(Q& mark,const Q& sprite,const strata::Clock& clock,int width,int height) noexcept {
-    if (!clock.anchored || (width!=396 && width!=468 && width!=900 && width!=972 && width!=1116 &&
-                            width!=1332 && width!=1476 && width!=1620 && width!=1956) || height!=156 || sprite.flags!=2u ||
+    const bool original=height==156 && (width==396 || width==468 || width==900 || width==972 ||
+                            width==1116 || width==1332 || width==1476 || width==1620 || width==1956);
+    const bool extended=width==1956 && (height==208 || height==260);
+    if (!clock.anchored || (!original && !extended) || sprite.flags!=2u ||
         !(sprite.ta==1.f && sprite.ba==1.f && sprite.x1>sprite.x0 && sprite.y1>sprite.y0)) return false;
     const auto matches=[](float uv,float full,int px) {
         return std::abs(uv*full-float(px))<.001f;
     };
-    const bool rot=matches(sprite.v0,156,132);
+    const bool rot=matches(sprite.v0,float(height),132);
     const int y=rot ? 132 : 106;
-    if (!matches(sprite.v0,156,y) || !matches(sprite.v1,156,y+22)) return false;
+    if (!matches(sprite.v0,float(height),y) || !matches(sprite.v1,float(height),y+22)) return false;
     for (int frame=0;frame<4;++frame) {
         const int x=217+27*frame;
         if (!matches(sprite.u0,float(width),x) || !matches(sprite.u1,float(width),x+24)) continue;

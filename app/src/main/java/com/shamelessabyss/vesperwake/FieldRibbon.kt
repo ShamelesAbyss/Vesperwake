@@ -64,7 +64,7 @@ internal object FieldChoice {
         return ROSE
     }
     fun label(road:WaterRoad?,choice:Int)=when(choice){
-        TRADE->"Trade";BUILD->"Build";FISH->"Fish";STASH->"Open";GROVE->"Grove";VAULT->"Claim"
+        TRADE->"Trade";BUILD->"Build";FISH->"Fish";STASH->"Open";GROVE->if(Sporelight.lit(road?.roots?.spore ?: 0))"Lit grove" else "Grove";VAULT->"Claim"
         1->"Explore"
         in 3..5->road?.command(choice).orEmpty().substringBefore(" /").take(14)
         in 6..9->road?.roots?.label(choice).orEmpty()

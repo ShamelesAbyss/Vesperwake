@@ -90,10 +90,10 @@ internal object BlightChecks {
             check(still.flags[1]==LumenQuadBatch.TEX_SURVEYOR)
             val f=still.floats
             val u=(f[20]*TrailSheet.WIDTH).roundToInt()
-            val v=(f[21]*156).roundToInt()
+            val v=(f[21]*TrailSheet.HEIGHT).roundToInt()
             check(u in if(strength>=8)listOf(271,298) else listOf(217,244))
             check(v==if(kind==1)106 else 132)
-            check((f[22]*TrailSheet.WIDTH).roundToInt()==u+24 && (f[23]*156).roundToInt()==v+22)
+            check((f[22]*TrailSheet.WIDTH).roundToInt()==u+24 && (f[23]*TrailSheet.HEIGHT).roundToInt()==v+22)
             for(i in 0 until still.count) {
                 check(still.flags[i] and LumenQuadBatch.FLAG_CRITICAL==0)
                 val j=16*i

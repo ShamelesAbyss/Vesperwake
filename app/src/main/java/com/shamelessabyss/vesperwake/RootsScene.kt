@@ -4,8 +4,9 @@ package com.shamelessabyss.vesperwake
 import kotlin.math.*
 
 /** Paint in stable world order, including crowns rooted outside the viewport. */
-internal fun RootsPanel.canopy(b:LumenQuadBatch,mx:Float,my:Float,cx:Double,cy:Double,u:Float,tick:Long){
-    if(!b.artReady || u<=0f || forest.size%28!=0)return
+internal fun RootsPanel.canopy(b:LumenQuadBatch,mx:Float,my:Float,cx:Double,cy:Double,u:Float,tick:Long):Boolean {
+    if(!b.artReady || u<=0f || forest.size%28!=0)return false
+    var wing=false
     for(i in forest.indices step 7){
         if(forest[i+2]==0)continue
         val x=mx+(forest[i]+.5-cx).toFloat()*u
@@ -17,7 +18,9 @@ internal fun RootsPanel.canopy(b:LumenQuadBatch,mx:Float,my:Float,cx:Double,cy:D
         if(b.count==j)break
         for(a in 0..4)b.floats[j*16+4+a]=forest[i+2+a].toFloat()
         b.floats[j*16+15]=1f
+        if(forest[i+6] and (1 shl 22)!=0)wing=true
     }
+    return wing
 }
 private val tint=intArrayOf(0,0x22578e5a,0x3a884637,0x386e4736,0x74412850,0x66544e68,0x98c15640.toInt(),0x98978491.toInt(),0x7ba9937c,0xf7e09349.toInt(),0x79956759,0x7651617a,0x63758394,0x7747446e,0xf0783732.toInt(),0xb44b3046.toInt(),0xc944334a.toInt(),0xbf373454.toInt(),0xff724234.toInt())
 internal fun RootsPanel.soil(b:LumenQuadBatch,mx:Float,my:Float,cx:Double,cy:Double,u:Float,px:Double,py:Double,

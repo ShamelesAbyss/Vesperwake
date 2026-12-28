@@ -41,12 +41,19 @@ class GenesisSmoke : Instrumentation() {
         sendStatus(1, Bundle().apply { putString("stage",text) })
     }
     @Volatile private var resumed:Activity?=null
+    @Volatile private var opening:AwakeningActivity?=null
     private val retiredFields=java.util.concurrent.atomic.AtomicInteger()
     private val observer=object:Application.ActivityLifecycleCallbacks {
         override fun onActivityCreated(a:Activity,b:Bundle?) {}
         override fun onActivityStarted(a:Activity) {}
-        override fun onActivityResumed(a:Activity) { if(a is MainActivity) resumed=a }
-        override fun onActivityPaused(a:Activity) { if(resumed===a) resumed=null }
+        override fun onActivityResumed(a:Activity) {
+            if(a is MainActivity) resumed=a
+            if(a is AwakeningActivity) opening=a
+        }
+        override fun onActivityPaused(a:Activity) {
+            if(resumed===a) resumed=null
+            if(opening===a) opening=null
+        }
         override fun onActivityStopped(a:Activity) {}
         override fun onActivitySaveInstanceState(a:Activity,b:Bundle) {}
         override fun onActivityDestroyed(a:Activity) {
@@ -1239,6 +1246,27 @@ class GenesisSmoke : Instrumentation() {
     private fun riverSlots()=listOf("LEGACY","ONE","TWO","THREE","FOUR","FIVE","SIX")
         .mapIndexed { n,name -> DriverSlot(name,n) }
 
+    // Accessibility can expose Skip while SurfaceFlinger is still revealing
+    // the launch window. Start the observation interval on a committed frame
+    // of the focused app. Take one screenshot and keep the original color test.
+    private fun awaitOpeningWindow(deadline:Long) {
+        val frame=java.util.concurrent.CountDownLatch(1)
+        var armed=false
+        while(!armed && SystemClock.uptimeMillis()<deadline) {
+            runOnMainSync {
+                val view=opening?.window?.decorView ?: return@runOnMainSync
+                if(!view.isShown || !view.isLaidOut || !view.hasWindowFocus())return@runOnMainSync
+                armed=true
+                if(android.os.Build.VERSION.SDK_INT>=29 && view.isHardwareAccelerated) {
+                    view.viewTreeObserver.registerFrameCommitCallback { frame.countDown() }
+                    view.invalidate()
+                } else view.postOnAnimation { view.postOnAnimation { frame.countDown() } }
+            }
+            if(!armed)SystemClock.sleep(16)
+        }
+        check(armed && frame.await((deadline-SystemClock.uptimeMillis()).coerceAtLeast(0L),
+            java.util.concurrent.TimeUnit.MILLISECONDS)) { "Opening window never committed a focused frame" }
+    }
     private fun startAtTitle(label:String,seed:Long) {
         check(BuildConfig.RIVER_REPORT && resumed==null)
         val intent=checkNotNull(targetContext.packageManager.getLaunchIntentForPackage(targetContext.packageName))
@@ -1249,7 +1277,9 @@ class GenesisSmoke : Instrumentation() {
             if(find("Skip cinematic")!=null) {
                 // Sample the launch surface before skipping, including on
                 // software decoders that have yet to return a frame.
+                awaitOpeningWindow(deadline)
                 SystemClock.sleep(400)
+                check(find("Skip cinematic")!=null) { "Lost opening before capture" }
                 capture("create-opening.png")
                 if(find("Skip cinematic")!=null) dialogAction("Skip cinematic")
                 break
@@ -4321,15 +4351,17 @@ class GenesisSmoke : Instrumentation() {
                 result.putString("stream","\n$native\n$receipt\n")
                 finish(Activity.RESULT_OK,result); return
             }
-            if(scenario=="nightHollowSun" || scenario=="nightBow" || scenario=="nightWhalefall") {
+            if(scenario=="nightHollowSun" || scenario=="nightBow" || scenario=="nightWhalefall" || scenario=="nightSiltbell" || scenario=="nightLacewing") {
                 val bow=scenario=="nightBow"
                 val whale=scenario=="nightWhalefall"
-                val stage=AfterBells(this,bow,whale)
+                val pan=scenario=="nightSiltbell"
+                val wing=scenario=="nightLacewing"
+                val stage=AfterBells(this,bow,whale,pan,wing)
                 val native=stage.prepare()
                 launchFieldFixture()
                 waitForStableDock()
                 val activity=resumed as MainActivity
-                val proof=NightWalk(this,activity,descriptiveView("Vesperwake world"),false).observeField(bow,whale)
+                val proof=NightWalk(this,activity,descriptiveView("Vesperwake world"),false).observeField(bow,whale,pan,wing)
                 var report=""
                 runOnMainSync { report=activity.buildEidolithDiagnosticsJson() }
                 val backend=org.json.JSONObject(report).getJSONObject("renderer_backend").getJSONObject("lumen")

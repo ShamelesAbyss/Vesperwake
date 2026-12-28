@@ -1,5 +1,65 @@
 # Magnum Opus · field journal
 
+## 28 December · The roots beyond the lamp
+
+[Lacewing](../release/v0.0.62.md) combines nine chapters. A fifth row of Hero artwork exposed a four-row limit in the native color accents. The fix keeps the earlier sheets valid. The new field checks follow the Hero in the water and the moth against the stone. The desktop suite passed 764 Rust tests, 15 extended cases, 22 bridge tests and 151 packaging and verification checks. Whalefall is the sole signed starting point for this upgrade.
+
+## 28 December · One lamp, two trees
+
+The Bellcaps west of the whale have just enough space for a [Lacewing](../release/v0.0.62.md). A block in either row sends it away. The [native study](horizon/lacewing.png) compares two wing positions. On Tiny 142, a desktop replay lit the west tree, moved the lamp, lit the east tree and came back to the original save. Reopening a pruned tree cannot make a second Lumen.
+
+Highline passed all 116 Android build tasks. Silkcut passed 762 ordinary Rust checks, 15 extended checks, 22 interface checks and strict Clippy. The Android journey for Lacewing now branches into vacant slot six from the lamp save. It requires a real moving moth on the compositor and all five earlier saves to match.
+
+## 28 December · The lamp blocks a shot
+
+The same lamp that wakes a bracket can close a hunter’s firing lane. Leave it by the trunk and face west. Mine it back out and the second hunter has a clear shot from the east. [Silkcut](../release/v0.0.61.md) carries the player from the tooth to the forge and tests both fights from real inventory. The blade flashes only on a return. Guard still pays the recovery cost.
+
+The [sword study](horizon/silkcut.png) passed 2,288 mirror comparisons. Ten desktop trials reached the new poses and verified a same-tick riposte. Sporelight passed all 116 Android build tasks. [Whalefall’s Android checks](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52332009191) captured the lit whale, a jump, Yew and Guard. Compact flight remains under review.
+
+## 28 December · The last link
+
+A short rope showed a gap near the first coil. The new wire joins the actual solver points, with a ferrule on each one. The last four ease into the correct glove. [Highline](../release/v0.0.60.md) fits twelve poses into the spare cells around the fourth row of the sheet. The [study](horizon/highline.png) uses a paid pair of earth anchors on Tiny 142. The desktop replay checked the joint between every link at three display scales.
+
+Sporelight passed 761 ordinary Rust tests, 15 extended tests and 22 interface tests. [Whalefall](https://github.com/ShamelesAbyss/Vesperwake/pull/260) is qualifying again after a second compact flight missed the descent samples. The Android journey now wakes on the first live Glide and verifies a grounded landing before any new attempt. The Gear and Craft checks require distinct, settled images.
+
+## 28 December · The two caps beside the whale
+
+The [Android 15 Whalefall run](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52325241336) showed two pink crowns to the west. They were actual Bellcaps. Their new brackets open when you light the root. Spend the Lumen you freed at the eye, then choose timber or a living shoot. [Sporelight](../release/v0.0.59.md) follows [Fordlight](../release/v0.0.57.md) and [Shorthaft](../release/v0.0.58.md) on [its own branch](https://github.com/ShamelesAbyss/Vesperwake/tree/astra/magnum-opus-sporelight).
+
+The [native study](horizon/sporelight.png) uses four ledges on 142. All 806,400 sample draws fit the existing budget. The earlier surface sweep stayed identical. On the desktop bridge, removing the lamp invalidated Prune, leaving it through regrowth earned moss alone. The Android route now asks for the two gills on the same frame as the lit eye. Shorthaft passed 757 ordinary Rust checks, 15 extended checks and 22 interface checks. The next animation pass will follow the hands up a rope.
+
+Whalefall remains the production candidate. Eighteen of nineteen original journeys passed on the first run. The two captures under review concern compact flight and the Craft tab. [Siltbell](https://github.com/ShamelesAbyss/Vesperwake/tree/astra/magnum-opus-silt) now checks for fresh panel pixels and the first live Glide frame.
+
+## 28 December · Let the hunter commit
+
+On Tiny 142 the careful thrust and the angled thrust both cost the hunter twenty health. Only the careful one stopped the bolt. The [six poses](horizon/shorthaft.png) fit in the last row of the existing sheet. The hand changes grip while Rust counts down the same ten ticks.
+
+The [Whalefall candidate](https://github.com/ShamelesAbyss/Vesperwake/pull/260) reached the lit whale, the jump, Yew and Guard on Android 15. Two separate captures needed investigation. One compact flight opened too late for a measured descent. One Craft image repeated the Gear image. The release check requires both fresh views and the full glide.
+
+## 28 December · A foot in the current
+
+A Hero carrying a spear now lifts each knee to walk out of the pan. A loose bell on a staff had overlapped the visor in three frames. Moving the attachment clear kept all earlier artwork intact. The [Fordlight sheet](horizon/fordlight.png) shows both directions.
+
+The same Rust sample that slows a boot supplies the waterline. In the desktop replay, a jump on tick 30 cleared the surface on 33. The Hero landed on 58 and splashed back through the channel on 89. The Android check asks the floating stick to earn two different steps and stop in the pool.
+
+## 28 December · A bank of clay
+
+A dry landing and two clay layers beside a real stream make a [Siltbell](../release/v0.0.56.md). Dig too soon and the water takes the flint. Pay a stone first and recover it after the wash to make the knife. The full pan stays lit on a cold reopen without paying twice.
+
+Seed 4 exposed an awkward angle on loose sand. The marker now stays visible while you step closer to the edge. Seed 38 took six cold reopens on the desktop game bridge. The native sweep exercised 1,001 fill levels in both directions. The Android route must find the gem on screen in slot five and keep the earlier four worlds intact.
+
+## 28 December · The eastern hunter
+
+Two patrol bolts arrive together. One well-timed guard turns them both. With the staff drawn, a short retreat puts the eastern hunter just beyond four tiles. The desktop replay answered while three guard ticks remained and the hunter fell eleven ticks later. A wide shot held the opening. The [Needle pose study](../docs/horizon/needle.png) includes the raised shield.
+
+A second volley can leave the hand while the first is still in flight. The client now checks the emission point of the three fast bolts as well as the spent counter and ordinary recovery. The extra jewel effect can disappear on a crowded frame without hiding a projectile.
+
+## 28 December · A hand free for magic
+
+The Regent’s return can land one tick after the parry. Its flight clock then stops. Reading the remaining bloom as well as the flight keeps the glove moving through the impact while the shield is still raised. A second pass moved the Bell Staff clear of the visor. The desktop sweep checked 120 mirrored pairs. The [pose sheet](../docs/horizon/spindle.png) shows both the staff and the stowed weapon.
+
+On a copy of the earned second seal, the game bridge crafted and reopened the staff and followed all six release poses. The original expedition finished unchanged. Android must still show the palm during the actual fight. Physical Fold performance remains open.
+
 ## Whalefall is live · [0.0.53](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.53)
 
 [Install and play](../release/v0.0.53.md) · [Source](https://github.com/ShamelesAbyss/Vesperwake/commit/220348999ad8987ec23543ef00e6ca50157d57b1) · [Signed upgrade](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52340619849) · [Android journeys](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52332009191)

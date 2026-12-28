@@ -84,22 +84,6 @@ step() {
     adb exec-out run-as "$app" tar -cf - files | tar -xf - -C "$name-frames" --wildcards 'files/switch-*'
   fi
 }
-if [[ $mode == bloom || $mode == rot ]]; then
-  size 1040x850 160
-  # Disposable emulator only. Capture encoder support varies by image.
-  # Keep successful PNG witnesses mandatory even when MediaCodec is absent.
-  timeout 98s adb shell screenrecord --size 832x680 --bit-rate 2400000 --time-limit 90 /sdcard/ascension.mp4 >record.log 2>&1 &
-  recorder=$!
-  step ascend "nightAscend-$mode" NIGHT_ROUTE_PASS
-  step reopen "nightReopen-$mode" NIGHT_ROUTE_PASS
-  if wait "$recorder" && adb pull /sdcard/ascension.mp4 recording.tmp &&
-      grep -aq moov recording.tmp && grep -aq mdat recording.tmp; then
-    mv recording.tmp "ascension-$mode.mp4"
-  else
-    echo "Emulator video unavailable. Check the PNG sequence." >>record.log
-  fi
-  exit 0
-fi
 enable_motion() {
   # CI disables Android animators by default. The game respects that
   # accessibility setting and intentionally skips the live gait and sail.
@@ -116,6 +100,26 @@ restore_motion() {
   fi
   previous_animator_scale=
 }
+if [[ $mode == bloom || $mode == rot ]]; then
+  # Bloom exercises the fitted reversal. Keep Rot on the default
+  # reduced-motion path and preserve the guest setting on every exit.
+  if [[ $mode == bloom ]]; then enable_motion; fi
+  size 1040x850 160
+  # Disposable emulator only. Capture encoder support varies by image.
+  # Keep successful PNG witnesses mandatory even when MediaCodec is absent.
+  timeout 98s adb shell screenrecord --size 832x680 --bit-rate 2400000 --time-limit 90 /sdcard/ascension.mp4 >record.log 2>&1 &
+  recorder=$!
+  step ascend "nightAscend-$mode" NIGHT_ROUTE_PASS
+  step reopen "nightReopen-$mode" NIGHT_ROUTE_PASS
+  if wait "$recorder" && adb pull /sdcard/ascension.mp4 recording.tmp &&
+      grep -aq moov recording.tmp && grep -aq mdat recording.tmp; then
+    mv recording.tmp "ascension-$mode.mp4"
+  else
+    echo "Emulator video unavailable. Check the PNG sequence." >>record.log
+  fi
+  if [[ $mode == bloom ]]; then restore_motion; fi
+  exit 0
+fi
 if [[ $mode == flight ]]; then
   enable_motion
   size 540x1200 216
@@ -180,7 +184,14 @@ if [[ $mode == bells ]]; then
     echo "Guest recording unavailable. Check both Vulkan witnesses." >>record.log
   fi
   step fossil nightWhalefall 'WHL1_DRAW_PASS seed=142 skull=-10,44 lamp=-8,43 stage=2 siblings=unchanged'
+  grep -Fq 'SPORELIGHT_JNI_PASS seed=142 bellcap=-19,44 lamp=-18,43 moss=2 lumen=1 chop=8 replay=0 restore=1' fossil.log
+  grep -Fq 'SILKCUT_JNI_PASS seed=142 sword=13 reflect=58 window=5 riposte=90 recovery=9 hurt=2 stale=0 cold=1' fossil.log
+  grep -Fq 'LACEWING_JNI_PASS seed=142 donor=-19,44 receiver=-22,44 lanes=2 lamps=2 blocked=2 moss=2 lumen=1 replay=0 restore=1' fossil.log
   grep -Fq 'WHALEFALL_JNI_PASS seed=142 skull=-10,44 lamp=-8,43' fossil.log
+  step pan nightSiltbell 'SIL1_DRAW_PASS seed=38 bank=-131,1 stage=5 siblings=unchanged'
+  grep -Fq 'FORD_JNI_PASS seed=38' pan.log
+  grep -Fq 'SILTBELL_JNI_PASS seed=38 bank=-131,1' pan.log
+  step winged nightLacewing 'LACEWING_DRAW_PASS seed=142 hosts=-22,-19 lamp=-18,43 siblings=unchanged'
   restore_motion
   exit 0
 fi
@@ -222,6 +233,8 @@ if [[ $mode == classic ]]; then
   grep -Fq 'GLASSREEF_JNI_PASS seed=142 lamp=39,14 shelf=43,15 copper=1 moss=2 refill=0 cold=4' thumbs.log
   grep -Fq 'ANVIL_JNI_PASS seed=142 maul=16 stone=12,8,0 strike=105 east=1 west=1 recovery=20 gap=0 early=95 late=125 hp=100,98 reopen=2' thumbs.log
   grep -Fq 'BUCKLER_JNI_PASS seed=142 worn=33 guard=24 rest=48,36 hit=65 hp=98,100,100 riposte=90,1,0 hurt=138' thumbs.log
+  grep -Fq 'HIGHLINE_JNI_PASS seed=142 anchors=50,54 row=-3 paid=2 reel=2 payout=10 release=2 reopen=2 stale=0' thumbs.log
+  grep -Fq 'SHORTHAFT_JNI_PASS seed=142 side=10,-10 hit=40,20 recovery=10 bolts=0,30,42 hp=100,98 reopen=1' thumbs.log
   grep -Fq 'LONGPOINT_JNI_PASS seed=142 counter=65,0 hits=1 patrol=2,1 recovery=10 replay=0 misses=5 priority=1 reopen=1' thumbs.log
   grep -Fq 'BRINEGLASS_JNI_PASS seed=51 bank=384,8 cast=919 late=1129 deep=1189 moss=1 lumen=2 copper=2 stale=0 cold=2' thumbs.log
   grep -Fq 'NIGHTJAR_JNI_PASS seed=21 held=1 glide=1 reopen=1 steer=west fold=1 landing=1' thumbs.log

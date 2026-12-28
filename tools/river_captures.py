@@ -146,9 +146,24 @@ def collect(archive, root, mode):
             check_arcfall(picked["files/journey/arcfall.tsv"])
             if not any(name.endswith(".tsv") and b"SUN1_VISIBLE rect=" in data for name, data in picked.items()):
                 raise ValueError("Missing lit Hollow Sun pointer")
+            if not any(name.endswith(".tsv") and b"SPORELIGHT_VISIBLE seed=142 hosts=2 gillPixels=" in data and
+                       b"WHL1_VISIBLE rect=" in data for name,data in picked.items()):
+                raise ValueError("Missing living brackets beside the whale")
             if not any(name.endswith(".tsv") and b"WHL1_VISIBLE rect=" in data for name, data in picked.items()):
                 raise ValueError("Missing Whalefall cue")
-            for label, stage in (("nightHollowSun","hollow-sun"), ("nightBow","bow-return"),
+            if not any(name.endswith(".tsv") and (b"FORD_DRAW_PASS seed=38 stage=5 heroSlot=136" in data or
+                       b"FORD_DRAW_PASS seed=38 stage=5 heroSlot=137" in data) for name,data in picked.items()):
+                raise ValueError("Missing the wading pose in the opened pan")
+            if not any(name.endswith(".tsv") and b"FORD_WALK_PASS seed=38 first=" in data and
+                       b"FORD_DRAW_PASS seed=38 stage=5 heroSlot=" in data and b"SIL1_VISIBLE rect=" in data
+                       for name,data in picked.items()):
+                raise ValueError("Missing live stick movement at the wash")
+            if not any(name.endswith(".tsv") and b"SIL1_VISIBLE rect=" in data for name, data in picked.items()):
+                raise ValueError("Missing Siltbell gem")
+            if not any(name.endswith(".tsv") and b"LACEWING_VISIBLE " in data for name,data in picked.items()):
+                raise ValueError("Missing paired Lacewing captures")
+            for label, stage in (("nightLacewing","lacewing"), ("nightLacewing","lacewing-next"),
+                                 ("nightSiltbell","siltbell"), ("nightHollowSun","hollow-sun"), ("nightBow","bow-return"),
                                  ("nightWhalefall","whalefall")):
                 key = f"files/journey/{label}.json"
                 lumen = json.loads(picked[key])["renderer_backend"]["lumen"]

@@ -6,6 +6,8 @@ use eidolith::{genesis::Size, vesper_world::VesperWorld, worldforge::WorldKey};
 mod ember;
 #[path = "nightfall/reactions.rs"]
 mod reactions;
+#[path = "nightfall/spindle.rs"]
+mod spindle;
 
 fn act(w: &mut VesperWorld, page: i32, v: i32) -> bool {
     let p = w.roots_frame(page);

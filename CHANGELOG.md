@@ -1,5 +1,51 @@
 # Changelog
 
+## In development · [Lacewing 0.0.62](release/v0.0.62.md)
+
+- Carry a single lamp to two wild cave trees. A moth crosses the dry passage when both roots can share its light.
+- Read the donor’s direction in Grove. Prune the far tree before touching the near one to keep both harvests.
+- Open or close the flight path with construction. Each tree retains its own history in existing saves.
+
+### Included work · [Silkcut 0.0.61](release/v0.0.61.md)
+
+- Read a Wire Sword sweep through the Hero’s stance, the edge of the blade and the return of a hunter’s bolt.
+- Hear a successful blade reflection once, with a pulse when haptics are enabled. A tracking hint explains when to cut.
+- Follow a continuous route from a whale tooth and a cave tree to a workbench and your first counterattack.
+
+### Included work · [Highline 0.0.60](release/v0.0.60.md)
+
+- Read a grapple through the Hero’s hands, heels and knees. Twelve poses follow the actual length, slack and tension on the line.
+- Keep a continuous chain from anchor to glove as you swing, reel or lower yourself. Existing grapple inputs are unchanged.
+
+### Included work · [Sporelight 0.0.59](release/v0.0.59.md)
+
+- Light wild cave trees before the first axe cut. Prune their luminous shelves for moss and Lumen or keep the wood.
+- Find distinct crowns on deep clay, sand and crystal ledges. The Grove screen points to an open root beside the selected tree.
+- Keep a buried root’s history when building steps above it.
+
+### Included work · [Shorthaft 0.0.58](release/v0.0.58.md)
+
+- Stop a hunter’s windup with a close, precisely aimed Reed thrust. Six poses follow the existing recovery. A looser aim can hit and still leave the hunter free to shoot.
+
+### Included work · [Fordlight 0.0.57](release/v0.0.57.md)
+
+- Wade through a broken bank with high steps, small splashes and a shifting lantern. Jump clear and land on the dry bank without losing a stride.
+
+### Included work · [Siltbell 0.0.56](release/v0.0.56.md)
+
+- Turn a natural clay bank into a flint wash. Line the pan with stone and reclaim it to make a knife.
+- Follow the actual waterline and the curved jade spout on either side of the stream.
+
+### Included work · [Needle 0.0.55](release/v0.0.55.md)
+
+- Turn a parry into a narrow, faster three-bolt Bell Staff shot. Keep the normal fan at close range.
+- Hold the shield clear of the visor through the cast and check the origin of all three bolts before showing the jeweled knot.
+
+### Included work · [Spindle 0.0.54](release/v0.0.54.md)
+
+- Follow the Bell Staff’s gem through six new poses on a paid cast.
+- See a parried spell leave the Hero’s open hand, even when the reversal lands on its first tick.
+
 ## [Whalefall 0.0.53](release/v0.0.53.md)
 
 Stable [signed ARM64 release](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.53) with a verified direct update from Arcfall on Android 14.

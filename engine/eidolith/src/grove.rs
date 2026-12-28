@@ -10,6 +10,7 @@ use std::collections::BTreeMap;
 
 pub(crate) mod arbor;
 mod owl;
+mod sporelight;
 
 type Root = (i32, i32);
 const STUMP_WAIT: i64 = 20 * 60 * HZ;
@@ -324,6 +325,16 @@ impl VesperWorld {
         shade < suitability
     }
     fn proposed_stem(&self, x: i32, foot: i32) -> Option<(Root, Stem)> {
+        let (p, t) = self.natural_stem(x, foot)?;
+        self.roots
+            .grove
+            .stems
+            .range((x, p.1 - 3)..=(x, p.1 + 3))
+            .next()
+            .is_none()
+            .then_some((p, t))
+    }
+    fn natural_stem(&self, x: i32, foot: i32) -> Option<(Root, Stem)> {
         if !self.root_owner(x) {
             return None;
         }
@@ -364,13 +375,6 @@ impl VesperWorld {
             || !wood_ground(self.natural(x, y))
             || !self.bare(p, 4)
             || !self.deep_ledge(p, surface, shade)
-            || self
-                .roots
-                .grove
-                .stems
-                .range((x, y - 3)..=(x, y + 3))
-                .next()
-                .is_some()
         {
             return None;
         }
@@ -494,6 +498,7 @@ impl VesperWorld {
             });
             if let Some((p, t)) = found {
                 words.copy_from_slice(&self.grove_words(p, t));
+                words[6] |= self.sporelight(p, t);
             } else if let Some(sample) = self.verge_sample(x) {
                 words.copy_from_slice(&sample);
             }
@@ -650,7 +655,9 @@ impl VesperWorld {
                 if (root.0 - 1..=root.0 + 1).any(|col| self.stem_at(col).is_some()) {
                     continue;
                 }
-            } else if self.stem_at(root.0).is_some() {
+            } else if g.stems.contains_key(&destination) || self.stem_at(root.0).is_some() {
+                // A stair disappears when mined. Never let it overwrite a
+                // buried root and erase the tree's original depletion record.
                 continue;
             }
             if !replant {
@@ -752,13 +759,15 @@ impl VesperWorld {
                 && (g.stems.len() < CAP || g.stems.contains_key(&root))
             {
                 offer(124);
-                // Coppice only intact regrowth recorded by GRV1. A wild
-                // silhouette or half-cut trunk cannot be turned into bait.
+                // An intact, lamp-lit bracket is the only wild exception
+                // to tending an existing GRV1 shoot.
                 if self.terrain_version() >= crate::worldforge::watershed::COSMO_RIVER
                     && t.hp == t.limit()
-                    && g.stems.get(&root) == Some(&t)
                     && self.inventory[TILE_MOSS as usize]
                         <= crate::vesper_world::MAX_EDITS as i32 - 2
+                    && (g.stems.get(&root) == Some(&t)
+                        || (self.inventory[TILE_LUMEN as usize] < crate::vesper_world::MAX_EDITS as i32
+                            && self.sporelight(root, t) & sporelight::LIT != 0))
                 {
                     offer(131);
                 }
@@ -898,17 +907,25 @@ impl VesperWorld {
             }
             130 => self.roots.grove.wear = 8,
             131 => {
-                let g = &mut self.roots.grove;
-                if self.clock_ticks < g.next_bite {
+                if self.clock_ticks < self.roots.grove.next_bite {
                     return false;
                 }
-                let Some(stem) = g.stems.get_mut(&(p[15], p[16])) else {
+                // grove_frame revalidated reach, wear, light, space in
+                // GRV1 and both inventory stacks before this single cut.
+                let Some((root, mut stem)) = self.stem_at(p[15]) else {
                     return false;
                 };
+                if root != (p[15], p[16]) {
+                    return false;
+                }
                 stem.stage = SAPLING;
                 stem.hp = 0;
                 stem.yield_left = 0;
                 stem.due = self.clock_ticks.saturating_add(stem.grain().seconds * HZ);
+                let g = &mut self.roots.grove;
+                if g.stems.insert(root, stem).is_none() {
+                    self.inventory[TILE_LUMEN as usize] += 1;
+                }
                 g.wear -= 1;
                 g.next_bite = self.clock_ticks.saturating_add(12);
                 self.inventory[TILE_MOSS as usize] += 2;

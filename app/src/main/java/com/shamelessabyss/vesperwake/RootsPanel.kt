@@ -11,7 +11,8 @@ internal class RootsPanel(val page:Int,val p:IntArray,val forest:IntArray,val ge
     val riding:Boolean=false,val guarding:Int=0,val ward:Int=0,val guardRest:Int=0,
     val hooked:Boolean=false,val hookX:Int=0,val hookY:Int=0,val hasStag:Boolean=false,
     val focusWord:Int=0,val castX:Int=0,val castY:Int=0,val castWord:Int=0,val cord:IntArray?=null,
-    val blight:IntArray?=null,val crouched:Boolean=false,val siteHint:Int=0,val deckRows:LongArray?=null){
+    val blight:IntArray?=null,val crouched:Boolean=false,val siteHint:Int=0,val deckRows:LongArray?=null,val ford:Fordlight?=null){
+    internal val spore=Sporelight.host(page,p,forest)
     val skillKind get()=(focusWord ushr 8) and 15
     val skillReady get()=focusWord and 4096!=0
     val skillName get()=when(skillKind){
@@ -89,7 +90,7 @@ internal class RootsPanel(val page:Int,val p:IntArray,val forest:IntArray,val ge
     private fun quote(item:String,delta:Int)=item+" "+(if(delta>0)"+" else "")+delta+"C = "+(copper+delta)
     fun label(side:Int)=if(navigation(side)==16)"Camp" else if(navigation(side)==18)"Loft" else if(side in 10 until 10+tabCount) tabs[side-10] else when(verb(side)){
         120->"Branch";121->"Bark cord";122->"Flake";123->"Make axe";124->"Chop"
-        125->"Take logs";126->"Plant";127->"Hone 1W";128->"Brace 3W";129->"Stair 2W";130->"Reset edge";131->"Prune +2 moss"
+        125->"Take logs";126->"Plant";127->"Hone 1W";128->"Brace 3W";129->"Stair 2W";130->"Reset edge";131->if(Sporelight.lit(spore))"Prune +Lumen" else "Prune +2 moss"
         132->"Stow 1W";133->"Take 1W";134->"Stow "+p[17]+"W";135->"Take "+p[18]+"W"
         144->"Dig down";145->"Footway";146->"Cut plug";147->"Brace 1W";148->"Unbrace"
         149->"Dig free";150->"Wall 1W";151->"Lift wall";152->"Pour sand";153->"Step up";154->"Fit lamp"
@@ -228,6 +229,7 @@ internal class RootsPanel(val page:Int,val p:IntArray,val forest:IntArray,val ge
         dead->"A cave-in took your pack. Your axe is safe."
         page==1 && p[9]==0->"Choose each material, then bind the axe"
         page==1 && p[17]==1->"Stand clear while it grows, then prune for bait"
+        page==1 && spore!=0->Sporelight.hint(spore,p)
         page==1 && (3..6).any { p[it]==131 }->"Prune for moss and leave a living shoot"
         page==1 && (3..6).any { p[it]==126 }->"Plant a seed, then prune the grown tree for bait"
         page==1 && (3..6).any { p[it]==124 }->"Chop or aim at the trunk with Smart Cursor"

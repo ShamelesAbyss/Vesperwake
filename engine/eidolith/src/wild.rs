@@ -562,7 +562,11 @@ impl VesperWorld {
                 } else {
                     self.trees_frame(dx)
                 };
-                if !matches!(tree[2], 2 | 3) || (tree[0], tree[1]) != v.root || tree[6] != v.variant
+                // Resident grove strips also carry the live state of cave
+                // brackets. Lighting one never changes a perch's identity.
+                if !matches!(tree[2], 2 | 3)
+                    || (tree[0], tree[1]) != v.root
+                    || (tree[6] & 0xffff) != v.variant
                 {
                     return;
                 }

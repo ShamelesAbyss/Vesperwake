@@ -62,6 +62,11 @@ internal class ArsenalClip(val first:Int,val count:Int,val contact:Int,private v
 }
 
 internal object ArsenalArt {
+    // The first image is contact. Fold the staff back over the palm,
+    // using the shaft center at the wrist row of each cropped Foundry cel.
+    private val staffFrame=intArrayOf(11,14,16,18,20,21)
+    private val staffGrip=intArrayOf(8,9,10,12,13,13)
+
     fun hand(worn:Int):ArsenalClip?=when {
         worn.hasKit(1)->ArsenalFrames.pose1
         worn.hasKit(13)->ArsenalFrames.pose13
@@ -75,21 +80,48 @@ internal object ArsenalArt {
         hand(worn)?.paint(pixels)
     }
 
+    // Two-handed Reed. Keep the stowed buckler behind the rear glove
+    // and outside the swinging lantern, even at deepest compression.
+    fun pack(b:LumenQuadBatch,x:Float,y:Float,scale:Float,left:Boolean) {
+        val grip=x+scale*(if(left)6 else -19)
+        b.rect(grip,y-6*scale,grip+13*scale,y-scale,0xff211934.toInt(),LumenQuadBatch.FLAG_CRITICAL)
+        b.rect(grip,y-5*scale,grip+13*scale,y-3*scale,0xffba754e.toInt(),LumenQuadBatch.FLAG_CRITICAL)
+        if(b.artReady)place(b,x,y-4*scale,scale,left,ArsenalFrames.pose6.first,-8)
+        else kitBlocks(1 shl 5,false) { l,t,w,h,c ->
+            val a=x+scale*(if(left)8-l-w else l-8)
+            val d=y+scale*(t-4)
+            b.rect(a,d,a+w*scale,d+h*scale,c,LumenQuadBatch.FLAG_CRITICAL)
+        }
+    }
+
     fun draw(b:LumenQuadBatch,s:RootsPanel,x:Float,y:Float,scale:Float,left:Boolean,
-             wild:IntArray?,animate:Boolean,fieldRecovery:Int=0,handX:Int=0,weaponDrop:Int=0,shieldFollow:Boolean=false) {
+             wild:IntArray?,animate:Boolean,fieldRecovery:Int=0,handX:Int=0,weaponDrop:Int=0,
+             shieldFollow:Boolean=false,channel:Int=-1) {
         val weapon=hand(s.worn)
         val raised=s.guarding in 1..24
+        val casting=animate && channel in 6..11 && weapon===ArsenalFrames.pose28
         var front=-1
         if(s.worn.hasKit(6)) {
             val shield=ArsenalFrames.pose6
             val pose=if(animate && raised) shield.frame(24-s.guarding,7) else shield.first
             // Carry a braced shield outside the shaft. Keep the stowed one behind it.
-            if(raised && shieldFollow && weapon!=null) front=pose
+            if(casting) {
+                // Keep the rim clear of the eyes as the elbow rises.
+                // At rest the shield stays on the back, not on the grip.
+                val body=TrailPose.entries[TrailPose.CHANNEL_0.ordinal+channel-6]
+                if(raised)place(b,x,y,scale,left,pose,29+handX)
+                else place(b,x,y+(body.chest-body.handY)*scale,scale,left,pose,-2)
+            } else if(raised && shieldFollow && weapon!=null) front=pose
             else place(b,x,y,scale,left,pose,if(raised && shieldFollow) 26+handX else if(raised) 24 else 0)
         }
         if(weapon==null)return
         var pose=weapon.first
-        if(animate && fieldRecovery in 1..20 && wild!=null && wild.size==28 &&
+        var grip=handX
+        if(casting) {
+            val phase=channel-6
+            pose=weapon.first+staffFrame[phase]
+            grip+=11-staffGrip[phase]
+        } else if(animate && fieldRecovery in 1..20 && wild!=null && wild.size==28 &&
             wild[0]==0x574c4431 && wild[14]==0) {
             // Field action has already resolved on Rust's tick. Start at
             // contact, then return the actual weapon as recovery expires.
@@ -106,7 +138,7 @@ internal object ArsenalArt {
                 pose=weapon.frame(25-flash,6)
             }
         }
-        place(b,x,y+scale*weaponDrop,scale,left,pose,handX)
+        place(b,x,y+scale*weaponDrop,scale,left,pose,grip)
         if(front>=0)place(b,x,y,scale,left,front,26+handX)
     }
 
