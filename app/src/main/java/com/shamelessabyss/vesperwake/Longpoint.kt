@@ -52,6 +52,13 @@ internal class Longpoint private constructor(
     fun current(sid:Long,tick:Long,epoch:Long,f:LeviathanScene?)=session==sid &&
         terrain==epoch && tick>=start && tick-start<10 && f?.contacts==contacts && f.recovery in 1..10
 
+    // A planted counter can answer a hunter behind the last travel direction.
+    // The contact is quantized in 1/64 tiles. Preserve facing on a vertical hit.
+    fun facing(heroX:Double,fallback:Boolean):Boolean {
+        val dx=(target ?: return fallback).x-heroX
+        return if(!dx.isFinite() || abs(dx)<=1.0/64)fallback else dx<0
+    }
+
     /** A pearl impact and four copper barbs shrink on the Rust cooldown.
      * Draw at the old contact, never at an extrapolated lock position. */
     fun mark(batch:LumenQuadBatch,mx:Float,my:Float,cx:Double,cy:Double,u:Float,remaining:Int) {

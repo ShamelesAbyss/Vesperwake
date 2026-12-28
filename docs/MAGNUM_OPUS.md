@@ -1,5 +1,21 @@
 # Magnum Opus · field journal
 
+## 28 December · How the moth earns your trust
+
+[Field routes](../release/v0.0.47.md) · [Kilnwing qualification](https://github.com/ShamelesAbyss/Vesperwake/pull/254) · [Development branch](https://github.com/ShamelesAbyss/Vesperwake/tree/astra/magnum-opus-brineglass)
+
+![The guide moth in darkness, lamplight and the presence of workable ore](horizon/chandelier.png)
+
+It was tempting to have a moth point at the richest vein. The useful clue is the one you can act on. On Tiny 142, three copper cuts pay for the tool that reveals iron. A stone refill, the wrong tool or a blocked ray keeps the sparks dark. A second route offers two copper at a lit Dreadtide wreck. Giving up the early catch is a real decision.
+
+![The Brineglass crab on the salvage line](horizon/brineglass.png)
+
+![The fitted spear counter with two wardrobes](horizon/longpoint.png)
+
+The spear now reaches a little farther only after a parry. An early look showed the shaft grazing the chin during contact. Lowering the horizontal grip by three pixels preserved the buckler and upright pose. A retreat exposed a second problem. The rightward counter inherited the last leftward step. The Hero now turns to the struck hunter on confirmed contact. The host checked 48 draws, both directions and both wardrobes. A native replay of that retreat confirmed the direction, pose and 14 impact quads. The three plates here are native and fitted sprite studies. The chapel, counter and deep haul passed desktop JNI. Android qualification for these remains open.
+
+Kilnwing separately passed its Android 15 flight journey. In the compact return the Hero went from an idle glance through steps 19 and 20, then drew breath in pose 14. The paid tower flight landed on stone and reopened above the hearth without changing the other two expeditions.
+
 ## 28 December · Two frames without a footprint
 
 [Play Swoop](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.45) · [Kilnwing branch](https://github.com/ShamelesAbyss/Vesperwake/tree/astra/magnum-opus-kilnwing) · [Frame sheet](horizon/stride.png)
@@ -10,7 +26,7 @@ The first run looked like hurried walking. The trailing boot kept brushing the g
 
 All 36 new poses are distinct. The host checks covered both facings, both gear paths, reduced motion and the original sheet. The heaviest outfit used 62 of 64 quads. The Android route now asks for two distinct walking poses between rests, a slow fall and an open sail over a player-built wall. The touch route and signed upgrade are still in qualification.
 
-On a separate [Brineglass branch](https://github.com/ShamelesAbyss/Vesperwake/tree/astra/magnum-opus-brineglass), a light under a dry roof draws a miner’s moth toward exposed ore. On Tiny 142, the first three copper cuts paid for a pick. Moving the lamp then exposed iron. These are host results. The next check is the lit chapel, where the moth must stay away because there is no workable vein.
+On a separate [Brineglass branch](https://github.com/ShamelesAbyss/Vesperwake/tree/astra/magnum-opus-brineglass), a light under a dry roof draws a miner’s moth toward exposed ore. On Tiny 142, the first three copper cuts paid for a pick. Moving the lamp then exposed iron. These are host results. The next check is the lit chapel, where the moth should hover without pointing because there is no workable vein.
 
 ## 28 December · A firebird you can build
 
@@ -23,6 +39,12 @@ Swoop’s [Android 15 flight](https://github.com/ShamelesAbyss/Vesperwake/action
 The first wall taught us to start on the lamp. From the far side of the site, the sixth stone can sit beyond the reach of a hand. The Journal now links the stone press and Market. A bell from the landing side helps when your thumb hides the turning arrow. No new flight input, save record or separate physics system is needed.
 
 The first desktop JNI run earned the materials, built the tower at 37 on Tiny 21 and reopened on the parapet at 38. The expanded Rust tests cover both directions, staggered walls up to six stones, a seventh stone that closes the flue, blocked landings, loss of the roost and reclamation. MSVC exercised 3,840 firebird draws with a peak of 64 quads. The six-panel strip is a native host render. Both control tests passed on the Android 14 host. Next comes a third disposable River slot to fly the tower on Android and compare both neighboring saves after a display change.
+
+## Swoop is live · [0.0.45](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.45)
+
+[Download and routes](../release/v0.0.45.md) · [Source](https://github.com/ShamelesAbyss/Vesperwake/commit/2266f1141f08f1572b486460ca282f6fa9e9d2da) · [Signed upgrade](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52280203823) · [Android flight](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52275382129)
+
+The public APK and Drive copy matched the protected package. The signed upgrade checked 37 stages. Separate populated desktop saves retained the Moonfir discovery, lamp, planted fir and spear. The next [Kilnwing branch](https://github.com/ShamelesAbyss/Vesperwake/tree/astra/magnum-opus-kilnwing) carries those saves into a player-built wind column. Its firebird, paid construction and timing checks passed on the host. The new touch flight and third-slot restart still need Android qualification.
 
 ## Swoop · candidate [0.0.45](../release/v0.0.45.md)
 

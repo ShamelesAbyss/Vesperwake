@@ -58,6 +58,12 @@ internal object TrailPoseChecks {
         val ready=witness(65,0,2)
         val impact=witness(0,10,3,false)
         val paid=checkNotNull(Longpoint.paid(11,108,4,ready,impact))
+        check(!paid.facing(50.0,true) && paid.facing(60.0,false))
+        for(last in listOf(true,false)) {
+            check(paid.facing(3538.0/64,last)==last)
+            check(paid.facing(Double.NaN,last)==last)
+            check(checkNotNull(Longpoint.paid(11,108,4,ready,witness(0,10,4,false))).facing(50.0,last)==last)
+        }
         check(Longpoint.paid(11,108,4,ready,witness(65,10,2))==null)
         check(Longpoint.paid(11,108,4,ready,witness(0,10,2))==null)
         check(Longpoint.paid(11,108,4,ready,witness(0,10,3,parries=3))==null)

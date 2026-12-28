@@ -6161,7 +6161,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 val pose=work?.pose(p.clockTicks) ?: HeroStride.layer(strike,kit,p.grounded,p.progress>0,
                     p.x-p.x0,p.gaitPhase,t.toDouble(),p.clockTicks,canAnimateField,
                     p.flight==SurveyorFlight.Pose.LAND,p.road?.nightjar)
-                val faceLeft=work?.left ?: pose.facesLeft(playerFacesLeft,p.leviathan)
+                val faceLeft=work?.left ?: if(pose.spear && sceneMatchesRaster && p.spearHit!=null)
+                    p.spearHit.facing(p.x,playerFacesLeft) else pose.facesLeft(playerFacesLeft,p.leviathan)
                 val sFrame=SurveyorAnimation.frame(
                     p.clockTicks,p.x!=p.x0,!p.grounded,p.progress>0 && mode==Tile.AIR,
                     canAnimateField,SurveyorAnimation.flightForContext(p.flight,motionContextCurrent),p.landingAge)
