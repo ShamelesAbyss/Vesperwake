@@ -1,0 +1,282 @@
+// SPDX-License-Identifier: Apache-2.0
+package com.shamelessabyss.vesperwake
+
+import android.app.Instrumentation
+import android.graphics.Bitmap
+import android.graphics.Rect
+import android.os.Build
+import android.os.SystemClock
+import android.view.View
+import android.widget.Button
+import com.shamelessabyss.vesperwake.core.Sandbox
+import com.shamelessabyss.vesperwake.core.SlotDirectory
+import com.shamelessabyss.vesperwake.core.Tile
+import com.shamelessabyss.vesperwake.core.WorldCreationStatus
+import com.shamelessabyss.vesperwake.core.WorldSlot
+import com.shamelessabyss.vesperwake.core.WorldSlots
+import java.io.DataInputStream
+import java.io.File
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
+import kotlin.math.abs
+
+/** Disposable River guest only. JNI earns both checkpoints. From the chapel
+ * or roost onward, use the focused window, live cues and presented Vulkan poses. */
+internal class NightFlight(private val test: Instrumentation, private val nightjar: Boolean) {
+    private val context = test.targetContext
+    private val folder = File(context.filesDir, "journey")
+    private val name = if (nightjar) "nightjar" else "reliquary"
+    private val log = File(folder, "$name.tsv")
+    private val pose = AtomicReference<DrawnPrisma>()
+    private val slot = if (nightjar) WorldSlot.TWO else WorldSlot.ONE
+    private val seed = if (nightjar) 21L else 142L
+    private var sibling: ByteArray? = null
+    private lateinit var initial: Sandbox
+    private val directory = SlotDirectory(context.filesDir.toPath())
+    private val prefs = expeditionPreferences(context)
+    private val ui = test.uiAutomation
+    private val area = Rect()
+    private val hit = Rect()
+    private var radius = 0f
+    private lateinit var jump: Button
+
+    private fun report(event: String) {
+        val p = pose.get()
+        log.appendText("${SystemClock.uptimeMillis()}\t${p?.tick}\t${p?.x}\t${p?.y}\t${p?.lumen}\t$event\n")
+    }
+
+    private fun verifySlot(landing: Boolean): Sandbox {
+        check(prefs.getString("active", null) == slot.name)
+        val files = directory.files(slot)
+        val opening = WorldSlots.inspect(slot, files)
+        val world = checkNotNull(opening.world)
+        val bytes = checkNotNull(files.primary.bytes)
+        val binding = HeroIdentity.binding(DataInputStream(bytes.inputStream()))
+        check(opening.mayAutosave && world.usesContinentalGenerator && world.seed == seed)
+        val id = if (nightjar) "21212121-2121-2121-2121-212121212121" else "23232323-2323-2323-2323-232323232323"
+        check(binding == "continental/${world.savedTerrainProfile}/$id/$seed/0")
+        if (nightjar) {
+            check(world.tile(-20, -13) == Tile.LUMEN && abs(world.y + .72 + 9) < .085)
+            check(if (landing) world.x in -24.0..-22.0 else abs(world.x + 21.5) < .05)
+            return world
+        }
+        check(world.count(Tile.LUMEN) == 4)
+        for (x in listOf(299, 303)) {
+            check(world.tile(x, 49) == Tile.STONE && world.tile(x, 73) == Tile.LUMEN)
+        }
+        check(world.x.toInt() == if (landing) 302 else 301)
+        check(abs(world.y + .72 - (if (landing) 6 else 76)) < .085)
+        return world
+    }
+
+    /** Runs before launching MainActivity. A cold leg can only open this
+     * scenario's verified save. It cannot create or replace a checkpoint. */
+    fun prepare(cold: Boolean): String {
+        check(BuildConfig.DEBUG && BuildConfig.RIVER_REPORT && BuildConfig.NIGHTFALL &&
+            context.packageName == "com.shamelessabyss.vesperwake.qa.river")
+        if (nightjar) {
+            val first = File(folder, "reliquary.tsv")
+            check(first.isFile && first.readText().contains("reopened east lip"))
+            sibling = checkNotNull(directory.files(WorldSlot.ONE).primary.bytes)
+            check(directory.open(WorldSlot.ONE).let { it.mayAutosave && it.seed == 142L })
+        }
+        if (cold) {
+            check(log.isFile && log.readText().contains("manual save verified"))
+            initial = verifySlot(true)
+            return ""
+        }
+        val previous = if (nightjar) WorldSlot.ONE else null
+        check(prefs.getString("active", null) == previous?.name && !log.exists() &&
+            directory.slots().all { it == previous || directory.files(it).vacant }) {
+            "$name requires a disposable River installation and vacant ${slot.displayName}"
+        }
+        lateinit var checkpoint: ByteArray
+        val native = if (nightjar) HighboughJourney.nightjar(test) { checkpoint = it }
+            else TwinLampJourney.verifyReliquary(test) { checkpoint = it }
+        WorldLane.worker.submit {
+            val result = directory.createContinentalWithReceipt(slot, checkpoint)
+            check(result.status == WorldCreationStatus.CREATED)
+            check(prefs.edit().putString("active", slot.name).commit())
+        }.get(10, TimeUnit.SECONDS)
+        initial = verifySlot(false)
+        folder.mkdirs()
+        log.writeText("uptime_ms\ttick\tx\ty\tlumen\tevent\n")
+        report(if (nightjar) "JNI checkpoint seed=21 planted=-19 floor=-9"
+            else "JNI checkpoint seed=142 stone=2 lamps=2 floor=76")
+        return native
+    }
+
+    private fun image(stage: String, bitmap: Bitmap = checkNotNull(ui.takeScreenshot())) {
+        try {
+            File(folder, "$name-$stage.png").outputStream().use {
+                check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it))
+            }
+        } finally { bitmap.recycle() }
+    }
+
+    private fun await(stage: String, matches: (DrawnPrisma) -> Boolean): DrawnPrisma {
+        val deadline = SystemClock.uptimeMillis() + 15_000
+        do {
+            val p = pose.get()
+            if (p != null && matches(p)) return p
+            SystemClock.sleep(8)
+        } while (SystemClock.uptimeMillis() < deadline)
+        val p = pose.get()
+        error("Timed out waiting for $stage at tick ${p?.tick}, position ${p?.x},${p?.y}")
+    }
+
+    private fun cue(expected: ReliquaryCue): Boolean {
+        var ready = false
+        test.runOnMainSync {
+            val spoken = expected.spoken.takeIf { expected.button }
+            ready = jump.isShown && jump.isEnabled && jump.hasWindowFocus() &&
+                jump.contentDescription.toString() == "Jump" && jump.tooltipText?.toString() == (spoken ?: "Jump") &&
+                (Build.VERSION.SDK_INT < 30 || jump.stateDescription?.toString() == spoken)
+        }
+        return ready
+    }
+
+    private fun touch() = GenesisSmoke.TouchSession { ui.injectInputEvent(it, false) }
+
+    private fun tapJump() {
+        touch().use {
+            it.down(9, hit.exactCenterX(), hit.exactCenterY())
+            it.up(9)
+        }
+    }
+
+    private fun steer(strength: Float, ready: (DrawnPrisma) -> Boolean, reached: (DrawnPrisma) -> Boolean) {
+        val x = area.left + area.width() * .19f
+        val y = area.top + area.height() * .80f
+        touch().use { fingers ->
+            fingers.down(2, x, y)
+            await("steering window", ready)
+            fingers.move(2 to (x + radius * strength to y))
+            await("sideways displacement", reached)
+            fingers.up(2)
+        }
+    }
+
+    private fun climb(start: DrawnPrisma, cold: Boolean): DrawnPrisma {
+        fun landed(p: DrawnPrisma) = p.grounded && p.x.toInt() == 302 && abs(p.y + .72 - 6) < .085
+        if (cold) {
+            check(landed(start))
+            await("ordinary Jump on reopening") { landed(it) && cue(ReliquaryCue.NONE) }
+            image("reopened")
+            report("reopened east lip")
+            return start
+        }
+        check(abs(start.x - 301.5) < .05 && abs(start.y + .72 - 76) < .085)
+        await("Lift") { it.grounded && cue(ReliquaryCue.LIFT) }
+        image("lift")
+        report("Lift / tap Jump")
+        tapJump()
+        await("rising with Brake") { !it.grounded && it.y < 59 && cue(ReliquaryCue.BRAKE) }
+        // Defer PNG encoding until both hands are free.
+        val frames = linkedMapOf<String, Bitmap>()
+        try {
+            frames["brake"] = checkNotNull(ui.takeScreenshot())
+            report("Brake / tap Jump")
+            tapJump()
+            val stopped = await("braked in air") { !it.grounded && cue(ReliquaryCue.LIFT) }
+            val falling = await("fall after brake") { !it.grounded && it.y > stopped.y + .1 }
+            check(falling.y < 70)
+            frames["resume"] = checkNotNull(ui.takeScreenshot())
+            report("Lift in air / tap Jump")
+            tapJump()
+            await("resumed with Brake") { !it.grounded && it.y < stopped.y - 2 && cue(ReliquaryCue.BRAKE) }
+            report("climbing again")
+            // Only steer in the final narrow bore. The wall keeps us in
+            // the shaft until the actor's feet clear the surface.
+            steer(.58f, { it.y < 9 && !it.grounded }, { it.x >= 302.34 })
+            val end = await("east landing") { landed(it) && cue(ReliquaryCue.NONE) }
+            for ((stage, bitmap) in frames) image(stage, bitmap)
+            return end
+        } finally {
+            for (bitmap in frames.values) if (!bitmap.isRecycled) bitmap.recycle()
+        }
+    }
+
+    private fun glide(start: DrawnPrisma, cold: Boolean): DrawnPrisma {
+        await("ordinary Jump on Moonfir soil") { it.grounded && cue(ReliquaryCue.NONE) }
+        image(if (cold) "reopened" else "roost")
+        report("grounded / tap Jump")
+        tapJump()
+        // A new edge needs a release tick. Never spend the brief unassisted
+        // jump taking or compressing a screenshot.
+        val rising = await("Glide offered") {
+            !it.grounded && it.y < start.y - .5 && cue(ReliquaryCue.GLIDE)
+        }
+        tapJump()
+        val open = await("Fold offered") { !it.grounded && cue(ReliquaryCue.FOLD) }
+        report("Glide at ${rising.tick} / second tap / Fold at ${open.tick}")
+        if (!cold) {
+            steer(-.50f, { !it.grounded }, { it.x <= start.x - .66 && !it.grounded })
+            report("steered west in flight")
+        }
+        // By now an ordinary jump would have landed. Measure the vertical
+        // speed over separate presented ticks while the Fold cue is live.
+        val first = await("slow fall") {
+            it.tick >= rising.tick + 32 && !it.grounded && it.y < start.y - .65 && cue(ReliquaryCue.FOLD)
+        }
+        val next = await("continued slow fall") {
+            it.tick >= first.tick + 6 && !it.grounded && cue(ReliquaryCue.FOLD)
+        }
+        val rate = (next.y - first.y) / (next.tick - first.tick)
+        check(rate > 0 && rate <= .043001) { "Nightjar fall was $rate tiles/tick" }
+        image(if (cold) "return-flight" else "flight")
+        report("Fold held from ${first.tick} to ${next.tick} fall=$rate")
+        val end = await("Moonfir landing") { it.grounded && cue(ReliquaryCue.NONE) }
+        check(abs(end.y + .72 + 9) < .085)
+        check(if (cold) abs(end.x - start.x) < .05 else end.x in -24.0..-22.0)
+        return end
+    }
+
+    fun run(field: View, floor: View, button: Button, cold: Boolean, save: () -> Unit) {
+        jump = button
+        test.runOnMainSync {
+            fun bounds(v: View): Rect {
+                val pos = IntArray(2)
+                check(v.isShown && v.hasWindowFocus() && v.isEnabled)
+                v.getLocationOnScreen(pos)
+                return Rect(pos[0], pos[1], pos[0] + v.width, pos[1] + v.height)
+            }
+            area.set(bounds(field))
+            area.bottom = bounds(floor).top
+            hit.set(bounds(jump))
+            val profile = ControlStore(context).read()
+            check(!profile.mirrored && !profile.fixed && !area.isEmpty && !hit.isEmpty)
+            radius = minOf(profile.sizeDp * field.resources.displayMetrics.density,
+                area.width() * .14f, area.height() * .17f)
+            field.setTag(R.id.vesper_prisma_proof, pose)
+        }
+        try {
+            val start = await("grounded Tiny $seed") { it.grounded }
+            check(start.nativeSeed == seed && start.lumen == initial.count(Tile.LUMEN))
+            check(abs(start.x - initial.x) < .05 && abs(start.y - initial.y) < .085)
+            report("field=$area jump=$hit cold=$cold")
+            val end = if (nightjar) glide(start, cold) else climb(start, cold)
+            check(start.stone == end.stone && start.lumen == end.lumen &&
+                start.earth == end.earth && start.moss == end.moss)
+            report("landing, unchanged stock")
+            if (!cold) {
+                image("landing")
+                save()
+                val saved = verifySlot(true)
+                check(abs(saved.x - end.x) < .05 && saved.count(Tile.LUMEN) == end.lumen)
+                report("manual save verified")
+                image("saved")
+            }
+            sibling?.let {
+                check(it.contentEquals(directory.files(WorldSlot.ONE).primary.bytes))
+                report("slot one unchanged")
+            }
+        } catch (failure: Throwable) {
+            report("failed $failure")
+            runCatching { image("failure") }
+            throw failure
+        } finally {
+            test.runOnMainSync { field.setTag(R.id.vesper_prisma_proof, null) }
+        }
+    }
+}

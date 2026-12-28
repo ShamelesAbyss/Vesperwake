@@ -21,7 +21,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        api: [35, 37, 'slim', 'upgrade', 'outpost', 'watershed', 'reeds', 'horizon', 'overdrive', 'pool', 'lodge', 'classic', 'bloom', 'rot', 'supper', 'aurora', 'salvage', 'bells']
+        api: [35, 37, 'slim', 'upgrade', 'outpost', 'watershed', 'reeds', 'horizon', 'overdrive', 'pool', 'lodge', 'classic', 'bloom', 'rot', 'supper', 'aurora', 'salvage', 'bells', 'flight']
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -36,6 +36,11 @@ jobs:
           gradle-version: '8.11.1'
       - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd
       - run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+      - name: Exercise the Nightjar command stream on the host
+        if: matrix.api == 'flight'
+        run: |
+          g++ -std=c++17 -O2 -Wall -Wextra -Werror -pedantic -Iapp/src/main/cpp tests/eidolith_nightjar.cpp -o "$RUNNER_TEMP/nightjar"
+          "$RUNNER_TEMP/nightjar"
       - run: bash tools/build_debug_eidolith.sh
         env:
           HORIZON_COMPARISON: ${{ matrix.api == 'horizon' }}
@@ -65,7 +70,7 @@ jobs:
         if: matrix.api == 37 || matrix.api == 'slim'
         run: bash tools/river_display37.sh ${{ matrix.api }}
       - uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
-        if: matrix.api == 35 || matrix.api == 'upgrade' || matrix.api == 'outpost' || matrix.api == 'watershed' || matrix.api == 'reeds' || matrix.api == 'horizon' || matrix.api == 'overdrive' || matrix.api == 'pool' || matrix.api == 'lodge' || matrix.api == 'classic' || matrix.api == 'bloom' || matrix.api == 'rot' || matrix.api == 'supper' || matrix.api == 'aurora' || matrix.api == 'salvage' || matrix.api == 'bells'
+        if: matrix.api == 35 || matrix.api == 'upgrade' || matrix.api == 'outpost' || matrix.api == 'watershed' || matrix.api == 'reeds' || matrix.api == 'horizon' || matrix.api == 'overdrive' || matrix.api == 'pool' || matrix.api == 'lodge' || matrix.api == 'classic' || matrix.api == 'bloom' || matrix.api == 'rot' || matrix.api == 'supper' || matrix.api == 'aurora' || matrix.api == 'salvage' || matrix.api == 'bells' || matrix.api == 'flight'
         with:
           api-level: 35
           target: default

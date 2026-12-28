@@ -1515,7 +1515,7 @@ class GenesisSmoke : Instrumentation() {
         checkpoint("recovered-copy-exact-source-held-and-not-self-activated")
     }
 
-    private class TouchSession(private val send:(MotionEvent)->Boolean):AutoCloseable {
+    internal class TouchSession(private val send:(MotionEvent)->Boolean):AutoCloseable {
         private data class Pointer(val id:Int,val x:Float,val y:Float)
         private val ordered=ArrayList<Pointer>(4)
         private var started=0L
@@ -4189,6 +4189,39 @@ class GenesisSmoke : Instrumentation() {
                 check(org.json.JSONObject(report).getBoolean("scene_atlas_uploaded"))
                 File(targetContext.filesDir,"journey/$scenario.json").writeText(report)
                 result.putString("stream","\nNIGHT_ROUTE_PASS\n")
+                finish(Activity.RESULT_OK,result); return
+            }
+            if(scenario in setOf("nightReliquary","nightReliquaryReturn","nightNightjar","nightNightjarReturn")) {
+                val cold=scenario.endsWith("Return")
+                val nightjar=scenario.startsWith("nightNightjar")
+                val route=NightFlight(this,nightjar)
+                val native=route.prepare(cold)
+                launchFieldFixture()
+                waitForStableDock()
+                val field=descriptiveView("Vesperwake world")
+                route.run(field,inputFloor(),descriptiveView("Jump") as Button,cold) {
+                    touch("Pause")
+                    target("Resume expedition")
+                    val action=checkNotNull(find("Save",exact=true))
+                    val bounds=Rect()
+                    action.getBoundsInScreen(bounds)
+                    check(action.isVisibleToUser && action.isEnabled && !bounds.isEmpty)
+                    pointTap(PointF(bounds.exactCenterX(),bounds.exactCenterY()))
+                    target("Saved and verified.")
+                }
+                var report=""
+                runOnMainSync { report=(resumed as MainActivity).buildEidolithDiagnosticsJson() }
+                val backend=org.json.JSONObject(report).getJSONObject("renderer_backend").getJSONObject("lumen")
+                check(backend.getBoolean("proven_direct_vulkan") && backend.getLong("dropped_critical_quads")==0L)
+                File(targetContext.filesDir,"journey/$scenario.json").writeText(report)
+                val receipt=if(nightjar) {
+                    val code=if(cold)"NIGHTJAR_RETURN_PASS" else "NIGHTJAR_FLIGHT_PASS"
+                    "$code seed=21 glide=1 landing=1 slot_one_unchanged=1"
+                } else {
+                    val code=if(cold)"NIGHT_RELIQUARY_RETURN_PASS" else "NIGHT_RELIQUARY_PASS"
+                    "$code seed=142 landing=302,6 lumen=4"
+                }
+                result.putString("stream","\n$native\n$receipt\n")
                 finish(Activity.RESULT_OK,result); return
             }
             if(scenario=="nightBells" || scenario=="nightBellReturn") {

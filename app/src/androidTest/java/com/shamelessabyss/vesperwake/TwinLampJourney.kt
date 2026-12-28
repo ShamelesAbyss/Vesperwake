@@ -14,9 +14,9 @@ internal object TwinLampJourney {
     private const val RIDE=1 shl 12
 
     fun verify(runner:Instrumentation)=journey(runner,false)
-    fun verifyReliquary(runner:Instrumentation)=journey(runner,true)
+    fun verifyReliquary(runner:Instrumentation,chapel:((ByteArray)->Unit)?=null)=journey(runner,true,chapel)
 
-    private fun journey(runner:Instrumentation,reliquary:Boolean):String {
+    private fun journey(runner:Instrumentation,reliquary:Boolean,chapel:((ByteArray)->Unit)?=null):String {
         var rt=EidolithNativeRuntime()
         try {
             check(rt.start())
@@ -144,6 +144,7 @@ internal object TwinLampJourney {
                 val stock=inv.copyOf()
                 val terrain=meta[1]
                 check(winding()==idle && abs(pose[0]-301.5)<.05)
+                val paid=checkNotNull(rt.worldEncode())
                 step(jump=true)
                 repeat(12){step()}
                 check(winding()==driven && abs(pose[2]+.30)<1e-6)
@@ -173,7 +174,39 @@ internal object TwinLampJourney {
                 reopen()
                 check(rt.worldReadSnapshot(pose,inv,meta)==0 && pose[0]==x && pose[1]==y)
                 check(winding()==idle && inv.contentEquals(stock))
-                return "RELIQUARY_JNI_PASS seed=142 floors=52,76 stone=2 lamps=2 brake=1 resume=1 landing=302,6 cold=2"
+                val landed=checkNotNull(rt.worldEncode())
+                // Repeat the very same tick sequence from the paid chapel.
+                // Both axes and Jump edges must now come from actual contacts.
+                for(wide in listOf(false,true)){
+                    lateinit var tape:List<ReliquaryGestures.Input>
+                    runner.runOnMainSync { tape=ReliquaryGestures.record(runner.targetContext,wide) }
+                    val contacts=tape.iterator()
+                    fun advance(n:Int=1){
+                        val input=contacts.next()
+                        repeat(n){step(input.axis,input.jump)}
+                    }
+                    sid=rt.worldDecode(paid)
+                    check(sid>0L && paid.contentEquals(rt.worldEncode()))
+                    survey(4,true)
+                    advance()
+                    advance(12)
+                    check(winding()==driven && abs(pose[2]+.30)<1e-6)
+                    advance()
+                    check(winding()==idle && pose[2]>=0.0 && meta[2] and 1L==0L)
+                    advance()
+                    advance()
+                    check(winding()==driven)
+                    advance(ticks)
+                    advance(10)
+                    advance(waits)
+                    check(!contacts.hasNext() && winding()==idle && meta[2] and 1L!=0L)
+                    check(pose[0]==x && pose[1]==y && landed.contentEquals(rt.worldEncode())) {
+                        "Touch replay diverged at ${meta[0]} wide=$wide"
+                    }
+                }
+                chapel?.invoke(paid)
+                return "RELIQUARY_JNI_PASS seed=142 floors=52,76 stone=2 lamps=2 brake=1 resume=1 landing=302,6 cold=2\n"+
+                    "RELIQUARY_CONTACT_PASS seed=142 compact=1 wide_mirrored=1 identical_saves=2"
             }
             mine(303,73)
             survey(5,false)

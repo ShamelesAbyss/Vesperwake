@@ -94,6 +94,16 @@ if [[ $mode == bloom || $mode == rot ]]; then
   fi
   exit 0
 fi
+if [[ $mode == flight ]]; then
+  size 540x1200 216
+  step ascent nightReliquary NIGHT_RELIQUARY_PASS
+  size 988x1024 216
+  step reopen nightReliquaryReturn NIGHT_RELIQUARY_RETURN_PASS
+  step roost nightNightjar NIGHTJAR_FLIGHT_PASS
+  size 540x1200 216
+  step wing nightNightjarReturn NIGHTJAR_RETURN_PASS
+  exit 0
+fi
 if [[ $mode == bells ]]; then
   size 540x1200 216
   step ascent nightBells NIGHT_BELLS_PASS

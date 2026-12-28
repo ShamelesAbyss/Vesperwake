@@ -10,11 +10,14 @@ internal object HighboughJourney {
     fun verify(runner:Instrumentation):String =
         walkFromLanding(runner,21)+"\n"+walkFromLanding(runner,-55)
 
-    private fun walkFromLanding(runner:Instrumentation,seed:Long):String {
+    fun nightjar(runner:Instrumentation,roost:(ByteArray)->Unit):String =
+        walkFromLanding(runner,21,roost)
+
+    private fun walkFromLanding(runner:Instrumentation,seed:Long,roost:((ByteArray)->Unit)?=null):String {
         var rt=EidolithNativeRuntime()
         try {
             check(rt.start())
-            val id=0x2323232323232323L
+            val id=if(roost!=null)0x2121212121212121L else 0x2323232323232323L
             var sid=rt.worldDecode(checkNotNull(rt.forgeCreate(seed,UUID(id,id),0,1,null,IntArray(24))))
             check(sid>0L)
             val pose=DoubleArray(3)
@@ -140,11 +143,34 @@ internal object HighboughJourney {
             check(RootsPanel.logReceipt(pile,page())=="+11 timber   /   +2 seeds")
             check(rt.waterRoad(sid,pile[1],125,0,reply)==0)
             check(page()[25]==3 && page()[8]==24)
+            check(page(Nightjar.PAGE).all { it==0 })
             accept(126)
             reopen()
             val planted=page()
             check(planted[25]==2 && planted[8]==24 && planted[15]==-19 && planted[17]==1)
-            return "HIGHBOUGH_JNI_PASS seed=21 center=-22 fir=-19 seeds=1,3,2 timber=13,24 cold=2"
+            val perched=page(Nightjar.PAGE)
+            check(checkNotNull(Nightjar.read(perched)).action==0)
+            check(perched[1] in 2..3 && perched[2]==-1248 && perched[3]==-832)
+            walk(-22)
+            roost?.invoke(checkNotNull(rt.worldEncode()))
+            repeat(15) { step(0.0,true) }
+            step()
+            check(checkNotNull(Nightjar.read(page(Nightjar.PAGE))).action==1)
+            repeat(19) { step(0.0,it==0) }
+            check(checkNotNull(Nightjar.read(page(Nightjar.PAGE))).action==2)
+            check(meta[2] and 1L==0L && pose[1] < -11.12)
+            reopen()
+            check(checkNotNull(Nightjar.read(page(Nightjar.PAGE))).action==1)
+            step(0.0,true)
+            val x=pose[0]
+            step(-1.0)
+            check(pose[0]<x && page(Nightjar.PAGE)[4]==-1)
+            step(1.0,true)
+            check(checkNotNull(Nightjar.read(page(Nightjar.PAGE))).action==1)
+            repeat(35){ step() }
+            check(meta[2] and 1L!=0L && page()[25]==2 && page()[8]==24)
+            return "HIGHBOUGH_JNI_PASS seed=21 center=-22 fir=-19 seeds=1,3,2 timber=13,24 cold=2\n"+
+                "NIGHTJAR_JNI_PASS seed=21 held=1 glide=1 reopen=1 steer=west fold=1 landing=1"
         } finally {
             runner.runOnMainSync { rt.close() }
         }
