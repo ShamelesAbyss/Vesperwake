@@ -691,10 +691,48 @@ internal class NightWalk(
                 val p=checkNotNull(drawn.get())
                 p.tick>before.tick+12 && p.heroSlot !in 66..83
             }
-            return "$arc\nFLETCHING_DRAW_PASS seed=142 heroSlot=$released settled=1"
+            val guard = observeGuard()
+            return "$arc\n$guard\nFLETCHING_DRAW_PASS seed=142 heroSlot=$released settled=1"
         } finally {
             test.runOnMainSync { field.setTag(R.id.vesper_prisma_proof,null) }
         }
+    }
+
+    // A paid Yew shot has woken the patrol. This is the ordinary Guard
+    // button, not a change of equipment. The two-handed bow stays drawn.
+    private fun observeGuard(): String {
+        command = "guard after the Yew shot"
+        var readyAt = 0L
+        for (attempt in 1..3) {
+            val area = Rect()
+            until("Guard button and standing archer") {
+                val p = drawn.get()
+                if (p == null || p.tick < readyAt || !GuardRun.standing(p)) return@until false
+                val hit = button("Guard") ?: return@until false
+                hit.getBoundsInScreen(area)
+                !area.isEmpty
+            }
+            val start = checkNotNull(drawn.get())
+            if (!GuardRun.standing(start)) continue
+            val run = GuardRun(start)
+            val down = now()
+            for (action in intArrayOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
+                val event = MotionEvent.obtain(down, now(), action, area.exactCenterX(), area.exactCenterY(), 0)
+                event.source = InputDevice.SOURCE_TOUCHSCREEN
+                try { check(ui.injectInputEvent(event, false)) } finally { event.recycle() }
+            }
+            // Sample without a synchronous input wait, screenshot or disk
+            // write during the short raise. A retry must start from idle
+            // after the full unshielded rest, with its own witnesses.
+            while (now() - down < 5000 && !run.finished) {
+                run.observe(checkNotNull(drawn.get()))
+                SystemClock.sleep(4)
+            }
+            log("Guard touch $attempt at ${start.tick} $area ${run.trace}")
+            run.receipt()?.let { log(it); return it }
+            readyAt = checkNotNull(drawn.get()).tick + 48
+        }
+        error("No two distinct stationary Guard poses and return to idle")
     }
 
     // Keep the ordinary camera, frame pacing and input path. Sampling the

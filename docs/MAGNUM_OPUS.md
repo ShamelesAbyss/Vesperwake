@@ -1,5 +1,11 @@
 # Magnum Opus · field journal
 
+## 28 December · A shield in front of the shaft
+
+[Arcfall PR 258](https://github.com/ShamelesAbyss/Vesperwake/pull/258) carries the direct Brineglass update. Local Android checks, release lint and the ARM64 package passed. The hosted journeys are underway.
+
+Buckler adds twelve fitted Hero poses. In the first render the spear crossed the shield. The moving shield now draws over the shaft, and the toe of the spear clears the floor. The desktop JNI test earned the equipment, raised Guard on five different ticks, then followed a second bolt through the open counter and a save. A live Android check will tap Guard after loosing the Yew bow. That archer has no shield equipped. The paid spear expedition checks the buckler separately.
+
 ## 28 December · One route through three milestones
 
 Brineglass passed 40 checks on [PR 256](https://github.com/ShamelesAbyss/Vesperwake/pull/256). Its [signed upgrade test](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52304561622) started on the exact production hashes. The chapel screenshot showed that the lit colony was too dark in fog. The next candidate checks the light on the screenshot as well as the submitted command.

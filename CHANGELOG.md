@@ -1,5 +1,10 @@
 # Changelog
 
+## In development · [Buckler 0.0.51](release/v0.0.51.md)
+
+- Read a guard, a reflected bolt or a lost hit point in the Hero’s stance. Keep moving or attacking through the reaction.
+- Carry the shield in front of the spear during a raised guard. The lantern and boots follow the recovery.
+
 ## In development · [Arcfall 0.0.50](release/v0.0.50.md)
 
 This candidate includes the two development milestones below. It targets a direct update from Brineglass.
