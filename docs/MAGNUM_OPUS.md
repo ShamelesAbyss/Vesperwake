@@ -1,5 +1,11 @@
 # Magnum Opus · field journal
 
+## 28 December · Steering before the shutter
+
+PR 264’s fishing correction passed on Android 15. The display could lag the submitted rod, so the bite photograph still shows the waiting float. A separate Highstep change now checks the picture directly. On Moonfir a full west drag landed 0.02 tile past the boundary. A second run spent the flight waiting for a frame and held the stick after touchdown.
+
+The instrumentation now waits for the same descent witness, steers before taking the screenshot and centers the stick on exit. It must see an airborne sail in the original westward window, both slow descent samples, the original landing and the cold return. No game physics, game inputs or acceptance bounds changed. The complete matrix must pass on this new test source.
+
 ## 28 December · The missing rod
 
 The first Supper run in [Heelstrike](https://github.com/ShamelesAbyss/Vesperwake/pull/264) asked for two live poses after the emulator had disabled animations. A desktop replay from the same bank on seed 12 found the float at −327, −3. All 245 ticks matched, including the bite at tick 4006. With motion reduced, the Hero now holds the rod steady and changes grip at the bite. The Android journey enables the clock for the cast, still requires two distinct pulls and restores the guest setting before reopening.
