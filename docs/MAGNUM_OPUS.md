@@ -8,6 +8,14 @@ The first unsigned Swoop build finished 116 Gradle tasks. The subsequent quill a
 
 [Controller Down](https://github.com/ShamelesAbyss/Vesperwake/commit/7a6371ca) passed the host threshold, diagonal, repeat and jump-priority checks. Rebuild the combined Android client and check actual key events in River. Physical controllers, touch combat and Fold thermals remain unverified. The current stable version is [Reliquary](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.43).
 
+### Quill · Android control checks
+
+[PR 250](https://github.com/ShamelesAbyss/Vesperwake/pull/250) merged at [fcbd3f69](https://github.com/ShamelesAbyss/Vesperwake/commit/fcbd3f69df516baa79133e531241bcdf40f5b64a) after 40 successful checks. Nightjar passed [protected signing](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52267693778). The next gate is [signed Android continuity](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52268738138). On that source tree we verified hashes for 237 records from the long Android 15 journey, 178 on Android 17 and 18 from the flight journey. All four flight scenes reported direct Vulkan with zero dropped critical quads.
+
+[Swoop and Quill](https://github.com/ShamelesAbyss/Vesperwake/commit/ffab3e4ff5319b26f3edaa143d86b2ebc9498a9f) include the merged main history. The new Rust code passed 713 regular tests, 15 opt-in tests, 22 interface checks and strict Clippy. The integrated unsigned build passed 116 tasks. The final lock and direction changes passed the 58-task compile and test run. In the host API 34 checks two hunters stood on either side of a mirrored deck. The quill followed the selected left hunter, fell silent for a stale lock and reported the low bearing in words. The two controller probes ran with the new constructor, including held input across a reset. Physical haptics and controller hardware remain untested.
+
+The desktop replay read the saved post-strike world through JNI, glided, folded and correctly refused another interrupt until landing. The River return journey now requires those same checks across Android processes before it opens the grove. The production upgrade checks and the synthetic guest remain separate. Qualify the full 45 client against the published 44 download before shipping Swoop.
+
 ## 28 December · Two landings
 
 **Live** [Reliquary 0.0.43](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.43) · **Candidate** [Nightjar 0.0.44](https://github.com/ShamelesAbyss/Vesperwake/pull/250) · **In development** [Swoop](https://github.com/ShamelesAbyss/Vesperwake/tree/astra/magnum-opus-swoop)
