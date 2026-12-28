@@ -94,6 +94,17 @@ if [[ $mode == bloom || $mode == rot ]]; then
   fi
   exit 0
 fi
+if [[ $mode == flight ]]; then
+  size 540x1200 216
+  step ascent nightReliquary NIGHT_RELIQUARY_PASS
+  size 988x1024 216
+  step reopen nightReliquaryReturn NIGHT_RELIQUARY_RETURN_PASS
+  step roost nightNightjar NIGHTJAR_FLIGHT_PASS
+  grep -Fq 'CLOUDBREAK_JNI_PASS seed=21 foot=-64,-16 ledge=-65,-20 cold=1' roost.log
+  size 540x1200 216
+  step wing nightNightjarReturn NIGHTJAR_RETURN_PASS
+  exit 0
+fi
 if [[ $mode == bells ]]; then
   size 540x1200 216
   step ascent nightBells NIGHT_BELLS_PASS
@@ -132,6 +143,8 @@ if [[ $mode == classic ]]; then
     echo "No playable Classic recording. Keep the independent PNG witnesses." >>record.log
   fi
   step thumbs nightThumbs NIGHT_THUMBS_PASS
+  grep -Fq 'NIGHTJAR_JNI_PASS seed=21 held=1 glide=1 reopen=1 steer=west fold=1 landing=1' thumbs.log
+  grep -Fq 'CLOUDBREAK_JNI_PASS seed=21 foot=-64,-16 ledge=-65,-20 cold=1' thumbs.log
   grep -Fq 'HORIZON_JNI_PASS seed=541 landing=' thumbs.log
   grep -Fq 'PLATFORM_JNI_PASS seed=541 debit=1 refund=1 captured=9' thumbs.log
   exit 0

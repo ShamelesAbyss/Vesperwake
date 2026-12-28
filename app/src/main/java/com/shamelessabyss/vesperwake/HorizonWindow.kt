@@ -46,7 +46,7 @@ internal data class HorizonMark(val slot:Int,val x:Int,val y:Int,val variant:Int
         if(archived)return history+" "+returnNote+" Return to check its condition."
         val house=if(home)"Your cabin flies the gold crossbar. " else ""
         return history+" "+house+when {
-            slot==0 && socket!=0 && restored -> "Refuge lit. Take the last logs from either fir three steps from the mark for two seeds, up to 99. Plant one at the stump and carry one away. Rest within two steps for up to 60 health outside trials."
+            slot==0 && socket!=0 && restored -> "Refuge lit. Take the last logs from either fir three steps from the mark for two seeds, up to 99. Replant the stump for a nightjar. Tap Jump again in the air to glide, then tap again or press down to fold. Keep the fir healthy and the lamp lit. At cliffs, glide into the rising gold seeds to catch an updraft. Rest within two steps for up to 60 health outside trials."
             slot==0 && socket!=0 -> "Stand on the gold mark. Fit Lumen in the ring, two tiles "+(if(socket<0)"west" else "east")+" and four above the ground. Its light brings the seed keepers back to the two firs."
             slot==1 -> chapelNote()
             linked && restored && (slot==3 || slot==8) ->
@@ -102,7 +102,7 @@ internal class HorizonWindow {
     private var seen=0
     private var onGround=false
     private var watching=false
-    private var unsupported=false
+    private var supported:Boolean?=null // Unknown until a verified page or legacy zero reply.
     private var marks:List<HorizonMark> = emptyList()
     fun hasHoist(sid:Long)=sid==session && marks.any { it.slot==7 && it.known && it.restored }
 
@@ -112,20 +112,20 @@ internal class HorizonWindow {
         if(sid!=session || time<tick) {
             session=sid
             tick=-1L
-            unsupported=false
+            supported=null
             watching=false
             marks=emptyList()
             last.fill(0)
         }
         // The winding room comes into view vertically. Only a powered
         // shaft can change the brake cue in midair with no tile change.
-        if(unsupported)return marks
+        if(supported==false)return marks
         if(tick>=0L && column==col && epoch==revision && seen==mask &&
             (!watching || onGround==grounded) && time-tick<6L) {
             val near=last[1] and 2!=0 && kotlin.math.abs(col.toLong()-last[6])<=4
-            val ride=last[27] and ASCENDING!=0 ||
-                (!grounded && col==last[6] && last[27] and LIFT!=0)
-            if((!near || row==lastRow) && (!ride || time==tick))return marks
+            val shaft=col==last[6] && last[27] and LIFT!=0
+            val riding=last[27] and ASCENDING!=0 || !grounded
+            if((!near || row==lastRow) && (!shaft || onGround==grounded && (!riding || time==tick)))return marks
         }
         onGround=grounded
         lastRow=row
@@ -139,6 +139,8 @@ internal class HorizonWindow {
 
     private fun missed():List<HorizonMark> {
         val shaft=last[1] and 2!=0 && (last[24] and 2!=0 || last[27] ushr 16!=0)
+        // A second missed read must not cache the stripped page for six ticks.
+        if(supported==true && last[0]==0)tick=-1L
         if(!watching && !shaft)return marks
         // Keep the unrelated skyline but do not claim a paid room or
         // protection after a failed read. Retry even on the same column.
@@ -156,7 +158,10 @@ internal class HorizonWindow {
 
     private fun decode():List<HorizonMark> {
         if(words[0]==0 && words.all { it==0 }) {
-            unsupported=true
+            // A world which already answered HZN1 cannot become an older
+            // profile between two ticks. Drop its ride and retry.
+            if(supported==true)return missed()
+            supported=false
             marks=emptyList()
             return marks
         }
@@ -172,7 +177,8 @@ internal class HorizonWindow {
         val lift=flags and LIFT!=0
         val ascending=flags and ASCENDING!=0
         if(weights && words[24] and 2==0 || lift && (!weights || words[2] and 2==0) ||
-            ascending && (!lift || words[26] and 2==0 || column!=words[6]))return missed()
+            ascending && (!lift || words[26] and 2==0 || column!=words[6] ||
+                lastRow!=Int.MIN_VALUE && lastRow<words[7]))return missed()
         val winding=if(flags ushr 16==0)null else (flags ushr 16)-16384
         if(winding!=null && (shown and 2==0 || !NightHeading.inBounds(words[6],winding) ||
             winding<=words[7] || kotlin.math.abs(column.toLong()-words[6])>4 ||
@@ -215,6 +221,7 @@ internal class HorizonWindow {
                 windingFloor=if(i==1)winding else null,shaftRow=if(i==1)shaftRow else Int.MIN_VALUE))
         }
         words.copyInto(last)
+        supported=true
         watching=connected
         marks=next
         return next

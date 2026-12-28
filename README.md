@@ -188,7 +188,7 @@ The [Chimera Foundry](https://github.com/ShamelesAbyss/Chimera-Foundry) supplies
 
 Reliquary passed [36 integrated checks](https://github.com/ShamelesAbyss/Vesperwake/pull/248/checks) and a [37-stage signed update from Vellum](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52252455445) on Android 14. The [Android 15 expedition](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52248473457) tested the lift through native commands. Compact and wide tests also ran on Android 17. Hosted results do not establish sustained Fold performance.
 
-[Source at release](https://github.com/ShamelesAbyss/Vesperwake/commit/a14cf5b4a2f281c70218b1e14e043e11468f4976) · [Production signing](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52251532792) · [Verification record](release/v0.0.43.md) · [Development ledger](docs/apotheosis.md) · [Magnum Opus journal](https://github.com/ShamelesAbyss/Vesperwake/blob/883ad1557846d9bfaaf954896c73cd62feab52fb/docs/MAGNUM_OPUS.md)
+[Source at release](https://github.com/ShamelesAbyss/Vesperwake/commit/a14cf5b4a2f281c70218b1e14e043e11468f4976) · [Production signing](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52251532792) · [Verification record](release/v0.0.43.md) · [Development ledger](docs/apotheosis.md) · [Magnum Opus journal](docs/MAGNUM_OPUS.md)
 
 ## Release record
 

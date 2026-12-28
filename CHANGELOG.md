@@ -1,5 +1,12 @@
 # Changelog
 
+## In development · [Nightjar 0.0.44](release/v0.0.44.md)
+
+- Tend a lit Moonfir grove to call a nightjar. Press Jump again in midair to open your wings, steer or fold.
+- Ride updrafts at exposed cliffs. A roof or a missing foothold changes the air.
+- Hear the perched bird, follow its banking wings and look for rising seed wings with motion on or off.
+- Reset stale Jump, D-pad and shaft cues when controls change or a reading is lost.
+
 ## [Reliquary 0.0.43](release/v0.0.43.md)
 
 Stable [signed ARM64 release](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.43) with a direct update from Vellum verified on Android 14.

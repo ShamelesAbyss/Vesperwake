@@ -8,6 +8,9 @@ import android.widget.Button
  * keyboard and accessibility users and cannot repeat the touch jump. */
 internal fun Button.jumpOnContact(available:()->Boolean, jump:()->Unit) {
     var announcing=false
+    addOnLayoutChangeListener { v,l,t,r,b,oldL,oldT,oldR,oldB ->
+        if(l!=oldL || t!=oldT || r!=oldR || b!=oldB)v.isPressed=false
+    }
     setOnClickListener { if(!announcing && available())jump() }
     setOnTouchListener { v,e ->
         when(e.actionMasked) {

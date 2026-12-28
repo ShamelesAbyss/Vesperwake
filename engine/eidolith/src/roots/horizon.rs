@@ -4,6 +4,7 @@
 use super::VesperWorld;
 use crate::vesper_world::{TILE_EARTH, TILE_LUMEN, TILE_MOSS, TILE_STONE};
 
+mod nightjar;
 mod pithead;
 mod twin_lamps;
 mod winding;

@@ -432,3 +432,33 @@ Choose **Follow on map** on a visited place. The chart frames both ends and leav
 [Compare sighted, nearby and remembered entries](horizon/vellum-states.png). These are enlarged host impressions from the game’s journal brush with synthetic map profiles. They show how to read the stamps. They are not device screenshots.
 
 In the Unified Tiny walking checks, −33 and 115 put the bank at −384. Seed 83 put it at 384. Fish, pay for the lamp, walk 129 columns inland and reopen. The skyline no longer carries the Net. Its sketch is still in the journal. On return the gallery is lit. Mining the lamp gives it back without erasing the drawing. The three designs are 5, 0 and 2 respectively.
+
+## The Moonfir nightjar
+
+![Nightjar wingbeat, calls, turns, departures and the reduced-motion poses](horizon/nightjar.png)
+
+Stand beside the lamp at Moonfir. The little copper mask facing you belongs to a bird with a flash of sky under each wing. It will leave the lantern to follow a jump. The nightjar needs both a living, undamaged fir from the grove journal and the lamp. A sapling counts. A freshly cut stump does not. Give the new tree room to grow.
+
+Start on **Unified Tiny 21** with empty hands. Make a hatchet and gather the logs four steps west of the landing. Trade for Lumen at the starting market. Go west to **−22**. Put the light at **(−20, −13)**. Fell the fir at **−19**, take the last bundle while the light is on and plant a seed on the stump. Return to the mark.
+
+* Jump once. Holding Jump leaves the ordinary arc alone.
+* As **Glide** appears on Jump, tap it again. The bird banks and the fall slows. Steer with the left stick.
+* Tap **Fold** or press down to dive. A landing folds the wings automatically. Keep a hook ready if you are planning a long crossing.
+
+In still air the glide adds no height. It works above the surface even far from Moonfir, until the lamp or living roost is lost. It yields to a mount, grapple, dodge, trial or powered shaft. Reopening preserves the tree, lamp and player position. If you saved in the air, press Jump again to glide.
+
+The illustration shows native quads on a host test palette. The bottom row shows the mirrored reduced-motion poses.
+
+### Cloudbreak · read the air
+
+![Native wind ribbon and turning seed wings at a cliff](horizon/cloudbreak.png)
+
+A curl of pale air and rising gold seeds marks a path to the high side. Walk to the foot of the column. Jump, release, then open the glide and hold your position as the wind lifts you. The ribbon brightens. Steer towards the curl when your boots clear the ledge. Tap Fold or press down to give up the current.
+
+| Unified Tiny seed | Stand here | Steer | Land here |
+| --- | --- | --- | --- |
+| 21 | −64, −16 | West | −65, −20 |
+| 29 | 319, −11 | East | 320, −16 |
+| 54 | −128, −8 | West | −129, −11 |
+
+The summit, open air beside the cliff and dry footing below it matter. A roof across the column cuts off the wind. Clear the same gap and it can return. The comparison above uses native quads on a controlled background.

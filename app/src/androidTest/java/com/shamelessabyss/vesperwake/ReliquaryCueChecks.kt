@@ -28,6 +28,51 @@ internal object ReliquaryCueChecks {
             val wild=IntArray(28).apply { this[0]=0x574c4431;if(hunt)this[14]=1 }
             return ReliquaryCue.read(WaterRoad(trail,7,wild,root,sites,landmarks=marks),dodge)
         }
+        fun wing(pose:Int,action:Int)=IntArray(28).apply {
+            this[0]=0x4e4a5231; this[1]=pose; this[2]=-1248; this[3]=-832
+            this[4]=-1; this[5]=239; this[6]=action
+        }
+        fun flight(bird:Nightjar?,evade:Boolean=false)=ReliquaryCue.read(
+            WaterRoad(trail,7,IntArray(28),panel(),unseen,nightjar=bird),evade)
+        val live=wing(1,2)
+        val bird=checkNotNull(Nightjar.read(live))
+        live.fill(0)
+        check(flight(bird)==ReliquaryCue.FOLD && flight(bird,true)==ReliquaryCue.NONE)
+        check(flight(Nightjar.read(wing(0,1)))==ReliquaryCue.GLIDE)
+        for(p in arrayOf(live,wing(1,1),wing(3,2),wing(5,0),wing(0,1).apply { this[5]=240 },
+                wing(2,0).apply { this[4]=0 },IntArray(0)))check(Nightjar.read(p)==null)
+        val ears=NightSound.Listener()
+        val singing=checkNotNull(Nightjar.read(wing(3,0)))
+        val quiet=IntArray(28).apply { this[0]=0x574c4431 }
+        fun heard(t:Long,prior:Nightjar?)=ears.observe(9,t,-21.5,-9.72,null,quiet,singing,prior)
+        check(heard(0,null)==null && heard(479,null)==null)
+        val voice=checkNotNull(heard(480,null))
+        check(voice.id==NightSound.CALL && voice.dx==2f && voice.dy<0f)
+        check(heard(500,null)==null && heard(960,singing)==null)
+        val scene=LumenQuadBatch(2,1)
+        bird.draw(scene,300f,300f,-19.5,-13.0,24f,false)
+        check(scene.count==1 && scene.flags[0]==8 && scene.floats[0]==300f &&
+            scene.floats[1]==300f && scene.floats[3]==239f && scene.floats[4]==1f &&
+            scene.floats[5]==-1f && scene.floats[8]==0f && scene.floats[15]==4f)
+        bird.draw(scene,300f,300f,-19.5,-13.0,24f,true)
+        check(scene.count==1 && scene.dropped==0)
+        scene.clear()
+        bird.draw(scene,300f,300f,-999.0,-13.0,24f,true)
+        check(scene.count==0)
+        val air=wing(5,0).apply { this[2]=0;this[3]=0;this[7]=-64;this[8]=-16;this[9]=-1 }
+        val plume=checkNotNull(Nightjar.read(air))
+        check(flight(plume)==ReliquaryCue.NONE)
+        plume.draw(scene,300f,300f,-63.5,-16.0,24f,true)
+        check(scene.count==1 && scene.flags[0]==8 && scene.floats[15]==5f)
+        air[10]=1
+        check(Nightjar.read(air)==null)
+        val soaring=checkNotNull(Nightjar.read(wing(1,2).apply { this[7]=-20;this[8]=-9;this[9]=1;this[10]=1 }))
+        val both=LumenQuadBatch(3,1)
+        soaring.draw(both,300f,300f,-19.5,-13.0,24f,true)
+        check(both.count==2 && both.floats[15]==5f && both.floats[4]==1f && both.floats[31]==4f)
+        scene.clear()
+        soaring.draw(scene,300f,300f,-19.5,-13.0,24f,true)
+        check(scene.count==1 && scene.floats[15]==4f && scene.dropped==0)
         val window=HorizonWindow()
         var reads=0
         fun sample(page:IntArray,tick:Long,row:Int,epoch:Long=1,ground:Boolean=true,

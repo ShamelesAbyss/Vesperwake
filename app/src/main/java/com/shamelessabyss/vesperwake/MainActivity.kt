@@ -1595,6 +1595,7 @@ class MainActivity : Activity(), MenuSaveOwner {
         controls=ControlStore(this)
         hardware=ExternalControls(this,field::hardwareAxes,{field.jump.set(1)},field::holdHardware,field::resetControl,
             field::queueGamepadJump,field::revokeGamepadJump)
+        field.onControlsReset={ hardware.releaseHeld(); deck?.resetControls() }
         applyControlProfile()
         val layout = FrameLayout(this).apply { setMotionEventSplittingEnabled(true) }
         val outer = FrameLayout(this).apply {
@@ -1867,11 +1868,11 @@ class MainActivity : Activity(), MenuSaveOwner {
                 mount,
                 nativeControl("Ward","") { field.skill(261) },
                 hand,aux,field.cursor) { field.arrangeDeck(it) }
-            field.onCombatHud={ road,resolve,lumen,scene,sight ->
+            field.onCombatHud={ road,resolve,lumen,scene,sight,liveCue ->
                 val evade=field.evadeDisplay()
                 saddle.update(evade)
                 layer.contextual(field.handLabel(road))
-                layer.combat(road,resolve,field.fieldArmed,field.mode,lumen,scene,evade,sight)
+                layer.combat(road,resolve,field.fieldArmed,field.mode,lumen,scene,evade,sight,liveCue)
             }
             field.notices=layer.notices
             deck=layer
@@ -2249,11 +2250,11 @@ class MainActivity : Activity(), MenuSaveOwner {
         applyControlProfile()
     }
     override fun dispatchGenericMotionEvent(event:MotionEvent):Boolean {
-        if(::hardware.isInitialized && dialog==null && hasWindowFocus() && field.isShown && field.viewportPlaying && hardware.motion(event)) return true
+        if(::hardware.isInitialized && dialog==null && hasWindowFocus() && field.isShown && field.gameplayAllowed && hardware.motion(event)) return true
         return super.dispatchGenericMotionEvent(event)
     }
     override fun dispatchKeyEvent(event:KeyEvent):Boolean {
-        if(::hardware.isInitialized && dialog==null && hasWindowFocus() && field.isShown && field.viewportPlaying && hardware.key(event,currentFocus is Button)) return true
+        if(::hardware.isInitialized && dialog==null && hasWindowFocus() && field.isShown && field.gameplayAllowed && hardware.key(event,currentFocus is Button)) return true
         return super.dispatchKeyEvent(event)
     }
     override fun onStart() { super.onStart(); posture.start(); hardware.start() }
@@ -2405,7 +2406,7 @@ private data class Frame(val seed:Long,val flumeDatum:Int,val area: Area, val le
                          val time: Long, val earth: Int, val lumen: Int, val moss: Int, val stone: Int, val saveNotice: String?,
                          val clockTicks: Long, val day: Double, val weather: Weather,val rainWindow:RainWindow,val shelter:RainShelterStatus,
                          val animals: List<Sighting>, val animalMotion:MosskipperMotion.Frame,
-                         val wildlifeMenu:Long,val wildlifeViewport:Long,val wildlifeLifecycle:Long,val reach: ListeningReach?,
+                         val wildlifeMenu:Long,val wildlifeViewport:Long,val wildlifeLifecycle:Long,val controlRevision:Long,val reach: ListeningReach?,
                          val upgraded: Boolean, val target: Dig?, val build:BuildPreview?, val committedBuild:BuildCommitNotice?, val progress: Float,
                          val lights: LightField?, val biome: Biome, val warning: StrikeWarning?,
                          val resolve: Int, val exhausted: Boolean, val reaction: EncounterEvent, val survey: SurveyStep, val guideMode:Tile,
@@ -2828,7 +2829,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         return Tile.AIR
     }
     private val ability=SkillQueue()
-    var onCombatHud:((WaterRoad?,Int,Int,LeviathanScene?,MobileIntent?)->Unit)?=null
+    var onControlsReset:(()->Unit)?=null
+    var onCombatHud:((WaterRoad?,Int,Int,LeviathanScene?,MobileIntent?,Boolean)->Unit)?=null
     private fun encodeAim(x:Double,y:Double):Int {
         val n=hypot(x,y)
         if(n<.12 || !n.isFinite())return 0
@@ -2999,6 +3001,10 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         if(zoomKey.isNotEmpty()) hudPrefs.edit().putFloat(zoomKey,zoom).apply()
     }
     fun arrangeDeck(layout:NightLayout) {
+        // A mirror or socket swap need not change the height of the dock.
+        // Keep held gestures across identical layout passes only.
+        val previous=nightLayout
+        if(previous!=null && previous.bottom==layout.bottom && previous.boxes!=layout.boxes)resetControl()
         nightLayout=layout
         val key=if(layout.width>=600*scale)"zoom_wide" else "zoom_cover"
         if(key!=zoomKey) {
@@ -3712,8 +3718,13 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 rt.waterRoad(sid,HomesteadWindow.PAGE,0,RootsPanel.QUERY,out)==0
             }
         }
-        val next=WaterRoad(roadBuffer.copyOf(),sid,wild?.copyOf(),panel,sites,ember,marks,house)
-        world?.let { g -> nightSounds.observe(sid,g.clockTicks,g.x,g.y,previous?.wild,next.wild) }?.let { voice ->
+        // Read the bird on the world lane, after the last user action.
+        // Never borrow its position from a previous frame or another save.
+        val bird=if(sites!=null && sites.mask and 1!=0 &&
+            rt.waterRoad(sid,Nightjar.PAGE,0,RootsPanel.QUERY,rootsScratch)==0)
+            Nightjar.read(rootsScratch) else null
+        val next=WaterRoad(roadBuffer.copyOf(),sid,wild?.copyOf(),panel,sites,ember,marks,house,bird)
+        world?.let { g -> nightSounds.observe(sid,g.clockTicks,g.x,g.y,previous?.wild,next.wild,bird,previous?.nightjar) }?.let { voice ->
             post { if(active && !menuGate.open && nativeWorldSessionId==sid && hasWindowFocus() && viewportPlaying) {
                 if(isNativeAudioActive()) onNativeSound(voice.nativeId,voice.priority,voice.gain,voice.dx,voice.dy)
                 else if(voice.id==NightSound.CALL) spatialChime(GlassCue.CREATURE,voice.dx.toDouble(),voice.dy.toDouble())
@@ -5333,7 +5344,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 layerBuilds++
             }
         }
-        latest = Frame(g.seed,g.groundElevation(Lanternfen.spill(g.seed)),a,left,top,rasterEpoch,terrainRaster,layers,raster,classicOverride,geology,rasterIndex,oreAppearance,wetLampTiles,x0,y0,g.x,g.y,strideBefore,strideAfter,surveyorFlight.pose,surveyorFlight.landingAge,time,stock.earth,stock.lumen,stock.moss,stock.stone,saveNotice,g.clockTicks,phase,weather,rainWindow,shelterSurvey.statusAt(g,sx,sy),animals,animalMotion,gate.revision,viewport.revision,motionLifecycle,reach,g.ownsMossboundPick,dig,building,buildCommitNotice,
+        latest = Frame(g.seed,g.groundElevation(Lanternfen.spill(g.seed)),a,left,top,rasterEpoch,terrainRaster,layers,raster,classicOverride,geology,rasterIndex,oreAppearance,wetLampTiles,x0,y0,g.x,g.y,strideBefore,strideAfter,surveyorFlight.pose,surveyorFlight.landingAge,time,stock.earth,stock.lumen,stock.moss,stock.stone,saveNotice,g.clockTicks,phase,weather,rainWindow,shelterSurvey.statusAt(g,sx,sy),animals,animalMotion,gate.revision,viewport.revision,motionLifecycle,previewGeneration,reach,g.ownsMossboundPick,dig,building,buildCommitNotice,
             miningFraction,lit,RegionClimate.at(floor(g.x).toInt()),encounter.warning,encounter.resolve,encounter.isExhausted,reaction,g.currentSurveyStep(),selected,trailSnapshot,refreshTrailSurvey(g).route,surveyLine,camps,echoMark,camera,landmark,moths,strata,twoLights.page,mineNotice,mineReceipt,miningChips,mineFocus,seamFace,activeBellView,wisps.list(),holdPreview,stepPreview,lastStepCommit,campFootprint,g.isGrounded,visibility,road,wildScene,
             coastReceipt?.takeIf { g.clockTicks<coastUntil && road?.roots?.page==receiptPage && !road.roots.dead },grapple,leviathan,fires,vault,mineralFeedback.note,
             if(miningFraction>0f && dig!=null)hoistStroke.current(road,g.clockTicks,dig.x,dig.y) else 0)
@@ -5377,6 +5388,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.VIRTUAL_KEY)
     }
     fun resetControl() {
+        onControlsReset?.invoke()
         cursor.cancel();attackTap.set(null);presentedBuild=null;ability.clear()
         evadeRequest.set(null)
         overlayPointer=-1
@@ -5876,6 +5888,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     homeMark=p.wildScene?.focusMark ?: 0,young=p.wildScene?.focusYoung==true)
                 p.leviathan?.background(vkBgBatch,mx,my,cx,cy,u,p.x,p.clockTicks,canAnimateField && !weatherMotionReduced)
                 p.wildScene?.draw(vkBgBatch,mx,my,cx,cy,u,canAnimateField && !weatherMotionReduced)
+                if(sceneMatchesRaster) p.road?.nightjar?.draw(vkBgBatch,mx,my,cx,cy,u,
+                    canAnimateField && !weatherMotionReduced)
                 if(strataRef!=null && p.road?.expedition!=true) {
                     for(sc in 0 until cols) {
                         val sx=floor((originX+sc*u).toDouble()).toFloat()
@@ -6473,11 +6487,13 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             onPortraitKit?.invoke(p.road?.scenery)
             presentedChoice(p.road,p)
             drawnHook=p.road
-            onCombatHud?.invoke(p.road,p.resolve,p.lumen,p.leviathan,shownAim)
-            if(BuildConfig.NIGHTFALL && p.road?.session==nativeWorldSessionId && gameplayAllowed &&
+            val liveField=BuildConfig.NIGHTFALL && p.road?.session==nativeWorldSessionId && gameplayAllowed &&
                 p.wildlifeLifecycle==wildlifeLifecycle && p.wildlifeMenu==menuGate.revision &&
                 p.wildlifeViewport==viewportGate.revision && hasWindowFocus() && isShown &&
-                p.bell==null && p.warning==null && !p.exhausted && !lumenOverlay.isOpen && atPlayerCamera())
+                !p.exhausted && !lumenOverlay.isOpen && atPlayerCamera()
+            onCombatHud?.invoke(p.road,p.resolve,p.lumen,p.leviathan,shownAim,
+                liveField && p.controlRevision==controlsGeneration && p.bell?.site==null)
+            if(liveField && p.bell==null && p.warning==null)
                 horizonSound.approach(p.road,p.clockTicks,p.x,p.y,p.leviathan,p.fires?.rooms.orEmpty(),shownDrum,p.grounded)?.let(onLandmarkSound)
             notices?.present(oath?.world ?: noticeWorld,p.seed,p.road,p.clockTicks,p.earth,p.moss,p.lumen,p.stone,p.seamNote)
             if(BuildConfig.NIGHTFALL && active && !menuGate.open && viewportPlaying && atPlayerCamera())
@@ -6561,6 +6577,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         if(lastReportedProof) {
             vulkanProvenCurrentEpoch=false
             lastReportedProof=false
+            resetControl()
             onVulkanProofChanged(false)
         }
         // Surface unavailable / awaiting fresh Vulkan frame proof — NO Canvas fallback, NO stale proofs!

@@ -1,0 +1,63 @@
+# Magnum Opus · field journal
+
+## 28 December · Two landings
+
+**Live** [Reliquary 0.0.43](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.43) · **Candidate** [Nightjar 0.0.44](https://github.com/ShamelesAbyss/Vesperwake/pull/250) · **In development** [Swoop](https://github.com/ShamelesAbyss/Vesperwake/tree/astra/magnum-opus-swoop)
+
+On Android 15 the [flight journey](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52261818016) caught the wide and compact landings on the same save. The second tap followed the first by 219 ms and 213 ms. Both descents held 0.043 tiles per simulation tick over six ticks. These are test inputs and motion samples, not latency or frame rate measurements. The traveler also stopped the winding house and landed east at x302.29. The trace now pairs the action label with the live pose on each animation frame. Keeping one thumb down while the other taps twice eliminated a gap in the test.
+
+The [unsigned job](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52261817985) assembled the game and then rejected the new package because the workflow still requested code 43. Nightjar requires code 44 and name 0.0.44. Repeat qualification on the corrected workflow before production signing. The [nightjar](horizon/nightjar.png) and [wind](horizon/cloudbreak.png) studies are native artwork. Hardware performance on a physical Fold remains unmeasured.
+
+## 28 December · The winding house opens
+
+**Live** [Reliquary 0.0.43](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.43) · **Candidate** [Nightjar and Cloudbreak](../release/v0.0.44.md) · **Next** Swoop
+
+[Production signing](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52251532792) and the [direct Android 14 update](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52252455445) passed at [a14cf5b4](https://github.com/ShamelesAbyss/Vesperwake/commit/a14cf5b4a2f281c70218b1e14e043e11468f4976). A Pixel Launcher dialog interrupted the first signed run before the update. A fresh guest passed the same assertions on the original packages. All 37 signed captures, 55 GitHub asset digests, a public download and Drive copies of the APK and notes matched. Both dedications and the Nightwatch banner are intact in [the release record](https://github.com/ShamelesAbyss/Vesperwake/pull/249).
+
+[Before update](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.43/v42-before.png) · [After update](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.43/v43-upgraded.png) · [After mining and reopening](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.43/v43-reopened.png)
+
+The [combined Nightjar code](https://github.com/ShamelesAbyss/Vesperwake/commit/883ad1557846d9bfaaf954896c73cd62feab52fb) passed 711 ordinary Rust tests, 15 extended tests, 22 FFI tests, strict Clippy, 144 Linux tooling tests and the Android 14 host controller checks. The ARM64 native archive compiled. Hosted touch journeys in two slots, the wider regression suite and a signed upgrade still gate the next release. The first test of a dive interrupt on `astra/magnum-opus-swoop` stopped the aimed hunter without resetting its neighbor. Keep it separate while Nightjar qualifies.
+
+### Nightjar on Android · [PR 250](https://github.com/ShamelesAbyss/Vesperwake/pull/250)
+
+The local ARM64 build completed all 116 Gradle tasks. In the [first hosted touch test](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52257529306/job/161603154712), the winding house carried the player home through a brake and restart. On the wide display a second Jump opened the nightjar’s wings. The player steered west, fell at 0.043 tiles per tick and saved. After reopening on the compact display the Fold cue arrived 27 ticks after the Glide sighting, too close to landing for the timed fall check. The next test keeps the left thumb on the floating stick while the right taps twice, recording the input interval. Both displays must still show the same clearance, fall speed, unchanged inventory and landing.
+
+### Earlier entries
+
+## 27 December 2026 · The return route
+
+**Live** [Vellum 0.0.42](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.42) · **Candidate** [Reliquary 0.0.43, PR 248](https://github.com/ShamelesAbyss/Vesperwake/pull/248) · **Next** [Nightjar](https://github.com/ShamelesAbyss/Vesperwake/tree/astra/magnum-opus-nightjar)
+
+A dark shaft should look different on your way home. In Sporewood, the stone fittings that you passed on the descent turn out to be counterweights. Set two lamps in the chapel below and the winding house can carry you back. The player can stop in midair and step out into a room they missed.
+
+[Compare the eight Sunscar rooflines](horizon/reliquary-crowns.png) · [Journal ink](horizon/reliquary-archive.png) · [The winding house in motion and at rest](horizon/reliquary-winding.png). These plates show the renderer under controlled conditions. They are separate from the Android captures.
+
+The [first Android 15 run](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52176044667/job/161342198879) used native commands to pay both costs on Tiny 142, brake, resume, land at 302,6 and cold-open twice. All 22 manifest entries matched. The first tree passed 36 checks. Main then received the Nightwatch banner and field guide. We retained both in 479de171 and started [fresh Android checks](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52248473457). Protected signing and an in-place Vellum upgrade are still required. No physical Fold or sustained frame-rate result.
+
+## Nightjar · a reason to replant
+
+Moonfir already gives two seeds for the last bundle of logs under a lamp. Let a new living fir call a night bird. Its outstretched crescent wings should teach an aerial move without another permanent button. A second press of Jump will open the glide. Keeping the lantern in place and the new tree healthy will matter long after the player has left the lodge.
+
+The goal is to use the existing grove record and physical lamp, without another inventory token or save format. Test the journey from empty hands on opposite coasts. A held jump must remain a normal jump. Keep grapples, rides, the shaft and trials in control of their own moves. Check remapped controls and compact and wide touch input at the winding house alongside the new artwork.
+
+## 27 December · Both coasts
+
+[PR 248 merged](https://github.com/ShamelesAbyss/Vesperwake/commit/a14cf5b4a2f281c70218b1e14e043e11468f4976) after 36 successful checks. The first emulator had a Pixel Launcher error over Vellum's Heroes menu. The identical baseline passed on a fresh runner. The reviewed tree matched 336 Android 15 and 178 Android 17 evidence files. [Production build](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52251532792) in progress. Keep Vellum as the public download until the direct signed upgrade passes.
+
+[Nightjar's first flight](horizon.md#the-moonfir-nightjar) is now playable in the development code. The first landing test caught a disagreement between collision and the normal near-ground check. Using the same ground probe cleared the last false flight state. Seeds 21, 29 and 54 cover opposite lamp orientations and an ancient tree. A desktop JNI journey earned the light, planted the fir, glided, reopened midair, steered west and landed. The Android gesture journey still needs a hosted run.
+
+![Native nightjar poses and reduced-motion comparison](horizon/nightjar.png)
+
+Twelve cels fit the existing Vulkan visitor path. Host GCC and MSVC each checked 9,600 draws. Peak use was 190 of 192 quads. The roost's positional call shares the wildlife cooldown. A fresh controller press is required after a resize, remap or lost presentation. The local API 34 input checks passed for D-pad release, mirroring, resize, Jump, Brake, Glide and Fold.
+
+Branch `astra/magnum-opus-nightjar` contains [the glide](https://github.com/ShamelesAbyss/Vesperwake/commit/4b72af1f) and [the native animation](https://github.com/ShamelesAbyss/Vesperwake/commit/48439e94). Rust passed 710 ordinary tests, 15 extended tests and 22 FFI tests. Strict Clippy passed. The ARM64 archive compiled. The next check follows the real Jump button through two paid landmarks in separate slots, switching display sizes at each cold restart. Physical fold behavior remains unmeasured.
+
+## 28 December · Cloudbreak
+
+On the west road from Moonfir, a stream of gold seed wings rises above a wall four tiles tall. The nightjar now gives you a way over. The wind reads the real wall, dry footing, open air and landing. A roof closes the current. The player can pull down or tap Fold to drop out.
+
+![Rising wind and reduced motion in the native renderer](horizon/cloudbreak.png)
+
+The first version of the test traveler got stuck **before** reaching the wind. The revised route uses a pick and builds its own steps. Both desktop JNI runs now reach **−64, −16**, catch the wind and reopen on **−65, −20**. Rust also crossed a five-tile rise on Tiny 29 and three tiles on Tiny 54. Ordinary jumps fell short. Taking out the footing and adding a roof each stopped the wind. The plume used at most 62 of 64 quads in 2,880 host draws per compiler. GCC and MSVC produced identical images.
+
+Branch `astra/magnum-opus-cloudbreak` joins `astra/magnum-opus-nightjar` for 0.0.44. The local run passed 711 ordinary Rust tests, 22 FFI tests and strict Clippy. The [signed Reliquary update](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52252455445) is still in qualification. Check the real remapped Jump target, manual saves, cold displays and both guest slots before shipping Nightjar.

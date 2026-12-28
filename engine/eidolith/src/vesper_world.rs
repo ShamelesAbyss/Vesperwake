@@ -294,6 +294,10 @@ pub struct VesperWorld {
     pub(crate) lift_ticks: u8,
     // Only the paid hardware persists. A returning hero must choose to ride again.
     pub(crate) winding: bool,
+    // The grove journal owns the bond. No flight state enters a save.
+    pub(crate) gliding: bool,
+    pub(crate) wing_left: bool,
+    pub(crate) wing_farewell: u8,
     pub wild: crate::wild::Wild,
     pub roots: crate::roots::Roots,
     pub(crate) routes: std::sync::OnceLock<crate::trails::Plan>,
@@ -349,6 +353,9 @@ impl VesperWorld {
             rating: None,
             lift_ticks: 0,
             winding: false,
+            gliding: false,
+            wing_left: false,
+            wing_farewell: 0,
             wild: Default::default(),
             roots: Default::default(),
             routes: Default::default(),
@@ -1003,7 +1010,9 @@ impl VesperWorld {
             }
         }
         let edge = jump && !self.jump_held;
+        let winding_before = self.winding;
         let winch = self.winding_step(edge, descending || self.wild.action.crouched);
+        self.nightjar_step(edge, axis, winding_before || winch || descending || dodge.is_some() || wading);
         if edge && !winch && self.is_grounded() {
             self.vy = if riding { -0.37 } else { -0.30 };
         }
@@ -1019,6 +1028,11 @@ impl VesperWorld {
         } else {
             let gravity = if descending { 0.036 } else { 0.018 };
             self.vy = (self.vy + gravity + pull).min(0.42);
+            if self.gliding {
+                // Only the same exposed column that emits seed wings can
+                // add lift. Preserve the ordinary sweep and player steering.
+                self.vy = self.sail_velocity(self.vy);
+            }
             if pull < 0.0 {
                 self.vy = self.vy.max(-0.42);
             }
@@ -1044,6 +1058,10 @@ impl VesperWorld {
         // The swept actor is also the brake. The first ceiling, including
         // an ordinary block placed in the bore, stops the drive entirely.
         if winch && self.vy == 0.0 { self.winding = false; }
+        if self.gliding && (self.grounded_last_tick || self.is_grounded()) {
+            self.gliding = false;
+            self.wing_farewell = 18;
+        }
         if !self.grounded_last_tick { self.wild.action.crouched = false; }
         self.clock_ticks = self.clock_ticks.saturating_add(1);
         self.road_tick();
