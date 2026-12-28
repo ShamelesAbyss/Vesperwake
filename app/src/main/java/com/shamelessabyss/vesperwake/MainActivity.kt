@@ -3796,10 +3796,12 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         val bird=if(sites!=null && sites.mask and 1!=0 &&
             rt.waterRoad(sid,Nightjar.PAGE,0,RootsPanel.QUERY,rootsScratch)==0)
             Nightjar.read(rootsScratch) else null
-        val chandelier=if(sites!=null &&
-            rt.waterRoad(sid,Chandelier.PAGE,0,RootsPanel.QUERY,rootsScratch)==0)
-            Chandelier.read(rootsScratch) else null
-        val next=WaterRoad(roadBuffer.copyOf(),sid,wild?.copyOf(),panel,sites,ember,marks,house,bird,chandelier)
+        val cave=sites!=null && rt.waterRoad(sid,Chandelier.PAGE,0,RootsPanel.QUERY,rootsScratch)==0
+        // Both projections must come from this publication. A mined tooth
+        // invalidates the forge without a second world query or draw cache.
+        val chandelier=if(cave) Chandelier.read(rootsScratch) else null
+        val comb=if(cave) Cindercomb.read(rootsScratch) else null
+        val next=WaterRoad(roadBuffer.copyOf(),sid,wild?.copyOf(),panel,sites,ember,marks,house,bird,chandelier,comb)
         world?.let { g -> nightSounds.observe(sid,g.clockTicks,g.x,g.y,previous?.wild,next.wild,bird,previous?.nightjar) }?.let { voice ->
             post { if(active && !menuGate.open && nativeWorldSessionId==sid && hasWindowFocus() && viewportPlaying) {
                 if(isNativeAudioActive()) onNativeSound(voice.nativeId,voice.priority,voice.gain,voice.dx,voice.dy)
@@ -6329,6 +6331,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     if(BuildConfig.DEBUG && vkFgBatch.count>beforeCap)chandelierStage=cap.stage
                     cap.drawWell(vkFgBatch,mx,my,cx,cy,u,playerY,canAnimateField && !weatherMotionReduced)
                 }
+                if(sceneMatchesRaster)p.road?.comb?.draw(vkFgBatch,mx,my,cx,cy,u,canAnimateField && !weatherMotionReduced)
                 p.vault?.art?.draw(vkFgBatch,cx,cy,mx,my,u,p.clockTicks,canAnimateField && !weatherMotionReduced)
                 vkFgBatch.holdForLater(LumenQuadBatch.CURSOR_RESERVE)
                 // Binding 1 keeps the same 32 × 48 character and feet anchor.

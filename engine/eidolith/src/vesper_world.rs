@@ -685,6 +685,12 @@ impl VesperWorld {
             && self.virgin_mineral(x, y) == crate::materials::CanonicalMaterial::CopperOre
     }
 
+    // The rear of a worked iron pocket can hold either air or a paid lamp.
+    pub(crate) fn spent_iron_socket(&self, x: i32, y: i32) -> bool {
+        self.depleted_veins.contains(&(x, y))
+            && self.virgin_mineral(x, y) == crate::materials::CanonicalMaterial::IronOre
+    }
+
     /// Canonical mineral resolution for a cell:
     /// - Edited cells NEVER generate natural ore (player-placed stone stays stone;
     ///   reinstalled lamps preserve provenance).

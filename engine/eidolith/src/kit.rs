@@ -265,6 +265,9 @@ impl Kit {
     fn has(&self, n: u8) -> bool {
         self.owned & bit(n) != 0
     }
+    pub(crate) fn field_bench(&self) -> bool {
+        self.has(12)
+    }
     fn active(&self, mask: u32) -> u8 {
         let n = self.worn & mask;
         if n == 0 {
@@ -753,6 +756,16 @@ impl VesperWorld {
         true
     }
 
+    // Only a single iron-arrow recipe gets the workshop yield. At 49–54
+    // arrows the regular six still fit. Bow FLETCH keeps its own pricing.
+    fn arrow_yield(&self, n: u8) -> u8 {
+        if n == 5 && self.roots.kit.ammo[2] <= MAX_STACK - 12 && self.cindercomb_ready() {
+            12
+        } else {
+            6
+        }
+    }
+
     pub(crate) fn kit_frame(&self, p: &mut [i32; 28]) {
         let k = &self.roots.kit;
         let n = k.cursor + 1;
@@ -770,7 +783,7 @@ impl VesperWorld {
             .iter()
             .find(|&&s| s & bit(n) != 0)
             .map_or(0, |&s| i32::from(k.active(s)));
-        p[13] = have;
+        p[13] = if need == 0 && self.arrow_yield(n) == 12 { 12 } else { have };
         p[14] = cost;
         p[15] = n.into();
         p[16] = k.owned as i32;
@@ -864,6 +877,7 @@ impl VesperWorld {
                     self.roots.kit.stock = stock;
                 } else {
                     let [wood, stone, moss, lumen, copper, iron, _] = field_cost(n);
+                    let arrows = self.arrow_yield(n);
                     self.roots.timber -= wood;
                     self.inventory[3] -= stone;
                     self.inventory[1] -= moss;
@@ -872,7 +886,7 @@ impl VesperWorld {
                     self.iron -= iron;
                     let k = &mut self.roots.kit;
                     if (3..=5).contains(&n) {
-                        k.ammo[usize::from(n - 3)] += 6;
+                        k.ammo[usize::from(n - 3)] += arrows;
                         if k.active(ARROWS) == 0 {
                             k.equip(n)
                         }

@@ -1,5 +1,11 @@
 # Magnum Opus · field journal
 
+## 28 December · Keep the tooth
+
+[Cindercomb](../release/v0.0.81.md) turns an unmined vein into part of a workshop. Removing the last three blocks gives iron now. Leaving them intact makes future ore go twice as far. The [field study](horizon/cindercomb.png) shows the crack, empty socket, mites and anvil. The lamp is recoverable. A dug-out support is gone for good.
+
+The live Kit and view share Rust’s reading of the wall. A ready pocket wins over an unfinished one the same distance away. The paid JNI route on Tiny 142 returned 12, 12 and 6 after taking back the lamp. Rust also opened the pocket from the opposite side and worked at three other seeds. Android and release checks remain separate.
+
 ## 28 December · Reading a hunter
 
 [Fieldnotes](../release/v0.0.80.md) grew from the difficulty of learning Snare in the few ticks before a bolt arrives. The player can now hold the three moments side by side. The [study](horizon/fieldnotes.png) fits all eleven techniques to six appearances. Its first pass allocated an extra full sheet to translate color formats. The pack now uses the fitted pixels directly. Recipe search and the 33 distinct captions passed host checks.

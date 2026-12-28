@@ -506,6 +506,8 @@ internal object NightEquipmentChecks {
         check(NightEquipment.from(page(28,6))==null)
         check(NightEquipment.from(page(27,6))?.worn(WornSlot.HAND)?.id==27)
         FieldnotesChecks.verify(page(15))
+        CindercombChecks.verify()
+        ForgeQuoteChecks.verify()
         check(kitListings(page(26),"",4).size==10)
         check(kitListings(page(27),"Reed Regent",5).single().id==27)
         val old=page(1,3,6,7,22,9,10,24,21)

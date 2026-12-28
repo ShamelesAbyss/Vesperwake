@@ -888,7 +888,8 @@ internal class NightPack(
 
     private fun pattern(row:KitListing,source:NightEquipment):Item {
         val detail=if(!row.packed || row.id in 3..5) row.cost+"\n" else ""
-        return Item("kit.${row.id}",row.name,row.id,row.state,detail+source.inspect(row),
+        val pocket=if(row.id==5) "\nCindercomb · Under the miner’s bells, cut two blocks high into a dry iron wall. Hollow the bottom one block deeper. Leave the iron roof and floor. Set a Lumen at the back. With a field bench, stand at the mouth for double the arrows." else ""
+        return Item("kit.${row.id}",row.name,row.id,row.state,detail+source.inspect(row)+pocket,
             source.count(row),kit=row)
     }
 

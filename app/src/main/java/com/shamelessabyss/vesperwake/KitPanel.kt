@@ -49,12 +49,16 @@ internal fun dawnHunt(item:Int)=when(item) {
 }
 private fun relicGate(id:Int) = if(id==27) "Defeat the Reed Regent" else "Defeat the Unstruck Bell"
 
+// Read the ready quote only. p[13] is also the held amount on a shortage.
+private val RootsPanel.hotIron get()=page==5 && p[0]==RootsPanel.QUERY &&
+    p[15]==5 && p[5]==212 && p[25]==0 && p[13]==12 && p[20] in 0..48
+
 internal fun RootsPanel.kitLabel(v: Int): String = when (v) {
     210 -> "Prev"
     211 -> "Next"
     212 -> when (p[15]) {
         17 -> if (p[13] == 1) "Silver below" else "Slag below"
-        in 3..5 -> "Make 6"
+        in 3..5 -> if(hotIron) "Make 12" else "Make 6"
         else -> "Make"
     }
     213 -> if (p[15] in 3..5) "Load" else "Equip"
@@ -86,6 +90,7 @@ internal fun RootsPanel.kitDetail(): String {
     val recipe = item(n)
     val armor = if (p[23] == 4) "Set +10% damage" else "Armor " + p[23] + "/4"
     return when {
+        hotIron -> "Cindercomb   /   1 wood 1 iron   /   12 shots +65%"
         p[5] == 225 -> "HP " + p[7] + "/100   /   1 moss 1 earth"
         n == 12 && p[25] == 9 -> "Weapons 13-16, 26-28   /   Heal   /   Arrows"
         p[5] == 226 -> item(p[22]).name + "   /   2 wood" + when (p[22]) {
@@ -129,6 +134,7 @@ internal fun RootsPanel.kitStatus(): String {
         14 -> if (p[14] == 0) return "Find fresh rock   /   Stand beside a seam"
         15 -> return relicGate(n) + "   /   Field bench"
     }
+    if (hotIron) return "Storm arrows   /   Double yield while the comb is hot"
     if (p[6] == 229) return "6 wood arrows for 1 timber   /   Have " + p[18]
     if (n == 12 && missing == 9) return "Heal with moss and earth   /   Reuse 6 wood arrows"
     if (n == 7 && missing == 9 && p[7] in 1..99 && p[5] != 225)

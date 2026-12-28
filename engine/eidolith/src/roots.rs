@@ -200,6 +200,11 @@ impl VesperWorld {
         ] {
             hash = hash.rotate_left(7) ^ (v as u32).wrapping_mul(0x7f4a7c15);
         }
+        // Leaving the apron can change the quote before the rounded foot
+        // position changes. Never silently substitute a smaller batch.
+        if page == 5 && p[15] == 5 && p[25] == 0 && p[13] == 12 {
+            hash ^= 0x434d_4231;
+        }
         // A log pickup names the remaining pile and the seed yield at
         // the actual root. Discovery can change without a terrain edit.
         if page == 1 && p[3..7].contains(&125) {

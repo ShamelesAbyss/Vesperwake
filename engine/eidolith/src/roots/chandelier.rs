@@ -5,6 +5,8 @@ use super::VesperWorld;
 use crate::materials::CanonicalMaterial;
 use crate::vesper_world::{MAX_EDITS, TILE_AIR, TILE_STONE};
 
+mod cindercomb;
+
 type Cell = (i32, i32);
 
 // Centre-to-centre visibility. A diagonal ray must have an open side at
@@ -275,6 +277,7 @@ impl VesperWorld {
             }
         }
         if p[0] != 0 {
+            self.cindercomb_frame(&mut p);
             return p;
         }
         let sun = self.hollow_sun(eye);
@@ -295,6 +298,7 @@ mod tests {
     use super::*;
     use crate::vesper_world::*;
 
+    mod cindercomb;
     mod overtones;
 
     fn buy_light(seed: i64) -> VesperWorld {

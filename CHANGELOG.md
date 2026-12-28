@@ -1,5 +1,10 @@
 # Changelog
 
+## In development · [Cindercomb 0.0.81](release/v0.0.81.md)
+
+- Carve a lantern forge under the miner’s bells. A properly supported pocket doubles iron-arrow output while the Hero works beside it.
+- Follow the four live field-guide hints. A changed lamp or position cancels an outdated offer without taking materials.
+
 ## In development · [Fieldnotes 0.0.80](release/v0.0.80.md)
 
 - Study eleven techniques on the equipment card with your own Hero. Tap through 33 poses or find a move by its name in recipe search.
