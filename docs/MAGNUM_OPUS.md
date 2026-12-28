@@ -1,5 +1,11 @@
 # Magnum Opus · field journal
 
+## 28 December · A light worth leaving
+
+[Velvetdeep](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.84) shipped from [the verified merge](https://github.com/ShamelesAbyss/Vesperwake/commit/c2218b91482c0bbd612d489e15289dc116fb9407). In the [Android 15 canopy film](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.84/android15-velvetdeep.mp4) a moth shares the room with the crown. Pruning added two moss and one Lumen and spent one axe use. The return journey checked the spent light. [The second film](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.84/android15-bloom.mp4) follows the fight through Bloom. Both show automated emulator play. The shaft test saw the fallen Hero and the return home, but missed the brief rising pose.
+
+The Android 14 upgrade from 72 passed with 37 signed captures. All 74 public asset digests matched. The downloaded ARM64 APK matched the signed build at SHA-256 `13fba2cd15a75eab4be1f96ea43e9763b0b95ea1877766ad72dc2c3335fff4af`. Fold thermals and sustained frame times remain open. Separate work continues on mounted motion, running strikes, the bat descent and the iron halls.
+
 ## 28 December · Space between warnings
 
 [Released Heelstrike](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.72) from [the verified merge](https://github.com/ShamelesAbyss/Vesperwake/commit/e44f074993a24f21efce812cd49da2456284362c). The field test recorded a [lowered stance](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.72/android15-lowstep.png) and a [raised lamp](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.72/android15-tallow.png) in the same chamber. The [Regent return](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.72/android15-briar-return.png) keeps the visor clear. The fishing shot trailed the submitted bite, so Highstep checks the visible float as well.
