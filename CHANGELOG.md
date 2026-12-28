@@ -20,13 +20,17 @@ This candidate includes the two development milestones below. It targets a direc
 - Find Glassreef colonies in dry pockets of the flooded clay. Raise another on a moss shelf by the hanging bells.
 - Follow the ray to a workable vein. A confirmed cut can earn fresh fishing bait alongside the stone and ore.
 
-## In development · [Brineglass 0.0.47](release/v0.0.47.md)
+## [Brineglass 0.0.47](release/v0.0.47.md)
+
+Stable [signed ARM64 release](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.47) with an in-place upgrade from Kilnwing verified on Android 14.
 
 - Wait on a deep Dreadtide salvage line for a second copper ore. The crab and offer depend on the wreck, the pack and the water under the float.
 - Use a Lumen to find workable mineral faces under dry natural roofs. The moth reads the same tools and terrain as the pick.
 - Turn a bolt parry into one precise, extended Reed spear thrust. Six Hero poses and a confirmed contact flash accompany it.
 
-## In development · [Kilnwing 0.0.46](release/v0.0.46.md)
+## [Kilnwing 0.0.46](release/v0.0.46.md)
+
+Stable [signed ARM64 release](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.46) with an in-place upgrade from Swoop verified on Android 14.
 
 - Build a wind column beside four to six stone using a spare Lumen. Recover it to move the lift.
 - Follow a copper bird at the hearth and a directional bell at the ledge. Combat takes priority.
