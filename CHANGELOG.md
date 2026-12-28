@@ -54,7 +54,9 @@ The Hero falls at zero health and can rise after an accepted Standard respawn. T
 - Follow three guild inscriptions through a shaft you excavate. The marks count the open, dry descent and respond to construction.
 - Keep both vault seals concealed until physically reached and retain the existing two-unit supply reward.
 
-## In development · [Heelstrike 0.0.72](release/v0.0.72.md)
+## [Heelstrike 0.0.72](release/v0.0.72.md)
+
+One signed update from Lacewing includes Crosscut through Heelstrike. The signed Android 14 upgrade preserved a Standard expedition and a separate Permanent Death world.
 
 - Aim down between two winding hunters after a parry. The Maul drives both back along a continuous floor without taking their health.
 - Read the warning in the field and see the wave reach both positions. A successful strike gives one Guard cue and optional haptics.

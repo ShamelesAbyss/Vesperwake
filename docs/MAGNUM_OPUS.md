@@ -1,5 +1,11 @@
 # Magnum Opus · field journal
 
+## 28 December · Space between warnings
+
+[Released Heelstrike](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.72) from [the verified merge](https://github.com/ShamelesAbyss/Vesperwake/commit/e44f074993a24f21efce812cd49da2456284362c). The field test recorded a [lowered stance](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.72/android15-lowstep.png) and a [raised lamp](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.72/android15-tallow.png) in the same chamber. The [Regent return](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.72/android15-briar-return.png) keeps the visor clear. The fishing shot trailed the submitted bite, so Highstep checks the visible float as well.
+
+Android 14 upgraded from 62 in place through 37 signed captures. All 74 public asset digests matched. The public APK matched the signed build at SHA-256 `a78d1d815c15200bb78f96af97a579f28341cc603bfa490a2b5eca885a479523`. Physical Fold performance is still unmeasured. The next twelve chapters, Plumbline through Velvetdeep, are together in an isolated branch. Bridle follows the Hero into the saddle.
+
 ## 28 December · A shelter you can spend
 
 [Velvetdeep](../release/v0.0.84.md) started with a problem in the [Whalefall room](horizon/velvetdeep.png). The old lamp linked two crowns, and the new growth would hide the moth between them. The tree now yields its space only after the new art fits and the relay passes in front. Both atlas modes matched the old moth cuts through 240 phases in both directions. The bright spores follow actual focus recovery. Breaking contact halfway across the charge on a clock wrap delayed the fourth cast by exactly ten ticks.
