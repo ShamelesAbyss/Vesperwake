@@ -4,7 +4,7 @@ from unittest.mock import Mock, call, patch
 from nightfall_upgrade import hud_style, require_hand, inspect_hearth, inspect_house_plan, mine_behind, read_field, survey_summary
 from smoke_official_apk import read_stock, select_setting, close_keyboard, enter_hero_name, verified_discovery_row
 
-from verify_nightfall_upgrade import compare, CONVERGENCE, OVERDRIVE, WAYFARER, RAINLINE, HEARTSTRIKE, AURELIA, PARALLAX, SPELLFLIGHT, AFTERCURRENT, RAINFORGE, MOONREACH, SKYSTEP, COUNTERLIGHT, WAYFIRE, KILNFALL, STARWEAVE, DRYSTONE, SEEDKIN, PATHLIGHT, RAINWARD, COUNTERMARK, WATERSIGN, STARDRIFT, TWINROOT, GLASSWAKE, HEARTH, KINROOT, HORIZON, WAYKEEPER, BEDROCK, CROSSROADS, VELLUM, RELIQUARY, NIGHTJAR, SWOOP, KILNWING, BRINEGLASS, ARCFALL, WHALEFALL, upgrade_target, PKG, OWNER_CERT, NATIVE_RELEASE_MEMBER
+from verify_nightfall_upgrade import compare, CONVERGENCE, OVERDRIVE, WAYFARER, RAINLINE, HEARTSTRIKE, AURELIA, PARALLAX, SPELLFLIGHT, AFTERCURRENT, RAINFORGE, MOONREACH, SKYSTEP, COUNTERLIGHT, WAYFIRE, KILNFALL, STARWEAVE, DRYSTONE, SEEDKIN, PATHLIGHT, RAINWARD, COUNTERMARK, WATERSIGN, STARDRIFT, TWINROOT, GLASSWAKE, HEARTH, KINROOT, HORIZON, WAYKEEPER, BEDROCK, CROSSROADS, VELLUM, RELIQUARY, NIGHTJAR, SWOOP, KILNWING, BRINEGLASS, ARCFALL, WHALEFALL, LACEWING, upgrade_target, PKG, OWNER_CERT, NATIVE_RELEASE_MEMBER
 
 
 class ViewportTests(unittest.TestCase):
@@ -199,6 +199,21 @@ class UpgradeGateTests(unittest.TestCase):
                         native_library=NATIVE_RELEASE_MEMBER, native_load_alignment_min_bytes=16384)
         self.new = dict(self.old, version_code=4, version_name="0.0.4", sha256=OVERDRIVE)
         self.wayfarer = dict(self.new, version_code=5, version_name="0.0.5", sha256=WAYFARER)
+
+    def test_heelstrike_uses_only_the_signed_lacewing_download(self):
+        old = dict(self.wayfarer, version_name="0.0.62", version_code=62,
+                   sha256="693f83c155537f8ed28fa5619b5a75611d61c92042dea716b4b25c85a07f3c08")
+        current = dict(old, version_name="0.0.72", version_code=72, sha256="d"*64)
+        self.assertTrue(compare(old, current)["package_upgrade_identity_valid"])
+        for change in (dict(version_code=62), dict(version_name="0.0.72-qa"),
+                       *(dict(version_name=f"0.0.{i}", version_code=i) for i in range(63, 72)),
+                       dict(sha256=LACEWING), dict(sha256=WHALEFALL), dict(sha256=ARCFALL), dict(sha256=BRINEGLASS), dict(sha256=KILNWING), dict(sha256=SWOOP), dict(sha256=NIGHTJAR), dict(sha256=RELIQUARY), dict(sha256=VELLUM), dict(sha256=CROSSROADS), dict(sha256=BEDROCK),
+                       dict(native_abis=["x86_64"]), dict(debuggable=True),
+                       dict(certificate_sha256="e"*64), dict(package=PKG+".qa")):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                compare(old, dict(current, **change))
+        with self.assertRaises(ValueError):
+            compare(dict(old, sha256="c"*64), current)
 
     def test_lacewing_uses_only_the_signed_whalefall_download(self):
         old = dict(self.wayfarer, version_name="0.0.53", version_code=53,
