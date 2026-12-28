@@ -511,6 +511,7 @@ internal object NightEquipmentChecks {
         StormglassChecks.verify()
         VelvetdeepChecks.verify()
         EchohoverChecks.verify()
+        WindrunnerChecks.verify()
         BridleChecks.verify()
         check(kitListings(page(26),"",4).size==10)
         check(kitListings(page(27),"Reed Regent",5).single().id==27)

@@ -14,6 +14,8 @@ internal class HeroPivot {
     private var lastY=0.0
     private var direction=0
     private var count=0
+    private var fast=0
+    val sprinting get()=fast==9 && frame<0
     private var start=-1L
     private var beat=-1
     var left=false
@@ -22,6 +24,7 @@ internal class HeroPivot {
         private set
 
     fun clear() {
+        fast=0
         last=-1L
         direction=0
         count=0
@@ -44,6 +47,7 @@ internal class HeroPivot {
         lastX=x
         lastY=y
         if(!contiguous) {
+            fast=0
             count=0
             frame=-1
             beat=-1
@@ -56,6 +60,13 @@ internal class HeroPivot {
             dx>=.04 -> 1
             dx<= -.04 -> -1
             else -> 2 // Precision nudges keep their distance-driven walk.
+        }
+        // A slow nudge, wall or turn cancels sprint on this tick. Keep the
+        // normal push-off for the first eight ticks of a sustained run.
+        fast=when {
+            distance !in 0.09..0.115 -> 0
+            next!=direction -> 1
+            else -> minOf(9,fast+1)
         }
         if(next!=direction) {
             beat=when {

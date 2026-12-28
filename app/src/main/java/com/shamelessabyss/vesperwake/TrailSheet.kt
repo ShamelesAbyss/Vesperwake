@@ -440,7 +440,27 @@ internal enum class TrailPose(
     COURSER_1(295,3, 2,2,13,20,38,40, 2,30,ArcCut(16,31,26,34, 0,2,27,16,22)),
     COURSER_2(296,2, 1,1,14,20,37,40, 3,29,ArcCut(18,31,25,33,-1,2,26,19,21)),
     COURSER_3(297,1, 0,0,15,20,36,40, 3,28,ArcCut(18,30,24,32,-3,1,25,21,19)),
-    COURSER_4(298,0,-1,0,14,20,37,40, 2,27,ArcCut(17,30,23,32,-4,0,24,19,18));
+    COURSER_4(298,0,-1,0,14,20,37,40, 2,27,ArcCut(17,30,23,32,-4,0,24,19,18)),
+
+    // A sprint traverses the same twelve phase bins as RUN. Four
+    // support drawings move that boot backwards across the floor,
+    // followed by two in flight. The other leg is six bins ahead.
+    WINDRUN_0 (299,4,-1, 0,  5,22,35,44, 1,24, ArcCut(15,31,23,35,-3, 1,27,14,17)),
+    WINDRUN_1 (300,5, 1, 2,  7,18,33,44, 0,22, ArcCut(19,30,22,34,-2, 1,29,12,18)),
+    WINDRUN_2 (301,5, 2, 3, 12,15,32,44, 0,21, ArcCut(23,29,19,35,-1, 1,29,11,19)),
+    WINDRUN_3 (302,4, 0, 1, 17,11,35,44, 1,22, ArcCut(25,29,15,36, 0, 0,28,13,21)),
+    WINDRUN_4 (303,3,-1,-1, 22, 4,37,40, 2,24, ArcCut(26,31,12,34, 1,-1,25,16,22)),
+    WINDRUN_5 (304,3,-2,-2, 25, 4,42,36, 4,25, ArcCut(25,33,11,32, 2,-2,22,18,23)),
+    WINDRUN_6 (305,4,-1, 0, 22, 5,44,35, 6,25, ArcCut(23,35,15,31, 2,-2,23,17,23)),
+    WINDRUN_7 (306,5, 1, 2, 18, 7,44,33, 6,24, ArcCut(22,34,19,30, 1,-1,25,15,22)),
+    WINDRUN_8 (307,5, 2, 3, 15,12,44,32, 5,23, ArcCut(19,35,23,29, 0, 0,27,12,20)),
+    WINDRUN_9 (308,4, 0, 1, 11,17,44,35, 3,26, ArcCut(15,36,25,29,-1, 1,28,10,18)),
+    WINDRUN_10(309,3,-1,-1,  4,22,40,37, 1,27, ArcCut(12,34,26,31,-2, 1,27,11,16)),
+    WINDRUN_11(310,3,-2,-2,  4,25,36,42, 0,26, ArcCut(11,32,25,33,-3, 1,26,13,16));
+
+    val windrun get()=slot in 299..310
+    val windStep get()=if(windrun)slot-299 else -1
+
 
     val courser get()=slot in 294..298
     val chargeStep get()=if(courser)slot-294 else -1
@@ -480,7 +500,7 @@ internal enum class TrailPose(
     val rope get()=slot in 3..5 || highline
     val spear get()=slot in 48..53
     val combat get()=slot in 6..11 || spear || archery || buckler || hurt || maul || spell || shorthaft || silk || crosscut || recurve || snare || courser
-    val gait get()=slot in 18..41
+    val gait get()=slot in 18..41 || windrun
     val arcfall get()=slot in 84..93
     val buckler get()=slot in 94..99
     val hurt get()=slot in 100..105
@@ -508,7 +528,7 @@ internal enum class TrailPose(
     val airborne get()=swimming || slot in 42..47 || slot in 84..90 || this==WATER_RISE || this==WATER_FALL || lineStep in 0..9
     // Oppose the near knee with a backswing. The two suspension frames
     // raise both soles without changing the simulated floor or collider.
-    val suspension get()=this==RUN_5 || this==RUN_11
+    val suspension get()=this==RUN_5 || this==RUN_11 || windStep in 4..5 || windStep in 10..11
     val handX get()=arc?.handX ?: if(archery) when(recoil) {
         1,3 -> -1
         2 -> -2
@@ -525,7 +545,7 @@ internal enum class TrailPose(
         STEP_3,STEP_9,RUN_4,RUN_8,INHALE,RELEASE,PLUNGE -> -1
         else -> 0
     }
-    val alive get()=slot in 12..47 || arcfall || wading || pivot || tallow || highstep
+    val alive get()=windrun || slot in 12..47 || arcfall || wading || pivot || tallow || highstep
     val dodge get()=slot in 6..8
     fun facesLeft(facing:Boolean,field:LeviathanScene?)=if(!dodge) facing else when(field?.evadeDirection) {
         -1 -> true
@@ -648,6 +668,7 @@ internal object TrailSheet {
     // on a fresh row so that every old row prefix stays byte identical.
     private fun cell(pose:TrailPose)=if(pose.slot<94)pose.slot else pose.slot+2
     fun left(pose:TrailPose)=when {
+        pose.windrun -> 1190+pose.windStep*36
         pose.courser -> 1010+pose.chargeStep*36
         pose.bridle -> 434+pose.rideStep*36
         pose.swimming -> 2+pose.swimStep*36
@@ -672,7 +693,7 @@ internal object TrailSheet {
         else -> PrismaAtlas.SURVEYOR_WIDTH+2+(cell(pose)/6)*72+(pose.slot%2)*36
     }
     fun top(pose:TrailPose)=2+when {
-        pose.swimming || pose.bridle || pose.courser -> 364
+        pose.swimming || pose.bridle || pose.courser || pose.windrun -> 364
         pose.lastwick || pose.shear || pose.slip || pose.highstep || pose.snare -> 312
         pose.slot in 216..219 -> 104
         pose==TrailPose.TALLOW_4 -> 156
@@ -765,6 +786,62 @@ internal object TrailSheet {
                 fun sleeve(ax:Int,ay:Int,bx:Int,by:Int) {
                     if(kotlin.math.abs(bx-ax)>=kotlin.math.abs(by-ay))stroke(ax,ay,bx,by,lining)
                     else limb(ax,ay,bx,by,"#hccl#")
+                }
+                if(p.windrun) {
+                    // Paint the far leg through the coat. Turn the brush
+                    // across a folded calf so the hock keeps its volume.
+                    fun leg(near:Boolean) {
+                        val kx=if(near)arc.leadX else arc.rearX
+                        val ky=if(near)arc.leadY else arc.rearY
+                        val foot=if(near)p.toe else p.heel
+                        val sole=if(near)p.toeY else p.heelY
+                        val hip=if(near)18 else 14
+                        if(kotlin.math.abs(kx-hip)>kotlin.math.abs(ky-28-y))
+                            stroke(hip,28+y,kx,ky,if(near)windKnee else windShadow)
+                        else limb(hip,28+y,kx,ky,if(near)"#hhcccl#" else "#hdhhc#")
+                        if(kotlin.math.abs(foot-kx)>=kotlin.math.abs(sole-ky))
+                            stroke(kx,ky,foot,sole-2,foldedShin)
+                        else limb(kx,ky,foot,sole-1,if(near)"#ddbbd#" else "#ddbd#")
+                        stamp(kx-3,ky-2,if(near)leadKnee else rearKnee)
+                        when {
+                            sole==44 -> stamp(foot-3,sole-2,boot)
+                            foot<kx -> stamp(foot-3,sole-4,kick)
+                            else -> stamp(foot-3,sole-4,raisedToe)
+                        }
+                    }
+                    leg(false)
+                    val swing=p.windStep
+                    // A narrow skirt pleat catches up a beat after push-off.
+                    stamp(1,22+y-(if(swing%6 in 0..2)2 else 0),windVent)
+                    sleeve(14,19+y,9,minOf(22+y,p.lampY-3))
+                    sleeve(9,minOf(22+y,p.lampY-3),p.lampX+3,p.lampY-1)
+                    stamp(6,23+y,skirt)
+                    // The high back of the collar tucks under the jaw. Keep
+                    // the centre opaque through every shoulder dip.
+                    limb(15+p.headX,14+p.headY,17,21+y,"#ddbbdd#")
+                    stamp(11+p.headX,14+p.headY,windCollar)
+                    // Roll the shoulders forward while leaving the hem
+                    // under the armour. The visor stays a single crop.
+                    patch(8,17,17,3,10,17+y)
+                    patch(8,20,17,4,9,20+y)
+                    patch(10,24,14,4,10,24+y)
+                    leg(true)
+                    val fold=(arc.scarfY+17+y)/2+if(swing%6<3)2 else -2
+                    sleeve(14,18+y,8,fold)
+                    sleeve(8,fold,4,arc.scarfY)
+                    stamp(0,arc.scarfY-2,when(swing%6) {
+                        0,1 -> stepTie
+                        2,3 -> stepTwist
+                        else -> streamer
+                    })
+                    sleeve(19,20+y,arc.elbowX,arc.elbowY)
+                    sleeve(arc.elbowX,arc.elbowY,27+p.handX,24+p.handY)
+                    stamp(arc.elbowX-3,arc.elbowY-2,stepCuff)
+                    stamp(24+p.handX,22+p.handY,gauntlet)
+                    patch(8,3,18,14,8+p.headX,3+p.headY)
+                    stamp(p.lampX,p.lampY-3,wrist)
+                    patch(3,29,6,9,p.lampX,p.lampY)
+                    return
                 }
                 if(p.bridle || p.courser) {
                     // The far boot hooks the belly. The near foot stays on
@@ -1447,6 +1524,26 @@ internal object TrailSheet {
         "#rgggg#",
         ".#grgw#",
         "..gw#g."
+    )
+    private val windCollar=arrayOf(
+        ".#######..",
+        "#ddbbddd#.",
+        "#hccclldd#",
+        "#hccllggg#",
+        "##lddggr##",
+        ".######..."
+    )
+    private val windKnee=arrayOf("#","l","c","c","h","h","#")
+    private val windShadow=arrayOf("#","c","h","h","d","#")
+    private val windVent=arrayOf(
+        "...####.....##",
+        ".##llcg#####lc#",
+        "#hhccclllccch#",
+        ".##hhccchhhc##",
+        "...##hhddggdh#",
+        "....#llc##hd#",
+        "..##gg##..##",
+        ".#####"
     )
     private val foldedShin=arrayOf("#","d","b","d","#")
     private val slackPalm=arrayOf(

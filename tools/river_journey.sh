@@ -173,6 +173,7 @@ if [[ $mode == bells ]]; then
   grep -Fq 'FIELD_TIMING_JNI_PASS buffered=2,4,6 rejected=7 guard=65 hp=98,100' archer.log
   grep -Eq 'ARCFALL_DRAW_PASS seed=142 jump=[123] rise=8[456] fall=(8[89]|90) land=9[123] settled=1' archer.log
   grep -Eq 'BUCKLER_DRAW_PASS seed=142 (first=94 next=9[56]|first=95 next=96) idle=1' archer.log
+  grep -Eq 'WINDRUN_DRAW_PASS seed=142 floor=2 west=1 walk=(1[89]|2[0-9]) sprint=(299|30[0-9]|310),(299|30[0-9]|310) ease=(1[89]|2[0-9]) stop=1[2-7] stock=unchanged' archer.log
   grep -Eq 'FLETCHING_DRAW_PASS seed=142 heroSlot=(6[6-9]|7[0-9]|8[0-3]) settled=1 siblings=unchanged' archer.log
   if wait "$recorder" && adb pull /sdcard/fletching.mp4 recording.tmp &&
      grep -aq moov recording.tmp && grep -aq mdat recording.tmp; then

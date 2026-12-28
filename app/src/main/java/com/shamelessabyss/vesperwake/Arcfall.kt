@@ -14,6 +14,7 @@ internal object Arcfall {
     // shoot. Reverse each six-frame half cycle about its planted step.
     fun stride(body:TrailPose,dx:Double,shotLeft:Boolean?):TrailPose {
         if(!body.gait || shotLeft==null || dx==0.0 || !dx.isFinite() || (dx<0)==shotLeft)return body
+        if(body.windrun)return TrailPose.entries[TrailPose.WINDRUN_0.ordinal+(15-body.windStep)%12]
         val start=if(body.slot<TrailPose.RUN_0.slot) TrailPose.STEP_0 else TrailPose.RUN_0
         val beat=body.ordinal-start.ordinal
         return TrailPose.entries[start.ordinal+(16-beat)%12]

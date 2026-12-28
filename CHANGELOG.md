@@ -1,5 +1,10 @@
 # Changelog
 
+## In development · [Windrunner 0.0.88](release/v0.0.88.md)
+
+- Reach full stride on an ordinary dry path. Twelve new poses share the existing atlas and react to actual movement.
+- Moss, grit, Lumen and stone leave different traces behind a planted boot. Touch or gamepad input keeps priority.
+
 ## In development · [Echohover 0.0.87](release/v0.0.87.md)
 
 - A Pearl bat sounds thin stone above a dry landing. Its call, rim light and field note follow the live cave.

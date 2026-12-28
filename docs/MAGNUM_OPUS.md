@@ -1,5 +1,9 @@
 # Magnum Opus · field journal
 
+## 28 December · A boot that stays put
+
+[Windrunner](../release/v0.0.88.md) began with a skid. Five pixels of movement per drawing overshot a measured 3.52. Both boots now pass through 22, 18, 15 and 11 while planted. At full extension a three-pixel shaded join keeps the jaw seated on the collar in 96 fitted poses. The [host study](horizon/windrunner.png) shows three of the surfaces. The Hero needs no new item or world.
+
 ## 28 December · What the stone answered
 
 [Echohover](../release/v0.0.87.md) follows the measured roof instead of tracing a fixed arc. The first pass put a wing into the wall on 32 of 480 views. Moving the hover point inward kept every sampled pixel clear. In the [host study](horizon/echohover.png) the lower ledge stays dark until the Hero actually opens it. Tiny 142 worked from both banks and existing natural rooms on seeds 12 and 37 passed the Rust geometry checks.

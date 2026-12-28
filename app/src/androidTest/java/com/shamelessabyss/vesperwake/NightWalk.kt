@@ -874,7 +874,9 @@ internal class NightWalk(
                 p.tick>before.tick+12 && p.heroSlot !in 66..83
             }
             val guard = observeGuard()
-            return "$arc\n$guard\nFLETCHING_DRAW_PASS seed=142 heroSlot=$released settled=1"
+            val wind = WindrunnerField(test, field, drawn).verify(File(folder, "$stamp-nightfall-windrunner.png"), ::log)
+            log(wind)
+            return "$arc\n$guard\n$wind\nFLETCHING_DRAW_PASS seed=142 heroSlot=$released settled=1"
         } finally {
             test.runOnMainSync { field.setTag(R.id.vesper_prisma_proof,null) }
         }
