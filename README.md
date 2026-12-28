@@ -3,11 +3,11 @@
 </p>
 
 <h1 align="center">Vesperwake</h1>
-<p align="center"><strong>v0.0.47 Brineglass &nbsp; · &nbsp; Offline survival sandbox for Android &nbsp; · &nbsp; EIDOLITH 0.6.0 AION</strong></p>
+<p align="center"><strong>v0.0.50 Arcfall &nbsp; · &nbsp; Offline survival sandbox for Android &nbsp; · &nbsp; EIDOLITH 0.6.0 AION</strong></p>
 <p align="center">
-  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.47/Vesperwake-v0.0.47-android.apk"><strong>Download the signed ARM64 APK</strong></a>
-  &nbsp; · &nbsp; <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.47">Release notes</a>
-  &nbsp; · &nbsp; <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.47/SHA256SUMS.txt">Checksums</a>
+  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.50/Vesperwake-v0.0.50-android.apk"><strong>Download the signed ARM64 APK</strong></a>
+  &nbsp; · &nbsp; <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.50">Release notes</a>
+  &nbsp; · &nbsp; <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.50/SHA256SUMS.txt">Checksums</a>
 </p>
 
 A little coral flag flies over a roof on the horizon. Walk toward it and you might find a ruined watch. Clear the patrol, put the roof back on and ask the keeper where the old mine lies. By the time you climb out, you can pick out **your own roof** against the evening sky.
@@ -25,21 +25,27 @@ Vesperwake is a single-player world you can reshape, from the fishing banks of L
 </p>
 
 <p align="center">
-  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.47/android15-reliquary-chandelier.png"><img src="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.47/android15-reliquary-chandelier.png" width="49%" alt="The lamp-lit cave on Android 15"></a>
-  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.47/android15-fenreturn-steppe-reopened.png"><img src="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.47/android15-fenreturn-steppe-reopened.png" width="49%" alt="The steppe after reopening an expedition on Android 15"></a>
+  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.50/android15-hollow-sun.png"><img src="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.50/android15-hollow-sun.png" width="49%" alt="A Hollow Sun lit from below on Android 15"></a>
+  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.50/android15-bow.png"><img src="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.50/android15-bow.png" width="49%" alt="Yew bow at release on Android 15"></a>
 </p>
 
 ## First expedition
 
 **Android 8 or newer · ARM64 · Vulkan.** Download the APK above and play offline. No account required.
 
-> **Updating from Kilnwing?** Save on solid ground and export a copy of your worlds. Install Brineglass directly over the official v0.0.46 APK and choose **Update**. Uninstalling can erase local worlds. River QA saves are separate. Builds before Bedrock cannot read VSPR v6 saves.
+> **Updating from Brineglass?** Save on solid ground and export a copy of your worlds. Install Arcfall directly over the official v0.0.47 APK and choose **Update**. Uninstalling can erase local worlds. River QA saves are separate. Builds before Bedrock cannot read VSPR v6 saves.
 
 ### A bird at the lamp
 
 Choose **Unified → Tiny** and seed **21**. Make an axe, take timber to market and buy one Lumen. Follow the twin firs west to Moonfir at **−22**. Set the lamp two steps east. Harvest the fir beside it and plant a seed in the stump.
 
 Jump, let go and tap **Glide**. Watch the copper mask turn as you steer. Rising gold seeds west at **−64** mark a current that can carry you four tiles up the cliff. Tap **Fold** to land. [Find the lamp and both updraft routes](release/v0.0.44.md).
+
+### A second jump in the dark
+
+A buried sun offers a choice. Cut its lens and carry the Lumen away, or fit a light beside it. With a bow in hand, jump above the lit crystal and shoot straight down as you fall. The first arrow can kick you up to a higher ledge. The next one is just an arrow until you land.
+
+[Follow the Tiny 142 route](release/v0.0.50.md) · [Watch the jump and bow on Android](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.50/android15-arcfall.mp4) · [Watch a pick strike stone](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.50/android15-flint.mp4)
 
 ### A light on the line
 
@@ -109,6 +115,10 @@ Ask a keeper for directions under **Pack → Kiln**. Nera knows the mines, Orrin
 [Reliquary](docs/horizon.md#the-winding-house) connects two underground chambers. Fit the stone counterweights on your way down and light the chapel to ride the open shaft back.
 
 ## Gallery
+
+[![Jump and landing pose study](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.50/arcfall.gif)](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.50/arcfall.png)
+
+*Host animation studies.* [Pick and axe](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.50/worktools.png) · [Three bow angles](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.50/fletching.png) · [Dodge and brake](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.50/evade.png) · [Lit Hollow Sun on Android 15](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.50/android15-hollow-sun.png)
 
 [![The Reed spear follows a parry across the two armor sets](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.47/longpoint.png)](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.47/longpoint.png)
 
@@ -226,17 +236,18 @@ The [Chimera Foundry](https://github.com/ShamelesAbyss/Chimera-Foundry) supplies
 
 ## Release qualification
 
-Brineglass passed [40 integrated checks](https://github.com/ShamelesAbyss/Vesperwake/pull/256/checks) and a [37-stage signed upgrade from Kilnwing](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52304561622) on Android 14. The [Android 15 journeys](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52298459746) captured the lit colony, checked the timed catch and spear counter through JNI, and flew the player-built lift on touch controls. Android 17 covered compact and wide layouts. Sustained physical Fold performance remains unmeasured.
+Arcfall passed [40 integrated checks](https://github.com/ShamelesAbyss/Vesperwake/pull/258/checks) and a [37-stage signed upgrade from Brineglass](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52316638153) on Android 14. The [Android 15 journeys](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52311305695) captured the Hero jumping, firing a bow, mining and lighting a Hollow Sun. The rebound and saves ran through the game bridge. Android 17 covered compact and wide layouts. Physical Fold pacing and thermals remain unmeasured.
 
-[Source at release](https://github.com/ShamelesAbyss/Vesperwake/commit/88c5d12eb30c47a55e68b3f76664f33646531199) · [Production signing](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52303174107) · [Verification record](release/v0.0.47.md) · [Development ledger](docs/apotheosis.md) · [Magnum Opus journal](docs/MAGNUM_OPUS.md)
+[Source at release](https://github.com/ShamelesAbyss/Vesperwake/commit/edfd7451f9e249cd790f255178704ac16a7456c5) · [Production signing](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52315494317) · [Verification record](release/v0.0.50.md) · [Development ledger](docs/apotheosis.md) · [Magnum Opus journal](docs/MAGNUM_OPUS.md)
 
 ## Release record
 
 <details>
-<summary><strong>From Lantern at the Threshold to Brineglass</strong></summary>
+<summary><strong>From Lantern at the Threshold to Arcfall</strong></summary>
 
 | Version | Milestone |
 | --- | --- |
+| [**0.0.50 · Arcfall**](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.50) | Fire on the rise, dodge a hunter and turn a buried sun into a second jump. Includes Flint and Fletching. |
 | [**0.0.47 · Brineglass**](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.47) | Follow a mineral moth, wait for a deep catch and counter with the Reed spear. |
 | [**0.0.46 · Kilnwing**](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.46) | Build a wind column and take flight with 36 new Hero poses. |
 | [**0.0.45 · Swoop**](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.45) | Dive to interrupt a hunter and follow the gold arrow over the lip of a cliff. |
