@@ -41,8 +41,7 @@ internal class NightFlight(private val test: Instrumentation, private val nightj
     private var radius = 0f
     private lateinit var jump: Button
 
-    private fun report(event: String) {
-        val p = pose.get()
+    private fun report(event: String, p: DrawnPrisma? = pose.get()) {
         log.appendText("${SystemClock.uptimeMillis()}\t${p?.tick}\t${p?.x}\t${p?.y}\t${p?.lumen}\t$event\n")
     }
 
@@ -154,7 +153,7 @@ internal class NightFlight(private val test: Instrumentation, private val nightj
             SystemClock.sleep(8)
         } while (SystemClock.uptimeMillis() < deadline)
         val p = pose.get()
-        error("Timed out waiting for $stage at tick ${p?.tick}, position ${p?.x},${p?.y}")
+        error("Timed out waiting for $stage at tick ${p?.tick}, position ${p?.x},${p?.y}, heroSlot=${p?.heroSlot}")
     }
 
     private fun shown(expected: ReliquaryCue) = shown(expected.spoken.takeIf { expected.button })
@@ -168,6 +167,13 @@ internal class NightFlight(private val test: Instrumentation, private val nightj
         var ready = false
         test.runOnMainSync { ready = shown(expected) }
         return ready
+    }
+
+    private fun checkSail(p: DrawnPrisma) {
+        check(!p.grounded && p.heroSlot in 42..45) {
+            "Expected an open sail at tick ${p.tick}, got heroSlot=${p.heroSlot}"
+        }
+        report("open sail heroSlot=${p.heroSlot}", p)
     }
 
     // The Android input service may hold a caller while a transaction
@@ -222,6 +228,10 @@ internal class NightFlight(private val test: Instrumentation, private val nightj
             val b=frame("continued slow fall",later)
             val rate=(b.y-a.y)/(b.tick-a.tick)
             check(rate>0 && rate<=.043001) { "Nightjar fall was $rate tiles/tick" }
+            // These are the accepted frames used to measure the fall. The
+            // first input acknowledgement can still show the jump pose.
+            checkSail(a)
+            checkSail(b)
             report("Fold held from ${a.tick} to ${b.tick} fall=$rate")
         }
 
@@ -369,6 +379,7 @@ internal class NightFlight(private val test: Instrumentation, private val nightj
                 jumpContact()
                 val crest = trace.clearance()
                 check(crest.y < start.y - 3.1 && crest.tick > rising.tick)
+                checkSail(crest)
                 report("Glide at ${rising.tick} / east arrow at ${crest.tick} height=${crest.y}")
                 // Unlike a natural jump, this column will hold the glider
                 // above the three-tile rise until we cross its boundary.
@@ -384,6 +395,53 @@ internal class NightFlight(private val test: Instrumentation, private val nightj
             fingers.up(2)
         }
         return await("Kilnwing landing") { landed(it) && cue(ReliquaryCue.NONE) }
+    }
+
+    // Only after the vertical return flight and its landing checks. Retrace
+    // a fraction of the Moonfir approach east, away from the outer edge.
+    // The Kilnwing landing is one block wide and never hosts this test.
+    private fun walkFromRoost(landing: DrawnPrisma) {
+        val idle = await("Moonfir idle after landing") {
+            it.tick > landing.tick && it.grounded && it.heroSlot in 12..17
+        }
+        report("roost idle heroSlot=${idle.heroSlot}", idle)
+        val x = area.left + area.width() * .19f
+        val y = area.top + area.height() * .80f
+        val frames = linkedMapOf<String, Bitmap>()
+        try {
+            touch().use { fingers ->
+                fingers.down(2, x, y)
+                fingers.move(2 to (x + radius * .28f to y))
+                fun walking(after: DrawnPrisma, stage: String): DrawnPrisma {
+                    val step = await(stage) {
+                        check(it.x < idle.x + 1.0) { "Left the short Moonfir walk at ${it.x}" }
+                        it.tick > after.tick && it.grounded && it.x > after.x + .12 &&
+                            it.heroSlot in 18..29 && it.heroSlot != after.heroSlot
+                    }
+                    // The compositor can advance during capture. Keep the
+                    // accepted tick and slot with the triggering observation.
+                    // Center immediately on the second witness, before a
+                    // software screenshot can carry the stick down the hill.
+                    if(stage=="stride-next")fingers.move(2 to (x to y))
+                    frames[stage] = checkNotNull(ui.takeScreenshot())
+                    report("$stage heroSlot=${step.heroSlot}", step)
+                    return step
+                }
+                val first = walking(idle, "stride")
+                walking(first, "stride-next")
+                fingers.up(2)
+            }
+            val rest = await("grounded after releasing the stick") {
+                it.tick > idle.tick && it.grounded && it.heroSlot in 12..17
+            }
+            check(rest.x > idle.x + .24 && rest.x < idle.x + 1.0 && abs(rest.y - idle.y) < .085)
+            check(rest.stone == landing.stone && rest.lumen == landing.lumen &&
+                rest.earth == landing.earth && rest.moss == landing.moss)
+            report("stride stopped heroSlot=${rest.heroSlot}", rest)
+            for ((stage, bitmap) in frames) image(stage, bitmap)
+        } finally {
+            for (bitmap in frames.values) if (!bitmap.isRecycled) bitmap.recycle()
+        }
     }
 
     fun run(field: View, floor: View, button: Button, cold: Boolean, save: () -> Unit) {
@@ -425,6 +483,7 @@ internal class NightFlight(private val test: Instrumentation, private val nightj
                 report("manual save verified")
                 image("saved")
             }
+            if (cold && nightjar && !kilnwing) walkFromRoost(end)
             for ((other, before) in siblings) {
                 check(before.contentEquals(directory.files(other).primary.bytes))
                 report("slot ${other.name.lowercase()} unchanged")

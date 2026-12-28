@@ -44,7 +44,7 @@ public:
 
     // Upload the source-resolution PrismaAtlas terrain RGBA8888 texture once (448x420).
     bool uploadTerrainAtlas(int32_t width, int32_t height, const uint8_t* rgba, int32_t byte_len) noexcept;
-    // Upload the source-resolution PrismaAtlas surveyor RGBA8888 texture once (324x156).
+    // Upload the tailored Surveyor and Trail poses as a single RGBA8888 texture.
     bool uploadSurveyorAtlas(int32_t width, int32_t height, const uint8_t* rgba, int32_t byte_len) noexcept;
     // Upload the cached LUMEN UI glyph RGBA8888 atlas texture (linear-filtered alpha/color).
     bool uploadSceneAtlas(const uint8_t* rgba, int32_t byte_len) noexcept;
