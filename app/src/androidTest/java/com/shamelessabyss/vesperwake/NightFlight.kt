@@ -191,6 +191,8 @@ internal class NightFlight(private val test: Instrumentation, private val nightj
         private val crest=AtomicReference<DrawnPrisma>()
         private val slow=AtomicReference<DrawnPrisma>()
         private val later=AtomicReference<DrawnPrisma>()
+        private val west=AtomicReference<DrawnPrisma>()
+        @Volatile private var westOf=Double.NEGATIVE_INFINITY
         private val startTick=pose.get()?.tick ?: Long.MIN_VALUE
         // Observe four distinct grounded game ticks after a screenshot.
         // This also gives the driver time to retire its readback before the
@@ -251,7 +253,10 @@ internal class NightFlight(private val test: Instrumentation, private val nightj
                     }
                     if(rising!=null && p.tick>rising.tick && shown(ReliquaryCue.FOLD)) {
                         // The first Fold acknowledgement may still show Jump.
-                        if(p.heroSlot in 42..45)fold.compareAndSet(null,p)
+                        if(p.heroSlot in 42..45) {
+                            fold.compareAndSet(null,p)
+                            if(p.x<=westOf)west.compareAndSet(null,p)
+                        }
                         if(p.tick>=rising.tick+32 && p.y<ground-.65)slow.compareAndSet(null,p)
                         val a=slow.get()
                         if(a!=null && p.tick>=a.tick+6)later.compareAndSet(null,p)
@@ -293,6 +298,21 @@ internal class NightFlight(private val test: Instrumentation, private val nightj
             if(!p.grounded)return true
             report("landed before steering / fold="+first.tick+" first="+slow.get()?.tick,p)
             return false
+        }
+        // Retain the first actually drawn westward glide, even if the
+        // instrumentation thread wakes on a later frame. A grounded frame
+        // can only stop the drag, never satisfy the airborne assertion.
+        fun aimWest(start:DrawnPrisma) { westOf=start.x-.66 }
+        fun westInFlight(start:DrawnPrisma):DrawnPrisma {
+            val end=await("west in flight or touchdown") {
+                west.get()!=null || it.grounded || it.x<=start.x-1.5
+            }
+            val sample=checkNotNull(west.get()) {
+                "No west sail before braking at tick=${end.tick} x=${end.x} y=${end.y}"
+            }
+            check(sample.tick>start.tick && !sample.grounded && sample.x<=start.x-.66 &&
+                sample.heroSlot in 42..45)
+            return sample
         }
         fun clearance()=frame("Kilnwing east arrow",crest)
         // A cold compact guest can expose Glide for the first time very
@@ -472,15 +492,21 @@ internal class NightFlight(private val test: Instrumentation, private val nightj
                         fingers.up(9)
                         return@flight
                     }
-                    val screen = try { checkNotNull(ui.takeScreenshot()) } finally { fingers.up(9) }
-                    try {
-                        var west: DrawnPrisma? = null
+                    // Take the compositor readback only after centering.
+                    // Blocking on it before the drag can use up the remaining
+                    // airtime on a software Vulkan guest. Keep Jump held.
+                    var west: DrawnPrisma? = null
+                    val screen = try {
                         if (!cold) {
                             if (!trace.readyToSteer()) return@flight
-                            fingers.move(2 to (x - radius to y))
-                            west = await("west in flight") { it.x <= start.x - .66 && !it.grounded }
-                            fingers.move(2 to (x to y))
+                            trace.aimWest(start)
+                            fingers.move(2 to (x - radius*.80f to y))
+                            west = try { trace.westInFlight(start) }
+                                finally { fingers.move(2 to (x to y)) }
                         }
+                        checkNotNull(ui.takeScreenshot())
+                    } finally { fingers.up(9) }
+                    try {
                         report("second contact issued after ${gap}ms / attempt=$attempt",rising)
                         report("Glide at ${rising.tick} / second tap after ${gap}ms / Fold at ${open.tick}",open)
                         if (west != null) report("steered west in flight",west)

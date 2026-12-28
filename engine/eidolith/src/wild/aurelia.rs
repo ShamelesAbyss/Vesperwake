@@ -12,6 +12,9 @@ pub(crate) struct Action {
     down_tick: Option<i64>,
     pub(crate) down_held: bool,
     pub(crate) drop_row: Option<i32>,
+    // A brief visual cue only. Collision still ignores one exact row
+    // on the input edge and obeys the next platform immediately.
+    pub(crate) span_departure: Option<i64>,
     pub guard: u8,
     pub ward: u16,
     rest: u8,
@@ -21,17 +24,45 @@ pub(crate) struct Action {
     pub(super) line: Option<Box<super::cord::Line>>,
 }
 
+impl Action {
+    /// A catch can bring the next guard forward. It never renews this
+    /// guard, extends the parry window or grants an overlapping action.
+    pub(crate) fn catch_grip(&mut self) -> bool {
+        if !(18..=23).contains(&self.guard) || self.rest < self.guard {
+            return false;
+        }
+        self.rest = self.rest.saturating_sub(18).max(self.guard);
+        true
+    }
+}
+
 impl VesperWorld {
     pub(crate) fn action_report(&self, out: &mut [i32; 28]) {
         self.flight_report(out);
         if out[25..28] == [0; 3] {
             out[25] = if self.roots.kit.wire_sword() {
                 self.silkcut_word()
+            } else if self.roots.kit.twin_knives() {
+                self.crosscut_word()
             } else {
-                self.shorthaft_word()
+                self.ground_strike_word()
             };
         }
         let a = &self.wild.action;
+        if out[25..28] == [0; 3] && self.wild.hunt.is_none() && self.bell.view.site.is_none()
+            && !self.road.down() && self.roots.hearth.hp > 0 && a.anchor.is_none()
+            && !a.riding && !a.dodge.evading() && a.guard == 0
+        {
+            if let Some(tick) = a.span_departure {
+                let age = self.clock_ticks.saturating_sub(tick);
+                if (1..=8).contains(&age) {
+                    out[25] = 509 - age as i32;
+                }
+            }
+        }
+        if out[25..28] == [0; 3] {
+            out[25] = self.rod_pose();
+        }
         out[16] = if a.riding { 1 } else if a.crouched { 2 } else { 0 };
         out[17] = i32::from(a.guard);
         out[18] = i32::from(a.ward);
@@ -191,6 +222,9 @@ impl VesperWorld {
             if fresh && self.wild.action.crouched && !self.blocked(self.x, self.y + 0.04) {
                 self.wild.action.drop_row = self.deck_crossing(0.04);
                 self.wild.action.crouched = self.wild.action.drop_row.is_none();
+                if self.wild.action.drop_row.is_some() {
+                    self.wild.action.span_departure = Some(self.clock_ticks);
+                }
             }
         }
         down && !self.wild.action.crouched

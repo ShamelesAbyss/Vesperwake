@@ -6,7 +6,8 @@ import kotlin.math.*
 
 /** A read-only overlay on the current native pose. No simulated hits or anchors. */
 internal fun aureliaField(b:LumenQuadBatch,road:WaterRoad,input:MobileIntent,x:Float,y:Float,
-    u:Float,playerX:Double,playerY:Double,tick:Long,attacking:Boolean,chainDrawn:Boolean=false) {
+    u:Float,playerX:Double,playerY:Double,tick:Long,attacking:Boolean,chainDrawn:Boolean=false,
+    castDrawn:Boolean=false,grounded:Boolean=false) {
     val s=road.scenery ?: return
     if(!b.canFitScene(172))return
     val gold=0xffffcd77.toInt()
@@ -21,54 +22,8 @@ internal fun aureliaField(b:LumenQuadBatch,road:WaterRoad,input:MobileIntent,x:F
         b.rect(left,top,x+.8f*u,top+.12f*u,0xcf221431.toInt())
         if(focus>0f)b.rect(left,top,left+focus*1.6f*u,top+.08f*u,if(s.skillReady)green else violet)
     }
-    if(road.duel && s.castWord!=0){
-        val kind=s.castWord and 15
-        val age=(s.castWord ushr 4) and 255
-        val burst=(s.castWord ushr 12) and 15
-        val px=x+(s.castX/64.0-playerX).toFloat()*u
-        val py=y+(s.castY/64.0-playerY).toFloat()*u
-        val hue=when(kind){
-            3->0xffff8143.toInt()
-            4->0xff79e5ff.toInt()
-            5->gold
-            6->violet
-            7->green
-            8->pearl
-            9->gold
-            10->0xff75bcff.toInt()
-            11->0xffff815d.toInt()
-            else->green
-        }
-        if(burst>0){
-            val radius=when(kind){6->1.4f;5->.9f;9->1.05f;11->.45f;else->.58f}*(1f-burst/13f)*u
-            for(i in 0 until 20){
-                val a=i*.3141593f
-                val reach=when(kind) {
-                    7->radius*(1f+.44f*sin(5f*a))
-                    9->radius*(if(i%2==0)1.28f else .6f)
-                    11->radius*(if(i%5==0)2.6f else 1.4f)
-                    else->radius
-                }
-                val height=if(kind==10).56f else 1f
-                dot(px+cos(a)*reach,py+sin(a)*reach*height,u*.068f,if(i%3==0)pearl else hue)
-            }
-        }else if(kind<=2){
-            val a=age*.46f*if(s.castWord shl 8 shr 24<0)-1 else 1
-            for(i in -3..3)dot(px+cos(a)*u*.11f*i,py+sin(a)*u*.11f*i,u*.07f,if(i>0)pearl else gold)
-            if(kind==1)for(j in -2..2){
-                dot(px+(.28f*cos(a)-j*.08f*sin(a))*u,py+(.28f*sin(a)+j*.08f*cos(a))*u,u*.09f,hue)
-            }
-        }else{
-            val dx=(s.castWord shl 8 shr 24)/128f
-            val dy=(s.castWord shr 24)/128f
-            for(i in 1..6)dot(px-dx*u*.52f*i,py-dy*u*.52f*i,u*(.108f-i*.013f),hue)
-            dot(px,py,.23f*u,hue);dot(px,py,.125f*u,pearl)
-            for(i in 0..5){
-                val a=age*.24f+i*1.0472f
-                dot(px+cos(a)*u*.35f,py+sin(a)*u*.35f,u*.055f,hue)
-            }
-        }
-    }
+    if(road.duel && s.castWord!=0 && !castDrawn)
+        Corolla.cast(b,s,x,y,u,playerX,playerY)
     if(s.hooked){
         val dx=(s.hookX+.5-playerX).toFloat()*u
         val dy=(s.hookY+.5-playerY).toFloat()*u
@@ -108,7 +63,9 @@ internal fun aureliaField(b:LumenQuadBatch,road:WaterRoad,input:MobileIntent,x:F
     }
     if(s.guarding>0)for(i in 0..19){
         val angle=i*PI/10
-        dot(x+cos(angle).toFloat()*u*.65f,y+sin(angle).toFloat()*u*.85f,u*.087f,if(s.guarding>12)green else gold)
+        val dy=sin(angle).toFloat()
+        val ry=if(grounded && dy>0f).61f else .85f
+        dot(x+cos(angle).toFloat()*u*.75f,y+dy*u*ry,u*.087f,if(s.guarding>12)green else gold)
     }
     if(!attacking || !input.aimActive)return
     val ax=input.aimX.toFloat()

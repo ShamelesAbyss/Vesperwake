@@ -81,7 +81,7 @@ struct Fixture {
             if (!done) throw std::runtime_error("missing river reflection");
         } else {
             const int x=217+(i&1)*54,y=106+((i-24)/2)*26;
-            constexpr unsigned width=1956,height=260;
+            constexpr unsigned width=1956,height=312;
             base.u0=float(x)/width; base.v0=float(y)/height; base.u1=float(x+24)/width; base.v1=float(y+22)/height;
             base.flags=2;
             base.y1=base.y0+12;

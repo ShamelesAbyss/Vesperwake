@@ -1,10 +1,81 @@
 # Magnum Opus · field journal
 
+## 28 December · Steering before the shutter
+
+PR 264’s fishing correction passed on Android 15. The display could lag the submitted rod, so the bite photograph still shows the waiting float. A separate Highstep change now checks the picture directly. On Moonfir a full west drag landed 0.02 tile past the boundary. A second run spent the flight waiting for a frame and held the stick after touchdown.
+
+The instrumentation now waits for the same descent witness, steers before taking the screenshot and centers the stick on exit. It must see an airborne sail in the original westward window, both slow descent samples, the original landing and the cold return. No game physics, game inputs or acceptance bounds changed. The complete matrix must pass on this new test source.
+
+## 28 December · The missing rod
+
+The first Supper run in [Heelstrike](https://github.com/ShamelesAbyss/Vesperwake/pull/264) asked for two live poses after the emulator had disabled animations. A desktop replay from the same bank on seed 12 found the float at −327, −3. All 245 ticks matched, including the bite at tick 4006. With motion reduced, the Hero now holds the rod steady and changes grip at the bite. The Android journey enables the clock for the cast, still requires two distinct pulls and restores the guest setting before reopening.
+
+
 ## 28 December · The moth crosses
 
 [Released Lacewing](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.62) from [the reviewed merge](https://github.com/ShamelesAbyss/Vesperwake/commit/c5d4e7558579311f4060c939201e71f1c99abd5c). All 40 checks passed. The [first live moth](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.62/android15-lacewing.png) crossed 20 screen pixels to [its next position](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.62/android15-lacewing-next.png) after the fog fix. [The Regent exchange](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.62/android15-bloom.mp4) still crowds the visor. Corolla addresses it on the next branch.
 
 The in-place upgrade from Whalefall kept Lark and Wren separate through 37 verified Android 14 captures. The public APK matched the signed bytes. SHA-256 `693f83c155537f8ed28fa5619b5a75611d61c92042dea716b4b25c85a07f3c08`. All 70 GitHub asset digests matched. Physical Fold performance remains open. Tallow and Heelstrike continue on isolated branches.
+
+## 28 December · Making room
+
+[Heelstrike](../release/v0.0.72.md) trades a Maul counter for breathing room. The first proof follows the earned Tiny 142 quarry climb, a parry and a blow at tick 932. All three desktop bridge runs kept both hunters at 16 health, with 14 wave marks at peak. A gap on either side preserved both warnings. The [six samples](horizon/heelstrike.png) use the actual actor positions on a static host background. This is the same patrol and footing query as Anvil.
+
+`astra/magnum-opus-heelstrike` includes Tallow, the new crouch and lantern test and the reviewed Lacewing tree. Android evidence for the new controls is still pending.
+
+## 28 December · A light raised in silence
+
+[Tallow](../release/v0.0.71.md) uses the same depth boundary as cave ambience. Six idle poses come from the exact dressed texture. The first pass put the pick through the eyes and the Reed into the floor. The corrected [host strip](horizon/tallow.png) passed 888 mirrored gear checks at a peak of 63 of 64 quads. The earlier Pivot strip still matches exactly. Lowstep and Tallow now have an Android touch and presentation test awaiting its first hosted run.
+
+The development branch is `astra/magnum-opus-tallow`. [Lacewing](https://github.com/ShamelesAbyss/Vesperwake/pull/262) merged after 40 checks. Its signed upgrade is pending. Next comes a Maul defense against two hunters.
+
+## 28 December · The answering wall
+
+[Overtones](../release/v0.0.70.md) connects three copper cuts, an awakened Chime and a lamp across a dry pit. The clue is something the player made. The existing depletion record prevents a second payment. [The three pulses](horizon/overtones.png) reuse the smaller tendrils and droplets in the cave budget.
+
+The first desktop route used a legacy birth and offered a different choice. A fresh Nullbloom start earned the actual Chime on Tiny 142. Three runs compared plain and tuned cuts and checked four cold reopens each. Native tests covered 4,320 positions and both directions. The integration branch is `astra/magnum-opus-overtones`. [Lacewing](https://github.com/ShamelesAbyss/Vesperwake/pull/262) remains the release candidate. The next focus is Hero motion during ordinary cave work.
+
+## 28 December · Finding the face in a shower of sparks
+
+On Android 15 the perfect parry read clearly, then the return covered 100 of 168 pixels in a tight visor crop. [Corolla](../release/v0.0.69.md) gives the Hero the foreground during a close return. [The host sequence](horizon/corolla.png) uses the same projectile geometry as play. A new check counts surviving dark edges and the bright petals outside the helmet.
+
+[PR 262](https://github.com/ShamelesAbyss/Vesperwake/pull/262) passed the new Android 15 moth, wading, Regent and saved ending checks. The stress test now takes its playback buffers directly from the native renderer. The local sanitizer run covered all five scenery budgets and a lit-to-dark frame with both overlay planes full. Continue qualification before signing. The next cave discovery follows the copper left behind by a miner.
+
+## 28 December · An open hand
+
+[Recurve](../release/v0.0.68.md) turns an early miss into a decision. Catch the returning weapon for a faster second Guard or keep moving out of the boss mark. The Rust trajectory retraces both half steps, including a fresh collision check. The hand opens toward the throw even after the weapon reverses. [Eight drawings](horizon/recurve.png) occupy unused sheet space.
+
+All 775 engine tests, 15 extended tests and 22 interface tests passed. The 2,391,936 bytes outside the new cells match Pivot. In the first Android 15 Lacewing run the moth disappeared under cave fog and the outbound sail check missed its measurement window. [PR 262](https://github.com/ShamelesAbyss/Vesperwake/pull/262) now carries a light pass and a fresh airborne height check. The hosted retry is in progress.
+
+## 28 December · The boot that catches
+
+On the first [Pivot](../release/v0.0.67.md) sheet, the Windlass and some taller grips passed through the eyes. Holding those weapons forward on the deep lean fixed the silhouette. The Reed spear kept its original hand position. [The art plate](horizon/pivot.png) shows the scarf reversing before the next step.
+
+[The Lacewing stack](https://github.com/ShamelesAbyss/Vesperwake/pull/262) is in Android qualification. All 116 Android build tasks passed for Tidehand. The new Glassfin tests verified the payout on 38 and the rising water that interrupts it on 4.
+
+## 28 December · One more flint
+
+[Glassfin](../release/v0.0.66.md) takes the space between two full cells in a Siltbell pan. A steady rod pays off. [Its lure](horizon/glassfin.png) follows the same accepted Market quote as the reel button. On 38 the first surge canceled the cast. Waiting on the natural sill let the next one go the distance. A dry step paid only the ordinary oil. The scale survived a cold reopen and funded a knife.
+
+[Lowstep](../release/v0.0.64.md) passed all 116 Android build tasks. Tidehand passed the 767 ordinary, 15 extended and 22 interface tests with strict Clippy. The production update remains [Whalefall](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.53).
+
+## 28 December · The pull on the line
+
+[Tidehand](../release/v0.0.65.md) reads an accepted cast. Follow [the pearl tip](horizon/tidehand.png) as the line goes taut. The first drawing test produced a thick staircase from the shoulder to the water. The line now follows the tip through up to 48 fine segments with a bounded fallback. The real Tiny 29 replay earned the lamp from one catch and took the second in its light.
+
+Lowstep passed 767 Rust checks, 15 extended checks, 22 interface tests and strict Clippy. Crosscut and Lacewing passed 116 Android build tasks each. All eight flower accents were retested through twelve versions of the atlas, including the three older rows, larger weapons and the new fishing row.
+
+## 28 December · A palm on the stone
+
+[Lowstep](../release/v0.0.64.md) uses the Hero’s interpolated position. One tile takes eight drawings even when the player inches toward a ledge. The lamp moves with the belt and both hands can reach the ground. [Compare the twelve poses](horizon/lowstep.png).
+
+At the whale, two Camp spans became a test of the last fraction of a step. Holding Down put the Hero on one knee, lifted the knee for a single tick and then set it down again. The fix keeps the stance through that last bit of settling while the same feet still have support. A desktop replay stayed crouched for all 26 checked frames after landing on stone. The armed replay earned and stowed a spear. Fourteen terrain and construction tests passed.
+
+## 28 December · Two hands at the whale
+
+A lamp can shut one side of the fight. Lift it out, walk toward the whale and open a second copper seam one block below the floor. Bring the metal back and make [Twin knives](../release/v0.0.63.md). Six painted poses use the six ticks of recovery. One crossing over the visor had to move up so the guard clears the Hero’s face. [See both hands in motion](horizon/crosscut.png).
+
+The replay now earns both deposits, takes two real contacts in either direction and checks the same hunter with and without the angled return. Crossing on the thirteenth tick is too late. Killing the process clears the opening. Silkcut passed 116 Android build tasks. Lacewing passed 764 Rust checks, 15 extended checks, 22 FFI checks and strict Clippy. Whalefall passed all 40 pull request checks including the cold flight on a fresh worker.
 
 ## 28 December · The roots beyond the lamp
 

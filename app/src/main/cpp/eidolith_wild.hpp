@@ -47,10 +47,10 @@ template<class Q> unsigned drawWild(const Q& q,Q* dst,unsigned room,float width,
         static_assert(chandelier::kBudget<=kReedBudget);
         if((q.tr!=0 && q.tr!=1) || q.y1!=std::floor(q.y1) ||
            q.u0!=std::floor(q.u0) || q.v0!=std::floor(q.v0) ||
-           q.u1!=std::floor(q.u1) || q.tg!=std::floor(q.tg) ||
+           q.u1!=std::floor(q.u1) || q.v1!=std::floor(q.v1) || q.tg!=std::floor(q.tg) ||
            q.tb!=std::floor(q.tb))return 0;
         return chandelier::draw(dst,room,width,height,q.x0,q.y0,q.x1,
-            int(q.u0),int(q.v0),int(q.u1),int(q.tg),int(q.tb),unsigned(q.y1),q.tr==0);
+            int(q.u0),int(q.v0),int(q.u1),int(q.tg),int(q.tb),unsigned(q.y1),q.tr==0,int(q.v1));
     }
     if(q.ba==8){
         static_assert(brineglass::kBudget<=kReedBudget);

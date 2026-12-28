@@ -674,6 +674,13 @@ impl VesperWorld {
         self.edits.get(&(x, y)).copied() == Some(TILE_LUMEN) && self.natural(x, y) != TILE_LUMEN
     }
 
+    // A hollow in ordinary stone cannot stand in for an extracted vein.
+    pub(crate) fn spent_copper_socket(&self, x: i32, y: i32) -> bool {
+        self.depleted_veins.contains(&(x, y))
+            && self.open_dry((x, y))
+            && self.virgin_mineral(x, y) == crate::materials::CanonicalMaterial::CopperOre
+    }
+
     /// Canonical mineral resolution for a cell:
     /// - Edited cells NEVER generate natural ore (player-placed stone stays stone;
     ///   reinstalled lamps preserve provenance).
@@ -1079,7 +1086,17 @@ impl VesperWorld {
             self.wing_farewell = 18;
         }
         self.swoop_tick(dive && descending);
-        if !self.grounded_last_tick { self.wild.action.crouched = false; }
+        // One substep can settle toward the same stone floor without
+        // colliding yet. Do not lift a held crouch for that single tick.
+        // Preserve the original sweep, feet probe, velocity and jump rules.
+        if self.wild.action.crouched && !self.grounded_last_tick && !self.is_grounded() {
+            self.wild.action.crouched = false;
+        }
+        if self.wild.action.span_departure.is_some_and(|tick| {
+            self.grounded_last_tick || self.vy <= 0. || self.clock_ticks.saturating_sub(tick) >= 8
+        }) {
+            self.wild.action.span_departure = None;
+        }
         self.clock_ticks = self.clock_ticks.saturating_add(1);
         self.road_tick();
         self.wildlife_tick();
@@ -1310,8 +1327,12 @@ impl VesperWorld {
         self.inventory[usize::from(t)] += 1;
         self.award_mineral(mat);
         if let Some(bonus) = bounty {
-            let stock = &mut self.inventory[usize::from(bonus)];
-            *stock = (*stock + 1).min(MAX_EDITS as i32);
+            if let Some(tile) = crate::materials::to_legacy_tile(bonus) {
+                let stock = &mut self.inventory[usize::from(tile)];
+                *stock = (*stock + 1).min(MAX_EDITS as i32);
+            } else {
+                self.award_mineral(bonus);
+            }
         }
         true
     }

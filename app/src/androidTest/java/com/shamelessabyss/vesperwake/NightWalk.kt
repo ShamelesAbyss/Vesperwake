@@ -74,8 +74,9 @@ internal class NightWalk(
     private var cleared = 0
     private val scratch = IntArray(28)
     private data class Frame(val name: String, val tick: Long, val receipt: String, val phase: Int,
-                             val bolt: Bolt? = null)
+                             val bolt: Bolt? = null, val briar: Briar? = null)
     private data class Bolt(val x64: Int, val y64: Int, val hostile: Boolean)
+    private data class Briar(val x64: Int, val y64: Int)
     @Volatile private var spindle: ByteArray? = null
     @Volatile private var pending: Frame? = null
     @Volatile private var done = false
@@ -114,7 +115,7 @@ internal class NightWalk(
         repeat(ticks) { step() }
     }
 
-    private suspend fun SequenceScope<Unit>.photo(name: String) {
+    private suspend fun SequenceScope<Unit>.photo(name: String, briar: Briar? = null) {
         val p = wild()
         val k = root(5)
         val c = root(6)
@@ -136,7 +137,7 @@ internal class NightWalk(
             "seam=${p[19]} remedy=${p[16]} action=${p[26]} " +
             "column=$column wall=${p[13]} use=${p[8]} " +
             "boss=${p[11]} phase=${p[14]} mask=${p[12]} seals=${p[23]} blight=${p[24]} ending=${NightfallEnding.read(p)}"
-        pending = Frame(name, meta[0], receipt, p[14])
+        pending = Frame(name, meta[0], receipt, p[14], briar = briar)
         yield(Unit)
     }
 
@@ -255,13 +256,14 @@ internal class NightWalk(
                 val damage=counter[12]-result[12]
                 check((result[5] ushr 11 and 4095)==damage && result[5] and (1 shl 23)!=0)
                 check((flight()[27] ushr 12 and 15)>0 && result[8]!=88)
-                // On the impact tick the 12-tick blossom is only 1/13 open.
+                // Six steps into the twelve-tick blossom, the tips clear the face.
                 // Let real gameplay expand it while the damage is still visible.
                 idle(6)
-                val bloom=flight()[27]
+                val impact=flight()
+                val bloom=impact[27]
                 check(bloom and 15==7 && (bloom ushr 12 and 15) in 1..7)
                 check((wild()[5] ushr 6 and 31)>0)
-                photo("briar-return")
+                photo("briar-return", Briar(impact[25], impact[26]))
                 return
             }
         }
@@ -591,20 +593,81 @@ internal class NightWalk(
         check(gold>=3 && seed>=3) { "Missing lit arrow at $area gold=$gold seed=$seed" }
     }
 
-    private fun shot(name: String, bolt: Bolt? = null) {
+    // A live reversal pose alone cannot prove that the front pass left the
+    // visor visible. Project the Hero and RRT1 hit from the same held tick.
+    private fun verifyCorolla(image: Bitmap, hit: Briar) {
+        val p = checkNotNull(drawn.get())
+        check(p.tick == pending?.tick && p.heroSlot in 116..121)
+        val pos = IntArray(2)
+        var scale = 0.0
+        var cx = 0.0
+        var cy = 0.0
+        test.runOnMainSync {
+            val input = field.tag as DoubleArray
+            check(input[4].toLong() == p.tick && input[0] > 0)
+            field.getLocationOnScreen(pos)
+            scale = input[0]
+            cx = pos[0] + field.width / 2.0 - input[1] * scale
+            cy = pos[1] + field.height / 2.0 - input[2] * scale
+        }
+        val area = Rect((cx - 1.55 * scale).roundToInt(), (cy - 1.85 * scale).roundToInt(),
+            (cx + 1.55 * scale).roundToInt(), (cy + 1.85 * scale).roundToInt())
+        check(Rect(0, 0, image.width, image.height).contains(area))
+        val impactX = hit.x64 / 64.0 - p.x
+        val impactY = hit.y64 / 64.0 - p.y
+        var helmet = 0
+        var dark = 0
+        var covered = 0
+        var teal = 0
+        var bloom = 0
+        for (y in area.top until area.bottom) for (x in area.left until area.right) {
+            val dx = (x + .5 - cx) / scale
+            val dy = (y + .5 - cy) / scale
+            val pixel = image.getPixel(x, y)
+            val r = pixel ushr 16 and 255
+            val g = pixel ushr 8 and 255
+            val b = pixel and 255
+            // Keep the helmet's own warm white and cyan trim distinct.
+            val mint = abs(r - 147) <= 5 && abs(g - 249) <= 5 && abs(b - 221) <= 5
+            val pearl = r >= 250 && abs(g - 244) <= 5 && abs(b - 215) <= 5
+            if (abs(dx) <= .26 && dy in -0.55..-0.12) {
+                helmet++
+                if (r <= 75 && g <= 70 && b <= 105 && b >= g + 8) dark++
+                if (mint || pearl) covered++
+            } else if (kotlin.math.hypot(dx - impactX, dy - impactY) in .60..1.10) {
+                // The shield can supply mint alone. The deep teal cups
+                // must also survive outside the face around the actual hit.
+                if (abs(r - 51) <= 8 && abs(g - 141) <= 8 && abs(b - 161) <= 8) teal++
+                if (mint || pearl) bloom++
+            }
+        }
+        val counts = "helmet=$helmet dark=$dark covered=$covered teal=$teal bloom=$bloom rect=$area"
+        check(helmet > 0 && dark * 6 >= helmet && covered * 10 <= helmet) { "Obscured Briar visor $counts" }
+        check(teal >= 2 && bloom >= 8) { "Missing Briar petals around $hit $counts" }
+        log("COROLLA_VISIBLE tick=${p.tick} heroSlot=${p.heroSlot} $counts")
+    }
+
+    private fun shot(name: String, bolt: Bolt? = null, briar: Briar? = null) {
         SystemClock.sleep(200)
         val bitmap = checkNotNull(ui.takeScreenshot())
         try {
             val file = File(folder, "$stamp-nightfall-$name.png")
             file.outputStream().use { check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) }
             log("image ${file.name}")
-            if (bolt != null || name=="hollow-sun" || name=="whalefall" || name=="siltbell") {
+            if (bolt != null || name=="hollow-sun" || name=="whalefall" || name=="siltbell" || name=="briar-return") {
                 val pixels = if (bitmap.config == Bitmap.Config.HARDWARE)
                     checkNotNull(bitmap.copy(Bitmap.Config.ARGB_8888, false)) else bitmap
-                try { if(bolt!=null)verifyBolt(pixels,bolt) else if(name=="siltbell")verifyPan(pixels) else {
-                    verifySun(pixels,name=="whalefall")
-                    if(name=="whalefall")verifyBellcaps(pixels)
-                } } finally { if (pixels !== bitmap) pixels.recycle() }
+                try {
+                    when {
+                        name == "briar-return" -> verifyCorolla(pixels, checkNotNull(briar))
+                        bolt != null -> verifyBolt(pixels, bolt)
+                        name == "siltbell" -> verifyPan(pixels)
+                        else -> {
+                            verifySun(pixels, name == "whalefall")
+                            if (name == "whalefall") verifyBellcaps(pixels)
+                        }
+                    }
+                } finally { if (pixels !== bitmap) pixels.recycle() }
             }
         } finally {
             bitmap.recycle()
@@ -708,7 +771,7 @@ internal class NightWalk(
                         log("SPINDLE_RETURN_PASS tick=${p.tick} heroSlot=${p.heroSlot}")
                     }
                     log(frame.receipt)
-                    shot(frame.name, frame.bolt)
+                    shot(frame.name, frame.bolt, frame.briar)
                     if(!rot && frame.name=="seal-2") {
                         log(SpindleJourney.verify(test,checkNotNull(spindle)))
                         spindle=null
@@ -765,7 +828,8 @@ internal class NightWalk(
                         abs(p.x+8.5)<.03 && abs(p.y+.72-44)<.08
                 }
                 shot("whalefall")
-                return "WHL1_DRAW_PASS seed=142 skull=-10,44 lamp=-8,43 stage=2"
+                val low=LowstepFieldJourney.verify(test,activity,field,drawn,folder,stamp) { log(it) }
+                return "$low\nWHL1_DRAW_PASS seed=142 skull=-10,44 lamp=-8,43 stage=2"
             }
             if(!bow) {
                 val first=checkNotNull(drawn.get()).tick

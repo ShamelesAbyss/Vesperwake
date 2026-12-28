@@ -1,0 +1,77 @@
+// SPDX-License-Identifier: Apache-2.0
+package com.shamelessabyss.vesperwake
+
+import kotlin.math.abs
+
+/**
+ * Draw-only footwork. Observe resolved travel on the world worker so a pair of
+ * render frames cannot turn one change of direction into two. Never sample
+ * joystick intent here. A wall, a step and a landing all change the outcome.
+ */
+internal class HeroPivot {
+    private var last=-1L
+    private var lastX=0.0
+    private var lastY=0.0
+    private var direction=0
+    private var count=0
+    private var start=-1L
+    private var beat=-1
+    var left=false
+        private set
+    var frame=-1
+        private set
+
+    fun clear() {
+        last=-1L
+        direction=0
+        count=0
+        start=-1L
+        beat=-1
+        frame=-1
+        left=false
+    }
+
+    fun observe(tick:Long,x:Double,y:Double,grounded:Boolean,enabled:Boolean):Int {
+        if(!enabled || !grounded || tick<0 || tick==Long.MAX_VALUE || !x.isFinite() || !y.isFinite()) {
+            clear()
+            return -1
+        }
+        if(tick==last && x==lastX && y==lastY)return frame
+        val dx=x-lastX
+        val distance=abs(dx)
+        val contiguous=last>=0 && tick-last==1L && abs(y-lastY)<1e-6 && distance<=.18
+        last=tick
+        lastX=x
+        lastY=y
+        if(!contiguous) {
+            count=0
+            frame=-1
+            beat=-1
+            direction=0
+            return -1
+        }
+
+        val next=when {
+            distance<=1e-9 -> 0
+            dx>=.04 -> 1
+            dx<= -.04 -> -1
+            else -> 2 // Precision nudges keep their distance-driven walk.
+        }
+        if(next!=direction) {
+            beat=when {
+                count<3 || next==2 || direction==2 -> -1
+                next==0 -> 4
+                direction!=0 -> 0
+                distance>=.055 -> 8
+                else -> -1
+            }
+            if(next!=0)left=dx<0
+            start=tick
+            count=0
+            direction=next
+        }
+        if(count<3)count++
+        frame=if(beat>=0 && tick-start in 0L..7L)beat+((tick-start)/2L).toInt() else -1
+        return frame
+    }
+}

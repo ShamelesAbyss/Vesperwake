@@ -53,7 +53,7 @@ internal class NightFishing(
             if (ok()) return
             SystemClock.sleep(28)
         } while (now() < end)
-        error("Timed out on $what at $stage")
+        error("Timed out on $what at $stage, Hero slot ${pose.get()?.heroSlot} at tick ${pose.get()?.tick}")
     }
     private fun advance(ticks: Long) {
         val end = frame().tick + ticks
@@ -204,10 +204,33 @@ internal class NightFishing(
         for ((index, action) in listOf("Reel +1 Lumen", "Cook +125C = 125").withIndex()) {
             stage = if (index == 0) "oil" else "supper"
             tap("Cast line")
-            if (index == 0) photo("cast")
+            if (index == 0) {
+                check(android.animation.ValueAnimator.areAnimatorsEnabled()) {
+                    "The moving-rod journey requires Android animators"
+                }
+                until("a live rod after casting") { frame().heroSlot in 184..195 }
+                report("rod after casting slot="+frame().heroSlot)
+                photo("cast")
+            }
             prompt("Reel +1 Lumen")
             check(frame().moss == 2 - index)
             if (index == 0) {
+                // Require two distinct live pulls after the bite. Neither the
+                // cast receipt nor a static idle frame proves that the armed
+                // Hero has handed control to the rod.
+                var first:DrawnPrisma?=null
+                var next:DrawnPrisma?=null
+                until("two different rod poses while the float is down") {
+                    val p=frame()
+                    if(!p.grounded || p.nativeSeed!=12L || p.moss!=2 ||
+                        p.heroSlot !in 192..195)return@until false
+                    val a=first
+                    if(a==null)first=p
+                    else if(p.tick>a.tick && p.heroSlot!=a.heroSlot && p.x==a.x)next=p
+                    next!=null
+                }
+                report("TIDEHAND_DRAW_PASS seed=12 first="+checkNotNull(first).heroSlot+
+                    " next="+checkNotNull(next).heroSlot)
                 photo("bite-$stage")
                 tap(action)
             } else {
@@ -226,6 +249,7 @@ internal class NightFishing(
                 text("1B  25C")
             }
             until("accepted $action") { frame().moss == 1 - index && frame().lumen == 1 }
+            until("stow rod after taking the catch") { frame().heroSlot !in 184..195 }
             report("accepted $action")
             text("Fishing bank")
             advance(9)

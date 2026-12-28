@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Grounded parry follow-ups. Longpoint extends a braced spear thrust.
 //! Backdraw covers an archer's withdrawal only once a paid shaft lands.
-//! Anvil carries the force of a Maul counter along an unbroken floor.
+//! Anvil and Heelstrike carry a Maul counter along an unbroken floor.
 use super::{
-    CombatLocomotion, EcologyState, LeviathanSession, LocomotionKind, SpeciesRole,
-    WorldTerrainQuery, LEVIATHAN_FRAME_MAX_ECO,
+    patrol::GroundStrike, CombatLocomotion, EcologyState, LeviathanSession, LocomotionKind,
+    Recoil, SpeciesRole, WorldTerrainQuery, LEVIATHAN_FRAME_MAX_ECO, RECOIL_TICKS,
 };
 use crate::combat::{angle_diff, has_terrain_los};
 use crate::vesper_world::{TILE_AIR, TILE_LUMEN};
@@ -67,9 +67,12 @@ impl LeviathanSession {
     }
 
     pub(super) fn patrol_footing(&self, terrain: &WorldTerrainQuery<'_>) -> bool {
+        self.patrol_origin.is_some() && self.dry_footing(terrain)
+    }
+
+    pub(super) fn dry_footing(&self, terrain: &WorldTerrainQuery<'_>) -> bool {
         let w = terrain.0;
-        self.patrol_origin.is_some()
-            && self.player_combat.locomotion == CombatLocomotion::Ground
+        self.player_combat.locomotion == CombatLocomotion::Ground
             && w.is_grounded()
             && !w.wading_at_feet()
             && !w.wild.action.riding
@@ -88,6 +91,47 @@ impl LeviathanSession {
         {
             return;
         }
+        if let Some(i) = self.floor_warning(terrain, terrain.0.x as f32 - e.x[lead]) {
+            self.break_warning(i);
+        }
+    }
+
+    // Trade the damage of a direct counter for room on both sides. Prove
+    // both paths before spending anything. If one side has already fired,
+    // even the other hunter keeps its warning and the parry remains live.
+    pub(super) fn heelstrike(&mut self, terrain: &WorldTerrainQuery<'_>, force: f32) {
+        if !self.braced(terrain) || terrain.0.wild.action.guard != 0 {
+            return;
+        }
+        let Some(left) = self.floor_warning(terrain, -1.) else { return };
+        let Some(right) = self.floor_warning(terrain, 1.) else { return };
+        self.player_combat.guard.counter_ready_ticks = 0;
+        self.ground_strike = GroundStrike::Heelstrike;
+        for (i, speed) in [(left, -force), (right, force)] {
+            self.break_warning(i);
+            // The ordinary recoil integrator checks each step against the
+            // current terrain, including edits made after this blow.
+            self.recoil[i] = Recoil {
+                speed,
+                ticks: RECOIL_TICKS,
+                pull: false,
+            };
+        }
+    }
+
+    fn break_warning(&mut self, i: usize) {
+        self.interrupt_windup(i);
+        self.particles.emit_impact_sparks(
+            self.ecosystem.x[i],
+            (self.ecosystem.y[i] + 0.6).round(),
+            10,
+            [1.0, 0.67, 0.24, 1.0],
+            true,
+        );
+    }
+
+    fn floor_warning(&self, terrain: &WorldTerrainQuery<'_>, side: f32) -> Option<usize> {
+        let e = &self.ecosystem;
         let w = terrain.0;
         let (x, y) = (w.x as f32, w.y as f32);
         let foot = (w.y + 0.72).round() as i32;
@@ -99,7 +143,7 @@ impl LeviathanSession {
                 || e.role[i] != SpeciesRole::PackHunter
                 || e.locomotion[i] != LocomotionKind::Ground
                 || e.state[i] != EcologyState::Telegraph
-                || (tx - x) * (e.x[lead] - x) >= 0.
+                || (tx - x) * side <= 0.
                 || (tx - x).abs() > ANVIL
                 || (ty + 0.6).round() as i32 != foot
                 || !has_terrain_los(x, y, tx, ty, terrain)
@@ -113,11 +157,9 @@ impl LeviathanSession {
             }) {
                 continue;
             }
-            self.interrupt_windup(i);
-            self.particles
-                .emit_impact_sparks(tx, foot as f32, 10, [1.0, 0.67, 0.24, 1.0], true);
-            return;
+            return Some(i);
         }
+        None
     }
 
     fn counter_target(

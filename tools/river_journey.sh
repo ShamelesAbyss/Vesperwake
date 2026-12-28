@@ -185,11 +185,16 @@ if [[ $mode == bells ]]; then
   fi
   step fossil nightWhalefall 'WHL1_DRAW_PASS seed=142 skull=-10,44 lamp=-8,43 stage=2 siblings=unchanged'
   grep -Fq 'SPORELIGHT_JNI_PASS seed=142 bellcap=-19,44 lamp=-18,43 moss=2 lumen=1 chop=8 replay=0 restore=1' fossil.log
+  grep -Fq 'TALLOW_DRAW_PASS seed=142 floor=44' fossil.log
+  grep -Fq 'LOWSTEP_DRAW_PASS seed=142 floor=44' fossil.log
+  grep -Fq 'LOWSTEP_JNI_PASS seed=142 floor=44 crouch=2 spans=2 drop=40,42,44 held=1 timber=8 stale=0 cold=1' fossil.log
+  grep -Fq 'CROSSCUT_JNI_PASS seed=142 knives=14 copper=2 sides=2 hits=2 hp=4 ordinary=16 recovery=6 stale=0 cold=1' fossil.log
   grep -Fq 'SILKCUT_JNI_PASS seed=142 sword=13 reflect=58 window=5 riposte=90 recovery=9 hurt=2 stale=0 cold=1' fossil.log
   grep -Fq 'LACEWING_JNI_PASS seed=142 donor=-19,44 receiver=-22,44 lanes=2 lamps=2 blocked=2 moss=2 lumen=1 replay=0 restore=1' fossil.log
   grep -Fq 'WHALEFALL_JNI_PASS seed=142 skull=-10,44 lamp=-8,43' fossil.log
   step pan nightSiltbell 'SIL1_DRAW_PASS seed=38 bank=-131,1 stage=5 siblings=unchanged'
   grep -Fq 'FORD_JNI_PASS seed=38' pan.log
+  grep -Fq 'GLASSFIN_JNI_PASS seed=38 bank=-133,1 float=-132,0 early=2 late=3 moss=1 lumen=1 stale=0 cold=1' pan.log
   grep -Fq 'SILTBELL_JNI_PASS seed=38 bank=-131,1' pan.log
   step winged nightLacewing 'LACEWING_DRAW_PASS seed=142 hosts=-22,-19 lamp=-18,43 siblings=unchanged'
   restore_motion
@@ -204,7 +209,11 @@ if [[ $mode == aurora || $mode == salvage ]]; then
 fi
 if [[ $mode == supper ]]; then
   size 540x1200 216
+  # A moving bite requires the animator clock. Reopen on the default
+  # reduced-motion path, restoring the guest on failure via the EXIT trap.
+  enable_motion
   step cast nightFishing NIGHT_FISH_PASS
+  restore_motion
   size 988x1024 216
   step reopen nightFishReopen NIGHT_FISH_PASS
   exit 0
@@ -226,16 +235,21 @@ if [[ $mode == classic ]]; then
     echo "No playable Classic recording. Keep the independent PNG witnesses." >>record.log
   fi
   step thumbs nightThumbs NIGHT_THUMBS_PASS
+  grep -Fq 'RECURVE_JNI_PASS seed=142' thumbs.log
+  grep -Fq 'OVERTONES_JNI_PASS seed=142 lamp=45,14 iron=46,15 sockets=3 chime=3 offset=-8 ordinary=1,0 tuned=1,1 replay=0 cold=4 fresh=1' thumbs.log
+  grep -Fq 'PIVOT_JNI_PASS seed=142' thumbs.log
   grep -Fq 'FLETCHING_JNI_PASS seed=142 left=1 high=1 arrow=6,5 recovery=11,0 poses=6 replay=0 cold=1' thumbs.log
   grep -Fq 'HOLLOW_SUN_JNI_PASS seed=142 floor=28,53 lamp=30,52 cut=27,53 stone=7 lumen=1 refill=0 cold=3' thumbs.log
   grep -Fq 'SUNSHOT_JNI_PASS seed=142 crystal=28,53 arrows=6,5,4 locked=0 rebound=1 repeat=0 cold=2' thumbs.log
   grep -Fq 'BACKDRAW_JNI_PASS arrow=6,5,4 counter=90,70,0 impact=13 hp=100,100,98' thumbs.log
   grep -Fq 'GLASSREEF_JNI_PASS seed=142 lamp=39,14 shelf=43,15 copper=1 moss=2 refill=0 cold=4' thumbs.log
+  grep -Fq 'HEELSTRIKE_JNI_PASS seed=142 strike=105 counter=50,0 hunters=2 contacts=0 recovery=20 wave=14 gaps=2 late_bolts=2 reopen=3' thumbs.log
   grep -Fq 'ANVIL_JNI_PASS seed=142 maul=16 stone=12,8,0 strike=105 east=1 west=1 recovery=20 gap=0 early=95 late=125 hp=100,98 reopen=2' thumbs.log
   grep -Fq 'BUCKLER_JNI_PASS seed=142 worn=33 guard=24 rest=48,36 hit=65 hp=98,100,100 riposte=90,1,0 hurt=138' thumbs.log
   grep -Fq 'HIGHLINE_JNI_PASS seed=142 anchors=50,54 row=-3 paid=2 reel=2 payout=10 release=2 reopen=2 stale=0' thumbs.log
   grep -Fq 'SHORTHAFT_JNI_PASS seed=142 side=10,-10 hit=40,20 recovery=10 bolts=0,30,42 hp=100,98 reopen=1' thumbs.log
   grep -Fq 'LONGPOINT_JNI_PASS seed=142 counter=65,0 hits=1 patrol=2,1 recovery=10 replay=0 misses=5 priority=1 reopen=1' thumbs.log
+  grep -Fq 'TIDEHAND_JNI_PASS seed=29 bank=-288,6 float=-287,6 bite=60 moss=1 lumen=1 walk=2 stale=0 cold=2' thumbs.log
   grep -Fq 'BRINEGLASS_JNI_PASS seed=51 bank=384,8 cast=919 late=1129 deep=1189 moss=1 lumen=2 copper=2 stale=0 cold=2' thumbs.log
   grep -Fq 'NIGHTJAR_JNI_PASS seed=21 held=1 glide=1 reopen=1 steer=west fold=1 landing=1' thumbs.log
   grep -Fq 'CLOUDBREAK_JNI_PASS seed=21 foot=-64,-16 ledge=-65,-20 cold=1' thumbs.log

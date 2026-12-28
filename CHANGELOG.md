@@ -1,5 +1,63 @@
 # Changelog
 
+## In development · [Heelstrike 0.0.72](release/v0.0.72.md)
+
+- Aim down between two winding hunters after a parry. The Maul drives both back along a continuous floor without taking their health.
+- Read the warning in the field and see the wave reach both positions. A successful strike gives one Guard cue and optional haptics.
+- Keep direct hits, the original Anvil counter and committed projectiles intact.
+
+### Included work · [Tallow 0.0.71](release/v0.0.71.md)
+
+- Added a six-pose lantern gesture to ordinary cave rests. The raised grip clears the visor and yields to live controls. The existing Hero texture and the world lighting rules stay the same.
+
+### Included work · [Overtones 0.0.70](release/v0.0.70.md)
+
+- Light the cut sockets in a dry Chandelier pit to recover copper from the opposite wall.
+- Follow three sparks to a marked iron vein. The trail journal gives its exact position.
+- Preserve existing depletion and save records. Check the lamp and corridor again at the final cut.
+
+### Included work · [Corolla 0.0.69](release/v0.0.69.md)
+
+- Follow a five-point blossom on a successful Briar return.
+- Keep the face visible at impact and the grounded guard ring above the floor.
+- Check both the surviving helmet outline and the returning spell on Android.
+
+### Included work · [Recurve 0.0.68](release/v0.0.68.md)
+
+- Catch an axe or sickle after a clean miss during a boss warning. A timed Guard recovers up to 18 ticks sooner.
+- Follow the green trail, eight new hand and body poses and a flash at the glove.
+- Keep ordinary hits, wall collisions, boss cues and save data intact.
+
+### Included work · [Pivot 0.0.67](release/v0.0.67.md)
+
+- See the Hero plant a foot on a tight turn, ease into a stop and spring into a run.
+- Keep the visor clear of tall weapons. The lantern and scarf follow the movement.
+- Jump or attack at any point. The new drawings follow actual ground contact.
+
+### Included work · [Glassfin 0.0.66](release/v0.0.66.md)
+
+- Keep a stone lining in a flooded Siltbell and cast into the pan from a natural sill.
+- Watch the lure turn gold and reel a little later for one flint alongside the usual Lumen.
+- Read the reward on Fish and in Market. A wave that covers the float cancels the line and leaves the moss in your pack.
+
+### Included work · [Tidehand 0.0.65](release/v0.0.65.md)
+
+- Follow a cast from the shoulder to the water. The Hero shifts weight and braces when the float dips.
+- See the line while standing on the bank after closing Market. Walk off the bank to cancel.
+- Keep the existing catch window and stow gear for the twelve rod poses. The drawing follows the live fishing offer.
+
+### Included work · [Lowstep 0.0.64](release/v0.0.64.md)
+
+- Crouch and edge along a ledge with a hand on the floor. The coat, lamp and slung gear follow the turn.
+- Watch the Hero tuck through a timber span. Hold Down to catch the next one and press again to descend.
+- Keep the low stance while settling on stone. Restore a still, supported Hero on reopening.
+
+### Included work · [Crosscut 0.0.63](release/v0.0.63.md)
+
+- Equip Twin knives and alternate shallow high and low cuts on one patrol hunter. Time the return for a critical.
+- Follow the two hands through six mirrored poses with separate cold and copper trails. A split spark confirms the crossing.
+- Learn the technique in Gear. Attacks still start on the accepted input and use the original six recovery ticks.
+
 ## [Lacewing 0.0.62](release/v0.0.62.md)
 
 One signed update from Whalefall includes all nine chapters from Spindle through Lacewing. Android 14 preserved both save modes in a direct upgrade. The moth stays visible in dense cave fog, and wet-light accents accept the expanded Hero sheet.

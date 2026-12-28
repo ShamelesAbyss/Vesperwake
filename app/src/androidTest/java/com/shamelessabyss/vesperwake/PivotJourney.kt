@@ -1,0 +1,103 @@
+// SPDX-License-Identifier: Apache-2.0
+package com.shamelessabyss.vesperwake
+
+import android.app.Instrumentation
+import com.shamelessabyss.vesperwake.core.MobileInput
+import java.util.UUID
+import kotlin.math.abs
+
+/** Flat ground at the Tiny 142 landing. Feed an ordinary thumb drag into
+ * Rust and read contact from that step, never from a save or input intent. */
+internal object PivotJourney {
+    fun verify(runner: Instrumentation): String {
+        var rt=EidolithNativeRuntime()
+        try {
+            check(rt.start())
+            val id=0x6767676767676767L
+            val fresh=checkNotNull(rt.forgeCreate(142,UUID(id,id),0,1,null,IntArray(24)))
+            check(rt.worldDecode(fresh)>0)
+            val p=DoubleArray(3)
+            val m=LongArray(4)
+            val stock=IntArray(6)
+            check(rt.worldReadSnapshot(p,stock,m)==0 && m[0]==0L)
+            val stick=MobileInput()
+            stick.configure(988.0,869.0,100.0,deadZone=.15,fixed=true,dragAnywhere=true,
+                smoothMovement=true,followThumb=true)
+            val pivot=HeroPivot()
+            var mask=0
+            fun drag(percent:Int) {
+                if(percent==0)check(stick.up(0)) else {
+                    if(!stick.snapshot().moveHeld)check(stick.down(0,210.0,710.0))
+                    check(stick.move(0,210.0+percent,710.0))
+                }
+            }
+            fun tick(expected:Int = -1,jump:Boolean=false):Double {
+                val before=m[0]
+                val x=p[0]
+                val y=p[1]
+                val flags=rt.worldStepTick(stick.snapshot().moveAxis,jump,p,m)
+                check(flags>=0 && m[0]==before+1 && m[2]==flags.toLong())
+                val grounded=flags and 1!=0
+                val dx=p[0]-x
+                val frame=pivot.observe(m[0],p[0],p[1],grounded,true)
+                check(frame==expected) { "Pivot tick ${m[0]} dx=$dx grounded=$grounded frame=$frame expected=$expected" }
+                if(frame>=0) {
+                    check(grounded && abs(p[1]-y)<1e-6)
+                    check(if(frame in 4..7)dx==0.0 else pivot.left==(dx<0) && abs(dx)>=.04)
+                    mask=mask or (1 shl frame)
+                }
+                if(jump)check(!grounded && flags and 2!=0 && p[1]<y)
+                return dx
+            }
+
+            fun stroke(percent:Int,first:Int,ticks:Int=8):Double {
+                drag(percent)
+                val dx=tick(first)
+                for(i in 1 until ticks)tick(first+i/2)
+                return dx
+            }
+            // The last small landing adjustment happens on tick seven.
+            // Accelerating in the same direction must not restart launch.
+            repeat(10) { tick() }
+            val launch=stroke(62,8,4)
+            check(launch>=.055 && launch<=.075)
+            val full=stroke(100,10,4)
+            check(full>launch)
+            repeat(2) { tick() }
+            val reverse=stroke(-100,0)
+            check(abs(reverse+full)<1e-9 && pivot.left)
+            repeat(2) { tick() }
+            check(stroke(0,4)==0.0 && pivot.left)
+            repeat(2) { tick() }
+            check(mask==0xfff)
+
+            stroke(100,8)
+            tick()
+            stroke(-100,0,2)
+            tick(jump=true)
+            val interrupt=m[0]
+            tick()
+            drag(0)
+            repeat(42) { tick() }
+            check(m[2] and 1L!=0L)
+
+            // Stop on the very first braking frame. The world must reopen
+            // motionless without inheriting the previous body's recoil.
+            stroke(-100,8,4)
+            stroke(0,4,1)
+            val saved=checkNotNull(rt.worldEncode())
+            val at=m[0]
+            val still=p.copyOf()
+            runner.runOnMainSync { rt.close() }
+            rt=EidolithNativeRuntime()
+            check(rt.start() && rt.worldDecode(saved)>0 && saved.contentEquals(rt.worldEncode()))
+            pivot.clear()
+            val after=IntArray(6)
+            check(rt.worldReadSnapshot(p,after,m)==0 && m[0]==at && p.contentEquals(still) && stock.contentEquals(after))
+            repeat(8) { check(tick()==0.0 && m[2] and 1L!=0L) }
+            return "PIVOT_JNI_PASS seed=142 frames=12 dx=$launch,$full,$reverse,0 jump=$interrupt cold=$at"
+        } finally {
+            runner.runOnMainSync { rt.close() }
+        }
+    }
+}

@@ -142,7 +142,7 @@ inline void glassreef(const Rect& rect,bool lit,int t) noexcept {
 }
 
 template<class Rect>
-inline void fruitingBells(const Rect& rect,bool lit,int t,int variant,int center) noexcept {
+inline void fruitingBells(const Rect& rect,bool lit,int t,int variant,int center,bool tuned) noexcept {
     constexpr unsigned ink=0x15132f,stem=0x44365c,white=0xfffcd6;
     const unsigned vein=lit?0x40bbe3:0x7960a8,root=lit?0x4b5e98:0x433467;
     const unsigned glow=lit?0x28ffda:0x9885fb,edge=lit?0xd8ffff:0xb5a4ec;
@@ -168,6 +168,7 @@ inline void fruitingBells(const Rect& rect,bool lit,int t,int variant,int center
         arm(17,6,5,2,root);
         arm(21,4,3,3,stem);
         arm(23,4,3,1,vein);
+        if(tuned)continue; // spend the small tendrils on the three lost veins
         const int tip=variant==1?10+2*side:variant==2?7:9;
         arm(25,4,1,tip-3,root);
         arm(24,tip,3,3,shade);
@@ -238,6 +239,7 @@ inline void fruitingBells(const Rect& rect,bool lit,int t,int variant,int center
     bell(17,east,variant==0?8:7,false,1);
     bell(0,center,variant==2?8:variant==1?9:10,true,0);
 
+    if(tuned)return;
     // Offsets repeat exactly after the 240-tick native animation cycle.
     // Each droplet fades away inside its own open column.
     for(int i=0;i<9;++i) {
@@ -252,11 +254,43 @@ inline void fruitingBells(const Rect& rect,bool lit,int t,int variant,int center
     }
 }
 
+// Three cut sockets on the opposite wall. The brass lips light in
+// sequence. Each pulse follows two dry rows and ends at the iron seam.
+// Spend 27 cuts in place of 16 tendrils and 12 falling droplets.
+template<class Rect>
+inline void overtones(const Rect& rect,int dx,int interval,int t) noexcept {
+    const int side=interval>0?1:-1;
+    const int face=20*dx,root=face+20*interval;
+    for(int i=0;i<3;++i) {
+        const int x=root+(i==2?20*side:0),y=i?50:30;
+        const int age=(t+240-i*40)%120;
+        const int pulse=std::max(0,18-std::min(age,120-age));
+        rect(x-8,y-5,16,11,0xff803a,22+5*pulse);
+        rect(x-6,y-2,12,6,0x55243c);
+        rect(x-4,y+3,8,3,0x923a3c,255,0xffb855);
+        rect(x-5,y,10,3,0xff974c,255,0xa13f42);
+        rect(x-6,y-2,12,2,0xffce76,255,0xff8a53);
+        rect(x-2,y-4-pulse/4,4,3,0xffffcd,143+6*pulse);
+        // A lower spark first rises through the mouth. The pulse
+        // bends up to meet the ore without crossing the floor.
+        const int d=std::min(100,age);
+        const int px=x+(face-x)*d/100;
+        const int py=y+(30-y)*d/100-6*d*(100-d)/2500;
+        rect(px-3,py-3,6,6,0xff985a,49);
+        rect(px-1,py-1,2,2,0xfff2a4);
+    }
+    rect(face-7,23,14,2,0xffad69);
+    rect(face-7,25,2,4,0xffefb2);
+    rect(face+5,25,2,4,0xffefb2);
+}
+
 // Grid in twentieths of a tile. Only the middle column below the first
 // two rows is clear. CHN1 chooses the site, lamp, mineral and phase.
 template<class Q>
 unsigned draw(Q* dst,unsigned room,float width,float height,float x,float y,float tile,
-              int stage,int variant,int mineral,int dx,int dy,unsigned tick,bool still) noexcept {
+              int stage,int variant,int mineral,int dx,int dy,unsigned tick,bool still,int interval=0) noexcept {
+    if(interval && ((interval!=8 && interval!=-8) || stage!=2 || variant==3 ||
+       mineral!=3 || dy!=1 || (interval>0)==(dx>0)))return 0;
     if(!dst || room<kBudget || !accepts(stage,variant,mineral,dx,dy) ||
        !(width>0 && width<=65536 && height>0 && height<=65536 && tile>=1 && tile<=2048 &&
          x> -tile*1.5f && x<width+1.5f*tile && y<height && y+3*tile>0))return 0;
@@ -277,7 +311,8 @@ unsigned draw(Q* dst,unsigned room,float width,float height,float x,float y,floa
     constexpr int centers[]={24,27,22,32};
     const int center=centers[variant];
     if(variant==3)glassreef(rect,lit,t);
-    else fruitingBells(rect,lit,t,variant,center);
+    else fruitingBells(rect,lit,t,variant,center,interval!=0);
+    if(interval)overtones(rect,dx,interval,t);
 
     // Both creatures share their quarter-turn and the same
     // three sparks on the actual bearing to the worked face.

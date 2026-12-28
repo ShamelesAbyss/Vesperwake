@@ -75,6 +75,7 @@ internal object LanternJourney {
                 use(line,170)
                 return ticks
             }
+            val tide=TidehandJourney.verify(runner,checkNotNull(rt.worldEncode()))
             val dark=reel(false)
             check(dark==60 && stock().contentEquals(intArrayOf(0,1,0,0,1,0)))
             check(rt.worldPlace(sid,meta[0],socket,y-4,4)==0)
@@ -89,7 +90,7 @@ internal object LanternJourney {
             check(page(HorizonWindow.PAGE)[2] and 8!=0)
             val lit=reel(true)
             check(lit==30 && stock().contentEquals(intArrayOf(0,0,0,0,1,0)))
-            return "LANTERN_JNI_PASS seed=29 seen=$first x=$x arrival=$arrival dark=$dark lit=$lit lumen=1,0,1 cold=1"
+            return "LANTERN_JNI_PASS seed=29 seen=$first x=$x arrival=$arrival dark=$dark lit=$lit lumen=1,0,1 cold=1\n$tide"
         } finally {
             runner.runOnMainSync { rt.close() }
         }

@@ -1212,6 +1212,25 @@ mod tests {
         assert_eq!(w.deck_crossing(0.105), None);
     }
     #[test]
+    fn a_held_low_step_stays_low_while_settling_onto_stone() {
+        let mut w = world(40101);
+        wait(&mut w, 20);
+        let y = w.depth_floor();
+        w.y = f64::from(y) - 0.74;
+        w.vy = 0.;
+        assert!(w.blocked(w.x, w.y + 0.04));
+        for _ in 0..20 {
+            assert!(w.queue_down());
+            w.step_tick(0., false);
+            assert!(w.wild.action.crouched && w.is_grounded());
+            assert!(w.wild.action.span_departure.is_none());
+        }
+        assert!(w.queue_down());
+        w.step_tick(0., true);
+        assert!(!w.wild.action.crouched && w.vy < 0.);
+    }
+
+    #[test]
     fn span_lands_jumps_drops_once_and_reopens() {
         let mut w = world(40101);
         wait(&mut w, 20);
@@ -1235,10 +1254,26 @@ mod tests {
         let mut w = VesperWorld::decode_save(&w.encode_save(), 17).unwrap();
         assert_eq!(w.roots.timber, 0);
         assert!(w.is_grounded());
-        // A complete hold must stop at the next lip.
-        for _ in 0..36 {
+        // A complete hold must stop at the next lip. Only the first
+        // eight real falling ticks carry the board departure pose.
+        for tick in 1..=36 {
             assert!(w.queue_down());
             w.step_tick(0., false);
+            let mut action = [0; 28];
+            w.action_report(&mut action);
+            assert_eq!(action[25..], [if tick <= 8 { 509 - tick } else { 0 }, 0, 0]);
+            if tick == 2 {
+                let reopened = VesperWorld::decode_save(&w.encode_save(), 18).unwrap();
+                assert!(reopened.wild.action.span_departure.is_none());
+                // Each runtime read overlays the new world's grove page.
+                // A previously written shot channel is deliberately reserved.
+                let mut fresh = reopened.roots_frame(96);
+                reopened.action_report(&mut fresh);
+                assert_eq!(fresh[25..], [0; 3]);
+                action[25..].copy_from_slice(&[1, 2, 3]);
+                w.action_report(&mut action);
+                assert_eq!(action[25..], [1, 2, 3]);
+            }
         }
         assert!(w.wild.action.crouched);
         assert_eq!(w.depth_floor(), y - 2);

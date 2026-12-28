@@ -11,7 +11,7 @@ internal class RootsPanel(val page:Int,val p:IntArray,val forest:IntArray,val ge
     val riding:Boolean=false,val guarding:Int=0,val ward:Int=0,val guardRest:Int=0,
     val hooked:Boolean=false,val hookX:Int=0,val hookY:Int=0,val hasStag:Boolean=false,
     val focusWord:Int=0,val castX:Int=0,val castY:Int=0,val castWord:Int=0,val cord:IntArray?=null,
-    val blight:IntArray?=null,val crouched:Boolean=false,val siteHint:Int=0,val deckRows:LongArray?=null,val ford:Fordlight?=null){
+    val blight:IntArray?=null,val crouched:Boolean=false,val siteHint:Int=0,val deckRows:LongArray?=null,val ford:Fordlight?=null,val tide:IntArray?=null){
     internal val spore=Sporelight.host(page,p,forest)
     val skillKind get()=(focusWord ushr 8) and 15
     val skillReady get()=focusWord and 4096!=0
@@ -105,7 +105,8 @@ internal class RootsPanel(val page:Int,val p:IntArray,val forest:IntArray,val ge
         198->"Dam outlet";199->"Clear dam";200->"Fix bed";201->"Drain roots";202->"Prime mill";203->"Fit inlet"
         160->"Respawn";161->"Recover";162->"Coins";163->quote("Sell1",logPrice);164->quote("Lamp",if(boards>0)-25 else -40)
         165->quote("Soil2",if(boards>=4)-8 else -10);166->quote("Sell"+p[8],logPrice*p[8]);167->quote("Log",-150);168->"New scout"
-        169->"Cast line";170->"Reel +1 Lumen"
+        169->if(GlassfinCatch.offered(p))"Cast in pan" else "Cast line"
+        170->if(GlassfinCatch.ready(p))"Reel + flint" else "Reel +1 Lumen"
         171->"Cook +"+min(60,100-p[7]);172->quote("Heal +"+min(if(boards>=2)70 else 40,100-p[7]),-20)
         173->quote("Cook",125)
         174->"Net +2 Lumen";175->if(OceanLine.pearl(p))"Haul +2 Cu ore" else "Haul +1 Cu ore"
@@ -152,6 +153,9 @@ internal class RootsPanel(val page:Int,val p:IntArray,val forest:IntArray,val ge
         page==2 && abs(p[9])==5->"Rain kiln   /   "+if(p[9]<0)"West" else "East"
         page==2 && abs(p[9]) in 2..4->Delve.title(p[9])
         page==2 ->material(p[23])+"  /  "+when(p[17]){2->"Loose roof";5->"Braced";6->"Settled";else->"Wood "+p[8]}
+        page==3 && GlassfinCatch.ready(p)->"Glassfin   /   Golden scale"
+        page==3 && GlassfinCatch.active(p)->if(p[27] and 1024!=0)"Glassfin   /   A bite!" else "Glassfin   /   Hold still"
+        page==3 && GlassfinCatch.offered(p)->"Glassfin   /   Siltbell pan"
         page==3 && OceanLine.present(p[27])->OceanLine.title(p)
         page==3 && p[27] and 1024!=0->"A bite!   /   Life "+p[7]
         page==3 && OceanLine.lantern(p[27]) && p[27] and 512!=0->"Fish in the lamplight"
@@ -189,6 +193,10 @@ internal class RootsPanel(val page:Int,val p:IntArray,val forest:IntArray,val ge
         page==2 && abs(p[9]) in 2..4->Delve.recipe(p[9],p[10])
         page==2 && p[22]==2 && p[10]==4->"Dig down with moss to find glass seams"
         page==2 && p[22]==2->"No gallery found nearby"
+        page==3 && GlassfinCatch.ready(p)->"Reel now   /   1 moss for Lumen and flint"
+        page==3 && GlassfinCatch.active(p) && (3..6).any { p[it]==170 }->"Reel for Lumen or wait for gold"
+        page==3 && GlassfinCatch.active(p) && p[27] and 1024==0->"Stay on the sill   /   Watch the lure"
+        page==3 && GlassfinCatch.offered(p)->"Cast for 1 moss   /   Pay on the catch"
         page==3 && OceanLine.present(p[27])->OceanLine.hint(p)
         homeMarket && (3..6).any { p[it]==176 }->"Wick   /   44C for two Lumen"
         homeMarket->LanternHouse.greeting(boards,p[7])
@@ -261,7 +269,8 @@ internal class RootsPanel(val page:Int,val p:IntArray,val forest:IntArray,val ge
     // Market encodes only signed offsets to the live float. The player
     // and water positions use the exact terrain camera, including negatives.
     fun drawCast(b:LumenQuadBatch,mx:Float,my:Float,cx:Double,cy:Double,u:Float,px:Double,py:Double,tick:Long,
-                 ids:ShortArray?=null,left:Int=0,top:Int=0,cols:Int=0) {
+                 ids:ShortArray?=null,left:Int=0,top:Int=0,cols:Int=0,
+                 rod:TrailPose?=null,heroX:Float=0f,heroY:Float=0f,deferRod:Boolean=false) {
         if(!u.isFinite() || u<=0f)return
         if(page==2) {
             if(abs(p[9])==5) Delve.kiln(b,mx,my,cx,cy,u,px,py,tick,p[9],p[10])
@@ -271,15 +280,17 @@ internal class RootsPanel(val page:Int,val p:IntArray,val forest:IntArray,val ge
         // Both panels retain a world-space anchor from this frame's Rust receipt.
         val loft=page==8 && p[13]==1
         val furnished=if(loft)p[9] else boards
-        if(furnished in 1..6 && b.canFitScene(88)){
+        if(rod==null && furnished in 1..6 && b.canFitScene(88)){
             val x=if(loft)p[15] else p[19]
             val y=if(loft)p[16] else p[20]
             LanternHouse.draw(b,mx+(x+.5-cx).toFloat()*u,my+(y-cy).toFloat()*u,
                 u,tick,furnished,p[7])
         }
-        if(page!=3 || p[27] and 512==0 || !b.canFitScene(21))return
-        val dx=(p[27] ushr 12 and 7)-2
-        val dy=(p[27] ushr 15 and 3)-1
+        if(deferRod || !b.canFitScene(21))return
+        val quote=if(page==3)p else tide?.takeIf { rod!=null } ?: return
+        if(quote.size!=28 || quote[27] and 512==0)return
+        val dx=(quote[27] ushr 12 and 7)-2
+        val dy=(quote[27] ushr 15 and 3)-1
         if(dx==0 || dx !in -2..2 || dy !in -1..1)return
         val col=floor(px)+dx
         val row=round(py+.72)+dy
@@ -292,15 +303,18 @@ internal class RootsPanel(val page:Int,val p:IntArray,val forest:IntArray,val ge
         val fill=if(ids==null)15 else OceanLine.fill(ids,left,top,cols,col.toInt(),row.toInt())
         if(fill<4)return
         val surface=waterTop+u-u*(fill/15f)
-        val bite=p[27] and 1024!=0
+        val bite=quote[27] and 1024!=0
         val wave=sin((tick%180)*(.034906585f*if(bite)10f else 3f))
         val d=dx.sign.toFloat()
         val handX=mx+(px-cx).toFloat()*u+d*.14f*u
         val handY=my+(py-cy).toFloat()*u
         val endY=surface+u*(if(bite).06f+.13f*wave else .025f*wave)
-        val tipX=handX+d*.59f*u
-        val tipY=handY-u*(if(bite).55f else .73f)
+        val fitted=rod?.takeIf { it.tidehand && heroX.isFinite() && heroY.isFinite() }
+        val tipX=if(fitted!=null)heroX+d*(TidehandArt.tipX(fitted)+.5f)*u/32f else handX+d*.59f*u
+        val tipY=if(fitted!=null)heroY+(TidehandArt.tipY(fitted)+.5f)*u/32f else handY-u*(if(bite).55f else .73f)
         val stroke=max(1f,u*.045f)
+        val thread=if(fitted==null)stroke else max(.82f,u*.016f)
+        val samples=if(fitted==null)10 else if(b.canFitScene(53))48 else if(b.canFitScene(33))28 else 16
         // The rod and line remain attached as the player shifts in the cell.
         fun strand(x:Float,y:Float,targetX:Float,targetY:Float,sag:Float,n:Int,color:Int){
             var a=x
@@ -309,13 +323,15 @@ internal class RootsPanel(val page:Int,val p:IntArray,val forest:IntArray,val ge
                 val t=i.toFloat()/n
                 val xx=x+(targetX-x)*t
                 val yy=y+(targetY-y)*t+4f*sag*t*(1-t)
-                b.rect(min(a,xx),min(c,yy),max(a,xx)+stroke,max(c,yy)+stroke,color)
+                val inset=if(fitted==null)0f else thread*.5f
+                b.rect(min(a,xx)-inset,min(c,yy)-inset,max(a,xx)+thread-inset,max(c,yy)+thread-inset,color)
                 a=xx
                 c=yy
             }
         }
-        strand(handX,handY,tipX,tipY,0f,6,0xffbd8549.toInt())
-        strand(tipX,tipY,endX,endY,if(bite)0f else .31f*u,10,0xc4d3e2dc.toInt())
+        if(fitted==null)strand(handX,handY,tipX,tipY,0f,6,0xffbd8549.toInt())
+        strand(tipX,tipY,endX,endY,if(bite)0f else .31f*u,samples,
+            if(fitted==null)0xc4d3e2dc.toInt() else 0x9fe7f4df.toInt())
         val accent=if(bite)0xffffb155.toInt() else 0xff87eec4.toInt()
         b.rect(endX-.08f*u,endY-.32f*u,endX+.08f*u,endY+.03f*u,0xff25213a.toInt())
         b.rect(endX-.05f*u,endY-.29f*u,endX+.05f*u,endY-.13f*u,accent)
@@ -325,9 +341,21 @@ internal class RootsPanel(val page:Int,val p:IntArray,val forest:IntArray,val ge
             val edge=endX+side*span
             b.rect(edge-.11f*u,endY,edge+.11f*u,endY+stroke,accent)
         }
-        if(OceanLine.present(p[27]) && (waterTop+2*u>2*my ||
+        if(GlassfinCatch.active(quote)) {
+            // The pan lies one whole row below the float cell. Its upper
+            // waterline may move, but the two submerged cells must be full.
+            // A lamp can hasten the bite without adding a second fish.
+            val peer=endX+d*u
+            val below=row.toInt()+1
+            if(ids!=null && waterTop+2*u<=2*my && peer-u*.5f>=0f && peer+u*.5f<=2*mx &&
+                OceanLine.fill(ids,left,top,cols,col.toInt(),below)==15 &&
+                OceanLine.fill(ids,left,top,cols,col.toInt()+dx.sign,below)==15)
+                Glassfin.draw(b,endX,waterTop+u,u,tick,dx.sign,GlassfinCatch.ready(quote))
+            return
+        }
+        if(OceanLine.present(quote[27]) && (waterTop+2*u>2*my ||
             ids!=null && OceanLine.fill(ids,left,top,cols,col.toInt(),row.toInt()+1)!=15))return
-        OceanLine.drawCast(p,b,endX,surface,u,tick,fill)
+        OceanLine.drawCast(quote,b,endX,surface,u,tick,fill)
     }
     fun bar(b:LumenQuadBatch,font:LumenUiAtlas,x:Float,y:Float,w:Float,h:Float) =
         FieldStrip.draw(this,b,font,x,y,w,h)

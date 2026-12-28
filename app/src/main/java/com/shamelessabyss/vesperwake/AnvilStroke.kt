@@ -8,11 +8,30 @@ import kotlin.math.abs
 internal class AnvilStroke private constructor(
     private val sid:Long,private val start:Long,private val epoch:Long,
     val left:Boolean?,private val hit:Boolean,private val counter:Boolean,
-    private val flank:PatrolMember?,private val origin:Double,private val floor:Double
+    private val flank:PatrolMember?,private val west:PatrolMember?,private val east:PatrolMember?,
+    private val origin:Double,private val floor:Double
 ) {
     val stoppedFlank get()=flank!=null
 
+    val heelstrike get()=west!=null && east!=null
+
     companion object {
+        // Both interrupted warnings, no damage, one spent opening. The
+        // before/after pair is sampled around the same accepted Rust call.
+        private fun broken(before:LeviathanScene,after:LeviathanScene,i:Int):PatrolMember? {
+            val a=before.patrol(i) ?: return null
+            val b=after.patrol(i) ?: return null
+            return if(a.hostile && a.state==7 && b.state==9 && a.species==b.species &&
+                a.x==b.x && a.y==b.y && a.hp==b.hp)b else null
+        }
+
+        fun between(field:LeviathanScene,x:Double):Boolean {
+            val a=field.patrol(0) ?: return false
+            val b=field.patrol(1) ?: return false
+            return a.hostile && b.hostile && a.state==7 && b.state==7 &&
+                (a.x-x)*(b.x-x)<0 && maxOf(abs(a.x-x),abs(b.x-x))<=4.5
+        }
+
         fun read(sid:Long,start:Long,epoch:Long,x:Double,y:Double,aim:Int,
                  before:LeviathanScene?,after:LeviathanScene?):AnvilStroke? {
             if(sid<=0L || start<0L || after?.recovery!=20 || !x.isFinite() || !y.isFinite() ||
@@ -34,7 +53,19 @@ internal class AnvilStroke private constructor(
                 }
             }
             val left=if((aim shr 16)==0)null else aim<0
-            return AnvilStroke(sid,start,epoch,left,hit,counter,flank,x,y+.72)
+            var west:PatrolMember?=null
+            var east:PatrolMember?=null
+            if(!hit && aim.toShort()>0 && before!=null && before.recovery==0 &&
+                before.riposte>0 && after.riposte==0 && after.blocks==before.blocks &&
+                after.contacts==before.contacts && between(before,x)) {
+                val a=broken(before,after,0)
+                val b=broken(before,after,1)
+                if(a!=null && b!=null) {
+                    west=if(a.x<b.x)a else b
+                    east=if(a.x<b.x)b else a
+                }
+            }
+            return AnvilStroke(sid,start,epoch,left,hit,counter,flank,west,east,x,y+.72)
         }
 
         fun stance(base:TrailPose,enabled:Boolean,field:LeviathanScene?,swing:AnvilStroke?):TrailPose {
@@ -53,6 +84,9 @@ internal class AnvilStroke private constructor(
             // a full windup. Neither the arc nor its sparks apply damage.
             return when {
                 r<=4 -> TrailPose.MAUL_RETURN
+                swing.heelstrike && r>=18 -> TrailPose.ANVIL_CRUSH
+                swing.heelstrike && r>=10 -> TrailPose.MAUL_DRAG
+                swing.heelstrike -> TrailPose.ANVIL_RELEASE
                 swing.counter && r>=19 -> TrailPose.ANVIL_CHOP
                 swing.counter && r>=13 -> TrailPose.ANVIL_CRUSH
                 swing.counter -> TrailPose.ANVIL_RELEASE
@@ -73,12 +107,29 @@ internal class AnvilStroke private constructor(
     /** A wave traveling away from the swing. The gold line ends below
      * the interrupted hunter. Keep the contact fixed even if it retreats. */
     fun wave(b:LumenQuadBatch,mx:Float,my:Float,cx:Double,cy:Double,u:Float,recovery:Int) {
-        val f=flank ?: return
         if(recovery !in 7..20 || !b.canFitScene(14) || u !in 1f..2048f)return
         val y=my+((floor-cy)*u).toFloat()
         val d=21-recovery
         val q=maxOf(1f,u/28f)
         val a=mx+((origin-cx)*u).toFloat()
+        if(west!=null && east!=null) {
+            // Seven cuts per side. A moving ivory edge turns to gold and
+            // then dies back under the original two positions.
+            if(abs(y-my)>my+u || abs(a-mx)>mx+u)return
+            repeat(2) { side ->
+                val span=(((if(side==0)west else east).x-origin)*u).toFloat()
+                for(i in 0..6) {
+                    val age=d-i
+                    if(age !in 1..8)continue
+                    val x=a+span*((i+1)/7f)
+                    val h=if(i==6)2f else if(i%2==0)1f else .55f
+                    val edge=if(age<=2)0xfff3be else if(i==6)0x68f4d8 else 0xff944a
+                    b.rect(x-q*1.5f,y-(9-age)*q*h,x+q*1.5f,y+q,((270-age*27) shl 24) or edge)
+                }
+            }
+            return
+        }
+        val f=flank ?: return
         val z=mx+((f.x-cx)*u).toFloat()
         if(abs(y-my)>my+u || abs(z-mx)>mx+u)return
         for(i in 0..6) {

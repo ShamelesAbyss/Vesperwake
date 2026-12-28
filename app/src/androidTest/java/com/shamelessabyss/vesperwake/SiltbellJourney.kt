@@ -148,7 +148,9 @@ internal object SiltbellJourney {
             val full = pan(5, depth = 1000, flint = 2)
             reopen()
             check(pan(5, depth = 1000, flint = 2).contentEquals(full))
-            checkpoint?.invoke(checkNotNull(rt.worldEncode()))
+            val shore=checkNotNull(rt.worldEncode())
+            checkpoint?.invoke(shore)
+            val glass=GlassfinJourney.verify(runner,shore)
 
             // Spend both flints, then seal and reopen the very same pool.
             check(rt.worldCraft(2, 1))
@@ -172,7 +174,7 @@ internal object SiltbellJourney {
             pan(5, depth = 1000)
             check(ore[0] == 1 && stock[3] == lining - 2)
             return "SILTBELL_JNI_PASS seed=38 bank=-131,1 cup=-132,1 fill=0,500,1000 " +
-                "flint=2 knife=1 repeat=0 cold=$cold"
+                "flint=2 knife=1 repeat=0 cold=$cold\n$glass"
         } finally {
             runner.runOnMainSync { rt.close() }
         }
