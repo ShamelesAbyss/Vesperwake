@@ -12,6 +12,8 @@ class SurveyorStride {
     private var tick=-1L
     private var x=0.0
     private var legDistance=0.0
+    /** Normalized progress of the measured gait. No input or physics state. */
+    val phase:Double get()=legDistance/CYCLE
     private var idleTicks=0
     private var wasGrounded=false
     private var pose=Pose.NEUTRAL
@@ -65,7 +67,7 @@ class SurveyorStride {
     }
 
     companion object {
-        private const val CYCLE=1.32
+        const val CYCLE=1.32
         internal const val SETTLE=3
     }
 }
