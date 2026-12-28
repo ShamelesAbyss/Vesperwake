@@ -16,7 +16,7 @@ internal object Tidehand {
             OceanLine.fill(ids,left,top,cols,col,row)>=4
     }
 
-    fun pose(kit:RootsPanel,grounded:Boolean,enabled:Boolean):TrailPose? {
+    fun pose(kit:RootsPanel,grounded:Boolean,enabled:Boolean,animate:Boolean=true):TrailPose? {
         if(!enabled || !grounded || kit.dead || kit.crouched || kit.hooked || kit.riding ||
             kit.guarding!=0 || kit.castX !in 601..612 || kit.castY!=0 || kit.castWord!=0 ||
             (kit.page!=0 && kit.page!=3))return null
@@ -26,6 +26,9 @@ internal object Tidehand {
         val dx=(f ushr 12 and 7)-2
         if(f and 768!=768 || dx==0 || dx !in -2..2 || (f ushr 15 and 3)==3 ||
             (kit.castX>=609)!=(f and 1024!=0))return null
+        // Keep the rod in the hand during reduced motion. The two
+        // silhouettes change only when Rust confirms the bite.
+        if(!animate)return if(f and 1024!=0)TrailPose.TIDE_10 else TrailPose.TIDE_5
         return TrailPose.entries[TrailPose.TIDE_0.ordinal+kit.castX-601]
     }
 }

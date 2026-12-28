@@ -84,7 +84,7 @@ internal class NightFishing(
             if (ok()) return
             SystemClock.sleep(28)
         } while (now() < end)
-        error("Timed out on $what at $stage")
+        error("Timed out on $what at $stage, Hero slot ${pose.get()?.heroSlot} at tick ${pose.get()?.tick}")
     }
     private fun advance(ticks: Long) {
         val end = frame().tick + ticks
@@ -235,7 +235,14 @@ internal class NightFishing(
         for ((index, action) in listOf("Reel +1 Lumen", "Cook +125C = 125").withIndex()) {
             stage = if (index == 0) "oil" else "supper"
             tap("Cast line")
-            if (index == 0) photo("cast")
+            if (index == 0) {
+                check(android.animation.ValueAnimator.areAnimatorsEnabled()) {
+                    "The moving-rod journey requires Android animators"
+                }
+                until("a live rod after casting") { frame().heroSlot in 184..195 }
+                report("rod after casting slot="+frame().heroSlot)
+                photo("cast")
+            }
             prompt("Reel +1 Lumen")
             check(frame().moss == 2 - index)
             if (index == 0) {

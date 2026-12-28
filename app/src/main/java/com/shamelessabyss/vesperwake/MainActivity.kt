@@ -6256,11 +6256,11 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 }
                 p.road?.roots?.hands(vkFgBatch,mx,my,cx,cy,u,p.x,p.y,if(canAnimateField)p.clockTicks else 0L,work,groveHand && harvest==null)
                 val tide=p.road?.roots?.takeIf { it.tide!=null }?.let { gear ->
-                    Tidehand.pose(gear,p.grounded,canAnimateField && sceneMatchesRaster &&
+                    Tidehand.pose(gear,p.grounded,motionContextCurrent && sceneMatchesRaster &&
                         p.road.expedition && !p.road.duel && !p.exhausted && p.x==p.x0 &&
                         p.progress<=0 && work==null && !groveHand && (gear.page==3 || p.guideMode==Tile.AIR) &&
                         (p.leviathan?.recovery ?: 0)==0 && (p.leviathan?.evadeDirection ?: 0)==0 &&
-                        vkFgBatch.canFitScene(117))?.takeIf {
+                        vkFgBatch.canFitScene(117),animate=canAnimateField)?.takeIf {
                             Tidehand.visible(gear,vkTerrainIds,p.left,p.top,cols,p.x,p.y,mx,my,cx,cy,u)
                         }
                 }
@@ -6460,7 +6460,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 if(pose.highline && kit!=null)chainDrawn=Highline.chain(vkFgBatch,pose,kit,faceLeft,
                     sx,center,sy,u,playerX,playerY)
                 if(!pose.lastwick && tide!=null && kit!=null)kit.drawCast(vkFgBatch,mx,my,cx,cy,u,p.x,p.y,
-                    if(weatherMotionReduced)0L else p.clockTicks,vkTerrainIds,p.left,p.top,cols,tide,sx,sy)
+                    if(!canAnimateField || weatherMotionReduced)0L else p.clockTicks,vkTerrainIds,p.left,p.top,cols,tide,sx,sy)
                 if(BuildConfig.NIGHTFALL && passHud && p.road?.duel==true)
                     castDrawn=Corolla.behind(vkFgBatch,kit,sx,center,u,playerX,playerY)
                 if(pose.slip && !weatherMotionReduced)

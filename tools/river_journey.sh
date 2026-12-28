@@ -210,7 +210,11 @@ if [[ $mode == aurora || $mode == salvage ]]; then
 fi
 if [[ $mode == supper ]]; then
   size 540x1200 216
+  # A moving bite requires the animator clock. Reopen on the default
+  # reduced-motion path, restoring the guest on failure via the EXIT trap.
+  enable_motion
   step cast nightFishing NIGHT_FISH_PASS
+  restore_motion
   size 988x1024 216
   step reopen nightFishReopen NIGHT_FISH_PASS
   exit 0
