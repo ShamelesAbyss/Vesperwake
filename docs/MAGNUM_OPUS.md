@@ -1,5 +1,11 @@
 # Magnum Opus · field journal
 
+## Whalefall is live · [0.0.53](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.53)
+
+[Install and play](../release/v0.0.53.md) · [Source](https://github.com/ShamelesAbyss/Vesperwake/commit/220348999ad8987ec23543ef00e6ca50157d57b1) · [Signed upgrade](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52340619849) · [Android journeys](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52332009191)
+
+[The whale’s eye](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.53/android15-whalefall.png) marks an ore pocket in a high dry vault. The [recording](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.53/android15-buckler.mp4) shows the Hero on the Android 15 emulator. Flight needed a fresh worker. All 19 journeys passed and the public APK matched the signed package byte for byte. No physical Fold measurements yet.
+
 ## 28 December · Beneath the old seabed
 
 Whalefall has a place in four tested natural chambers. The lamp and the tooth use ordinary construction and mining. The paid descent on Tiny 142 reached the copper floor at 44, recovered a Lumen, refilled the hole and reopened without a second reward. A walk under the tail exposed a short search radius. Walking all ten columns now keeps the whale in view. On the desktop replay the median lit read with terrain available fell from 103 to 49 microseconds. A cold walk cost 90 instead of 82. Live edits, sluices and ore depletion still count.
