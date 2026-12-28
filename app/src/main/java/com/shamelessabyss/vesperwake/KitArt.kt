@@ -123,6 +123,8 @@ internal fun RootsPanel.outfit(b:LumenQuadBatch,x:Float,y:Float,u:Float,left:Boo
             else -> 0
         },pose.buckler,
         if(animate && !busy)pose.spellStep else -1)
+    // Expose the raised wrist and cage outside the shield and quiver.
+    if(pose.tallow && worn!=0)beltLamp(b,pose,x,y,scale,left)
     return holding
 }
 

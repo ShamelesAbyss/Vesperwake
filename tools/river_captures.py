@@ -164,7 +164,8 @@ def collect(archive, root, mode):
                 raise ValueError("Missing paired Lacewing captures")
             for label, stage in (("nightLacewing","lacewing"), ("nightLacewing","lacewing-next"),
                                  ("nightSiltbell","siltbell"), ("nightHollowSun","hollow-sun"), ("nightBow","bow-return"),
-                                 ("nightWhalefall","whalefall")):
+                                 ("nightWhalefall","whalefall"), ("nightWhalefall","lowstep"),
+                                 ("nightWhalefall","tallow")):
                 key = f"files/journey/{label}.json"
                 lumen = json.loads(picked[key])["renderer_backend"]["lumen"]
                 if not lumen["proven_direct_vulkan"] or lumen["dropped_critical_quads"] != 0:

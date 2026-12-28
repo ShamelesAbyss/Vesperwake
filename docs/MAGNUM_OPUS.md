@@ -1,5 +1,11 @@
 # Magnum Opus · field journal
 
+## 28 December · A light raised in silence
+
+[Tallow](../release/v0.0.71.md) uses the same depth boundary as cave ambience. Six idle poses come from the exact dressed texture. The first pass put the pick through the eyes and the Reed into the floor. The corrected [host strip](horizon/tallow.png) passed 888 mirrored gear checks at a peak of 63 of 64 quads. The earlier Pivot strip still matches exactly. Lowstep and Tallow now have an Android touch and presentation test awaiting its first hosted run.
+
+The development branch is `astra/magnum-opus-tallow`. [Lacewing](https://github.com/ShamelesAbyss/Vesperwake/pull/262) merged after 40 checks. Its signed upgrade is pending. Next comes a Maul defense against two hunters.
+
 ## 28 December · The answering wall
 
 [Overtones](../release/v0.0.70.md) connects three copper cuts, an awakened Chime and a lamp across a dry pit. The clue is something the player made. The existing depletion record prevents a second payment. [The three pulses](horizon/overtones.png) reuse the smaller tendrils and droplets in the cave budget.
