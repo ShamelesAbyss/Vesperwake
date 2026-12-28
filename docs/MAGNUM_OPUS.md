@@ -1,5 +1,11 @@
 # Magnum Opus · field journal
 
+## 28 December · A clear point
+
+[Courser](../release/v0.0.86.md) grew out of a missed warning. A mounted thrust could hurt a hunter without stopping its shot. Now the last two measured steps can carry a level point through the warning. At the same damage, the control shot arrived nine ticks later. The successful pass broke it.
+
+The first [mounted study](horizon/courser.png) put the spearhead against the stag’s muzzle. Moving the shaft forward exposed a gap at the wrist on the last pose. Raising the final two grips brought the three central pixels into contact on all 320 checks. Velvetdeep completed 116 Android build tasks with the ARM64 package.
+
 ## 28 December · A foot in the iron
 
 [Bridle](../release/v0.0.85.md) pairs sixteen new Hero poses with a sixteen-frame Crown stag. The old mount alternated two leg positions from stick input, even when blocked. The new one uses the same distance signal as the Hero. Keeping the toes on one stirrup and the hand at the same rein point made room for the elbow to absorb the landing. [Fitted sheet](horizon/bridle.png).

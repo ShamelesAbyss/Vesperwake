@@ -432,7 +432,18 @@ internal enum class TrailPose(
     BRIDLE_12(290, 3,-1,-2, 11,20,35,40, 1,26, ArcCut(14,28,24,30,-2,-1,23,14,22)),
     BRIDLE_13(291, 2,-2,-2, 12,20,34,40, 2,25, ArcCut(15,28,23,30,-2,-1,22,12,21)),
     BRIDLE_14(292,-1, 0, 0, 16,20,37,40, 3,28, ArcCut(19,30,25,32,-2,-1,25,11,19)),
-    BRIDLE_15(293, 3, 3, 2, 16,20,39,40, 3,30, ArcCut(19,32,26,34,-2,-1,27,16,22));
+    BRIDLE_15(293, 3, 3, 2, 16,20,39,40, 3,30, ArcCut(19,32,26,34,-2,-1,27,16,22)),
+
+    // Tuck the tip under the antlers and brace through the stirrup.
+    // Contact is already resolved. The hand comes back on recovery.
+    COURSER_0(294,3, 1,1,12,20,37,40, 2,29,ArcCut(16,30,26,33, 1,1,26,13,23)),
+    COURSER_1(295,3, 2,2,13,20,38,40, 2,30,ArcCut(16,31,26,34, 0,2,27,16,22)),
+    COURSER_2(296,2, 1,1,14,20,37,40, 3,29,ArcCut(18,31,25,33,-1,2,26,19,21)),
+    COURSER_3(297,1, 0,0,15,20,36,40, 3,28,ArcCut(18,30,24,32,-3,1,25,21,19)),
+    COURSER_4(298,0,-1,0,14,20,37,40, 2,27,ArcCut(17,30,23,32,-4,0,24,19,18));
+
+    val courser get()=slot in 294..298
+    val chargeStep get()=if(courser)slot-294 else -1
 
     val bridle get()=slot in 278..293
     val rideStep get()=if(bridle)slot-278 else -1
@@ -468,7 +479,7 @@ internal enum class TrailPose(
     val lineY get()=.5f+handY
     val rope get()=slot in 3..5 || highline
     val spear get()=slot in 48..53
-    val combat get()=slot in 6..11 || spear || archery || buckler || hurt || maul || spell || shorthaft || silk || crosscut || recurve || snare
+    val combat get()=slot in 6..11 || spear || archery || buckler || hurt || maul || spell || shorthaft || silk || crosscut || recurve || snare || courser
     val gait get()=slot in 18..41
     val arcfall get()=slot in 84..93
     val buckler get()=slot in 94..99
@@ -637,6 +648,7 @@ internal object TrailSheet {
     // on a fresh row so that every old row prefix stays byte identical.
     private fun cell(pose:TrailPose)=if(pose.slot<94)pose.slot else pose.slot+2
     fun left(pose:TrailPose)=when {
+        pose.courser -> 1010+pose.chargeStep*36
         pose.bridle -> 434+pose.rideStep*36
         pose.swimming -> 2+pose.swimStep*36
         pose.snare -> 1406+pose.snareStep*36
@@ -660,7 +672,7 @@ internal object TrailSheet {
         else -> PrismaAtlas.SURVEYOR_WIDTH+2+(cell(pose)/6)*72+(pose.slot%2)*36
     }
     fun top(pose:TrailPose)=2+when {
-        pose.swimming || pose.bridle -> 364
+        pose.swimming || pose.bridle || pose.courser -> 364
         pose.lastwick || pose.shear || pose.slip || pose.highstep || pose.snare -> 312
         pose.slot in 216..219 -> 104
         pose==TrailPose.TALLOW_4 -> 156
@@ -754,7 +766,7 @@ internal object TrailSheet {
                     if(kotlin.math.abs(bx-ax)>=kotlin.math.abs(by-ay))stroke(ax,ay,bx,by,lining)
                     else limb(ax,ay,bx,by,"#hccl#")
                 }
-                if(p.bridle) {
+                if(p.bridle || p.courser) {
                     // The far boot hooks the belly. The near foot stays on
                     // the same iron while the rider rises in the stirrups.
                     limb(13,27+y,arc.rearX,arc.rearY,"#hhhch#")
@@ -775,11 +787,13 @@ internal object TrailSheet {
                     stamp(arc.leadX-3,arc.leadY-2,leadKnee)
                     sleeve(13,18+y,8,(arc.scarfY+17+y)/2)
                     sleeve(8,(arc.scarfY+17+y)/2,4,arc.scarfY)
-                    stamp(0,arc.scarfY-2,if(p.rideStep<4)stepTwist else streamer)
+                    stamp(0,arc.scarfY-2,if(p.rideStep in 0..3)stepTwist else streamer)
                     sleeve(18,20+y,arc.elbowX,arc.elbowY)
-                    sleeve(arc.elbowX,arc.elbowY,25,23)
+                    val gripX=27+arc.handX
+                    val gripY=24+arc.handY
+                    sleeve(arc.elbowX,arc.elbowY,gripX,gripY)
                     stamp(arc.elbowX-3,arc.elbowY-2,stepCuff)
-                    stamp(22,21,gauntlet)
+                    stamp(gripX-3,gripY-2,gauntlet)
                     patch(8,3,18,14,8+p.headX,3+p.headY)
                     patch(8,17,4,3,8+p.headX,17+p.headY)
                     stamp(p.lampX,p.lampY-3,wrist)

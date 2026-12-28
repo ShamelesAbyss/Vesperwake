@@ -22,6 +22,7 @@ pub(super) enum GroundStrike {
     Slipwake(i8),
     Heelstrike,
     Snare(super::snare::Catch),
+    Courser { side: i8, broken: bool },
 }
 
 #[derive(Clone, Copy, Default)]
@@ -263,6 +264,12 @@ impl VesperWorld {
             }
             (GroundStrike::Snare(catch), WeaponClass::HookWhip) if (1..=15).contains(&left) => {
                 catch.word(s, self, left as i32)
+            }
+            (GroundStrike::Courser { side, broken }, WeaponClass::Spear)
+                if (1..=10).contains(&left) && self.courser_seated() =>
+            {
+                let base = if broken { 1000 } else { 1020 };
+                i32::from(side) * (base + left as i32)
             }
             _ => 0,
         }

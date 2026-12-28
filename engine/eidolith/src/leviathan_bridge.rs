@@ -7,6 +7,7 @@ mod longpoint;
 pub(crate) mod longpoint_tests;
 mod patrol;
 mod silkcut;
+mod courser;
 mod crosscut;
 mod slipwake;
 mod snare;
@@ -658,7 +659,10 @@ impl LeviathanSession {
                     && !counter && !tip && !swoop && (1.25..3.).contains(&best.1)
                     && best.0.cos() >= 0.99 && dy.abs() <= 0.72
                     && self.can_check_lunge(terrain, i, dx);
-                if (counter || tip || swept || shorthaft || spec.is_heavy || weapon == WeaponClass::HookWhip)
+                let courser = hits == 1 && damage > 0. && !counter && !tip && !swoop
+                    && (1.25..3.).contains(&best.1) && best.0.cos() >= 0.98
+                    && self.check_courser(terrain, i);
+                if (counter || tip || swept || shorthaft || courser || spec.is_heavy || weapon == WeaponClass::HookWhip)
                     && self.ecosystem.state[i] == EcologyState::Telegraph
                 {
                     if swept {
@@ -672,6 +676,11 @@ impl LeviathanSession {
                     self.interrupt_windup(i);
                     if shorthaft {
                         self.ground_strike = patrol::GroundStrike::Shorthaft(if dx < 0. { -1 } else { 1 });
+                    } else if courser {
+                        self.ground_strike = patrol::GroundStrike::Courser {
+                            side: if dx < 0. { -1 } else { 1 },
+                            broken: true,
+                        };
                     }
                 }
             }
@@ -996,6 +1005,9 @@ impl VesperWorld {
             // cannot redirect an old swipe, and a skill cannot renew it.
             s.blade = None;
             s.ground_strike = patrol::GroundStrike::None;
+            if !ranged && !swoop && kit.field_weapon() == WeaponClass::Spear {
+                s.start_courser(self, dx, dy);
+            }
             s.silkcut = silkcut::Edge::None;
             if !ranged && kit.twin_knives() && self.wild.action.guard == 0
                 && !self.wild.action.crouched && s.dry_footing(&WorldTerrainQuery(self))

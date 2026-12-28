@@ -255,7 +255,7 @@ internal object TrailPoseChecks {
 
     private fun jointedGear() {
         val poses=TrailPose.entries.filter { it.arc!=null }
-        check(poses.map { it.slot }==(84..293).toList())
+        check(poses.map { it.slot }==(84..298).toList())
         val guard=poses.filter { it.buckler }
         val hurt=poses.filter { it.hurt }
         check(guard.map { it.slot }==(94..99).toList())
@@ -984,6 +984,12 @@ internal object TrailPoseChecks {
         wading()
         swimming()
         bridle()
+        val passes=TrailPose.entries.filter { it.courser }
+        check(passes.map { it.slot }==(294..298).toList())
+        passes.forEachIndexed { i,p ->
+            check(p.name=="COURSER_$i" && p.chargeStep==i && p.combat && p.arc!=null)
+            check(p.toe==20 && p.toeY==40 && p.handX in -4..1 && p.handY in 0..2)
+        }
         shorthaft()
         highline()
         silkcut()
@@ -1089,6 +1095,7 @@ internal object TrailPoseChecks {
                 check(f[0]==0f && f[1]==0f && f[2]==32f && f[3]==48f)
                 val cell=if(pose.slot>=94)96+pose.slot-94 else pose.slot
                 val x=when(pose.slot) {
+                    in 294..298 -> 1010+(pose.slot-294)*36
                     in 278..293 -> 434+(pose.slot-278)*36
                     in 266..277 -> 2+(pose.slot-266)*36
                     in 261..265 -> 1406+(pose.slot-261)*36
@@ -1232,7 +1239,7 @@ internal object TrailPoseChecks {
         // Hash the original seven rows and earlier strips using fixed synthetic
         // inputs above. Hero dyes in the live page remain unconstrained.
         verifySheet(source,checkLegacy=true)
-        println("TRAIL_POSES_PASS 48 actions, 36 stride poses, 10 jump and landing poses, 12 guard and hurt poses, 10 maul poses, 12 spell poses, 12 water poses, 6 close counters, 12 highline poses, 8 wire poses, 6 twin poses, 12 low poses, 12 fishing poses, 12 pivots, 8 throws and catches, 6 lamp poses, 12 Lastwick poses, 8 Shearlight poses, 11 Slipwake poses, 8 Highstep poses, 5 Snare poses, 12 swim poses, 16 rider poses, 24 original frames, CRB1 bytes, mirror, two gear paths, reduced motion, peak $peak/64")
+        println("TRAIL_POSES_PASS 48 actions, 36 stride poses, 10 jump and landing poses, 12 guard and hurt poses, 10 maul poses, 12 spell poses, 12 water poses, 6 close counters, 12 highline poses, 8 wire poses, 6 twin poses, 12 low poses, 12 fishing poses, 12 pivots, 8 throws and catches, 6 lamp poses, 12 Lastwick poses, 8 Shearlight poses, 11 Slipwake poses, 8 Highstep poses, 5 Snare poses, 12 swim poses, 16 rider poses, 5 lance poses, 24 original frames, CRB1 bytes, mirror, two gear paths, reduced motion, peak $peak/64")
     }
 
     // Invoked with both synthetic pigments and the fitted production page.
@@ -1242,6 +1249,19 @@ internal object TrailPoseChecks {
         val rgba=TrailSheet.rgba(page)
         check(rgba.size==TrailSheet.WIDTH*TrailSheet.HEIGHT*4)
         if(checkLegacy) {
+            // Compare Bridle separately, so masking both additions in the
+            // older Velvetdeep proof cannot conceal a changed saddle cell.
+            val bridle=MessageDigest.getInstance("SHA-256")
+            bridle.update(rgba,0,1956*364*4)
+            val pass=ByteArray(5*36*4)
+            for(y in 364..415) {
+                val row=y*1956*4
+                bridle.update(rgba,row,1008*4)
+                bridle.update(pass)
+                bridle.update(rgba,row+1188*4,(1956-1188)*4)
+            }
+            check(bridle.digest().joinToString("") { "%02x".format(it) }==
+                "034de3f5e6dd4c32b33a32ff0d4bce74786c984b9f9b3681777bc40e2f2e535d")
             // Reconstruct Velvetdeep's complete sheet by blanking only the
             // newly occupied cells. Check the gutters independently below.
             val velvet=MessageDigest.getInstance("SHA-256")
@@ -1251,7 +1271,8 @@ internal object TrailPoseChecks {
                 val row=y*1956*4
                 velvet.update(rgba,row,432*4)
                 velvet.update(blank)
-                velvet.update(rgba,row+1008*4,(1956-1008)*4)
+                velvet.update(pass)
+                velvet.update(rgba,row+1188*4,(1956-1188)*4)
             }
             check(velvet.digest().joinToString("") { "%02x".format(it) }==
                 "0bdf32d49e4d1fa78eee96df6a6cfcde8647ae67d895cf7e6a9ed41158a447fc")
@@ -1284,7 +1305,7 @@ internal object TrailPoseChecks {
             val y=i/TrailSheet.WIDTH
             val color=page[i]
             if(y>=364) {
-                if(x>=1008 || x%36 !in 2..33 || y !in 366..413)
+                if(x>=1188 || x%36 !in 2..33 || y !in 366..413)
                     check(color==0) { "Swim or rider row gutter at $x, $y" }
             } else if(y>=312) {
                 val body=x<1584 && x%36 in 2..33 && y in 314..361
@@ -1470,7 +1491,7 @@ internal object TrailPoseChecks {
             if(p.archery) for(row in (15+p.headY)..(19+p.chest))
                 check((10..21).any { pose[32*row+it]!=0 })
             if(p.low || p.combat || p.working || p.alive && !p.airborne) {
-                val sole=if(p.suspension)43 else 45
+                val sole=if(p.courser)41 else if(p.suspension)43 else 45
                 check(pose.sliceArray(sole*32 until (sole+1)*32).any { it!=0 })
                 check(pose.sliceArray((sole+1)*32 until 48*32).all { it==0 })
             }

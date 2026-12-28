@@ -1,5 +1,10 @@
 # Changelog
 
+## In development · [Courser 0.0.86](release/v0.0.86.md)
+
+- A level mounted Reed spear strike can spoil one hunter’s warning on dry ground. The ordinary hit retains its damage and recovery.
+- Five new fitted poses keep the rider’s hand on the spear. A fork of light marks a successful interruption.
+
 ## In development · [Bridle 0.0.85](release/v0.0.85.md)
 
 - The Crown stag and its rider now share a measured canter, jump and landing. The earned mount keeps its last facing at rest.

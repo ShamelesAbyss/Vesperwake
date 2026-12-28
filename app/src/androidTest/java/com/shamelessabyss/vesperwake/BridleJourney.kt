@@ -14,7 +14,8 @@ import kotlin.math.roundToInt
 internal object BridleJourney {
     fun verify(runner: Instrumentation): String {
         var rt = EidolithNativeRuntime()
-        try {
+        val mounted: ByteArray
+        val receipt = try {
             check(rt.start())
             val id = 0x4242424242424242L
             val fresh = checkNotNull(rt.forgeBirth(142, UUID(id, id), 0, 1, null, IntArray(24), 1))
@@ -191,7 +192,7 @@ internal object BridleJourney {
             leap(-1.0, 29, 3)
             check(poses == (0..15).toSet())
             val ledge = pose.copyOf()
-            val mounted = save()
+            mounted = save()
             check(saddle() == 1)
             claimed(false)
             val x = pose[0]
@@ -215,10 +216,11 @@ internal object BridleJourney {
             claimed(true)
             check(saddle() == 1)
             claimed(false)
-            return "BRIDLE_JNI_PASS seed=142 arena=98,7 stone=4,1,0 moss=3 warnings=3 counters=3 " +
+            "BRIDLE_JNI_PASS seed=142 arena=98,7 stone=4,1,0 moss=3 warnings=3 counters=3 " +
                 "gate=3 poses=16 speed=155,110 jumps=35,29 dismount=1 cold=1"
         } finally {
             runner.runOnMainSync { rt.close() }
         }
+        return receipt + "\n" + CourserJourney.verify(runner, mounted)
     }
 }

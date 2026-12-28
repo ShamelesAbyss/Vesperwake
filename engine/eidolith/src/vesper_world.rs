@@ -1028,6 +1028,7 @@ impl VesperWorld {
         self.wind_hook(jump);
         let (drift, pull) = self.action_step(axis);
         let riding = self.wild.action.riding;
+        let saddle = (self.x, self.y, self.grounded_last_tick);
         let dodge = self.dodge_step(axis, wading);
         let next_x = if let Some(impulse) = dodge {
             self.x + impulse
@@ -1105,6 +1106,9 @@ impl VesperWorld {
             self.wing_farewell = 18;
         }
         self.swoop_tick(dive && descending);
+        if riding || self.wild.action.ride_stride != 0 {
+            self.measure_courser(saddle, wading);
+        }
         // One substep can settle toward the same stone floor without
         // colliding yet. Do not lift a held crouch for that single tick.
         // Preserve the original sweep, feet probe, velocity and jump rules.

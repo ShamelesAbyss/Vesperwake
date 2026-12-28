@@ -29,6 +29,17 @@ internal fun RootsPanel.outfit(b:LumenQuadBatch,x:Float,y:Float,u:Float,left:Boo
     // the floor. The equipped weapon and buckler stay on the pack.
     val stowed=pose.spellStep in 0..5 || pose.working || pose.rope || pose.lowstep || pose.tidehand || pose.recurve || pose.lastwick || pose.shear || pose.slip || pose.swimming || pose.bridle || (busy && !pose.combat)
     val useArt=b.artReady && !stowed
+    if(pose.courser && worn.hasKit(1) && !stowed && b.artReady) {
+        if(worn.hasKit(6))ArsenalArt.pack(b,x,y+pose.chest*scale,scale,left)
+        kitWear(worn,pose) { l,t,w,h,c ->
+            val a=x+scale*(if(left)-l-w else l)
+            val d=y+scale*(t+pose.chest)
+            b.rect(a,d,a+w*scale,d+h*scale,c,LumenQuadBatch.FLAG_CRITICAL)
+        }
+        ArsenalArt.charge(b,pose,x,y,scale,left)
+        beltLamp(b,pose,x,y,scale,left)
+        return true
+    }
     // Locomotion owns the grip. The accepted shot owns the tilt and string.
     if((pose.snare && worn.hasKit(15) || pose.maul && worn.hasKit(16) || pose.shorthaft && worn.hasKit(1) ||
             pose.silk && worn.hasKit(13) || pose.crosscut && worn.hasKit(14)) && !stowed && animate && !busy) {

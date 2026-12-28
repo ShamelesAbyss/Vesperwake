@@ -6454,13 +6454,17 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 val hoof=if(mounted)Bridle.hoof(center,originY,u,p.y-p.top,p.grounded && p.floorContact) else center
                 val saddle=if(mounted)Bridle.frame(p.grounded,p.x-p.x0,p.y-p.y0,p.gaitPhase,
                     t.toDouble(),p.clockTicks,flight,p.landingAge,canAnimateField) else -1
-                if(mounted)mountedDrawn=BridleArt.draw(vkFgBatch,sx,hoof,u,playerFacesLeft,saddle)
+                val pass=Courser.read(kit,p.leviathan?.recovery ?: 0,mounted && canAnimateField &&
+                    onFoot==TrailPose.NORMAL && work==null && p.progress<=0 && !groveHand)
+                val rideLeft=if(pass!=0)pass<0 else playerFacesLeft
+                if(mounted)mountedDrawn=BridleArt.draw(vkFgBatch,sx,hoof,u,rideLeft,saddle)
                 // A paid tool or strike keeps its hand and direction on
                 // the very first frame. Ordinary travel takes the reins.
-                val pose=if(mountedDrawn && onFoot==TrailPose.NORMAL && work==null &&
+                val pose=if(mountedDrawn && pass!=0)Courser.pose(pass)
+                    else if(mountedDrawn && onFoot==TrailPose.NORMAL && work==null &&
                     p.progress<=0 && !groveHand && kit?.guarding==0)Bridle.pose(saddle) else onFoot
                 val faceLeft=when {
-                    pose.bridle -> playerFacesLeft
+                    pose.bridle || pose.courser -> rideLeft
                     pose.slip -> p.leviathan?.evadeDirection== -1
                     pose.lastwick -> playerFacesLeft
                     pose.shear && harvest!=null -> harvest.left
@@ -6513,6 +6517,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                         p.leviathan?.takeIf {
                             (p.grounded || pose.airborne) && !kit.riding && !kit.hooked && kit.guarding==0 && it.evadeDirection==0
                         }?.recovery ?: 0,if(bow!=null)p.fletching else null,bow)
+                if(pose.courser && holding && Courser.broke(pass) && !weatherMotionReduced)
+                    Courser.flare(vkFgBatch,pose,sx,sy,u,faceLeft)
                 if(pose.shear && harvest!=null && !weatherMotionReduced)
                     ShearlightArt.draw(vkFgBatch,harvest,pose,p.clockTicks,sx,sy,u,p.x,p.y)
                 if(pose.recurve && kit!=null && !weatherMotionReduced)

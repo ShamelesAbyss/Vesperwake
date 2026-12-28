@@ -9,13 +9,18 @@ import javax.imageio.ImageIO
 
 /** Run with Velvetdeep's TrailSheet and TrailPoseChecks first, passing
  * "reference" and an empty directory. Run with Bridle from its own root
- * using "compare" and the same directory. Only new body texels may differ. */
+ * using "compare" and the same directory. For the next five poses use
+ * "saddle" on Bridle and "charge" on Courser with a fresh directory.
+ * Only new body texels may differ. */
 internal object BridleContinuity {
     @JvmStatic fun main(args:Array<String>) {
-        require(args.size==2 && args[0] in listOf("reference","compare"))
-        val prior=args[0]=="reference"
+        require(args.size==2 && args[0] in listOf("reference","compare","saddle","charge"))
+        val lance=args[0]=="saddle" || args[0]=="charge"
+        val prior=args[0]=="reference" || args[0]=="saddle"
+        val cells=if(lance)5 else 16
+        val offset=if(lance)1008 else 432
         val reference=File(args[1])
-        check(TrailPose.entries.last().slot==if(prior)277 else 293)
+        check(TrailPose.entries.last().slot==if(lance && !prior)298 else if(!lance && prior)277 else 293)
         check(TrailSheet.WIDTH==1956 && TrailSheet.HEIGHT==416)
         val original=ImageIO.read(File("app/src/main/assets/"+PrismaAtlas.SURVEYOR_ASSET))
         val hero=checkNotNull(HeroIdentity.decode(UUID(0,106).toString(),"1|01223030Surveyor"))
@@ -31,13 +36,13 @@ internal object BridleContinuity {
             } else {
                 val old=file.readBytes()
                 check(old.size==bytes.size && bytes.size==1956*416*4)
-                val changes=IntArray(16)
+                val changes=IntArray(cells)
                 for(i in bytes.indices) {
                     val x=i/4%1956
                     val y=i/4/1956
-                    if(y in 366..413 && x in 432 until 1008 && x%36 in 2..33) {
+                    if(y in 366..413 && x in offset until offset+36*cells && x%36 in 2..33) {
                         check(old[i].toInt()==0) { "$name occupied at $x,$y" }
-                        if(i%4==3 && bytes[i].toInt()!=0)changes[(x-432)/36]++
+                        if(i%4==3 && bytes[i].toInt()!=0)changes[(x-offset)/36]++
                     } else {
                         check(bytes[i]==old[i]) { "$name changed at $x,$y channel ${i%4}" }
                         compared++
@@ -68,8 +73,8 @@ internal object BridleContinuity {
         }
         TrailPoseChecks.verify()
         if(!prior) {
-            check(compared==8*(1956*416-16*32*48)*4)
-            println("BRIDLE_CONTINUITY_PASS sheets=8 bytes=$compared cells=16 extent=1956x416")
+            check(compared==8*(1956*416-cells*32*48)*4)
+            println("BRIDLE_CONTINUITY_PASS sheets=8 bytes=$compared cells=$cells extent=1956x416")
         }
     }
 }
