@@ -558,7 +558,7 @@ internal class NightWalk(
             check(lit>=9) { "Missing bracket at $a ($lit pixels)" }
             count+=lit
         }
-        log("SPORELIGHT_VISIBLE seed=142 hosts=2 gillPixels=$count")
+        log("SPORELIGHT_VISIBLE seed=142 hosts=2 gillPixels=$count east=${areas[0]} west=${areas[1]}")
     }
 
     private fun verifySun(image: Bitmap, whale:Boolean=false) {
@@ -754,7 +754,7 @@ internal class NightWalk(
                         abs(p.x+18.4)<.04 && abs(p.y+.72-44)<.08 && p.lumen==0 && p.stone==8
                 }
                 val evidence=LacewingPixels(test,field,drawn,folder,stamp)
-                log(evidence.visit())
+                log(evidence.visit { log("image $it") })
                 return "LACEWING_DRAW_PASS seed=142 hosts=-22,-19 lamp=-18,43"
             }
             if(whale) {
@@ -836,9 +836,15 @@ internal class NightWalk(
         }
         var first:DrawnPrisma?=null
         var second:DrawnPrisma?=null
+        // A half-throw on the default move stick keeps this a walk.
+        // Full travel can carry the Hero clear of the water before the
+        // software compositor presents a second step.
+        val size=com.shamelessabyss.vesperwake.core.ControlProfile().sizeDp
+        val radius=minOf(size*field.resources.displayMetrics.density,area.width()*.14f,area.height()*.17f)
+        val west=.20f-.49f*radius/area.width()
         send(MotionEvent.ACTION_DOWN,.20f)
         try {
-            send(MotionEvent.ACTION_MOVE,.07f)
+            send(MotionEvent.ACTION_MOVE,west)
             until("west through the stone pan",8000) {
                 val p=checkNotNull(drawn.get())
                 if(p.nativeSeed!=38L || !p.grounded || p.x>=start.x || p.heroSlot !in 128..135)
@@ -848,7 +854,7 @@ internal class NightWalk(
                 else if(a.tick<p.tick && a.x>p.x && a.heroSlot!=p.heroSlot)second=p
                 second!=null
             }
-        } finally { send(MotionEvent.ACTION_UP,.07f) }
+        } finally { send(MotionEvent.ACTION_UP,west) }
         val a=checkNotNull(first)
         val b=checkNotNull(second)
         until("balance after wading") {

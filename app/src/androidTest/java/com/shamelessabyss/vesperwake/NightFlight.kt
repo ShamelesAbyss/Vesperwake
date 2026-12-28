@@ -7,6 +7,7 @@ import android.graphics.Rect
 import android.os.Build
 import android.os.SystemClock
 import android.view.View
+import android.view.ViewTreeObserver
 import android.widget.Button
 import com.shamelessabyss.vesperwake.core.Sandbox
 import com.shamelessabyss.vesperwake.core.SlotDirectory
@@ -191,7 +192,10 @@ internal class NightFlight(private val test: Instrumentation, private val nightj
         private val slow=AtomicReference<DrawnPrisma>()
         private val later=AtomicReference<DrawnPrisma>()
         private val startTick=pose.get()?.tick ?: Long.MIN_VALUE
-        private val ready=CountDownLatch(1)
+        // Observe four distinct grounded game ticks after a screenshot.
+        // This also gives the driver time to retire its readback before the
+        // two taps. Neither the game clock nor the pilot is held in place.
+        private val ready=CountDownLatch(if(nightjar && !kilnwing)4 else 1)
         private val glideOffered=CountDownLatch(1)
         private var lastTick=Long.MIN_VALUE
         private var closed=false
@@ -200,13 +204,27 @@ internal class NightFlight(private val test: Instrumentation, private val nightj
         // If ours ran first, read again after this dispatch, before waiting
         // for another vsync. Both callbacks run on the UI thread.
         private val afterFrame=Runnable { if(!closed) observe() }
+        // Choreographer can order the test before the world callback. A
+        // changed button invalidates NightDeck. Sample it in this traversal
+        // before software Vulkan and the next UI dispatch can separate them.
+        private val beforeDraw=ViewTreeObserver.OnPreDrawListener {
+            if(!closed) observe()
+            true
+        }
+        private lateinit var tree:ViewTreeObserver
 
-        init { test.runOnMainSync { jump.postOnAnimation(this) } }
+        init {
+            test.runOnMainSync {
+                tree=jump.viewTreeObserver
+                tree.addOnPreDrawListener(beforeDraw)
+                jump.postOnAnimation(this)
+            }
+        }
 
         override fun run() {
             if(closed)return
             observe()
-            if(rise.get()==null) {
+            if(later.get()==null) {
                 jump.removeCallbacks(afterFrame)
                 jump.post(afterFrame)
             }
@@ -253,6 +271,17 @@ internal class NightFlight(private val test: Instrumentation, private val nightj
             return checkNotNull(rise.get())
         }
         fun opening()=frame("Fold offered",fold)
+        // If the emulator has already landed, waiting 15 seconds for a
+        // nonexistent Fold cannot prove anything. An unobserved opening
+        // contributes no samples. A retry must earn the entire arc again.
+        fun compactOpening(rising:DrawnPrisma):DrawnPrisma? {
+            val p=await("Fold or compact landing after Glide") {
+                fold.get()!=null || (it.grounded && it.tick>rising.tick)
+            }
+            val open=fold.get()
+            if(open==null)report("compact landing before Fold / rise="+rising.tick,p)
+            return open
+        }
         fun clearance()=frame("Kilnwing east arrow",crest)
         // A cold compact guest can expose Glide for the first time very
         // late in the jump. A single late frame cannot prove the rate. Only
@@ -283,6 +312,7 @@ internal class NightFlight(private val test: Instrumentation, private val nightj
         override fun close() {
             test.runOnMainSync {
                 closed=true
+                if(tree.isAlive)tree.removeOnPreDrawListener(beforeDraw)
                 jump.removeCallbacks(this)
                 jump.removeCallbacks(afterFrame)
             }
@@ -417,7 +447,7 @@ internal class NightFlight(private val test: Instrumentation, private val nightj
                     fingers.up(9)
                 }
                 report("grounded / stick held / tap Jump")
-                FlightTrace(start.y).use { trace ->
+                FlightTrace(start.y).use flight@ { trace ->
                     // Let the software compositor finish the preceding screenshot.
                     // Wake on live cues; only the test thread ever injects input.
                     trace.readyToJump()
@@ -426,7 +456,8 @@ internal class NightFlight(private val test: Instrumentation, private val nightj
                     val rising = trace.rising()
                     val gap = SystemClock.uptimeMillis() - begin
                     jumpContact()
-                    val open = trace.opening()
+                    report("second contact issued after ${gap}ms / attempt=$attempt",rising)
+                    val open = if(cold)trace.compactOpening(rising) ?: return@flight else trace.opening()
                     report("Glide at ${rising.tick} / second tap after ${gap}ms / Fold at ${open.tick}")
                     if (!cold) {
                         fingers.move(2 to (x - radius * .50f to y))
