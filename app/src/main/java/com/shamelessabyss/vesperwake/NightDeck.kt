@@ -105,7 +105,8 @@ internal class NightDeck(context:Context,private val portrait:HeroPreview,privat
     private var spell=false
     private var counter=0
     private var talon=0
-    private val diveTip="Swoop · Aim down at the winding hunter"
+    private var quillAngle=0f
+    private val diveTip="Swoop · Aim along the copper quill and strike"
     private var ember:EmberWindow?=null
     private var strikeAnnounced=false
     private var recovery=0
@@ -159,11 +160,14 @@ internal class NightDeck(context:Context,private val portrait:HeroPreview,privat
         }
         ember=opening
         val field=scene?.takeIf { armed && !casting && road?.roots?.dead==false }
-        val window=if(liveCue && road?.expedition==true && road.session>0 && !casting)
-            road.nightjar?.swoopTicks(field) ?: 0 else 0
+        val swoop=if(liveCue && road?.expedition==true && road.session>0 && !casting)
+            road.nightjar?.swoop(field) else null
+        val window=swoop?.ticks ?: 0
+        val angle=swoop?.rotation ?: 0f
         val diveChanged=(talon>0)!=(window>0)
-        if(talon!=window) {
+        if(talon!=window || quillAngle!=angle) {
             talon=window
+            quillAngle=angle
             invalidate()
         }
         val remainingStep=if(evade==EvadeState.REST)field?.evadeRest ?: 0 else 0
@@ -388,10 +392,13 @@ internal class NightDeck(context:Context,private val portrait:HeroPreview,privat
         } else if(talon>0) {
             rim(canvas,use,talon/18f,0xff97ecff.toInt())
             if(use.visibility==VISIBLE) {
-                // Two copper quills point down without obscuring the weapon.
+                // Show the bearing from the hero, even on a mirrored deck.
                 val d=minOf(use.width,use.height).toFloat()
                 val x=use.left+use.width*.5f
-                val y=use.top+use.height*.5f+d*.39f
+                val cy=use.top+use.height*.5f
+                val y=cy+d*.39f
+                val save=canvas.save()
+                canvas.rotate(quillAngle,x,cy)
                 for(i in 0..1) {
                     stroke.color=if(i==0)0xff201431.toInt() else 0xffffc581.toInt()
                     stroke.alpha=(255*use.alpha).toInt()
@@ -401,6 +408,7 @@ internal class NightDeck(context:Context,private val portrait:HeroPreview,privat
                         canvas.drawLine(x+s*d*.097f,y-d*.052f,x+s*d*.166f,y-d*.067f,stroke)
                     }
                 }
+                canvas.restoreToCount(save)
             }
         } else rim(canvas,use,recovery.toFloat()/recoveryMax,0xffffc675.toInt())
         if(use.visibility==VISIBLE && staff.energy>=0 && counter==0) {

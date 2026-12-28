@@ -350,7 +350,17 @@ fn swoop_uses_one_real_down_edge_per_flight_and_only_staggers_the_lead() {
     w.step_tick(0., false);
     assert!(!w.gliding);
     assert_eq!(&w.roots_frame(125)[11..13], &[1,0]);
-    assert_eq!(hike::reopen(&w).swoop.remaining, 0);
+    let mut airborne = hike::reopen(&w);
+    assert_eq!(airborne.swoop.remaining, 0);
+    assert!(airborne.swoop.spent);
+    airborne.step_tick(0., true);
+    assert!(airborne.gliding);
+    assert!(airborne.queue_down());
+    airborne.step_tick(0., false);
+    assert!(!airborne.gliding && airborne.swoop.remaining == 0);
+    hike::settle(&mut airborne);
+    assert!(!airborne.swoop.spent);
+    assert!(!hike::reopen(&airborne).swoop.spent);
     let mut unarmed = w.clone();
     unarmed.roots.kit = Default::default();
     assert!(unarmed.field_attack(0, 1, false));
@@ -379,9 +389,24 @@ fn swoop_uses_one_real_down_edge_per_flight_and_only_staggers_the_lead() {
             e.x[i] = g.x as f32 + i as f32 * 0.4;
             e.y[i] = g.y as f32 + 1.5;
             e.state[i] = EcologyState::Telegraph;
+            e.state_ticks[i] = if i == 0 { 1 } else { 23 };
         }
         if case=="prey" { e.role[0] = SpeciesRole::Prey; }
         if case=="committed" { e.state[0] = EcologyState::Recover; e.state_ticks[0] = 7; }
+        let mask = match case { "ordinary" => 0, "swoop" => 3, _ => 2 };
+        assert_eq!(g.roots_frame(125)[16], mask);
+        if case == "swoop" {
+            assert_eq!(&g.roots_frame(125)[17..19], &[1, 18]);
+            let (x, y) = (g.x.floor() as i32, (g.y + 1.0).floor() as i32);
+            let old = g.edits.insert((x, y), crate::vesper_world::TILE_STONE);
+            assert_eq!(g.roots_frame(125)[16] & 1, 0);
+            g.edits.remove(&(x, y));
+            if let Some(tile) = old { g.edits.insert((x, y), tile); }
+            let e = &mut g.leviathan.get_mut().unwrap().ecosystem;
+            e.x[0] += 12.;
+            assert_eq!(g.roots_frame(125)[16], 2);
+            g.leviathan.get_mut().unwrap().ecosystem.x[0] = g.x as f32;
+        }
         assert!(g.field_attack(0, 1, false));
         assert!(!g.field_attack(0, 1, false));
         let e = &g.leviathan.get().unwrap().ecosystem;
@@ -437,6 +462,7 @@ fn swoop_on_the_open_road_uses_a_crafted_spear() {
     assert!(g.road_use(sid, t, 264, 1));
     g.vesper_step_tick(0., false);
     assert_eq!(g.vesper().roots_frame(125)[11], 1);
+    assert_eq!(g.vesper().roots_frame(125)[16] & 1, 1);
     let mut before = [0; 640];
     g.vesper().read_leviathan_frame(&mut before);
     let j = (8 + before[1]*6 + before[2]*3) as usize;

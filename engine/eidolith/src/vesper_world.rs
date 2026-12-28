@@ -1871,6 +1871,9 @@ impl VesperWorld {
         if !w.save_pose_valid() {
             return Err("invalid pose in save");
         }
+        // The save has no dive flag. Airborne restores can open the
+        // glide immediately but need solid footing to earn a new Swoop.
+        w.swoop.spent = !w.is_grounded();
         Ok(w)
     }
 

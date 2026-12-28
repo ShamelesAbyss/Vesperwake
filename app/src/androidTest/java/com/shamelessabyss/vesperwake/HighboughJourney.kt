@@ -10,10 +10,38 @@ internal object HighboughJourney {
     fun verify(runner:Instrumentation):String =
         walkFromLanding(runner,21)+"\n"+walkFromLanding(runner,-55)
 
-    fun nightjar(runner:Instrumentation,roost:(ByteArray)->Unit):String =
-        walkFromLanding(runner,21,roost)
+    fun nightjar(runner:Instrumentation,afterStrike:((ByteArray)->Unit)?=null,roost:(ByteArray)->Unit):String =
+        walkFromLanding(runner,21,roost,afterStrike)
 
-    private fun walkFromLanding(runner:Instrumentation,seed:Long,roost:((ByteArray)->Unit)?=null):String {
+    // Also replayed by a separate instrumentation process. This native
+    // snapshot lives outside the active world library on the River guest.
+    fun restoreSwoop(runner:Instrumentation,bytes:ByteArray):String {
+        val rt=EidolithNativeRuntime()
+        try {
+            check(rt.start())
+            val sid=rt.worldDecode(bytes)
+            check(sid>0 && bytes.contentEquals(rt.worldEncode()))
+            val pose=DoubleArray(3)
+            val stock=IntArray(6)
+            val meta=LongArray(4)
+            fun page(n:Int)=IntArray(28).also { check(rt.waterRoad(sid,n,0,RootsPanel.QUERY,it)==0) }
+            check(rt.worldReadSnapshot(pose,stock,meta)==0 && stock.all { it==0 })
+            check(meta[2] and 1L==0L && pose[0] in -48.0..-44.0)
+            check(page(1)[8]==23 && page(5)[21]==1)
+            val bird=page(Nightjar.PAGE)
+            check(Nightjar.read(bird)?.action==1 && bird[11]==0 && bird[16]==0)
+            check(rt.worldStepTick(0.0,true,pose,meta)>=0)
+            check(Nightjar.read(page(Nightjar.PAGE))?.action==2)
+            check(rt.waterRoad(sid,meta[0].toInt(),264,1,IntArray(28))==1)
+            check(rt.worldStepTick(0.0,false,pose,meta)>=0)
+            val folded=page(Nightjar.PAGE)
+            check(folded[11]==0 && Nightjar.read(folded)?.action!=2)
+            return "SWOOP_REOPEN_PASS seed=21 spear=1 timber=23 glide=1 free_dive=0"
+        } finally { runner.runOnMainSync { rt.close() } }
+    }
+
+    private fun walkFromLanding(runner:Instrumentation,seed:Long,roost:((ByteArray)->Unit)?=null,
+                                afterStrike:((ByteArray)->Unit)?=null):String {
         var rt=EidolithNativeRuntime()
         try {
             check(rt.start())
@@ -258,7 +286,9 @@ internal object HighboughJourney {
                 check(outcome==2)
             }
             check(mined && rt.worldReadSnapshot(pose,stock,meta)==0 && stock[3]==1)
+            check(page(5)[21]==0)
             accept(212,5)
+            check(rt.worldReadSnapshot(pose,stock,meta)==0 && stock[3]==0)
             accept(213,5)
             check(page()[8]==23 && page(5)[21]==1)
             for(col in -50..-48)walk(col)
@@ -266,24 +296,38 @@ internal object HighboughJourney {
             fun strike(aim:Int):Boolean {
                 val wild=IntArray(28)
                 check(rt.waterRoad(sid,0,0,0x574c4431,wild)==0)
-                return rt.waterRoad(sid,wild[10],258,aim,reply)==1
+                check(wild[0]==0x574c4431)
+                val code=rt.waterRoad(sid,wild[10],258,aim,reply)
+                check(code in 0..1)
+                return code==1
             }
+            var species=0
+            var hp=0
             fun leadState():Int {
                 val frame=IntArray(640)
                 val used=rt.readLeviathanFrame(frame)
                 val lead=8+frame[1]*6+frame[2]*3
                 check(used in 12..640 && frame[3]>0 && used==lead+frame[3]*4)
+                check(frame[0]==0x4c455631)
+                val current=frame[lead] and 65535
+                if(species==0) {
+                    species=current
+                    hp=frame[lead+3]
+                    check(hp>0 && species>0)
+                } else check(current==species && frame[lead+3] in 1 until hp)
                 return frame[lead] ushr 16
             }
             check(strike(65536-95))
             repeat(19){ step(if(it<12)1.0 else 0.0,it==0 || it==17) }
             check(rt.waterRoad(sid,meta[0].toInt(),264,1,reply)==1)
             step()
-            check(page(Nightjar.PAGE)[11]==1 && leadState()==7)
+            val opening=page(Nightjar.PAGE)
+            check(opening[11]==1 && leadState()==7 && opening[16] and 1==1 && opening[17] in 1..18)
             val aim=(94 shl 16) or 12
             check(strike(aim))
             check(leadState()==9 && page(Nightjar.PAGE)[11]==2 && !strike(aim))
             check(rt.worldReadSnapshot(pose,stock,meta)==0 && stock.all { it==0 })
+            afterStrike?.invoke(checkNotNull(rt.worldEncode()))
             reopen()
             check(page(5)[21]==1 && page(Nightjar.PAGE)[11]==0)
             return "SWOOP_JNI_PASS seed=21 stone=1 timber=1 warning=7 recovery=9 replay=0 cold=2\n"+

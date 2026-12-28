@@ -120,6 +120,9 @@ impl VesperWorld {
             p[13] = (x * 64.).round() as i32;
             p[14] = (y * 64.).round() as i32;
             p[15] = if self.swoop.left { -1 } else { 1 };
+            if contact.is_none() && self.can_swoop() {
+                p[16..19].copy_from_slice(&self.swoop_openings());
+            }
         }
         let wind = self.visible_draft();
         let ground = self.is_grounded();

@@ -149,18 +149,27 @@ internal object RideInputChecks {
             pointer(MotionEvent.ACTION_UP,jump.left+jump.width/2f,jump.top+jump.height/2f)
             check(jump.stateDescription==null && edges==4)
             val wing=IntArray(28).apply {
-                this[0]=0x4e4a5231;this[1]=4;this[4]=-1;this[6]=1;this[11]=1;this[15]=-1
+                this[0]=0x4e4a5231;this[1]=4;this[4]=-1;this[6]=1;this[11]=1;this[15]=-1;this[16]=1;this[17]=18
             }
             val signal=checkNotNull(Nightjar.read(wing))
             val wild=IntArray(28).apply { this[0]=0x574c4431 }
             val dive=WaterRoad(IntArray(28).apply { this[27]=0x54524c31 },9,wild,panel,nightjar=signal)
             fun hunter(state:Int=7,y:Int=80,kind:Int=5,clock:Int=0)=LeviathanScene.decode(
                 intArrayOf(0x4c455631,0,0,1,0,clock,0,0,(state shl 16) or kind,48,y,30),12,wild)
-            check(signal.swoopTicks(hunter())==18)
+            val cue=checkNotNull(signal.swoop(hunter()))
+            check(cue.ticks==18 && cue.rotation in -22f..-20f)
+            val late=checkNotNull(Nightjar.read(wing.copyOf().apply { this[17]=2 }))
+            check(late.swoop(hunter())?.ticks==2)
+            check(Nightjar.read(wing.copyOf().apply { this[17]=0 })==null)
+            for(mask in listOf(0,2)) {
+                val blocked=checkNotNull(Nightjar.read(wing.copyOf().apply { this[16]=mask; this[17]=0; this[18]=if(mask==2)6 else 0 }))
+                check(blocked.swoop(hunter())==null)
+            }
+            check(Nightjar.read(wing.copyOf().apply { this[16]=4 })==null)
             for(absent in listOf(null,hunter(9),hunter(y= -80),hunter(kind=6),
-                hunter(clock=1 shl 16),hunter(clock=8 shl 8)))check(signal.swoopTicks(absent)==0)
+                hunter(clock=1 shl 16),hunter(clock=8 shl 8)))check(signal.swoop(absent)==null)
             wing[12]=17
-            check(Nightjar.read(wing)?.swoopTicks(hunter())==1)
+            check(Nightjar.read(wing)?.swoop(hunter())?.ticks==1)
             deck.combat(dive,100,true,scene=hunter())
             check(use.stateDescription.toString().startsWith("Swoop"))
             deck.combat(dive,100,true,scene=hunter(),liveCue=false)

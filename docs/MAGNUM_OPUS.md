@@ -1,5 +1,13 @@
 # Magnum Opus · field journal
 
+## 28 December · The copper quill
+
+Development continues on [Swoop](https://github.com/ShamelesAbyss/Vesperwake/tree/astra/magnum-opus-swoop) while [Nightjar repeats qualification](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52263810965). On the [Tiny 21 route](horizon.md#swoop--steal-the-hunters-shot), a straight downward thrust can miss. The hunter approaches just below the eastern horizon. The quill now points along that bearing. Its rim counts the shorter of the hunter’s warning and the remaining dive. Rust checks both actors against solid terrain, reach and readiness. The HUD never redirects a strike.
+
+The first unsigned Swoop build finished 116 Gradle tasks. The subsequent quill and echo passed host Android 14 control checks. A desktop JNI replay closed and decoded the post-hit save with the spear, 23 timber and the ability to glide. Reopening in midair now requires a landing before a second dive. The Android journey must check that snapshot again across process restart in its own test directory. The separate roost and lift fixtures still require their in-game manual saves.
+
+[Controller Down](https://github.com/ShamelesAbyss/Vesperwake/commit/7a6371ca) passed the host threshold, diagonal, repeat and jump-priority checks. Rebuild the combined Android client and check actual key events in River. Physical controllers, touch combat and Fold thermals remain unverified. The current stable version is [Reliquary](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.43).
+
 ## 28 December · Two landings
 
 **Live** [Reliquary 0.0.43](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.43) · **Candidate** [Nightjar 0.0.44](https://github.com/ShamelesAbyss/Vesperwake/pull/250) · **In development** [Swoop](https://github.com/ShamelesAbyss/Vesperwake/tree/astra/magnum-opus-swoop)

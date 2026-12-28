@@ -104,6 +104,7 @@ if [[ $mode == flight ]]; then
   grep -Fq 'SWOOP_JNI_PASS seed=21 stone=1 timber=1 warning=7 recovery=9 replay=0 cold=2' roost.log
   size 540x1200 216
   step wing nightNightjarReturn NIGHTJAR_RETURN_PASS
+  grep -Fq 'SWOOP_REOPEN_PASS seed=21 spear=1 timber=23 glide=1 free_dive=0' wing.log
   exit 0
 fi
 if [[ $mode == bells ]]; then

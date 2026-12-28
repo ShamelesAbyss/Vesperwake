@@ -793,6 +793,50 @@ impl VesperWorld {
         i32::from(focus) | (6 << 8) | (i32::from(self.starwell_active()) << 13)
     }
 
+    // A two-bit mask in live LEV1 order. Do not wake a patrol just to
+    // offer a hint. The actual swing still resolves aim, ties and damage.
+    pub(crate) fn swoop_openings(&self) -> [i32; 3] {
+        let Some(s) = self.leviathan.get() else { return [0; 3] };
+        if s.patrol_origin.is_none()
+            || s.next_strike > self.clock_ticks.max(0) as u64
+            || s.player_combat.guard.counter_ready_ticks > 0
+        {
+            return [0; 3];
+        }
+        let kit = &self.roots.kit;
+        let reach = MeleeAttackSpec::preset(kit.field_weapon()).outer_reach + 0.6;
+        let (x, y) = (self.x as f32, self.y as f32);
+        let mut openings = [0; 3];
+        let e = &s.ecosystem;
+        let mut slot = 0;
+        for i in 0..e.entity_count().min(LEVIATHAN_FRAME_MAX_ECO) {
+            if !e.alive[i] {
+                continue;
+            }
+            if slot >= 2 {
+                return [0; 3];
+            }
+            let (dx, dy) = (e.x[i] - x, e.y[i] - y);
+            let d2 = dx * dx + dy * dy;
+            if e.faction[i] == 1
+                && e.role[i] == SpeciesRole::PackHunter
+                && e.state[i] == EcologyState::Telegraph
+                && dy > 0.
+                && d2 <= reach * reach
+                && !kit.spear_tip(d2.into(), 1.)
+                && crate::combat::has_terrain_los(x, y, e.x[i], e.y[i], &WorldTerrainQuery(self))
+            {
+                let ticks = e.state_ticks[i].min(self.swoop.remaining.into()) as i32;
+                if ticks > 0 {
+                    openings[0] |= 1 << slot;
+                    openings[1 + slot] = ticks;
+                }
+            }
+            slot += 1;
+        }
+        openings
+    }
+
     pub(crate) fn field_attack(&mut self, dx: i32, dy: i32, cast: bool) -> bool {
         if self.road.down() || self.bell.view.site.is_some() || self.roots.hearth.hp <= 0 {
             return false;
