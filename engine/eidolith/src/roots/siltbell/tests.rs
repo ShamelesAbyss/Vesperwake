@@ -44,6 +44,183 @@ fn line(w: &mut VesperWorld, x: i32, y: i32, side: i32) {
     assert_eq!(&page(w)[8..11], &[0, 0, 0]);
 }
 
+// Public RRT1/Market contract. The additional scale does not introduce a new verb.
+const GLASSFIN: i32 = 1 << 29;
+const SCALE: i32 = 1 << 30;
+const CAST: i32 = 169;
+const REEL: i32 = 170;
+
+fn wait_on_bank(w: &mut VesperWorld, ticks: u32) {
+    for _ in 0..ticks {
+        w.step_tick(0., false);
+    }
+}
+
+fn breached_pan(seed: i64, x: i32, y: i32, side: i32) -> VesperWorld {
+    let mut w = bank(seed, x + 2 * side, y);
+    line(&mut w, x, y, side);
+    let mut w = reopen(&w);
+    pick(&mut w, x, y);
+    reopen(&w)
+}
+
+fn released_pan() -> VesperWorld {
+    let mut w = breached_pan(38, -131, 1, -1);
+    wait_on_bank(&mut w, 12);
+    assert_eq!(&w.roots_frame(126)[8..11], &[500, 500, 2]);
+    assert_eq!(w.roots_frame(3)[27] & GLASSFIN, 0);
+    wait_on_bank(&mut w, 108);
+    let w = reopen(&w);
+    assert_eq!(&w.roots_frame(126)[..5], &[SIL, -131, 1, 5, -1]);
+    assert_eq!(&w.roots_frame(126)[8..11], &[1000, 1000, 2]);
+    w
+}
+
+fn market(w: &mut VesperWorld, verb: i32) {
+    let page = w.roots_frame(3);
+    assert!(page[3..7].contains(&verb));
+    assert_eq!(w.roots_frame(113)[1], page[1]);
+    assert!(w.roots_use(w.world_session_id, page[1] as u32, verb));
+    assert!(!w.roots_use(w.world_session_id, page[1] as u32, verb));
+}
+
+#[test]
+fn glassfin_only_the_second_half_of_a_live_bite_pays_a_scale() {
+    let mut w = released_pan();
+    wait_on_bank(&mut w, 25);
+    let sid = w.world_session_id;
+    let before = w.inventory;
+    assert_eq!(before[1], 1);
+    let flags = GLASSFIN | 256 | 2048;
+    assert_eq!(w.roots_frame(3)[27], flags);
+    market(&mut w, CAST);
+    // East one, up one, on the existing signed Market float offsets.
+    let hook = flags | 512 | (3 << 12);
+    assert_eq!(w.roots_frame(3)[27], hook);
+    assert_eq!(w.rod_pose(), 601);
+    wait_on_bank(&mut w, 119);
+    assert!(!w.roots_use(sid, w.roots_frame(3)[1] as u32, REEL));
+    w.step_tick(0., false);
+    assert_eq!(w.roots_frame(3)[27], hook | 1024);
+    assert_eq!(w.rod_pose(), 609);
+    wait_on_bank(&mut w, 149);
+    let early = w.roots_frame(3);
+    assert_eq!(early[27], hook | 1024);
+    let mut quick = w.clone();
+    market(&mut quick, REEL);
+    let mut paid = before;
+    paid[1] -= 1;
+    paid[4] += 1;
+    assert_eq!((quick.inventory, quick.flint), (paid, 2));
+    w.step_tick(0., false);
+    let late = w.roots_frame(3);
+    assert_eq!(late[27], early[27] | SCALE);
+    assert_eq!(&late[3..7], &early[3..7]);
+    assert_ne!(late[1], early[1]);
+    assert!(!w.roots_use(sid, early[1] as u32, REEL));
+    assert_eq!((w.inventory, w.flint), (before, 2));
+
+    // Neither quitting during the bite nor waiting out the deadline spends bait.
+    let mut cold = reopen(&w);
+    assert_eq!(cold.rod_pose(), 0);
+    assert!(!cold.roots_use(cold.world_session_id, late[1] as u32, REEL));
+    assert_eq!((cold.inventory, cold.flint), (before, 2));
+    let mut missed = w.clone();
+    wait_on_bank(&mut missed, 149);
+    assert_ne!(missed.roots_frame(3)[27] & SCALE, 0);
+    missed.step_tick(0., false);
+    assert_eq!(missed.rod_pose(), 0);
+    assert!(!missed.roots_use(sid, late[1] as u32, REEL));
+    assert_eq!((missed.inventory, missed.flint), (before, 2));
+
+    market(&mut w, REEL);
+    let mut w = reopen(&w);
+    assert_eq!((w.inventory, w.flint, w.rod_pose()), (paid, 3, 0));
+    assert!(!w.roots_use(w.world_session_id, late[1] as u32, REEL));
+    assert!(w.craft_mineral_tool(RECIPE_FLINT_KNIFE));
+    assert_eq!(reopen(&w).flint, 1);
+}
+
+#[test]
+fn glassfin_wave_obstruction_and_ordinary_dry_bank() {
+    let mut w = released_pan();
+    assert!(w.pool_depth(-132, -1).unwrap() >= 250);
+    assert_eq!(w.roots_frame(3)[27] & GLASSFIN, 0);
+    // A paid dry step still gets only the regular catch in the same water.
+    let mut west = w.clone();
+    west.step_tick(0., true);
+    build(&mut west, -135, 0, TILE_STONE);
+    for _ in 0..28 {
+        west.step_tick(((-134.5 - west.x) / 0.068).clamp(-1., 1.), false);
+    }
+    assert_eq!(west.roots_frame(3)[27], 256 | 2048);
+    market(&mut west, CAST);
+    wait_on_bank(&mut west, 270);
+    assert_eq!(west.roots_frame(3)[27] & (GLASSFIN | SCALE), 0);
+    market(&mut west, REEL);
+    assert_eq!(
+        (west.inventory[1], west.inventory[4], west.flint),
+        (0, 1, 2)
+    );
+
+    wait_on_bank(&mut w, 13);
+    let before = w.inventory;
+    market(&mut w, CAST);
+    wait_on_bank(&mut w, 6);
+    assert!(w.pool_depth(-132, -1).unwrap() >= 250);
+    assert_eq!(w.rod_pose(), 0);
+    assert_eq!(w.roots_frame(3)[27] & (GLASSFIN | 512), 0);
+    wait_on_bank(&mut w, 6);
+    assert_eq!((w.inventory, w.flint, w.rod_pose()), (before, 2, 0));
+    market(&mut w, CAST);
+    wait_on_bank(&mut w, 270);
+    let late = w.roots_frame(3);
+    assert_ne!(late[27] & SCALE, 0);
+    // Change the air over the float, the surface, its cup or the lining.
+    for y in [-1, 0, 1, 2] {
+        let mut changed = w.clone();
+        if y == 2 {
+            pick(&mut changed, -132, y);
+        } else {
+            build(&mut changed, -132, y, TILE_STONE);
+        }
+        assert_eq!(changed.roots_frame(3)[27] & (GLASSFIN | SCALE | 512), 0);
+        assert_eq!(changed.rod_pose(), 0);
+        assert!(!changed.roots_use(changed.world_session_id, late[1] as u32, REEL));
+        assert_eq!(
+            (changed.inventory[1], changed.inventory[4], changed.flint),
+            (1, 0, 2)
+        );
+    }
+}
+
+#[test]
+fn glassfin_west_surge() {
+    let mut w = breached_pan(4, -129, -9, 1);
+    // A left-facing cast is valid until the surge covers the float.
+    wait_on_bank(&mut w, 12);
+    assert_eq!(&w.roots_frame(126)[8..11], &[500, 500, 2]);
+    assert_eq!(w.roots_frame(3)[27], 256 | 2048);
+    wait_on_bank(&mut w, 12);
+    assert_eq!(&w.roots_frame(126)[..5], &[SIL, -129, -9, 5, 1]);
+    assert_eq!(&w.roots_frame(126)[8..11], &[1000, 1000, 2]);
+    assert_eq!(w.roots_frame(3)[27], GLASSFIN | 256 | 2048);
+    market(&mut w, CAST);
+    assert_eq!(
+        w.roots_frame(3)[27],
+        GLASSFIN | 256 | 2048 | 512 | (1 << 12)
+    );
+    wait_on_bank(&mut w, 6);
+    assert_eq!(w.pool_depth(-128, -11), Some(250));
+    assert_eq!(w.rod_pose(), 0);
+    wait_on_bank(&mut w, 90);
+    let w = reopen(&w);
+    assert_eq!(w.pool_depth(-127, -11), Some(1000));
+    assert_eq!(w.roots_frame(3)[27], 0);
+    assert_eq!(w.inventory[1], 1);
+    assert_eq!(w.flint, 2);
+}
+
 #[test]
 fn mirrored_banks_pay_one_knife_and_hold_live_water_through_reload() {
     for (seed, x, y, side) in [(38, -131, 1, -1), (4, -129, -9, 1)] {

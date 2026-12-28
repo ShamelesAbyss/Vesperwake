@@ -73,8 +73,8 @@ internal class MarketBook private constructor(private val p:IntArray,private val
         166 -> "Timber  ·  All $timber logs"
         167 -> "Spare timber  ·  1 log"
         168 -> "New surveyor"
-        169 -> "Cast line"
-        170 -> "Reel in  ·  1 Lumen"
+        169 -> if(GlassfinCatch.offered(p))"Cast for Glassfin" else "Cast line"
+        170 -> if(GlassfinCatch.ready(p))"Reel  ·  1 Lumen + 1 flint" else "Reel in  ·  1 Lumen"
         171 -> "Cook supper"
         172 -> "Healing"
         173 -> "Cooked fish  ·  1 catch"
@@ -93,12 +93,18 @@ internal class MarketBook private constructor(private val p:IntArray,private val
         165 -> "Two earth blocks for roofs, paths and building."
         167 -> "An emergency log for travellers carrying no timber."
         168 -> "Continue with a new surveyor. The fallen Hero remains retired."
-        169 -> if(OceanLine.beacon(flags))
+        169 -> if(GlassfinCatch.offered(p))
+            "Stand in the wash. Keep the lining in place and wait for the lure to turn gold. The catch costs one moss."
+        else if(OceanLine.beacon(flags))
             "Follow the green line. On a late bite, one moss buys a haul. Leave room for two copper ore and watch for a crab in deep water."
         else if(OceanLine.lantern(flags))
             "Lantern Supper · Fish bite in half the time. Pay one moss only when you take the catch."
         else "Cast from the bank. Spend one moss only when you take the catch."
-        170 -> "Spend one moss to draw lamp oil from this catch."
+        170 -> when {
+            GlassfinCatch.ready(p) -> "The scale has opened. Spend one moss for one Lumen and one flint."
+            GlassfinCatch.active(p) -> "One moss buys one Lumen. Close Market and wait for gold to take a flint as well."
+            else -> "Spend one moss to draw lamp oil from this catch."
+        }
         171 -> "Spend one moss and one timber to restore "+q[10]+" life."
         172 -> "Recover "+q[9]+" life here at home."
         173 -> "Spend one moss and one timber to cook and sell the catch."

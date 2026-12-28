@@ -32,6 +32,10 @@ const WRECK_LIGHT: i32 = 1 << 26;
 const CRAB: i32 = 1 << 27;
 const PEARL: i32 = 1 << 28;
 const CLIMB: i64 = 60;
+// Market quote only. The cast stays transient and the ordinary flint
+// balance remains the only persistent representation of its reward.
+const GLASSFIN: i32 = 1 << 29;
+const SCALE: i32 = 1 << 30;
 // Market flags above the two signed float offsets. Only a real wet column
 // in a marine habitat can publish these. The coast can swap sides by seed.
 const AURORA: i32 = 1 << 17;
@@ -87,8 +91,13 @@ impl VesperWorld {
         }
         let x = self.x.floor() as i32;
         let y = (self.y + 0.72).round() as i32;
-        if !self.hearth_stand(x, y) || self.open_water(x, y - 1) {
+        if !self.hearth_stand(x, y) {
             return None;
+        }
+        if self.open_water(x, y - 1) {
+            let cup = self.glassfin_cup(x, y)?;
+            return (self.open_water(cup, y - 1) && self.hearth_reach((cup, y - 2)))
+                .then_some(((x, y), (cup, y - 1)));
         }
         for dx in [-1, 1, -2, 2] {
             for dy in [0, 1, -1] {
@@ -174,7 +183,11 @@ impl VesperWorld {
             bait && self.roots.timber > 0 && (h.hp < 100 || h.coins <= MAX_COINS - ORDER_VALUE);
         let lamps = self.inventory[TILE_LUMEN as usize];
         let oil = bait && lamps < SLOT;
-        let sea = self.sea_catch(site.1);
+        let glass = self.open_water(site.0.0, site.0.1 - 1);
+        let sea = if glass { 0 } else { self.sea_catch(site.1) };
+        if glass {
+            *flags |= GLASSFIN;
+        }
         *flags |= sea;
         if sea == DREAD {
             if self.salvage_lit(site.0) {
@@ -211,6 +224,9 @@ impl VesperWorld {
                 // Append so the normal reel and cooking controls don't move
                 // at the midpoint. The flags also invalidate an old tap.
                 let late = self.clock_ticks >= line.bite.saturating_add(BITE_WINDOW / 2);
+                if glass && late && oil && self.flint < crate::vesper_world::MAX_EDITS as i32 {
+                    *flags |= SCALE;
+                }
                 if sea != 0 && late {
                     *flags |= LATE;
                 }
@@ -272,7 +288,12 @@ impl VesperWorld {
                 self.roots.hearth.line = None;
                 self.inventory[TILE_MOSS as usize] -= 1;
                 match verb {
-                    OIL => self.inventory[TILE_LUMEN as usize] += 1,
+                    OIL => {
+                        self.inventory[TILE_LUMEN as usize] += 1;
+                        if flags & (GLASSFIN | SCALE) == GLASSFIN | SCALE {
+                            self.flint += 1;
+                        }
+                    }
                     SHOAL => self.inventory[TILE_LUMEN as usize] += 2,
                     DREDGE => {
                         if flags & WRECK_LIGHT == 0 {

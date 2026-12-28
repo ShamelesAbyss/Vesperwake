@@ -21,7 +21,7 @@ internal class Chandelier private constructor(private val x:Int,private val y:In
             2 -> "Set one stone at the bottom of the cup. Leave the space above it open to catch the wash."
             3 -> "Cut the seal under the shell to the $toward. Stand back on the bank. The first wash carries two flint."
             4 -> "The pan is filling. Follow the blue line to see the water rise."
-            else -> "The pan is full. Cut out its lining to recover the stone. Two flint and stone make a knife in the Workshop."
+            else -> "Stand in the wash with one moss. Choose Fish and wait for the golden scale. Recover the lining for stone and make a knife with two flint."
         }
     }
     val whaleHint:String get() {

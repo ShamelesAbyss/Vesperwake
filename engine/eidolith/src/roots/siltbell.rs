@@ -28,6 +28,31 @@ impl VesperWorld {
         p[..4] == [SIL, x, y, 3] && p[11] == 0
     }
 
+    // The single wet fishing stance is over a stable natural footing
+    // immediately beside a paid pan. Both submerged cells must be full.
+    pub(crate) fn glassfin_cup(&self, foot:i32, y:i32) -> Option<i32> {
+        // Use the same quarter-cell waterline as the float. Ripples
+        // below it cannot cancel a paid opportunity.
+        if !self.roots.active || y < self.surface(foot) + 7
+            || self.edits.contains_key(&(foot, y))
+            || self.pool_depth(foot, y - 2).unwrap_or(0) >= 250 {
+            return None;
+        }
+        for side in [-1, 1] {
+            let x = foot - 2 * side;
+            if !self.catchment_origin(x, y) || !self.generated_water(x, y - 1)
+                || self.pool_depth(x, y) != Some(LIQUID_MAX)
+                || self.pool_depth(x + side, y) != Some(LIQUID_MAX)
+                || self.pool_depth(x + side, y - 2).unwrap_or(0) >= 250 {
+                continue;
+            }
+            if self.wash_page(x, y, 2 * side).is_some_and(|p| p[3]==5) {
+                return Some(x + side);
+            }
+        }
+        None
+    }
+
     // Two possible stances on each side of the first ledge. Never search
     // through another floor, or disclose a ready cut to an airborne player.
     pub(super) fn siltbell(&self, (foot, row): (i32, i32)) -> [i32; 28] {
