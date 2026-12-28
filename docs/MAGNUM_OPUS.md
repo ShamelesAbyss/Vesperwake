@@ -8,7 +8,9 @@ The branch `astra/magnum-opus-arcfall-release` brings the three playable changes
 
 ## 28 December · The last arrow on the way down
 
-![Two Heroes and one armored silhouette, from push-off through the landing](horizon/arcfall.png)
+[![Jump with the native motion from the earned bow route](horizon/arcfall.gif)](horizon/arcfall.png)
+
+*Host render, original preview scenery.* The Tiny 142 jump started at column 52. The Hero touched down on step 33. All ten poses appear in this two-second loop. Select the image to inspect the painted gear and the mirrored stance.
 
 The trailing foot lifts while the lantern is still down. At the top, the knees pass the belt and the scarf catches up. A low ceiling skips straight to the fall. Steering out of the landing hands the next stride back to the player. This plate shows ten frames drawn on the desktop from the game atlas.
 
