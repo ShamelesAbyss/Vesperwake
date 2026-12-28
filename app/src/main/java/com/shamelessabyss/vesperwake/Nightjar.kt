@@ -7,7 +7,8 @@ internal class Nightjar private constructor(private val pose:Int,private val x:I
     private val facing:Int,private val phase:Int,val action:Int,
     private val column:Int,private val floor:Int,private val side:Int,private val rising:Boolean,
     private val sweep:Int,private val age:Int,private val cutX:Int,private val cutY:Int,private val hand:Int,
-    private val openings:Int,private val first:Int,private val second:Int) {
+    private val openings:Int,private val first:Int,private val second:Int,
+    val ledge:Int) {
     companion object {
         const val PAGE=125
         private const val MAGIC=0x4e4a5231
@@ -25,13 +26,14 @@ internal class Nightjar private constructor(private val pose:Int,private val x:I
                 p[10]!=0 && (p[9]==0 || p[1]!=1))return null
             if(p[11] !in 0..2 || (p[11]!=0 && (p[12] !in 0..17 ||
                 (p[15]!=-1 && p[15]!=1) || (p[11]==1 && p[6]!=1))))return null
+            if(p[19]!=0 && (p[19]!=p[9] || p[1]!=1))return null
             if(p[16] !in 0..3 || (p[16]!=0 && p[11]!=1))return null
             for(slot in 0..1) {
                 val active=p[16] and (1 shl slot)!=0
                 if(if(active)p[17+slot] !in 1..18 else p[17+slot]!=0)return null
             }
             return Nightjar(p[1],p[2],p[3],p[4],p[5],p[6],p[7],p[8],p[9],p[10]==1,
-                p[11],p[12],p[13],p[14],p[15],p[16],p[17],p[18])
+                p[11],p[12],p[13],p[14],p[15],p[16],p[17],p[18],p[19])
         }
     }
 

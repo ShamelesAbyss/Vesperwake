@@ -118,6 +118,7 @@ internal class NightDeck(context:Context,private val portrait:HeroPreview,privat
     private var dodgeSide=0
     private var evading=false
     private var shaft=ReliquaryCue.NONE
+    private var ledgeSide=0
     fun resetControls() {
         cancelPendingInputEvents()
         for(i in 0 until childCount)getChildAt(i).isPressed=false
@@ -130,11 +131,20 @@ internal class NightDeck(context:Context,private val portrait:HeroPreview,privat
             invalidate()
         }
     }
-    private fun showJumpCue(next:ReliquaryCue) {
-        if(next==shaft)return
+    private fun showJumpCue(next:ReliquaryCue,ledge:Int=0) {
+        val side=if(next==ReliquaryCue.FOLD)ledge else 0
+        if(next==shaft && side==ledgeSide)return
+        ledgeSide=side
         shaft=next
-        jump.tooltipText=if(shaft.button)shaft.spoken else "Jump"
-        if(android.os.Build.VERSION.SDK_INT>=30)jump.stateDescription=shaft.spoken.takeIf { shaft.button }
+        val description=when(side) {
+            -1->"Steer left onto the ledge. Tap Jump to fold."
+            1->"Steer right onto the ledge. Tap Jump to fold."
+            else->shaft.spoken
+        }
+        jump.tooltipText=if(shaft.button)description else "Jump"
+        if(android.os.Build.VERSION.SDK_INT>=30)jump.stateDescription=description.takeIf { shaft.button }
+        if(side!=0 && hapticCues && jump.isShown && jump.isEnabled && jump.hasWindowFocus())
+            jump.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK)
         if(shaft!=ReliquaryCue.NONE && !shaft.button && appearance.prompt!=0)
             jump.announceForAccessibility(shaft.spoken)
         invalidate()
@@ -151,7 +161,8 @@ internal class NightDeck(context:Context,private val portrait:HeroPreview,privat
         tools[2].isSelected=armed && !cursor.locked
         if(health.update(road,resolve))invalidate()
         val state=road?.scenery
-        showJumpCue(if(liveCue)ReliquaryCue.read(road,scene?.evading==true) else ReliquaryCue.NONE)
+        showJumpCue(if(liveCue)ReliquaryCue.read(road,scene?.evading==true) else ReliquaryCue.NONE,
+            road?.nightjar?.ledge ?: 0)
         val worn=state?.worn ?: 0
         val casting=road?.duel==true
         val opening=road?.ember?.takeIf { casting }
@@ -307,6 +318,25 @@ internal class NightDeck(context:Context,private val portrait:HeroPreview,privat
         caption.alpha=(255*alpha).toInt()
         c.drawText(shaft.label,cx,y-(caption.ascent()+caption.descent())*.5f,caption)
     }
+    // The forked pennant sits inside the remapped jump rim. Its bearing is
+    // independent of the hand operating the movement stick.
+    private fun ledgeFlag(c:Canvas) {
+        if(ledgeSide==0 || jump.visibility!=VISIBLE)return
+        val size=minOf(jump.width,jump.height).toFloat()
+        val x=jump.left+jump.width*.5f
+        val y=jump.top+jump.height*.47f
+        val step=ledgeSide*size
+        for(pass in 0..1) {
+            stroke.color=if(pass==0)0xff170f26.toInt() else 0xffffcc71.toInt()
+            stroke.alpha=(255*jump.alpha).toInt()
+            stroke.strokeWidth=maxOf(1f,size*if(pass==0).09f else .044f)
+            for(s in -1..1 step 2) {
+                c.drawLine(x+.305f*step,y+s*size*.122f,x+.41f*step,y,stroke)
+                c.drawLine(x+.245f*step,y+s*size*.076f,x+.31f*step,y,stroke)
+            }
+        }
+    }
+
     private fun rim(c:Canvas,v:Button,progress:Float=0f,ink:Int=0xff8bf8de.toInt()) {
         if(v.visibility!=VISIBLE || v.width<=0 || v.height<=0)return
         val x=v.left+v.width*.5f
@@ -373,6 +403,7 @@ internal class NightDeck(context:Context,private val portrait:HeroPreview,privat
         rim(canvas,jump,if(shaft.button)1f else 0f,
             if(shaft==ReliquaryCue.BRAKE)0xffffbf66.toInt() else 0xff8bf8de.toInt())
         shaftCue(canvas)
+        ledgeFlag(canvas)
         // Gold drains to ready, mint drains to the end of a parry opening.
         // Keep recovery visible on the inner rim if both clocks are active.
         val opening=ember

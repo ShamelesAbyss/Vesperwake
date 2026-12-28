@@ -136,13 +136,22 @@ internal object RideInputChecks {
             pointer(MotionEvent.ACTION_DOWN,jump.left+jump.width/2f,jump.top+jump.height/2f)
             pointer(MotionEvent.ACTION_UP,jump.left+jump.width/2f,jump.top+jump.height/2f)
             check(edges==3)
-            fun bird(pose:Int)=WaterRoad(IntArray(28).apply { this[27]=0x54524c31 },9,
+            fun bird(pose:Int,side:Int=0)=WaterRoad(IntArray(28).apply { this[27]=0x54524c31 },9,
                 IntArray(28),panel,nightjar=Nightjar.read(IntArray(28).apply {
-                    this[0]=0x4e4a5231;this[1]=pose;this[4]=-1;this[6]=pose+1
+                    this[0]=0x4e4a5231;this[1]=pose;this[4]=-1;this[6]=pose+1;this[9]=side;this[19]=side
                 }))
             deck.combat(bird(0),100)
             check(jump.stateDescription==ReliquaryCue.GLIDE.spoken)
             pointer(MotionEvent.ACTION_DOWN,jump.left+jump.width/2f,jump.top+jump.height/2f)
+            deck.combat(bird(1),100)
+            check(jump.stateDescription==ReliquaryCue.FOLD.spoken && edges==4)
+            for(side in listOf(-1,1)) {
+                deck.combat(bird(1,side),100)
+                val bearing=if(side<0)"left" else "right"
+                check(jump.stateDescription.toString().startsWith("Steer $bearing") && edges==4)
+                deck.combat(bird(1,side),100,liveCue=false)
+                check(jump.stateDescription==null)
+            }
             deck.combat(bird(1),100)
             check(jump.stateDescription==ReliquaryCue.FOLD.spoken && edges==4)
             deck.resetControls()

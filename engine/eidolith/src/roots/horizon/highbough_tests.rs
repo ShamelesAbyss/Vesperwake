@@ -279,6 +279,7 @@ fn cloudbreak_crosses_the_living_face_on_both_coasts() {
         let p = w.roots_frame(125);
         assert_eq!(&p[7..11], &[col, floor, side, 0], "seed {seed} {p:?}");
         assert_eq!(p[1], 5);
+        assert_eq!(p[19], 0);
         let mut roof = w.clone();
         roof.edits.insert((col, floor - 3), crate::vesper_world::TILE_STONE);
         assert_eq!(roof.roots_frame(125)[9], 0);
@@ -294,6 +295,7 @@ fn cloudbreak_crosses_the_living_face_on_both_coasts() {
         wait(&mut w, 10);
         w.step_tick(0., true);
         assert!(w.gliding && w.roots_frame(125)[10] == 1);
+        assert_eq!(w.roots_frame(125)[19], 0);
         let mut folded = w.clone();
         folded.step_tick(0., false);
         folded.step_tick(0., true);
@@ -306,7 +308,12 @@ fn cloudbreak_crosses_the_living_face_on_both_coasts() {
             w.step_tick(0., false);
         }
         assert!(w.y + 0.72 < crest);
+        assert_eq!(w.roots_frame(125)[19], side);
+        let mut blocked = w.clone();
+        blocked.edits.insert((col + side, floor - rise - 1), crate::vesper_world::TILE_STONE);
+        assert_eq!(blocked.roots_frame(125)[19], 0);
         let mut resumed = hike::reopen(&w);
+        assert_eq!(resumed.roots_frame(125)[19], 0);
         assert!(!resumed.gliding);
         resumed.step_tick(0., false);
         resumed.step_tick(0., true);

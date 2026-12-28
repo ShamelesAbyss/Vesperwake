@@ -463,6 +463,12 @@ A curl of pale air and rising gold seeds marks a path to the high side. Walk to 
 
 The summit, open air beside the cliff and dry footing below it matter. A roof across the column cuts off the wind. Clear the same gap and it can return. The comparison above uses native quads on a controlled background.
 
+### Reading the lip
+
+Keep the movement stick centered while the seeds lift you. Watch **Jump**. A small gold fork points toward the ledge just as your boots clear it. Steer that way. Tapping still folds the wings. The fork rides with the button on a mirrored deck and its bearing appears in the button’s spoken description. With haptics enabled the same moment gives one tick.
+
+Try the left exit on Unified Tiny 21 at **−64**, or the right exit on 29 at **319**. There is no cue through a roof or an obstructed landing. Rust tests also crossed the three-tile face at **−128** on 54.
+
 ### Swoop · steal the hunter’s shot
 
 ![Copper and blue crescents in a dive, followed by an interrupted shot](horizon/swoop.png)

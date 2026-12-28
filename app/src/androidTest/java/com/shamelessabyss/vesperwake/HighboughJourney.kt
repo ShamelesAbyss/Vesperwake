@@ -264,6 +264,7 @@ internal object HighboughJourney {
             var lift=0
             while(pose[1]+.72>=-20.12 && lift<80){ step();lift++ }
             check(pose[1]+.72 < -20.12)
+            check(checkNotNull(Nightjar.read(page(Nightjar.PAGE))).ledge == -1)
             repeat(10){ step(-1.0) }
             repeat(90){ step() }
             check(meta[2] and 1L!=0L && pose[0] in -65.0..-64.0 && abs(pose[1]+.72+20)<.085)

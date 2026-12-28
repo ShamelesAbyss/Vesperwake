@@ -26,6 +26,13 @@ impl Draft {
         p[8] = self.floor;
         p[9] = self.side;
         p[10] = i32::from(self.catches(w));
+        // The lip must clear the boots before the steering cue can turn.
+        // Keep it visible through the short coast after lift cuts out.
+        // Losing this live draft, leaving the column or folding clears it.
+        let gap = f64::from(self.crest) - (w.y + 0.72);
+        if w.gliding && self.col == w.x.floor() as i32 && (0.12..=1.35).contains(&gap) {
+            p[19] = self.side;
+        }
     }
 }
 
