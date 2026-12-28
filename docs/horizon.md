@@ -481,6 +481,22 @@ On **Unified Tiny 21**, tend the Moonfir roost first. Walk west to **−51**. Mi
 
 The strip shows host renders at four points during the dive and the hit. The flare is a response to a confirmed interruption. It does not add damage, extend an existing stun or spend a second attack.
 
+## Longpoint · answer the bolt
+
+![A Reed Spear counter with both wardrobes and facings, from the equipped host renderer](horizon/longpoint.png)
+
+Craft the Reed spear in Kit for one timber and one stone. Draw the spear before a patrol closes. Watch a hunter raise its weapon and tap Guard just as the bolt reaches you. When the split diamond appears, stand on dry ground and point straight back. Tap Attack before the diamond closes.
+
+A normal spear reaches five tiles. Longpoint lets the very tip catch one visible hunter up to **6¼ tiles** away if the ordinary swing passed through empty air. A nearer enemy still takes the strike first. A wall, a wide aim or leaving the ground can cost you the opening. The ordinary cooldown remains. A hit spends the counter. A copper spark marks a clear contact while the patrol moves on.
+
+## Chandelier · three sparks in the dark
+
+![Three dry roofs in darkness, lamplight and the presence of ore](horizon/chandelier.png)
+
+Look for a cluster of bells under a dry, natural roof. Set a Lumen within a few steps. As the violet caps turn blue, watch the moth beneath the lowest bell. Three sparks point toward an exposed vein within reach of the Hero’s current tool. Lilac means flint, orange means copper and cold blue means iron. A hovering moth without sparks has no lead. The sheet above uses the native drawing code on the host.
+
+On Unified Tiny **142**, bring a lamp and a flint knife to the First Light pit at **42**, floor **17**. Place the lamp at **39, 14**. Look west for the copper at **38, 15**. Mine the neighboring copper at **38, 16** and **37, 16**. Recover the lamp, place it at **45, 14** and craft a copper pick. The moth can now find iron at **46, 15**. Normal mining, line of sight, reach and depletion still apply. A stone replacement never restores a vein.
+
 ## Kilnwing · Build a hearth on the wind
 
 ![Six native renders of an ember bird rising beside stonework](horizon/kilnwing.png)

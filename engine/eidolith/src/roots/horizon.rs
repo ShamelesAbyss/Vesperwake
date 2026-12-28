@@ -333,7 +333,7 @@ mod starwell_tests;
 #[cfg(test)]
 mod vellum_tests;
 #[cfg(test)]
-mod hike;
+pub(super) mod hike;
 #[cfg(test)]
 mod mason;
 

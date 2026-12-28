@@ -7,7 +7,7 @@ use crate::{
     worldforge::WorldKey,
 };
 
-pub(super) fn landing(seed: i64) -> VesperWorld {
+pub(in crate::roots) fn landing(seed: i64) -> VesperWorld {
     let key = WorldKey {
         seed,
         size: Size::Tiny,
@@ -25,11 +25,11 @@ pub(super) fn landing(seed: i64) -> VesperWorld {
     VesperWorld::decode_save(&w.encode_save(), 1).unwrap()
 }
 
-pub(super) fn floor(w: &VesperWorld) -> i32 {
+pub(in crate::roots) fn floor(w: &VesperWorld) -> i32 {
     (w.y + 0.72).round() as i32
 }
 
-pub(super) fn settle(w: &mut VesperWorld) {
+pub(in crate::roots) fn settle(w: &mut VesperWorld) {
     for _ in 0..120 {
         if w.is_grounded() {
             return;
@@ -39,7 +39,7 @@ pub(super) fn settle(w: &mut VesperWorld) {
     panic!("no footing at {},{}", w.x, w.y);
 }
 
-pub(super) fn pick(w: &mut VesperWorld, x: i32, y: i32) {
+pub(in crate::roots) fn pick(w: &mut VesperWorld, x: i32, y: i32) {
     let ticks = w.required_mining_ticks(w.tile(x, y));
     assert!(ticks > 0);
     for i in 1..=ticks {
@@ -53,12 +53,12 @@ pub(super) fn pick(w: &mut VesperWorld, x: i32, y: i32) {
     }
 }
 
-pub(super) fn build(w: &mut VesperWorld, x: i32, y: i32, tile: u8) {
+pub(in crate::roots) fn build(w: &mut VesperWorld, x: i32, y: i32, tile: u8) {
     let event = w.clock_ticks as u64;
     assert_eq!(w.place(w.world_session_id, event, x, y, tile), PLACE_READY);
 }
 
-pub(super) fn climb(w: &mut VesperWorld, x: i32, target: i32) {
+pub(in crate::roots) fn climb(w: &mut VesperWorld, x: i32, target: i32) {
     let tile = [TILE_STONE, TILE_EARTH, TILE_MOSS]
         .into_iter()
         .find(|&t| w.inventory[t as usize] > 0)
@@ -78,7 +78,7 @@ pub(super) fn climb(w: &mut VesperWorld, x: i32, target: i32) {
 }
 
 // Walk, jump, then cut enough headroom to lay a foothold on taller cliffs.
-pub(super) fn walk(w: &mut VesperWorld, x: i32) {
+pub(in crate::roots) fn walk(w: &mut VesperWorld, x: i32) {
     let mut stuck = 0;
     for _ in 0..6000 {
         let dx = f64::from(x) + 0.5 - w.x;
@@ -115,7 +115,7 @@ pub(super) fn walk(w: &mut VesperWorld, x: i32) {
     panic!("stuck at {},{} heading to {x}", w.x, w.y);
 }
 
-pub(super) fn descend(w: &mut VesperWorld, x: i32, slot: usize) {
+pub(in crate::roots) fn descend(w: &mut VesperWorld, x: i32, slot: usize) {
     for _ in 0..128 {
         let way = w.roots_frame(98);
         if way[1] & (1 << slot) != 0 && floor(w) == way[4 + 2 * slot] {
@@ -127,7 +127,7 @@ pub(super) fn descend(w: &mut VesperWorld, x: i32, slot: usize) {
     panic!("did not reach site {slot}");
 }
 
-pub(super) fn reopen(w: &VesperWorld) -> VesperWorld {
+pub(in crate::roots) fn reopen(w: &VesperWorld) -> VesperWorld {
     let bytes = w.encode_save();
     let back = VesperWorld::decode_save(&bytes, w.world_session_id + 1).unwrap();
     assert_eq!(back.encode_save(), bytes);

@@ -1,5 +1,11 @@
 # Changelog
 
+## In development · [Brineglass 0.0.47](release/v0.0.47.md)
+
+- Wait on a deep Dreadtide salvage line for a second copper ore. The crab and offer depend on the wreck, the pack and the water under the float.
+- Use a Lumen to find workable mineral faces under dry natural roofs. The moth reads the same tools and terrain as the pick.
+- Turn a bolt parry into one precise, extended Reed spear thrust. Six Hero poses and a confirmed contact flash accompany it.
+
 ## [Kilnwing 0.0.46](release/v0.0.46.md)
 
 Stable [signed ARM64 release](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.46) with an in-place upgrade from Swoop verified on Android 14.

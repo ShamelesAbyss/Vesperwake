@@ -64,23 +64,36 @@ internal enum class TrailPose(
     SAIL_2(44, 1,0,0, 6,19,38,42,0,25),
     SAIL_3(45, 0,0,0, 7,20,39,43,0,26),
     STOOP(46, 3,3,2, 5,22,38,41,0,22),
-    PLUNGE(47, 4,4,3, 6,24,36,40,0,21);
+    PLUNGE(47, 4,4,3, 6,24,36,40,0,21),
+
+    // Spear counter. The tip has already struck on the authoritative
+    // tick. Bring the weapon back over the lead boot, then settle.
+    SET_POINT(48, -2,2,2, 8,22,44,44,4,28),
+    POISE(49, -1,1,1, 8,22,44,44,4,27),
+    FLECHE(50, 5,6,5, 4,25,41,44,0,24),
+    EXTEND(51, 4,5,4, 5,25,42,44,0,25),
+    DRAW_BACK(52, 2,3,3, 6,24,43,44,1,27),
+    GATHER(53, 0,2,2, 8,23,44,44,2,29);
 
     val rope get()=slot in 3..5
-    val combat get()=slot in 6..11
+    val spear get()=slot in 48..53
+    val combat get()=slot in 6..11 || spear
     val gait get()=slot in 18..41
     val airborne get()=slot in 42..47
     // Oppose the near knee with a backswing. The two suspension frames
     // raise both soles without changing the simulated floor or collider.
     val suspension get()=this==RUN_5 || this==RUN_11
     val handX get()=when(this) {
+        SET_POINT -> -5
+        POISE,GATHER -> -3
+        DRAW_BACK -> -1
         RUN_0,RUN_1,RUN_11 -> -4
         STEP_0,STEP_1,STEP_11,RUN_2,RUN_10 -> -3
         RUN_3,RUN_9,STEP_2,STEP_10,STOOP -> -2
         STEP_3,STEP_9,RUN_4,RUN_8,INHALE,RELEASE,PLUNGE -> -1
         else -> 0
     }
-    val alive get()=slot>=12
+    val alive get()=slot in 12..47
     val dodge get()=slot in 6..8
     fun facesLeft(facing:Boolean,field:LeviathanScene?)=if(!dodge) facing else when(field?.evadeDirection) {
         -1 -> true
@@ -94,6 +107,9 @@ internal enum class TrailPose(
         COIL -> 1
         DRIVE -> 2
         DEFLECT -> -2
+        SET_POINT -> -1
+        POISE -> -2
+        FLECHE,EXTEND -> 1
         LUNGE -> -1
         else -> if(alive) chest.coerceIn(-1,1) else 0
     }
@@ -170,10 +186,10 @@ internal enum class TrailPose(
 }
 
 /** Only the Vulkan upload is wider. Leave the 24 dressed cells, every gutter
- * and the CRB1 tail unchanged. Sixteen additional columns with two-texel gutters.
+ * and the CRB1 tail unchanged. Eighteen additional columns with two-texel gutters.
  * Bake on the existing upload path, never in the frame loop. */
 internal object TrailSheet {
-    const val WIDTH=PrismaAtlas.SURVEYOR_WIDTH+576
+    const val WIDTH=PrismaAtlas.SURVEYOR_WIDTH+648
     const val HEIGHT=PrismaAtlas.SURVEYOR_HEIGHT
     const val U=1f/WIDTH
     const val V=1f/HEIGHT
@@ -296,11 +312,17 @@ internal object TrailSheet {
                 TrailPose.COIL -> 8
                 TrailPose.DRIVE -> 9
                 TrailPose.SKID -> 6
+                TrailPose.FLECHE -> 7
+                TrailPose.EXTEND -> 8
+                TrailPose.SET_POINT,TrailPose.POISE -> 13
                 TrailPose.DEFLECT -> 11
                 TrailPose.BRACE -> 9
                 else -> 10
             }
             val lead=when(p) {
+                TrailPose.FLECHE -> 27
+                TrailPose.EXTEND -> 26
+                TrailPose.POISE,TrailPose.SET_POINT -> 21
                 TrailPose.DRIVE -> 27
                 TrailPose.COIL -> 25
                 TrailPose.SKID -> 20
@@ -325,11 +347,11 @@ internal object TrailSheet {
             patch(10,24,14,4,10,24+y)
             patch(8,3,18,14,8+p.headX,3+p.headY)
             patch(8,17,4,3,8+p.headX,17+p.headY)
-            val elbow=if(p.guard) 21 else if(p==TrailPose.LUNGE) 25 else 23
-            val bend=if(p.guard) 3 else if(p==TrailPose.LUNGE) 0 else 2
+            val elbow=if(p.guard) 21 else if(p.spear) 25+p.handX else if(p==TrailPose.LUNGE) 25 else 23
+            val bend=if(p.spear) -y else if(p.guard) 3 else if(p==TrailPose.LUNGE) 0 else 2
             limb(21,21+y,elbow,23+y+bend,"#hccl#")
-            limb(elbow,23+y+bend,27,24+p.handY,"#hclm#")
-            stamp(25,22+p.handY,knuckle)
+            limb(elbow,23+y+bend,27+p.handX,24+p.handY,"#hclm#")
+            stamp(25+p.handX,22+p.handY,knuckle)
             patch(3,29,6,9,p.lampX,p.lampY)
             return
         }

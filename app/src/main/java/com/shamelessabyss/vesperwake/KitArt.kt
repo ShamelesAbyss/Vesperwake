@@ -23,7 +23,9 @@ internal fun RootsPanel.outfit(b:LumenQuadBatch,x:Float,y:Float,u:Float,left:Boo
         b.rect(a,d,a+w*scale,d+h*scale,c,LumenQuadBatch.FLAG_CRITICAL)
     }
     if(useArt) ArsenalArt.draw(b,this,x,y+(bob+grip)*scale,scale,left,wild,animate,
-        if(pose==TrailPose.NORMAL || pose.alive || pose==TrailPose.LUNGE || pose==TrailPose.COIL) fieldRecovery else 0,pose.handX)
+        if(pose==TrailPose.NORMAL || pose.alive || pose.spear || pose==TrailPose.LUNGE || pose==TrailPose.COIL) fieldRecovery else 0,pose.handX,
+        // The horizontal Reed shaft sits three pixels above its pivot.
+        if(worn.hasKit(1) && (pose==TrailPose.FLECHE || pose==TrailPose.EXTEND))3 else 0)
     return holding
 }
 

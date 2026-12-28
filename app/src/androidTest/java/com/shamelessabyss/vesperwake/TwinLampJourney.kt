@@ -136,6 +136,7 @@ internal object TwinLampJourney {
                 survey(if(x==299)5 else 4,x==303)
                 if(reliquary)check(winding()==(if(x==299)WEIGHTS else WEIGHTS or POWER))
             }
+            val pendant=if(reliquary)read(Chandelier.PAGE) else null
             reopen() // includes the paid east socket
             survey(4,true)
             if(reliquary){
@@ -145,6 +146,12 @@ internal object TwinLampJourney {
                 val terrain=meta[1]
                 check(winding()==idle && abs(pose[0]-301.5)<.05)
                 val paid=checkNotNull(rt.worldEncode())
+                // This restored ceiling is lit, with no exposed ore offer.
+                // Reading it must leave the gesture replay's save untouched.
+                val lit=read(Chandelier.PAGE)
+                check(lit.contentEquals(pendant) && Chandelier.read(lit)!=null)
+                check(lit.slice(1..6)==listOf(300,72,1,0,0,0) && lit[8]==1)
+                check(paid.contentEquals(rt.worldEncode()))
                 step(jump=true)
                 repeat(12){step()}
                 check(winding()==driven && abs(pose[2]+.30)<1e-6)
@@ -205,7 +212,8 @@ internal object TwinLampJourney {
                     }
                 }
                 chapel?.invoke(paid)
-                return "RELIQUARY_JNI_PASS seed=142 floors=52,76 stone=2 lamps=2 brake=1 resume=1 landing=302,6 cold=2\n"+
+                return "CHN1_JNI_PASS seed=142 pendant=300,72 stage=1 variant=1 ore=0 reopen=1\n"+
+                    "RELIQUARY_JNI_PASS seed=142 floors=52,76 stone=2 lamps=2 brake=1 resume=1 landing=302,6 cold=2\n"+
                     "RELIQUARY_CONTACT_PASS seed=142 compact=1 wide_mirrored=1 identical_saves=2"
             }
             mine(303,73)

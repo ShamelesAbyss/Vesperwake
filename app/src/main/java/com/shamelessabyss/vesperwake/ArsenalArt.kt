@@ -76,7 +76,7 @@ internal object ArsenalArt {
     }
 
     fun draw(b:LumenQuadBatch,s:RootsPanel,x:Float,y:Float,scale:Float,left:Boolean,
-             wild:IntArray?,animate:Boolean,fieldRecovery:Int=0,handX:Int=0) {
+             wild:IntArray?,animate:Boolean,fieldRecovery:Int=0,handX:Int=0,weaponDrop:Int=0) {
         if(s.worn.hasKit(6)) {
             val shield=ArsenalFrames.pose6
             val raised=s.guarding in 1..24
@@ -102,7 +102,7 @@ internal object ArsenalArt {
                 pose=weapon.frame(25-flash,6)
             }
         }
-        place(b,x,y,scale,left,pose,handX)
+        place(b,x,y+scale*weaponDrop,scale,left,pose,handX)
     }
 
     private fun place(b:LumenQuadBatch,x:Float,y:Float,scale:Float,left:Boolean,pose:Int,shift:Int) {

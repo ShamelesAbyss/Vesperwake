@@ -280,6 +280,15 @@ internal class NightFlight(private val test: Instrumentation, private val nightj
         check(abs(start.x - 301.5) < .05 && abs(start.y + .72 - 76) < .085)
         await("Lift") { it.grounded && cue(ReliquaryCue.LIFT) }
         image("lift")
+        // Wait on the paid floor while the Lift button is still live.
+        // The witness is the accepted scene command, not a second query.
+        val pendant = await("lit chapel Chandelier") {
+            it.tick > start.tick && it.grounded && it.chandelierStage == 1 &&
+                abs(it.x - 301.5) < .05 && abs(it.y + .72 - 76) < .085 && cue(ReliquaryCue.LIFT)
+        }
+        check(pendant.nativeSeed == 142L && pendant.lumen == 4)
+        image("chandelier")
+        report("CHN1_DRAW_PASS seed=${pendant.nativeSeed} floor=76 stage=${pendant.chandelierStage} lumen=${pendant.lumen} tick=${pendant.tick}", pendant)
         report("Lift / tap Jump")
         tapJump()
         await("rising with Brake") { !it.grounded && it.y < 59 && cue(ReliquaryCue.BRAKE) }

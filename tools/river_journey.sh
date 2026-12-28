@@ -109,6 +109,7 @@ if [[ $mode == flight ]]; then
   adb shell settings put global animator_duration_scale 1
   size 540x1200 216
   step ascent nightReliquary NIGHT_RELIQUARY_PASS
+  grep -Fq 'CHN1_JNI_PASS seed=142 pendant=300,72 stage=1 variant=1 ore=0 reopen=1' ascent.log
   size 988x1024 216
   step reopen nightReliquaryReturn NIGHT_RELIQUARY_RETURN_PASS
   step roost nightNightjar NIGHTJAR_FLIGHT_PASS
@@ -162,6 +163,8 @@ if [[ $mode == classic ]]; then
     echo "No playable Classic recording. Keep the independent PNG witnesses." >>record.log
   fi
   step thumbs nightThumbs NIGHT_THUMBS_PASS
+  grep -Fq 'LONGPOINT_JNI_PASS seed=142 counter=65,0 hits=1 patrol=2,1 recovery=10 replay=0 misses=5 priority=1 reopen=1' thumbs.log
+  grep -Fq 'BRINEGLASS_JNI_PASS seed=51 bank=384,8 cast=919 late=1129 deep=1189 moss=1 lumen=2 copper=2 stale=0 cold=2' thumbs.log
   grep -Fq 'NIGHTJAR_JNI_PASS seed=21 held=1 glide=1 reopen=1 steer=west fold=1 landing=1' thumbs.log
   grep -Fq 'CLOUDBREAK_JNI_PASS seed=21 foot=-64,-16 ledge=-65,-20 cold=1' thumbs.log
   grep -Fq 'SWOOP_JNI_PASS seed=21 stone=1 timber=1 warning=7 recovery=9 replay=0 cold=2' thumbs.log

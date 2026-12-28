@@ -7,6 +7,8 @@
 #include "eidolith_cloudbreak.h"
 #include "eidolith_swoop.h"
 #include "eidolith_kilnwing.h"
+#include "eidolith_brineglass.h"
+#include "eidolith_chandelier.h"
 #include <algorithm>
 namespace eidolith::lumen {
 // WLD1. Twelve immutable values, no native actor handles or simulation.
@@ -17,6 +19,23 @@ template<class Q> unsigned drawWild(const Q& q,Q* dst,unsigned room,float width,
     const float v[]={q.x0,q.y0,q.x1,q.y1,q.u0,q.v0,q.u1,q.v1,q.tr,q.tg,q.tb,q.ta,q.br,q.bg,q.bb,q.ba};
     for(float a:v) if(!std::isfinite(a)||std::abs(a)>20000000) return 0;
     if(!dst || q.x1<1 || q.x1>2048 || q.y1<0 || q.y1>=240)return 0;
+    if(q.ba==9){
+        static_assert(chandelier::kBudget<=kReedBudget);
+        if((q.tr!=0 && q.tr!=1) || q.y1!=std::floor(q.y1) ||
+           q.u0!=std::floor(q.u0) || q.v0!=std::floor(q.v0) ||
+           q.u1!=std::floor(q.u1) || q.tg!=std::floor(q.tg) ||
+           q.tb!=std::floor(q.tb))return 0;
+        return chandelier::draw(dst,room,width,height,q.x0,q.y0,q.x1,
+            int(q.u0),int(q.v0),int(q.u1),int(q.tg),int(q.tb),unsigned(q.y1),q.tr==0);
+    }
+    if(q.ba==8){
+        static_assert(brineglass::kBudget<=kReedBudget);
+        if((q.u0!=0 && q.u0!=1) || std::abs(q.v0)!=1 ||
+           (q.tr!=0 && q.tr!=1) || q.y1!=std::floor(q.y1) ||
+           q.tg<4 || q.tg>15 || q.tg!=std::floor(q.tg))return 0;
+        return brineglass::draw(dst,room,width,height,q.x0,q.y0,q.x1,int(q.v0),
+            unsigned(q.y1),q.tr==0,q.u0==1,unsigned(q.tg));
+    }
     if(q.ba==7){
         static_assert(kilnwing::kBudget<=kReedBudget);
         if((q.u0!=0 && q.u0!=1) || std::abs(q.v0)!=1 ||

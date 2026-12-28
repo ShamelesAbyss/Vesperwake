@@ -204,7 +204,9 @@ internal class NightDeck(context:Context,private val portrait:HeroPreview,privat
         val answer=field?.riposte ?: 0
         if(recovery!=left || counter!=answer) {
             if(left>recovery) recoveryMax=left
-            if(counter==0 && answer>0) use.announceForAccessibility("Parried. Melee counter ready.")
+            if(counter==0 && answer>0) use.announceForAccessibility(
+                if(worn.hasKit(1)) "Parried. Longpoint. Stand on dry ground and aim straight at the hunter."
+                else "Parried. Melee counter ready.")
             recovery=left
             counter=answer
             invalidate()
