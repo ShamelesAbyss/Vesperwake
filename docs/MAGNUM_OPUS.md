@@ -1,5 +1,11 @@
 # Magnum Opus · field journal
 
+## 28 December · A foot in the current
+
+A Hero carrying a spear now lifts each knee to walk out of the pan. A loose bell on a staff had overlapped the visor in three frames. Moving the attachment clear kept all earlier artwork intact. The [Fordlight sheet](horizon/fordlight.png) shows both directions.
+
+The same Rust sample that slows a boot supplies the waterline. In the desktop replay, a jump on tick 30 cleared the surface on 33. The Hero landed on 58 and splashed back through the channel on 89. The Android check asks the floating stick to earn two different steps and stop in the pool.
+
 ## 28 December · A bank of clay
 
 A dry landing and two clay layers beside a real stream make a [Siltbell](../release/v0.0.56.md). Dig too soon and the water takes the flint. Pay a stone first and recover it after the wash to make the knife. The full pan stays lit on a cold reopen without paying twice.

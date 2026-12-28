@@ -186,6 +186,7 @@ if [[ $mode == bells ]]; then
   step fossil nightWhalefall 'WHL1_DRAW_PASS seed=142 skull=-10,44 lamp=-8,43 stage=2 siblings=unchanged'
   grep -Fq 'WHALEFALL_JNI_PASS seed=142 skull=-10,44 lamp=-8,43' fossil.log
   step pan nightSiltbell 'SIL1_DRAW_PASS seed=38 bank=-131,1 stage=5 siblings=unchanged'
+  grep -Fq 'FORD_JNI_PASS seed=38' pan.log
   grep -Fq 'SILTBELL_JNI_PASS seed=38 bank=-131,1' pan.log
   restore_motion
   exit 0

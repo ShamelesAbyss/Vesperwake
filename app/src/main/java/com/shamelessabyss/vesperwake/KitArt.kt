@@ -216,13 +216,13 @@ internal inline fun kitBlocks(worn:Int,busy:Boolean,foundry:Boolean=false,
     }
     // Keep the pack, armor and shield on their own anchors. Shift the
     // forward wrist and the entire grip together, before mirroring.
-    return kitHand(worn,foundry,ink,brass,ash,dusk,silver,jewel) { l,t,w,h,c ->
+    return kitHand(worn,foundry,ink,brass,ash,dusk,silver,jewel,pose.wading) { l,t,w,h,c ->
         block(l+pose.handX,t,w,h,c)
     }
 }
 
 private inline fun kitHand(worn:Int,foundry:Boolean,ink:Int,brass:Int,ash:Int,dusk:Int,
-    silver:Int,jewel:Int,block:(Int,Int,Int,Int,Int)->Unit):Boolean {
+    silver:Int,jewel:Int,wading:Boolean,block:(Int,Int,Int,Int,Int)->Unit):Boolean {
     val bow=worn.hasKit(2) || worn.hasKit(23)
     if(bow || worn.hasKit(1) || worn.hasKit(13) || worn.hasKit(14) || worn.hasKit(15) ||
         worn.hasKit(16) || worn.hasKit(26) || worn.hasKit(27) || worn.hasKit(28)) {
@@ -235,8 +235,11 @@ private inline fun kitHand(worn:Int,foundry:Boolean,ink:Int,brass:Int,ash:Int,du
     }
     if(foundry && ArsenalArt.hand(worn)!=null) return true
     if(worn.hasKit(26)) {
-        block(7,-6,26,5,ink)
-        block(8,-5,24,3,ash)
+        // The raised grip brings the stock up to eye level. Tuck it
+        // past the visor without moving the bolt or bow.
+        val stock=if(wading)11 else 7
+        block(stock,-6,33-stock,5,ink)
+        block(stock+1,-5,31-stock,3,ash)
         block(14,-3,4,8,brass)
         block(26,-14,3,21,brass)
         for(d in -1..1 step 2) {
@@ -273,7 +276,7 @@ private inline fun kitHand(worn:Int,foundry:Boolean,ink:Int,brass:Int,ash:Int,du
         block(11,-30,2,6,silver)
         block(14,-36,3,5,jewel)
         block(14,-21,3,4,jewel)
-        block(9,-18,2,6,brass)
+        block(if(wading)11 else 9,-18,2,6,brass)
         block(20,-18,2,8,brass)
         return true
     }
@@ -314,7 +317,8 @@ private inline fun kitHand(worn:Int,foundry:Boolean,ink:Int,brass:Int,ash:Int,du
             block(14*d,-6,3,11,ash)
             block(14*d-1,-2,5,3,brass)
             block(14*d,4,3,2,jewel)
-            block(14*d-4,-7,11,3,brass)
+            val inset=if(wading && d>0)1 else 0
+            block(14*d-4+inset,-7,11-inset,3,brass)
             val len=if(worn.hasKit(14))12 else 22
             block(14*d-1,-6-len,5,len,silver)
             block(14*d+2,-6-len,2,len,jewel)
@@ -323,22 +327,25 @@ private inline fun kitHand(worn:Int,foundry:Boolean,ink:Int,brass:Int,ash:Int,du
         return true
     }
     if(worn.hasKit(1)||worn.hasKit(15)||worn.hasKit(16)){
-        block(14,-28,3,44,ash)
-        block(15,-26,1,40,0xffcc8651.toInt())
+        // Choke up on the long haft without changing its length or
+        // lifting the blade beyond the available overhead margin.
+        val shift=if(wading && !worn.hasKit(16))4 else 0
+        block(14,-28+shift,3,44,ash)
+        block(15,-26+shift,1,40,0xffcc8651.toInt())
         block(14,-8,3,7,brass)
         block(13,-2,5,3,brass)
-        block(14,15,3,2,jewel)
+        block(14,15+shift,3,2,jewel)
         if(worn.hasKit(16)){
             block(5,-28,21,12,ink)
             block(6,-27,19,8,brass)
             block(10,-27,11,8,ash)
         }else{
-            block(11,-32,9,8,jewel)
-            block(13,-36,5,9,silver)
-            block(15,-40,2,7,silver)
+            block(11,-32+shift,9,8,jewel)
+            block(13,-36+shift,5,9,silver)
+            block(15,-40+shift,2,7,silver)
             if(worn.hasKit(15)){
-                block(18,-31,9,4,brass)
-                block(24,-33,4,13,silver)
+                block(18,-31+shift,9,4,brass)
+                block(24,-33+shift,4,13,silver)
             }
         }
         return true

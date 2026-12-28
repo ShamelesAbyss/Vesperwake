@@ -25,7 +25,10 @@ internal class AfterBells(private val test:Instrumentation,private val bow:Boole
         check(prefs.getString("active",null)==previous.keys.last().name)
         lateinit var earned:ByteArray
         val native=when {
-            pan -> SiltbellJourney.verify(test){earned=it}
+            pan -> {
+                val wash=SiltbellJourney.verify(test){earned=it}
+                wash+"\n"+FordJourney.verify(test,earned)
+            }
             whale -> WhalefallJourney.verify(test){earned=it}
             bow -> FletchingJourney.verify(test){earned=it}
             else -> HollowSunJourney.verify(test){earned=it}

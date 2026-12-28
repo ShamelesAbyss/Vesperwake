@@ -148,6 +148,13 @@ def collect(archive, root, mode):
                 raise ValueError("Missing lit Hollow Sun pointer")
             if not any(name.endswith(".tsv") and b"WHL1_VISIBLE rect=" in data for name, data in picked.items()):
                 raise ValueError("Missing Whalefall cue")
+            if not any(name.endswith(".tsv") and (b"FORD_DRAW_PASS seed=38 stage=5 heroSlot=136" in data or
+                       b"FORD_DRAW_PASS seed=38 stage=5 heroSlot=137" in data) for name,data in picked.items()):
+                raise ValueError("Missing the wading pose in the opened pan")
+            if not any(name.endswith(".tsv") and b"FORD_WALK_PASS seed=38 first=" in data and
+                       b"FORD_DRAW_PASS seed=38 stage=5 heroSlot=" in data and b"SIL1_VISIBLE rect=" in data
+                       for name,data in picked.items()):
+                raise ValueError("Missing live stick movement at the wash")
             if not any(name.endswith(".tsv") and b"SIL1_VISIBLE rect=" in data for name, data in picked.items()):
                 raise ValueError("Missing Siltbell gem")
             for label, stage in (("nightSiltbell","siltbell"), ("nightHollowSun","hollow-sun"), ("nightBow","bow-return"),

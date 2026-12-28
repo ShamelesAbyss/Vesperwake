@@ -87,6 +87,108 @@ fn mirrored_banks_pay_one_knife_and_hold_live_water_through_reload() {
 }
 
 #[test]
+fn ford_samples_live_water_at_the_hero_after_a_cold_breach() {
+    let mut rt = crate::runtime::EidolithRuntime::new(Default::default()).unwrap();
+    assert_eq!(rt.presentation_page(127), [0; 28]); // Classic
+    for (seed, x, y, side) in [(38, -131, 1, -1), (4, -129, -9, 1)] {
+        let mut w = bank(seed, x + 2 * side, y);
+        line(&mut w, x, y, side);
+        assert_eq!(w.roots_frame(127), [0; 28]);
+        pick(&mut w, x, y);
+        rt.vesper_decode(&w.encode_save()).unwrap();
+        let (mut damp, mut waded, mut head_wet, mut left_water) = (false, false, false, false);
+        for tick in 0..=180 {
+            if tick > 0 {
+                rt.vesper_step_tick(0., tick == 121);
+            }
+            let w = rt.vesper();
+            let saved = w.encode_save();
+            let cave = rt.presentation_page(126);
+            let p = rt.presentation_page(127);
+            assert_eq!(p, w.roots_frame(127));
+            assert_eq!(cave, rt.presentation_page(126));
+            assert_eq!(w.encode_save(), saved);
+            let col = w.x.floor() as i32;
+            let row = (w.y + 0.65).floor() as i32;
+            let level = |x, y| i32::from(w.pool_depth(x, y).unwrap_or(0));
+            let toe = level(col, row);
+            let body = level(col, w.y.floor() as i32);
+            let head = level(col, (w.y - 0.65).floor() as i32);
+            assert_eq!(p[6] == 1, w.wading_at_feet());
+            if toe == 0 && body == 0 && head == 0 {
+                assert_eq!(p, [0; 28]);
+                left_water |= waded;
+                continue;
+            }
+            assert_eq!(&p[..6], &[0x464f_5231, col, row, toe, body, head]);
+            assert_eq!(p[6], i32::from(toe >= 250));
+            assert_eq!(&p[7..9], &[level(col - 1, row), level(col + 1, row)]);
+            assert_eq!(&p[9..12], &[-1, 0, 1].map(|dx| level(col + dx, row - 1)));
+            assert_eq!(p[12], i32::from(w.is_grounded()));
+            assert_eq!(&p[13..], &[0; 15]);
+            damp |= (1..250).contains(&toe);
+            waded |= toe >= 250;
+            head_wet |= head > 0;
+            if tick == 120 {
+                assert_eq!(cave[3], 5);
+                rt.vesper_decode(&saved).unwrap();
+                assert_eq!(p, rt.presentation_page(127));
+            }
+        }
+        assert!(waded);
+        if seed == 38 {
+            assert!(damp && left_water);
+        } else {
+            assert!(head_wet);
+        }
+    }
+}
+
+#[test]
+fn a_drained_bank_clears_the_wake_even_with_a_live_pool_below_it() {
+    let mut w = bank(38, -133, 1);
+    line(&mut w, -131, 1, -1);
+    pick(&mut w, -131, 1);
+    for _ in 0..120 {
+        w.step_tick(0., false);
+    }
+    assert_eq!(w.roots_frame(127)[6], 1);
+    for (x, first) in [(-132, 2), (-131, 2), (-134, 1)] {
+        for y in first..=4 {
+            pick(&mut w, x, y);
+        }
+    }
+    for _ in 0..120 {
+        w.step_tick(0., false);
+    }
+    let p = w.roots_frame(127);
+    assert!((1..250).contains(&p[3]) && p[6] == 0);
+    // Face the lip from above, leaving only a sideways outlet, then
+    // reclaim both stones. The original footing remains undisturbed.
+    w.step_tick(0., true);
+    for _ in 0..13 {
+        w.step_tick(0., false);
+    }
+    for y in [-1, 0] {
+        w.step_tick(0., false);
+        build(&mut w, -133, y, TILE_STONE);
+    }
+    settle(&mut w);
+    for y in [-1, 0] {
+        pick(&mut w, -133, y);
+        settle(&mut w);
+    }
+    for _ in 0..180 {
+        w.step_tick(0., false);
+    }
+    let w = reopen(&w);
+    assert_eq!(w.wading_cell(), (-133, 0));
+    assert!(w.flowing(-132, 1));
+    assert_eq!(w.pool_depth(-133, 0), Some(0));
+    assert_eq!(w.roots_frame(127), [0; 28]);
+}
+
+#[test]
 fn the_full_east_pan_stays_visible_while_idle_after_reload() {
     let mut w = bank(38, -133, 1);
     line(&mut w, -131, 1, -1);

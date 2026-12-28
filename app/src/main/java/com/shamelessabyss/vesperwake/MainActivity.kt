@@ -3694,6 +3694,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         val blight=if(wild.getOrNull(24) in 1..3 && read(100) && rootsScratch[0]==0x43524231 &&
             rootsScratch[1] in 1..2 && (wild[24]==3 || wild[24]==rootsScratch[1]) &&
             rootsScratch[3] in 1..7) rootsScratch.copyOf() else null
+        val ford=if(!riding && !hooked && !crouched && guarding==0 && wild[14]==0 &&
+            !reduceAmbientMotion && read(Fordlight.PAGE))Fordlight.read(rootsScratch) else null
         val trees=groveWindow.read(sid,left,cols,groveKey) { id,out,offset ->
             if(!read(id))false else { rootsScratch.copyInto(out,offset); true }
         } ?: return null
@@ -3701,7 +3703,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             deckWindow.sample(sid,g.x,g.y,left,cols,groveKey,rootsScratch,p[2]==1,gameplayAllowed){ read(it) }
         }
         return RootsPanel(page,p,trees,if(page==2 || p[2]==1)columns(70,4) else IntArray(0),river,worn,RootsPanel.victoryMask(wild),
-            groveKey[6],groveKey[7],groveKey[8],groveKey[9],groveKey[10],groveKey[11],groveKey[12],groveKey[13],groveKey[14],groveKey[15],riding,guarding,ward,rest,hooked,anchorX,anchorY,stag,focus,shotX,shotY,shot,cord,blight,crouched,if(page==0)nearbyHint else 0,deckRows=deckRows)
+            groveKey[6],groveKey[7],groveKey[8],groveKey[9],groveKey[10],groveKey[11],groveKey[12],groveKey[13],groveKey[14],groveKey[15],riding,guarding,ward,rest,hooked,anchorX,anchorY,stag,focus,shotX,shotY,shot,cord,blight,crouched,if(page==0)nearbyHint else 0,deckRows=deckRows,ford=ford)
     }
     private var roadTarget:RoadTarget?=null
     private var roadDown:RoadTarget?=null
@@ -6262,10 +6264,17 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     canAnimateField && p.road?.expedition==true && !p.road.duel &&
                     p.progress<=0 && !p.exhausted && (release!=null || (p.leviathan?.recovery ?: 0)==0) &&
                     (p.leviathan?.evadeDirection ?: 0)==0)
-                val body=GuardMotion.layer(jumpBody,kit,p.leviathan?.riposte ?: 0,p.hurtAge,
+                val defended=GuardMotion.layer(jumpBody,kit,p.leviathan?.riposte ?: 0,p.hurtAge,
                     canAnimateField && sceneMatchesRaster && p.grounded && p.x==p.x0 &&
                     p.road?.expedition==true && p.progress<=0 && p.guideMode==Tile.AIR &&
                     !p.exhausted && !groveHand)
+                val body=if(canAnimateField && sceneMatchesRaster && kit?.ford!=null &&
+                    release==null && work==null && !groveHand && !p.exhausted && p.progress<=0 &&
+                    p.road?.expedition==true && !p.road.duel && kit.castWord==0 && kit.guarding==0 &&
+                    !kit.dead && !kit.crouched && !kit.riding && !kit.hooked &&
+                    (p.leviathan?.recovery ?: 0)==0 && (p.leviathan?.evadeDirection ?: 0)==0)
+                    kit.ford.layer(defended,p.x,p.y,p.grounded,p.x-p.x0,p.y-p.y0,p.gaitPhase,t.toDouble(),p.clockTicks)
+                    else defended
                 val bow=release?.takeIf { body.archery || body.gait || body.arcfall }
                 val pose=Arcfall.stride(body,p.x-p.x0,if(bow!=null)p.fletching?.left else null)
                 val faceLeft=when {
@@ -6299,6 +6308,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                         p.leviathan?.takeIf {
                             (p.grounded || pose.airborne) && !kit.riding && !kit.hooked && kit.guarding==0 && it.evadeDirection==0
                         }?.recovery ?: 0,if(bow!=null)p.fletching else null,bow)
+                if(pose.wading && !weatherMotionReduced)
+                    kit?.ford?.wake(vkFgBatch,pose,sx,sy,mx,my,cx,cy,u,faceLeft,p.clockTicks)
                 if(pose.spell && !weatherMotionReduced) {
                     if(p.spindle?.needle==true && p.road?.duel==false)
                         NeedleArt.draw(vkFgBatch,pose,sx,sy,u,faceLeft)

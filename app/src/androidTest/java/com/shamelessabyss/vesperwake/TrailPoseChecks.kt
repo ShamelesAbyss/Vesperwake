@@ -254,7 +254,7 @@ internal object TrailPoseChecks {
 
     private fun jointedGear() {
         val poses=TrailPose.entries.filter { it.arc!=null }
-        check(poses.map { it.slot }==(84..127).toList())
+        check(poses.map { it.slot }==(84..139).toList())
         val guard=poses.filter { it.buckler }
         val hurt=poses.filter { it.hurt }
         check(guard.map { it.slot }==(94..99).toList())
@@ -357,6 +357,44 @@ internal object TrailPoseChecks {
         }
     }
 
+    private fun wading() {
+        val water=TrailPose.entries.filter { it.wading }
+        check(water.map { it.slot }==(128..139).toList())
+        check(water.map { it.wadeStep }==(0..11).toList())
+        check(TrailPose.entries.all { it.wading || it.wadeStep == -1 })
+        val local=LumenQuadBatch(32,32).apply { artReady=false }
+        for((i,p) in water.withIndex()) {
+            check(p.alive && !p.combat && !p.arcfall && !p.gait && !p.working && !p.suspension)
+            check(p.facesLeft(true,null) && !p.facesLeft(false,null))
+            check(p.handY in -6..-3 && p.lampY<=22)
+            // A lifted weapon must leave a clear view through the visor,
+            // including the stock, crossguard and hanging staff bell.
+            for(id in intArrayOf(1,2,13,14,15,16,23,26,27,28)) for(left in listOf(false,true)) {
+                local.clear()
+                check(page(worn=1 shl (id-1)).outfit(local,16f,24f,32f,left,0,false,pose=p))
+                check(local.count in 1..32 && local.dropped==0)
+                for(j in 0 until local.count) {
+                    val k=j*16
+                    val f=local.floats
+                    val l=if(left)32f-f[k+2] else f[k]
+                    val r=if(left)32f-f[k] else f[k+2]
+                    check(f[k+3]<=6+p.headY || f[k+1]>=14+p.headY || l>=26+p.headX || r<=15+p.headX)
+                }
+            }
+            check(p.airborne==(i>=10) && p.airborne==(maxOf(p.toeY,p.heelY)<44))
+            if(i<8) {
+                val other=water[(i+4)%8]
+                check(p.heel==other.toe && p.heelY==other.toeY)
+                check((minOf(p.heelY,p.toeY)==44)==(i%4==0))
+                if(i<4)check(p.toeY==44 && water[i+1].toe<p.toe)
+                else check(p.heelY==44 && water[(i+1)%8].heel<p.heel)
+            }
+        }
+        check(water[2].heelY<=35 && water[6].toeY<=35)
+        check(water[8].toe==water[9].toe && water[8].heel==water[9].heel)
+        check(TrailPose.WATER_RISE.toeY<TrailPose.WATER_FALL.toeY)
+    }
+
     private fun arcfall() {
         val poses=TrailPose.entries.filter { it.arcfall }
         check(poses.map { it.slot }==(84..93).toList())
@@ -397,6 +435,7 @@ internal object TrailPoseChecks {
     fun verify() {
         jointedGear()
         casting()
+        wading()
         arcfall()
         archery()
         grips()
@@ -521,7 +560,7 @@ internal object TrailPoseChecks {
         val source=IntArray(324*156) { i -> if(i%324>=216 && i/324>=104)
             BlightSheet.pixels[(i/324-104)*108+i%324-216] else 0xffad4381.toInt()+i }
         verifySheet(source)
-        println("TRAIL_POSES_PASS 48 actions, 36 stride poses, 10 jump and landing poses, 12 guard and hurt poses, 10 maul poses, 12 spell poses, 24 original frames, CRB1 bytes, mirror, two gear paths, reduced motion, peak $peak/64")
+        println("TRAIL_POSES_PASS 48 actions, 36 stride poses, 10 jump and landing poses, 12 guard and hurt poses, 10 maul poses, 12 spell poses, 12 water poses, 24 original frames, CRB1 bytes, mirror, two gear paths, reduced motion, peak $peak/64")
     }
 
     // Invoked with both synthetic pigments and the fitted production page.
@@ -536,7 +575,7 @@ internal object TrailPoseChecks {
             val y=i/TrailSheet.WIDTH
             val color=page[i]
             if(y>=156) {
-                if(x !in 324 until 324+12*36 || x%36 !in 2..33 || y%52 !in 2..49) check(color==0)
+                if(x !in 324 until 324+24*36 || x%36 !in 2..33 || y%52 !in 2..49) check(color==0)
             } else if(x<324) check(color==source[y*324+x])
             else if(x>=TrailSheet.MAUL_X) {
                 val col=x-TrailSheet.MAUL_X

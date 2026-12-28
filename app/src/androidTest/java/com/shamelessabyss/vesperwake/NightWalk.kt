@@ -697,9 +697,12 @@ internal class NightWalk(
                 val first=checkNotNull(drawn.get()).tick
                 until("live wash",15000) {
                     val p=checkNotNull(drawn.get())
-                    p.tick>=first+12 && p.washStage==5 && p.nativeSeed==38L && abs(p.x+132.5)<.12
+                    p.tick>=first+12 && p.washStage==5 && p.nativeSeed==38L && abs(p.x+132.5)<.12 &&
+                        p.grounded && p.heroSlot in 136..137
                 }
+                log("FORD_DRAW_PASS seed=38 stage=5 heroSlot=${checkNotNull(drawn.get()).heroSlot}")
                 shot("siltbell")
+                observeWade()
                 return "SIL1_DRAW_PASS seed=38 bank=-131,1 stage=5"
             }
             until("Tiny 142 field",15000) {
@@ -760,6 +763,50 @@ internal class NightWalk(
         } finally {
             test.runOnMainSync { field.setTag(R.id.vesper_prisma_proof,null) }
         }
+    }
+
+    // The water is released by a real cut and remains stable at this bank.
+    // Press the floating move stick, walk west, then let go. Require two
+    // different moving poses on different ticks. Do not assume every tick
+    // reaches the screen on the software Vulkan device.
+    private fun observeWade() {
+        val loc=IntArray(2)
+        val area=Rect()
+        test.runOnMainSync {
+            field.getLocationOnScreen(loc)
+            area.set(loc[0],loc[1],loc[0]+field.width,loc[1]+field.height)
+        }
+        check(!area.isEmpty)
+        val start=checkNotNull(drawn.get())
+        val down=now()
+        fun send(action:Int,x:Float) {
+            val touch=MotionEvent.obtain(down,now(),action,area.left+area.width()*x,
+                area.top+area.height()*.76f,0)
+            touch.source=InputDevice.SOURCE_TOUCHSCREEN
+            try { check(ui.injectInputEvent(touch,false)) } finally { touch.recycle() }
+        }
+        var first:DrawnPrisma?=null
+        var second:DrawnPrisma?=null
+        send(MotionEvent.ACTION_DOWN,.20f)
+        try {
+            send(MotionEvent.ACTION_MOVE,.07f)
+            until("west through the stone pan",8000) {
+                val p=checkNotNull(drawn.get())
+                if(p.nativeSeed!=38L || !p.grounded || p.x>=start.x || p.heroSlot !in 128..135)
+                    return@until false
+                val a=first
+                if(a==null)first=p
+                else if(a.tick<p.tick && a.x>p.x && a.heroSlot!=p.heroSlot)second=p
+                second!=null
+            }
+        } finally { send(MotionEvent.ACTION_UP,.07f) }
+        val a=checkNotNull(first)
+        val b=checkNotNull(second)
+        until("balance after wading") {
+            val p=checkNotNull(drawn.get())
+            p.tick>b.tick && p.nativeSeed==38L && p.grounded && p.heroSlot in 136..137 && p.x<=b.x
+        }
+        log("FORD_WALK_PASS seed=38 first="+a.heroSlot+" next="+b.heroSlot+" rest=1")
     }
 
     // A paid Yew shot has woken the patrol. This is the ordinary Guard

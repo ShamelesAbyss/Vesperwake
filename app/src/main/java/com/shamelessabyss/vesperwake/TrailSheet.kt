@@ -186,7 +186,25 @@ internal enum class TrailPose(
     CHANNEL_2(124, -5,-2,0, 7,23,44,38, 2,19, ArcCut(10,36,24,31, -2,-6,22,8,21)),
     CHANNEL_3(125, -4,0,1, 7,24,44,41, 3,22, ArcCut(10,37,25,33, -1,-4,24,10,21)),
     CHANNEL_4(126, -2,3,4, 7,25,44,44, 2,28, ArcCut(11,39,26,38, 0,-3,27,16,22)),
-    CHANNEL_5(127, 0,1,1, 9,23,44,44, 3,32, ArcCut(13,37,24,36, 0,-2,26,24,22));
+    CHANNEL_5(127, 0,1,1, 9,23,44,44, 3,32, ArcCut(13,37,24,36, 0,-2,26,24,22)),
+
+    // Pull one boot free before pushing the next knee forward. The other
+    // sole travels 17 texels along the bed. Never suspend both at once.
+    WADE_0(128, 1,1,1, 7,24,44,44, 1,20, ArcCut(12,36,25,36, 0,-4,24,11,22)),
+    WADE_1(129, 1,2,2, 6,20,39,44, 0,18, ArcCut(14,34,24,37, 0,-3,26,10,22)),
+    WADE_2(130, 0,0,0, 14,15,34,44, 0,17, ArcCut(22,29,21,36, 0,-4,24,8,21)),
+    WADE_3(131, -1,-1,-1, 23,11,38,44, 1,18, ArcCut(24,31,18,35, -1,-5,22,9,20)),
+    WADE_4(132, 0,1,1, 24,7,44,44, 2,21, ArcCut(24,35,15,36, -1,-5,22,12,20)),
+    WADE_5(133, 1,2,2, 20,6,44,39, 2,22, ArcCut(21,37,16,34, 0,-4,24,14,21)),
+    WADE_6(134, 0,0,0, 15,14,44,34, 1,21, ArcCut(16,36,25,29, 0,-6,21,12,23)),
+    WADE_7(135, -1,-1,-1, 11,23,44,38, 0,19, ArcCut(14,35,26,31, 0,-6,21,9,22)),
+
+    // Balance on a broad stance. On the way down the lifted lamp and
+    // the loose end of the hood float up before the reaching foot.
+    WATER_IDLE_0(136, 0,1,1, 9,22,44,44, 2,22, ArcCut(13,36,24,36, 0,-3,25,13,21)),
+    WATER_IDLE_1(137, -1,0,0, 9,22,44,44, 1,20, ArcCut(14,35,23,36, -1,-4,23,11,21)),
+    WATER_RISE(138, -1,-1,-1, 7,20,41,33, 1,22, ArcCut(13,34,25,28, -1,-6,20,15,22)),
+    WATER_FALL(139, 1,2,1, 9,24,38,42, 0,16, ArcCut(15,33,25,35, 0,-5,22,7,23));
 
     val archery get()=slot in 66..83
     val recoil get()=if(archery)(slot-66)%6 else -1
@@ -205,8 +223,10 @@ internal enum class TrailPose(
     val maulStep get()=if(maul)slot-106 else -1
     val spell get()=slot in 116..127
     val spellStep get()=if(spell)slot-116 else -1
+    val wading get()=slot in 128..139
+    val wadeStep get()=if(wading)slot-128 else -1
     val landing get()=slot in 91..93
-    val airborne get()=slot in 42..47 || slot in 84..90
+    val airborne get()=slot in 42..47 || slot in 84..90 || this==WATER_RISE || this==WATER_FALL
     // Oppose the near knee with a backswing. The two suspension frames
     // raise both soles without changing the simulated floor or collider.
     val suspension get()=this==RUN_5 || this==RUN_11
@@ -226,7 +246,7 @@ internal enum class TrailPose(
         STEP_3,STEP_9,RUN_4,RUN_8,INHALE,RELEASE,PLUNGE -> -1
         else -> 0
     }
-    val alive get()=slot in 12..47 || arcfall
+    val alive get()=slot in 12..47 || arcfall || wading
     val dodge get()=slot in 6..8
     fun facesLeft(facing:Boolean,field:LeviathanScene?)=if(!dodge) facing else when(field?.evadeDirection) {
         -1 -> true
@@ -334,7 +354,7 @@ internal enum class TrailPose(
 }
 
 /** Only the Vulkan upload grows. Preserve the first three rows, including
- * CRB1 and the maul shelf. Casts start below them to stay under 2048 wide.
+ * CRB1 and the maul shelf. Casts and wading share the fourth row.
  * Bake on the existing upload path, never in the frame loop. */
 internal object TrailSheet {
     const val MAUL_X=PrismaAtlas.SURVEYOR_WIDTH+1440
@@ -346,8 +366,8 @@ internal object TrailSheet {
     // on a fresh row so that every old row prefix stays byte identical.
     private fun cell(pose:TrailPose)=if(pose.slot<94)pose.slot else pose.slot+2
     fun left(pose:TrailPose)=PrismaAtlas.SURVEYOR_WIDTH+2+
-        if(pose.spell)pose.spellStep*36 else (cell(pose)/6)*72+(pose.slot%2)*36
-    fun top(pose:TrailPose)=2+if(pose.spell)PrismaAtlas.SURVEYOR_HEIGHT else (cell(pose)%6/2)*52
+        if(pose.slot>=116)(pose.slot-116)*36 else (cell(pose)/6)*72+(pose.slot%2)*36
+    fun top(pose:TrailPose)=2+if(pose.slot>=116)PrismaAtlas.SURVEYOR_HEIGHT else (cell(pose)%6/2)*52
 
     fun rgba(pixels:IntArray):ByteArray {
         require(pixels.size==WIDTH*HEIGHT)
@@ -424,8 +444,9 @@ internal object TrailSheet {
                 limb(13,28+y,arc.rearX,arc.rearY,"#hhchh#")
                 limb(arc.rearX,arc.rearY,p.heel,p.heelY-1,"#ddbd#")
                 stamp(arc.rearX-3,arc.rearY-1,rearKnee)
-                val planted=p.buckler || p.hurt || p.maul || p.spell
-                stamp(p.heel-3,p.heelY-2,if(planted && p.heelY<44)pivot else boot)
+                val planted=p.buckler || p.hurt || p.maul || p.spell || p.wading
+                if(p.wading && p.heelY<44 && p.heel>p.toe)stamp(p.heel-3,p.heelY-4,raisedToe)
+                else stamp(p.heel-3,p.heelY-2,if(planted && p.heelY<44)pivot else boot)
                 // A pleat whips out behind the belt on the two heaviest
                 // changes of direction, then folds back under the lamp.
                 if(p==TrailPose.PARRY_CONTACT || p==TrailPose.PARRY_SWEEP ||
@@ -433,6 +454,12 @@ internal object TrailSheet {
                     p==TrailPose.MAUL_STRIKE || p==TrailPose.ANVIL_CRUSH ||
                     p==TrailPose.CAST_0 || p==TrailPose.CAST_1 || p==TrailPose.CHANNEL_2)
                     stamp(0,25+y,flyaway)
+                if(p.wading) {
+                    // The wet hem trails the shoulder. As the boot rises
+                    // the lined corner curls up, exposing the dark lining.
+                    val lift=(44-minOf(p.heelY,p.toeY))/3
+                    stamp(1,26+y-lift,wetHem)
+                }
                 if(p.maul) {
                     // Free the off hand by hooking the lamp to the belt.
                     limb(11,27+y,p.lampX+3,p.lampY,"#bg#")
@@ -448,7 +475,8 @@ internal object TrailSheet {
                 limb(19,29+y,arc.leadX,arc.leadY,"#hhcccl#")
                 limb(arc.leadX,arc.leadY,p.toe,p.toeY-1,"#ddbbd#")
                 stamp(arc.leadX-3,arc.leadY-2,leadKnee)
-                if(planted && p.toeY<44)stamp(p.toe-3,p.toeY-4,raisedToe)
+                if(p.wading && p.toeY<44 && p.toe<p.heel)stamp(p.toe-3,p.toeY-2,pivot)
+                else if(planted && p.toeY<44)stamp(p.toe-3,p.toeY-4,raisedToe)
                 else stamp(p.toe-3,p.toeY-2,boot)
                 // A loose fold turns over at the apex. The tail is
                 // attached at the collar, behind the tailored braid.
@@ -819,6 +847,16 @@ internal object TrailSheet {
         "..##chhh###",
         ".#lc####",
         ".###"
+    )
+    private val wetHem=arrayOf(
+        "........#######",
+        "......##llccch#",
+        "....##llccchhh#",
+        "..##llccchhh##",
+        "##llccchhh##",
+        "#cchhhh###",
+        ".#hch##",
+        "..###"
     )
     private val raisedToe=arrayOf(
         "......###",

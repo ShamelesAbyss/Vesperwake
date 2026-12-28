@@ -1,5 +1,9 @@
 # Changelog
 
+## In development · [Fordlight 0.0.57](release/v0.0.57.md)
+
+- Wade through a broken bank with high steps, small splashes and a shifting lantern. Jump clear and land on the dry bank without losing a stride.
+
 ## In development · [Siltbell 0.0.56](release/v0.0.56.md)
 
 - Turn a natural clay bank into a flint wash. Line the pan with stone and reclaim it to make a knife.

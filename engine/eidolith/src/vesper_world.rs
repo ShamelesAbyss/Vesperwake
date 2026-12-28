@@ -983,9 +983,13 @@ impl VesperWorld {
         }
     }
 
+    pub(crate) fn wading_cell(&self) -> (i32, i32) {
+        (self.x.floor() as i32, (self.y + 0.65).floor() as i32)
+    }
+
     pub(crate) fn wading_at_feet(&self) -> bool {
-        self.pool_depth(self.x.floor() as i32, (self.y+0.65).floor() as i32)
-            .is_some_and(|depth|depth >= 250)
+        let (x, y) = self.wading_cell();
+        self.pool_depth(x, y).is_some_and(|depth| depth >= 250)
     }
 
     /// Authoritative fixed-rate tick against Rust's own terrain & edit journal.
