@@ -14,6 +14,10 @@ pub(super) enum Edge {
 
 impl Edge {
     pub(super) fn swing(dx: i32, dy: i32) -> Self {
+        // Match the directional limits enforced by try_hunt_attack.
+        if dx.unsigned_abs() > 100 || dy.unsigned_abs() > 100 {
+            return Self::None;
+        }
         // A deliberate upward diagonal has a facing and a second grip.
         // Straight vertical and low cuts keep their old deflection geometry.
         if dx != 0 && 2 * i64::from(dy).abs() <= i64::from(dx).abs() {
@@ -117,7 +121,7 @@ fn crowncut_returns_one_spell_only_for_a_rising_intercept() {
             ordinary.catch_light(&mut focus);
             assert_eq!(focus, 20);
         }
-        for offset in [-51, -61, -70, i32::MIN] {
+        for offset in [-51, -61, -70, -100] {
             for spent in [0u8, 1, 39, 40, 80, 120] {
                 let mut edge = Edge::swing(side * 100, offset);
                 for n in 1..=9 {
@@ -139,5 +143,17 @@ fn crowncut_returns_one_spell_only_for_a_rising_intercept() {
         }
     }
     assert_eq!(Edge::swing(0, -100).word(9, 0), 0);
-    assert_eq!(Edge::swing(i32::MIN, i32::MIN).word(9, 0), -1109);
+    for (dx, dy) in [
+        (100, -101),
+        (101, -99),
+        (-101, 0),
+        (0, i32::MIN),
+        (i32::MIN, i32::MIN),
+    ] {
+        let mut invalid = Edge::swing(dx, dy);
+        let mut empty = 0;
+        invalid.catch_light(&mut empty);
+        assert_eq!(invalid.word(0, 90), 0);
+        assert_eq!(empty, 0);
+    }
 }
