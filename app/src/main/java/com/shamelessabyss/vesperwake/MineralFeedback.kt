@@ -115,6 +115,7 @@ internal class MineralFeedback(private val read:(IntArray)->Boolean) {
     fun work(world:Sandbox,tile:Tile,x:Int,y:Int,generation:Long,mode:Long):MineResult {
         val stone=world.count(Tile.STONE)
         val snapshot=tile==Tile.STONE && world.miningProgress>=world.requiredMiningTicks(tile)-1 && read(before)
+        val moss=if(snapshot)world.count(Tile.MOSS) else 0
         val result=world.workMine(x,y)
         val time=world.clockTicks
         if (result == MineResult.VEIN_LIMIT) {
@@ -134,7 +135,7 @@ internal class MineralFeedback(private val read:(IntArray)->Boolean) {
                 note=when {
                     stock==null -> null
                     reason -> refusal(stock,result,x,y,time,generation,mode)
-                    else -> reward(before,stock,stone,x,y,time,generation,mode)
+                    else -> reward(before,stock,stone,x,y,time,generation,mode,world.count(Tile.MOSS)==moss+1)
                 }
             }
             result==MineResult.MINED || result==MineResult.EDIT_LIMIT || result==MineResult.STOCK_LIMIT ||
@@ -143,7 +144,7 @@ internal class MineralFeedback(private val read:(IntArray)->Boolean) {
         return result
     }
 
-    private fun reward(prior:IntArray,stock:MineralStock,was:Int,x:Int,y:Int,time:Long,generation:Long,mode:Long):SeamNote? {
+    private fun reward(prior:IntArray,stock:MineralStock,was:Int,x:Int,y:Int,time:Long,generation:Long,mode:Long,reef:Boolean):SeamNote? {
         val old=MineralStock.read(prior,was) ?: return null
         if(old.tier!=stock.tier || was+1!=stock.stone)return null
         val f=stock.flint-old.flint
@@ -165,8 +166,10 @@ internal class MineralFeedback(private val read:(IntArray)->Boolean) {
         val newlyReady=MineralTool.entries.lastOrNull {
             !stock.owned(it) && it.missing(stock).isEmpty() && it.missing(old).isNotEmpty()
         }
-        return SeamNote("$name +1 · Stone +1 / $tail",
+        val label=if(reef)"$name +1 · Stone +1 · Moss +1" else "$name +1 · Stone +1 / $tail"
+        return SeamNote(label,
             "Mined one $name and one Stone. Carrying $count $name."+
+                (if(reef)" The Glassreef yielded one moss." else "")+
                 if(ready)" Craft the ${next?.title} in Workshop." else "",MineResult.MINED,x,y,time,generation,mode,
             ore,newlyReady?.let { SeamGuide(it,x,y,true) })
     }

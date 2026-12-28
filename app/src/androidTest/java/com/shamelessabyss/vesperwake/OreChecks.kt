@@ -47,7 +47,7 @@ internal object OreChecks {
 
     fun checkMineralReceipts() {
         fun hit(before:IntArray,after:IntArray,result:MineResult=MineResult.MINED,fast:Boolean=false,
-                stone:Int=1,gain:Int=1,assisted:Boolean=false):SeamNote? {
+                stone:Int=1,gain:Int=1,assisted:Boolean=false,mossGain:Int=0):SeamNote? {
             val rt=Responses(fast,stone,assisted)
             val world=Sandbox(7).apply { nativeContinental=true;nativeAuthority=rt;syncFromNativeSnapshot() }
             var reads=0
@@ -73,6 +73,7 @@ internal object OreChecks {
             }
             rt.response=result
             // Publish the new inventory only in the post-commit snapshot.
+            rt.mossGain=mossGain
             rt.gain=if(result==MineResult.MINED)gain else 0
             check(work()==result)
             if(result!=MineResult.MINED) repeat(8){ check(work()==result) }
@@ -89,6 +90,11 @@ internal object OreChecks {
         check(flint.visual.startsWith("Flint +1 · Stone +1") && flint.spoken.contains("Flint Knife"))
         check(flint.ore==MinedOre.FLINT && flint.guide==SeamGuide(MineralTool.KNIFE,0,0,true))
         // The third flint is still a pickup, never a second recipe unlock.
+        val reef=checkNotNull(hit(intArrayOf(1,0,2,0),intArrayOf(1,0,3,0),mossGain=1))
+        check(reef.visual=="Copper +1 · Stone +1 · Moss +1" && reef.spoken.contains("Glassreef"))
+        check(reef.guide==SeamGuide(MineralTool.PICK,0,0,true) && reef.spoken.contains("Copper Pick"))
+        check(hit(knife,knife,mossGain=1)==null)
+        check(hit(knife,intArrayOf(0,3,0,0),mossGain=2)?.visual?.contains("Moss")==false)
         val extra=checkNotNull(hit(knife,intArrayOf(0,3,0,0)))
         check(extra.ore==MinedOre.FLINT && extra.guide==null)
         // Having enough copper can make the very next ordinary stone matter.
@@ -200,10 +206,12 @@ internal object OreChecks {
         var tick=0L
         var response=MineResult.WORKING
         var gain=0
+        var mossGain=0
         override fun projectedTile(x:Int,y:Int)=Tile.STONE
         override fun workMine(tx:Int,ty:Int):Int { gain=0; return response.ordinal }
         override fun readSnapshot(outPose3:DoubleArray,outInv6:IntArray,outMeta4:LongArray):Int {
             outInv6[Tile.STONE.ordinal]=stone-gain
+            outInv6[Tile.MOSS.ordinal]=if(gain==0)mossGain else 0
             outMeta4[0]=tick
             outMeta4[2]=if(fast)1 else 0
             return 0

@@ -188,8 +188,10 @@ internal class TrailJournal private constructor(
             val cost=pick.ingredients.joinToString("   ·   ") { "${it.tile.name.lowercase()} ${it.held}/${it.required}" }
             add(Note("Mossbound pick","$cost\nIt cuts stone faster. Reserve three stone first if the Chime is still silent.",MOSSBOUND_BADGE,listOf(Link.Recipe(pick.plan))))
         }
-        if(road.chandelier!=null)add(Note("The miner’s moth",
-            "Hang a Lumen near the bells under a dry stone roof. The caps glow in its light. Watch the moth. Three sparks lead to a vein within reach. Orange means copper, blue means iron, and lilac means flint. No sparks? Move the lamp or try a stronger tool.",mossIcon,listOf(Link.Work(2))))
+        if(road.chandelier?.reef==true)add(Note("Glassreef   ·   A garden of bait",
+            "Light the coral with a Lumen. Cut the vein marked by its swimming ray to collect moss with the ore. Leave room for moss in your pack. The stone can be replaced, but the vein is gone. Take your moss fishing or start another garden.",mossIcon,listOf(Link.Work(2),Link.Work(3))))
+        else if(road.chandelier!=null)add(Note("The miner’s moth",
+            "Hang a Lumen near the bells under a dry stone roof. The caps glow in its light. Watch the moth. Three sparks lead to a vein within reach. Orange means copper, blue means iron, and lilac means flint. No sparks? Move the lamp or try a stronger tool. To grow a reef, set moss on stone two tiles to the side, in sight of the bells.",mossIcon,listOf(Link.Work(2))))
         add(Note("Into the caves","Brace loose sand before digging. If sand traps you, open Dig and use Dig free. Carry a lamp and leave steps back to daylight.",0,listOf(Link.Work(2))))
         if(river) {
             val boards=stores?.stall?.boards

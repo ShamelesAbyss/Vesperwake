@@ -63,6 +63,10 @@ internal object ReliquaryCueChecks {
         cap.draw(scene,300f,300f,41.5,14.0,24f,true)
         check(scene.count==1 && scene.dropped==0)
         scene.clear()
+        val reef=checkNotNull(Chandelier.read(copper.copyOf().apply { this[8]=3 }))
+        reef.draw(scene,300f,300f,41.5,14.0,24f,true)
+        check(scene.count==1 && scene.floats[5]==3f && scene.floats[15]==9f)
+        scene.clear()
         cap.draw(scene,300f,300f,41.5,50.0,24f,true)
         check(scene.count==0)
         for(mode in 0..1) {
@@ -72,7 +76,7 @@ internal object ReliquaryCueChecks {
                 scene.floats[6]==0f && scene.floats[9]==0f && scene.floats[10]==0f)
             scene.clear()
         }
-        for((slot,value) in listOf(0 to 0,3 to 0,3 to 1,4 to 0,4 to 4,5 to 40,5 to 36,6 to 17,7 to 240,8 to -1))
+        for((slot,value) in listOf(0 to 0,3 to 0,3 to 1,4 to 0,4 to 4,5 to 40,5 to 36,6 to 17,7 to 240,8 to 4,8 to -1))
             check(Chandelier.read(copper.copyOf().apply { this[slot]=value })==null)
         check(Chandelier.read(copper.copyOf(27))==null)
         check(Chandelier.read(copper.copyOf().apply { this[1]=Int.MIN_VALUE;this[5]=Int.MAX_VALUE-2 })==null)

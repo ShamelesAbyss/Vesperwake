@@ -6,11 +6,12 @@ package com.shamelessabyss.vesperwake
 internal class Chandelier private constructor(private val x:Int,private val y:Int,
     val stage:Int,private val variation:Int,private val mineral:Int,
     private val dx:Int,private val dy:Int,private val phase:Int) {
+    val reef get()=variation==3
     companion object {
         const val PAGE=126
         fun read(p:IntArray):Chandelier? {
             if(p.size!=28 || p[0]!=0x43484e31 || p[3] !in 0..2 ||
-                p[7] !in 0..239 || p[8] !in 0..2)return null
+                p[7] !in 0..239 || p[8] !in 0..3)return null
             if(p[3]!=2) {
                 if(p[4]!=0 || p[5]!=0 || p[6]!=0)return null
                 return Chandelier(p[1],p[2],p[3],p[8],0,0,0,p[7])

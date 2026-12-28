@@ -1,5 +1,21 @@
 # Magnum Opus · field journal
 
+## 28 December · A garden of bait
+
+[Flint development branch](https://github.com/ShamelesAbyss/Vesperwake/tree/astra/magnum-opus-flint) · [Kilnwing flight checks](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52286822091) · [Brineglass routes](../release/v0.0.47.md)
+
+![Glassreef above an unlit shelf, under a lamp and following three mineral sparks](horizon/glassreef.png)
+
+A ray with wings like compass needles circles a pendant of blind coral. Wild colonies hang in the dry pockets of the flooded clay. A miner can grow another by placing moss on stone within sight of the hanging bells. A Lumen wakes the ray. Cut the vein its sparks point to and the colony sheds a tuft of moss. Fish with it, or carry a cutting to the next chamber.
+
+On Tiny 142 bring one moss to the First Light pit at 42. Carry a Lumen and make a flint knife. Place the lamp at 39, 14. Lay stone at 43, 16, then moss at 43, 15. Cut copper at 38, 15. Lift the shelf when you leave. You can take two moss back to the coast. A rebuilt stone wall will never grow that copper back.
+
+![Three tools over the six phases of a held cut](horizon/worktools.png)
+
+The first low swing clipped the standing row. The wrist now rolls through contact with a pixel to spare. Six new poses carry the pick or hatchet. Six more reach above and below for an accepted building edit. Failed requests leave the Hero still. A tight render budget keeps a single tool sprite in the hand and leaves the cursor reserve alone.
+
+Both illustrations are host renders. The paid mine worked on four seeds. A separate geometry test found wild reefs in seven unedited worlds and checked their coordinates after reopening. It placed an observer at each ledge. It did not test the walking route. A desktop JNI expedition on 142 earned the supplies and reopened four times. The reef peaked at 220 of 224 quads in 56,640 native samples. The Android tests now look for a moving pick before a real stone gain and for the cold reef return. Device results are still open.
+
 ## 28 December · How the moth earns your trust
 
 [Field routes](../release/v0.0.47.md) · [Kilnwing qualification](https://github.com/ShamelesAbyss/Vesperwake/pull/254) · [Development branch](https://github.com/ShamelesAbyss/Vesperwake/tree/astra/magnum-opus-brineglass)

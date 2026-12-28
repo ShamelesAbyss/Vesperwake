@@ -22,6 +22,7 @@ internal object WatersignJourney {
             SightglassJourney.verify(runner),
             HighboughJourney.verify(runner),
             LongpointJourney.verify(runner),
+            GlassreefJourney.verify(runner),
             StarwellJourney.verify(runner),
             VellumJourney.verify(runner),
         ).joinToString("\n")

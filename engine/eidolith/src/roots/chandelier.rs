@@ -111,7 +111,44 @@ fn vein(w: &VesperWorld, eye: Cell, x: i32, top: i32, bulb: Cell) -> Option<(i32
     None
 }
 
+// Dry roofs above a tidal pocket can host a Glassreef. A player can
+// cultivate a second colony by raising a moss shelf on solid stone.
+// Stop at the first floor or water surface, never see through a wall.
+fn reef(w: &VesperWorld, x: i32, top: i32) -> bool {
+    use crate::vesper_world::TILE_MOSS;
+    use crate::worldforge::world_plan::UndergroundBiomeId;
+    if w.deep_cell_meta(x, top).biome == UndergroundBiomeId::FloodedClayChambers {
+        return true;
+    }
+    for side in [0, -2, 2, -1, 1] {
+        let col = x + side;
+        for row in top..top + 7 {
+            if w.open_dry((col, row)) {
+                continue;
+            }
+            let tile = w.tile(col, row);
+            if (tile == TILE_AIR || (tile == TILE_MOSS && w.tile(col, row + 1) == TILE_STONE))
+                && clear(w, (x, top + 1), (col, row))
+            {
+                return true;
+            }
+            break;
+        }
+    }
+    false
+}
+
 impl VesperWorld {
+    // Read the very same guide as the player. Check only on a completed
+    // natural ore cut. Depletion belongs to the original edit transaction.
+    pub(crate) fn reef_cut(&self, x: i32, y: i32) -> bool {
+        if !self.roots.active || self.lamp_count == 0 {
+            return false;
+        }
+        let p = self.chandelier_frame();
+        p[8] == 3 && p[3] == 2 && p[5] == x && p[6] == y
+    }
+
     pub(super) fn chandelier_frame(&self) -> [i32; 28] {
         let mut p = [0; 28];
         let eye = (self.x.floor() as i32, self.y.floor() as i32);
@@ -151,7 +188,11 @@ impl VesperWorld {
             p[2] = top;
             p[3] = i32::from(light.is_some());
             p[7] = self.clock_ticks.rem_euclid(240) as i32;
-            p[8] = (self.seed ^ i64::from(x) ^ i64::from(top)).rem_euclid(3) as i32;
+            p[8] = if reef(self, x, top) {
+                3
+            } else {
+                (self.seed ^ i64::from(x) ^ i64::from(top)).rem_euclid(3) as i32
+            };
             if let Some((kind, (tx, ty))) = light.and_then(|bulb| vein(self, eye, x, top, bulb)) {
                 p[3] = 2;
                 p[4] = kind;
@@ -170,6 +211,10 @@ mod tests {
     use crate::vesper_world::*;
 
     fn buy_light(seed: i64) -> VesperWorld {
+        orchard(seed, false)
+    }
+
+    fn orchard(seed: i64, bring_moss: bool) -> VesperWorld {
         let mut w = landing(seed);
         for _ in 0..30 {
             w.step_tick(0., false);
@@ -201,9 +246,100 @@ mod tests {
         invoke(&mut w, 3, 163);
         invoke(&mut w, 3, 164);
         assert_eq!(w.inventory[4], 1);
+        if bring_moss {
+            let y = floor(&w);
+            pick(&mut w, spawn - (centre - spawn).signum(), y);
+            assert_eq!(w.inventory[1], 1);
+        }
         walk(&mut w, centre);
         descend(&mut w, centre, 7);
         w
+    }
+
+    // Geometry probe only. Place the observer in open air in the original
+    // unedited plan to test the wild habitat independently of gardening.
+    #[test]
+    fn wild_glassreefs_use_dry_footholds_in_the_unedited_clay_chambers() {
+        use crate::worldforge::world_plan::UndergroundBiomeId;
+        for (seed, x, y, roof, top) in [
+            (142, -198, 60, -198, 58),
+            (12, -456, 66, -455, 62),
+            (541, -306, 71, -305, 67),
+            (-905, -489, 120, -491, 116),
+            (51, -216, 68, -216, 66),
+            (21, -504, 127, -505, 126),
+            (-71432969, -447, 112, -446, 108),
+        ] {
+            let mut w = landing(seed);
+            assert_eq!(
+                w.deep_cell_meta(x, y).biome,
+                UndergroundBiomeId::FloodedClayChambers
+            );
+            assert!(w.open_dry((x, y)) && w.open_dry((x, y - 1)) && w.tile(x, y + 1) != TILE_AIR);
+            w.x = f64::from(x) + 0.5;
+            w.y = f64::from(y) + 0.2775;
+            let before = w.encode_save();
+            let p = w.roots_frame(126);
+            assert_eq!(&p[..7], &[0x4348_4e31, roof, top, 0, 0, 0, 0]);
+            assert_eq!(p[8], 3);
+            assert_eq!(w.encode_save(), before);
+            assert_eq!(reopen(&w).roots_frame(126), p);
+        }
+    }
+
+    #[test]
+    fn reef_shelf_cycles_one_spent_moss_into_a_bait_crop_on_four_expeditions() {
+        for seed in [142, 12, 541, -905] {
+            let mut w = orchard(seed, true);
+            let x = w.x.floor() as i32;
+            let y = floor(&w);
+            w.step_tick(0., false);
+            build(&mut w, x - 3, y - 3, TILE_LUMEN);
+            assert!(w.craft_mineral_tool(RECIPE_FLINT_KNIFE));
+            let guide = w.roots_frame(126);
+            assert_ne!(guide[8], 3);
+            assert_eq!(&guide[3..7], &[2, 2, x - 4, y - 2]);
+            let shelf = x + 1;
+            w.step_tick(0., false);
+            build(&mut w, shelf, y - 1, TILE_STONE);
+            assert_ne!(w.roots_frame(126)[8], 3);
+            w.step_tick(0., false);
+            build(&mut w, shelf, y - 2, TILE_MOSS);
+            assert_eq!(w.inventory[1], 0);
+            let mut w = reopen(&w);
+            let p = w.roots_frame(126);
+            assert_eq!(p[8], 3);
+            assert_eq!(&p[3..7], &guide[3..7]);
+            let mut dark = reopen(&w);
+            pick(&mut dark, x - 3, y - 3);
+            pick(&mut dark, p[5], p[6]);
+            assert_eq!((dark.copper, dark.inventory[1]), (1, 0));
+            let mut dismantled = reopen(&w);
+            pick(&mut dismantled, shelf, y - 1);
+            assert_ne!(dismantled.roots_frame(126)[8], 3);
+            pick(&mut dismantled, p[5], p[6]);
+            assert_eq!((dismantled.copper, dismantled.inventory[1]), (1, 0));
+            let mut rejected = reopen(&w);
+            assert!(!rejected.mine(rejected.world_session_id, 0, p[5], p[6]));
+            assert_eq!((rejected.copper, rejected.inventory[1]), (0, 0));
+            let mut capped = reopen(&w);
+            capped.inventory[1] = MAX_EDITS as i32;
+            pick(&mut capped, p[5], p[6]);
+            assert_eq!((capped.copper, capped.inventory[1]), (1, MAX_EDITS as i32));
+            let mut wrong = reopen(&w);
+            pick(&mut wrong, x - 4, y - 1);
+            assert_eq!((wrong.copper, wrong.inventory[1]), (1, 0));
+            pick(&mut w, p[5], p[6]);
+            let mut w = reopen(&w);
+            assert_eq!((w.copper, w.inventory[1]), (1, 1));
+            w.step_tick(0., false);
+            build(&mut w, p[5], p[6], TILE_STONE);
+            let mut w = reopen(&w);
+            pick(&mut w, p[5], p[6]);
+            assert_eq!((w.copper, w.inventory[1]), (1, 1));
+            pick(&mut w, shelf, y - 2);
+            assert_eq!(reopen(&w).inventory[1], 2);
+        }
     }
 
     #[test]
