@@ -1,5 +1,9 @@
 # Magnum Opus · field journal
 
+## 28 December · The roots beyond the lamp
+
+[Lacewing](../release/v0.0.62.md) combines nine chapters. A fifth row of Hero artwork exposed a four-row limit in the native color accents. The fix keeps the earlier sheets valid. The new field checks follow the Hero in the water and the moth against the stone. The desktop suite passed 764 Rust tests, 15 extended cases, 22 bridge tests and 151 packaging and verification checks. Whalefall is the sole signed starting point for this upgrade.
+
 ## 28 December · One lamp, two trees
 
 The Bellcaps west of the whale have just enough space for a [Lacewing](../release/v0.0.62.md). A block in either row sends it away. The [native study](horizon/lacewing.png) compares two wing positions. On Tiny 142, a desktop replay lit the west tree, moved the lamp, lit the east tree and came back to the original save. Reopening a pruned tree cannot make a second Lumen.
