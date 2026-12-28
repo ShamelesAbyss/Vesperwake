@@ -1,5 +1,11 @@
 # Magnum Opus · field journal
 
+## 28 December · A boot on the lip
+
+[Highstep](../release/v0.0.77.md) follows actual contact. Rust’s quick support probe can fire before the sole is down, so only a completed sweep plants a boot. The [outfit study](horizon/highstep.png) caught a pick across the eyes and two long weapons below the ledge. Their revised grips passed 1,248 mirrored checks. Tests interrupted a real climb on Tiny 142 and refused a blocked climb on Tiny 38.
+
+Branch `astra/magnum-opus-highstep` follows Slipwake. Heelstrike’s Android fishing run submitted two bite frames but its screenshot still showed the waiting float. Highstep now checks the actual screenshot too. The Flight replay missed the narrow west landing by 0.02 tile. The original acceptance window remains in place. Wellrise is exploring a way back up a shaft with the lamp from a catch.
+
 ## 28 December · Through the shot
 
 [Slipwake](../release/v0.0.76.md) starts with a threat you can see. Cross the real flight of a hunter’s bolt and land a spear thrust after protection ends. The [host strip](horizon/slipwake.png) covers 11 frames, 484 mirrored pairs and a peak of 59 of 64 actor quads. Tests exercised all 256 packed timer values, wet and dry steps and both directions of the follow-through. Tiny 142 yielded a single 36-point hit per replay with 100 Hero health and ten recovery ticks.
@@ -23,6 +29,17 @@ The first version exceeded Kotlin’s method limit. The outfit now sends integer
 [Plumbline](../release/v0.0.73.md) follows three guilds from the surface cairn down a shaft dug by the player. Rust reports the length of a continuous dry cut in the existing read-only vault view. An early sketch showed the fifth notch twice. The [corrected study](horizon/plumbline.png) and 12,000 host frames now show each depth once, with a peak of 44 of 64 quads. The paid vault routes cover refilling the mouth, reloading and cutting it free. No buried coordinate, new command or save field.
 
 Branch `astra/magnum-opus-plumbline` follows Heelstrike. Next up is the Hero’s posture when a life ends or a Surveyor returns.
+
+## 28 December · The missing rod
+
+The first Supper run in [Heelstrike](https://github.com/ShamelesAbyss/Vesperwake/pull/264) asked for two live poses after the emulator had disabled animations. A desktop replay from the same bank on seed 12 found the float at −327, −3. All 245 ticks matched, including the bite at tick 4006. With motion reduced, the Hero now holds the rod steady and changes grip at the bite. The Android journey enables the clock for the cast, still requires two distinct pulls and restores the guest setting before reopening.
+
+
+## 28 December · The moth crosses
+
+[Released Lacewing](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.62) from [the reviewed merge](https://github.com/ShamelesAbyss/Vesperwake/commit/c5d4e7558579311f4060c939201e71f1c99abd5c). All 40 checks passed. The [first live moth](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.62/android15-lacewing.png) crossed 20 screen pixels to [its next position](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.62/android15-lacewing-next.png) after the fog fix. [The Regent exchange](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.62/android15-bloom.mp4) still crowds the visor. Corolla addresses it on the next branch.
+
+The in-place upgrade from Whalefall kept Lark and Wren separate through 37 verified Android 14 captures. The public APK matched the signed bytes. SHA-256 `693f83c155537f8ed28fa5619b5a75611d61c92042dea716b4b25c85a07f3c08`. All 70 GitHub asset digests matched. Physical Fold performance remains open. Tallow and Heelstrike continue on isolated branches.
 
 ## 28 December · Making room
 

@@ -38,8 +38,39 @@ internal class NightFishing(
         android.util.Log.i("NightFishing", row)
         log.appendText(row + "\n")
     }
+    // The submitted pose and accessibility nodes can lead SurfaceFlinger.
+    // Retain the first matching composited image, without sleeping a guessed
+    // number of ticks or recapturing a different frame for the artifact.
+    private fun floatPhoto(bite: Boolean): Bitmap {
+        var kept: Bitmap? = null
+        until(if (bite) "the amber bite on screen" else "the cast float on screen") {
+            val p = frame()
+            if (!p.grounded || p.nativeSeed != 12L || p.moss != 2 ||
+                p.heroSlot !in (if (bite) 192..195 else 184..195)) return@until false
+            val raw = ui.takeScreenshot() ?: return@until false
+            val image = if (raw.config == Bitmap.Config.HARDWARE) {
+                try { raw.copy(Bitmap.Config.ARGB_8888, false) } finally { raw.recycle() }
+            } else raw
+            image ?: return@until false
+            try {
+                val w = image.width / 3
+                val h = image.height / 5
+                val pixels = IntArray(w * h)
+                image.getPixels(pixels, 0, w, image.width / 2, 2 * h, w, h)
+                if (RodWitness.visible(pixels, w, h, bite)) kept = image
+                kept != null
+            } finally {
+                if (kept == null) image.recycle()
+            }
+        }
+        return checkNotNull(kept)
+    }
+
     private fun photo(name: String) {
-        val image = checkNotNull(ui.takeScreenshot())
+        val image = when(name) {
+            "cast", "bite-oil" -> floatPhoto(name == "bite-oil")
+            else -> checkNotNull(ui.takeScreenshot())
+        }
         try {
             File(folder, "$stamp-$name.png").outputStream().use {
                 check(image.compress(Bitmap.CompressFormat.PNG, 100, it))
@@ -53,7 +84,7 @@ internal class NightFishing(
             if (ok()) return
             SystemClock.sleep(28)
         } while (now() < end)
-        error("Timed out on $what at $stage")
+        error("Timed out on $what at $stage, Hero slot ${pose.get()?.heroSlot} at tick ${pose.get()?.tick}")
     }
     private fun advance(ticks: Long) {
         val end = frame().tick + ticks
@@ -204,7 +235,14 @@ internal class NightFishing(
         for ((index, action) in listOf("Reel +1 Lumen", "Cook +125C = 125").withIndex()) {
             stage = if (index == 0) "oil" else "supper"
             tap("Cast line")
-            if (index == 0) photo("cast")
+            if (index == 0) {
+                check(android.animation.ValueAnimator.areAnimatorsEnabled()) {
+                    "The moving-rod journey requires Android animators"
+                }
+                until("a live rod after casting") { frame().heroSlot in 184..195 }
+                report("rod after casting slot="+frame().heroSlot)
+                photo("cast")
+            }
             prompt("Reel +1 Lumen")
             check(frame().moss == 2 - index)
             if (index == 0) {

@@ -1,5 +1,9 @@
 # Changelog
 
+## In development · [Highstep 0.0.77](release/v0.0.77.md)
+
+- Eight equipped climbing poses, grounded boot placement and cleaner dodge recovery. Keep the fishing cue visible after closing Market and prioritize a fresh bite.
+
 ## In development · [Slipwake 0.0.76](release/v0.0.76.md)
 
 - Cross a real shot and counter its shooter with a well-timed spear thrust. Eleven equipped dodge poses carry the Hero through the step and into a responsive landing. No new input or save fields.
@@ -75,7 +79,9 @@ The Hero falls at zero health and can rise after an accepted Standard respawn. T
 - Follow the two hands through six mirrored poses with separate cold and copper trails. A split spark confirms the crossing.
 - Learn the technique in Gear. Attacks still start on the accepted input and use the original six recovery ticks.
 
-## In development · [Lacewing 0.0.62](release/v0.0.62.md)
+## [Lacewing 0.0.62](release/v0.0.62.md)
+
+One signed update from Whalefall includes all nine chapters from Spindle through Lacewing. Android 14 preserved both save modes in a direct upgrade. The moth stays visible in dense cave fog, and wet-light accents accept the expanded Hero sheet.
 
 - Carry a single lamp to two wild cave trees. A moth crosses the dry passage when both roots can share its light.
 - Read the donor’s direction in Grove. Prune the far tree before touching the near one to keep both harvests.
