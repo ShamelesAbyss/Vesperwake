@@ -1,5 +1,11 @@
 # Magnum Opus · field journal
 
+## 28 December · The way out is in the catch
+
+[Wellrise](../release/v0.0.78.md) brings the light from a blind fish back into the shaft. On Tiny 38 a late reel paid the lamp, and the two rim landings kept three flint. On Tiny 4 the surge can flood the empty socket. I hung the traded lamp first. The 20-tick drive there lets the same jump reach daylight. The gold light originally hid behind the Hero’s sleeve. [The revised study](horizon/wellrise.png) puts it outside the shoulder. A host sweep covered 1,920 samples including both banks and the drawing limit.
+
+The work is on `astra/magnum-opus-wellrise`, including both Tidehand modes from [Heelstrike](https://github.com/ShamelesAbyss/Vesperwake/pull/264). The corrected Android 15 fishing run reached two live bite poses and retained stock on the wider screen. Full Android verification of the new shaft remains open. Next comes another close combat exchange.
+
 ## 28 December · A boot on the lip
 
 [Highstep](../release/v0.0.77.md) follows actual contact. Rust’s quick support probe can fire before the sole is down, so only a completed sweep plants a boot. The [outfit study](horizon/highstep.png) caught a pick across the eyes and two long weapons below the ledge. Their revised grips passed 1,248 mirrored checks. Tests interrupted a real climb on Tiny 142 and refused a blocked climb on Tiny 38.

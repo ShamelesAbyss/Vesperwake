@@ -50,7 +50,7 @@ internal object Wellrise {
             val weave=if(animate)kotlin.math.abs((t%24)-12)/3-2 else 0
             val x=when {
                 rising -> shaft+s*side*(13+weave)
-                lit -> shaft+s*side*(10+weave)
+                lit -> shaft+s*side*(19+weave)
                 else -> socket+s*side*(3+weave)
             }
             val y=when {

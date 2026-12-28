@@ -1,5 +1,9 @@
 # Changelog
 
+## In development · [Wellrise 0.0.78](release/v0.0.78.md)
+
+- Ride the light from a full stone pan to daylight. Use a lamp recovered from fishing or traded at Market. The field journal shows where to hang it. No new controls or save fields.
+
 ## In development · [Highstep 0.0.77](release/v0.0.77.md)
 
 - Eight equipped climbing poses, grounded boot placement and cleaner dodge recovery. Keep the fishing cue visible after closing Market and prioritize a fresh bite.
