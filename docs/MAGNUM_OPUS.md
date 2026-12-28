@@ -1,5 +1,9 @@
 # Magnum Opus · field journal
 
+## 28 December · The wind takes the coat
+
+[Kestrel](../release/v0.0.92.md) uses the last four full cuts on the lower Hero row. The nightjar could already climb beside a cliff. The rider of that air now bends into it. On Tiny 21 the west cliff and the east kiln caught the same four poses. Folding returns control on the next movement sample. [Desktop pose study](horizon/kestrel.png).
+
 ## 28 December · The second light
 
 [Chorusglass](../release/v0.0.91.md) began with an awkward discovery. Nine steps of a crystal hall belonged to the sleeping sun. Walking east exposed the arch only on the last step. Now the channels share the same tick, while a working sun keeps its whole interaction. The paid route checks all nine steps. Its two iron buy the Hook halberd before the neighbor is touched.

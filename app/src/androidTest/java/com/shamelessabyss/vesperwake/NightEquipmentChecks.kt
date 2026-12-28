@@ -513,6 +513,7 @@ internal object NightEquipmentChecks {
         EchohoverChecks.verify()
         ChorusglassChecks.verify()
         WindrunnerChecks.verify()
+        KestrelChecks.verify()
         BellvaultChecks.verify()
         BridleChecks.verify()
         check(kitListings(page(26),"",4).size==10)

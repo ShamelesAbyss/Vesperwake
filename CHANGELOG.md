@@ -1,5 +1,10 @@
 # Changelog
 
+## In development · [Kestrel 0.0.92](release/v0.0.92.md)
+
+- The Hero visibly braces, rises, tucks and extends when the nightjar catches a cliff or Kilnwing current. The sail settles back into a glide beyond the crest.
+- Four poses use free space on the existing Hero sheet. Optional gold seeds trace the direction of the bank.
+
 ## In development · [Chorusglass 0.0.91](release/v0.0.91.md)
 
 - Hang two lights under a crystal arch and cut the answering seam first for enough iron to make a Hook halberd. Recover the low lamp to clear your way out.

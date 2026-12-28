@@ -6431,7 +6431,11 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     (p.leviathan?.evadeDirection ?: 0)==0)
                 val base=work?.pose(p.clockTicks) ?: loose ?: HeroStride.layer(recurve,kit,p.grounded,p.progress>0,
                     p.x-p.x0,p.gaitPhase,t.toDouble(),p.clockTicks,canAnimateField,settling,p.road?.nightjar)
-                val jumpBody=Arcfall.layer(base,kit,flight,p.landingAge,p.y-p.y0,
+                val lift=Kestrel.layer(base,p.road?.nightjar,canAnimateField && sceneMatchesRaster &&
+                    !weatherMotionReduced && !p.grounded && !p.exhausted && !groveHand && release==null &&
+                    kit?.castWord==0 && kit.guarding==0 && p.road?.expedition==true && !p.road.duel &&
+                    (p.leviathan?.evadeDirection ?: 0)==0 && (p.leviathan?.recovery ?: 0)==0)
+                val jumpBody=Arcfall.layer(lift,kit,flight,p.landingAge,p.y-p.y0,
                     canAnimateField && p.road?.expedition==true && !p.road.duel &&
                     p.progress<=0 && !p.exhausted && (release!=null || (p.leviathan?.recovery ?: 0)==0) &&
                     (p.leviathan?.evadeDirection ?: 0)==0)
@@ -6538,6 +6542,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     castDrawn=Corolla.behind(vkFgBatch,kit,sx,center,u,playerX,playerY)
                 if(pose.bellvault)
                     Bellvault.lift(vkFgBatch,pose,sx,sy,u,faceLeft,canAnimateField && !weatherMotionReduced)
+                if(pose.kestrel)
+                    Kestrel.seeds(vkFgBatch,pose,p.road?.nightjar,sx,sy,u,faceLeft)
                 if(pose.windrun && !weatherMotionReduced)
                     Windrunner.kick(vkFgBatch,pose,faceLeft,sx,sy,u,playerX,playerY,
                         p.layers.masked,p.left,p.top,cols)

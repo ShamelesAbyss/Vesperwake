@@ -146,6 +146,7 @@ if [[ $mode == flight ]]; then
   step reopen nightReliquaryReturn NIGHT_RELIQUARY_RETURN_PASS
   step roost nightNightjar NIGHTJAR_FLIGHT_PASS
   grep -Fq 'CLOUDBREAK_JNI_PASS seed=21 foot=-64,-16 ledge=-65,-20 cold=1' roost.log
+  grep -Fq 'KESTREL_JNI_PASS seed=21 natural=west built=east cold=2 fold=2 redeploy=2' roost.log
   grep -Fq 'SWOOP_JNI_PASS seed=21 stone=1 timber=1 warning=7 recovery=9 replay=0 cold=2' roost.log
   grep -Fq 'KILNWING_JNI_PASS seed=21 lumen=1 stone=4 foot=37,-3 ledge=38,-6 cold=2' roost.log
   size 540x1200 216
@@ -286,6 +287,7 @@ if [[ $mode == classic ]]; then
   grep -Fq 'BRINEGLASS_JNI_PASS seed=51 bank=384,8 cast=919 late=1129 deep=1189 moss=1 lumen=2 copper=2 stale=0 cold=2' thumbs.log
   grep -Fq 'NIGHTJAR_JNI_PASS seed=21 held=1 glide=1 reopen=1 steer=west fold=1 landing=1' thumbs.log
   grep -Fq 'CLOUDBREAK_JNI_PASS seed=21 foot=-64,-16 ledge=-65,-20 cold=1' thumbs.log
+  grep -Fq 'KESTREL_JNI_PASS seed=21 natural=west built=east cold=2 fold=2 redeploy=2' thumbs.log
   grep -Fq 'SWOOP_JNI_PASS seed=21 stone=1 timber=1 warning=7 recovery=9 replay=0 cold=2' thumbs.log
   grep -Fq 'KILNWING_JNI_PASS seed=21 lumen=1 stone=4 foot=37,-3 ledge=38,-6 cold=2' thumbs.log
   grep -Fq 'HORIZON_JNI_PASS seed=541 landing=' thumbs.log
