@@ -6,7 +6,7 @@ import kotlin.math.*
 
 /** A read-only overlay on the current native pose. No simulated hits or anchors. */
 internal fun aureliaField(b:LumenQuadBatch,road:WaterRoad,input:MobileIntent,x:Float,y:Float,
-    u:Float,playerX:Double,playerY:Double,tick:Long,attacking:Boolean) {
+    u:Float,playerX:Double,playerY:Double,tick:Long,attacking:Boolean,chainDrawn:Boolean=false) {
     val s=road.scenery ?: return
     if(!b.canFitScene(172))return
     val gold=0xffffcd77.toInt()
@@ -72,7 +72,7 @@ internal fun aureliaField(b:LumenQuadBatch,road:WaterRoad,input:MobileIntent,x:F
     if(s.hooked){
         val dx=(s.hookX+.5-playerX).toFloat()*u
         val dy=(s.hookY+.5-playerY).toFloat()*u
-        if(!Mooring.draw(b,s.cord,s.hookX,s.hookY,x,y,dx,dy,u)){
+        if(!chainDrawn && !Mooring.draw(b,s.cord,s.hookX,s.hookY,x,y,dx,dy,u)){
             val segments=(hypot(dx,dy)*5/u).roundToInt().coerceIn(1,64)
             for(i in 1..segments){
                 val t=i.toFloat()/segments

@@ -1,5 +1,10 @@
 # Changelog
 
+## In development · [Highline 0.0.60](release/v0.0.60.md)
+
+- Read a grapple through the Hero’s hands, heels and knees. Twelve poses follow the actual length, slack and tension on the line.
+- Keep a continuous chain from anchor to glove as you swing, reel or lower yourself. Existing grapple inputs are unchanged.
+
 ## In development · [Sporelight 0.0.59](release/v0.0.59.md)
 
 - Light wild cave trees before the first axe cut. Prune their luminous shelves for moss and Lumen or keep the wood.

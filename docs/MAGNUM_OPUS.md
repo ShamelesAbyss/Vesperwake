@@ -1,5 +1,11 @@
 # Magnum Opus · field journal
 
+## 28 December · The last link
+
+A short rope showed a gap near the first coil. The new wire joins the actual solver points, with a ferrule on each one. The last four ease into the correct glove. [Highline](../release/v0.0.60.md) fits twelve poses into the spare cells around the fourth row of the sheet. The [study](horizon/highline.png) uses a paid pair of earth anchors on Tiny 142. The desktop replay checked the joint between every link at three display scales.
+
+Sporelight passed 761 ordinary Rust tests, 15 extended tests and 22 interface tests. [Whalefall](https://github.com/ShamelesAbyss/Vesperwake/pull/260) is qualifying again after a second compact flight missed the descent samples. The Android journey now wakes on the first live Glide and verifies a grounded landing before any new attempt. The Gear and Craft checks require distinct, settled images.
+
 ## 28 December · The two caps beside the whale
 
 The [Android 15 Whalefall run](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52325241336) showed two pink crowns to the west. They were actual Bellcaps. Their new brackets open when you light the root. Spend the Lumen you freed at the eye, then choose timber or a living shoot. [Sporelight](../release/v0.0.59.md) follows [Fordlight](../release/v0.0.57.md) and [Shorthaft](../release/v0.0.58.md) on [its own branch](https://github.com/ShamelesAbyss/Vesperwake/tree/astra/magnum-opus-sporelight).

@@ -86,6 +86,17 @@ internal fun RootsPanel.outfit(b:LumenQuadBatch,x:Float,y:Float,u:Float,left:Boo
         val d=y+scale*(t+bob+grip)
         b.rect(a,d,a+w*scale,d+h*scale,c,LumenQuadBatch.FLAG_CRITICAL)
     }
+    if(pose.highline && worn!=0) {
+        // The lantern swings outside the rear knee and quiver. Reuse the
+        // fitted cage from this exact cel so dyes and facing stay intact.
+        val l=(TrailSheet.left(pose)+pose.lampX)*TrailSheet.U
+        val r=l+6*TrailSheet.U
+        val t=(TrailSheet.top(pose)+pose.lampY)*TrailSheet.V
+        val a=x+scale*(if(left)10-pose.lampX else pose.lampX-16)
+        val d=y+scale*(pose.lampY-24)
+        b.textured(a,d,a+6*scale,d+9*scale,if(left)r else l,t,if(left)l else r,t+9*TrailSheet.V,
+            -1,LumenQuadBatch.TEX_SURVEYOR or LumenQuadBatch.FLAG_CRITICAL)
+    }
     if(useArt) ArsenalArt.draw(b,this,x,y+(bob+grip)*scale,scale,left,wild,animate,
         if(pose==TrailPose.NORMAL || pose.alive || pose.spear || pose==TrailPose.LUNGE || pose==TrailPose.COIL) fieldRecovery else 0,pose.handX,
         // The horizontal Reed shaft sits three pixels above its pivot.
@@ -107,7 +118,7 @@ internal inline fun kitBlocks(worn:Int,busy:Boolean,foundry:Boolean=false,
     val dusk=0xff534369.toInt()
     val jewel=0xff59cfbf.toInt()
     kitWear(worn,pose) { l,t,w,h,c -> block(l,t+pose.chest-grip,w,h,c) }
-    if(pose.rope && worn.hasKit(6)) {
+    if(pose.rope && !pose.highline && worn.hasKit(6)) {
         block(-19,-5,10,12,ink)
         block(-18,-4,8,9,brass)
         block(-16,-2,4,5,ash)
@@ -150,12 +161,19 @@ internal inline fun kitBlocks(worn:Int,busy:Boolean,foundry:Boolean=false,
                 -22
             }
             worn.hasKit(1) || worn.hasKit(15) || worn.hasKit(16) -> {
+                if(pose.highline)block(-20,-24,4,36,ink)
                 block(-19,-24,2,36,ash)
+                if(pose.highline)block(-18,-23,1,34,brass)
                 block(-19,-9,2,5,brass)
                 if(worn.hasKit(16)) {
                     block(-24,-26,13,8,ink); block(-23,-25,11,5,brass);block(-20,-25,5,5,ash)
                 } else {
-                    block(-21,-28,6,7,jewel);block(-19,-32,2,9,silver)
+                    block(-21,-28,6,7,jewel)
+                    if(pose.highline) {
+                        block(-20,-30,4,8,jewel)
+                        block(-20,-22,4,2,brass)
+                    }
+                    block(-19,-32,2,9,silver)
                     if(worn.hasKit(15)) {block(-25,-27,5,3,brass);block(-26,-29,3,9,silver)}
                 }
                 -19
@@ -172,7 +190,20 @@ internal inline fun kitBlocks(worn:Int,busy:Boolean,foundry:Boolean=false,
             }
             else -> 0
         }
-        if(mount!=0 && pose.spell) {
+        if(pose.highline && worn.hasKit(6)) {
+            // The winch takes both hands. Hang the boss outside the
+            // stowed haft, high enough for the lamp to swing underneath.
+            block(-23,-5,17,3,ink)
+            block(-22,-4,15,1,brass)
+            block(-28,-8,11,10,ink)
+            block(-26,-10,7,14,ink)
+            block(-27,-7,9,8,brass)
+            block(-25,-9,5,12,brass)
+            block(-26,-6,7,6,dusk)
+            block(-24,-6,3,6,jewel)
+            block(-25,-4,5,2,ash)
+            block(-23,-4,2,2,silver)
+        } else if(mount!=0 && (pose.spell || pose.highline)) {
             // Keep the swinging lamp visible below a narrow shoulder sling.
             block(mount,-5,-mount-8,3,ink)
             block(mount,-4,-mount-8,1,ash)
@@ -366,9 +397,10 @@ internal inline fun kitWear(worn:Int,pose:TrailPose,block:(Int,Int,Int,Int,Int)-
     val dusk=0xff534369.toInt()
     val jewel=0xff59cfbf.toInt()
     if(worn.hasKit(21)){
+        val tail=if(pose.highline)-27 else -23
         for(i in 0..3){
-            block(-23+i*3,-18+i*6,5,10,if(i%2==0)silver else jewel)
-            block(-23+i*3,-8+i*6,5,2,dusk)
+            block(tail+i*3,-18+i*6,5,10,if(i%2==0)silver else jewel)
+            block(tail+i*3,-8+i*6,5,2,dusk)
         }
     }
     if(worn.hasKit(7)){

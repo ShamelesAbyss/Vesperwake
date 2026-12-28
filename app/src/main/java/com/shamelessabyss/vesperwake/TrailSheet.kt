@@ -214,7 +214,27 @@ internal enum class TrailPose(
     SHORT_2(142, 4,7,7, 4,25,43,44, 1,30, ArcCut(12,39,27,39, -1,6,33,14,21, 14,28)),
     SHORT_3(143, 0,5,5, 5,25,44,44, 2,31, ArcCut(10,38,24,39, -6,4,33,11,17, 9,27)),
     SHORT_4(144, -4,2,2, 6,23,44,41, 4,34, ArcCut(10,38,22,34, -8,1,30,17,15, 8,29)),
-    SHORT_5(145, -1,0,1, 8,22,44,44, 3,26, ArcCut(12,37,24,36, -3,-2,25,23,19, 15,30));
+    SHORT_5(145, -1,0,1, 8,22,44,44, 3,26, ArcCut(12,37,24,36, -3,-2,25,23,19, 15,30)),
+
+    // The two gloves trade the high ring. As the elbow drives down the
+    // near leg extends and the other heel folds up behind the belt.
+    HIGH_REACH_0(146, -4,-1,-1, 10,22,43,36, 6,30, ArcCut(15,34,25,29, 0,-19,14,24,26, 24,17)),
+    HIGH_PULL_0(147, -2,2,2, 7,22,37,42, 5,28, ArcCut(12,35,23,33, 1,-11,20,17,26, 24,22)),
+    HIGH_REACH_1(148, -5,-1,-1, 12,20,36,43, 8,27, ArcCut(20,28,21,35, -1,-20,13,14,25, 24,16)),
+    HIGH_PULL_1(149, -3,3,3, 9,22,42,37, 6,31, ArcCut(14,36,26,31, 0,-10,21,20,25, 25,23)),
+
+    // Free hang, then a hard tuck. The legs travel ahead of the hips
+    // while the loose end of the scarf and the lantern trail behind.
+    HIGH_SWING_0(150, -4,0,0, 10,22,43,38, 6,31, ArcCut(14,35,24,32, -1,-17,15,26,25, 24,17)),
+    HIGH_SWING_1(151, -3,1,1, 13,24,42,40, 7,32, ArcCut(16,34,26,34, 0,-15,16,23,26, 24,19)),
+    HIGH_TUCK_0(152, -4,2,1, 11,23,39,33, 4,28, ArcCut(17,33,26,27, 1,-16,17,17,26, 25,18)),
+    HIGH_TUCK_1(153, -6,3,1, 14,25,36,31, 3,25, ArcCut(20,29,26,25, 1,-14,19,12,26, 25,19)),
+
+    // Gather the loose bight or set both heels against the pull.
+    HIGH_COIL_0(154, -3,1,1, 9,20,42,40, 6,29, ArcCut(13,35,24,32, 0,-13,18,24,26, 25,21)),
+    HIGH_COIL_1(155, -4,2,2, 8,22,41,39, 5,30, ArcCut(12,36,25,32, -1,-10,21,26,25, 24,22)),
+    HIGH_BRACE_0(156, -3,2,3, 7,24,44,44, 6,33, ArcCut(12,38,23,37, 1,-15,17,23,27, 25,19)),
+    HIGH_BRACE_1(157, -5,4,5, 5,25,44,44, 4,32, ArcCut(10,40,21,38, 1,-12,20,19,27, 25,22));
 
     val archery get()=slot in 66..83
     val recoil get()=if(archery)(slot-66)%6 else -1
@@ -222,7 +242,12 @@ internal enum class TrailPose(
 
     val working get()=slot in 54..65
     val toolStep get()=if(slot in 54..59)slot-54 else -1
-    val rope get()=slot in 3..5
+    val highline get()=slot in 146..157
+    val lineStep get()=if(highline)slot-146 else -1
+    // Center of the upper eyelet, from the Hero origin before mirroring.
+    val lineX get()=11.5f+handX
+    val lineY get()=.5f+handY
+    val rope get()=slot in 3..5 || highline
     val spear get()=slot in 48..53
     val combat get()=slot in 6..11 || spear || archery || buckler || hurt || maul || spell || shorthaft
     val gait get()=slot in 18..41
@@ -238,7 +263,7 @@ internal enum class TrailPose(
     val shorthaft get()=slot in 140..145
     val shortStep get()=if(shorthaft)slot-140 else -1
     val landing get()=slot in 91..93
-    val airborne get()=slot in 42..47 || slot in 84..90 || this==WATER_RISE || this==WATER_FALL
+    val airborne get()=slot in 42..47 || slot in 84..90 || this==WATER_RISE || this==WATER_FALL || lineStep in 0..9
     // Oppose the near knee with a backswing. The two suspension frames
     // raise both soles without changing the simulated floor or collider.
     val suspension get()=this==RUN_5 || this==RUN_11
@@ -365,9 +390,9 @@ internal enum class TrailPose(
     }
 }
 
-/** Only the Vulkan upload grows. Preserve the first three rows, including
- * CRB1 and the maul shelf. Casts, wading and Shorthaft share row four.
- * Bake on the existing upload path, never in the frame loop. */
+/** Preserve the first three rows, including CRB1 and the maul shelf.
+ * Highline wraps around the occupied center of row four. Bake on the
+ * existing upload path, never in the frame loop. */
 internal object TrailSheet {
     const val MAUL_X=PrismaAtlas.SURVEYOR_WIDTH+1440
     const val WIDTH=MAUL_X+192
@@ -377,8 +402,12 @@ internal object TrailSheet {
     // Arcfall ends with two empty cells. Start the next pair of columns
     // on a fresh row so that every old row prefix stays byte identical.
     private fun cell(pose:TrailPose)=if(pose.slot<94)pose.slot else pose.slot+2
-    fun left(pose:TrailPose)=PrismaAtlas.SURVEYOR_WIDTH+2+
-        if(pose.slot>=116)(pose.slot-116)*36 else (cell(pose)/6)*72+(pose.slot%2)*36
+    fun left(pose:TrailPose)=when {
+        pose.lineStep>=9 -> 1814+(pose.lineStep-9)*36
+        pose.highline -> 2+pose.lineStep*36
+        pose.slot>=116 -> PrismaAtlas.SURVEYOR_WIDTH+2+(pose.slot-116)*36
+        else -> PrismaAtlas.SURVEYOR_WIDTH+2+(cell(pose)/6)*72+(pose.slot%2)*36
+    }
     fun top(pose:TrailPose)=2+if(pose.slot>=116)PrismaAtlas.SURVEYOR_HEIGHT else (cell(pose)%6/2)*52
 
     fun rgba(pixels:IntArray):ByteArray {
@@ -432,7 +461,7 @@ internal object TrailSheet {
             }
         }
         val y=p.chest
-        if(p.combat || p.alive || p.working) {
+        if(p.combat || p.alive || p.working || p.highline) {
             // Draw through the joints. The scarf, knee and shin move
             // independently. Ground contacts end on the original row 45.
             fun stroke(ax:Int,ay:Int,bx:Int,by:Int,art:Array<String>) {
@@ -457,7 +486,7 @@ internal object TrailSheet {
                 limb(13,28+y,arc.rearX,arc.rearY,"#hhchh#")
                 limb(arc.rearX,arc.rearY,p.heel,p.heelY-1,"#ddbd#")
                 stamp(arc.rearX-3,arc.rearY-1,rearKnee)
-                val twoHands=p.maul || p.shorthaft
+                val twoHands=p.maul || p.shorthaft || p.highline
                 val planted=p.buckler || p.hurt || twoHands || p.spell || p.wading
                 if(p.wading && p.heelY<44 && p.heel>p.toe)stamp(p.heel-3,p.heelY-4,raisedToe)
                 else stamp(p.heel-3,p.heelY-2,if(planted && p.heelY<44)pivot else boot)
@@ -466,6 +495,7 @@ internal object TrailSheet {
                 if(p==TrailPose.PARRY_CONTACT || p==TrailPose.PARRY_SWEEP ||
                     p==TrailPose.HURT_CATCH || p==TrailPose.HURT_RECOIL ||
                     p==TrailPose.MAUL_STRIKE || p==TrailPose.ANVIL_CRUSH || p==TrailPose.SHORT_1 ||
+                    p==TrailPose.HIGH_TUCK_0 || p==TrailPose.HIGH_TUCK_1 ||
                     p==TrailPose.CAST_0 || p==TrailPose.CAST_1 || p==TrailPose.CHANNEL_2)
                     stamp(0,25+y,flyaway)
                 if(p.wading) {
@@ -500,6 +530,28 @@ internal object TrailSheet {
                 stamp(0,arc.scarfY-1,ribbon)
                 patch(8,3,18,14,8+p.headX,3+p.headY)
                 patch(8,17,4,3,8+p.headX,17+p.headY)
+                if(p.highline) {
+                    val hx=27+p.handX
+                    val hy=24+p.handY
+                    val reverse=p.lineStep in 2..3
+                    // Cross the lower arm below the chin on the return
+                    // stroke. The high cuff always remains outside the face.
+                    val shoulder=if(reverse)15 else 20
+                    sleeve(if(reverse)20 else 12,20+y,17,23+y)
+                    sleeve(17,23+y,arc.backX,arc.backY)
+                    sleeve(shoulder,20+y,arc.elbowX,arc.elbowY)
+                    sleeve(arc.elbowX,arc.elbowY,hx,hy)
+                    // The moving line above this glove belongs to Mooring.
+                    // Only the short tail through the ratchet lives here.
+                    limb(hx,hy,arc.backX,arc.backY,"#wg#")
+                    limb(arc.backX,arc.backY,24,25+y,"#rg#")
+                    if(p.lineStep in 8..9)stamp(24,24+y,bight)
+                    stamp(21,23+y,ratchet)
+                    stamp(arc.backX-3,arc.backY-2,if(reverse)knuckle else gauntlet)
+                    stamp(hx-3,hy-3,if(reverse)farRing else nearRing)
+                    patch(3,29,6,9,p.lampX,p.lampY)
+                    return
+                }
                 if(twoHands) {
                     // Fold the far elbow around the second grip. The Reed
                     // uses a wider stance between the gloves than the maul.
@@ -740,6 +792,33 @@ internal object TrailSheet {
         ".....###########"
     )
     private val lining=arrayOf("#","l","c","h","#")
+    private val nearRing=arrayOf(
+        "..###..",
+        ".#gww#.",
+        "#rg#gg#",
+        "#bbsmr#",
+        "#bgwgr#",
+        ".#rrr#.",
+        "..###.."
+    )
+    private val farRing=arrayOf(
+        "..###..",
+        ".#wwg#.",
+        "#gg#gr#",
+        "#rmsbb#",
+        "#rgwg#.",
+        ".#rr#..",
+        "..##..."
+    )
+    private val bight=arrayOf(
+        "..####.",
+        ".#wggg#",
+        ".#g##g#",
+        ".#g##r#",
+        ".#g##r#",
+        ".#grrr#",
+        "..####."
+    )
     private val ribbon=arrayOf(
         "..###",
         "#llcc#",
