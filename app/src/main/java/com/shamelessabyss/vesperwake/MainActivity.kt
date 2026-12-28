@@ -5930,7 +5930,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     homeMark=p.wildScene?.focusMark ?: 0,young=p.wildScene?.focusYoung==true)
                 p.leviathan?.background(vkBgBatch,mx,my,cx,cy,u,p.x,p.clockTicks,canAnimateField && !weatherMotionReduced)
                 p.wildScene?.draw(vkBgBatch,mx,my,cx,cy,u,canAnimateField && !weatherMotionReduced)
-                if(sceneMatchesRaster) p.road?.chandelier?.let { cap ->
+                if(sceneMatchesRaster) p.road?.chandelier?.takeIf { it.stage==0 }?.let { cap ->
                     val beforeCap=vkBgBatch.count
                     cap.draw(vkBgBatch,mx,my,cx,cy,u,canAnimateField && !weatherMotionReduced)
                     if(BuildConfig.DEBUG && vkBgBatch.count>beforeCap)chandelierStage=cap.stage
@@ -6148,6 +6148,13 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     if(x<-u || y<-u || x>width+u || y>height+u) continue
                     vkFgBatch.rect(x-u*0.04f,y-u*0.8f,x+u*0.04f,y,0xffcbb8e6.toInt())
                     vkFgBatch.rect(x,y-u*0.8f,x+u*0.38f,y-u*0.48f,if(p.route?.mark==pin) 0xffffd880.toInt() else 0xff9ecae1.toInt())
+                }
+                // Draw lit caps after the fog and before the Hero. Dark
+                // colonies still belong to the distant cave wall.
+                if(sceneMatchesRaster)p.road?.chandelier?.takeIf { it.stage>0 }?.let { cap ->
+                    val beforeCap=vkFgBatch.count
+                    cap.draw(vkFgBatch,mx,my,cx,cy,u,canAnimateField && !weatherMotionReduced)
+                    if(BuildConfig.DEBUG && vkFgBatch.count>beforeCap)chandelierStage=cap.stage
                 }
                 p.vault?.art?.draw(vkFgBatch,cx,cy,mx,my,u,p.clockTicks,canAnimateField && !weatherMotionReduced)
                 vkFgBatch.holdForLater(LumenQuadBatch.CURSOR_RESERVE)

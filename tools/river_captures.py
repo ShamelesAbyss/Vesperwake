@@ -83,6 +83,8 @@ def collect(archive, root, mode):
                 prefix = f"files/journey/{route}"
                 if picked.get(prefix+".tsv", b"").count(b"manual save verified") != 1:
                     raise ValueError(f"Missing manual save for {route}")
+                if route=="reliquary" and b"CHN1_VISIBLE rect=" not in picked[prefix+".tsv"]:
+                    raise ValueError("Missing the lit crystal pixel measurement")
                 if route=="reliquary" and b"CHN1_DRAW_PASS seed=142 floor=76 stage=1 lumen=4 " not in picked[prefix+".tsv"]:
                     raise ValueError("Missing the live lamp-lit cave at the foot of the lift")
                 for stage in stages:
