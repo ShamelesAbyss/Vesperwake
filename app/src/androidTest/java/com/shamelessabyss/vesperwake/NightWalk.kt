@@ -828,7 +828,8 @@ internal class NightWalk(
                         abs(p.x+8.5)<.03 && abs(p.y+.72-44)<.08
                 }
                 shot("whalefall")
-                return "WHL1_DRAW_PASS seed=142 skull=-10,44 lamp=-8,43 stage=2"
+                val low=LowstepFieldJourney.verify(test,activity,field,drawn,folder,stamp) { log(it) }
+                return "$low\nWHL1_DRAW_PASS seed=142 skull=-10,44 lamp=-8,43 stage=2"
             }
             if(!bow) {
                 val first=checkNotNull(drawn.get()).tick

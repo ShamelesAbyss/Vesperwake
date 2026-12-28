@@ -1,5 +1,9 @@
 # Changelog
 
+## In development · [Tallow 0.0.71](release/v0.0.71.md)
+
+- Added a six-pose lantern gesture to ordinary cave rests. The raised grip clears the visor and yields to live controls. The existing Hero texture and the world lighting rules stay the same.
+
 ## In development · [Overtones 0.0.70](release/v0.0.70.md)
 
 - Light the cut sockets in a dry Chandelier pit to recover copper from the opposite wall.

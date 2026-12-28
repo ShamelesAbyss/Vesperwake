@@ -254,7 +254,7 @@ internal object TrailPoseChecks {
 
     private fun jointedGear() {
         val poses=TrailPose.entries.filter { it.arc!=null }
-        check(poses.map { it.slot }==(84..215).toList())
+        check(poses.map { it.slot }==(84..221).toList())
         val guard=poses.filter { it.buckler }
         val hurt=poses.filter { it.hurt }
         check(guard.map { it.slot }==(94..99).toList())
@@ -308,7 +308,7 @@ internal object TrailPoseChecks {
             for(left in listOf(false,true)) {
                 b.clear()
                 check(!kneepads.outfit(b,16f,24f,32f,left,0,false,pose=p))
-                check(b.count==(if(p.highline || p.recurve)3 else if(p.lowstep || p.tidehand)4 else 2) && b.dropped==0)
+                check(b.count==(if(p.highline || p.recurve || p.tallow)3 else if(p.lowstep || p.tidehand)4 else 2) && b.dropped==0)
                 for(i in 0..1) {
                     val kneeX=if(i==0)arc.rearX else arc.leadX
                     val kneeY=if(i==0)arc.rearY else arc.leadY
@@ -802,7 +802,32 @@ internal object TrailPoseChecks {
         }
     }
 
+    private fun tallow() {
+        val hero=page()
+        val rest=TrailPose.REST
+        val cels=TrailPose.entries.filter { it.tallow }
+        check(cels.map { it.slot }==(216..221).toList())
+        check((0..359).map { Tallow.layer(rest,it,hero,true) }.filter { it.tallow }.distinct()==cels)
+        check(cels.all { it.alive && !it.combat && it.heelY==44 && it.toeY==44 })
+        check(Tallow.age(359,1,true,true)==0 && Tallow.age(73,0,true,true)==73)
+        check(Tallow.age(73,2,true,true)==75 && Tallow.age(73,2,false,true)==0)
+        for(gap in listOf(-1L,13L,Long.MAX_VALUE)) check(Tallow.age(73,gap,true,true)==0)
+        check(Tallow.age(73,1,true,false)== -1)
+        val intent=com.shamelessabyss.vesperwake.core.MobileIntent()
+        check(Tallow.quiet(intent))
+        for(c in listOf(intent.copy(moveHeld=true),intent.copy(aimActive=true),intent.copy(moveAxis=.01),
+            intent.copy(aimHeld=true),intent.copy(mineRequested=true),intent.copy(locked=true)))check(!Tallow.quiet(c))
+        for(age in -1..360) {
+            for(other in TrailPose.entries) if(other.slot !in 12..17)check(Tallow.layer(other,age,hero,true)==other)
+            check(Tallow.layer(rest,age,hero,false)==rest)
+            for(s in listOf(page(alive=false),page(low=true),page(guarding=1),page(riding=true),null))
+                check(Tallow.layer(rest,age,s,true)==rest)
+            check(Tallow.layer(rest,age,hero,true).tallow==(age in 48..128))
+        }
+    }
+
     fun verify() {
+        tallow()
         jointedGear()
         casting()
         wading()
@@ -903,6 +928,11 @@ internal object TrailPoseChecks {
                 check(f[0]==0f && f[1]==0f && f[2]==32f && f[3]==48f)
                 val cell=if(pose.slot>=94)96+pose.slot-94 else pose.slot
                 val x=when(pose.slot) {
+                    216 -> 1406
+                    217 -> 1442
+                    218 -> 1694
+                    219 -> 1730
+                    220,221 -> 1922
                     in 208..215 -> 1634+(pose.slot-208)*36
                     in 196..207 -> 1202+(pose.slot-196)*36
                     in 184..195 -> 2+(pose.slot-184)*36
@@ -915,12 +945,14 @@ internal object TrailPoseChecks {
                     else -> 326+cell/6*72+cell%2*36
                 }
                 val y=when {
+                    pose.slot in 216..219 -> 106
+                    pose.slot==220 -> 158
                     pose.slot>=184 -> 262
                     pose.slot>=158 -> 210
                     pose.slot>=116 -> 158
                     else -> 2+cell%6/2*52
                 }
-                val limit=if(pose.highline || pose.lowstep || pose.recurve)TrailSheet.WIDTH else TrailSheet.MAUL_X
+                val limit=if(pose.highline || pose.lowstep || pose.recurve || pose.tallow)TrailSheet.WIDTH else TrailSheet.MAUL_X
                 check(x>=2 && x+34<=limit && y+50<=TrailSheet.HEIGHT)
                 check((f[4]*TrailSheet.WIDTH).roundToInt()==(if(left)x+32 else x))
                 check((f[6]*TrailSheet.WIDTH).roundToInt()==(if(left)x else x+32))
@@ -929,7 +961,7 @@ internal object TrailPoseChecks {
                 check(s.outfit(b,16f,24f,32f,left,22,false,pose=pose)==armed)
                 peak=maxOf(peak,b.count)
                 check(b.dropped==0 && b.count<=64)
-                if(pose.highline || pose.lowstep || pose.tidehand || pose.recurve) {
+                if(pose.highline || pose.lowstep || pose.tidehand || pose.recurve || pose.tallow) {
                     // The swinging lamp belongs outside the gear. Its
                     // duplicate crop may never sample the neighboring cell.
                     val at=(b.count-if(pose.lowstep || pose.tidehand)2 else 1)*16
@@ -1005,7 +1037,7 @@ internal object TrailPoseChecks {
                 b.clear()
                 b.artReady=foundry
                 check(page(worn=item(1)).outfit(b,16f,24f,32f,left,22,false,pose=p))
-                return b.floats[(b.count-1)*16]
+                return b.floats[(b.count-if(p.tallow)2 else 1)*16]
             }
             val neutral=spear(TrailPose.REST)
             for(p in TrailPose.entries.filter{it.alive || it.spear}) {
@@ -1015,7 +1047,7 @@ internal object TrailPoseChecks {
         val source=IntArray(324*156) { i -> if(i%324>=216 && i/324>=104)
             BlightSheet.pixels[(i/324-104)*108+i%324-216] else 0xffad4381.toInt()+i }
         verifySheet(source)
-        println("TRAIL_POSES_PASS 48 actions, 36 stride poses, 10 jump and landing poses, 12 guard and hurt poses, 10 maul poses, 12 spell poses, 12 water poses, 6 close counters, 12 highline poses, 8 wire poses, 6 twin poses, 12 low poses, 12 fishing poses, 12 pivots, 8 throws and catches, 24 original frames, CRB1 bytes, mirror, two gear paths, reduced motion, peak $peak/64")
+        println("TRAIL_POSES_PASS 48 actions, 36 stride poses, 10 jump and landing poses, 12 guard and hurt poses, 10 maul poses, 12 spell poses, 12 water poses, 6 close counters, 12 highline poses, 8 wire poses, 6 twin poses, 12 low poses, 12 fishing poses, 12 pivots, 8 throws and catches, 6 lamp poses, 24 original frames, CRB1 bytes, mirror, two gear paths, reduced motion, peak $peak/64")
     }
 
     // Invoked with both synthetic pigments and the fitted production page.
@@ -1034,7 +1066,8 @@ internal object TrailPoseChecks {
                 val rod=x in 432 until 1200 && (x-432)%64 in 2..61
                 val pivot=x in 1200 until 1632 && (x-1200)%36 in 2..33
                 val recurve=x in 1632 until 1920 && (x-1632)%36 in 2..33
-                if(y !in 262..309 || !hero && !rod && !pivot && !recurve)check(color==0) { "Sixth row gutter at $x, $y" }
+                val lift=x in 1922..1953
+                if(y !in 262..309 || !hero && !rod && !pivot && !recurve && !lift)check(color==0) { "Sixth row gutter at $x, $y" }
             } else if(y>=208) {
                 val hero=x<288 && x%36 in 2..33
                 val blade=x in 288 until 800 && (x-288)%64 in 2..61
@@ -1046,7 +1079,7 @@ internal object TrailPoseChecks {
                     check(color==0) { "Shelf gutter at $x, $y" }
             } else if(y>=156) {
                 val hero=y in 158..205 && (x<1404 && x%36 in 2..33 ||
-                    x in 1812 until 1920 && (x-1812)%36 in 2..33)
+                    x in 1812 until 1920 && (x-1812)%36 in 2..33 || x in 1922..1953)
                 val reed=x in 1404 until 1812 && (x-1404)%68 in 2..65 && y in 158..197
                 if(!hero && !reed) check(color==0)
             } else if(x<324) check(color==source[y*324+x])
@@ -1055,8 +1088,7 @@ internal object TrailPoseChecks {
                 val step=y/52*4+col/48
                 if(step>=10 || col%48 !in 2..45 || y%52 !in 2..49)check(color==0)
                 else if(color!=0)maulPixels[step]++
-            } else if(x%36 !in 2..33 || y%52 !in 2..49 ||
-                y>=104 && (x in 1404..1475 || x>=1692)) check(color==0)
+            } else if(x%36 !in 2..33 || y%52 !in 2..49) check(color==0)
             for(channel in 0..3) check(rgba[i*4+channel]==(color ushr (((2-channel) and 3)*8)).toByte())
         }
         check(maulPixels.all { it>0 })

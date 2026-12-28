@@ -324,7 +324,18 @@ internal enum class TrailPose(
     RECURVE_4(212,  1, 3,3,  7,24,44,44, 3,33, ArcCut(12,38,25,37,  0,  2,29,22,21)),
     RECURVE_5(213, -2, 1,1,  7,24,44,44, 5,32, ArcCut(11,37,24,36,  1, -6,24,26,24)),
     RECURVE_6(214, -5, 0,1,  6,24,44,41, 6,29, ArcCut(10,37,22,34,  1,-12,21,14,26)),
-    RECURVE_7(215, -3, 2,3,  7,23,44,44, 4,31, ArcCut(11,38,23,37,  0, -6,26,19,24));
+    RECURVE_7(215, -3, 2,3,  7,23,44,44, 4,31, ArcCut(11,38,23,37,  0, -6,26,19,24)),
+
+    // The far wrist lifts first. Plant both feet while leaning out over
+    // the near boot. The flame clears the scarf at full extension.
+    TALLOW_0(216,-2, 2,2, 11,21,44,44, 3,31, ArcCut(13,37,21,37, 1,-1,26,21,21)),
+    TALLOW_1(217,-2, 3,3, 11,21,44,44, 1,27, ArcCut(14,38,22,38, 1,-1,27,18,22)),
+    TALLOW_2(218,-2, 1,1, 11,21,44,44, 0,22, ArcCut(14,36,23,36, 1,-1,26,14,23)),
+    TALLOW_3(219,-3,-1,0, 11,21,44,44, 0,17, ArcCut(13,36,22,36, 0,-1,25,19,23)),
+    TALLOW_4(220,-3,-2,-1,11,21,44,44, 0,13, ArcCut(12,35,22,36, 0,-2,24,22,22)),
+    TALLOW_5(221,-2,-1,0, 11,21,44,44, 0,14, ArcCut(13,36,22,36, 1,-1,25,23,23));
+
+    val tallow get()=slot in 216..221
 
     val archery get()=slot in 66..83
     val recoil get()=if(archery)(slot-66)%6 else -1
@@ -385,7 +396,7 @@ internal enum class TrailPose(
         STEP_3,STEP_9,RUN_4,RUN_8,INHALE,RELEASE,PLUNGE -> -1
         else -> 0
     }
-    val alive get()=slot in 12..47 || arcfall || wading || pivot
+    val alive get()=slot in 12..47 || arcfall || wading || pivot || tallow
     val dodge get()=slot in 6..8
     fun facesLeft(facing:Boolean,field:LeviathanScene?)=if(!dodge) facing else when(field?.evadeDirection) {
         -1 -> true
@@ -505,6 +516,10 @@ internal object TrailSheet {
     // on a fresh row so that every old row prefix stays byte identical.
     private fun cell(pose:TrailPose)=if(pose.slot<94)pose.slot else pose.slot+2
     fun left(pose:TrailPose)=when {
+        // Fill the six vacant cells. Keep every existing UV and page size.
+        pose.slot in 216..217 -> 1406+(pose.slot-216)*36
+        pose.slot in 218..219 -> 1694+(pose.slot-218)*36
+        pose.tallow -> 1922
         pose.recurve -> 1634+pose.recurveStep*36
         pose.pivot -> 1202+pose.pivotStep*36
         pose.tidehand -> 2+pose.tideStep*36
@@ -517,7 +532,9 @@ internal object TrailSheet {
         else -> PrismaAtlas.SURVEYOR_WIDTH+2+(cell(pose)/6)*72+(pose.slot%2)*36
     }
     fun top(pose:TrailPose)=2+when {
-        pose.tidehand || pose.pivot || pose.recurve -> PrismaAtlas.SURVEYOR_HEIGHT+104
+        pose.slot in 216..219 -> 104
+        pose==TrailPose.TALLOW_4 -> 156
+        pose.tallow || pose.tidehand || pose.pivot || pose.recurve -> PrismaAtlas.SURVEYOR_HEIGHT+104
         pose.silk || pose.crosscut || pose.lowstep -> PrismaAtlas.SURVEYOR_HEIGHT+52
         pose.slot>=116 -> PrismaAtlas.SURVEYOR_HEIGHT
         else -> (cell(pose)%6/2)*52
@@ -638,7 +655,7 @@ internal object TrailSheet {
                     // Free the off hand by hooking the lamp to the belt.
                     limb(11,27+y,p.lampX+3,p.lampY,"#bg#")
                 } else {
-                    val backArm=if(p.lampY<24) 19+y else 23+y
+                    val backArm=if(p.tallow)minOf(26+y,p.lampY+3) else if(p.lampY<24) 19+y else 23+y
                     sleeve(12,20+y,7,backArm)
                     sleeve(7,backArm,p.lampX+3,p.lampY-1)
                 }
@@ -785,7 +802,7 @@ internal object TrailSheet {
                     0,1 -> stamp(25+p.handX,20+p.handY,castPalm)
                     2,3 -> stamp(25+p.handX,21+p.handY,castCurl)
                     4 -> stamp(25+p.handX,22+p.handY,openPalm)
-                    else -> stamp((if(p.silk || p.pivot)24 else 25)+p.handX,22+p.handY,knuckle)
+                    else -> stamp((if(p.silk || p.pivot || p.tallow)24 else 25)+p.handX,22+p.handY,knuckle)
                 }
                 if(!twoHands)stamp(p.lampX,p.lampY-3,wrist)
                 patch(3,29,6,9,p.lampX,p.lampY)

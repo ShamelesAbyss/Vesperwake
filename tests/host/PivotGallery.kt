@@ -205,17 +205,8 @@ private class Paper(val width:Int,val height:Int) {
     }
 }
 
-// Reuse the same two field outfits, rasterizer and mirror checks for
-// additional grounded cels. The optional probe reads finished pixels
-// in unmirrored 32x48 body coordinates, with gear already applied.
-internal fun trailGallery(output:File, name:String, poses:List<TrailPose>, captions:List<String>,
-                          west:String, shield:Boolean=false,
-                          probe:((TrailPose,IntArray,(Int,Int)->Int)->Unit)?=null) {
-    check(poses.size==4*captions.size)
-    ImageIO.setUseCache(false)
-    peak=0
-    val body=atlas("01223030")
-    val kit=atlas("20110111")
+private fun verifyMirrors(body:IntArray,poses:List<TrailPose>,
+                          probe:((TrailPose,IntArray,(Int,Int)->Int)->Unit)?):Int {
     val outfits=listOf(0,item(7),item(8) or item(9),item(10) or item(22),
         item(21) or item(11),item(6) or item(24),item(25) or item(6) or item(21),
         item(7) or item(22) or item(9) or item(10) or item(25) or item(5) or item(21))
@@ -229,6 +220,21 @@ internal fun trailGallery(output:File, name:String, poses:List<TrailPose>, capti
         probe?.invoke(p,body) { x,y -> east[(floorY-46+y)*W+W/2-16+x] }
         ++mirrors
     }
+    return mirrors
+}
+
+// Reuse the same two field outfits, rasterizer and mirror checks for
+// additional grounded cels. The optional probe reads finished pixels
+// in unmirrored 32x48 body coordinates, with gear already applied.
+internal fun trailGallery(output:File, name:String, poses:List<TrailPose>, captions:List<String>,
+                          west:String, shield:Boolean=false,
+                          probe:((TrailPose,IntArray,(Int,Int)->Int)->Unit)?=null) {
+    check(poses.size==4*captions.size)
+    ImageIO.setUseCache(false)
+    peak=0
+    val body=atlas("01223030")
+    val kit=atlas("20110111")
+    val mirrors=verifyMirrors(body,poses,probe)
 
     val plate=Paper(W*4,22+captions.size*(H*2+14)+14)
     plate.text(10,8,"VESPERWAKE",0xffedca)
@@ -300,5 +306,120 @@ internal object CorollaGallery {
         plate.text(10,plate.height-9,"MOTION STUDY    DIRECT CONTACT TO OPEN FLOWER",0xb1efdd)
         check(ImageIO.write(plate.png(3),"png",File(args.single())))
         println("COROLLA_GALLERY_PASS protected samples="+protected)
+    }
+}
+
+/** Run TallowGallery with the destination PNG. The cavern is static proof
+ * scenery. The Surveyor, tools, armor and lamp are the actual game quads. */
+internal object TallowGallery {
+    private const val cell=80
+    private const val crop=(W-cell)/2
+
+    // A continuous cutaway so the stance and rising light can be compared
+    // along a single baseline. Keep the center of each cel free of detail.
+    private fun Paper.cavern(top:Int,warm:Boolean) {
+        val shadow=if(warm)0x2d2039 else 0x142038
+        val mist=if(warm)0xcf7974 else 0x66b5b5
+        val rock=if(warm)0x513044 else 0x273752
+        val seam=if(warm)0xd67957 else 0x42a79e
+        val spark=if(warm)0xffd697 else 0x93efe0
+        val near=0x17162a
+        val random=kotlin.random.Random(if(warm)76 else 102)
+        for(y in 0 until floorY) {
+            val tint=(minOf(y,59)*239/59) shl 24
+            fill(0,top+y,width,1,over(shadow,mist or tint))
+        }
+        for(x in 0 until width) {
+            val d=abs(x%cell-cell/2)
+            val split=random.nextInt(3)
+            val far=abs((x+17)%32-16)
+            val tooth=abs((x+3)%13-6)
+            val cut=8+d*d/77+split
+            val wall=62-d*d/114-split
+            fill(x,top,1,cut+far*far/11,over(rock,mist or 0x34000000))
+            fill(x,top+wall-far*far/8,1,floorY-wall+far*far/8,over(rock,mist or 0x5a000000))
+            fill(x,top,1,cut+tooth,rock)
+            fill(x,top,1,cut-5+tooth*tooth/3,near)
+            fill(x,top+wall,1,floorY-wall,rock)
+            if(d>35)fill(x,top,1,floorY,rock)
+            if(d>32+split)fill(x,top+wall-10,1,floorY-wall+10,near)
+            if(tooth==6 && d<32) {
+                val drop=cut+random.nextInt(9,16)
+                fill(x,top+cut+5,1,drop-cut-5,over(rock,seam or 0x90000000.toInt()))
+                fill(x,top+drop,1,1,seam)
+            }
+            fill(x,top+floorY-3-split,1,H-floorY+3+split,near)
+            fill(x,top+floorY,1,1,if(x%17<2)rock else seam)
+            if(x%17>3)fill(x,top+floorY+1,1,split+1,rock)
+            if(x%17 in 7..10)fill(x,top+floorY+5,1,1,rock)
+        }
+        for(i in 1..5) {
+            val base=i*cell
+            for(offset in listOf(-6,0,6)) {
+                val height=if(offset==0)random.nextInt(15,24) else random.nextInt(6,13)
+                for(h in 0 until height) {
+                    val half=minOf(2,height-1-h)
+                    val x=base+offset+offset*h/18
+                    val y=top+floorY-1-h
+                    fill(x-half,y,half+1,1,if(h+4>=height)spark else seam)
+                    fill(x+1,y,half,1,over(rock,seam or 0x68000000))
+                }
+            }
+        }
+    }
+
+    @JvmStatic fun main(args:Array<String>) {
+        val poses=TrailPose.entries.filter { it.tallow }
+        check(poses.map { it.slot }==(216..221).toList())
+        ImageIO.setUseCache(false)
+        peak=0
+        val body=atlas("01223030")
+        val kit=atlas("20110111")
+        val mirrors=verifyMirrors(body,poses) { p,page,drawn ->
+            check(p.alive && !p.combat && p.heelY==44 && p.toeY==44)
+            val base=TrailSheet.top(p)*TrailSheet.WIDTH+TrailSheet.left(p)
+            var opaque=0
+            for(y in p.lampY..p.lampY+8)for(x in p.lampX..p.lampX+5) {
+                val ink=page[base+y*TrailSheet.WIDTH+x]
+                if(ink!=0) {
+                    check(drawn(x,y)==ink) { "$p lamp obscured at $x,$y" }
+                    opaque++
+                }
+            }
+            check(opaque>0)
+        }
+        val plate=Paper(cell*poses.size,34+2*(14+H)+14)
+        val captions=listOf("DIP","GATHER","LIFT","RAISE","LOOK","HOLD")
+        plate.text(10,8,"VESPERWAKE",0xffedca)
+        plate.text(64,8,"T A L L O W",0xffbd88)
+        plate.text(plate.width-54,8,"HOST RENDER",0xb1efdd)
+        plate.fill(0,20,plate.width,14,0x27223c)
+        for((i,caption) in captions.withIndex()) {
+            val x=i*cell+cell/2-caption.length*2-6
+            plate.text(x,24,"0"+(i+1),0xf5b789)
+            plate.text(x+12,24,caption,0xffedca)
+        }
+        val worn=item(7) or item(9) or item(10) or item(22) or item(13)
+        for(west in listOf(false,true)) {
+            val y=34+if(west)14+H else 0
+            plate.row(y,if(west)"WEST    WIRE SWORD AND ARMOR" else "EAST    PICK",west)
+            plate.cavern(y+14,west)
+            val seen=mutableListOf<IntArray>()
+            for((i,p) in poses.withIndex()) {
+                val art=if(west)sprite(kit,p,true,worn) else sprite(body,p,false,0)
+                check(seen.none { it.contentEquals(art) }) { "$p repeated frame" }
+                seen.add(art)
+                for(k in art.indices)if(art[k]!=0) {
+                    val dx=k%W-crop
+                    check(dx in 0 until cell) { "$p clipped at $dx" }
+                    val dst=(y+14+k/W)*plate.width+i*cell+dx
+                    plate.pixels[dst]=over(plate.pixels[dst],art[k])
+                }
+            }
+        }
+        plate.text(10,plate.height-9,"PRODUCTION HERO SHEET",0xb1efdd)
+        plate.text(plate.width-86,plate.height-9,"STATIC TEST CAVERN",0xffbd88)
+        check(ImageIO.write(plate.png(4),"png",File(args.single())))
+        println("TALLOW_HOST_PASS $mirrors mirror pairs, lamp visible, peak $peak/64 quads")
     }
 }

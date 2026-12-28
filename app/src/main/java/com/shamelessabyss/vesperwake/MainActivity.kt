@@ -2408,7 +2408,7 @@ internal data class DrawnBuildPreview(val material:Tile,val x:Int?,val y:Int?,va
                                      val committedStatus:PlacementStatus?=null,val committedCaption:String?=null)
 private data class Frame(val seed:Long,val flumeDatum:Int,val area: Area, val left: Int, val top: Int, val rasterEpoch:Long, val terrainRaster:FrameTerrainRaster, val layers:TerrainLayers, val cells: IntArray, val classicOverride:IntArray?, val geology:ByteArray?, val index:RasterIndex, val oreAppearance:ByteArray, val wetLampTiles:IntArray,
                          val x0: Double, val y0: Double, val x: Double, val y: Double,
-                         val strideBefore:SurveyorStride.Pose,val strideAfter:SurveyorStride.Pose,val gaitPhase:Double,val pivotFrame:Int,val pivotLeft:Boolean,
+                         val strideBefore:SurveyorStride.Pose,val strideAfter:SurveyorStride.Pose,val gaitPhase:Double,val pivotFrame:Int,val pivotLeft:Boolean,val tallowAge:Int,
                          val flight:SurveyorFlight.Pose,val landingAge:Int,
                          val time: Long, val earth: Int, val lumen: Int, val moss: Int, val stone: Int, val saveNotice: String?,
                          val clockTicks: Long, val day: Double, val weather: Weather,val rainWindow:RainWindow,val shelter:RainShelterStatus,
@@ -5459,7 +5459,17 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             GuardMotion.age(prior.hurtAge,g.clockTicks-prior.clockTicks,
                 prior.road?.scenery?.p?.getOrNull(7) ?: 0,road.scenery?.p?.getOrNull(7) ?: 0)
             else GuardMotion.QUIET
-        latest = Frame(g.seed,g.groundElevation(Lanternfen.spill(g.seed)),a,left,top,rasterEpoch,terrainRaster,layers,raster,classicOverride,geology,rasterIndex,oreAppearance,wetLampTiles,x0,y0,g.x,g.y,strideBefore,strideAfter,surveyorStride.phase,heroPivot.frame,heroPivot.left,surveyorFlight.pose,surveyorFlight.landingAge,time,stock.earth,stock.lumen,stock.moss,stock.stone,saveNotice,g.clockTicks,phase,weather,rainWindow,shelterSurvey.statusAt(g,sx,sy),animals,animalMotion,gate.revision,viewport.revision,motionLifecycle,previewGeneration,reach,g.ownsMossboundPick,dig,building,buildCommitNotice,
+        val lanternAge=Tallow.age(prior?.tallowAge ?: -1,g.clockTicks-(prior?.clockTicks ?: 0L),
+            prior!=null && prior.x==g.x && prior.y==g.y && prior.road?.session==road?.session &&
+                prior.wildlifeLifecycle==motionLifecycle && prior.wildlifeViewport==viewport.revision &&
+                prior.wildlifeMenu==gate.revision,
+            underground && road?.expedition==true && !road.fighting && !road.duel && g.isGrounded &&
+                !reduceAmbientMotion && !gate.open && !encounter.isExhausted && miningFraction<=0f &&
+                armedCamp==null && !stepBusy && rustBellSite==null && Tallow.quiet(aimed) &&
+                (leviathan?.recovery ?: 0)==0 && (leviathan?.evadeDirection ?: 0)==0 &&
+                road.scenery?.let { s -> !s.hooked && !s.riding && !s.dead && !s.crouched &&
+                    s.castWord==0 && s.guarding==0 && s.ford==null }==true)
+        latest = Frame(g.seed,g.groundElevation(Lanternfen.spill(g.seed)),a,left,top,rasterEpoch,terrainRaster,layers,raster,classicOverride,geology,rasterIndex,oreAppearance,wetLampTiles,x0,y0,g.x,g.y,strideBefore,strideAfter,surveyorStride.phase,heroPivot.frame,heroPivot.left,lanternAge,surveyorFlight.pose,surveyorFlight.landingAge,time,stock.earth,stock.lumen,stock.moss,stock.stone,saveNotice,g.clockTicks,phase,weather,rainWindow,shelterSurvey.statusAt(g,sx,sy),animals,animalMotion,gate.revision,viewport.revision,motionLifecycle,previewGeneration,reach,g.ownsMossboundPick,dig,building,buildCommitNotice,
             miningFraction,lit,RegionClimate.at(floor(g.x).toInt()),encounter.warning,encounter.resolve,encounter.isExhausted,reaction,g.currentSurveyStep(),selected,trailSnapshot,refreshTrailSurvey(g).route,surveyLine,camps,echoMark,camera,landmark,moths,strata,twoLights.page,mineNotice,mineReceipt,miningChips,mineFocus,seamFace,activeBellView,wisps.list(),holdPreview,stepPreview,lastStepCommit,campFootprint,g.isGrounded,visibility,road,wildScene,
             coastReceipt?.takeIf { g.clockTicks<coastUntil && road?.roots?.page==receiptPage && !road.roots.dead },grapple,leviathan,fires,vault,mineralFeedback.note,
             if(miningFraction>0f && dig!=null)hoistStroke.current(road,g.clockTicks,dig.x,dig.y) else 0,
@@ -6066,6 +6076,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                         p.clockTicks else 0L,detail?.vista ?: 800,p.hoistWork)
                 aion.architecture(vkFgBatch.attempted-issued,vkFgBatch.count-emitted,vkFgBatch.dropped-dropped)
             }
+            val controls=resolvedControls()
             if(passActors) vkFgBatch.waylights.blight(p.road?.scenery?.blight)
             if(passEffects) Lanternfen.shadow(vkFgBatch,terrainCells,cols,p.left,p.top,p.lights,
                 strataRef,originX,originY,u,width,height)
@@ -6330,7 +6341,11 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     p.road?.expedition==true && !p.road.duel && p.guideMode==Tile.AIR &&
                     release==null && (p.leviathan?.evadeDirection ?: 0)==0 &&
                     (p.leviathan?.recovery ?: 0)==0)
-                val pose=tide ?: Arcfall.stride(travel,p.x-p.x0,if(bow!=null)p.fletching?.left else null)
+                val quiet=Tallow.layer(travel,p.tallowAge,kit,canAnimateField && sceneMatchesRaster &&
+                    !settling && !groveHand && work==null && release==null && !fieldArmed &&
+                    p.guideMode==Tile.AIR && mode==Tile.AIR && armedCamp==null &&
+                    Tallow.quiet(controls) && atPlayerCamera())
+                val pose=tide ?: Arcfall.stride(quiet,p.x-p.x0,if(bow!=null)p.fletching?.left else null)
                 val faceLeft=when {
                     work!=null -> work.left
                     bow!=null -> p.fletching?.left ?: playerFacesLeft
@@ -6407,7 +6422,6 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             val campAction=armedCamp
             val stepBusy=stepLease.blocksOrdinary(aimRise)
             val wispArmed=campAction==CampAction.WISP && !menuGate.open
-            val controls=resolvedControls()
             val drawMode=mode
             val tree=if(BuildConfig.NIGHTFALL && !stepBusy && campAction==null && !menuGate.open && atPlayerCamera())
                 groveAim(p,controls) else null
