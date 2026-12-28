@@ -1,5 +1,11 @@
 # Changelog
 
+## In development · [Lowstep 0.0.64](release/v0.0.64.md)
+
+- Crouch and edge along a ledge with a hand on the floor. The coat, lamp and slung gear follow the turn.
+- Watch the Hero tuck through a timber span. Hold Down to catch the next one and press again to descend.
+- Keep the low stance while settling on stone. Restore a still, supported Hero on reopening.
+
 ## In development · [Crosscut 0.0.63](release/v0.0.63.md)
 
 - Equip Twin knives and alternate shallow high and low cuts on one patrol hunter. Time the return for a critical.

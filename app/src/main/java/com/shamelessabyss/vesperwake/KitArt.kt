@@ -22,9 +22,9 @@ internal fun RootsPanel.outfit(b:LumenQuadBatch,x:Float,y:Float,u:Float,left:Boo
     shot:Fletching?=null,release:TrailPose?=null):Boolean {
     val scale=u/32f
     val bob=if(pose!=TrailPose.NORMAL) 0 else when(frame){5,9,12,13,19->-1;18->-2;21,23->1;22->3;else->0}
-    // Both hands are on the winch. Stow the actual kit, retaining a
-    // buckler on the pack. A long shaft already reaches the ground.
-    val stowed=pose.spellStep in 0..5 || pose.working || pose.rope || (busy && !pose.combat)
+    // Keep the hands free on the winch and when feeling the way along
+    // the floor. The equipped weapon and buckler stay on the pack.
+    val stowed=pose.spellStep in 0..5 || pose.working || pose.rope || pose.lowstep || (busy && !pose.combat)
     val useArt=b.artReady && !stowed
     // Locomotion owns the grip. The accepted shot owns the tilt and string.
     if((pose.maul && worn.hasKit(16) || pose.shorthaft && worn.hasKit(1) ||
@@ -88,6 +88,7 @@ internal fun RootsPanel.outfit(b:LumenQuadBatch,x:Float,y:Float,u:Float,left:Boo
         pose.maul && !worn.hasKit(16) -> 0
         pose.shorthaft || pose.silk || pose.crosscut -> 0
         pose.archery && !worn.hasKit(2) && !worn.hasKit(23) && !worn.hasKit(26) -> 0
+        pose.lowstep -> minOf(8,pose.chest)
         stowed -> pose.chest
         pose.combat || pose.alive -> pose.handY
         !pose.low || useArt && (worn.hasKit(1) || worn.hasKit(28)) -> 0
@@ -98,7 +99,16 @@ internal fun RootsPanel.outfit(b:LumenQuadBatch,x:Float,y:Float,u:Float,left:Boo
         val d=y+scale*(t+bob+grip)
         b.rect(a,d,a+w*scale,d+h*scale,c,LumenQuadBatch.FLAG_CRITICAL)
     }
-    if(pose.highline && worn!=0)beltLamp(b,pose,x,y,scale,left)
+    if((pose.highline || pose.lowstep) && worn!=0)beltLamp(b,pose,x,y,scale,left)
+    if(pose.lowstep && worn!=0) {
+        val l=TrailSheet.palmX(pose)*TrailSheet.U
+        val r=l+9*TrailSheet.U
+        val t=TrailSheet.palmY(pose)*TrailSheet.V
+        val a=x+scale*(if(left)-16-pose.handX else 7+pose.handX)
+        val d=y+scale*(pose.handY-4)
+        b.textured(a,d,a+9*scale,d+7*scale,if(left)r else l,t,if(left)l else r,t+7*TrailSheet.V,
+            -1,LumenQuadBatch.TEX_SURVEYOR or LumenQuadBatch.FLAG_CRITICAL)
+    }
     if(useArt) ArsenalArt.draw(b,this,x,y+(bob+grip)*scale,scale,left,wild,animate,
         if(pose==TrailPose.NORMAL || pose.alive || pose.spear || pose==TrailPose.LUNGE || pose==TrailPose.COIL) fieldRecovery else 0,pose.readyX,
         // Seat the horizontal Reed on its pivot. Keep a replacement
@@ -146,6 +156,7 @@ internal inline fun kitBlocks(worn:Int,busy:Boolean,foundry:Boolean=false,
     if(busy) {
         // Active mining and placement retain the hand. Keep an equipped
         // weapon on the pack instead of dropping its silhouette entirely.
+        val sling=pose.highline || pose.lowstep
         val mount=when {
             worn.hasKit(26) -> {
                 block(-19,-21,4,31,ash)
@@ -180,15 +191,15 @@ internal inline fun kitBlocks(worn:Int,busy:Boolean,foundry:Boolean=false,
                 -22
             }
             worn.hasKit(1) || worn.hasKit(15) || worn.hasKit(16) -> {
-                if(pose.highline)block(-20,-24,4,36,ink)
+                if(sling)block(-20,-24,4,36,ink)
                 block(-19,-24,2,36,ash)
-                if(pose.highline)block(-18,-23,1,34,brass)
+                if(sling)block(-18,-23,1,34,brass)
                 block(-19,-9,2,5,brass)
                 if(worn.hasKit(16)) {
                     block(-24,-26,13,8,ink); block(-23,-25,11,5,brass);block(-20,-25,5,5,ash)
                 } else {
                     block(-21,-28,6,7,jewel)
-                    if(pose.highline) {
+                    if(sling) {
                         block(-20,-30,4,8,jewel)
                         block(-20,-22,4,2,brass)
                     }
@@ -209,7 +220,7 @@ internal inline fun kitBlocks(worn:Int,busy:Boolean,foundry:Boolean=false,
             }
             else -> 0
         }
-        if(pose.highline && worn.hasKit(6)) {
+        if(sling && worn.hasKit(6)) {
             // The winch takes both hands. Hang the boss outside the
             // stowed haft, high enough for the lamp to swing underneath.
             block(-23,-5,17,3,ink)
@@ -222,7 +233,7 @@ internal inline fun kitBlocks(worn:Int,busy:Boolean,foundry:Boolean=false,
             block(-24,-6,3,6,jewel)
             block(-25,-4,5,2,ash)
             block(-23,-4,2,2,silver)
-        } else if(mount!=0 && (pose.spell || pose.highline)) {
+        } else if(mount!=0 && (pose.spell || sling)) {
             // Keep the swinging lamp visible below a narrow shoulder sling.
             block(mount,-5,-mount-8,3,ink)
             block(mount,-4,-mount-8,1,ash)
@@ -416,10 +427,11 @@ internal inline fun kitWear(worn:Int,pose:TrailPose,block:(Int,Int,Int,Int,Int)-
     val dusk=0xff534369.toInt()
     val jewel=0xff59cfbf.toInt()
     if(worn.hasKit(21)){
-        val tail=if(pose.highline)-27 else -23
+        val tail=if(pose.highline || pose.lowstep)-27 else -23
+        val lift=if(pose.lowstep)maxOf(0,pose.chest-8) else 0
         for(i in 0..3){
-            block(tail+i*3,-18+i*6,5,10,if(i%2==0)silver else jewel)
-            block(tail+i*3,-8+i*6,5,2,dusk)
+            block(tail+i*3,-18+i*6-lift,5,10,if(i%2==0)silver else jewel)
+            block(tail+i*3,-8+i*6-lift,5,2,dusk)
         }
     }
     if(worn.hasKit(7)){

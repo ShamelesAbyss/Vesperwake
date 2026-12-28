@@ -185,6 +185,7 @@ if [[ $mode == bells ]]; then
   fi
   step fossil nightWhalefall 'WHL1_DRAW_PASS seed=142 skull=-10,44 lamp=-8,43 stage=2 siblings=unchanged'
   grep -Fq 'SPORELIGHT_JNI_PASS seed=142 bellcap=-19,44 lamp=-18,43 moss=2 lumen=1 chop=8 replay=0 restore=1' fossil.log
+  grep -Fq 'LOWSTEP_JNI_PASS seed=142 floor=44 crouch=2 spans=2 drop=40,42,44 held=1 timber=8 stale=0 cold=1' fossil.log
   grep -Fq 'CROSSCUT_JNI_PASS seed=142 knives=14 copper=2 sides=2 hits=2 hp=4 ordinary=16 recovery=6 stale=0 cold=1' fossil.log
   grep -Fq 'SILKCUT_JNI_PASS seed=142 sword=13 reflect=58 window=5 riposte=90 recovery=9 hurt=2 stale=0 cold=1' fossil.log
   grep -Fq 'LACEWING_JNI_PASS seed=142 donor=-19,44 receiver=-22,44 lanes=2 lamps=2 blocked=2 moss=2 lumen=1 replay=0 restore=1' fossil.log

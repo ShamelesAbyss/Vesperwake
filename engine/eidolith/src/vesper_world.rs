@@ -1079,7 +1079,17 @@ impl VesperWorld {
             self.wing_farewell = 18;
         }
         self.swoop_tick(dive && descending);
-        if !self.grounded_last_tick { self.wild.action.crouched = false; }
+        // One substep can settle toward the same stone floor without
+        // colliding yet. Do not lift a held crouch for that single tick.
+        // Preserve the original sweep, feet probe, velocity and jump rules.
+        if self.wild.action.crouched && !self.grounded_last_tick && !self.is_grounded() {
+            self.wild.action.crouched = false;
+        }
+        if self.wild.action.span_departure.is_some_and(|tick| {
+            self.grounded_last_tick || self.vy <= 0. || self.clock_ticks.saturating_sub(tick) >= 8
+        }) {
+            self.wild.action.span_departure = None;
+        }
         self.clock_ticks = self.clock_ticks.saturating_add(1);
         self.road_tick();
         self.wildlife_tick();

@@ -255,7 +255,22 @@ internal enum class TrailPose(
     CROSS_2(168, -1,6,5, 6,24,44,44, 3,34, ArcCut(10,39,26,38, 1,-16,20,16,28, 8,8)),
     CROSS_3(169,  4,4,4, 4,25,42,44, 1,20, ArcCut(12,36,27,37, -17,7,30,8,16, 28,23)),
     CROSS_4(170, -3,2,2, 7,23,44,39, 4,32, ArcCut(13,37,22,32, -1,5,30,20,19, 26,16)),
-    CROSS_5(171,  0,1,1, 9,22,44,44, 6,32, ArcCut(14,37,24,36, -1,1,28,24,20, 5,26));
+    CROSS_5(171,  0,1,1, 9,22,44,44, 6,32, ArcCut(14,37,24,36, -1,1,28,24,20, 5,26)),
+
+    // One tile per turn. The planted palm and supporting boot move
+    // back four texels per beat. Keep weight on at least one sole.
+    LOW_0(172, 5,13,10, 7,23,44,44, 1,32, ArcCut(14,41,24,35,  1,19,36,25,27)),
+    LOW_1(173, 4,14,11, 8,19,42,44, 0,30, ArcCut(14,41,23,36, -3,19,37,24,27)),
+    LOW_2(174, 3,13,10,12,15,40,44, 0,27, ArcCut(20,38,20,39, -7,19,35,21,25)),
+    LOW_3(175, 3,11, 9,20,11,42,44, 1,26, ArcCut(25,34,16,40, -9,14,34,19,22)),
+    LOW_4(176, 4,10, 8,23, 7,44,44, 3,27, ArcCut(25,34,14,41, -4,11,35,21,18)),
+    LOW_5(177, 5,11, 9,19, 8,44,42, 4,29, ArcCut(22,36,15,40, -1, 9,36,24,20)),
+    LOW_6(178, 4,11, 9,15,12,44,40, 3,32, ArcCut(21,38,21,36,  1,11,35,27,22)),
+    LOW_7(179, 4,12,10,11,20,44,42, 2,34, ArcCut(15,41,24,34,  1,16,35,28,26)),
+    LOW_REST(180,    5,14,11, 7,21,44,44, 1,34, ArcCut(13,41,24,36,  0,19,36,28,27)),
+    LOW_IN(181,      5,12,10, 7,21,44,44, 2,33, ArcCut(13,41,24,35, -1,18,35,29,27)),
+    LOW_LISTEN(182,  4, 8, 8, 7,21,44,44, 3,30, ArcCut(13,40,24,34, -3,13,35,30,21)),
+    LOW_RELEASE(183, 3, 5, 4, 8,22,44,44, 3,31, ArcCut(13,38,24,35, -2, 7,31,29,20));
 
     val archery get()=slot in 66..83
     val recoil get()=if(archery)(slot-66)%6 else -1
@@ -287,6 +302,8 @@ internal enum class TrailPose(
     val silkStep get()=if(silk)slot-158 else -1
     val crosscut get()=slot in 166..171
     val crossStep get()=if(crosscut)slot-166 else -1
+    val lowstep get()=slot in 172..183
+    val lowStep get()=if(lowstep)slot-172 else -1
     val landing get()=slot in 91..93
     val airborne get()=slot in 42..47 || slot in 84..90 || this==WATER_RISE || this==WATER_FALL || lineStep in 0..9
     // Oppose the near knee with a backswing. The two suspension frames
@@ -343,7 +360,7 @@ internal enum class TrailPose(
         LUNGE -> -1
         else -> if(alive) chest.coerceIn(-1,1) else 0
     }
-    val low get()=slot in 0..2
+    val low get()=slot in 0..2 || lowstep
 
     companion object {
         // Rust places a grounded body 0.72 tiles above the floor. Standing,
@@ -416,7 +433,7 @@ internal enum class TrailPose(
 }
 
 /** Preserve all four rows, including CRB1, the maul and the Reed.
- * The fifth row holds the Wire and Twin poses and their blade cels.
+ * The fifth row holds Wire, Twins and the low walk with its palms.
  * Bake on the existing upload path, never in the frame loop. */
 internal object TrailSheet {
     const val MAUL_X=PrismaAtlas.SURVEYOR_WIDTH+1440
@@ -428,6 +445,7 @@ internal object TrailSheet {
     // on a fresh row so that every old row prefix stays byte identical.
     private fun cell(pose:TrailPose)=if(pose.slot<94)pose.slot else pose.slot+2
     fun left(pose:TrailPose)=when {
+        pose.lowstep -> 1474+pose.lowStep*36
         pose.crosscut -> 802+pose.crossStep*36
         pose.silk -> 2+pose.silkStep*36
         pose.lineStep>=9 -> 1814+(pose.lineStep-9)*36
@@ -436,10 +454,15 @@ internal object TrailSheet {
         else -> PrismaAtlas.SURVEYOR_WIDTH+2+(cell(pose)/6)*72+(pose.slot%2)*36
     }
     fun top(pose:TrailPose)=2+when {
-        pose.silk || pose.crosscut -> PrismaAtlas.SURVEYOR_HEIGHT+52
+        pose.silk || pose.crosscut || pose.lowstep -> PrismaAtlas.SURVEYOR_HEIGHT+52
         pose.slot>=116 -> PrismaAtlas.SURVEYOR_HEIGHT
         else -> (cell(pose)%6/2)*52
     }
+
+    // Final 52 columns. The glove is worn outside the greaves. Four
+    // columns of 9×7 crops leave a two-pixel gutter on every side.
+    fun palmX(p:TrailPose)=1906+(p.lowStep%4)*13
+    fun palmY(p:TrailPose)=210+(p.lowStep/4)*11
 
     fun rgba(pixels:IntArray):ByteArray {
         require(pixels.size==WIDTH*HEIGHT)
@@ -494,7 +517,7 @@ internal object TrailSheet {
             }
         }
         val y=p.chest
-        if(p.combat || p.alive || p.working || p.highline) {
+        if(p.combat || p.alive || p.working || p.highline || p.lowstep) {
             // Draw through the joints. The scarf, knee and shin move
             // independently. Ground contacts end on the original row 45.
             fun stroke(ax:Int,ay:Int,bx:Int,by:Int,art:Array<String>) {
@@ -520,8 +543,8 @@ internal object TrailSheet {
                 limb(arc.rearX,arc.rearY,p.heel,p.heelY-1,"#ddbd#")
                 stamp(arc.rearX-3,arc.rearY-1,rearKnee)
                 val twoHands=p.maul || p.shorthaft || p.highline || p.crosscut
-                val planted=p.buckler || p.hurt || twoHands || p.spell || p.wading || p.silk
-                if(p.wading && p.heelY<44 && p.heel>p.toe)stamp(p.heel-3,p.heelY-4,raisedToe)
+                val planted=p.buckler || p.hurt || twoHands || p.spell || p.wading || p.silk || p.lowstep
+                if((p.wading || p.lowstep) && p.heelY<44 && p.heel>p.toe)stamp(p.heel-3,p.heelY-4,raisedToe)
                 else stamp(p.heel-3,p.heelY-2,if(planted && p.heelY<44)pivot else boot)
                 // A pleat whips out behind the belt on the two heaviest
                 // changes of direction, then folds back under the lamp.
@@ -539,6 +562,10 @@ internal object TrailSheet {
                     val lift=(44-minOf(p.heelY,p.toeY))/3
                     stamp(1,26+y-lift,wetHem)
                 }
+                if(p.lowstep) {
+                    val turn=when(p.lowStep) { 1,2,3 -> -3; 0,4,7 -> -1; else -> 1 }
+                    stamp(0,23+y+turn,lowHem)
+                }
                 if(twoHands) {
                     // Free the off hand by hooking the lamp to the belt.
                     limb(11,27+y,p.lampX+3,p.lampY,"#bg#")
@@ -554,7 +581,7 @@ internal object TrailSheet {
                 limb(19,29+y,arc.leadX,arc.leadY,"#hhcccl#")
                 limb(arc.leadX,arc.leadY,p.toe,p.toeY-1,"#ddbbd#")
                 stamp(arc.leadX-3,arc.leadY-2,leadKnee)
-                if(p.wading && p.toeY<44 && p.toe<p.heel)stamp(p.toe-3,p.toeY-2,pivot)
+                if((p.wading || p.lowstep) && p.toeY<44 && p.toe<p.heel)stamp(p.toe-3,p.toeY-2,pivot)
                 else if(planted && p.toeY<44)stamp(p.toe-3,p.toeY-4,raisedToe)
                 else stamp(p.toe-3,p.toeY-2,boot)
                 // A loose fold turns over at the apex. The tail is
@@ -565,6 +592,26 @@ internal object TrailSheet {
                 stamp(0,arc.scarfY-1,ribbon)
                 patch(8,3,18,14,8+p.headX,3+p.headY)
                 patch(8,17,4,3,8+p.headX,17+p.headY)
+                if(p.lowstep) {
+                    val hx=27+p.handX
+                    val hy=24+p.handY
+                    sleeve(18,21+y,arc.elbowX,arc.elbowY)
+                    sleeve(arc.elbowX,arc.elbowY,hx,hy)
+                    stamp(arc.elbowX-3,arc.elbowY-2,swordCuff)
+                    stamp(p.lampX,p.lampY-3,wrist)
+                    patch(3,29,6,9,p.lampX,p.lampY)
+                    // Lay out the pressing fingers, then curl them under
+                    // the forearm during the step back through center.
+                    repeat(2) { pass ->
+                        if(pass==1)base=(palmY(p)+4-hy)*WIDTH+palmX(p)+4-hx
+                        if(hy>=40) {
+                            val dx=(arc.elbowX-hx).coerceIn(-2,2)
+                            limb(hx+dx,hy-4,hx,hy-1,"#hcm#")
+                            stamp(hx-3,hy-2,lowPalm)
+                        } else stamp(hx-3,hy-2,if(p.lowStep in 3..5)gauntlet else knuckle)
+                    }
+                    return
+                }
                 if(p.crosscut) {
                     val switch=p.crossStep in 3..4
                     val ex=when(p.crossStep) { 2 -> 6; 3 -> 21; 4 -> 24; else -> 8 }
@@ -941,6 +988,22 @@ internal object TrailSheet {
         "#mgg##.",
         ".#rrg#.",
         "..###.."
+    )
+    private val lowPalm=arrayOf(
+        ".#mg##.",
+        ".#smgg#",
+        "#mgrgg#",
+        "#grgwgg",
+        "##r#r#r"
+    )
+    private val lowHem=arrayOf(
+        "##.......#####",
+        "#l###..##hhcch#",
+        ".#lll##hccchhh#",
+        "..#cclllchhh##",
+        "##hchhhccc##",
+        "#llhc####g#",
+        ".###.....#"
     )
     private val roseKnot=arrayOf(
         ".#gw#",

@@ -1,5 +1,11 @@
 # Magnum Opus · field journal
 
+## 28 December · A palm on the stone
+
+[Lowstep](../release/v0.0.64.md) uses the Hero’s interpolated position. One tile takes eight drawings even when the player inches toward a ledge. The lamp moves with the belt and both hands can reach the ground. [Compare the twelve poses](horizon/lowstep.png).
+
+At the whale, two Camp spans became a test of the last fraction of a step. Holding Down put the Hero on one knee, lifted the knee for a single tick and then set it down again. The fix keeps the stance through that last bit of settling while the same feet still have support. A desktop replay stayed crouched for all 26 checked frames after landing on stone. The armed replay earned and stowed a spear. Fourteen terrain and construction tests passed.
+
 ## 28 December · Two hands at the whale
 
 A lamp can shut one side of the fight. Lift it out, walk toward the whale and open a second copper seam one block below the floor. Bring the metal back and make [Twin knives](../release/v0.0.63.md). Six painted poses use the six ticks of recovery. One crossing over the visor had to move up so the guard clears the Hero’s face. [See both hands in motion](horizon/crosscut.png).

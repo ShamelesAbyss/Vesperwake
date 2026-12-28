@@ -6281,13 +6281,18 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     canAnimateField && sceneMatchesRaster && p.grounded && p.x==p.x0 &&
                     p.road?.expedition==true && p.progress<=0 && p.guideMode==Tile.AIR &&
                     !p.exhausted && !groveHand)
-                val body=if(canAnimateField && sceneMatchesRaster && kit?.ford!=null &&
+                val wade=if(canAnimateField && sceneMatchesRaster && kit?.ford!=null &&
                     release==null && work==null && !groveHand && !p.exhausted && p.progress<=0 &&
                     p.road?.expedition==true && !p.road.duel && kit.castWord==0 && kit.guarding==0 &&
                     !kit.dead && !kit.crouched && !kit.riding && !kit.hooked &&
                     (p.leviathan?.recovery ?: 0)==0 && (p.leviathan?.evadeDirection ?: 0)==0)
                     kit.ford.layer(defended,p.x,p.y,p.grounded,p.x-p.x0,p.y-p.y0,p.gaitPhase,t.toDouble(),p.clockTicks)
                     else defended
+                val body=Lowstep.layer(wade,kit,p.grounded,playerX,p.x-p.x0,p.y-p.y0,p.clockTicks,
+                    canAnimateField && sceneMatchesRaster && !groveHand && !p.exhausted &&
+                    work==null && release==null && p.progress<=0 && p.guideMode==Tile.AIR &&
+                    p.road?.expedition==true && !p.road.duel &&
+                    (p.leviathan?.recovery ?: 0)==0 && (p.leviathan?.evadeDirection ?: 0)==0)
                 val bow=release?.takeIf { body.archery || body.gait || body.arcfall }
                 val pose=Arcfall.stride(body,p.x-p.x0,if(bow!=null)p.fletching?.left else null)
                 val faceLeft=when {
@@ -6295,6 +6300,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     bow!=null -> p.fletching?.left ?: playerFacesLeft
                     pose.spell -> SpellSpindle.facing(kit?.castWord ?: 0,p.spindle,playerFacesLeft)
                     pose.maul -> p.maulHit?.left ?: playerFacesLeft
+                    pose.lowstep && p.x!=p.x0 -> p.x<p.x0
                     pose.highline -> Highline.left(kit,p.x,playerFacesLeft)
                     pose.shorthaft || pose.silk || pose.crosscut -> (kit?.castX ?: 0)<0
                     pose.spear && sceneMatchesRaster && p.spearHit!=null -> p.spearHit.facing(p.x,playerFacesLeft)
@@ -6345,7 +6351,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 if(!drawnTool && work?.axe==true) {
                     WorkToolArt.hatchet(vkFgBatch,sx+(if(faceLeft)-1f else 1f)*(11.5f+pose.handX)*u/32f,
                         sy+(.5f+pose.handY)*u/32f,u,faceLeft,work.upgraded)
-                } else if(!drawnTool && !groveAxe && !holding && !pose.rope && !pose.combat &&
+                } else if(!drawnTool && !groveAxe && !holding && !pose.rope && !pose.combat && !pose.lowstep &&
                     p.guideMode==Tile.AIR && vkFgBatch.canFitScene(1)) Lanternfen.pick(vkFgBatch,
                     sx+u*(if(faceLeft)-pose.handX else pose.handX)/32f,
                     sy+u*(if(pose.alive)pose.handY else pose.chest)/32f,u,faceLeft,
