@@ -73,6 +73,34 @@ internal object ReliquaryCueChecks {
         scene.clear()
         soaring.draw(scene,300f,300f,-19.5,-13.0,24f,true)
         check(scene.count==1 && scene.floats[15]==4f && scene.dropped==0)
+        val talon=wing(4,1).apply {
+            this[11]=2;this[12]=17;this[13]=-1248;this[14]=-832;this[15]=-1
+        }
+        scene.clear()
+        checkNotNull(Nightjar.read(talon)).draw(scene,300f,300f,-19.5,-13.0,24f,false)
+        check(scene.count==1 && scene.floats[15]==6f && scene.floats[4]==1f &&
+            scene.floats[5]==-1f && scene.floats[3]==17f && scene.floats[8]==0f && scene.dropped==0)
+        // Combat feedback is spatial, single-shot and independent of the
+        // quiet wildlife call timer. Do not replay on session changes.
+        val flash=checkNotNull(Nightjar.read(talon.copyOf().apply { this[12]=1 }))
+        val fx=NightSound.Listener()
+        fun response(sid:Long,tick:Long,b:Nightjar?)=
+            fx.observe(sid,tick,-18.5,-14.0,quiet,quiet,b,null)
+        check(response(9,0,null)==null && response(9,22,bird)==null)
+        val ring=checkNotNull(response(9,23,flash))
+        check(ring.id==EidolithNativeRuntime.SOUND_ECHO && ring.dx== -1f && ring.dy==1f)
+        check(response(9,24,flash)==null && response(10,30,flash)==null)
+        check(response(10,31,flash)==null && response(10,60,Nightjar.read(talon))==null)
+        check(flash.interruption(Double.NaN,0.0)==null && flash.interruption(20.0,0.0)==null)
+        // Reopening the wings during a hit flash must preserve the Fold cue.
+        talon[1]=1
+        talon[6]=2
+        check(flight(Nightjar.read(talon))==ReliquaryCue.FOLD)
+        talon[11]=1
+        check(Nightjar.read(talon)==null)
+        talon[11]=2
+        talon[12]=18
+        check(Nightjar.read(talon)==null)
         val window=HorizonWindow()
         var reads=0
         fun sample(page:IntArray,tick:Long,row:Int,epoch:Long=1,ground:Boolean=true,

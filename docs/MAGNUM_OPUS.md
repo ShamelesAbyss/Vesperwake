@@ -1,10 +1,34 @@
 # Magnum Opus · field journal
 
+## Swoop · candidate [0.0.45](../release/v0.0.45.md)
+
+[Play Nightjar](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.44) · [Swoop branch](https://github.com/ShamelesAbyss/Vesperwake/tree/astra/magnum-opus-swoop) · [Quarry and cliffs](horizon.md#reading-the-lip)
+
+Nightjar passed the direct signed upgrade in 37 captures. The public download and the protected package matched, the 63 GitHub digests checked out, and the APK and release notes on Drive had identical hashes to the published files. The signed test retained the count of zero discoveries. Larger discovery logs, physical speakers and sustained Fold performance still need hardware or broader fixtures.
+
+The next expedition follows the bird into battle. A gold double chevron on Jump points across the lip only once the traveler’s boots have cleared it. A copper quill on Attack shows which hunter can lose a shot to a dive. A new test comparing Gradle, the packaging workflow and the signer rejected a stale code before any build. All 80 packaging and upgrade tests passed on the new baseline. The final cue changes passed the full Rust suite, the three-seed cliff traversal, host controller checks and the paid-spear desktop JNI replay. The next step is Android gameplay and the signed upgrade from the published Nightjar APK.
+
 ## Nightjar is live · [0.0.44](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.44)
 
 [Download and routes](../release/v0.0.44.md) · [Source](https://github.com/ShamelesAbyss/Vesperwake/commit/fcbd3f69df516baa79133e531241bcdf40f5b64a) · [Signed upgrade](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52268738138) · [Android flight](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52263810965)
 
 The public APK and its Drive copy match the protected package. The next branch is [Swoop](https://github.com/ShamelesAbyss/Vesperwake/tree/astra/magnum-opus-swoop). Look for a copper quill that points to the hunter below. Its interruption, controller inputs and save recovery need their own Android qualification.
+
+## 28 December · The copper quill
+
+Development continues on [Swoop](https://github.com/ShamelesAbyss/Vesperwake/tree/astra/magnum-opus-swoop) while [Nightjar repeats qualification](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52263810965). On the [Tiny 21 route](horizon.md#swoop--steal-the-hunters-shot), a straight downward thrust can miss. The hunter approaches just below the eastern horizon. The quill now points along that bearing. Its rim counts the shorter of the hunter’s warning and the remaining dive. Rust checks both actors against solid terrain, reach and readiness. The HUD never redirects a strike.
+
+The first unsigned Swoop build finished 116 Gradle tasks. The subsequent quill and echo passed host Android 14 control checks. A desktop JNI replay closed and decoded the post-hit save with the spear, 23 timber and the ability to glide. Reopening in midair now requires a landing before a second dive. The Android journey must check that snapshot again across process restart in its own test directory. The separate roost and lift fixtures still require their in-game manual saves.
+
+[Controller Down](https://github.com/ShamelesAbyss/Vesperwake/commit/7a6371ca) passed the host threshold, diagonal, repeat and jump-priority checks. Rebuild the combined Android client and check actual key events in River. Physical controllers, touch combat and Fold thermals remain unverified. The current stable version is [Reliquary](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.43).
+
+### Quill · Android control checks
+
+[PR 250](https://github.com/ShamelesAbyss/Vesperwake/pull/250) merged at [fcbd3f69](https://github.com/ShamelesAbyss/Vesperwake/commit/fcbd3f69df516baa79133e531241bcdf40f5b64a) after 40 successful checks. Nightjar passed [protected signing](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52267693778). The next gate is [signed Android continuity](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52268738138). On that source tree we verified hashes for 237 records from the long Android 15 journey, 178 on Android 17 and 18 from the flight journey. All four flight scenes reported direct Vulkan with zero dropped critical quads.
+
+[Swoop and Quill](https://github.com/ShamelesAbyss/Vesperwake/commit/ffab3e4ff5319b26f3edaa143d86b2ebc9498a9f) include the merged main history. The new Rust code passed 713 regular tests, 15 opt-in tests, 22 interface checks and strict Clippy. The integrated unsigned build passed 116 tasks. The final lock and direction changes passed the 58-task compile and test run. In the host API 34 checks two hunters stood on either side of a mirrored deck. The quill followed the selected left hunter, fell silent for a stale lock and reported the low bearing in words. The two controller probes ran with the new constructor, including held input across a reset. Physical haptics and controller hardware remain untested.
+
+The desktop replay read the saved post-strike world through JNI, glided, folded and correctly refused another interrupt until landing. The River return journey now requires those same checks across Android processes before it opens the grove. The production upgrade checks and the synthetic guest remain separate. Qualify the full 45 client against the published 44 download before shipping Swoop.
 
 ## 28 December · Two landings
 
@@ -27,6 +51,12 @@ The [combined Nightjar code](https://github.com/ShamelesAbyss/Vesperwake/commit/
 ### Nightjar on Android · [PR 250](https://github.com/ShamelesAbyss/Vesperwake/pull/250)
 
 The local ARM64 build completed all 116 Gradle tasks. In the [first hosted touch test](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52257529306/job/161603154712), the winding house carried the player home through a brake and restart. On the wide display a second Jump opened the nightjar’s wings. The player steered west, fell at 0.043 tiles per tick and saved. After reopening on the compact display the Fold cue arrived 27 ticks after the Glide sighting, too close to landing for the timed fall check. The next test keeps the left thumb on the floating stick while the right taps twice, recording the input interval. Both displays must still show the same clearance, fall speed, unchanged inventory and landing.
+
+### Swoop · the close spear
+
+On [the Swoop branch](https://github.com/ShamelesAbyss/Vesperwake/commit/b5835524), a downward attack out of a glide can interrupt one hunter during its warning. The [route and feather study](horizon.md#swoop--steal-the-hunters-shot) show where to try it. I chose an opening over extra damage. A second hunter keeps its own timing.
+
+The first route reached the quarry but spent the last block needed to climb out. The playable route mines exposed stone on the upper lip. Rust and two desktop JNI runs crafted a spear from one timber and one stone on Tiny 21, reopened, woke the real patrol, changed warning 7 to recovery 9, rejected the repeated attack and reopened again. A separate controlled encounter covered the second hunter, prey, a dark lamp, an ordinary fold and a missed strike. The native renderer stayed within 79 of 80 quads in 144 cases. A new glide during the flash still offers Fold. Android system input for Swoop remains unverified.
 
 ### Earlier entries
 

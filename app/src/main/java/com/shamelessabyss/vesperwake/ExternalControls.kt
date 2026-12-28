@@ -8,11 +8,14 @@ import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
 import com.shamelessabyss.vesperwake.core.CenteredAxis
+import com.shamelessabyss.vesperwake.core.ControlProfile
 import com.shamelessabyss.vesperwake.core.MobileIntent
 import com.shamelessabyss.vesperwake.core.spaceUsesNativePath
+import kotlin.math.abs
 import kotlin.math.hypot
 
-internal data class ExternalAxes(val move:Double=0.0,val aimX:Double=0.0,val aimY:Double=0.0) {
+internal data class ExternalAxes(val move:Double=0.0,val aimX:Double=0.0,val aimY:Double=0.0,
+                                val down:Double=0.0) {
     val aiming get()=aimX!=0.0 || aimY!=0.0
 
     /** The lower thumb wins over a connected controller. A parked fixed
@@ -25,6 +28,28 @@ internal data class ExternalAxes(val move:Double=0.0,val aimX:Double=0.0,val aim
             aimActive=active,aimHeld=touch.aimHeld || aiming,
             mineRequested=active && (touch.mineRequested || hardwareUse || buttonUse && aiming),
             aimStick=if(touch.aimActive) touch.aimStick else null)
+    }
+}
+
+/** Sample movement Down once per world step, independently of aim.
+ * Rust owns the actual edge and landing rules. */
+internal class ExternalDown {
+    private var held=false
+    private var suppressed=false
+
+    fun reset() { held=false; suppressed=false }
+
+    fun sample(axes:ExternalAxes,profile:ControlProfile,interrupted:Boolean):Boolean {
+        // Match the touch grip's 12-point release margin. Start only when
+        // Down is at least as strong as sideways movement, including a
+        // digital diagonal. Keep small stick tremors from making new edges.
+        val threshold=(profile.downThreshold - (if(held) 12 else 0))/100.0
+        val side=abs(axes.move)*(if(held) .70 else 1.0)
+        held=profile.stickDown && axes.down in threshold..1.0 && axes.down>=side
+        // Jump suppresses Down for one step in Rust. Require a real release
+        // before a held direction can become a dive on the following step.
+        suppressed=held && (suppressed || interrupted)
+        return held && !suppressed
     }
 }
 
@@ -50,7 +75,8 @@ internal fun gamepadDpad(sources:Int)=
 /** Android input events only. No BLE discovery, permission, device identity storage, or network. */
 internal class ExternalControls(context:Context,private val update:(ExternalAxes)->Unit,
     private val jump:()->Unit,private val use:(Boolean)->Unit,private val clear:()->Unit,
-    private val padJump:(Int)->Unit,private val revokePadJump:(Int)->Unit) {
+    private val padJump:(Int)->Unit,private val revokePadJump:(Int)->Unit,
+    private val allowDown:Boolean=false) {
     private val manager=context.getSystemService(InputManager::class.java)
     private val handler=Handler(Looper.getMainLooper())
     private var owner:Int?=null
@@ -60,6 +86,8 @@ internal class ExternalControls(context:Context,private val update:(ExternalAxes
     private var keyboard:Int?=null
     private var keys=0
     private val spaceJumpBit=1 shl 7
+    private val keyboardDownBit=1 shl 8
+    private val padDownBit=1 shl 4
     private val listener=object:InputManager.InputDeviceListener {
         override fun onInputDeviceAdded(id:Int)=Unit
         override fun onInputDeviceChanged(id:Int)=onDeviceLost(id,removed=false)
@@ -100,6 +128,8 @@ internal class ExternalControls(context:Context,private val update:(ExternalAxes
         if(e.actionMasked!=MotionEvent.ACTION_MOVE || !e.isFromSource(InputDevice.SOURCE_JOYSTICK)) return false
         val device=e.device ?: return false
         val x=axis(e,device,MotionEvent.AXIS_X).takeUnless{it==0.0} ?: axis(e,device,MotionEvent.AXIS_HAT_X)
+        val down=if(allowDown)maxOf(0.0,axis(e,device,MotionEvent.AXIS_Y),
+            axis(e,device,MotionEvent.AXIS_HAT_Y)) else 0.0
         val zx=rightStickX { code ->
             device.getMotionRange(code,e.source)?.let { it.min<-.1f && it.max>.1f }==true
         }
@@ -108,7 +138,7 @@ internal class ExternalControls(context:Context,private val update:(ExternalAxes
         var aimY=if(zx>=0) axis(e,device,zy) else 0.0
         val mag=hypot(aimX,aimY)
         if(mag>1.0) { aimX/=mag; aimY/=mag }
-        onJoystickPacket(device.id,ExternalAxes(x,aimX,aimY))
+        onJoystickPacket(device.id,ExternalAxes(x,aimX,aimY,down))
         return true
     }
     /** Normalized packet boundary; buttons remain on their own key path. */
@@ -129,6 +159,7 @@ internal class ExternalControls(context:Context,private val update:(ExternalAxes
             val bit=when(e.keyCode) {
                 KeyEvent.KEYCODE_DPAD_LEFT->1; KeyEvent.KEYCODE_DPAD_RIGHT->2
                 KeyEvent.KEYCODE_BUTTON_R1->4; KeyEvent.KEYCODE_BUTTON_A->8
+                KeyEvent.KEYCODE_DPAD_DOWN->if(allowDown)padDownBit else return false
                 else->return false
             }
             if(owner!=null && owner!=e.deviceId) return true
@@ -145,6 +176,7 @@ internal class ExternalControls(context:Context,private val update:(ExternalAxes
             val bit=when(e.keyCode) {
                 KeyEvent.KEYCODE_A->1; KeyEvent.KEYCODE_D->2; KeyEvent.KEYCODE_J->4; KeyEvent.KEYCODE_L->8
                 KeyEvent.KEYCODE_I->16; KeyEvent.KEYCODE_K->32; KeyEvent.KEYCODE_E->64
+                KeyEvent.KEYCODE_S->if(allowDown)keyboardDownBit else return false
                 KeyEvent.KEYCODE_SPACE->spaceJumpBit; else->return false
             }
             if(keyboard!=null && keyboard!=e.deviceId) return true
@@ -167,6 +199,7 @@ internal class ExternalControls(context:Context,private val update:(ExternalAxes
         if(x==0.0 && y==0.0) { x=joystick.aimX; y=joystick.aimY }
         val mag=hypot(x,y)
         if(mag>1.0) { x/=mag; y/=mag }
-        update(ExternalAxes(if(keyX!=0.0) keyX else if(padX!=0.0) padX else joystick.move,x,y))
+        val down=if(keys and keyboardDownBit!=0 || pad and padDownBit!=0)1.0 else joystick.down
+        update(ExternalAxes(if(keyX!=0.0) keyX else if(padX!=0.0) padX else joystick.move,x,y,down))
     }
 }

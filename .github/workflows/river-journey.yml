@@ -43,6 +43,8 @@ jobs:
           "$RUNNER_TEMP/nightjar"
           g++ -std=c++17 -O2 -Wall -Wextra -Werror -pedantic -Iapp/src/main/cpp tests/eidolith_cloudbreak.cpp -o "$RUNNER_TEMP/cloudbreak"
           "$RUNNER_TEMP/cloudbreak"
+          g++ -std=c++17 -O2 -Wall -Wextra -Werror -pedantic -Iapp/src/main/cpp tests/eidolith_swoop.cpp -o "$RUNNER_TEMP/swoop"
+          "$RUNNER_TEMP/swoop"
       - run: bash tools/build_debug_eidolith.sh
         env:
           HORIZON_COMPARISON: ${{ matrix.api == 'horizon' }}

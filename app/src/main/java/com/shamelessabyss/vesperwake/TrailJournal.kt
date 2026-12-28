@@ -164,6 +164,9 @@ internal class TrailJournal private constructor(
             else->"Collect Branch, Bark cord and Flake in Grove, then Make axe."
         }
         add(Note("Fell and replant   ·   $timber timber","$axe Chop near a trunk. Let it fall and take the logs. Plant on open ground, then stand clear as the seedling grows.",mossIcon,listOf(Link.Work(1))))
+        if(road.nightjar!=null || known.any { it.code=='1' })add(Note("Swoop   ·   The hunter’s pause",
+            "Tend a fir and light the lamp at Moonfir. Glide over a hunter, then press down as you fall. Aim along the copper quill on Attack. Strike before the blue rim runs out with a spear, wire sword, knives or sickle. Feathers mark a spoiled shot. Land to try again.",
+            mossIcon,listOf(Link.Work(5))))
         add(Note("A naturalist’s sketchbook","When an animal appears on Trail, open Pack → Field report → Bestiary. Watch for feeding, shelter or a lunge. Opening the book records your observations. Find them again under Discoveries → Field album.",mossIcon))
         if(river)add(Note("Following a young grazer",
             "Make two quiet visits to a settled family. Carry a seed back to a stump on its moss bank in dry daylight. Let the herd settle after the axe. When the young one reaches the stump, check Field report and plant through Grove. A working wheel takes priority.",

@@ -10,7 +10,7 @@ pub(crate) struct Action {
     pub riding: bool,
     pub crouched: bool,
     down_tick: Option<i64>,
-    down_held: bool,
+    pub(crate) down_held: bool,
     pub(crate) drop_row: Option<i32>,
     pub guard: u8,
     pub ward: u16,

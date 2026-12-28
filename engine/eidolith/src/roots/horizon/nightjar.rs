@@ -62,6 +62,46 @@ impl VesperWorld {
         self.gliding = open;
     }
 
+    fn can_swoop(&self) -> bool {
+        self.nightjar_clear()
+            && !self.gliding
+            && self.vy > 0.
+            && !self.is_grounded()
+            && self.wild.action.guard == 0
+            && self.roots.kit.swoop_weapon()
+            && !self.wading_at_feet()
+            && self.nightjar_perch().is_some()
+    }
+
+    pub(crate) fn swoop_tick(&mut self, dive: bool) {
+        if !dive && !self.swoop.spent && self.swoop.remaining == 0 {
+            return;
+        }
+        self.swoop.remaining = self.swoop.remaining.saturating_sub(1);
+        if self.is_grounded() {
+            self.swoop.spent = false;
+        }
+        if self.swoop.contact.is_none() && self.swoop.remaining != 0 && !self.can_swoop() {
+            self.swoop.remaining = 0;
+        }
+        if dive && !self.swoop.spent && self.can_swoop() {
+            self.swoop.spent = true;
+            self.swoop.remaining = 18;
+            self.swoop.contact = None;
+            self.swoop.left = self.wing_left;
+        }
+    }
+
+    // Called once per accepted attack. A miss, cast or upward swing
+    // spends the same opportunity. A rejected input does not.
+    pub(crate) fn take_swoop(&mut self, down: bool) -> bool {
+        if self.swoop.remaining == 0 || self.swoop.contact.is_some() {
+            return false;
+        }
+        self.swoop.remaining = 0;
+        down && self.can_swoop()
+    }
+
     // NJR1. The renderer receives one resolved world pose and one control
     // hint. Never give it an undiscovered destination or a second actor.
     pub(in crate::roots) fn nightjar_frame(&self) -> [i32; 28] {
@@ -72,6 +112,18 @@ impl VesperWorld {
         let Some((post, top)) = self.nightjar_perch() else {
             return p;
         };
+        if self.swoop.remaining > 0 {
+            let contact = self.swoop.contact;
+            let (x, y) = contact.unwrap_or((self.x as f32, (self.y + 0.72) as f32));
+            p[11] = 1 + i32::from(contact.is_some());
+            p[12] = 18 - i32::from(self.swoop.remaining);
+            p[13] = (x * 64.).round() as i32;
+            p[14] = (y * 64.).round() as i32;
+            p[15] = if self.swoop.left { -1 } else { 1 };
+            if contact.is_none() && self.can_swoop() {
+                p[16..19].copy_from_slice(&self.swoop_openings());
+            }
+        }
         let wind = self.visible_draft();
         let ground = self.is_grounded();
         let sign = if self.wing_left { -1 } else { 1 };

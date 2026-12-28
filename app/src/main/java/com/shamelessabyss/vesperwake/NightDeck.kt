@@ -104,6 +104,11 @@ internal class NightDeck(context:Context,private val portrait:HeroPreview,privat
     private var focus=-1
     private var spell=false
     private var counter=0
+    private var talon=0
+    private var quillAngle=0f
+    private var diveTip:String?=null
+    private var feltDive=false
+    private var hapticCues=false
     private var ember:EmberWindow?=null
     private var strikeAnnounced=false
     private var recovery=0
@@ -113,16 +118,33 @@ internal class NightDeck(context:Context,private val portrait:HeroPreview,privat
     private var dodgeSide=0
     private var evading=false
     private var shaft=ReliquaryCue.NONE
+    private var ledgeSide=0
     fun resetControls() {
         cancelPendingInputEvents()
         for(i in 0 until childCount)getChildAt(i).isPressed=false
         showJumpCue(ReliquaryCue.NONE)
+        if(talon>0) {
+            talon=0
+            diveTip=null
+            use.tooltipText=staff.label
+            if(android.os.Build.VERSION.SDK_INT>=30)use.stateDescription=use.tooltipText
+            invalidate()
+        }
     }
-    private fun showJumpCue(next:ReliquaryCue) {
-        if(next==shaft)return
+    private fun showJumpCue(next:ReliquaryCue,ledge:Int=0) {
+        val side=if(next==ReliquaryCue.FOLD)ledge else 0
+        if(next==shaft && side==ledgeSide)return
+        ledgeSide=side
         shaft=next
-        jump.tooltipText=if(shaft.button)shaft.spoken else "Jump"
-        if(android.os.Build.VERSION.SDK_INT>=30)jump.stateDescription=shaft.spoken.takeIf { shaft.button }
+        val description=when(side) {
+            -1->"Steer left onto the ledge. Tap Jump to fold."
+            1->"Steer right onto the ledge. Tap Jump to fold."
+            else->shaft.spoken
+        }
+        jump.tooltipText=if(shaft.button)description else "Jump"
+        if(android.os.Build.VERSION.SDK_INT>=30)jump.stateDescription=description.takeIf { shaft.button }
+        if(side!=0 && hapticCues && jump.isShown && jump.isEnabled && jump.hasWindowFocus())
+            jump.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK)
         if(shaft!=ReliquaryCue.NONE && !shaft.button && appearance.prompt!=0)
             jump.announceForAccessibility(shaft.spoken)
         invalidate()
@@ -139,7 +161,8 @@ internal class NightDeck(context:Context,private val portrait:HeroPreview,privat
         tools[2].isSelected=armed && !cursor.locked
         if(health.update(road,resolve))invalidate()
         val state=road?.scenery
-        showJumpCue(if(liveCue)ReliquaryCue.read(road,scene?.evading==true) else ReliquaryCue.NONE)
+        showJumpCue(if(liveCue)ReliquaryCue.read(road,scene?.evading==true) else ReliquaryCue.NONE,
+            road?.nightjar?.ledge ?: 0)
         val worn=state?.worn ?: 0
         val casting=road?.duel==true
         val opening=road?.ember?.takeIf { casting }
@@ -151,6 +174,23 @@ internal class NightDeck(context:Context,private val portrait:HeroPreview,privat
         }
         ember=opening
         val field=scene?.takeIf { armed && !casting && road?.roots?.dead==false }
+        val swoop=if(liveCue && road?.expedition==true && road.session>0 && !casting)
+            road.nightjar?.swoop(field,cursor.patrol,road.session) else null
+        val window=swoop?.ticks ?: 0
+        val angle=swoop?.rotation ?: 0f
+        if(liveCue && road?.nightjar?.diving==false)feltDive=false
+        if(swoop!=null && !feltDive) {
+            feltDive=true
+            if(hapticCues && use.isShown && use.isEnabled && use.hasWindowFocus())
+                use.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK)
+        }
+        val diveChanged=diveTip!=swoop?.spoken
+        diveTip=swoop?.spoken
+        if(talon!=window || quillAngle!=angle) {
+            talon=window
+            quillAngle=angle
+            invalidate()
+        }
         val remainingStep=if(evade==EvadeState.REST)field?.evadeRest ?: 0 else 0
         val stepSide=if(remainingStep>0)field?.evadeDirection ?: 0 else 0
         if(dodgeState!=evade || dodgeLeft!=remainingStep || dodgeSide!=stepSide) {
@@ -177,10 +217,10 @@ internal class NightDeck(context:Context,private val portrait:HeroPreview,privat
         tray.combat(action,left,recoveryMax)
         val oldCharge=staff.caption
         if(staff.update(road,armed))invalidate()
-        if(shownKit!=action || cueChanged || oldCharge!=staff.caption){
+        if(shownKit!=action || cueChanged || diveChanged || oldCharge!=staff.caption){
             shownKit=action
             use.background.level=action
-            use.tooltipText=when(action) {
+            use.tooltipText=diveTip ?: when(action) {
                 0->"Use · Mine"
                 in 101..104->"Use · Place "+mode.name.lowercase()
                 else->if(opening==null)staff.label else "Attack · "+opening.instruction()
@@ -278,6 +318,25 @@ internal class NightDeck(context:Context,private val portrait:HeroPreview,privat
         caption.alpha=(255*alpha).toInt()
         c.drawText(shaft.label,cx,y-(caption.ascent()+caption.descent())*.5f,caption)
     }
+    // The forked pennant sits inside the remapped jump rim. Its bearing is
+    // independent of the hand operating the movement stick.
+    private fun ledgeFlag(c:Canvas) {
+        if(ledgeSide==0 || jump.visibility!=VISIBLE)return
+        val size=minOf(jump.width,jump.height).toFloat()
+        val x=jump.left+jump.width*.5f
+        val y=jump.top+jump.height*.47f
+        val step=ledgeSide*size
+        for(pass in 0..1) {
+            stroke.color=if(pass==0)0xff170f26.toInt() else 0xffffcc71.toInt()
+            stroke.alpha=(255*jump.alpha).toInt()
+            stroke.strokeWidth=maxOf(1f,size*if(pass==0).09f else .044f)
+            for(s in -1..1 step 2) {
+                c.drawLine(x+.305f*step,y+s*size*.122f,x+.41f*step,y,stroke)
+                c.drawLine(x+.245f*step,y+s*size*.076f,x+.31f*step,y,stroke)
+            }
+        }
+    }
+
     private fun rim(c:Canvas,v:Button,progress:Float=0f,ink:Int=0xff8bf8de.toInt()) {
         if(v.visibility!=VISIBLE || v.width<=0 || v.height<=0)return
         val x=v.left+v.width*.5f
@@ -344,6 +403,7 @@ internal class NightDeck(context:Context,private val portrait:HeroPreview,privat
         rim(canvas,jump,if(shaft.button)1f else 0f,
             if(shaft==ReliquaryCue.BRAKE)0xffffbf66.toInt() else 0xff8bf8de.toInt())
         shaftCue(canvas)
+        ledgeFlag(canvas)
         // Gold drains to ready, mint drains to the end of a parry opening.
         // Keep recovery visible on the inner rim if both clocks are active.
         val opening=ember
@@ -370,6 +430,27 @@ internal class NightDeck(context:Context,private val portrait:HeroPreview,privat
                 stroke.strokeWidth=maxOf(1f,r*.08f)
                 canvas.drawArc(x-r,y-r,x+r,y+r,-90f,360f*recovery/recoveryMax,false,stroke)
             }
+        } else if(talon>0) {
+            rim(canvas,use,talon/18f,0xff97ecff.toInt())
+            if(use.visibility==VISIBLE) {
+                // Show the bearing from the hero, even on a mirrored deck.
+                val d=minOf(use.width,use.height).toFloat()
+                val x=use.left+use.width*.5f
+                val cy=use.top+use.height*.5f
+                val y=cy+d*.39f
+                val save=canvas.save()
+                canvas.rotate(quillAngle,x,cy)
+                for(i in 0..1) {
+                    stroke.color=if(i==0)0xff201431.toInt() else 0xffffc581.toInt()
+                    stroke.alpha=(255*use.alpha).toInt()
+                    stroke.strokeWidth=maxOf(1f,d*if(i==0).072f else .035f)
+                    for(s in -1..1 step 2) {
+                        canvas.drawLine(x,y,x+s*d*.136f,y-d*.105f,stroke)
+                        canvas.drawLine(x+s*d*.097f,y-d*.052f,x+s*d*.166f,y-d*.067f,stroke)
+                    }
+                }
+                canvas.restoreToCount(save)
+            }
         } else rim(canvas,use,recovery.toFloat()/recoveryMax,0xffffc675.toInt())
         if(use.visibility==VISIBLE && staff.energy>=0 && counter==0) {
             staff.draw(canvas,use.left+use.width*.5f,use.top+use.height*.5f,
@@ -385,7 +466,11 @@ internal class NightDeck(context:Context,private val portrait:HeroPreview,privat
         importantForAccessibility=IMPORTANT_FOR_ACCESSIBILITY_NO
         for(v in listOf(portrait,tray,survey,pack,pause,jump,use,guard,hook,mount,ward,interact)+tools) addView(v)
     }
-    fun update(mirrored:Boolean) { mirror=mirrored; requestLayout() }
+    fun update(mirrored:Boolean,haptics:Boolean=false) {
+        mirror=mirrored
+        hapticCues=haptics
+        requestLayout()
+    }
     fun refreshHero(identity:HeroIdentity?) {
         portrait.show(identity)
         portrait.contentDescription="Equipment · "+(identity?.name ?: "Surveyor")

@@ -18,6 +18,15 @@ use crate::worldforge::{
 use std::collections::{BTreeMap, BTreeSet};
 
 
+// Transient. An interrupt is never banked in a save or across landings.
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct Swoop {
+    pub remaining: u8,
+    pub spent: bool,
+    pub contact: Option<(f32, f32)>,
+    pub left: bool,
+}
+
 pub const TILE_AIR: u8 = 0;
 pub const TILE_MOSS: u8 = 1;
 pub const TILE_EARTH: u8 = 2;
@@ -298,6 +307,7 @@ pub struct VesperWorld {
     pub(crate) gliding: bool,
     pub(crate) wing_left: bool,
     pub(crate) wing_farewell: u8,
+    pub(crate) swoop: Swoop,
     pub wild: crate::wild::Wild,
     pub roots: crate::roots::Roots,
     pub(crate) routes: std::sync::OnceLock<crate::trails::Plan>,
@@ -356,6 +366,7 @@ impl VesperWorld {
             gliding: false,
             wing_left: false,
             wing_farewell: 0,
+            swoop: Swoop::default(),
             wild: Default::default(),
             roots: Default::default(),
             routes: Default::default(),
@@ -986,6 +997,7 @@ impl VesperWorld {
             0.0
         };
         let wading = self.wading_at_feet();
+        let dive = self.gliding && !self.wild.action.down_held;
         let descending = self.lower_stance(jump);
         let axis = if self.wild.action.crouched { axis * 0.32 } else { axis };
         self.wind_hook(jump);
@@ -1062,6 +1074,7 @@ impl VesperWorld {
             self.gliding = false;
             self.wing_farewell = 18;
         }
+        self.swoop_tick(dive && descending);
         if !self.grounded_last_tick { self.wild.action.crouched = false; }
         self.clock_ticks = self.clock_ticks.saturating_add(1);
         self.road_tick();
@@ -1858,6 +1871,9 @@ impl VesperWorld {
         if !w.save_pose_valid() {
             return Err("invalid pose in save");
         }
+        // The save has no dive flag. Airborne restores can open the
+        // glide immediately but need solid footing to earn a new Swoop.
+        w.swoop.spent = !w.is_grounded();
         Ok(w)
     }
 

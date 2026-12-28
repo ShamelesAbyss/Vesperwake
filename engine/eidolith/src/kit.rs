@@ -336,6 +336,10 @@ impl Kit {
     pub(crate) fn spear_tip(&self, distance_sq: f64, facing: f64) -> bool {
         self.wearing(1) && (9.0..=25.0).contains(&distance_sq) && facing >= 0.98
     }
+    // Only actual light weapons. An unloaded bow also has a default swing.
+    pub(crate) fn swoop_weapon(&self) -> bool {
+        matches!(self.active(HAND), 1 | 13 | 14 | SICKLE)
+    }
     pub(crate) fn field_weapon(&self) -> crate::combat::WeaponClass {
         use crate::combat::WeaponClass;
         match self.active(HAND) {

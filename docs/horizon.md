@@ -462,3 +462,21 @@ A curl of pale air and rising gold seeds marks a path to the high side. Walk to 
 | 54 | −128, −8 | West | −129, −11 |
 
 The summit, open air beside the cliff and dry footing below it matter. A roof across the column cuts off the wind. Clear the same gap and it can return. The comparison above uses native quads on a controlled background.
+
+### Reading the lip
+
+Keep the movement stick centered while the seeds lift you. Watch **Jump**. A small gold fork points toward the ledge just as your boots clear it. Steer that way. Tapping still folds the wings. The fork rides with the button on a mirrored deck and its bearing appears in the button’s spoken description. With haptics enabled the same moment gives one tick.
+
+Try the left exit on Unified Tiny 21 at **−64**, or the right exit on 29 at **319**. There is no cue through a roof or an obstructed landing. Rust tests also crossed the three-tile face at **−128** on 54.
+
+### Swoop · steal the hunter’s shot
+
+![Copper and blue crescents in a dive, followed by an interrupted shot](horizon/swoop.png)
+
+Glide above a patrol and **press down while falling**. Use the movement stick, a gamepad’s left stick or D-pad, or keyboard **S**. Release Down before jumping. A copper quill on Attack points toward a hunter you can reach. Aim along it with a spear, wire sword, twin knives or sickle. The blue rim closes when the hunter commits or your dive ends, whichever comes first. The quill follows your locked hunter. If that hunter leaves reach it goes dark, even if another hunter moves close. With haptics enabled you get a short tick when the opening appears. Attack gives the direction in words for screen readers. A mirrored deck keeps east on the right.
+
+A spray of feathers and one echo from the hunter mark the interruption. A late attack cannot recall a bolt. A miss spends the opening. Land before trying again. If you reopen a save in midair, you can still glide right away. Touch down before attempting a fresh Swoop.
+
+On **Unified Tiny 21**, tend the Moonfir roost first. Walk west to **−51**. Mine one stone from the surface at **−14**, then make and equip a spear in Kit. Return three steps east to **−48**. Hold Target lock to draw your weapon. Swing high to wake the patrol, jump east, glide near the crest, then press down and aim just below the eastern horizon. Tap Target lock to track the hunter or use manual aim. The close strike can interrupt the hunter without needing the full reach of a spear tip.
+
+The strip shows host renders at four points during the dive and the hit. The flare is a response to a confirmed interruption. It does not add damage, extend an existing stun or spend a second attack.

@@ -22,6 +22,11 @@ internal class PatrolLock private constructor(private val member:PatrolMember,
     val point=WorldPoint(member.x,member.y)
     val hp=member.hp
 
+    // Only the already tracked actor may light the quill. A change to
+    // the packed composition invalidates it until follow() resolves.
+    fun pointsAt(sid:Long,foe:PatrolMember)=sid==session && member.slot==foe.slot &&
+        member.count==foe.count && member.species==foe.species && foe.hp<=member.hp
+
     fun admits(current:PatrolLock?,now:Long)=token===current?.token && now-tick in 0L..8L
 
     fun aim(road:WaterRoad?,base:MobileIntent,x:Double,y:Double,manual:Boolean,use:Boolean):MobileIntent? {

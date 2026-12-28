@@ -80,10 +80,11 @@ internal class NightFlight(private val test: Instrumentation, private val nightj
             sibling = checkNotNull(directory.files(WorldSlot.ONE).primary.bytes)
             check(directory.open(WorldSlot.ONE).let { it.mayAutosave && it.seed == 142L })
         }
+        val strike = File(context.filesDir, "river-swoop.bin")
         if (cold) {
             check(log.isFile && log.readText().contains("manual save verified"))
             initial = verifySlot(true)
-            return ""
+            return if (nightjar) HighboughJourney.restoreSwoop(test, strike.readBytes()) else ""
         }
         val previous = if (nightjar) WorldSlot.ONE else null
         check(prefs.getString("active", null) == previous?.name && !log.exists() &&
@@ -91,7 +92,11 @@ internal class NightFlight(private val test: Instrumentation, private val nightj
             "$name requires a disposable River installation and vacant ${slot.displayName}"
         }
         lateinit var checkpoint: ByteArray
-        val native = if (nightjar) HighboughJourney.nightjar(test) { checkpoint = it }
+        val native = if (nightjar) HighboughJourney.nightjar(test, afterStrike = { bytes ->
+            check(strike.createNewFile())
+            strike.outputStream().use { it.write(bytes); it.fd.sync() }
+            check(bytes.contentEquals(strike.readBytes()))
+        }) { checkpoint = it }
             else TwinLampJourney.verifyReliquary(test) { checkpoint = it }
         WorldLane.worker.submit {
             val result = directory.createContinentalWithReceipt(slot, checkpoint)
