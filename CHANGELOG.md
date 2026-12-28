@@ -1,5 +1,11 @@
 # Changelog
 
+## In development · [Corolla 0.0.69](release/v0.0.69.md)
+
+- Follow a five-point blossom on a successful Briar return.
+- Keep the face visible at impact and the grounded guard ring above the floor.
+- Check both the surviving helmet outline and the returning spell on Android.
+
 ## In development · [Recurve 0.0.68](release/v0.0.68.md)
 
 - Catch an axe or sickle after a clean miss during a boss warning. A timed Guard recovers up to 18 ticks sooner.

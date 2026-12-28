@@ -5904,6 +5904,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         var shownCommit:BuildCommitNotice?=null
         var heroSlot=-2
         var chainDrawn=false
+        var castDrawn=false
         val playerX=p.x0+(p.x-p.x0)*t; val playerY=p.y0+(p.y-p.y0)*t
         val shake=huntFeedback.recoil(p.road,controlProfile.reduceWeatherMotion || menuGate.open)
         val cx=playerX+p.look.x+shake; val cy=playerY+p.look.y-shake*.45
@@ -6361,6 +6362,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     sx,center,sy,u,playerX,playerY)
                 if(tide!=null && kit!=null)kit.drawCast(vkFgBatch,mx,my,cx,cy,u,p.x,p.y,
                     if(weatherMotionReduced)0L else p.clockTicks,vkTerrainIds,p.left,p.top,cols,tide,sx,sy)
+                if(BuildConfig.NIGHTFALL && passHud && p.road?.duel==true)
+                    castDrawn=Corolla.behind(vkFgBatch,kit,sx,center,u,playerX,playerY)
                 val beforeHero=vkFgBatch.count
                 vkFgBatch.surveyor(sFrame,sx,sy,u,faceLeft,pose)
                 if(BuildConfig.DEBUG && vkFgBatch.count>beforeHero)heroSlot=pose.slot
@@ -6721,10 +6724,10 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                         p.clockTicks,weapon=fieldArmed || p.road?.duel==true,still=weatherMotionReduced)
                     tree?.draw(vkFgBatch,cx,cy,mx,my,u)
                 }
-                val latestCast=if(p.leviathan!=null && p.road?.duel==true && vkFgBatch.canFitScene(172)) p.road.scenery else null
+                val latestCast=if(p.leviathan!=null && p.road?.duel==true && (castDrawn || vkFgBatch.canFitScene(172))) p.road.scenery else null
                 if(BuildConfig.NIGHTFALL && p.road!=null)
                     aureliaField(vkFgBatch,p.road,resolvedControls(),mx+(playerX-cx).toFloat()*u,
-                        my+(playerY-cy).toFloat()*u,u,playerX,playerY,p.clockTicks,controls.mineRequested,chainDrawn)
+                        my+(playerY-cy).toFloat()*u,u,playerX,playerY,p.clockTicks,controls.mineRequested,chainDrawn,castDrawn,p.grounded)
                 if(BuildConfig.NIGHTFALL && p.road?.duel==true) {
                     huntFeedback.draw(vkFgBatch,gAtlas,p.road,mx+(playerX-cx).toFloat()*u,
                         my+(playerY-cy).toFloat()*u,u,playerX,playerY)

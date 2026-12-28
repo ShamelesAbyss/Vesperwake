@@ -257,3 +257,48 @@ fun main(args:Array<String>) {
         "STOP    BRAKE   SET   GATHER   REST","START   COIL   LIFT   DRIVE   STRIDE")
     trailGallery(File(args.single()),"PIVOT",poses,captions,"WEST   WIRE SWORD")
 }
+
+/** Read the twenty production cuts from the branch used for close returns.
+ * Both rows show the same impact, aligned to opposite hands. */
+internal object CorollaGallery {
+    @JvmStatic fun main(args:Array<String>) {
+        val page=atlas("01223030")
+        val plate=Paper(W*4,22+2*(14+H)+12)
+        plate.text(10,8,"VESPERWAKE    COROLLA",0xffedca)
+        plate.text(plate.width-54,8,"HOST RENDER",0xb1efdd)
+        var protected=0
+        for(side in 0..1) {
+            val left=side==1
+            val y=22+side*(H+14)
+            plate.row(y,if(left)"WEST   ARMORED RETURN" else "EAST   BRIAR RETURN",left)
+            for((col,beat) in listOf(12,9,6,3).withIndex()) {
+                val pose=TrailPose.entries.single { it.slot==117+col }
+                val hero=sprite(page,pose,left,if(left)item(7) or item(9) or item(10) else 0)
+                val b=LumenQuadBatch(448)
+                val s=RootsPanel(0,IntArray(28),IntArray(0),IntArray(0),
+                    castX=if(left)-8 else 8,castY=-25,castWord=7 or (beat shl 12))
+                check(Corolla.behind(b,s,W/2f,floorY-22f,32f,0.0,0.0) && b.count==20)
+                val art=IntArray(W*H)
+                val f=b.floats
+                for(q in 0 until b.count) {
+                    val i=q*16
+                    fun channel(offset:Int)=(f[i+offset]*255).roundToInt()
+                    val color=(channel(11) shl 24) or (channel(8) shl 16) or (channel(9) shl 8) or channel(10)
+                    for(v in f[i+1].roundToInt() until f[i+3].roundToInt())
+                    for(u in f[i].roundToInt() until f[i+2].roundToInt()) {
+                        check(v in 0 until H && u in 0 until W)
+                        val j=v*W+u
+                        if(hero[j]!=0)protected++
+                        art[j]=color
+                    }
+                }
+                for(i in art.indices)if(hero[i]!=0)art[i]=hero[i]
+                plate.panel(col*W,y+14,art,left)
+            }
+        }
+        check(protected>0)
+        plate.text(10,plate.height-9,"MOTION STUDY    DIRECT CONTACT TO OPEN FLOWER",0xb1efdd)
+        check(ImageIO.write(plate.png(3),"png",File(args.single())))
+        println("COROLLA_GALLERY_PASS protected samples="+protected)
+    }
+}

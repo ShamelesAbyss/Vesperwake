@@ -1,5 +1,11 @@
 # Magnum Opus · field journal
 
+## 28 December · Finding the face in a shower of sparks
+
+On Android 15 the perfect parry read clearly, then the return covered 100 of 168 pixels in a tight visor crop. [Corolla](../release/v0.0.69.md) gives the Hero the foreground during a close return. [The host sequence](horizon/corolla.png) uses the same projectile geometry as play. A new check counts surviving dark edges and the bright petals outside the helmet.
+
+[PR 262](https://github.com/ShamelesAbyss/Vesperwake/pull/262) passed the new Android 15 moth, wading, Regent and saved ending checks. The stress test now takes its playback buffers directly from the native renderer. The local sanitizer run covered all five scenery budgets and a lit-to-dark frame with both overlay planes full. Continue qualification before signing. The next cave discovery follows the copper left behind by a miner.
+
 ## 28 December · An open hand
 
 [Recurve](../release/v0.0.68.md) turns an early miss into a decision. Catch the returning weapon for a faster second Guard or keep moving out of the boss mark. The Rust trajectory retraces both half steps, including a fresh collision check. The hand opens toward the throw even after the weapon reverses. [Eight drawings](horizon/recurve.png) occupy unused sheet space.

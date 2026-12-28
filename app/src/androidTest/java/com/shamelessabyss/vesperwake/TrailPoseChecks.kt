@@ -415,6 +415,50 @@ internal object TrailPoseChecks {
         check(loop[10].chest<loop[11].chest)
     }
 
+    private fun corolla() {
+        fun spell(id:Int,burst:Int,dx:Int=0,dy:Int=0)=RootsPanel(0,IntArray(28),IntArray(0),IntArray(0),
+            castWord=id or (36 shl 4) or (burst shl 12) or (36 shl 16),castX=dx,castY=dy)
+        val b=LumenQuadBatch(448)
+        val lens=LumenQuadBatch(20)
+        val full=LumenQuadBatch(447)
+        val small=LumenQuadBatch(19)
+        for(kind in 1..11)for(burst in 0..12) {
+            val s=spell(kind,burst)
+            b.clear()
+            lens.clear()
+            check(Corolla.behind(b,s,42f,50f,26.7f,0.0,0.0))
+            Corolla.cast(lens,s,42f,50f,26.7f,0.0,0.0)
+            val n=if(burst!=0)20 else when(kind) { 1->16;2->11;else->14 }
+            check(b.count==n && lens.count==n && b.dropped==0 && lens.dropped==0)
+            for(i in 0 until n*16)check(b.floats[i].isFinite() && b.floats[i]==lens.floats[i])
+            check(!Corolla.behind(full,s,42f,50f,9f,0.0,0.0))
+            Corolla.cast(small,s,42f,50f,9f,0.0,0.0)
+            check(small.count==0 && full.count==0 && small.dropped==0 && full.dropped==0)
+        }
+        for(u in floatArrayOf(9f,16.75f,26.7f,36f,72f)) {
+            var last=0f
+            for(beat in 12 downTo 1) {
+                b.clear()
+                Corolla.briar(b,0f,0f,u,beat)
+                check(b.count==20)
+                var radius=0f
+                for(j in 0..4) {
+                    val o=(j*4+1)*16
+                    val x=(b.floats[o]+b.floats[o+2])*.5f
+                    val y=(b.floats[o+1]+b.floats[o+3])*.5f
+                    val r=kotlin.math.hypot(x,y)/u
+                    check(r in .47f..1.14f && r>last && (j==0 || kotlin.math.abs(radius-r)<.001f))
+                    radius=r
+                }
+                last=radius
+            }
+        }
+        b.clear()
+        for(c in listOf(null,spell(7,6,145),spell(7,6,0,-161),spell(0,7),spell(12,3)))
+            check(!Corolla.behind(b,c,10f,10f,9f,0.0,0.0))
+        check(b.count==0 && b.dropped==0)
+    }
+
     private fun recurve() {
         val set=TrailPose.entries.filter { it.recurve }
         check(set.map { it.slot }==(208..215).toList())
@@ -770,6 +814,7 @@ internal object TrailPoseChecks {
         tidehand()
         pivot()
         recurve()
+        corolla()
         arcfall()
         archery()
         grips()
