@@ -39,6 +39,16 @@ internal class Nightjar private constructor(private val pose:Int,private val x:I
         return 0
     }
 
+    // A short-lived native impact is the receipt. A dive, miss, ordinary
+    // hit or switched target can never schedule the chime by itself.
+    fun interruption(heroX:Double,heroY:Double):NightSound.Voice? {
+        if(sweep!=2 || age>6)return null
+        val dx=cutX/64.0-heroX
+        val dy=cutY/64.0-heroY
+        if(dx !in -5.0..5.0 || dy !in -5.0..5.0)return null
+        return NightSound.Voice(EidolithNativeRuntime.SOUND_ECHO,7,.53f,dx.toFloat(),dy.toFloat())
+    }
+
     /** One soft positional call on a new open-beak pose. Listener applies
      * the same cooldown and combat priority as the other wildlife. */
     fun call(before:Nightjar?,heroX:Double,heroY:Double):NightSound.Voice? {
