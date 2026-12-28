@@ -1,5 +1,12 @@
 # Changelog
 
+## In development · [Kilnwing 0.0.46](release/v0.0.46.md)
+
+- Build a wind column beside four to six stone using a spare Lumen. Recover it to move the lift.
+- Follow a copper bird at the hearth and a directional bell at the ledge. Combat takes priority.
+- Find the stone recipe and Market from the new Journal entry.
+- Replay populated saves from Nightjar and Swoop as part of engine regression testing.
+
 ## In development · [Swoop 0.0.45](release/v0.0.45.md)
 
 - Interrupt one warning from a glide with a light weapon. Look for a copper quill on Attack, gold feathers and a directional echo.
