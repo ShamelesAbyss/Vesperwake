@@ -10,6 +10,7 @@ pub(super) const LIT: i32 = 1 << 18;
 const SPENT: i32 = 1 << 19;
 const LEFT: i32 = 1 << 20;
 const BLOCKED: i32 = 1 << 21;
+const LACEWING: i32 = 1 << 22;
 
 impl VesperWorld {
     // Caller has resolved the actual stem. A wild silhouette already
@@ -40,12 +41,48 @@ impl VesperWorld {
                 return zone | side | LIT;
             }
         }
+        // A moth carries light in from the far side of a second host.
+        // Resolve exactly one donor. Never call sporelight recursively.
+        for (d, side) in [(1, 0), (-1, LEFT)] {
+            if self.lacewing_lane(x, y, d, zone) {
+                return zone | side | LIT | LACEWING;
+            }
+        }
         for (col, side) in [(x + 1, 0), (x - 1, LEFT)] {
             if self.tile(col, y - 1) == TILE_AIR && !self.flowing(col, y - 1) {
                 return zone | side;
             }
         }
         zone | BLOCKED
+    }
+
+    fn lacewing_lane(&self, x: i32, y: i32, d: i32, zone: i32) -> bool {
+        // No nearby lantern means only two edit-map lookups for the pair
+        // of directions. No terrain or wildlife search in the dark.
+        if !self.is_placed_lumen(x + 4 * d, y - 1) {
+            return false;
+        }
+        let col = x + 3 * d;
+        let donor = (col, y);
+        if self.roots.grove.stems.contains_key(&donor) || y <= self.surface(col) + 8 {
+            return false;
+        }
+        let Some(plan) = self.world_plan() else {
+            return false;
+        };
+        if (plan.underground_zone_at(col, y + plan.y_offset) as i32) << 16 != zone {
+            return false;
+        }
+        let Some((root, tree)) = self.stem_at(col) else {
+            return false;
+        };
+        root == donor
+            && matches!(tree.stage, MATURE | ANCIENT)
+            && tree.hp == tree.limit()
+            && (0..=3).all(|i| {
+                let c = x + i * d;
+                (y - 2..y).all(|row| self.open_dry((c, row)))
+            })
     }
 }
 

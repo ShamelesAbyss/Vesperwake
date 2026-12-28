@@ -41,6 +41,18 @@ internal object SporelightChecks {
                 panel.canopy(b,384f,384f,-18.5,44.0,28f,0L)
                 check(b.count==1 && b.floats[8].toInt()==id)
             }
+            val wing=1 shl 22
+            for(west in listOf(false,true)) {
+                val key=(lit or wing) or (if(west)1 shl 20 else 0)
+                val panel=show(key)
+                check(panel.spore==key && panel.status.startsWith("Lacewing from "+if(west)"west" else "east"))
+                check(panel.label(7)=="Prune +Lumen")
+                val b=LumenQuadBatch(8,2).apply { artReady=true }
+                panel.canopy(b,384f,384f,-18.5,44.0,28f,93L)
+                check(b.count==1 && b.floats[8].toInt()==key)
+                for(bad in listOf(host or wing,key or (1 shl 19),key or (1 shl 21),key or (1 shl 23)))
+                    check(show(bad).spore==0)
+            }
             for(key in listOf(0,p[22],lit xor 1,lit or (1 shl 19),lit or (1 shl 21),Int.MAX_VALUE)) {
                 val panel=show(key)
                 check(panel.spore==0 && panel.label(7)=="Prune +2 moss")

@@ -1,5 +1,11 @@
 # Changelog
 
+## In development · [Lacewing 0.0.62](release/v0.0.62.md)
+
+- Carry a single lamp to two wild cave trees. A moth crosses the dry passage when both roots can share its light.
+- Read the donor’s direction in Grove. Prune the far tree before touching the near one to keep both harvests.
+- Open or close the flight path with construction. Each tree retains its own history in existing saves.
+
 ## In development · [Silkcut 0.0.61](release/v0.0.61.md)
 
 - Read a Wire Sword sweep through the Hero’s stance, the edge of the blade and the return of a hunter’s bolt.

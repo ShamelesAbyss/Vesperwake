@@ -131,3 +131,68 @@ fn only_the_original_lit_cut_can_pay_the_bracket() {
     assert_eq!(w.inventory[4], 0);
     assert!(w.is_placed_lumen(-20, 43));
 }
+
+fn west_tree(w: &VesperWorld) -> i32 {
+    let page = w.roots_frame(160);
+    let tree = page.chunks_exact(7).find(|row| row[0] == -22).unwrap();
+    assert_eq!(&tree[..2], &[-22, 44]);
+    assert_eq!(tree[6] & 65535, 16088);
+    tree[6] >> 16
+}
+
+#[test]
+fn lacewing_borrows_light_but_never_the_donors_harvest() {
+    let mut w = host();
+    w.step_tick(0., false);
+    build(&mut w, -18, 43, TILE_LUMEN);
+    walk(&mut w, -22);
+    assert_eq!(west_tree(&w), 1 | 4 | 64);
+    let mut w = reopen(&w);
+    let page = w.roots_frame(1);
+    assert_eq!(&page[15..17], &[-22, 44]);
+    let moss = w.inventory[TILE_MOSS as usize];
+    act(&mut w, 131);
+    assert_eq!(w.inventory[4], 1);
+    assert_eq!(w.inventory[TILE_MOSS as usize], moss + 2);
+    let mut w = reopen(&w);
+    assert!(!w.roots_use(w.world_session_id, page[1] as u32, 131));
+    assert_eq!(west_tree(&w), 1 | 8);
+    walk(&mut w, -19);
+    assert_eq!(flags(&w), 1 | 4);
+    assert!(w.is_placed_lumen(-18, 43));
+    act(&mut w, 131);
+    assert_eq!(w.inventory[4], 2);
+    assert_eq!(w.inventory[TILE_MOSS as usize], moss + 4);
+    assert_eq!(flags(&reopen(&w)), 1 | 8);
+}
+
+#[test]
+fn lacewing_checks_both_heights_and_the_living_donor_before_the_cut() {
+    let mut w = host();
+    w.step_tick(0., false);
+    build(&mut w, -18, 43, TILE_LUMEN);
+    let mut wounded = reopen(&w);
+    act(&mut wounded, 124);
+    let mut wounded = reopen(&wounded);
+    walk(&mut wounded, -22);
+    assert_eq!(west_tree(&wounded), 1);
+    assert!(!wounded.roots_frame(1)[3..7].contains(&131));
+    walk(&mut w, -22);
+    for row in [42, 43] {
+        let mut b = reopen(&w);
+        let page = b.roots_frame(1);
+        assert!(page[3..7].contains(&131));
+        let before = b.roots_frame(96);
+        b.step_tick(0., false);
+        build(&mut b, -20, row, TILE_STONE);
+        assert_ne!(&before[4..6], &b.roots_frame(96)[4..6]);
+        assert_eq!(west_tree(&b), 1);
+        let bytes = b.encode_save();
+        assert!(!b.roots_use(b.world_session_id, page[1] as u32, 131));
+        assert_eq!(bytes, b.encode_save());
+        let mut b = reopen(&b);
+        assert!(!b.roots_frame(1)[3..7].contains(&131));
+        pick(&mut b, -20, row);
+        assert_eq!(west_tree(&b), 1 | 4 | 64);
+    }
+}

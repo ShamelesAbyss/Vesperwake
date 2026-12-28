@@ -725,7 +725,7 @@ internal class NightWalk(
 
     // These live expeditions follow the existing bell journey on the
     // same isolated guest. No debug drive, injected pose or paused tick.
-    fun observeField(bow:Boolean,whale:Boolean=false,pan:Boolean=false):String {
+    fun observeField(bow:Boolean,whale:Boolean=false,pan:Boolean=false,wing:Boolean=false):String {
         startTrace()
         try {
             if(pan) {
@@ -745,6 +745,17 @@ internal class NightWalk(
             }
             until("Tiny 142 field",15000) {
                 drawn.get()?.let { it.nativeSeed==142L && it.grounded && it.heroSlot>=0 }==true
+            }
+            if(wing) {
+                val first=checkNotNull(drawn.get()).tick
+                until("Lacewing clearing",15000) {
+                    val p=checkNotNull(drawn.get())
+                    p.tick>=first+12 && p.nativeSeed==142L && p.grounded &&
+                        abs(p.x+18.4)<.04 && abs(p.y+.72-44)<.08 && p.lumen==0 && p.stone==8
+                }
+                val evidence=LacewingPixels(test,field,drawn,folder,stamp)
+                log(evidence.visit())
+                return "LACEWING_DRAW_PASS seed=142 hosts=-22,-19 lamp=-18,43"
             }
             if(whale) {
                 val first=checkNotNull(drawn.get()).tick

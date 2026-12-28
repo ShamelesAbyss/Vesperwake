@@ -1,5 +1,11 @@
 # Magnum Opus · field journal
 
+## 28 December · One lamp, two trees
+
+The Bellcaps west of the whale have just enough space for a [Lacewing](../release/v0.0.62.md). A block in either row sends it away. The [native study](horizon/lacewing.png) compares two wing positions. On Tiny 142, a desktop replay lit the west tree, moved the lamp, lit the east tree and came back to the original save. Reopening a pruned tree cannot make a second Lumen.
+
+Highline passed all 116 Android build tasks. Silkcut passed 762 ordinary Rust checks, 15 extended checks, 22 interface checks and strict Clippy. The Android journey for Lacewing now branches into vacant slot six from the lamp save. It requires a real moving moth on the compositor and all five earlier saves to match.
+
 ## 28 December · The lamp blocks a shot
 
 The same lamp that wakes a bracket can close a hunter’s firing lane. Leave it by the trunk and face west. Mine it back out and the second hunter has a clear shot from the east. [Silkcut](../release/v0.0.61.md) carries the player from the tooth to the forge and tests both fights from real inventory. The blade flashes only on a return. Guard still pays the recovery cost.

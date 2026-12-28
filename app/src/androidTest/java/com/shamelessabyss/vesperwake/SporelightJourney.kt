@@ -13,7 +13,7 @@ internal object SporelightJourney {
     private const val LEFT = 1 shl 20
     private const val BLOCKED = 1 shl 21
 
-    fun verify(runner: Instrumentation, full: ByteArray): String {
+    fun verify(runner: Instrumentation, full: ByteArray, roost: (ByteArray) -> Unit = {}): String {
         val rt = EidolithNativeRuntime()
         try {
             check(rt.start())
@@ -157,6 +157,10 @@ internal object SporelightJourney {
             // full timber and seed path even with the lamp still in place.
             open(bank)
             place(ROOT + 1, 43, 4)
+            val litBytes = save()
+            val lace = LacewingJourney.verify(rt, litBytes)
+            roost(litBytes)
+            open(litBytes)
             val lit = standing(true)
             use(124, lit)
             check(tree(2, 2) and SPENT != 0 && !offered(page(), 131))
@@ -178,7 +182,7 @@ internal object SporelightJourney {
             val silk=SilkcutJourney.verify(rt,save())
             open(full)
             check(original.contentEquals(full) && page(Chandelier.PAGE).contentEquals(skull))
-            return "SPORELIGHT_JNI_PASS seed=142 bellcap=-19,44 lamp=-18,43 moss=2 lumen=1 chop=8 replay=0 restore=1\n$silk"
+            return "SPORELIGHT_JNI_PASS seed=142 bellcap=-19,44 lamp=-18,43 moss=2 lumen=1 chop=8 replay=0 restore=1\n$silk\n$lace"
         } finally {
             runner.runOnMainSync { rt.close() }
         }

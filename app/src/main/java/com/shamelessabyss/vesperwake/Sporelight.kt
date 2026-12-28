@@ -9,6 +9,7 @@ internal object Sporelight {
     private const val SPENT=1 shl 19
     private const val LEFT=1 shl 20
     private const val BLOCKED=1 shl 21
+    private const val WING=1 shl 22
 
     fun host(page:Int,p:IntArray,trees:IntArray):Int {
         if(page !in 0..1 || p.size!=28 || p[0]!=RootsPanel.QUERY || p[7]<=0 ||
@@ -17,8 +18,9 @@ internal object Sporelight {
         for(i in trees.indices step 7) {
             if(trees[i]!=p[15] || trees[i+1]!=p[16])continue
             val key=trees[i+6]
-            if(key !in 65536..0x3fffff || key and 65535!=p[22] ||
+            if(key !in 65536..0x7fffff || key and 65535!=p[22] ||
                 (key ushr 16 and 3)==0 || key and SPENT!=0 ||
+                (key and WING!=0 && !lit(key)) ||
                 (key and LIGHT!=0 && key and BLOCKED!=0))return 0
             for(c in 2..4)if(trees[i+c]!=p[15+c])return 0
             return if(trees[i+5]==p[21])key else 0
@@ -31,7 +33,9 @@ internal object Sporelight {
     fun hint(key:Int,p:IntArray):String {
         val x=p[15]+if(key and LEFT!=0)-1 else 1
         val y=p[16]-1
+        val side=if(key and LEFT!=0)"west" else "east"
         return when {
+            key and WING!=0 && (3..6).any { p[it]==131 } -> "Lacewing from $side. Prune for 2 moss and 1 Lumen."
             lit(key) && (3..6).any { p[it]==131 } -> "Prune for 2 moss and 1 Lumen. Leave a shoot."
             lit(key) -> "Light caught. Check axe and pack before pruning."
             key and BLOCKED!=0 -> "Clear a place for Lumen beside the root."

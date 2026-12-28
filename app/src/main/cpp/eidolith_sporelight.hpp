@@ -6,21 +6,63 @@
 namespace eidolith::lumen::sporelight {
 // High bits of the transient viewport key. Rust has already checked the
 // natural ledge, both lamp cells and whether the original bracket survives.
-constexpr unsigned lit=4,spent=8,west=16,blocked=32;
+constexpr unsigned lit=4,spent=8,west=16,blocked=32,relay=64;
 constexpr bool valid(int stage,unsigned host) noexcept {
     const unsigned state=host&~3u;
     if(!(host&3) || stage<1 || stage>4)return false;
     if(state==spent)return true;
-    return (stage==2 || stage==3) && (state==blocked || (state&~(lit|west))==0);
+    if(stage!=2 && stage!=3)return false;
+    return state==blocked || (state&~(lit|west))==0 || (state&~west)==(lit|relay);
 }
 
 // Existing Lanternfen cells, remapped by the same combined-atlas path.
-enum Cut { halo=7, roots, willow, reed };
+enum Cut { halo=7, roots, willow, reed, vane, train };
 struct Window { int x,y,w,h; };
-constexpr Window cuts[]={{474,398,32,32},{170,434,24,24},{290,484,30,25},{86,398,24,24}};
+// Two individual scales from the Lanternfen moth. The lower pair hangs
+// point-down. Both hinges stay together even in the narrowest upstroke.
+constexpr Window cuts[]={{474,398,32,32},{170,434,24,24},{290,484,30,25},{86,398,24,24},
+                         {312,436,10,11},{312,445,10,-9}};
+
+// The receiver alone carries the link. Rust has already checked the donor
+// three tiles away, its outside lamp and the air between the two trunks.
+// Local time wraps at 240. Tick zero is also the still, open-wing pose.
+template<class Part>
+inline void lacewing(const Part& part,unsigned zone,float side,unsigned tick) noexcept {
+    constexpr float turn=6.28318530718f/240.f;
+    const float t=tick*turn;
+    const float open=.5f+.5f*std::cos(t*15.f);
+    auto across=[](float a){return 1.5f-.83f*std::sin(a);};
+    auto height=[](float a){return 1.50f+.083f*std::sin(2*a)+.025f*std::sin(7*a);};
+    const float x=across(t),z=height(t);
+    auto dot=[&](float u,float v,float w,float h,unsigned c,int art=-1,bool flip=false) {
+        part(side*(x+u)-w*.5f,-z-v-h*.5f,w,h,c,art,flip);
+    };
+    const unsigned glass=zone==1?0xc968fffd:zone==2?0xd5ffd470:0xd7cb91ff;
+    const unsigned silk=zone==1?0xbbff8fda:zone==2?0xc169faff:0xc4ff96da;
+    // Two delayed dust motes follow the actual curve through both turns.
+    for(int i=1;i<=2;++i) {
+        const float a=t-turn*i*19;
+        const float d=i==1?.097f:.071f;
+        dot(across(a)-x,height(a)-z-i*.061f,d,d,i==1?0xd9fff49e:glass);
+    }
+    dot(0,0,1.26f,.58f,0x64000000|(glass&0xffffff),halo);
+    const float bank=std::cos(t);
+    for(float s:{-1.f,1.f}) {
+        const float reach=(.195f+.31f*open)*(1.f+s*bank*.09f);
+        const float lift=.25f+.11f*(1.f-open);
+        const bool flip=side*s>0;
+        dot(s*reach*.34f,-.09f,reach*.68f,.29f,silk,train,flip);
+        dot(s*reach*.53f,-.22f,.067f,.083f,0xffffbe7b);
+        dot(s*reach*.5f,lift*.5f-.062f,reach,lift,glass,vane,flip);
+        dot(s*reach*.68f,lift*.42f-.055f,.087f,.087f,0xfffffcca);
+    }
+    dot(0,-.012f,.16f,.38f,0xff31183e);
+    dot(0,-.063f,.083f,.19f,0xffff9e59);
+    dot(-.033f*bank,.126f,.13f,.12f,0xfffffbdc);
+}
 
 // Above the original buttress or stump, budget at most 8 stem cuts, 2
-// notch marks, 23 crown cuts and 18 for the living bracket and lamp hint.
+// notch marks, 23 crown cuts and 20 for the living bracket and its visitor.
 // A falling tree keeps its crown but never advertises a fresh harvest.
 template<class Part>
 inline void paint(const Part& part,unsigned host,int stage,int species,unsigned key,
@@ -166,6 +208,17 @@ inline void paint(const Part& part,unsigned host,int stage,int species,unsigned 
     const float x=base+side*radius*.46f;
     const float high=awake?.19f+.07f*beat:.08f;
     stamp(x,z,radius*2.3f,1.76f,(awake?0x96000000:0x4c000000)|(heart&0xffffff),halo);
+    if(host&relay) {
+        // Shorter gills clear the flight path. Six cuts for the shelf
+        // including its halo, fourteen for the visitor in place of spores.
+        stamp(x,z,radius+.15f,.24f+high,shade);
+        stamp(x,z+.08f,radius+.03f,.17f+high,inner);
+        stamp(x,z+high,radius*.83f,.17f,cap);
+        stamp(x,z+high+.09f,radius*.87f,.27f,tip,3);
+        stamp(x,z-.06f,radius*.92f,.11f,heart);
+        lacewing(part,zone,side,tick);
+        return;
+    }
     stamp(side*.21f,z-.09f,.48f,.24f,wood);
     stamp(x,z,radius+.15f,.24f+high,shade);
     stamp(x,z+.08f,radius+.03f,.17f+high,inner);
