@@ -21,6 +21,7 @@ pub(super) enum GroundStrike {
     Shorthaft(i8),
     Slipwake(i8),
     Heelstrike,
+    Snare(super::snare::Catch),
 }
 
 #[derive(Clone, Copy, Default)]
@@ -28,11 +29,12 @@ pub(super) enum Windup {
     #[default]
     Idle,
     Watching {
+        shooter: u32,
         start: f32,
         previous: f32,
         steps: u16,
     },
-    Ordinary,
+    Ordinary { shooter: u32 },
     Released { bolt: ProjectileHandle, shooter: u32 },
     Slipped { shooter: u32 },
     Committed {
@@ -50,23 +52,25 @@ impl Windup {
 
     // Measure displacement, not stick input. A wall, a dodge or a twitch
     // cannot convince a hunter it has seen eight steady strides.
-    fn track(&mut self, x: f32, y: f32, walking: bool) -> bool {
+    fn track(&mut self, x: f32, y: f32, walking: bool, shooter: u32) -> bool {
         match *self {
             Self::Idle if walking => {
                 *self = Self::Watching {
+                    shooter,
                     start: x,
                     previous: x,
                     steps: 0,
                 };
             }
             Self::Watching {
+                shooter,
                 start,
                 previous,
                 steps,
             } if walking => {
                 let dx = x - previous;
                 if !(0.04..=0.12).contains(&dx.abs()) || dx * (previous - start) < 0. {
-                    *self = Self::Ordinary;
+                    *self = Self::Ordinary { shooter };
                 } else if steps + 1 == SAMPLE_TICKS {
                     let stride = (x - start) / f32::from(SAMPLE_TICKS);
                     *self = Self::Committed {
@@ -78,6 +82,7 @@ impl Windup {
                     return true;
                 } else {
                     *self = Self::Watching {
+                        shooter,
                         start,
                         previous: x,
                         steps: steps + 1,
@@ -89,7 +94,9 @@ impl Windup {
                 ref mut furthest,
                 ..
             } => *furthest = furthest.max(x * sign),
-            _ => *self = Self::Ordinary,
+            Self::Watching { shooter, .. } => *self = Self::Ordinary { shooter },
+            Self::Ordinary { .. } => {}
+            _ => *self = Self::Ordinary { shooter },
         }
         false
     }
@@ -183,7 +190,7 @@ impl LeviathanSession {
                 || (!seen && matches!(self.windups[i], Windup::Committed { .. }))
             {
                 self.interrupt_windup(i);
-            } else if self.windups[i].track(px, world.y as f32, walking && seen) {
+            } else if self.windups[i].track(px, world.y as f32, walking && seen, e.id[i]) {
                 // Hold the existing amber ring for 30 ticks instead of 18.
                 // The last 22 ticks are committed, with no further steering.
                 e.state_ticks[i] = e.state_ticks[i].saturating_add(EXTRA_TICKS);
@@ -214,7 +221,7 @@ impl LeviathanSession {
             && has_terrain_los(x, y, px, py, terrain);
         if clear && !read.doubled_back(px) {
             match read {
-                Windup::Ordinary => return Some(aim),
+                Windup::Ordinary { shooter } if shooter == id => return Some(aim),
                 Windup::Committed { x: tx, y: ty, .. } => {
                     // Never snap back to the hero or fire in the opposite
                     // direction from the visible release flash.
@@ -253,6 +260,9 @@ impl VesperWorld {
             }
             (GroundStrike::Heelstrike, WeaponClass::Hammer) if (1..=20).contains(&left) => {
                 700 + left as i32
+            }
+            (GroundStrike::Snare(catch), WeaponClass::HookWhip) if (1..=15).contains(&left) => {
+                catch.word(s, self, left as i32)
             }
             _ => 0,
         }

@@ -1,5 +1,9 @@
 # Changelog
 
+## In development · [Snare 0.0.79](release/v0.0.79.md)
+
+- The Hook halberd can pull a winding hunter out of formation. A live tether and five Hero poses follow the catch. The other hunter and shots already in flight remain dangerous.
+
 ## In development · [Wellrise 0.0.78](release/v0.0.78.md)
 
 - Ride the light from a full stone pan to daylight. Use a lamp recovered from fishing or traded at Market. The field journal shows where to hang it. No new controls or save fields.

@@ -387,7 +387,18 @@ internal enum class TrailPose(
     HIGH_4(257, 0,-1,0,  9,22,38,44, 1,22, ArcCut(17,34,24,34,  1,-2,26,17,20)),
     HIGH_5(258, 0,-2,-1,12,21,42,44, 2,26, ArcCut(16,35,23,35,  1,-2,25,21,19)),
     HIGH_6(259,-1, 1,1, 12,21,44,44, 4,30, ArcCut(15,37,23,36,  0,-1,28,25,21)),
-    HIGH_7(260, 0, 0,0, 11,21,44,44, 4,31, ArcCut(13,36,22,35,  1, 0,27,23,22));
+    HIGH_7(260, 0, 0,0, 11,21,44,44, 4,31, ArcCut(13,36,22,35,  1, 0,27,23,22)),
+
+    // The hook drops behind its catch before the weight shifts to the
+    // rear boot. Both soles stay in place as the haft slides through.
+    SNARE_0(261, 2, 0,0,  5,24,44,44, 2,31, ArcCut(11,35,24,34, 1, 1,23,20,23,18,29)),
+    SNARE_1(262, 5, 4,3,  5,24,44,44, 1,32, ArcCut(14,36,26,36, 1, 3,26,14,24,18,28)),
+    SNARE_2(263, 2, 6,5,  5,24,44,44, 0,31, ArcCut(12,39,26,37,-1, 4,31,11,21,16,27)),
+    SNARE_3(264,-4, 3,2,  5,24,44,44, 1,35, ArcCut( 7,37,22,36,-4, 1,31,17,17,13,27)),
+    SNARE_4(265,-1,-1,0,  5,24,44,44, 1,33, ArcCut( 9,35,21,35,-2,-2,28,24,19,16,28));
+
+    val snare get()=slot in 261..265
+    val snareStep get()=if(snare)slot-261 else -1
 
     val highstep get()=slot in 253..260
     val highStep get()=if(highstep)slot-253 else -1
@@ -414,7 +425,7 @@ internal enum class TrailPose(
     val lineY get()=.5f+handY
     val rope get()=slot in 3..5 || highline
     val spear get()=slot in 48..53
-    val combat get()=slot in 6..11 || spear || archery || buckler || hurt || maul || spell || shorthaft || silk || crosscut || recurve
+    val combat get()=slot in 6..11 || spear || archery || buckler || hurt || maul || spell || shorthaft || silk || crosscut || recurve || snare
     val gait get()=slot in 18..41
     val arcfall get()=slot in 84..93
     val buckler get()=slot in 94..99
@@ -583,6 +594,7 @@ internal object TrailSheet {
     // on a fresh row so that every old row prefix stays byte identical.
     private fun cell(pose:TrailPose)=if(pose.slot<94)pose.slot else pose.slot+2
     fun left(pose:TrailPose)=when {
+        pose.snare -> 1406+pose.snareStep*36
         pose.highstep -> 1118+pose.highStep*36
         pose.slip -> 722+pose.slipStep*36
         pose.shear -> 434+pose.shearStep*36
@@ -603,7 +615,7 @@ internal object TrailSheet {
         else -> PrismaAtlas.SURVEYOR_WIDTH+2+(cell(pose)/6)*72+(pose.slot%2)*36
     }
     fun top(pose:TrailPose)=2+when {
-        pose.lastwick || pose.shear || pose.slip || pose.highstep -> 312
+        pose.lastwick || pose.shear || pose.slip || pose.highstep || pose.snare -> 312
         pose.slot in 216..219 -> 104
         pose==TrailPose.TALLOW_4 -> 156
         pose.tallow || pose.tidehand || pose.pivot || pose.recurve -> PrismaAtlas.SURVEYOR_HEIGHT+104
@@ -625,6 +637,7 @@ internal object TrailSheet {
         SilkcutArt.bake(pixels)
         CrosscutArt.bake(pixels)
         TidehandArt.bake(pixels)
+        SnareArt.bake(pixels)
         val out=ByteArray(pixels.size*4)
         for(i in pixels.indices) {
             val c=pixels[i]
@@ -751,7 +764,7 @@ internal object TrailSheet {
                     stroke(arc.rearX,arc.rearY,p.heel,p.heelY-1,foldedShin)
                 } else limb(arc.rearX,arc.rearY,p.heel,p.heelY-1,"#ddbd#")
                 stamp(arc.rearX-3,arc.rearY-1,rearKnee)
-                val twoHands=p.maul || p.shorthaft || p.highline || p.crosscut || p.tidehand
+                val twoHands=p.maul || p.shorthaft || p.highline || p.crosscut || p.tidehand || p.snare
                 val planted=p.buckler || p.hurt || twoHands || p.spell || p.wading || p.silk || p.lowstep || p.pivot || p.recurve || p.shear || p.slip || p.highstep
                 if((p.wading || p.lowstep) && p.heelY<44 && p.heel>p.toe)stamp(p.heel-3,p.heelY-4,raisedToe)
                 else stamp(p.heel-3,p.heelY-2,if(planted && p.heelY<44)pivot else boot)
@@ -764,6 +777,7 @@ internal object TrailSheet {
                     p==TrailPose.SILK_1 || p==TrailPose.SILK_2 || p==TrailPose.SILK_6 ||
                     p==TrailPose.CROSS_1 || p==TrailPose.CROSS_3 ||
                     p==TrailPose.TIDE_3 || p==TrailPose.TIDE_8 ||
+                    p.snareStep in 1..2 ||
                     p.pivotStep in 2..4 || p.pivotStep in 9..11 ||
                     p.recurveStep in 1..3 || p==TrailPose.RECURVE_6 ||
                     p==TrailPose.CAST_0 || p==TrailPose.CAST_1 || p==TrailPose.CHANNEL_2)
@@ -802,13 +816,13 @@ internal object TrailSheet {
                 else stamp(p.toe-3,p.toeY-2,boot)
                 // A loose fold turns over at the apex. The tail is
                 // attached at the collar, behind the tailored braid.
-                if(p.highStep in 0..5) {
+                if(p.highStep in 0..5 || p.snare) {
                     // The collar tugs against the loose tail, which turns
                     // over on the climb. Let the stitched edge show briefly.
                     val bend=(arc.scarfY+18+y)/2-1
                     sleeve(12,18+y,8,bend)
                     sleeve(8,bend,5,arc.scarfY)
-                    stamp(0,arc.scarfY-2,if(p.highStep in 1..3)stepTwist else stepTie)
+                    stamp(0,arc.scarfY-2,if(p.highStep in 1..3 || p.snareStep in 1..2)stepTwist else stepTie)
                 } else if(p.slipStep in 1..7) {
                     // A forked scarf catches the air. The ribbon's end
                     // still climbs for a tick after the shoulder banks.
@@ -875,6 +889,23 @@ internal object TrailSheet {
                     stamp(hx-3,hy-4,glove)
                     stamp(p.lampX,p.lampY-3,wrist)
                     patch(3,29,6,9,p.lampX,p.lampY)
+                    return
+                }
+                if(p.snare) {
+                    // The second hand braces below the chin. Put the
+                    // fitted cuffs back above the breastplate and haft.
+                    val bend=if(p.snareStep==3)9 else 11
+                    sleeve(12,20+y,bend,arc.backY+2)
+                    sleeve(19,21+y,arc.elbowX,arc.elbowY)
+                    repeat(2) { pass ->
+                        if(pass==1)base=SnareArt.foreground(p)
+                        sleeve(bend,arc.backY+2,arc.backX,arc.backY)
+                        sleeve(arc.elbowX,arc.elbowY,27+p.handX,24+p.handY)
+                        stamp(arc.elbowX-3,arc.elbowY-2,stepCuff)
+                        stamp(arc.backX-3,arc.backY-2,gauntlet)
+                        stamp(24+p.handX,22+p.handY,knuckle)
+                        patch(3,29,6,9,p.lampX,p.lampY)
+                    }
                     return
                 }
                 if(p.tidehand) {

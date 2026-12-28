@@ -1,5 +1,11 @@
 # Magnum Opus · field journal
 
+## 28 December · A hook in the warning
+
+[Snare](../release/v0.0.79.md) gives the Hook halberd a reason to hold its reach. Both Tiny 142 hunters started at 40 health. The one at the point came close, the one behind still fired. A jump after three ticks left the catch at 52/64 of a tile. Replacing the target, closing the path or facing a committed bolt breaks the sequence. The old library rejected the new receipt. Two desktop JNI replays with the new library matched, including both camera directions and reloads.
+
+The [art study](horizon/snare.png) uses the last five free body cells and fitted weapon crops. The seven looks and a synthetic fixture retained their prior bytes. The branch is `astra/magnum-opus-snare`. [Heelstrike](https://github.com/ShamelesAbyss/Vesperwake/pull/264) is running a fresh Android matrix after the westward gesture fix. The next step is to make advanced weapon techniques easier to learn while choosing equipment.
+
 ## 28 December · The way out is in the catch
 
 [Wellrise](../release/v0.0.78.md) brings the light from a blind fish back into the shaft. On Tiny 38 a late reel paid the lamp, and the two rim landings kept three flint. On Tiny 4 the surge can flood the empty socket. I hung the traded lamp first. The 20-tick drive there lets the same jump reach daylight. The gold light originally hid behind the Hero’s sleeve. [The revised study](horizon/wellrise.png) puts it outside the shoulder. A host sweep covered 1,920 samples including both banks and the drawing limit.

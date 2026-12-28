@@ -6357,7 +6357,9 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     p.road?.expedition==true && !p.road.duel
                 val slash=Silkcut.stance(point,kit,p.leviathan,bladeReady)
                 val cut=Crosscut.stance(slash,kit,p.leviathan,bladeReady)
-                val strike=AnvilStroke.stance(cut,maul && p.grounded && p.x==p.x0,p.leviathan,p.maulHit)
+                val snared=Snare.caught(kit,p.leviathan,bladeReady)
+                val hook=Snare.stance(cut,snared,p.leviathan?.recovery ?: 0)
+                val strike=AnvilStroke.stance(hook,maul && p.grounded && p.x==p.x0,p.leviathan,p.maulHit)
                 // The firing vector is sealed by the actual command. Never
                 // steer a released bow with the next thumb sample.
                 val release=if(fieldArmed && canAnimateField && sceneMatchesRaster &&
@@ -6434,6 +6436,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     pose.maul -> p.maulHit?.left ?: playerFacesLeft
                     pose.tidehand -> ((kit?.tide?.get(27) ?: 0) ushr 12 and 7)<2
                     pose.recurve && kit!=null -> Recurve.left(kit,pose,playerFacesLeft)
+                    pose.snare -> (kit?.castX ?: 0)<0
                     pose.highstep -> p.stepLeft
                     pose.pivot -> p.pivotLeft
                     pose.lowstep && p.x!=p.x0 -> p.x<p.x0
@@ -6482,6 +6485,9 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     Recurve.ring(vkFgBatch,pose,kit,sx,sy,u,faceLeft)
                 if(holding && pose.crosscut && !weatherMotionReduced)
                     CrosscutGlint.draw(vkFgBatch,pose,kit?.castX ?: 0,sx,sy,u,faceLeft)
+                if(holding && pose.snare && snared!=null && !weatherMotionReduced)
+                    Snare.line(vkFgBatch,pose,snared,p.leviathan?.recovery ?: 0,faceLeft,
+                        sx,sy,mx,my,cx,cy,u)
                 if(wakeHit && !weatherMotionReduced)
                     Slipwake.flash(vkFgBatch,pose,p.leviathan,sx,sy,u,faceLeft)
                 if(pose.shorthaft && !weatherMotionReduced)
@@ -6733,6 +6739,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     val watchHint=vaultHint ?: fire?.hint(fieldArmed)
                     val stance=if(fieldArmed && road?.duel==false && !road.fighting && road.roots?.dead==false)
                         when {
+                            Snare.caught(road.scenery,p.leviathan,p.grounded && p.progress<=0)!=null ->
+                                "Snare   /   Hook set"
                             p.maulHit?.heelstrike==true && p.grounded -> "Heelstrike   /   Both hunters staggered"
                             p.leviathan!=null && p.leviathan.riposte>0 && p.leviathan.recovery==0 &&
                                 road.scenery?.worn?.hasKit(16)==true && p.grounded && p.x==p.x0 &&
@@ -6744,6 +6752,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                                 "Longpoint   /   Plant your feet and aim straight"
                             (p.leviathan?.riposte ?: 0)>0 -> "Parried!   /   Strike in melee for a critical"
                             watchHint!=null -> watchHint
+                            cursor.patrol!=null && road.scenery?.worn?.hasKit(15)==true ->
+                                "Snare   /   Hook a warning at the tip"
                             cursor.patrol!=null && road.scenery?.worn?.hasKit(13)==true ->
                                 "Wire Sword   /   Cut into the incoming bolt"
                             cursor.patrol!=null -> "Tracking   /   Guard as the bolt arrives"

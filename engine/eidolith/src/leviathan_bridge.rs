@@ -9,6 +9,7 @@ mod patrol;
 mod silkcut;
 mod crosscut;
 mod slipwake;
+mod snare;
 
 use crate::boss_engine::{
     BossActor2D, BossAttackSpec, BossPart, BossPartKind, BossRigKind, PhaseSpec,
@@ -425,6 +426,7 @@ impl LeviathanSession {
     // Ecology rewrites steering velocity each tick. Resolve a separate, brief
     // impulse on the same live body after steering. No second actor or path.
     fn step_recoil(&mut self, terrain: &WorldTerrainQuery<'_>) {
+        let snared = self.snare_slot(terrain);
         let e = &mut self.ecosystem;
         for (i, kick) in self.recoil.iter_mut().take(e.entity_count()).enumerate() {
             if kick.ticks == 0 || !e.alive[i] {
@@ -432,12 +434,15 @@ impl LeviathanSession {
             }
             let x = e.x[i];
             let y = e.y[i];
-            let mut dx = kick.speed * f32::from(kick.ticks) / (60. * f32::from(RECOIL_TICKS));
+            let caught = snared == Some(i);
+            let speed = if caught { kick.speed.signum() * 18. } else { kick.speed };
+            let mut dx = speed * f32::from(kick.ticks) / (60. * f32::from(RECOIL_TICKS));
             kick.ticks -= 1;
             if kick.pull {
                 // Never drag the target through the hero, even if the hero
                 // steps across the line during the pull.
-                let room = (terrain.0.x as f32 - x) * dx.signum() - 1.;
+                let gap = if caught { snare::STANDOFF } else { 1. };
+                let room = (terrain.0.x as f32 - x) * dx.signum() - gap;
                 if room <= 0. {
                     kick.ticks = 0;
                     continue;
@@ -445,7 +450,7 @@ impl LeviathanSession {
                 dx = dx.signum() * dx.abs().min(room);
             }
             let nx = x + dx;
-            // At most 11/60 of a tile per tick, so the leading face cannot
+            // At most 18/60 of a tile per tick, so the leading face cannot
             // skip a column. Habitat spawns stand 0.6 tile above their floor.
             // Keep a 0.02 tile margin for f32 rounding in distant regions.
             let col = (nx + dx.signum() * 0.499).floor() as i32;
@@ -645,6 +650,11 @@ impl LeviathanSession {
                 {
                     if swept {
                         contact = Some((self.ecosystem.x[i], self.ecosystem.y[i]));
+                    }
+                    if weapon == WeaponClass::HookWhip && hits == 1 && damage > 0.
+                        && !counter && !swoop && best.1 >= 3.25 && best.0.cos() >= 0.98
+                    {
+                        self.catch_hook(terrain, i, dx);
                     }
                     self.interrupt_windup(i);
                     if shorthaft {

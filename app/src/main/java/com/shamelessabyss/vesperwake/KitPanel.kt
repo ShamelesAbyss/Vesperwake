@@ -150,6 +150,7 @@ internal fun RootsPanel.kitStatus(): String {
         else item(p[22]).name + "   /   " + p[p[22] + 15] + " shots"
     }
     if (n == 6) return "Pairs with spear, sword or sickle"
+    if (n == 15) return "Snare   /   Catch a winding hunter at reach"
     if (n == 14) return "Crosscut   /   Aim high then low on one hunter"
     if (n == 27) return "Follow up quickly   /   Buckler fits"
     if (n == 28) return "Bell pulse guards you at close range"
