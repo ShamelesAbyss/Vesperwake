@@ -1,5 +1,13 @@
 # Magnum Opus · field journal
 
+## 28 December · Two landings
+
+**Live** [Reliquary 0.0.43](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.43) · **Candidate** [Nightjar 0.0.44](https://github.com/ShamelesAbyss/Vesperwake/pull/250) · **In development** [Swoop](https://github.com/ShamelesAbyss/Vesperwake/tree/astra/magnum-opus-swoop)
+
+On Android 15 the [flight journey](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52261818016) caught the wide and compact landings on the same save. The second tap followed the first by 219 ms and 213 ms. Both descents held 0.043 tiles per simulation tick over six ticks. These are test inputs and motion samples, not latency or frame rate measurements. The traveler also stopped the winding house and landed east at x302.29. The trace now pairs the action label with the live pose on each animation frame. Keeping one thumb down while the other taps twice eliminated a gap in the test.
+
+The [unsigned job](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52261817985) assembled the game and then rejected the new package because the workflow still requested code 43. Nightjar requires code 44 and name 0.0.44. Repeat qualification on the corrected workflow before production signing. The [nightjar](horizon/nightjar.png) and [wind](horizon/cloudbreak.png) studies are native artwork. Hardware performance on a physical Fold remains unmeasured.
+
 ## 28 December · The winding house opens
 
 **Live** [Reliquary 0.0.43](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.43) · **Candidate** [Nightjar and Cloudbreak](../release/v0.0.44.md) · **Next** Swoop

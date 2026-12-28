@@ -84,7 +84,7 @@ jobs:
           done
           grep -Fq "FULL_REVISION = \"$GITHUB_SHA\";" "$config"
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging app/build/outputs/apk/release/app-release-unsigned.apk > "$RUNNER_TEMP/badging.txt"
-          grep -Fq "package: name='com.shamelessabyss.vesperwake' versionCode='43' versionName='0.0.44'" "$RUNNER_TEMP/badging.txt"
+          grep -Fq "package: name='com.shamelessabyss.vesperwake' versionCode='44' versionName='0.0.44'" "$RUNNER_TEMP/badging.txt"
           python3 tools/verify_cinematic_apk.py app/build/outputs/apk/release/app-release-unsigned.apk
           python3 tools/verify_soundtrack.py app/build/outputs/apk/release/app-release-unsigned.apk
           python3 -c 'from pathlib import Path; import sys; sys.path.insert(0,"tools"); from verify_apk import inspect_archive; inspect_archive(Path("app/build/outputs/apk/release/app-release-unsigned.apk"), opening=True, native_release=True, soundtrack=True)'
