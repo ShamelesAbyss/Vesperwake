@@ -1,6 +1,8 @@
 # Changelog
 
-## In development · [Reliquary 0.0.43](release/v0.0.43.md)
+## [Reliquary 0.0.43](release/v0.0.43.md)
+
+Stable [signed ARM64 release](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.43) with a direct update from Vellum verified on Android 14.
 
 - Use paired stone weights in Sporewood and two placed lamps in the chapel to ride a cleared shaft.
 - Read the lift state on Jump. Brake and resume in midair, or steer onto the next ledge.
