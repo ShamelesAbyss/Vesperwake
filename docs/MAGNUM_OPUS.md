@@ -10,6 +10,10 @@
 
 The [combined Nightjar code](https://github.com/ShamelesAbyss/Vesperwake/commit/883ad1557846d9bfaaf954896c73cd62feab52fb) passed 711 ordinary Rust tests, 15 extended tests, 22 FFI tests, strict Clippy, 144 Linux tooling tests and the Android 14 host controller checks. The ARM64 native archive compiled. Hosted touch journeys in two slots, the wider regression suite and a signed upgrade still gate the next release. The first test of a dive interrupt on `astra/magnum-opus-swoop` stopped the aimed hunter without resetting its neighbor. Keep it separate while Nightjar qualifies.
 
+### Nightjar on Android · [PR 250](https://github.com/ShamelesAbyss/Vesperwake/pull/250)
+
+The local ARM64 build completed all 116 Gradle tasks. In the [first hosted touch test](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52257529306/job/161603154712), the winding house carried the player home through a brake and restart. On the wide display a second Jump opened the nightjar’s wings. The player steered west, fell at 0.043 tiles per tick and saved. After reopening on the compact display the Fold cue arrived 27 ticks after the Glide sighting, too close to landing for the timed fall check. The next test keeps the left thumb on the floating stick while the right taps twice, recording the input interval. Both displays must still show the same clearance, fall speed, unchanged inventory and landing.
+
 ### Earlier entries
 
 ## 27 December 2026 · The return route
