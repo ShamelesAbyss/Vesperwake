@@ -6,7 +6,9 @@
 - Use a Lumen to find workable mineral faces under dry natural roofs. The moth reads the same tools and terrain as the pick.
 - Turn a bolt parry into one precise, extended Reed spear thrust. Six Hero poses and a confirmed contact flash accompany it.
 
-## In development · [Kilnwing 0.0.46](release/v0.0.46.md)
+## [Kilnwing 0.0.46](release/v0.0.46.md)
+
+Stable [signed ARM64 release](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.46) with an in-place upgrade from Swoop verified on Android 14.
 
 - Build a wind column beside four to six stone using a spare Lumen. Recover it to move the lift.
 - Follow a copper bird at the hearth and a directional bell at the ledge. Combat takes priority.

@@ -3,11 +3,11 @@
 </p>
 
 <h1 align="center">Vesperwake</h1>
-<p align="center"><strong>v0.0.45 Swoop &nbsp; · &nbsp; Offline survival sandbox for Android &nbsp; · &nbsp; EIDOLITH 0.6.0 AION</strong></p>
+<p align="center"><strong>v0.0.46 Kilnwing &nbsp; · &nbsp; Offline survival sandbox for Android &nbsp; · &nbsp; EIDOLITH 0.6.0 AION</strong></p>
 <p align="center">
-  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.45/Vesperwake-v0.0.45-android.apk"><strong>Download the signed ARM64 APK</strong></a>
-  &nbsp; · &nbsp; <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.45">Release notes</a>
-  &nbsp; · &nbsp; <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.45/SHA256SUMS.txt">Checksums</a>
+  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.46/Vesperwake-v0.0.46-android.apk"><strong>Download the signed ARM64 APK</strong></a>
+  &nbsp; · &nbsp; <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.46">Release notes</a>
+  &nbsp; · &nbsp; <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.46/SHA256SUMS.txt">Checksums</a>
 </p>
 
 A little coral flag flies over a roof on the horizon. Walk toward it and you might find a ruined watch. Clear the patrol, put the roof back on and ask the keeper where the old mine lies. By the time you climb out, you can pick out **your own roof** against the evening sky.
@@ -25,21 +25,27 @@ Vesperwake is a single-player world you can reshape, from the fishing banks of L
 </p>
 
 <p align="center">
-  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.45/android15-nightjar-flight.png"><img src="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.45/android15-nightjar-flight.png" width="49%" alt="A nightjar carries the traveler above Moonfir on Android 15"></a>
-  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.45/android15-fenreturn-steppe-reopened.png"><img src="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.45/android15-fenreturn-steppe-reopened.png" width="49%" alt="The steppe after reopening an expedition on Android 15"></a>
+  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.46/android15-kilnwing-flight.png"><img src="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.46/android15-kilnwing-flight.png" width="49%" alt="Rising over a player-built hearth on Android 15"></a>
+  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.46/android15-fenreturn-steppe-reopened.png"><img src="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.46/android15-fenreturn-steppe-reopened.png" width="49%" alt="The steppe after reopening an expedition on Android 15"></a>
 </p>
 
 ## First expedition
 
 **Android 8 or newer · ARM64 · Vulkan.** Download the APK above and play offline. No account required.
 
-> **Updating from Nightjar?** Save on solid ground and export a copy of your worlds. Install Swoop directly over the official v0.0.44 APK and choose **Update**. Uninstalling can erase local worlds. River QA saves are separate. Builds before Bedrock cannot read VSPR v6 saves.
+> **Updating from Swoop?** Save on solid ground and export a copy of your worlds. Install Kilnwing directly over the official v0.0.45 APK and choose **Update**. Uninstalling can erase local worlds. River QA saves are separate. Builds before Bedrock cannot read VSPR v6 saves.
 
 ### A bird at the lamp
 
 Choose **Unified → Tiny** and seed **21**. Make an axe, take timber to market and buy one Lumen. Follow the twin firs west to Moonfir at **−22**. Set the lamp two steps east. Harvest the fir beside it and plant a seed in the stump.
 
 Jump, let go and tap **Glide**. Watch the copper mask turn as you steer. Rising gold seeds west at **−64** mark a current that can carry you four tiles up the cliff. Tap **Fold** to land. [Find the lamp and both updraft routes](release/v0.0.44.md).
+
+### A kiln for the wind
+
+Take a second Lumen east from Moonfir. On Tiny **21**, set it at **37, −3** on firm ground. Raise a stack of four stones immediately to the right. Leave the sky open above the lamp. When the copper bird appears, jump, release and tap **Glide** again. The bell shows which way to lean at the top. Take the lamp back when you want to move your lift.
+
+[Gather the stone and build the hearth](docs/horizon.md#kilnwing--build-a-hearth-on-the-wind) · [See the route on Android](release/v0.0.46.md)
 
 ### A hunter below
 
@@ -86,8 +92,8 @@ Build freely with individual blocks, platforms, spans and stairs, or follow a re
 To claim a watch, clear its patrol and enclose a dry room with **six timber back panels and a three-stone roof**. Stand in the middle and choose **Camp → Set home**. A guild banner rises. Rest inside to recover life up to 80. Take out a panel and the room loses its shelter until you repair it.
 
 <p align="center">
-  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.45/android17-home-breach.png"><img src="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.45/android17-home-breach.png" width="49%" alt="Android 17 capture of a damaged shelter"></a>
-  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.45/android17-home-restored.png"><img src="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.45/android17-home-restored.png" width="49%" alt="The same shelter after repairs on Android 17"></a>
+  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.46/android17-home-breach.png"><img src="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.46/android17-home-breach.png" width="49%" alt="Android 17 capture of a damaged shelter"></a>
+  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.46/android17-home-restored.png"><img src="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.46/android17-home-restored.png" width="49%" alt="The same shelter after repairs on Android 17"></a>
 </p>
 
 <p align="center"><em>One room, before and after repairs · Android 17</em></p>
@@ -98,26 +104,30 @@ Ask a keeper for directions under **Pack → Kiln**. Nera knows the mines, Orrin
 
 ## Gallery
 
+[![The fitted stride, run and flight animation study](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.46/stride.gif)](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.46/stride.png)
+
+*Hero animation study.* The boots follow distance traveled. The cloak lifts with the nightjar. This loop uses the fitted atlas with host timing. See the actual Android 15 [walk](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.46/android15-nightjar-stride.png), [lift](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.46/android15-kilnwing-flight.png) and [landing](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.46/android15-kilnwing-landing.png).
+
 [![The dive and interruption in the native effect renderer](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.45/swoop.png)](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.45/swoop.png)
 
 *Native effect study.* The blue arc follows a dive. Gold marks an interrupted attack. The Android captures below show the expedition.
 
-<p align="center"><a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.45/android15-nightjar-return-flight.png"><img src="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.45/android15-nightjar-return-flight.png" width="24%" alt="Airborne on a compact screen after reopening"></a> <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.45/android15-reliquary-landing.png"><img src="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.45/android15-reliquary-landing.png" width="51%" alt="The east lip above the winding house"></a></p>
+<p align="center"><a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.46/android15-nightjar-return-flight.png"><img src="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.46/android15-nightjar-return-flight.png" width="24%" alt="Airborne on a compact screen after reopening"></a> <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.46/android15-reliquary-landing.png"><img src="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.46/android15-reliquary-landing.png" width="51%" alt="The east lip above the winding house"></a></p>
 
-*Android 15 after a cold start in the instrumented game.* [At the lamp](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.45/android15-nightjar-roost.png) · [Landing](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.45/android15-nightjar-landing.png) · [The lift in motion](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.45/android15-reliquary-lift.png) · [Native wing studies](docs/horizon/nightjar.png)
+*Android 15 after a cold start in the instrumented game.* [At the lamp](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.46/android15-nightjar-roost.png) · [Landing](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.46/android15-nightjar-landing.png) · [The lift in motion](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.46/android15-reliquary-lift.png) · [Native wing studies](docs/horizon/nightjar.png)
 
 [![Empty brackets, fitted weights and powered lift in Sporewood](docs/horizon/reliquary-winding.png)](docs/horizon.md#the-winding-house)
 
-*Controlled rendering of the Tiny 142 winding house.* [Compare the eight entrances](docs/horizon/reliquary-crowns.png) · [View the ink sketches](docs/horizon/reliquary-archive.png) · [Watch a separate Nullbloom expedition on Android 15](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.45/android15-nullbloom.mp4) (accelerated inputs, spoilers).
+*Controlled rendering of the Tiny 142 winding house.* [Compare the eight entrances](docs/horizon/reliquary-crowns.png) · [View the ink sketches](docs/horizon/reliquary-archive.png) · [Watch a separate Nullbloom expedition on Android 15](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.46/android15-nullbloom.mp4) (accelerated inputs, spoilers).
 
 <p align="center">
-  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.45/v45-cabin-plan.png"><img src="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.45/v45-cabin-plan.png" width="49%" alt="Cabin plan and construction requirements"></a>
-  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.45/v45-journal.png"><img src="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.45/v45-journal.png" width="49%" alt="The expedition journal in Reliquary"></a>
+  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.46/v46-cabin-plan.png"><img src="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.46/v46-cabin-plan.png" width="49%" alt="Cabin plan and construction requirements"></a>
+  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.46/v46-journal.png"><img src="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.46/v46-journal.png" width="49%" alt="The expedition journal in Reliquary"></a>
 </p>
 
 <p align="center"><em>Plan a cabin. Carry a sketch of the places you find. Select a capture to open it at full size.</em></p>
 
-[Field album](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.45/v45-album.png) · [Timber market](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.45/android15-timber-sale.png) · [Cloudpine cabin](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.45/android15-bloom-reopened.png) · [Restored HUD](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.45/v45-hud-return.png) · [World afflictions](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.45/v45-afflictions.png)
+[Field album](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.46/v46-album.png) · [Timber market](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.46/android15-timber-sale.png) · [Cloudpine cabin](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.46/android15-bloom-reopened.png) · [Restored HUD](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.46/v46-hud-return.png) · [World afflictions](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.46/v46-afflictions.png)
 
 <details>
 <summary><strong>Inside the art studio • landscapes, buildings and lighting</strong></summary>
@@ -149,7 +159,7 @@ Choose **Fatebound** to let the seed decide the world’s affliction. Choose **N
 
 Nullbloom leads to the Hollow Choir. Gilded Rot brings the Saint of Wax. After Ascension, watch for violet sparks beyond the Walking Furnace. Bring one stone and two Lumen for the [Oracle of Ash](docs/NIGHTFALL_ORACLE.md).
 
-[Convergence capture](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.45/v45-convergence.png) · [Hunt logic](engine/eidolith/src/hunt.rs) · [Projectile flight](engine/eidolith/src/hunt/flight.rs)
+[Convergence capture](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.46/v46-convergence.png) · [Hunt logic](engine/eidolith/src/hunt.rs) · [Projectile flight](engine/eidolith/src/hunt/flight.rs)
 
 </details>
 
@@ -206,17 +216,18 @@ The [Chimera Foundry](https://github.com/ShamelesAbyss/Chimera-Foundry) supplies
 
 ## Release qualification
 
-Swoop passed [40 integrated checks](https://github.com/ShamelesAbyss/Vesperwake/pull/252/checks) and a [37-stage signed update from Nightjar](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52280203823) on Android 14. The [Android 15 expedition](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52275382129) covered two-finger gliding and a cold restart. Native game commands verified a paid spear interruption and the spent dive on reopening. Android 17 covered compact and wide layouts. A touchscreen dive and sustained physical Fold performance remain unverified.
+Kilnwing passed [40 integrated checks](https://github.com/ShamelesAbyss/Vesperwake/pull/254/checks) and a [37-stage signed update from Swoop](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52291788189) on Android 14. The [Android 15 expedition](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52286822091) caught two distinct walking poses between rests. The Hero flew on touch controls, landed on the constructed tower, saved and reopened across display sizes. Android 17 covered compact and wide layouts. Sustained physical Fold performance remains unmeasured.
 
-[Source at release](https://github.com/ShamelesAbyss/Vesperwake/commit/2266f1141f08f1572b486460ca282f6fa9e9d2da) · [Production signing](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52279102769) · [Verification record](release/v0.0.45.md) · [Development ledger](docs/apotheosis.md) · [Magnum Opus journal](docs/MAGNUM_OPUS.md)
+[Source at release](https://github.com/ShamelesAbyss/Vesperwake/commit/bb0fefab82f503256660e74cf3e4b116f35833e5) · [Production signing](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52290190074) · [Verification record](release/v0.0.46.md) · [Development ledger](docs/apotheosis.md) · [Magnum Opus journal](docs/MAGNUM_OPUS.md)
 
 ## Release record
 
 <details>
-<summary><strong>From Lantern at the Threshold to Swoop</strong></summary>
+<summary><strong>From Lantern at the Threshold to Kilnwing</strong></summary>
 
 | Version | Milestone |
 | --- | --- |
+| [**0.0.46 · Kilnwing**](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.46) | Build a wind column and take flight with 36 new Hero poses. |
 | [**0.0.45 · Swoop**](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.45) | Dive to interrupt a hunter and follow the gold arrow over the lip of a cliff. |
 | [**0.0.44 · Nightjar**](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.44) | Raise a fir, glide with a nightjar and find lifting winds under high ledges. |
 | [**0.0.43 · Reliquary**](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.43) | Power the winding house, stop inside a shaft and spot the chapel by its twin braziers. |
