@@ -1,17 +1,67 @@
 // SPDX-License-Identifier: Apache-2.0
 package com.shamelessabyss.vesperwake
 
+// A running backswing can carry the bowstring through the visor. At eye
+// height the raised horn reaches one texel behind its pivot. The level
+// string clears the same edge three texels earlier.
+internal fun TrailPose.bowHandX(tilt:Int):Int=when {
+    !gait && !arcfall -> handX
+    tilt<0 -> maxOf(handX,headX)
+    tilt==0 -> maxOf(handX,headX-3)
+    else -> handX
+}
+
 /** The same 32 by 48 pose coordinates as HeroPixels. Read the native worn
  * mask only. A tool swing takes the hand back for the duration of the edit. */
 internal fun RootsPanel.outfit(b:LumenQuadBatch,x:Float,y:Float,u:Float,left:Boolean,frame:Int,busy:Boolean,
-    wild:IntArray?=null,animate:Boolean=true,pose:TrailPose=TrailPose.NORMAL,fieldRecovery:Int=0):Boolean {
+    wild:IntArray?=null,animate:Boolean=true,pose:TrailPose=TrailPose.NORMAL,fieldRecovery:Int=0,
+    shot:Fletching?=null,release:TrailPose?=null):Boolean {
     val scale=u/32f
     val bob=if(pose!=TrailPose.NORMAL) 0 else when(frame){5,9,12,13,19->-1;18->-2;21,23->1;22->3;else->0}
     // Both hands are on the winch. Stow the actual kit, retaining a
     // buckler on the pack. A long shaft already reaches the ground.
-    val stowed=pose.rope || (busy && !pose.combat)
+    val stowed=pose.working || pose.rope || (busy && !pose.combat)
     val useArt=b.artReady && !stowed
+    // Locomotion owns the grip. The accepted shot owns the tilt and string.
+    val bow=when {
+        pose.archery -> pose
+        pose.gait || pose.arcfall -> release
+        else -> null
+    }
+    val anchor=if(bow!=null)pose.bowHandX(bow.tilt) else pose.handX
+    val extend=anchor>pose.handX
+    if(bow!=null && bow.archery && shot!=null && animate && !busy && worn.hasKit(shot.weapon) &&
+        shot.tilt==bow.tilt && b.canFitScene(if(extend)38 else 36)) {
+        // Put armor down first. It retains its critical budget and the
+        // gloves take the weapon only if its entire silhouette fits.
+        kitWear(worn,pose) { l,t,w,h,c ->
+            val a=x+scale*(if(left)-l-w else l)
+            val d=y+scale*(t+pose.chest)
+            b.rect(a,d,a+w*scale,d+h*scale,c,LumenQuadBatch.FLAG_CRITICAL)
+        }
+        // Check the remaining physical room again after critical armor.
+        // Emit the leather sleeve directly under the animated bracer.
+        val fits=!extend || b.canFitScene(38)
+        if(extend && fits) {
+            val l=x+scale*(if(left)-12-anchor else 11+pose.handX)
+            val r=x+scale*(if(left)-11-pose.handX else 12+anchor)
+            val d=y+pose.handY*scale
+            b.rect(l,d-2*scale,r,d+3*scale,0xff201933.toInt())
+            b.rect(l,d-scale,r,d+2*scale,0xff604367.toInt())
+        }
+        val painted=fits && FletchingArt.draw(b,x+(if(left)-1 else 1)*(11.5f+anchor)*scale,
+            y+(.5f+pose.handY)*scale,u,left,bow.recoil,shot.weapon,shot.arrow,bow.tilt)
+        if(painted)return true
+        // A full batch can exhaust physical slots while fitting armor.
+        // Use just the grip in this case, never repeat the wardrobe.
+        return kitBlocks(1 shl (shot.weapon-1),false,false,pose,pose.handY) { l,t,w,h,c ->
+            val a=x+scale*(if(left)-l-w else l)
+            val d=y+scale*(t+pose.handY)
+            b.rect(a,d,a+w*scale,d+h*scale,c,LumenQuadBatch.FLAG_CRITICAL)
+        }
+    }
     val grip=when {
+        pose.archery && !worn.hasKit(2) && !worn.hasKit(23) && !worn.hasKit(26) -> 0
         stowed -> pose.chest
         pose.combat || pose.alive -> pose.handY
         !pose.low || useArt && (worn.hasKit(1) || worn.hasKit(28)) -> 0
@@ -287,7 +337,17 @@ internal inline fun kitWear(worn:Int,pose:TrailPose,block:(Int,Int,Int,Int,Int)-
     if(worn.hasKit(9) || worn.hasKit(10)) for(i in 0..1) {
         val cx=(if(i==0) pose.heel else pose.toe)-16
         val foot=(if(i==0) pose.heelY else pose.toeY)-24-pose.chest
-        if(worn.hasKit(9)) block(cx-2,foot-(if(pose.low)8 else 11),5,5,jewel)
+        if(worn.hasKit(9)) {
+            val arc=pose.arc
+            if(arc==null)block(cx-2,foot-(if(pose.low)8 else 11),5,5,jewel)
+            else {
+                // A tucked knee can be ahead of its boot by an entire
+                // shin. Keep the knee plate on the joint, not the toe.
+                val kneeX=if(i==0)arc.rearX else arc.leadX
+                val kneeY=if(i==0)arc.rearY else arc.leadY
+                block(kneeX-18,kneeY-26-pose.chest,5,5,jewel)
+            }
+        }
         if(worn.hasKit(10)) block(cx-2,foot-5,7,3,brass)
     }
     // A complete set has a linked sash with an eight-point clasp. Keep

@@ -270,6 +270,12 @@ internal class AureliaCursor(private val context:Context,private val beforeChang
     // One identity per physical contact, including a flick entirely between two ticks.
     @Volatile var stroke:StrikePress?=null
         private set
+    // Aim Only confirms the selected point on a later touch. A bearing
+    // inherited from walking or tracking is never a manual selection.
+    fun confirmsPoint(intent:MobileIntent,x:Double,y:Double):Boolean =
+        !fire && !locked && !intent.locked && intent.point!=null &&
+            intent.point==memory.target(x,y,false,SystemClock.uptimeMillis())
+
     fun press(combat:Boolean=false){
         stroke=if(combat)StrikePress() else null
         contact.disarm()
@@ -308,6 +314,7 @@ internal class AureliaCursor(private val context:Context,private val beforeChang
         pinned=floating.absolute
         lastTouch=SystemClock.uptimeMillis()
         if(pinned)memory.pin(ray,lastTouch) else memory.steer(ray,lastTouch,continuing)
+        stroke?.steered=true
         dragging=true
     }
     private fun sample(now:Long):WorldPoint? {

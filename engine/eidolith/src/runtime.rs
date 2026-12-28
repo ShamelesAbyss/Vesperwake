@@ -562,6 +562,13 @@ impl EidolithRuntime {
                 sid != 0 && sid == w.world_session_id && !w.qa_force_reject_edits
                     && w.roots.hearth.hp > 0 && w.wild_frame()[10] as u32 == revision
                     && w.action_use(verb,rune >> 16,i32::from(rune as i16))
+            } else if verb == 281 {
+                // A fresh, manually aimed downward field stroke. Like 264,
+                // this intent expires with the movement tick that issued it.
+                let w = &mut self.vesper;
+                sid != 0 && sid == w.world_session_id && !w.qa_force_reject_edits
+                    && w.roots.hearth.hp > 0 && revision == w.clock_ticks as u32
+                    && w.sun_strike(rune >> 16, i32::from(rune as i16))
             } else if verb == 258 {
                 // Signed aim axes share the existing Water Road command envelope.
                 // Works both in boss hunts and in open-world directional combat.

@@ -183,7 +183,11 @@ internal fun RootsPanel.soil(b:LumenQuadBatch,mx:Float,my:Float,cx:Double,cy:Dou
         b.floats[n*16+15]=1f
     }
 }
-internal fun RootsPanel.hands(b:LumenQuadBatch,mx:Float,my:Float,cx:Double,cy:Double,u:Float,px:Double,py:Double,tick:Long){
+// Changing the field stance does not close a Journal tab. Share one
+// decision between the Grove prop, the fallback pick and the actual kit.
+internal fun RootsPanel.groveHands(armed:Boolean,duel:Boolean)=page==1 && !armed && !duel
+
+internal fun RootsPanel.hands(b:LumenQuadBatch,mx:Float,my:Float,cx:Double,cy:Double,u:Float,px:Double,py:Double,tick:Long,work:WorkStroke?=null,grove:Boolean=page==1){
     val x=mx+(px-cx).toFloat()*u
     val foot=my+(py+.72-cy).toFloat()*u
     val t=(tick%120)*.05236f
@@ -208,13 +212,16 @@ internal fun RootsPanel.hands(b:LumenQuadBatch,mx:Float,my:Float,cx:Double,cy:Do
             b.rect(edge-.03f*u,oy-.33f*u,edge+.03f*u,oy-.15f*u,-1)
         }
     }
-    if(page==1){
+    if(grove && page==1){
         val dir=if(p[15]+.5<px)-1 else 1
         if(p[9]>0){
             val pivot=x+dir*u*.6f
-            val reach=if(p[17] in 2..3 && (3..6).none{p[it]==124}) .4f else 0f
-            b.fen(FenArt.HALO,0,pivot-1.3f*u,foot-2.2f*u,2.6f*u,2.6f*u,0x49ffdd9b)
-            b.fen(FenArt.HATCHET,0,pivot-u*.55f+dir*reach*u,foot-u*(2.13f-reach),u*1.13f,u*1.74f,if(p[9]>1)0xffb6fbde.toInt() else -1,dir<0)
+            val bite=work?.axe==true && work.x==p[15] && work.y==p[16] &&
+                work.pose(tick).toolStep in 3..4
+            if(work==null) {
+                b.fen(FenArt.HALO,0,pivot-1.3f*u,foot-2.2f*u,2.6f*u,2.6f*u,0x49ffdd9b)
+                b.fen(FenArt.HATCHET,0,pivot-u*.55f,foot-u*2.13f,u*1.13f,u*1.74f,if(p[9]>1)0xffb6fbde.toInt() else -1,dir<0)
+            }
             if(p[17] in 2..3){
                 val tx=sx(p[15])
                 val ty=sy(p[16])
@@ -233,7 +240,7 @@ internal fun RootsPanel.hands(b:LumenQuadBatch,mx:Float,my:Float,cx:Double,cy:Do
                     val xx=tx-.435f*u+i*step
                     b.rect(xx,mark-.07f*u,xx+.74f*step,mark+.07f*u,if(i<p[19])accent else 0xff754859.toInt())
                 }
-                if(reach>0)for(i in 1..5){
+                if(bite)for(i in 1..5){
                     val xx=tx+dir*sin(i+t*7)*i*u*.22f
                     val yy=ty-u*(.33f+i*.32f)
                     b.rect(xx,yy,xx+.24f*u,yy+.08f*u,0xfff2bb72.toInt())

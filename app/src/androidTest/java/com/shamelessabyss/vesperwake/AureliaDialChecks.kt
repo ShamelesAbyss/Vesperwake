@@ -65,6 +65,10 @@ internal object AureliaDialChecks {
             cursor.drag(0f,1f)
             check(mix(push=true).let { it.aimY>.99 && !it.mineRequested })
             cursor.release()
+            val down=mix(ExternalAxes())
+            check(down.aimY>.99 && !down.mineRequested && cursor.confirmsPoint(down,.5,7.28))
+            check(!cursor.confirmsPoint(down.copy(locked=true),.5,7.28))
+            check(!cursor.confirmsPoint(manual,.5,7.28))
             val locked=smart.copy(locked=true,mineRequested=true)
             val batch=LumenQuadBatch(29,4)
             fun draw(input:MobileIntent,tick:Long) {

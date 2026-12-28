@@ -1,5 +1,25 @@
 # Changelog
 
+## In development · [Arcfall 0.0.50](release/v0.0.50.md)
+
+This candidate includes the two development milestones below. It targets a direct update from Brineglass.
+
+- Jump, turn and land through ten fitted poses. Keep the aim of a paid bow shot while backpedaling or falling.
+- Guard on the impact tick and retain a buffered tap through a short frame stall.
+- Fire straight down over a lit Hollow Sun for one lift before landing. Cut the crystal instead to keep the Lumen.
+
+### Included work · [Fletching 0.0.49](release/v0.0.49.md)
+
+- Aim a Yew bow, Marrow bow or Windlass through eighteen fitted Hero poses. Tuck and brake on directional dodges.
+- Earn a moment of cover by landing a precision countershot before a parry expires.
+- Find the Hollow Sun in a tall dry cave. Light its axle and take the floor crystal with a single paired cut.
+
+### Included work · [Flint 0.0.48](release/v0.0.48.md)
+
+- Swing a pick or axe with six new poses and three sets of hand-drawn tools. Reach high or low when setting blocks.
+- Find Glassreef colonies in dry pockets of the flooded clay. Raise another on a moss shelf by the hanging bells.
+- Follow the ray to a workable vein. A confirmed cut can earn fresh fishing bait alongside the stone and ore.
+
 ## [Brineglass 0.0.47](release/v0.0.47.md)
 
 Stable [signed ARM64 release](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.47) with an in-place upgrade from Kilnwing verified on Android 14.

@@ -107,7 +107,8 @@ bool illuminate(Q& base,Q* second,const Sky& sky,const strata::Clock& clock,
 inline constexpr unsigned maxFlowers=8;
 template<class Q>
 bool backlight(Q& mark,const Q& sprite,const strata::Clock& clock,int width,int height) noexcept {
-    if (!clock.anchored || (width!=396 && width!=468 && width!=900 && width!=972) || height!=156 || sprite.flags!=2u ||
+    if (!clock.anchored || (width!=396 && width!=468 && width!=900 && width!=972 && width!=1116 &&
+                            width!=1332 && width!=1476) || height!=156 || sprite.flags!=2u ||
         !(sprite.ta==1.f && sprite.ba==1.f && sprite.x1>sprite.x0 && sprite.y1>sprite.y0)) return false;
     const auto matches=[](float uv,float full,int px) {
         return std::abs(uv*full-float(px))<.001f;

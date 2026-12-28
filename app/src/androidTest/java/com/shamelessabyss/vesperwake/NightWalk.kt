@@ -494,6 +494,37 @@ internal class NightWalk(
         log("Vulkan bolt $bolt screen=$x,$y radius=$radius rim=$rim core=$core")
         check(core >= 1 && rim >= 3) { "No projected projectile pixels at $x,$y" }
     }
+    // Check the two opaque colors in the single tile above the marked
+    // stone. The lamp, wheel, Hero and adjacent lens are outside this box.
+    private fun verifySun(image: Bitmap) {
+        val area=Rect()
+        test.runOnMainSync {
+            val p=checkNotNull(drawn.get())
+            check(p.grounded && p.solarStage==2 && p.nativeSeed==142L)
+            val input=field.tag as DoubleArray
+            val pos=IntArray(2)
+            field.getLocationOnScreen(pos)
+            val scale=input[0]
+            val x=pos[0]+field.width/2+((27.5-p.x-input[1])*scale).roundToInt()
+            val y=pos[1]+field.height/2+((52.5-p.y-input[2])*scale).roundToInt()
+            val h=(scale*.5).roundToInt()
+            area.set(x-h,y-h,x+h,y+h)
+        }
+        check(area.intersect(0,0,image.width,image.height))
+        var gold=0
+        var seed=0
+        for(y in area.top until area.bottom)for(x in area.left until area.right) {
+            val c=image.getPixel(x,y)
+            val r=c ushr 16 and 255
+            val g=c ushr 8 and 255
+            val b=c and 255
+            if(r>=222 && g in 140..218 && g-b>=59)gold++
+            if(r>=225 && g>=224 && b>=181)seed++
+        }
+        log("SUN1_VISIBLE rect=$area gold=$gold seed=$seed")
+        check(gold>=3 && seed>=3) { "Missing lit arrow at $area gold=$gold seed=$seed" }
+    }
+
     private fun shot(name: String, bolt: Bolt? = null) {
         SystemClock.sleep(200)
         val bitmap = checkNotNull(ui.takeScreenshot())
@@ -501,10 +532,10 @@ internal class NightWalk(
             val file = File(folder, "$stamp-nightfall-$name.png")
             file.outputStream().use { check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) }
             log("image ${file.name}")
-            if (bolt != null) {
+            if (bolt != null || name=="hollow-sun") {
                 val pixels = if (bitmap.config == Bitmap.Config.HARDWARE)
                     checkNotNull(bitmap.copy(Bitmap.Config.ARGB_8888, false)) else bitmap
-                try { verifyBolt(pixels, bolt) } finally { if (pixels !== bitmap) pixels.recycle() }
+                try { if(bolt!=null)verifyBolt(pixels,bolt) else verifySun(pixels) } finally { if (pixels !== bitmap) pixels.recycle() }
             }
         } finally {
             bitmap.recycle()
@@ -612,7 +643,105 @@ internal class NightWalk(
         }
     }
 
-    private fun fieldCombat() {
+    // These two live expeditions follow the existing bell journey on the
+    // same isolated guest. No debug drive, injected pose or paused tick.
+    fun observeField(bow:Boolean):String {
+        startTrace()
+        try {
+            until("Tiny 142 field",15000) {
+                drawn.get()?.let { it.nativeSeed==142L && it.grounded && it.heroSlot>=0 }==true
+            }
+            if(!bow) {
+                val first=checkNotNull(drawn.get()).tick
+                until("charged Hollow Sun",15000) {
+                    val p=checkNotNull(drawn.get())
+                    p.tick>=first+12 && p.solarStage==2 && p.stone==6 && p.lumen==0 &&
+                        abs(p.x-29.5)<.03 && abs(p.y+.72-53)<.08
+                }
+                shot("hollow-sun")
+                return "SUN1_DRAW_PASS seed=142 crystal=28,53 lamp=30,52 stage=2"
+            }
+            val arc = observeJump()
+            val area=drawWeapon()
+            val before=checkNotNull(drawn.get())
+            val revision=checkNotNull(before.wildlife)[10]
+            val down=now()
+            fun send(action:Int,drag:Float) {
+                val event=MotionEvent.obtain(down,now(),action,area.exactCenterX()+area.width()*drag,
+                    area.exactCenterY()-area.height()*drag*.32f,0)
+                event.source=InputDevice.SOURCE_TOUCHSCREEN
+                try { check(ui.injectInputEvent(event,false)) } finally { event.recycle() }
+            }
+            command="draw the Yew bow by touch"
+            send(MotionEvent.ACTION_DOWN,0f)
+            var released=-1
+            try {
+                send(MotionEvent.ACTION_MOVE,.38f)
+                until("paid Yew recovery",8000) {
+                    val p=checkNotNull(drawn.get())
+                    if(p.tick>before.tick && p.heroSlot in 66..83 &&
+                        p.wildlife?.get(10)?.let { it!=revision }==true) released=p.heroSlot
+                    released>=0
+                }
+            } finally { send(MotionEvent.ACTION_UP,.38f) }
+            log("paid Yew bow heroSlot=$released")
+            // The compositor may have presented a later tick by capture time.
+            shot("bow-return")
+            until("weapon settles",10000) {
+                val p=checkNotNull(drawn.get())
+                p.tick>before.tick+12 && p.heroSlot !in 66..83
+            }
+            return "$arc\nFLETCHING_DRAW_PASS seed=142 heroSlot=$released settled=1"
+        } finally {
+            test.runOnMainSync { field.setTag(R.id.vesper_prisma_proof,null) }
+        }
+    }
+
+    // Keep the ordinary camera, frame pacing and input path. Sampling the
+    // existing mailbox makes no screenshot or UI-thread round trip mid-air.
+    private fun observeJump(): String {
+        command = "jump at the forge"
+        val area = Rect()
+        until("Jump and standing hero") {
+            button("Jump")?.getBoundsInScreen(area)
+            val p = drawn.get()
+            !area.isEmpty && p != null && p.grounded && p.heroSlot in 12..17
+        }
+        val file = File(folder, "arcfall.tsv")
+        file.writeText("jump\telapsed_ms\ttick\tseed\tx\ty\tgrounded\thero_slot\n")
+        // Allow a busy software renderer to skip the six-tick landing.
+        // Never join the rise of one jump to the landing of another.
+        for (attempt in 1..3) {
+            val arc = ArcfallRun(attempt, SystemClock.elapsedRealtime(), checkNotNull(drawn.get()))
+            val down = now()
+            fun touch(action: Int) {
+                val event = MotionEvent.obtain(down, now(), action, area.exactCenterX(), area.exactCenterY(), 0)
+                event.source = InputDevice.SOURCE_TOUCHSCREEN
+                try { check(ui.injectInputEvent(event, false)) } finally { event.recycle() }
+            }
+            touch(MotionEvent.ACTION_DOWN)
+            var held = true
+            try {
+                while (now() - down < 8000 && !arc.settled) {
+                    val p = checkNotNull(drawn.get())
+                    arc.observe(SystemClock.elapsedRealtime(), p)
+                    if (held && !p.grounded) {
+                        touch(MotionEvent.ACTION_UP)
+                        held = false
+                    }
+                    SystemClock.sleep(4)
+                }
+            } finally {
+                if (held) touch(MotionEvent.ACTION_UP)
+                file.appendText(arc.rows.toString())
+            }
+            check(arc.settled && !held) { "Jump did not return to idle on attempt $attempt" }
+            arc.receipt()?.let { log(it); return it }
+        }
+        error("No complete submitted jump in arcfall.tsv")
+    }
+
+    private fun drawWeapon():Rect {
         command = "draw weapon in Gear"
         tap("Pack")
         tap("Gear")
@@ -622,8 +751,13 @@ internal class NightWalk(
         until("drawn weapon and resumed field") {
             val p = drawn.get()
             button("Use")?.getBoundsInScreen(area)
-            p != null && p.tick >= resume + 3 && p.mineMode && !area.isEmpty
+            p != null && p.tick >= resume + 3 && p.mineMode && p.weaponDrawn && !area.isEmpty
         }
+        return area
+    }
+
+    private fun fieldCombat() {
+        val area=drawWeapon()
         val before = checkNotNull(drawn.get())
         log("drag Use $area from home tick=${before.tick}")
         val revision = checkNotNull(before.wildlife)[10]
@@ -655,12 +789,18 @@ internal class NightWalk(
         log("field combat complete using equipped polearm, inventory unchanged")
     }
 
-    private fun play(reopened: Boolean) {
+    // The evidence reader treats the first row as a header. Initialize
+    // the file before any image can become the first event, on every route.
+    private fun startTrace() {
         check(BuildConfig.DEBUG && BuildConfig.RIVER_REPORT &&
             test.targetContext.packageName == "com.shamelessabyss.vesperwake.qa.river")
         folder.mkdirs()
         trace.writeText("uptime_ms\ttick\tx\ty\tleg\tevent\n")
         test.runOnMainSync { field.setTag(R.id.vesper_prisma_proof, drawn) }
+    }
+
+    private fun play(reopened: Boolean) {
+        startTrace()
         try {
             until("live continental frame", 30000) { (drawn.get()?.profile ?: -1) >= 0 }
             validateSlot()

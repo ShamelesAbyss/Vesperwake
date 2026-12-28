@@ -3,6 +3,7 @@
 //! the session, location and offered choices. Time-dependent legality is rechecked.
 use crate::{drift::Drift, grove::Grove, hearth::Hearth, vesper_world::VesperWorld};
 mod chandelier;
+mod hollow_sun;
 mod horizon;
 mod waybill;
 pub const RRT1: i32 = 0x52525431;

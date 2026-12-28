@@ -409,6 +409,7 @@ internal object NightEquipmentChecks {
         HorizonSoundChecks.verify()
         SpanChecks.verify()
         TrailPoseChecks.verify()
+        ArcfallChecks.verify()
         NightActionChecks.verify()
         verifyWarnings()
         NightSkyChecks.verify()

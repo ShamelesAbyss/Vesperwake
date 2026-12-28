@@ -172,6 +172,10 @@ internal class TrailJournal private constructor(
             mossIcon,listOf(Link.Work(3),Link.Recipe(Plan.PRESS_STONE))))
         if(road.scenery?.worn?.hasKit(1)==true)add(Note("Longpoint   ·   Answer a bolt",
             "Guard as a hunter’s bolt arrives. While the gold diamond shines, take a stand on dry ground and aim straight at the hunter. A reed spear can reach six and a quarter tiles on the counter. A closer foe takes the strike first. Stone still stops the point.",1,listOf(Link.Defense)))
+        if(road.scenery?.worn?.let { it.hasKit(2) || it.hasKit(23) }==true)
+            add(Note("Backdraw   ·   A hunter’s reprieve",
+                "Load a Yew or Marrow bow. Parry a bolt, then find dry footing more than four tiles from the hunter, up to nine. Fire straight at it. Your arrow must reach that hunter before the mint ring fades. A clean hit shields you briefly from patrol bolts.",
+                2,listOf(Link.Defense,Link.Work(5))))
         add(Note("A naturalist’s sketchbook","When an animal appears on Trail, open Pack → Field report → Bestiary. Watch for feeding, shelter or a lunge. Opening the book records your observations. Find them again under Discoveries → Field album.",mossIcon))
         if(river)add(Note("Following a young grazer",
             "Make two quiet visits to a settled family. Carry a seed back to a stump on its moss bank in dry daylight. Let the herd settle after the axe. When the young one reaches the stump, check Field report and plant through Grove. A working wheel takes priority.",
@@ -188,8 +192,12 @@ internal class TrailJournal private constructor(
             val cost=pick.ingredients.joinToString("   ·   ") { "${it.tile.name.lowercase()} ${it.held}/${it.required}" }
             add(Note("Mossbound pick","$cost\nIt cuts stone faster. Reserve three stone first if the Chime is still silent.",MOSSBOUND_BADGE,listOf(Link.Recipe(pick.plan))))
         }
-        if(road.chandelier!=null)add(Note("The miner’s moth",
-            "Hang a Lumen near the bells under a dry stone roof. The caps glow in its light. Watch the moth. Three sparks lead to a vein within reach. Orange means copper, blue means iron, and lilac means flint. No sparks? Move the lamp or try a stronger tool.",mossIcon,listOf(Link.Work(2))))
+        if(road.chandelier?.sun==true)add(Note("Hollow Sun   ·   The buried sky",
+            road.chandelier.solarHint,mossIcon,listOf(Link.Work(2))))
+        else if(road.chandelier?.reef==true)add(Note("Glassreef   ·   A garden of bait",
+            "Light the coral with a Lumen. Cut the vein marked by its swimming ray to collect moss with the ore. Leave room for moss in your pack. The stone can be replaced, but the vein is gone. Take your moss fishing or start another garden.",mossIcon,listOf(Link.Work(2),Link.Work(3))))
+        else if(road.chandelier!=null)add(Note("The miner’s moth",
+            "Hang a Lumen near the bells under a dry stone roof. The caps glow in its light. Watch the moth. Three sparks lead to a vein within reach. Orange means copper, blue means iron, and lilac means flint. No sparks? Move the lamp or try a stronger tool. To grow a reef, set moss on stone two tiles to the side, in sight of the bells.",mossIcon,listOf(Link.Work(2))))
         add(Note("Into the caves","Brace loose sand before digging. If sand traps you, open Dig and use Dig free. Carry a lamp and leave steps back to daylight.",0,listOf(Link.Work(2))))
         if(river) {
             val boards=stores?.stall?.boards

@@ -506,3 +506,19 @@ Buy a second **Lamp** at Market. Leave the one at Moonfir burning and its young 
 When the copper bird appears, jump from the Lumen and tap Jump again to glide. Hold still until the gold arrow turns. A short bell sounds from the landing side. Steer across. Between two walls the higher open lip wins. Break a middle stone or seal the shaft and the wind disappears. Repair it to fly again. Lift the Lumen to carry the hearth elsewhere.
 
 On **Unified Tiny 21**, walk back east from Moonfir to Market at 45. Sell one timber, buy a Lamp and four pairs of soil. Set the Lumen at **37, −3**. Run a stone line from **38, −3** up to **38, −6**. After landing, you can save and reopen on the new parapet. The comparison above uses native quads on simplified walls. The walls rise three, four and five blocks above the Lumen.
+
+## Hollow Sun · follow the lower sky
+
+![Three states of the underground wheel and the two possible light bearings](horizon/hollow-sun.png)
+
+**Unified Tiny 142** has a vertical route at **28** west of the starting point. Dig from the ledge at **−1** with room for one Lumen in your pack. Keep that light through the long drop below **22**. Stand at **29** on the shelf at **53**. Put the lamp at **30, 52**. The wheel opens and the twin moths turn toward the central beam. Aim the pick at the stone under the gold arrow at **27, 53**. Its neighbor, the crystal at **28, 53**, comes away in the same cut. Try stepping over the crystal before digging. The arrow withdraws.
+
+## Backdraw · shoot into a parry
+
+![Hand, string and shoulder positions for the three bows](horizon/fletching.png)
+
+With a loaded Yew or Marrow bow, tap Guard just before the bolt lands. Watch the mint rim on Use and let an arrow fly from dry footing, just beyond four tiles and within nine. The shaft has to hit the same hunter before the glow fades. Teal sparks give you a short window to slip past the next shot. If a nearer hunter intercepts your arrow, the opening keeps ticking down.
+
+![The evasive turn with and without armor](horizon/evade.png)
+
+Flick Mount to dodge. The tuck and brake turn with the retreat. If a wall interrupts the dodge the Hero can step straight out of it.

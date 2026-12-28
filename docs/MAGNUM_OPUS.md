@@ -1,5 +1,65 @@
 # Magnum Opus · field journal
 
+## 28 December · One route through three milestones
+
+Brineglass passed 40 checks on [PR 256](https://github.com/ShamelesAbyss/Vesperwake/pull/256). Its [signed upgrade test](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52304561622) passed on the exact production hashes. The chapel screenshot showed that the lit colony was too dark in fog. The next candidate checks the light on the screenshot as well as the submitted command.
+
+The branch `astra/magnum-opus-arcfall-release` brings the three playable changes together. Flint supplies the working hand, Fletching the bow and buried wheel, Arcfall the jump. The direct upgrade gate accepts the signed Brineglass digest and version 50. Versions 48 and 49 remain development records. The local engine suite passed 735 tests, 15 extended checks, 22 FFI checks and strict lint. The release tool suite passed 149 checks on Ubuntu. The next gates are Android gameplay, upgrade and qualification.
+
+## 28 December · The last arrow on the way down
+
+[![Jump with the native motion from the earned bow route](horizon/arcfall.gif)](horizon/arcfall.png)
+
+*Host render, original preview scenery.* The Tiny 142 jump started at column 52. The Hero touched down on step 33. All ten poses appear in this two-second loop. Select the image to inspect the painted gear and the mirrored stance.
+
+The trailing foot lifts while the lantern is still down. At the top, the knees pass the belt and the scarf catches up. A low ceiling skips straight to the fall. Steering out of the landing hands the next stride back to the player. This plate shows ten frames drawn on the desktop from the game atlas.
+
+I caught the bowstring crossing the eye as the Hero ran backwards. Moving the glove and extending the cuff cleared the visor and ground across 3,672 sampled overlays. The previous 84 poses matched byte for byte. The six recoil phases now follow the armed hand through running and flight. A guard arriving on the hit tick saved two health in the native replay.
+
+At a Hollow Sun, keep the crystal and turn a downward arrow into a way back up. The earned Tiny 142 route passed through desktop JNI with six shafts, then five after the lift, then four on an ordinary shot. Reopening midair did not grant another lift. River now has a jump trace test. Hosted Arcfall playback and Fold hardware measurements are still open.
+
+## 28 December · An eclipse at the bottom of the shaft
+
+[Kilnwing is live](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.46) · [Brineglass qualification](https://github.com/ShamelesAbyss/Vesperwake/pull/256) · [Flint](https://github.com/ShamelesAbyss/Vesperwake/tree/astra/magnum-opus-flint) · [Fletching](../release/v0.0.49.md)
+
+![The sleeping wheel, lamp and marked cutting face on both sides](horizon/hollow-sun.png)
+
+The drop under column 28 on Tiny 142 took us right past an empty wall thirty tiles high. A natural crystal at the bottom became the axle of a buried sun. Set a lamp two steps from it. The crescent opens on the side where the stone will break. The ore and the stone come out of the floor together. No new charge counter has to travel in your save.
+
+Our first direct descent left the wheel dark. An unrelated Grove flag had been gating the view. Now a fresh pick and a lamp are enough. A jump keeps the wheel in view and hides the cutting arrow until both feet are safe. The desktop JNI journey checked three cold reopens including a refilled floor. Ten unedited ledges across all nine Forge presets and two map sizes passed Rust checks from both sides. Those tests sampled geometry. The three-reopen journey started from spawn. The native plate above tests both directions. Its busiest frame used 216 of 224 quads.
+
+![Dodge from either side, braking and stepping out](horizon/evade.png)
+
+Backdraw gives that turn a purpose. Answer a bolt with a precise Yew or Marrow arrow before the opening ends. On Tiny 142 the shot took 13 ticks to reach the hunter. Health held at 100 on the next bolt and fell to 98 after the cover expired. Seven focused Rust checks passed. The dodge gallery used 24 host draws and twelve mirrored pairs.
+
+Flint passed its 116-task local Android build. The new bow and cave routes are being added to the Android bell journey in separate vacant slots. The next check is the actual touch release and the lit wheel on Vulkan. These two plates come from desktop rendering. Physical Fold timing remains open.
+
+## 28 December · After the string leaves the glove
+
+![Yew bow, Marrow Bow and Windlass in six phases of a release](horizon/fletching.png)
+
+The Hero can turn and loose an arrow over a shoulder after backing away. A high shot tucks the lantern against the belt. The bow flexes in the forward hand while the other elbow clears the string. The Windlass takes longer to settle. Steering and moving still work immediately.
+
+This [development branch](https://github.com/ShamelesAbyss/Vesperwake/tree/astra/magnum-opus-fletching) adds eighteen poses for standing primary shots in the field. Rust keeps the full aim vector and projectile path. The three illustrated angles only change how the arms and weapon look. The gallery uses the fitted Hero sheet and actual tool renderer on a desktop.
+
+On Tiny 142 the desktop JNI route earned a Yew bow and six arrows, walked right, fired high to the left and reopened with five. It covered all six recoil poses and a refused repeat during recovery. The host render test covered 324 views and 648 insufficient budgets. An early study put a bow limb across the visor and left a gap over the collar. The second pass shifted the grip and extended the scarf. Android rendering and physical Fold performance still need checking.
+
+## 28 December · A garden of bait
+
+[Flint development branch](https://github.com/ShamelesAbyss/Vesperwake/tree/astra/magnum-opus-flint) · [Kilnwing flight checks](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52286822091) · [Brineglass routes](../release/v0.0.47.md)
+
+![Glassreef above an unlit shelf, under a lamp and following three mineral sparks](horizon/glassreef.png)
+
+A ray with wings like compass needles circles a pendant of blind coral. Wild colonies hang in the dry pockets of the flooded clay. A miner can grow another by placing moss on stone within sight of the hanging bells. A Lumen wakes the ray. Cut the vein its sparks point to and the colony sheds a tuft of moss. Fish with it, or carry a cutting to the next chamber.
+
+On Tiny 142 bring one moss to the First Light pit at 42. Carry a Lumen and make a flint knife. Place the lamp at 39, 14. Lay stone at 43, 16, then moss at 43, 15. Cut copper at 38, 15. Lift the shelf when you leave. You can take two moss back to the coast. A rebuilt stone wall will never grow that copper back.
+
+![Three tools over the six phases of a held cut](horizon/worktools.png)
+
+The first low swing clipped the standing row. The wrist now rolls through contact with a pixel to spare. Six new poses carry the pick or hatchet. Six more reach above and below for an accepted building edit. Failed requests leave the Hero still. A tight render budget keeps a single tool sprite in the hand and leaves the cursor reserve alone.
+
+Both illustrations are host renders. The paid mine worked on four seeds. A separate geometry test found wild reefs in seven unedited worlds and checked their coordinates after reopening. It placed an observer at each ledge. It did not test the walking route. A desktop JNI expedition on 142 earned the supplies and reopened four times. The reef peaked at 220 of 224 quads in 56,640 native samples. The Android tests now look for a moving pick before a real stone gain and for the cold reef return. Device results are still open.
+
 ## Brineglass is live · [0.0.47](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.47)
 
 [Download and routes](../release/v0.0.47.md) · [Source](https://github.com/ShamelesAbyss/Vesperwake/commit/88c5d12eb30c47a55e68b3f76664f33646531199) · [Signed upgrade](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52304561622) · [Android journeys](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52298459746)

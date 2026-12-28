@@ -100,13 +100,24 @@ if [[ $mode == bloom || $mode == rot ]]; then
   fi
   exit 0
 fi
-if [[ $mode == flight ]]; then
+enable_motion() {
   # CI disables Android animators by default. The game respects that
   # accessibility setting and intentionally skips the live gait and sail.
   # Enable only the animator clock on this disposable guest for this leg.
   previous_animator_scale=$(adb shell settings get global animator_duration_scale | tr -d '\r')
   [[ $previous_animator_scale == null || $previous_animator_scale =~ ^[0-9]+([.][0-9]+)?$ ]]
   adb shell settings put global animator_duration_scale 1
+}
+restore_motion() {
+  if [[ $previous_animator_scale == null ]]; then
+    adb shell settings delete global animator_duration_scale
+  elif [[ -n $previous_animator_scale ]]; then
+    adb shell settings put global animator_duration_scale "$previous_animator_scale"
+  fi
+  previous_animator_scale=
+}
+if [[ $mode == flight ]]; then
+  enable_motion
   size 540x1200 216
   step ascent nightReliquary NIGHT_RELIQUARY_PASS
   grep -Fq 'CHN1_JNI_PASS seed=142 pendant=300,72 stage=1 variant=1 ore=0 reopen=1' ascent.log
@@ -130,6 +141,44 @@ if [[ $mode == bells ]]; then
   step ascent nightBells NIGHT_BELLS_PASS
   size 988x1024 216
   step reopen nightBellReturn NIGHT_BELLS_PASS
+  enable_motion
+  step orrery nightHollowSun 'SUN1_DRAW_PASS seed=142 crystal=28,53 lamp=30,52 stage=2 siblings=unchanged'
+  # Timestamp the existing screenrecord on the Android elapsed clock.
+  # Without procfs or an encoder the per-tick Vulkan trace stays mandatory.
+  clock=$(adb shell cat /proc/uptime 2>/dev/null | awk 'NR==1 {print $1}' || true)
+  timeout 53s adb shell screenrecord --size 736x768 --bit-rate 2600000 --time-limit 45 /sdcard/fletching.mp4 >record.log 2>&1 &
+  recorder=$!
+  step archer nightBow FLETCHING_DRAW_PASS
+  grep -Fq 'SUNSHOT_JNI_PASS seed=142 crystal=28,53 arrows=6,5,4 locked=0 rebound=1 repeat=0 cold=2' archer.log
+  grep -Fq 'FIELD_TIMING_JNI_PASS buffered=2,4,6 rejected=7 guard=65 hp=98,100' archer.log
+  grep -Eq 'ARCFALL_DRAW_PASS seed=142 jump=[123] rise=8[456] fall=(8[89]|90) land=9[123] settled=1' archer.log
+  grep -Eq 'FLETCHING_DRAW_PASS seed=142 heroSlot=(6[6-9]|7[0-9]|8[0-3]) settled=1 siblings=unchanged' archer.log
+  if wait "$recorder" && adb pull /sdcard/fletching.mp4 recording.tmp &&
+     grep -aq moov recording.tmp && grep -aq mdat recording.tmp; then
+    mv recording.tmp fletching.mp4
+    if [[ $clock =~ ^[0-9]+([.][0-9]+)?$ ]] && command -v ffmpeg >/dev/null; then
+      # Leave one second at both ends for encoder startup and presentation.
+      read -r seek span < <(awk -v clock="$clock" '/ARCFALL_DRAW_PASS/ {
+        for (i=1; i<=NF; i++) {
+          if ($i ~ /^start_ms=/) a=substr($i,10)/1000
+          if ($i ~ /^end_ms=/) b=substr($i,8)/1000
+        }
+        if (a>=clock && b>a) print (a-clock>1 ? a-clock-1 : 0), b-a+2
+        exit
+      }' archer.log) || true
+      if [[ -n ${seek:-} && -n ${span:-} ]] &&
+         timeout 12s ffmpeg -nostdin -v error -ss "$seek" -i fletching.mp4 -t "$span" -an \
+           -c:v libx264 -preset veryfast -crf 15 -threads 2 -f mp4 arcfall.tmp >>record.log 2>&1 &&
+         grep -aq avc1 arcfall.tmp && grep -aq mdat arcfall.tmp; then
+        mv arcfall.tmp arcfall.mp4
+      else
+        echo 'Jump excerpt unavailable. Full recording retained.' >>record.log
+      fi
+    fi
+  else
+    echo "Guest recording unavailable. Check both Vulkan witnesses." >>record.log
+  fi
+  restore_motion
   exit 0
 fi
 if [[ $mode == aurora || $mode == salvage ]]; then
@@ -163,6 +212,11 @@ if [[ $mode == classic ]]; then
     echo "No playable Classic recording. Keep the independent PNG witnesses." >>record.log
   fi
   step thumbs nightThumbs NIGHT_THUMBS_PASS
+  grep -Fq 'FLETCHING_JNI_PASS seed=142 left=1 high=1 arrow=6,5 recovery=11,0 poses=6 replay=0 cold=1' thumbs.log
+  grep -Fq 'HOLLOW_SUN_JNI_PASS seed=142 floor=28,53 lamp=30,52 cut=27,53 stone=7 lumen=1 refill=0 cold=3' thumbs.log
+  grep -Fq 'SUNSHOT_JNI_PASS seed=142 crystal=28,53 arrows=6,5,4 locked=0 rebound=1 repeat=0 cold=2' thumbs.log
+  grep -Fq 'BACKDRAW_JNI_PASS arrow=6,5,4 counter=90,70,0 impact=13 hp=100,100,98' thumbs.log
+  grep -Fq 'GLASSREEF_JNI_PASS seed=142 lamp=39,14 shelf=43,15 copper=1 moss=2 refill=0 cold=4' thumbs.log
   grep -Fq 'LONGPOINT_JNI_PASS seed=142 counter=65,0 hits=1 patrol=2,1 recovery=10 replay=0 misses=5 priority=1 reopen=1' thumbs.log
   grep -Fq 'BRINEGLASS_JNI_PASS seed=51 bank=384,8 cast=919 late=1129 deep=1189 moss=1 lumen=2 copper=2 stale=0 cold=2' thumbs.log
   grep -Fq 'NIGHTJAR_JNI_PASS seed=21 held=1 glide=1 reopen=1 steer=west fold=1 landing=1' thumbs.log
@@ -294,8 +348,26 @@ if [[ ${1:-} == displays || ${1:-} == full37 ]]; then
 fi
 for leg in grove quarry regent wheel shaft recover returnhome relight bore bed compact-bed; do
   if [[ $leg == compact-bed ]]; then size 540x1200 210; fi
+  # Record a real held pick. Keep all other legs on the runner default.
+  if [[ $leg == quarry ]]; then
+    enable_motion
+    # Same 1040x850 wide surface, with a bounded guest encoder. The
+    # mining, inventory and pose witnesses remain mandatory without a codec.
+    timeout 66s adb shell screenrecord --size 832x680 --bit-rate 2400000 --time-limit 55 /sdcard/flint-quarry.mp4 >quarry-record.log 2>&1 &
+    quarry_recorder=$!
+  fi
   action=${leg#compact-}
   step "$leg" waterJourney WATER_JOURNEY_PASS -e from "$action" -e until "$action" -e column 8 -e seed 40101 -e tree 5 -e terrain 2 -e kit on -e bow on -e index on
+  if [[ $leg == quarry ]]; then
+    restore_motion
+    grep -Fq 'FLINT_WORK_PASS seed=40101 ' quarry.log
+    if wait "$quarry_recorder" && adb pull /sdcard/flint-quarry.mp4 quarry.tmp &&
+        grep -aq moov quarry.tmp && grep -aq mdat quarry.tmp; then
+      mv quarry.tmp flint-quarry.mp4
+    else
+      echo 'Guest recording unavailable. Review the transaction log and PNGs.' >>quarry-record.log
+    fi
+  fi
   adb exec-out run-as "$app" cat files/journey/backend.json >"$leg.json"
   adb exec-out run-as "$app" cat files/vesperwake-world-slot-1.bin | sha256sum >"$leg.sha256"
 done

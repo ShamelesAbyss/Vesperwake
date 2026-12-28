@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Build as C++17 with -Iapp/src/main/cpp. Optional argument: output PPM.
+// Build as C++17 with -Iapp/src/main/cpp. Optional PPM outputs: mushroom, reef.
 #include "eidolith_wild.hpp"
 #include <array>
 #include <cassert>
@@ -62,7 +62,9 @@ void admission() {
     }
     for(Target bad: {Target{0,1,0,0},{1,0,-1,0},{1,2,0,3},{2,0,0,5},{2,4,0,4},{3,2,3,4}})
         rejects(command(bad,1,0,false));
-    rejects(command(samples[1],3,0,false));
+    rejects(command(samples[1],4,0,false));
+    rejects(command(samples[1],-1,0,false));
+    assert(!drawWild(command(samples[1],3,0,false),f.data(),kBudget-1,kCols,kRows));
     rejects(command(samples[2],0,240,false));
     auto bad=q;
     bad.tr=2;
@@ -76,8 +78,10 @@ void admission() {
         const int d=std::abs(dx);
         const bool valid=(d==0 && (dy==-1 || (dy>=3 && dy<=6))) ||
                          (dy==1 && d>=2 && d<=4) || (dy==2 && d>=1 && d<=4);
-        const auto target=command({2,3,dx,dy},1,200,false);
-        assert((drawWild(target,f.data(),kBudget,kCols,kRows)>0)==valid);
+        for(int variant=0;variant<4;++variant) {
+            const auto target=command({2,3,dx,dy},variant,200,false);
+            assert((drawWild(target,f.data(),kBudget,kCols,kRows)>0)==valid);
+        }
     }
     for(float tile:{1.f,23.75f,2048.f}) {
         auto clipped=q;
@@ -95,9 +99,9 @@ unsigned channel(float v) {
 unsigned rgb(const Q& a) {
     return channel(a.tr)<<16|channel(a.tg)<<8|channel(a.tb);
 }
-void sweep() {
+void sweep(bool reef) {
     unsigned peak[3]{},frames=0;
-    for(auto p:samples)for(int variant=0;variant<3;++variant)for(bool still:{false,true}) {
+    auto check=[&](Target p,int variant,bool still) {
         Frame first{};
         unsigned start=0;
         bool moved=false,open=false,closed=false;
@@ -119,13 +123,14 @@ void sweep() {
             }
             // The pearly head turns toward the target, followed by three
             // sparks on the mineral bearing even when the wings close.
+            assert(n>=(reef?45u:31u)+3u);
             const auto& body=f[n-4];
             const auto& head=f[n-3];
             assert(rgb(head)==0xfffcd6 && rgb(body)==0x15132f);
-            const bool folded=f[n-17].ta<1;
-            const unsigned wings=folded?17:31;
+            const bool folded=f[n-(reef?29:17)].ta<1;
+            const unsigned wings=reef?(folded?29:45):(folded?17:31);
             const auto& halo=f[n-wings];
-            assert(halo.x1-halo.x0+halo.y1-halo.y0==19);
+            assert(halo.x1-halo.x0+halo.y1-halo.y0==(reef?21:19));
             open|=!folded;
             closed|=folded;
             if(p.stage==2) {
@@ -143,10 +148,24 @@ void sweep() {
             }
         }
         assert(moved!=still && open==(p.stage!=0) && closed==(!p.stage || !still));
+    };
+    if(reef) {
+        for(bool still:{false,true}) {
+            check(samples[0],3,still);
+            check(samples[1],3,still);
+            for(int dx=-4;dx<=4;++dx)for(int dy=-1;dy<=6;++dy)
+                for(int mineral=1;mineral<=3;++mineral)
+                    if(accepts(2,3,mineral,dx,dy))check({2,mineral,dx,dy},3,still);
+        }
+        // Two resting stages plus three minerals on each of 19 legal rays.
+        assert(frames==(2+3*19)*2*240*2);
+    } else {
+        for(auto p:samples)for(int variant=0;variant<3;++variant)for(bool still:{false,true})
+            check(p,variant,still);
     }
     assert(peak[0]<peak[1] && peak[1]+3==peak[2] && peak[2]<kBudget);
-    std::printf("CHANDELIER_PASS %u draws, peak %u asleep / %u lit / %u guiding, budget %u\n",
-                frames,peak[0],peak[1],peak[2],kBudget);
+    std::printf("%s_PASS %u draws, peak %u asleep / %u lit / %u guiding, budget %u\n",
+                reef?"GLASSREEF":"CHANDELIER",frames,peak[0],peak[1],peak[2],kBudget);
 }
 
 Image raster(const Frame& f,unsigned n) {
@@ -180,11 +199,12 @@ Image raster(const Frame& f,unsigned n) {
     return image;
 }
 
-void sheet(const char* path) {
-    // Columns are sites, rows are the three Rust stages. The upper
+void sheet(const char* path,bool reef) {
+    // Columns show mushroom sites or reef poses. Rows are the three Rust stages. The upper
     // left and lower right panels show reduced motion.
     constexpr int scale=5;
     constexpr unsigned ticks[]={0,38,66,12,0,32,24,44,0};
+    constexpr unsigned reefTicks[]={0,19,57,6,12,15,6,30,0};
     std::ofstream out(path,std::ios::binary);
     out<<"P6\n"<<kCols*3*scale<<' '<<kRows*3*scale<<"\n255\n";
     for(int stage=0;stage<3;++stage) {
@@ -192,7 +212,8 @@ void sheet(const char* path) {
         for(int variant=0;variant<3;++variant) {
             Frame f{};
             const int i=stage*3+variant;
-            const auto n=render(f,samples[stage==2?2+variant:stage],variant,ticks[i],i==0 || i==8);
+            const auto n=render(f,samples[stage==2?2+variant:stage],reef?3:variant,
+                                reef?reefTicks[i]:ticks[i],i==0 || i==8);
             row[variant]=raster(f,n);
         }
         assert(row[0]!=row[1] && row[1]!=row[2] && row[0]!=row[2]);
@@ -206,6 +227,8 @@ void sheet(const char* path) {
 
 int main(int argc,char** argv) {
     admission();
-    sweep();
-    if(argc==2)sheet(argv[1]);
+    sweep(false);
+    sweep(true);
+    if(argc>=2)sheet(argv[1],false);
+    if(argc>=3)sheet(argv[2],true);
 }
