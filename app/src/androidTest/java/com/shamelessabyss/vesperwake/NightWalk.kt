@@ -76,6 +76,7 @@ internal class NightWalk(
     private data class Frame(val name: String, val tick: Long, val receipt: String, val phase: Int,
                              val bolt: Bolt? = null)
     private data class Bolt(val x64: Int, val y64: Int, val hostile: Boolean)
+    @Volatile private var spindle: ByteArray? = null
     @Volatile private var pending: Frame? = null
     @Volatile private var done = false
     @Volatile private var failure: Throwable? = null
@@ -312,6 +313,9 @@ internal class NightWalk(
                     act(89)
                     cleared = cleared or (1 shl (id - 1))
                     check(wild()[12] == cleared)
+                    // Keep the expedition's earned gear, stock and RNG intact.
+                    // Only the copy spends materials on the Bell Staff.
+                    if(!rot && id==2)spindle=checkNotNull(rt.worldEncode())
                     photo("seal-$id")
                     return
                 }
@@ -632,8 +636,19 @@ internal class NightWalk(
                         ready
                     }
                     log("Vulkan ${frame.name} epoch=${proof[1]} gen=${proof[2]} presents=${presented.start}..${proof[3]}")
+                    if(frame.name=="briar-return") {
+                        val p=checkNotNull(drawn.get())
+                        check(p.tick==frame.tick && p.heroSlot in 116..121) {
+                            "Missing reversal at ${frame.tick}, presented ${p.tick} pose ${p.heroSlot}"
+                        }
+                        log("SPINDLE_RETURN_PASS tick=${p.tick} heroSlot=${p.heroSlot}")
+                    }
                     log(frame.receipt)
                     shot(frame.name, frame.bolt)
+                    if(!rot && frame.name=="seal-2") {
+                        log(SpindleJourney.verify(test,checkNotNull(spindle)))
+                        spindle=null
+                    }
                     pending = null
                 }
                 done

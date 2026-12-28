@@ -62,6 +62,11 @@ internal class ArsenalClip(val first:Int,val count:Int,val contact:Int,private v
 }
 
 internal object ArsenalArt {
+    // The first image is contact. Fold the staff back over the palm,
+    // using the shaft center at the wrist row of each cropped Foundry cel.
+    private val staffFrame=intArrayOf(11,14,16,18,20,21)
+    private val staffGrip=intArrayOf(8,9,10,12,13,13)
+
     fun hand(worn:Int):ArsenalClip?=when {
         worn.hasKit(1)->ArsenalFrames.pose1
         worn.hasKit(13)->ArsenalFrames.pose13
@@ -76,7 +81,8 @@ internal object ArsenalArt {
     }
 
     fun draw(b:LumenQuadBatch,s:RootsPanel,x:Float,y:Float,scale:Float,left:Boolean,
-             wild:IntArray?,animate:Boolean,fieldRecovery:Int=0,handX:Int=0,weaponDrop:Int=0,shieldFollow:Boolean=false) {
+             wild:IntArray?,animate:Boolean,fieldRecovery:Int=0,handX:Int=0,weaponDrop:Int=0,
+             shieldFollow:Boolean=false,channel:Int=-1) {
         val weapon=hand(s.worn)
         val raised=s.guarding in 1..24
         var front=-1
@@ -89,7 +95,12 @@ internal object ArsenalArt {
         }
         if(weapon==null)return
         var pose=weapon.first
-        if(animate && fieldRecovery in 1..20 && wild!=null && wild.size==28 &&
+        var grip=handX
+        if(animate && channel in 6..11 && weapon===ArsenalFrames.pose28) {
+            val phase=channel-6
+            pose=weapon.first+staffFrame[phase]
+            grip+=11-staffGrip[phase]
+        } else if(animate && fieldRecovery in 1..20 && wild!=null && wild.size==28 &&
             wild[0]==0x574c4431 && wild[14]==0) {
             // Field action has already resolved on Rust's tick. Start at
             // contact, then return the actual weapon as recovery expires.
@@ -106,7 +117,7 @@ internal object ArsenalArt {
                 pose=weapon.frame(25-flash,6)
             }
         }
-        place(b,x,y+scale*weaponDrop,scale,left,pose,handX)
+        place(b,x,y+scale*weaponDrop,scale,left,pose,grip)
         if(front>=0)place(b,x,y,scale,left,front,26+handX)
     }
 

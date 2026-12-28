@@ -2421,7 +2421,7 @@ private data class Frame(val seed:Long,val flumeDatum:Int,val area: Area, val le
                          val leviathan:LeviathanScene?=null,val fires:WayfirePage?=null,val vault:VaultSign?=null,val seamNote:SeamNote?=null,val hoistWork:Int=0,
                          val spearHit:Longpoint?=null,val toolWork:WorkStroke?=null,
                          val fletching:Fletching?=null,val hurtAge:Int=GuardMotion.QUIET,
-                         val maulHit:AnvilStroke?=null)
+                         val maulHit:AnvilStroke?=null,val spindle:SpellSpindle?=null)
 
 internal fun expeditionPreferences(context: Context) =
     context.getSharedPreferences("vesper_worlds_v1", Context.MODE_PRIVATE)
@@ -2777,6 +2777,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     // movement for defenses and after movement for directional attacks.
     // Hunts, menu actions and construction still require their displayed revision.
     private val fieldWild=IntArray(28)
+    private var lastChannel:SpellSpindle?=null
     private var lastMaul:AnvilStroke?=null
     private var spearImpact:Longpoint?=null
     private var lastShot:Fletching?=null
@@ -2811,6 +2812,9 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     tactile()
                 }
             }
+            lastChannel=if(verb==258 && road?.session==session && g!=null && recent!=null)
+                SpellSpindle.paid(session,g.clockTicks,g.terrainEpoch,vector,recent.clockTicks,road.scenery)
+                else null
             lastMaul=if(maul && g!=null)
                 AnvilStroke.read(session,g.clockTicks,g.terrainEpoch,g.x,g.y,vector,before,
                     leviathanReader.read(rt,session,road)) else null
@@ -5447,7 +5451,9 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             lastShot?.takeIf { it.pose(nativeWorldSessionId,g.clockTicks,road?.scenery?.worn ?: 0,
                 leviathan?.recovery ?: 0)!=null },hurtAge,
             lastMaul?.takeIf { it.current(nativeWorldSessionId,g.clockTicks,g.terrainEpoch,leviathan,
-                road?.scenery?.worn ?: 0) })
+                road?.scenery?.worn ?: 0) },
+            lastChannel?.takeIf { it.current(nativeWorldSessionId,g.clockTicks,g.terrainEpoch,leviathan,
+                road?.scenery) })
         cursor.patrol?.let { prior -> cursor.follow(prior,latest?.trackPatrol(prior)) }
         // Publish the requested pose before doing any speculative work.
         // On a spare simulation pulse, warm a bounded part of the leading
@@ -6243,7 +6249,11 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 // A held direction carries straight out of the landing after
                 // contact. A stationary Hero can take the full six-tick breath.
                 val settling=flight==SurveyorFlight.Pose.LAND && (p.x==p.x0 || p.landingAge<=1)
-                val base=work?.pose(p.clockTicks) ?: loose ?: HeroStride.layer(strike,kit,p.grounded,p.progress>0,
+                val cast=SpellSpindle.layer(strike,kit,canAnimateField && sceneMatchesRaster &&
+                    p.grounded && p.x==p.x0 && !p.exhausted && p.progress<=0 && p.guideMode==Tile.AIR &&
+                    !groveHand && p.road?.expedition==true && (p.road.duel || fieldArmed),
+                    p.road?.duel==true,p.spindle,p.leviathan)
+                val base=work?.pose(p.clockTicks) ?: loose ?: HeroStride.layer(cast,kit,p.grounded,p.progress>0,
                     p.x-p.x0,p.gaitPhase,t.toDouble(),p.clockTicks,canAnimateField,settling,p.road?.nightjar)
                 val jumpBody=Arcfall.layer(base,kit,flight,p.landingAge,p.y-p.y0,
                     canAnimateField && p.road?.expedition==true && !p.road.duel &&
@@ -6258,6 +6268,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 val faceLeft=when {
                     work!=null -> work.left
                     bow!=null -> p.fletching?.left ?: playerFacesLeft
+                    pose.spell -> SpellSpindle.facing(kit?.castWord ?: 0,p.spindle,playerFacesLeft)
                     pose.maul -> p.maulHit?.left ?: playerFacesLeft
                     pose.spear && sceneMatchesRaster && p.spearHit!=null -> p.spearHit.facing(p.x,playerFacesLeft)
                     else -> pose.facesLeft(playerFacesLeft,p.leviathan)
@@ -6285,6 +6296,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                         p.leviathan?.takeIf {
                             (p.grounded || pose.airborne) && !kit.riding && !kit.hooked && kit.guarding==0 && it.evadeDirection==0
                         }?.recovery ?: 0,if(bow!=null)p.fletching else null,bow)
+                if(pose.spell && !weatherMotionReduced)
+                    SpellSpindle.thread(vkFgBatch,pose,kit?.castWord ?: 0,sx,sy,u,faceLeft)
                 if(pose.buckler && !weatherMotionReduced && kit?.worn?.hasKit(6)==true)
                     GuardMotion.glint(vkFgBatch,pose,p.leviathan?.riposte ?: 0,sx,sy,u,faceLeft)
                 val drawnTool=work!=null && pose.toolStep>=0 && WorkToolArt.draw(vkFgBatch,

@@ -20,7 +20,7 @@ internal fun RootsPanel.outfit(b:LumenQuadBatch,x:Float,y:Float,u:Float,left:Boo
     val bob=if(pose!=TrailPose.NORMAL) 0 else when(frame){5,9,12,13,19->-1;18->-2;21,23->1;22->3;else->0}
     // Both hands are on the winch. Stow the actual kit, retaining a
     // buckler on the pack. A long shaft already reaches the ground.
-    val stowed=pose.working || pose.rope || (busy && !pose.combat)
+    val stowed=pose.spellStep in 0..5 || pose.working || pose.rope || (busy && !pose.combat)
     val useArt=b.artReady && !stowed
     // Locomotion owns the grip. The accepted shot owns the tilt and string.
     if(pose.maul && worn.hasKit(16) && !stowed && animate && !busy) {
@@ -70,6 +70,7 @@ internal fun RootsPanel.outfit(b:LumenQuadBatch,x:Float,y:Float,u:Float,left:Boo
         }
     }
     val grip=when {
+        pose.spellStep in 6..11 && !worn.hasKit(28) -> 0
         pose.maul && !worn.hasKit(16) -> 0
         pose.archery && !worn.hasKit(2) && !worn.hasKit(23) && !worn.hasKit(26) -> 0
         stowed -> pose.chest
@@ -85,7 +86,8 @@ internal fun RootsPanel.outfit(b:LumenQuadBatch,x:Float,y:Float,u:Float,left:Boo
     if(useArt) ArsenalArt.draw(b,this,x,y+(bob+grip)*scale,scale,left,wild,animate,
         if(pose==TrailPose.NORMAL || pose.alive || pose.spear || pose==TrailPose.LUNGE || pose==TrailPose.COIL) fieldRecovery else 0,pose.handX,
         // The horizontal Reed shaft sits three pixels above its pivot.
-        if(worn.hasKit(1) && (pose==TrailPose.FLECHE || pose==TrailPose.EXTEND))3 else 0,pose.buckler)
+        if(worn.hasKit(1) && (pose==TrailPose.FLECHE || pose==TrailPose.EXTEND))3 else 0,pose.buckler,
+        if(animate && !busy)pose.spellStep else -1)
     return holding
 }
 
@@ -167,7 +169,13 @@ internal inline fun kitBlocks(worn:Int,busy:Boolean,foundry:Boolean=false,
             }
             else -> 0
         }
-        if(mount!=0) {
+        if(mount!=0 && pose.spell) {
+            // Keep the swinging lamp visible below a narrow shoulder sling.
+            block(mount,-5,-mount-8,3,ink)
+            block(mount,-4,-mount-8,1,ash)
+            block(mount,-6,2,5,brass)
+            block(-11,-5,2,3,silver)
+        } else if(mount!=0) {
             block(mount,-3,-mount-4,6,ink)
             block(mount,-2,-mount-4,3,ash)
             block(mount+1,-2,3,2,brass)
@@ -181,6 +189,30 @@ internal inline fun kitBlocks(worn:Int,busy:Boolean,foundry:Boolean=false,
         block(shield+1,-3,10,12,brass)
         block(shield+3,0,6,6,ash)
         block(shield+5,2,2,2,silver)
+    }
+    // The channeling glove already reaches the moving Foundry shaft.
+    // A horizontal forearm extension here would cover the lifted elbow.
+    if(pose.spellStep in 6..11 && worn.hasKit(28)) {
+        if(!foundry) {
+            // The fallback crescent clears the visor on the low return.
+            val x=11+pose.handX
+            block(x-1,-20,3,39,ink)
+            block(x,-19,1,37,ash)
+            block(x-1,17,3,3,brass)
+            block(x,18,1,3,silver)
+            block(x-2,-3,5,2,brass)
+            block(x-2,1,5,2,ash)
+            block(x-2,-22,5,4,dusk)
+            block(x-2,-20,5,1,brass)
+            block(x-4,-27,2,6,brass)
+            block(x-3,-29,3,3,brass)
+            block(x-1,-30,4,2,silver)
+            block(x-3,-23,7,2,brass)
+            block(x+3,-24,2,2,silver)
+            block(x,-27,3,4,jewel)
+            block(x+1,-26,3,2,silver)
+        }
+        return true
     }
     // Keep the pack, armor and shield on their own anchors. Shift the
     // forward wrist and the entire grip together, before mirroring.
