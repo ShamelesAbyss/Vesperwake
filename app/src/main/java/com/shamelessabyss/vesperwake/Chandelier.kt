@@ -41,7 +41,7 @@ internal class Chandelier private constructor(private val x:Int,private val y:In
         }
     }
 
-    fun draw(b:LumenQuadBatch,mx:Float,my:Float,cx:Double,cy:Double,u:Float,animate:Boolean) {
+    fun draw(b:LumenQuadBatch,mx:Float,my:Float,cx:Double,cy:Double,u:Float,animate:Boolean,glow:Boolean=false) {
         if(u !in 1f..2048f || !b.canFitScene(1))return
         val px=mx+((x+.5-cx)*u).toFloat()
         val py=my+((y-cy)*u).toFloat()
@@ -52,7 +52,7 @@ internal class Chandelier private constructor(private val x:Int,private val y:In
             b.floats[i+4]=stage.toFloat()
             b.floats[i+5]=dx.toFloat()
             b.floats[i+8]=if(animate)1f else 0f
-            b.floats[i+15]=10f
+            b.floats[i+15]=if(glow)11f else 10f
             return
         }
         if(!(px> -1.5f*u && px<mx*2+1.5f*u && py<my*2 && py+3*u>0))return

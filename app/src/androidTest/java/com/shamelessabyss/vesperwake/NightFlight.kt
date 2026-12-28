@@ -19,6 +19,7 @@ import java.io.File
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
 /** Disposable River guest only. JNI earns each checkpoint. From the chapel,
  * roost or hearth onward, use the focused window, live cues and presented Vulkan poses. */
@@ -268,7 +269,42 @@ internal class NightFlight(private val test: Instrumentation, private val nightj
         }
     }
 
-    private fun climb(start: DrawnPrisma, cold: Boolean): DrawnPrisma {
+    private fun verifyPendant(field: View, p: DrawnPrisma) {
+        // Read the real compositor at the known natural roof of this save.
+        // Exclude the HUD, water, cursor, and the lamp tiles on either side.
+        val area=Rect()
+        test.runOnMainSync {
+            val input=field.tag as DoubleArray
+            val scale=input[0]
+            val pos=IntArray(2)
+            field.getLocationOnScreen(pos)
+            val mid=pos[0]+field.width/2+((300.5-p.x-input[1])*scale).roundToInt()
+            val top=pos[1]+field.height/2+((72.0-p.y-input[2])*scale).roundToInt()
+            val radius=(scale*.82).roundToInt()
+            area.set(mid-radius,top,mid+radius,top+(scale*2.6).roundToInt())
+        }
+        val frame=checkNotNull(ui.takeScreenshot())
+        val pixels=if(frame.config==Bitmap.Config.HARDWARE)
+            checkNotNull(frame.copy(Bitmap.Config.ARGB_8888,false)) else frame
+        var lit=0
+        try {
+            check(area.intersect(0,0,pixels.width,pixels.height))
+            for(x in area.left until area.right) for(y in area.top until area.bottom) {
+                val c=pixels.getPixel(x,y)
+                val red=c ushr 16 and 255
+                val green=c ushr 8 and 255
+                val blue=c and 255
+                if(green>=200 && blue>=156 && green-red>=78)lit++
+            }
+        } finally {
+            if(pixels!==frame)pixels.recycle()
+            image("chandelier",frame)
+        }
+        report("CHN1_VISIBLE rect=$area turquoise=$lit",p)
+        check(lit>=8){"Paid glow lost behind the cave wall at $area, turquoise pixels=$lit"}
+    }
+
+    private fun climb(field:View, start: DrawnPrisma, cold: Boolean): DrawnPrisma {
         fun landed(p: DrawnPrisma) = p.grounded && p.x.toInt() == 302 && abs(p.y + .72 - 6) < .085
         if (cold) {
             check(landed(start))
@@ -287,7 +323,7 @@ internal class NightFlight(private val test: Instrumentation, private val nightj
                 abs(it.x - 301.5) < .05 && abs(it.y + .72 - 76) < .085 && cue(ReliquaryCue.LIFT)
         }
         check(pendant.nativeSeed == 142L && pendant.lumen == 4)
-        image("chandelier")
+        verifyPendant(field,pendant)
         report("CHN1_DRAW_PASS seed=${pendant.nativeSeed} floor=76 stage=${pendant.chandelierStage} lumen=${pendant.lumen} tick=${pendant.tick}", pendant)
         report("Lift / tap Jump")
         tapJump()
@@ -479,7 +515,7 @@ internal class NightFlight(private val test: Instrumentation, private val nightj
             val end = when {
                 kilnwing -> kiln(start, cold)
                 nightjar -> glide(start, cold)
-                else -> climb(start, cold)
+                else -> climb(field,start, cold)
             }
             check(start.stone == end.stone && start.lumen == end.lumen &&
                 start.earth == end.earth && start.moss == end.moss)
