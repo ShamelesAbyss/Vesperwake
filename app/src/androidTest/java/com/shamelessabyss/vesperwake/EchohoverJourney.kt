@@ -312,7 +312,8 @@ internal object EchohoverJourney {
             }
             check(cold - beforeBelfry == 8)
             return echo + zenith + "\nBELFRY_JNI_PASS seed=142 lamps=40,44 lip=13 floor=17 " +
-                "lift=402 jump=282 exits=41,43 stone=22 lumen=1 cold=${cold - beforeBelfry}"
+                "lift=402 jump=282 exits=41,43 stone=22 lumen=1 cold=${cold - beforeBelfry}" +
+                "\n" + SoundingJourney.verify(runner, shaft)
         } finally {
             runner.runOnMainSync { rt.close() }
         }

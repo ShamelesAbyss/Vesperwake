@@ -1,5 +1,10 @@
 # Changelog
 
+## In development · [Sounding 0.0.98](release/v0.0.98.md)
+
+- Give steep and underfoot cuts a planted six-frame motion with both pick tiers and a steady facing down the center.
+- Verify both quarry steps after reopening. Correct the offline water report check to expect the current AION revision.
+
 ## In development · [Knell 0.0.97](release/v0.0.97.md)
 
 - Count both pieces from Chorusglass and Siltbell in field notices, including earth from a river wash.

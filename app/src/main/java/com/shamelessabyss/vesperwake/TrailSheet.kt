@@ -491,7 +491,19 @@ internal enum class TrailPose(
     CROWN_4(330,-2, 3, 3, 8,24,44,42, 3,28, ArcCut(11,37,25,36,-1,-1,24,14,20)),
     CROWN_5(331,-1, 1, 1, 8,23,44,44, 2,30, ArcCut(13,36,24,35,-2, 0,26,21,19)),
     CROWN_6(332,-3,-1,-1, 5,24,41,44, 0,33, ArcCut(14,34,23,36, 1,-6,19,23,24)),
-    CROWN_7(333,-4, 2, 2, 7,24,44,39, 2,27, ArcCut(12,37,26,33, 0,-3,23,14,22));
+    CROWN_7(333,-4, 2, 2, 7,24,44,39, 2,27, ArcCut(12,37,26,33, 0,-3,23,14,22)),
+
+    // Sounding. Gather over the rear foot, drop the leading shoulder,
+    // then roll back on the haft to free the edge from under the boot.
+    SOUND_0(334,-1, 1, 1, 8,23,44,44, 3,30, ArcCut(12,35,23,35,-2,-1,26,19,19)),
+    SOUND_1(335,-3,-2,-1, 8,23,44,44, 2,32, ArcCut(11,33,21,34, 0,-8,21,23,24)),
+    SOUND_2(336, 0, 1, 1, 9,23,42,44, 1,28, ArcCut(14,35,23,36, 1,-2,20,17,22)),
+    SOUND_3(337, 2, 5, 4,10,23,40,44, 1,26, ArcCut(16,36,25,37, 1, 4,25,15,23)),
+    SOUND_4(338, 2, 4, 3, 9,23,42,44, 2,29, ArcCut(14,37,24,36, 0, 3,29,17,20)),
+    SOUND_5(339, 0, 2, 2, 8,23,44,44, 3,32, ArcCut(12,36,22,35,-1, 0,27,21,21));
+
+    val sounding get()=slot in 334..339
+    val soundingStep get()=if(sounding)slot-334 else -1
 
     val crown get()=slot in 326..333
     val crownStep get()=if(crown)slot-326 else -1
@@ -537,7 +549,7 @@ internal enum class TrailPose(
     val recoil get()=if(archery)(slot-66)%6 else -1
     val tilt get()=if(archery)(slot-66)/6-1 else 0
 
-    val working get()=zenith || slot in 54..65
+    val working get()=sounding || zenith || slot in 54..65
     val toolStep get()=if(slot in 54..59)slot-54 else -1
     val highline get()=slot in 146..157
     val lineStep get()=if(highline)slot-146 else -1
@@ -723,6 +735,7 @@ internal object TrailSheet {
     // on a fresh row so that every old row prefix stays byte identical.
     private fun cell(pose:TrailPose)=if(pose.slot<94)pose.slot else pose.slot+2
     fun left(pose:TrailPose)=when {
+        pose.sounding -> 1646+pose.soundingStep*36
         pose.crown -> 846+pose.crownStep*36
         pose.zenith -> 2+pose.zenithStep*36
         pose.kestrel -> 1802+pose.liftStep*36
@@ -752,7 +765,7 @@ internal object TrailSheet {
         else -> PrismaAtlas.SURVEYOR_WIDTH+2+(cell(pose)/6)*72+(pose.slot%2)*36
     }
     fun top(pose:TrailPose)=2+when {
-        pose.zenith || pose.crown -> 416
+        pose.zenith || pose.crown || pose.sounding -> 416
         pose.swimming || pose.bridle || pose.courser || pose.windrun || pose.bellvault || pose.kestrel -> 364
         pose.lastwick || pose.shear || pose.slip || pose.highstep || pose.snare -> 312
         pose.slot in 216..219 -> 104
@@ -849,16 +862,17 @@ internal object TrailSheet {
                     if(kotlin.math.abs(bx-ax)>=kotlin.math.abs(by-ay))stroke(ax,ay,bx,by,lining)
                     else limb(ax,ay,bx,by,"#hccl#")
                 }
-                if(p.zenith) {
-                    val step=p.zenithStep
+                if(p.zenith || p.sounding) {
+                    val down=p.sounding
+                    val step=if(down)p.soundingStep else p.zenithStep
                     // The raised heel pivots over the same two toe pixels.
                     // The other sole stays planted through all six beats.
                     limb(13,27+y,arc.rearX,arc.rearY,"#hhhch#")
                     limb(arc.rearX,arc.rearY,p.heel,p.heelY-1,"#ddbbd#")
                     stamp(arc.rearX-3,arc.rearY-1,rearKnee)
-                    when(step) {
-                        3 -> stamp(7,38,rockToe)
-                        4 -> stamp(6,40,rollToe)
+                    when(p.heelY) {
+                        40 -> stamp(7,38,rockToe)
+                        42 -> stamp(6,40,rollToe)
                         else -> stamp(p.heel-3,42,boot)
                     }
                     // The lantern swings behind the working shoulder.
@@ -872,16 +886,24 @@ internal object TrailSheet {
                     patch(8,17,17,4,8+p.headX/2,17+y)
                     patch(8,21,17,3,8,21+y)
                     patch(10,24,14,4,10,24+y)
-                    if(step==1)stroke(18,27+y,arc.leadX,arc.leadY,windKnee)
+                    val kneeBent=if(down)step in 3..4 else step==1
+                    if(kneeBent)stroke(18,27+y,arc.leadX,arc.leadY,windKnee)
                     else limb(18,27+y,arc.leadX,arc.leadY,"#hhcccl#")
                     limb(arc.leadX,arc.leadY,p.toe,p.toeY-1,"#ddbbd#")
                     stamp(arc.leadX-3,arc.leadY-2,leadKnee)
                     stamp(p.toe-3,42,boot)
                     // Lift the braid as the knees sink. The silk tail hangs
                     // low at full extension before following the rebound.
-                    sleeve(12,18+y,4,arc.scarfY)
+                    if(down) {
+                        // The scarf trails high on impact, distinct from the
+                        // lantern arm. The braid catches up as the haft lifts.
+                        val roll=if(step in 2..4)arc.scarfY+2 else arc.scarfY-1
+                        sleeve(12,18+y,7,roll)
+                        sleeve(7,roll,4,arc.scarfY)
+                    } else sleeve(12,18+y,4,arc.scarfY)
                     stamp(0,arc.scarfY-2,if(step in 2..3)stepTie else stepTwist)
-                    val swing=when(step){1,5->2;2,3->-1;else->1}
+                    val swing=if(down)when(step){1,5->-1;2,3->2;else->1}
+                        else when(step){1,5->2;2,3->-1;else->1}
                     patch(8,3,18,3,8+p.headX-swing,3+p.headY)
                     patch(8,6,18,11,8+p.headX,6+p.headY)
                     patch(8,17,4,3,8+p.headX-swing,17+p.headY-swing)

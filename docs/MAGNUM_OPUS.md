@@ -1,5 +1,11 @@
 # Magnum Opus · field journal
 
+## 28 December · The weight of the handle
+
+[Sounding](../release/v0.0.98.md) brings six low strokes to the same shaft as Zenith and Belfry. On the [fourth and fifth drawings](horizon/sounding.png), the off heel comes up and the pick turns on the glove. Reusing the upper arc upside down keeps both picks within one texture. A new direction interrupts the old stroke immediately.
+
+The native desktop route opens First Light Below at (42, 17), then descends one more step on each side in separate saves. Three cold reopens passed. Eight comparison sheets retained 28,998,144 original bytes, with the equipment test peaking at 63 of 64 quads.
+
 ## 28 December · A second note
 
 [Knell](../release/v0.0.97.md) follows two real mining receipts. The old journal expected one mineral and a stone host. Twin flint comes out of earth, and the two-lamp iron seam pays two. Both now carry the measured amount, with a [short paired flight](horizon/knell.png) at the cut. No change to the award or save.

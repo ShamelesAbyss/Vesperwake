@@ -151,7 +151,7 @@ internal fun RootsPanel.outfit(b:LumenQuadBatch,x:Float,y:Float,u:Float,left:Boo
         b.textured(a,d,a+7*scale,d+7*scale,if(left)r else l,t,if(left)l else r,t+7*TrailSheet.V,
             -1,LumenQuadBatch.TEX_SURVEYOR or LumenQuadBatch.FLAG_CRITICAL)
     }
-    if((pose.tallow || pose.shear || pose.slip || pose.swimming || pose.bridle || pose.highstep || pose.snare || pose.zenith) && worn!=0)beltLamp(b,pose,x,y,scale,left)
+    if((pose.tallow || pose.shear || pose.slip || pose.swimming || pose.bridle || pose.highstep || pose.snare || pose.zenith || pose.sounding) && worn!=0)beltLamp(b,pose,x,y,scale,left)
     return holding
 }
 

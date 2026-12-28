@@ -6603,6 +6603,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     GuardMotion.glint(vkFgBatch,pose,p.leviathan?.riposte ?: 0,sx,sy,u,faceLeft)
                 val drawnTool=when {
                     work==null -> false
+                    pose.sounding -> SoundingArt.draw(vkFgBatch,pose,sx,sy,u,faceLeft,work.upgraded)
                     pose.zenith -> ZenithArt.draw(vkFgBatch,pose,sx,sy,u,faceLeft,work.upgraded)
                     else -> pose.toolStep>=0 && WorkToolArt.draw(vkFgBatch,
                         sx+(if(faceLeft)-1f else 1f)*(11.5f+pose.handX)*u/32f,
