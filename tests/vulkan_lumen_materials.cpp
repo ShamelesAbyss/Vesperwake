@@ -81,10 +81,11 @@ struct Fixture {
             if (!done) throw std::runtime_error("missing river reflection");
         } else {
             const int x=217+(i&1)*54,y=106+((i-24)/2)*26;
-            base.u0=x/396.f; base.v0=y/156.f; base.u1=(x+24)/396.f; base.v1=(y+22)/156.f;
+            constexpr unsigned width=900;
+            base.u0=float(x)/width; base.v0=y/156.f; base.u1=float(x+24)/width; base.v1=(y+22)/156.f;
             base.flags=2;
             base.y1=base.y0+12;
-            if (!water::backlight(mark,base,clock,396,156))
+            if (!water::backlight(mark,base,clock,width,156))
                 throw std::runtime_error("missing CRB1 backlight");
         }
         quads.push_back(mark);

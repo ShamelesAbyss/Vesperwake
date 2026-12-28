@@ -1,5 +1,17 @@
 # Magnum Opus · field journal
 
+## 28 December · Two frames without a footprint
+
+[Play Swoop](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.45) · [Kilnwing branch](https://github.com/ShamelesAbyss/Vesperwake/tree/astra/magnum-opus-kilnwing) · [Frame sheet](horizon/stride.png)
+
+![A tailored Hero settles, walks, runs and takes flight in a loop from the gameplay atlas](horizon/stride.gif)
+
+The first run looked like hurried walking. The trailing boot kept brushing the ground, and the weapon hand barely moved. Two frames now lift both soles. The front glove travels back as the knee rises. The lamp clears the rear boot. The host loop above uses the actual fitted pixels with illustrative timing. In play, distance controls the stride. Combat, landing, mining and rope work keep their own poses.
+
+All 36 new poses are distinct. The host checks covered both facings, both gear paths, reduced motion and the original sheet. The heaviest outfit used 62 of 64 quads. The Android route now asks for two distinct walking poses between rests, a slow fall and an open sail over a player-built wall. The touch route and signed upgrade are still in qualification.
+
+On a separate [Brineglass branch](https://github.com/ShamelesAbyss/Vesperwake/tree/astra/magnum-opus-brineglass), a light under a dry roof draws a miner’s moth toward exposed ore. On Tiny 142, the first three copper cuts paid for a pick. Moving the lamp then exposed iron. These are host results. The next check is the lit chapel, where the moth must stay away because there is no workable vein.
+
 ## 28 December · A firebird you can build
 
 [Play Nightjar](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.44) · [Swoop PR 252](https://github.com/ShamelesAbyss/Vesperwake/pull/252) · [Kilnwing branch](https://github.com/ShamelesAbyss/Vesperwake/tree/astra/magnum-opus-kilnwing) · [Build instructions](horizon.md#kilnwing--build-a-hearth-on-the-wind)

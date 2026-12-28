@@ -21,10 +21,66 @@ internal enum class TrailPose(
     SKID(8, -2,6,5, 8,25,44,44,2,32),
     DEFLECT(9, 2,3,3, 8,22,44,44,1,28),
     BRACE(10, -2,2,2, 8,22,44,44,3,30),
-    LUNGE(11, 4,2,2, 6,25,44,44,1,26);
+    LUNGE(11, 4,2,2, 6,25,44,44,1,26),
+
+    // One heartbeat. The lamp follows the shoulder with a slight delay.
+    REST(12, 0,0,0, 11,21,44,44,3,29),
+    RIBS(13, 0,0,-1, 11,21,44,44,3,29),
+    INHALE(14, 0,-1,-1, 11,21,44,44,4,28),
+    RELEASE(15, 0,-1,0, 11,21,44,44,4,29),
+    LISTEN(16, 1,-1,0, 11,21,44,44,2,29),
+    GLANCE(17, 2,0,0, 11,21,44,44,2,30),
+
+    // In each half cycle the supporting boot travels about 21 pixels
+    // backwards. The other knee leads its toe through the swing.
+    STEP_0(18, 1,0,0, 5,25,44,44,1,29),
+    STEP_1(19, 1,1,1, 6,22,42,44,1,30),
+    STEP_2(20, 1,1,1, 9,18,40,44,2,30),
+    STEP_3(21, 0,0,0, 13,15,39,44,3,29),
+    STEP_4(22, 0,-1,-1, 18,11,40,44,4,28),
+    STEP_5(23, 1,-1,-1, 23,8,42,44,5,28),
+    STEP_6(24, 1,0,0, 25,5,44,44,6,29),
+    STEP_7(25, 1,1,1, 22,6,44,42,6,30),
+    STEP_8(26, 1,1,1, 18,9,44,40,5,30),
+    STEP_9(27, 0,0,0, 15,13,44,39,4,29),
+    STEP_10(28, 0,-1,-1, 11,18,44,40,3,28),
+    STEP_11(29, 1,-1,-1, 8,23,44,42,2,28),
+
+    RUN_0(30, 3,1,1, 4,25,41,44,0,27),
+    RUN_1(31, 3,2,2, 4,22,38,44,0,25),
+    RUN_2(32, 3,2,2, 7,18,36,44,1,25),
+    RUN_3(33, 2,1,1, 12,15,36,44,3,26),
+    RUN_4(34, 2,0,0, 19,11,37,44,5,29),
+    RUN_5(35, 2,-1,-1, 24,8,40,42,6,27),
+    RUN_6(36, 3,1,1, 25,4,44,41,7,26),
+    RUN_7(37, 3,2,2, 22,4,44,38,7,28),
+    RUN_8(38, 3,2,2, 18,7,44,36,6,30),
+    RUN_9(39, 2,1,1, 15,12,44,36,4,30),
+    RUN_10(40, 2,0,0, 11,19,44,37,2,29),
+    RUN_11(41, 2,-1,-1, 8,24,42,40,1,27),
+
+    SAIL_0(42, 0,-1,-1, 8,21,40,43,1,25),
+    SAIL_1(43, 1,-1,-1, 7,20,39,42,1,24),
+    SAIL_2(44, 1,0,0, 6,19,38,42,0,25),
+    SAIL_3(45, 0,0,0, 7,20,39,43,0,26),
+    STOOP(46, 3,3,2, 5,22,38,41,0,22),
+    PLUNGE(47, 4,4,3, 6,24,36,40,0,21);
 
     val rope get()=slot in 3..5
-    val combat get()=slot>=6
+    val combat get()=slot in 6..11
+    val gait get()=slot in 18..41
+    val airborne get()=slot in 42..47
+    // Oppose the near knee with a backswing. The two suspension frames
+    // raise both soles without changing the simulated floor or collider.
+    val suspension get()=this==RUN_5 || this==RUN_11
+    val handX get()=when(this) {
+        RUN_0,RUN_1,RUN_11 -> -4
+        STEP_0,STEP_1,STEP_11,RUN_2,RUN_10 -> -3
+        RUN_3,RUN_9,STEP_2,STEP_10,STOOP -> -2
+        STEP_3,STEP_9,RUN_4,RUN_8,INHALE,RELEASE,PLUNGE -> -1
+        else -> 0
+    }
+    val alive get()=slot>=12
     val dodge get()=slot in 6..8
     fun facesLeft(facing:Boolean,field:LeviathanScene?)=if(!dodge) facing else when(field?.evadeDirection) {
         -1 -> true
@@ -39,7 +95,7 @@ internal enum class TrailPose(
         DRIVE -> 2
         DEFLECT -> -2
         LUNGE -> -1
-        else -> 0
+        else -> if(alive) chest.coerceIn(-1,1) else 0
     }
     val low get()=slot in 0..2
 
@@ -114,10 +170,10 @@ internal enum class TrailPose(
 }
 
 /** Only the Vulkan upload is wider. Leave the 24 dressed cells, every gutter
- * and the CRB1 tail unchanged. Four additional columns, each with a two-texel gutter.
+ * and the CRB1 tail unchanged. Sixteen additional columns with two-texel gutters.
  * Bake on the existing upload path, never in the frame loop. */
 internal object TrailSheet {
-    const val WIDTH=PrismaAtlas.SURVEYOR_WIDTH+144
+    const val WIDTH=PrismaAtlas.SURVEYOR_WIDTH+576
     const val HEIGHT=PrismaAtlas.SURVEYOR_HEIGHT
     const val U=1f/WIDTH
     const val V=1f/HEIGHT
@@ -173,9 +229,9 @@ internal object TrailSheet {
             }
         }
         val y=p.chest
-        if(p.combat) {
+        if(p.combat || p.alive) {
             // Draw through the joints. The scarf, knee and shin move
-            // independently, with a planted sole on the original row 45.
+            // independently. Ground contacts end on the original row 45.
             fun limb(ax:Int,ay:Int,bx:Int,by:Int,strip:String) {
                 val stroke=arrayOf(strip)
                 val steps=maxOf(kotlin.math.abs(bx-ax),kotlin.math.abs(by-ay),1)
@@ -184,6 +240,57 @@ internal object TrailSheet {
                     val row=(ay*(steps-i)+by*i+steps/2)/steps
                     stamp(x-strip.length/2,row,stroke)
                 }
+            }
+            if(p.alive) {
+                // Articulate the hips, knees, cuffs and ankles individually.
+                // The rising knee folds toward the leading hand while the
+                // weight-bearing shin stays nearly vertical at mid-stance.
+                val fast=p.slot in 30..41
+                val sail=p.airborne
+                val dive=p.slot>=46
+                val lean=if(sail) -1 else if(fast) 1 else 0
+                fun leg(near:Boolean) {
+                    val foot=if(near)p.toe else p.heel
+                    val sole=if(near)p.toeY else p.heelY
+                    val hip=(if(near)19 else 13)+lean
+                    val lift=44-sole
+                    val knee=((foot+hip)/2+2+lift*2/3+if(near)1 else 0).coerceIn(6,26)
+                    val row=36+(y-lift)/2
+                    limb(hip,28+y,knee,row,if(near)"#hhcccl#" else "#hhchh#")
+                    limb(knee,row,foot,sole-1,if(near)"#ddbbd#" else "#ddbd#")
+                    stamp(knee-3,row-2,if(near)leadKnee else rearKnee)
+                    stamp(foot-3,sole-2,boot)
+                }
+                leg(false)
+                leg(true)
+                // Tapered cloth streams out behind the shoulder. Braid and
+                // face pigments are copied from the already tailored Hero.
+                val tail=when {
+                    dive -> 11
+                    sail -> 16+(p.slot and 3)
+                    fast -> 19+(p.slot%4)
+                    p.gait -> 22+(p.slot%3)
+                    else -> 26+(p.slot and 1)
+                }
+                val elbow=(p.lampX+6).coerceAtMost(10)
+                limb(12,20+y,elbow,p.lampY-5,"#hccl#")
+                limb(elbow,p.lampY-5,p.lampX+3,p.lampY-1,"#hclm#")
+                stamp(6+lean,24+y,skirt)
+                // Preserve the collar, breastplate, coat and sash.
+                patch(8,17,17,7,8,17+y)
+                patch(10,24,14,4,10,24+y)
+                limb(10,18+y,3,tail,"#hcl#")
+                stamp(0,tail-1,ribbon)
+                patch(8,3,18,14,8+p.headX,3+p.headY)
+                patch(8,17,4,3,8+p.headX,17+p.headY)
+                val elbowX=(if(sail)24 else if(fast)23 else 22)+p.handX/2
+                val elbowY=if(dive)19 else if(sail)20 else 25+y
+                limb(20,21+y,elbowX,elbowY,"#hccl#")
+                limb(elbowX,elbowY,27+p.handX,24+p.handY,"#hclm#")
+                stamp(25+p.handX,22+p.handY,knuckle)
+                stamp(p.lampX,p.lampY-3,wrist)
+                patch(3,29,6,9,p.lampX,p.lampY)
+                return
             }
             val knee=when(p) {
                 TrailPose.COIL -> 8
@@ -274,6 +381,12 @@ internal object TrailSheet {
         "#cc##hhhccllllcchhhhh#",
         "###.##hhhhhhcccc####",
         ".....###########"
+    )
+    private val ribbon=arrayOf(
+        "..###",
+        "#llcc#",
+        ".#ccch#",
+        "##.###"
     )
     private val rearKnee=arrayOf(
         ".#ddbd#",

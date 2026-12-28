@@ -13,7 +13,7 @@ internal fun RootsPanel.outfit(b:LumenQuadBatch,x:Float,y:Float,u:Float,left:Boo
     val useArt=b.artReady && !stowed
     val grip=when {
         stowed -> pose.chest
-        pose.combat -> pose.handY
+        pose.combat || pose.alive -> pose.handY
         !pose.low || useArt && (worn.hasKit(1) || worn.hasKit(28)) -> 0
         else -> 3
     }
@@ -23,7 +23,7 @@ internal fun RootsPanel.outfit(b:LumenQuadBatch,x:Float,y:Float,u:Float,left:Boo
         b.rect(a,d,a+w*scale,d+h*scale,c,LumenQuadBatch.FLAG_CRITICAL)
     }
     if(useArt) ArsenalArt.draw(b,this,x,y+(bob+grip)*scale,scale,left,wild,animate,
-        if(pose==TrailPose.NORMAL || pose==TrailPose.LUNGE || pose==TrailPose.COIL) fieldRecovery else 0)
+        if(pose==TrailPose.NORMAL || pose.alive || pose==TrailPose.LUNGE || pose==TrailPose.COIL) fieldRecovery else 0,pose.handX)
     return holding
 }
 
@@ -120,6 +120,15 @@ internal inline fun kitBlocks(worn:Int,busy:Boolean,foundry:Boolean=false,
         block(shield+3,0,6,6,ash)
         block(shield+5,2,2,2,silver)
     }
+    // Keep the pack, armor and shield on their own anchors. Shift the
+    // forward wrist and the entire grip together, before mirroring.
+    return kitHand(worn,foundry,ink,brass,ash,dusk,silver,jewel) { l,t,w,h,c ->
+        block(l+pose.handX,t,w,h,c)
+    }
+}
+
+private inline fun kitHand(worn:Int,foundry:Boolean,ink:Int,brass:Int,ash:Int,dusk:Int,
+    silver:Int,jewel:Int,block:(Int,Int,Int,Int,Int)->Unit):Boolean {
     val bow=worn.hasKit(2) || worn.hasKit(23)
     if(bow || worn.hasKit(1) || worn.hasKit(13) || worn.hasKit(14) || worn.hasKit(15) ||
         worn.hasKit(16) || worn.hasKit(26) || worn.hasKit(27) || worn.hasKit(28)) {

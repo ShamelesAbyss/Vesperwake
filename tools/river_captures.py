@@ -77,7 +77,7 @@ def collect(archive, root, mode):
         if mode=="flight":
             for route, stages in (
                 ("reliquary", ("lift","chandelier","brake","resume","landing","saved","reopened")),
-                ("nightjar", ("roost","flight","landing","saved","reopened","return-flight")),
+                ("nightjar", ("roost","flight","landing","saved","reopened","return-flight","stride","stride-next")),
                 ("kilnwing", ("hearth","flight","landing","saved","reopened")),
             ):
                 prefix = f"files/journey/{route}"
@@ -88,6 +88,18 @@ def collect(archive, root, mode):
                 for stage in stages:
                     if f"{prefix}-{stage}.png" not in picked:
                         raise ValueError(f"Missing {route} witness {stage}")
+                if route in ("nightjar", "kilnwing"):
+                    trace = picked[prefix+".tsv"]
+                    sails = re.findall(rb"open sail heroSlot=(4[2-5])$", trace, re.M)
+                    if len(sails) != (4 if route=="nightjar" else 1):
+                        raise ValueError(f"Missing accepted glide poses for {route}")
+                    if route=="nightjar":
+                        steps = re.findall(rb"stride(?:-next)? heroSlot=(1[89]|2[0-9])$", trace, re.M)
+                        if len(steps)!=2 or steps[0]==steps[1] or not all(
+                            re.search(event+rb" heroSlot=1[2-7]$", trace, re.M)
+                            for event in (b"roost idle", b"stride stopped")
+                        ):
+                            raise ValueError("Missing walk and rest transitions")
                 for leg in ("", "Return"):
                     report = f"files/journey/night{route.capitalize()}{leg}.json"
                     backend = json.loads(picked[report])["renderer_backend"]["lumen"]

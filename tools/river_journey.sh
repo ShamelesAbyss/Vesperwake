@@ -34,6 +34,7 @@ fi
 adb logcat -v threadtime -s AndroidRuntime:E WaterJourney:I HorizonView:I RiverStrip:I RiverOwners:I RiverAlloc:I Vulkan:E libc:F >guest.log &
 logpid=$!
 mode=${1:-35}
+previous_animator_scale=
 finish() {
   local result=$? archive
   trap - EXIT
@@ -44,6 +45,11 @@ finish() {
   timeout 8s adb shell dumpsys SurfaceFlinger --list >layers.txt
   timeout 8s adb shell dumpsys window windows >focus.txt
   timeout 8s adb shell dumpsys activity exit-info "$app" >exit-info.txt
+  if [[ $previous_animator_scale == null ]]; then
+    timeout 8s adb shell settings delete global animator_duration_scale
+  elif [[ -n $previous_animator_scale ]]; then
+    timeout 8s adb shell settings put global animator_duration_scale "$previous_animator_scale"
+  fi
   archive=$(mktemp "${RUNNER_TEMP:-/tmp}/river.XXXXXXXX") || exit 1
   # shell v2 reports the remote exit code and keeps stderr out of the tar.
   # A short transfer must not silently turn a green run into missing evidence.
@@ -95,6 +101,12 @@ if [[ $mode == bloom || $mode == rot ]]; then
   exit 0
 fi
 if [[ $mode == flight ]]; then
+  # CI disables Android animators by default. The game respects that
+  # accessibility setting and intentionally skips the live gait and sail.
+  # Enable only the animator clock on this disposable guest for this leg.
+  previous_animator_scale=$(adb shell settings get global animator_duration_scale | tr -d '\r')
+  [[ $previous_animator_scale == null || $previous_animator_scale =~ ^[0-9]+([.][0-9]+)?$ ]]
+  adb shell settings put global animator_duration_scale 1
   size 540x1200 216
   step ascent nightReliquary NIGHT_RELIQUARY_PASS
   grep -Fq 'CHN1_JNI_PASS seed=142 pendant=300,72 stage=1 variant=1 ore=0 reopen=1' ascent.log
