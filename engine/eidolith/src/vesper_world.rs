@@ -1287,8 +1287,16 @@ impl VesperWorld {
         let mat = self.mineral_at(x,y);
         let ripe = self.ripe_cap(x,y);
         let reef = Self::ore(mat) && self.reef_cut(x,y);
+        let lens = (t == TILE_STONE).then(||self.sun_lens(x,y)).flatten();
         if !self.change_tile(x, y, TILE_AIR) {
             return false;
+        }
+        // A primed Hollow Sun has room for both edits. Its second
+        // harvest is the actual neighboring crystal, never minted stock.
+        if let Some(u) = lens {
+            if self.change_tile(u, y, TILE_AIR) {
+                self.inventory[usize::from(TILE_LUMEN)] += 1;
+            }
         }
         if let Some(g) = ripe { self.reap_cap(x,y,g); }
         self.inventory[usize::from(t)] += 1;

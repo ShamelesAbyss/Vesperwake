@@ -612,7 +612,60 @@ internal class NightWalk(
         }
     }
 
-    private fun fieldCombat() {
+    // These two live expeditions follow the existing bell journey on the
+    // same isolated guest. No debug drive, injected pose or paused tick.
+    fun observeField(bow:Boolean):String {
+        test.runOnMainSync { field.setTag(R.id.vesper_prisma_proof, drawn) }
+        try {
+            until("Tiny 142 field",15000) {
+                drawn.get()?.let { it.nativeSeed==142L && it.grounded && it.heroSlot>=0 }==true
+            }
+            if(!bow) {
+                val first=checkNotNull(drawn.get()).tick
+                until("charged Hollow Sun",15000) {
+                    val p=checkNotNull(drawn.get())
+                    p.tick>=first+12 && p.solarStage==2 && p.stone==6 && p.lumen==0 &&
+                        abs(p.x-29.5)<.03 && abs(p.y+.72-53)<.08
+                }
+                shot("hollow-sun")
+                return "SUN1_DRAW_PASS seed=142 crystal=28,53 lamp=30,52 stage=2"
+            }
+            val area=drawWeapon()
+            val before=checkNotNull(drawn.get())
+            val revision=checkNotNull(before.wildlife)[10]
+            val down=now()
+            fun send(action:Int,drag:Float) {
+                val event=MotionEvent.obtain(down,now(),action,area.exactCenterX()+area.width()*drag,
+                    area.exactCenterY()-area.height()*drag*.32f,0)
+                event.source=InputDevice.SOURCE_TOUCHSCREEN
+                try { check(ui.injectInputEvent(event,false)) } finally { event.recycle() }
+            }
+            command="draw the Yew bow by touch"
+            send(MotionEvent.ACTION_DOWN,0f)
+            var released=-1
+            try {
+                send(MotionEvent.ACTION_MOVE,.38f)
+                until("paid Yew recovery",8000) {
+                    val p=checkNotNull(drawn.get())
+                    if(p.tick>before.tick && p.heroSlot in 66..83 &&
+                        p.wildlife?.get(10)?.let { it!=revision }==true) released=p.heroSlot
+                    released>=0
+                }
+            } finally { send(MotionEvent.ACTION_UP,.38f) }
+            log("paid Yew bow heroSlot=$released")
+            // The compositor may have presented a later tick by capture time.
+            shot("bow-return")
+            until("weapon settles",10000) {
+                val p=checkNotNull(drawn.get())
+                p.tick>before.tick+12 && p.heroSlot !in 66..83
+            }
+            return "FLETCHING_DRAW_PASS seed=142 heroSlot=$released settled=1"
+        } finally {
+            test.runOnMainSync { field.setTag(R.id.vesper_prisma_proof,null) }
+        }
+    }
+
+    private fun drawWeapon():Rect {
         command = "draw weapon in Gear"
         tap("Pack")
         tap("Gear")
@@ -624,6 +677,11 @@ internal class NightWalk(
             button("Use")?.getBoundsInScreen(area)
             p != null && p.tick >= resume + 3 && p.mineMode && !area.isEmpty
         }
+        return area
+    }
+
+    private fun fieldCombat() {
+        val area=drawWeapon()
         val before = checkNotNull(drawn.get())
         log("drag Use $area from home tick=${before.tick}")
         val revision = checkNotNull(before.wildlife)[10]

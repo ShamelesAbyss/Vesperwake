@@ -4229,6 +4229,23 @@ class GenesisSmoke : Instrumentation() {
                 result.putString("stream","\n$native\n$receipt\n")
                 finish(Activity.RESULT_OK,result); return
             }
+            if(scenario=="nightHollowSun" || scenario=="nightBow") {
+                val bow=scenario=="nightBow"
+                val stage=AfterBells(this,bow)
+                val native=stage.prepare()
+                launchFieldFixture()
+                waitForStableDock()
+                val activity=resumed as MainActivity
+                val proof=NightWalk(this,activity,descriptiveView("Vesperwake world"),false).observeField(bow)
+                var report=""
+                runOnMainSync { report=activity.buildEidolithDiagnosticsJson() }
+                val backend=org.json.JSONObject(report).getJSONObject("renderer_backend").getJSONObject("lumen")
+                check(backend.getBoolean("proven_direct_vulkan") && backend.getLong("dropped_critical_quads")==0L)
+                File(targetContext.filesDir,"journey/$scenario.json").writeText(report)
+                stage.checkSiblings()
+                result.putString("stream","\n$native\n$proof siblings=unchanged\n")
+                finish(Activity.RESULT_OK,result); return
+            }
             if(scenario=="nightBells" || scenario=="nightBellReturn") {
                 val cold=scenario=="nightBellReturn"
                 if(cold) { launch(); waitForVulkanInputWitness() }

@@ -23,6 +23,7 @@ internal object WatersignJourney {
             HighboughJourney.verify(runner),
             LongpointJourney.verify(runner),
             GlassreefJourney.verify(runner),
+            HollowSunJourney.verify(runner),
             FletchingJourney.verify(runner),
             StarwellJourney.verify(runner),
             VellumJourney.verify(runner),

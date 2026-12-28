@@ -200,7 +200,11 @@ impl VesperWorld {
                 p[6] = ty;
             }
         }
-        p
+        if p[0] == 0 {
+            self.hollow_sun(eye)
+        } else {
+            p
+        }
     }
 }
 

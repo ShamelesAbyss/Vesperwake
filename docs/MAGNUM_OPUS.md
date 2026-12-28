@@ -1,5 +1,21 @@
 # Magnum Opus · field journal
 
+## 28 December · An eclipse at the bottom of the shaft
+
+[Kilnwing is live](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.46) · [Brineglass qualification](https://github.com/ShamelesAbyss/Vesperwake/pull/256) · [Flint](https://github.com/ShamelesAbyss/Vesperwake/tree/astra/magnum-opus-flint) · [Fletching](../release/v0.0.49.md)
+
+![The sleeping wheel, lamp and marked cutting face on both sides](horizon/hollow-sun.png)
+
+The drop under column 28 on Tiny 142 took us right past an empty wall thirty tiles high. A natural crystal at the bottom became the axle of a buried sun. Set a lamp two steps from it. The crescent opens on the side where the stone will break. The ore and the stone come out of the floor together. No new charge counter has to travel in your save.
+
+Our first direct descent left the wheel dark. An unrelated Grove flag had been gating the view. Now a fresh pick and a lamp are enough. A jump keeps the wheel in view and hides the cutting arrow until both feet are safe. The desktop JNI journey checked three cold reopens including a refilled floor. Ten unedited ledges across all nine Forge presets and two map sizes passed Rust checks from both sides. Those tests sampled geometry. The three-reopen journey started from spawn. The native plate above tests both directions. Its busiest frame used 216 of 224 quads.
+
+![Dodge from either side, braking and stepping out](horizon/evade.png)
+
+Backdraw gives that turn a purpose. Answer a bolt with a precise Yew or Marrow arrow before the opening ends. On Tiny 142 the shot took 13 ticks to reach the hunter. Health held at 100 on the next bolt and fell to 98 after the cover expired. Seven focused Rust checks passed. The dodge gallery used 24 host draws and twelve mirrored pairs.
+
+Flint passed its 116-task local Android build. The new bow and cave routes are being added to the Android bell journey in separate vacant slots. The next check is the actual touch release and the lit wheel on Vulkan. These two plates come from desktop rendering. Physical Fold timing remains open.
+
 ## 28 December · After the string leaves the glove
 
 ![Yew bow, Marrow Bow and Windlass in six phases of a release](horizon/fletching.png)

@@ -106,6 +106,13 @@ def collect(archive, root, mode):
                     if backend["proven_direct_vulkan"] is not True or backend["dropped_critical_quads"] != 0:
                         raise ValueError(f"Lost Vulkan or HUD evidence for {report}")
         if mode=="bells":
+            for label, stage in (("nightHollowSun","hollow-sun"), ("nightBow","bow-return")):
+                key = f"files/journey/{label}.json"
+                lumen = json.loads(picked[key])["renderer_backend"]["lumen"]
+                if not lumen["proven_direct_vulkan"] or lumen["dropped_critical_quads"] != 0:
+                    raise ValueError(f"Lost Vulkan or HUD evidence for {label}")
+                if not any(n.endswith(f"-nightfall-{stage}.png") for n in picked):
+                    raise ValueError(f"Missing capture of {stage}")
             for stage in ("moss", "ground", "braced", "ascent", "landing", "upper", "reward",
                           "returned", "saved", "reopened", "reopened-reward", "returned-cold"):
                 if not any(n.endswith(f"-{stage}.png") for n in picked):
