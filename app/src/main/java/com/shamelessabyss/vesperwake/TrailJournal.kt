@@ -170,6 +170,8 @@ internal class TrailJournal private constructor(
         if(road.nightjar!=null || known.any { it.code=='1' })add(Note("Kilnwing   ·   Raise a hearthwind",
             "Leave Moonfir lit. Buy a spare Lamp at Market. Press eight earth into four stone. Place the Lumen on flat, dry ground and stand on it. In Pack → Build, draw one stone line four to six high beside you. Keep the sky clear. Jump twice, then follow the gold arrow on Jump.",
             mossIcon,listOf(Link.Work(3),Link.Recipe(Plan.PRESS_STONE))))
+        if(road.scenery?.worn?.hasKit(1)==true)add(Note("Longpoint   ·   Answer a bolt",
+            "Guard as a hunter’s bolt arrives. While the gold diamond shines, take a stand on dry ground and aim straight at the hunter. A reed spear can reach six and a quarter tiles on the counter. A closer foe takes the strike first. Stone still stops the point.",1,listOf(Link.Defense)))
         add(Note("A naturalist’s sketchbook","When an animal appears on Trail, open Pack → Field report → Bestiary. Watch for feeding, shelter or a lunge. Opening the book records your observations. Find them again under Discoveries → Field album.",mossIcon))
         if(river)add(Note("Following a young grazer",
             "Make two quiet visits to a settled family. Carry a seed back to a stump on its moss bank in dry daylight. Let the herd settle after the axe. When the young one reaches the stump, check Field report and plant through Grove. A working wheel takes priority.",

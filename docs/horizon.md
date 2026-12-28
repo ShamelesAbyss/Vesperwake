@@ -481,6 +481,14 @@ On **Unified Tiny 21**, tend the Moonfir roost first. Walk west to **−51**. Mi
 
 The strip shows host renders at four points during the dive and the hit. The flare is a response to a confirmed interruption. It does not add damage, extend an existing stun or spend a second attack.
 
+## Longpoint · answer the bolt
+
+![A Reed Spear counter with both wardrobes and facings, from the equipped host renderer](horizon/longpoint.png)
+
+Craft the Reed spear in Kit for one timber and one stone. Draw the spear before a patrol closes. Watch a hunter raise its weapon and tap Guard just as the bolt reaches you. When the split diamond appears, stand on dry ground and point straight back. Tap Attack before the diamond closes.
+
+A normal spear reaches five tiles. Longpoint lets the very tip catch one visible hunter up to **6¼ tiles** away if the ordinary swing passed through empty air. A nearer enemy still takes the strike first. A wall, a wide aim or leaving the ground can cost you the opening. The ordinary cooldown remains. A hit spends the counter. A copper spark marks a clear contact while the patrol moves on.
+
 ## Chandelier · three sparks in the dark
 
 ![Three dry roofs in darkness, lamplight and the presence of ore](horizon/chandelier.png)

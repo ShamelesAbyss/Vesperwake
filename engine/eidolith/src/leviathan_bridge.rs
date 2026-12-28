@@ -2,6 +2,9 @@
 //! Transient, session-scoped bridge integrating EIDOLITH v0.4.0 LEVIATHAN subsystems into
 //! Vesperwake without altering VSPR/VPC1/WLD1/KIT1/LET1/RRT1/WAY1/EFL1 save bytes.
 
+mod longpoint;
+#[cfg(test)]
+mod longpoint_tests;
 mod patrol;
 
 use crate::boss_engine::{
@@ -488,6 +491,15 @@ impl LeviathanSession {
                 }
                 contacts[hits] = (i, dx, dy);
                 hits += 1;
+            }
+        }
+        // An empty normal arc is the only opening for a longer point.
+        // Keep ordinary contact resolution and consume at most one counter.
+        if hits == 0 && weapon == WeaponClass::Spear {
+            if let Some(hit) = self.longpoint(terrain, aim_rad, reach) {
+                lead = Some((hit.0, false));
+                contacts[0] = hit;
+                hits = 1;
             }
         }
         for &(i, dx, dy) in &contacts[..hits] {

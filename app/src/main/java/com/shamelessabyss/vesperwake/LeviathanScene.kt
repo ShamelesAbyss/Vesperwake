@@ -68,6 +68,8 @@ internal class LeviathanScene private constructor(private val words: IntArray, p
     val evadeDirection=if(evadeRest<38)0 else when(words[5] ushr 30){1->-1;2->1;else->0}
     val evading get()=evadeDirection!=0 && evadeRest>=42
     val riposte=if(boss==0) (words[5] ushr 8 and 255).takeIf { it<=90 } ?: 0 else 0
+    val contacts get()=words[6]
+    val blocks get()=words[7]
     val recovery=if(boss==0) (words[5] ushr 16 and 255).takeIf { it<=20 } ?: 0 else 0
 
     /** A small split diamond over the hand. At most 12 quads, no idle work

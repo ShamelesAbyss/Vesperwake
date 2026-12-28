@@ -44,6 +44,49 @@ internal object TrailPoseChecks {
         check(choose(field(counter=89),shield(11))==TrailPose.DEFLECT)
         check(choose(null,shield(24),false)==TrailPose.BRACE)
         check(choose(null,shield(25))==TrailPose.NORMAL)
+        // Earned seed 142 header. The second read immediately follows the
+        // attack. A miss has recovery too but does not spend the counter.
+        fun witness(counter:Int,recovery:Int,contacts:Int,hunter:Boolean=true,parries:Int=2):LeviathanScene {
+            val a=IntArray(if(hunter)12 else 8)
+            a[0]=0x4c455631
+            a[3]=if(hunter)1 else 0
+            a[5]=2 or (counter shl 8) or (recovery shl 16)
+            a[6]=contacts;a[7]=parries
+            if(hunter){a[8]=(7 shl 16) or 5; a[9]=3538; a[10]=90; a[11]=30}
+            return checkNotNull(LeviathanScene.decode(a,a.size,wild))
+        }
+        val ready=witness(65,0,2)
+        val impact=witness(0,10,3,false)
+        val paid=checkNotNull(Longpoint.paid(11,108,4,ready,impact))
+        check(Longpoint.paid(11,108,4,ready,witness(65,10,2))==null)
+        check(Longpoint.paid(11,108,4,ready,witness(0,10,2))==null)
+        check(Longpoint.paid(11,108,4,ready,witness(0,10,3,parries=3))==null)
+        check(Longpoint.paid(11,108,4,witness(0,0,2),impact)==null)
+        check(paid.current(11,108,4,impact) && !paid.current(12,108,4,impact))
+        check(!paid.current(11,118,4,impact) && !paid.current(11,108,5,impact))
+        check(!paid.current(11,107,4,impact) && !paid.current(11,108,4,witness(0,10,4)))
+        val recoil=mutableSetOf<TrailPose>()
+        for(i in 1..10) {
+            val f=witness(0,i,3,false)
+            val original=choose(f)
+            recoil.add(Longpoint.stance(original,true,false,true,true,f,paid))
+            check(Longpoint.stance(original,true,false,true,true,f,null)==original)
+            check(Longpoint.stance(original,false,false,true,true,f,paid)==original)
+            check(Longpoint.stance(original,true,false,true,false,f,paid)==original)
+            check(Longpoint.stance(original,true,true,true,true,f,paid)==original)
+            check(Longpoint.stance(original,true,false,false,true,f,paid)==original)
+        }
+        check(recoil.size==4 && recoil.all{it.spear})
+        check(Longpoint.stance(TrailPose.NORMAL,true,false,true,true,ready,null)==TrailPose.POISE)
+        check(Longpoint.stance(TrailPose.NORMAL,true,false,true,true,witness(90,0,2),null)==TrailPose.SET_POINT)
+        val pulse=LumenQuadBatch(16,2)
+        paid.mark(pulse,320f,240f,55.0,1.0,28f,9)
+        check(pulse.count==14 && pulse.dropped==0)
+        paid.mark(pulse,320f,240f,55.0,1.0,28f,9)
+        check(pulse.count==14 && pulse.dropped==0)
+        pulse.clear()
+        paid.mark(pulse,320f,240f,55.0,1.0,28f,1)
+        check(pulse.count==0)
         val swing=field(recovery=9)
         check(choose(swing)==TrailPose.LUNGE && choose(field(recovery=3))==TrailPose.COIL)
         check(choose(swing,animate=false)==TrailPose.NORMAL)
@@ -105,7 +148,7 @@ internal object TrailPoseChecks {
         check(layer(air=true,bird=dive,t=4)==TrailPose.PLUNGE)
         check(layer(air=true,bird=dive,animate=false)==TrailPose.NORMAL)
         check(layer(air=true)==TrailPose.NORMAL)
-        check(TrailSheet.WIDTH==900 && TrailSheet.HEIGHT==156)
+        check(TrailSheet.WIDTH==972 && TrailSheet.HEIGHT==156)
         for(unit in listOf(9f,17.25f,32f,44.125f,72f)) for(row in 1..127) {
             val origin=-85.27f
             val body=origin+(row-.72f)*unit
@@ -180,14 +223,14 @@ internal object TrailPoseChecks {
                 return b.floats[(b.count-1)*16]
             }
             val neutral=spear(TrailPose.REST)
-            for(p in TrailPose.entries.filter{it.alive}) {
+            for(p in TrailPose.entries.filter{it.alive || it.spear}) {
                 check(spear(p)-neutral==(if(left)-p.handX else p.handX).toFloat())
             }
         }
         val source=IntArray(324*156) { i -> if(i%324>=216 && i/324>=104)
             BlightSheet.pixels[(i/324-104)*108+i%324-216] else 0xffad4381.toInt()+i }
         verifySheet(source)
-        println("TRAIL_POSES_PASS 12 actions, 36 stride poses, 24 original frames, CRB1 bytes, mirror, two gear paths, reduced motion, peak $peak/64")
+        println("TRAIL_POSES_PASS 18 actions, 36 stride poses, 24 original frames, CRB1 bytes, mirror, two gear paths, reduced motion, peak $peak/64")
     }
 
     // Invoked with both synthetic pigments and the fitted production page.
