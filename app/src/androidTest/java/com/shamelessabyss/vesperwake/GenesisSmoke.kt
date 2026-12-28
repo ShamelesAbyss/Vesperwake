@@ -413,16 +413,35 @@ class GenesisSmoke : Instrumentation() {
             check(image.compress(Bitmap.CompressFormat.PNG,100,out))
         }
     }
-    private fun capture(name:String) {
-        val image=uiAutomation.takeScreenshot() ?: error("Missing $name emulator screenshot")
+    private fun fieldColors(image:Bitmap):Int {
+        val colors=HashSet<Int>()
+        for(y in image.height/5 until image.height*4/5 step 9)
+            for(x in 0 until image.width step 9) {
+                colors.add(image.getPixel(x,y))
+                if(colors.size>=24)return colors.size
+            }
+        return colors.size
+    }
+
+    private fun capture(name:String) = captureFrame(name,null)
+
+    private fun captureFrame(name:String,openingDeadline:Long?) {
+        // A focused window can commit before the decoder presents its first frame.
+        // Keep the original launch deadline and inspect the exact image we save.
+        var image:Bitmap
+        while(true) {
+            if(openingDeadline!=null)check(find("Skip cinematic")!=null) { "Lost opening before capture" }
+            image=uiAutomation.takeScreenshot() ?: error("Missing $name emulator screenshot")
+            if(openingDeadline==null || fieldColors(image)>=24 || SystemClock.uptimeMillis()>=openingDeadline)break
+            image.recycle()
+            SystemClock.sleep((openingDeadline-SystemClock.uptimeMillis()).coerceIn(0L,80L))
+        }
         try {
             savePng(name,image)
             if(name.startsWith("switch-") && "-to-" in name)riverWitness(name.removeSuffix(".png"))
             if(name.startsWith("switch-") || name=="create-opening.png") {
-                val colors=HashSet<Int>()
-                for(y in image.height/5 until image.height*4/5 step 9)
-                    for(x in 0 until image.width step 9) colors.add(image.getPixel(x,y))
-                if(colors.size<24) {
+                val colors=fieldColors(image)
+                if(colors<24) {
                     // Instrumentation teardown destroys the window. Capture the failing
                     // compositor state now, on the disposable test guest only.
                     for((probe,command) in listOf("window" to "dumpsys window windows",
@@ -435,7 +454,8 @@ class GenesisSmoke : Instrumentation() {
                         }
                     }
                 }
-                check(colors.size>=24) { "$name has only ${colors.size} colors across the field" }
+                check(colors>=24) { "$name has only $colors colors across the field" }
+                if(openingDeadline!=null)check(find("Skip cinematic")!=null) { "Lost opening during capture" }
             }
         } finally { image.recycle() }
     }
@@ -1278,9 +1298,7 @@ class GenesisSmoke : Instrumentation() {
                 // Sample the launch surface before skipping, including on
                 // software decoders that have yet to return a frame.
                 awaitOpeningWindow(deadline)
-                SystemClock.sleep(400)
-                check(find("Skip cinematic")!=null) { "Lost opening before capture" }
-                capture("create-opening.png")
+                captureFrame("create-opening.png",deadline)
                 if(find("Skip cinematic")!=null) dialogAction("Skip cinematic")
                 break
             }
