@@ -77,11 +77,10 @@ internal class LacewingPixels(
             val r=c ushr 16 and 255
             val g=c ushr 8 and 255
             val b=c and 255
-            // Background paint passes through the 48% deep-air wash,
-            // amber bounce, clay backing and cave shadow on this ledge.
-            // Reject the brighter gold on the train and the copper bark.
-            if(r !in 123..158 || g !in 80..104 || b !in 63..81 ||
-                r-g !in 37..56 || g-b !in 11..29)continue
+            // Full-opacity thorax and crown, lit in front of the cave
+            // wash. Reject amber on the wings and any dimmed body.
+            if(r !in 249..255 || g !in 152..164 || b !in 83..95 ||
+                r-g !in 88..105 || g-b !in 60..78)continue
             var crown=false
             for(v in maxOf(area.top,y-reach)..y-above) {
                 for(u in maxOf(area.left,x-radius)..minOf(area.right-1,x+radius)) {
@@ -89,8 +88,8 @@ internal class LacewingPixels(
                     val red=h ushr 16 and 255
                     val green=h ushr 8 and 255
                     val blue=h and 255
-                    if(red in 125..161 && green in 114..140 && blue in 110..134 &&
-                        abs(red-r)<=17 && green-g>=22 && blue-b>=33)
+                    if(red in 249..255 && green in 245..255 && blue in 214..226 &&
+                        abs(red-r)<=6 && green-g>=81 && blue-b>=119)
                         crown=true
                 }
             }

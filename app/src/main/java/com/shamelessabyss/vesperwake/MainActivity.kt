@@ -5939,6 +5939,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     if(canAnimateField && !weatherMotionReduced)(p.clockTicks%1440L).toFloat() else 0f,(detail?.vista ?: 800).toFloat(),0,12)
             if(p.x!=p.x0) playerFacesLeft=p.x<p.x0
 
+            var wingLight=false
             // BG layer: moon, stars, parallax skyline, strata cave backing
             if((qaPassMask and 4)!=0) {
                 val road=p.road
@@ -5996,7 +5997,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 } else aion.architecture(-1,0,0)
                 p.road?.horizon(vkBgBatch,mx,my,cx,cy,u,if(canAnimateField && !weatherMotionReduced)p.clockTicks else 0L,skyDrawn=true)
                 p.road?.verge(vkBgBatch,skyTransit,mx,my,cx,cy,u,p.left,p.top,cols,rows,terrainCells,p.seed,if(canAnimateField && !weatherMotionReduced)p.clockTicks else 0L,detail?.mist ?: 2)
-                p.road?.scenery?.canopy(vkBgBatch,mx,my,cx,cy,u,if(canAnimateField && !weatherMotionReduced)p.clockTicks else 0L)
+                wingLight=p.road?.scenery?.canopy(vkBgBatch,mx,my,cx,cy,u,if(canAnimateField && !weatherMotionReduced)p.clockTicks else 0L)==true
                 if(atSurface) {
                     val issued=vkBgBatch.attempted
                     val emitted=vkBgBatch.count
@@ -6243,6 +6244,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     vkFgBatch.rect(x-u*0.04f,y-u*0.8f,x+u*0.04f,y,0xffcbb8e6.toInt())
                     vkFgBatch.rect(x,y-u*0.8f,x+u*0.38f,y-u*0.48f,if(p.route?.mark==pin) 0xffffd880.toInt() else 0xff9ecae1.toInt())
                 }
+                // Release only the linked moths from the accepted tree stream.
+                if(wingLight && sceneMatchesRaster)vkFgBatch.rect(0f,0f,0f,0f,0,9)
                 // Draw lit caps after the fog and before the Hero. Dark
                 // colonies still belong to the distant cave wall.
                 if(sceneMatchesRaster)p.road?.chandelier?.takeIf { it.stage>0 || it.pan }?.let { cap ->

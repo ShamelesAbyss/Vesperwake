@@ -90,6 +90,30 @@ void sweep() {
     std::printf("SPORELIGHT_PASS %u dual-atlas draws, peak %u/%u\n",draws,peak,kTreeBudget);
 }
 
+void lightPass() {
+    WingLight<Q> light;
+    Frame full{},wall{};
+    std::array<Q,WingLight<Q>::limit+1> glow{},expected{};
+    glow.back().flags=0xface;
+    for(unsigned i=0;i<17;++i) {
+        const auto q=tree((i%3+1)|lit|relay|(i%2?west:0),i*119,1+i,2+i%2,1,13*i);
+        const auto all=expand(q,full,i%2);
+        const auto n=drawTree(q,wall.data(),kTreeBudget,size,size,i%2,&light);
+        assert(n+(i<16?14:0)==all && !std::memcmp(full.data(),wall.data(),n*sizeof(Q)));
+        if(i<16)std::copy_n(full.data()+n,14,expected.data()+i*14);
+    }
+    assert(light.count==light.limit && !light.emit(glow.data(),light.limit-1));
+    assert(light.count==light.limit && !glow.front().ta);
+    assert(light.emit(glow.data(),light.limit)==light.limit);
+    assert(!std::memcmp(expected.data(),glow.data(),light.limit*sizeof(Q)));
+    assert(!light.count && !light.emit(glow.data(),light.limit) && glow.back().flags==0xface);
+    for(const auto h:{lit,lit|west,blocked,spent,relay}) {
+        const auto q=tree(1|h);
+        drawTree(q,wall.data(),kTreeBudget,size,size,false,&light);
+        assert(!light.count);
+    }
+    std::puts("WING_LIGHT_PASS 16 linked crowns, 224 cuts, overflow fallback, one discharge");
+}
 void flight() {
     unsigned pairs=0;
     for(unsigned zone=1;zone<=3;++zone)for(int age:{2,3})for(float pitch:{9.75f,34.31f}) {
@@ -326,6 +350,7 @@ int main(int argc,char** argv) {
     assert(file && file.peek()==std::char_traits<char>::eof());
     malformed();
     sweep();
+    lightPass();
     flight();
     rooted(page);
     gallery(page,argc>2?argv[2]:nullptr);

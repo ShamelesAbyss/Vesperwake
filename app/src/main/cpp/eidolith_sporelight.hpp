@@ -216,7 +216,7 @@ inline void paint(const Part& part,unsigned host,int stage,int species,unsigned 
         stamp(x,z+high,radius*.83f,.17f,cap);
         stamp(x,z+high+.09f,radius*.87f,.27f,tip,3);
         stamp(x,z-.06f,radius*.92f,.11f,heart);
-        lacewing(part,zone,side,tick);
+        // drawTree places the visitor independently of the cave wall.
         return;
     }
     stamp(side*.21f,z-.09f,.48f,.24f,wood);

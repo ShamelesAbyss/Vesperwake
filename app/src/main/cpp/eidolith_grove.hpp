@@ -28,6 +28,21 @@ constexpr Crown color(int species,unsigned key,unsigned base) noexcept {
 // refer to BOUGH and BOLE in the padded Lanternfen page. No simulation here.
 constexpr unsigned kTreeCommand=9;
 constexpr unsigned kTreeBudget=60;
+// A visitor always costs fourteen of its own tree's sixty cuts. Retain
+// these on the CPU until the light pass, without reading a mapped buffer
+// or rebuilding the curve. Overflow stays with the original tree.
+template<class Q> struct WingLight {
+    static constexpr unsigned cuts=14, limit=16*cuts;
+    Q parts[limit];
+    unsigned count=0;
+    unsigned emit(Q* dst,unsigned room) noexcept {
+        if(!dst || room<count)return 0;
+        const unsigned n=count;
+        if(n)std::copy_n(parts,n,dst);
+        count=0;
+        return n;
+    }
+};
 // Height, basal diameter, lean, crown span from stem, distance between
 // whorls, cluster width/height and atlas cut. Indexed by GRV1 species - 1.
 struct Habit { float h,base,lean,spread,drop,w,d; int cut; };
@@ -54,7 +69,7 @@ constexpr Habit habits[]={
     {7.3f,.80f,.47f,.74f,.15f,1.67f,2.21f,1}   // Cinder cypress
 };
 template<class Q> unsigned drawTree(const Q& q,Q* dst,unsigned room,float width,float height,
-                                    bool combined=false) noexcept {
+                                    bool combined=false,WingLight<Q>* light=nullptr) noexcept {
     const float v[]={q.x0,q.y0,q.x1,q.y1,q.u0,q.v0,q.u1,q.v1,q.tr,q.tg,q.tb,q.ta,q.br,q.bg,q.bb,q.ba};
     for(float a:v) if(!std::isfinite(a)||std::abs(a)>20000000.f)return 0;
     if(!dst || room<kTreeBudget || q.ba!=1 || q.x1<1 || q.x1>2048 || q.u0<1 || q.u0>7 ||
@@ -145,6 +160,19 @@ template<class Q> unsigned drawTree(const Q& q,Q* dst,unsigned room,float width,
     if(host) {
         sporelight::paint(part,host,stage,sp,key,tree.cut,tree.spread,grain,color.sun,
                           girth,rise,run,left,wind,unsigned(q.y1),q.u1<=2);
+        if(host&sporelight::relay) {
+            const unsigned treeCuts=n;
+            const bool defer=light && light->count<=light->limit-light->cuts;
+            if(defer) {
+                dst=light->parts+light->count;
+                n=0;
+            }
+            sporelight::lacewing(part,host&3,host&sporelight::west?-1.f:1.f,unsigned(q.y1));
+            if(defer) {
+                light->count+=n;
+                return treeCuts;
+            }
+        }
         return n;
     }
     const float tilt=std::abs(run);
