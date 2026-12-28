@@ -212,9 +212,18 @@ if [[ $mode == bells ]]; then
   grep -Fq 'GLASSFIN_JNI_PASS seed=38 bank=-133,1 float=-132,0 early=2 late=3 moss=1 lumen=1 stale=0 cold=1' pan.log
   grep -Fq 'WELLRISE_JNI_PASS seed=38 lamp=-132,-3 ticks=50 rims=-134,-132 free=0 lumen=1,0 flint=3 cold=1' pan.log
   grep -Fq 'SILTBELL_JNI_PASS seed=38 bank=-131,1' pan.log
+  # Keep the cave and the subsequent harvest in a single real-time take.
+  timeout 63s adb shell screenrecord --size 736x768 --bit-rate 2700000 --time-limit 55 /sdcard/velvetdeep.mp4 >cave-record.log 2>&1 &
+  recorder=$!
   step winged nightLacewing 'LACEWING_DRAW_PASS seed=142 hosts=-22,-19 lamp=-18,43 siblings=unchanged'
   grep -Fq 'VELVETDEEP_DRAW_PASS seed=142 host=-19,44 lamp=-18,43' winged.log
   grep -Fq 'SHEARLIGHT_HARVEST_PASS seed=142 receiver=-22,44 moss=1,3 lumen=0,1 axe=24,23' winged.log
+  if wait "$recorder" && adb pull /sdcard/velvetdeep.mp4 cave.tmp &&
+     grep -aq moov cave.tmp && grep -aq mdat cave.tmp; then
+    mv cave.tmp velvetdeep.mp4
+  else
+    echo "No cave film. Consult the Vulkan capture series." >>cave-record.log
+  fi
   step undertow nightUndertow 'UNDERTOW_DRAW_PASS seed=38 floor=5'
   grep -Eq 'UNDERTOW_DRAW_PASS seed=38 floor=5 jump=[123] rise=(26[6-9]|27[01]) fall=27[2-7] settled=1 siblings=unchanged' undertow.log
   restore_motion
