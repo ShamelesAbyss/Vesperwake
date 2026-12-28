@@ -23,14 +23,20 @@ internal enum class ReliquaryCue(val label:String,val spoken:String) {
     LAMPS("Lumen · 2 out, 3 up","Lumen sockets are two tiles either side of center, three above the floor."),
     WEIGHTS("Stone on floor two","Set stone in the brackets on the second floor for the lift."),
     LIFT("Lift","Jump to rise in the clear shaft. Tap again to brake."),
-    BRAKE("Brake","Tap Jump to brake, tap again to resume. Steer out to land.");
+    BRAKE("Brake","Tap Jump to brake, tap again to resume. Steer out to land."),
+    GLIDE("Glide","Tap Jump again to glide with the nightjar."),
+    FOLD("Fold","Tap Jump or press down to fold your wings.");
 
-    val button get()=this==LIFT || this==BRAKE
+    val button get()=this==LIFT || this==BRAKE || this==GLIDE || this==FOLD
     companion object {
         fun read(road:WaterRoad?,evading:Boolean):ReliquaryCue {
             val root=road?.roots ?: return NONE
             if(!road.expedition || road.session<=0 || root.dead || root.riding || root.crouched ||
                 root.hooked || road.skyNotice || road.verb==11 || evading)return NONE
+            when(road.nightjar?.action) {
+                1->return GLIDE
+                2->return FOLD
+            }
             val marks=road.landmarks
             for(i in marks.indices) {
                 val mark=marks[i]
@@ -107,8 +113,23 @@ internal class NightDeck(context:Context,private val portrait:HeroPreview,privat
     private var dodgeSide=0
     private var evading=false
     private var shaft=ReliquaryCue.NONE
+    fun resetControls() {
+        cancelPendingInputEvents()
+        for(i in 0 until childCount)getChildAt(i).isPressed=false
+        showJumpCue(ReliquaryCue.NONE)
+    }
+    private fun showJumpCue(next:ReliquaryCue) {
+        if(next==shaft)return
+        shaft=next
+        jump.tooltipText=if(shaft.button)shaft.spoken else "Jump"
+        if(android.os.Build.VERSION.SDK_INT>=30)jump.stateDescription=shaft.spoken.takeIf { shaft.button }
+        if(shaft!=ReliquaryCue.NONE && !shaft.button && appearance.prompt!=0)
+            jump.announceForAccessibility(shaft.spoken)
+        invalidate()
+    }
     fun combat(road:WaterRoad?,resolve:Int,armed:Boolean=false,mode:Tile=Tile.AIR,lumen:Int=0,
-               scene:LeviathanScene?=null,evade:EvadeState=EvadeState.HIDDEN,sight:MobileIntent?=null) {
+               scene:LeviathanScene?=null,evade:EvadeState=EvadeState.HIDDEN,sight:MobileIntent?=null,
+               liveCue:Boolean=true) {
         if(dial.update(sight,cursor,armed,tools))invalidate()
         tools[0].isActivated=cursor.smart
         tools[1].isActivated=cursor.fire
@@ -118,15 +139,7 @@ internal class NightDeck(context:Context,private val portrait:HeroPreview,privat
         tools[2].isSelected=armed && !cursor.locked
         if(health.update(road,resolve))invalidate()
         val state=road?.scenery
-        val nextShaft=ReliquaryCue.read(road,scene?.evading==true)
-        if(nextShaft!=shaft) {
-            shaft=nextShaft
-            jump.tooltipText=if(shaft.button)shaft.spoken else "Jump"
-            if(android.os.Build.VERSION.SDK_INT>=30)jump.stateDescription=shaft.spoken.takeIf { shaft.button }
-            if(shaft!=ReliquaryCue.NONE && !shaft.button && appearance.prompt!=0)
-                jump.announceForAccessibility(shaft.spoken)
-            invalidate()
-        }
+        showJumpCue(if(liveCue)ReliquaryCue.read(road,scene?.evading==true) else ReliquaryCue.NONE)
         val worn=state?.worn ?: 0
         val casting=road?.duel==true
         val opening=road?.ember?.takeIf { casting }

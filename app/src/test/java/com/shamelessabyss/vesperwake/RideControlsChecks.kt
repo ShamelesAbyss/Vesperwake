@@ -1,0 +1,153 @@
+// SPDX-License-Identifier: Apache-2.0
+package com.shamelessabyss.vesperwake
+
+import android.content.Context
+import android.view.InputDevice
+import android.view.KeyEvent
+import android.view.MotionEvent
+import android.view.View
+import android.widget.Button
+import com.shamelessabyss.vesperwake.core.NightLayout
+import com.shamelessabyss.vesperwake.core.record
+import com.shamelessabyss.vesperwake.core.swapActions
+
+/** Host JVM. HZN1 can disappear between the jump edge and the next row.
+ * The remaining skyline is independent of the moving lift. */
+internal object RidePageChecks {
+    @JvmStatic fun main(args:Array<String>) {
+        val window=HorizonWindow()
+        val motor=8192 or 2048
+        val page=IntArray(28).apply {
+            this[0]=HorizonWindow.MAGIC
+            this[1]=3;this[2]=2
+            this[4]=211;this[5]=6;this[6]=301;this[7]=6
+            this[24]=3;this[25]=1;this[26]=2
+            this[27]=motor or 4096
+        }
+        var reads=0
+        fun sample(tick:Long,row:Int=50,ground:Boolean=false,words:IntArray?=page)=
+            window.sample(9,tick,301,2,3,ground,row) { out ->
+                reads++
+                words?.copyInto(out)
+                words!=null
+            }
+        val riding=sample(1)
+        check(riding.last().ascending && sample(1)===riding && reads==1)
+        check(sample(2,words=IntArray(28)).single().slot==0)
+        check(sample(2,words=null).single().slot==0)
+        check(sample(2).last().ascending && reads==4)
+        check(sample(3,row=5).single().slot==0) // A ride above the shaft is stale.
+        page[27]=motor
+        val idle=sample(4)
+        check(idle.last().shaftRow==50 && !idle.last().ascending)
+        check(sample(5,ground=true)===idle && reads==7)
+        check(sample(6,ground=true)===idle && reads==7)
+        check(sample(7,ground=true,row=6).last().shaftRow==Int.MIN_VALUE)
+        val old=HorizonWindow()
+        check(old.sample(2,1,0,0,0) { it.fill(0);true }.isEmpty())
+        check(old.sample(2,8,0,0,0) { error("Legacy page probed twice") }.isEmpty())
+        println("RIDE_PAGE_PASS  empty and failed reports, immediate retry, same-row landing, legacy cache")
+    }
+}
+
+/** Host Android JVM, API 30+. Exercise the actual adapter, listeners and
+ * measured deck. No gamepad hardware or running world is required. */
+internal object RideInputChecks {
+    @JvmStatic fun verify(context:Context) {
+        check(gamepadDpad(InputDevice.SOURCE_DPAD or InputDevice.SOURCE_GAMEPAD))
+        check(gamepadDpad(InputDevice.SOURCE_DPAD or InputDevice.SOURCE_JOYSTICK))
+        check(!gamepadDpad(InputDevice.SOURCE_DPAD or InputDevice.SOURCE_KEYBOARD))
+        var axes=ExternalAxes()
+        val padJump=QueuedGamepadJump()
+        val pad=ExternalControls(context,{ axes=it },{ error("Unexpected keyboard jump") },
+            {},padJump::clear,padJump::offer,padJump::revoke)
+        fun key(code:Int,repeat:Int=0) {
+            check(pad.key(KeyEvent(1,1,KeyEvent.ACTION_DOWN,code,repeat,0,17,0,0,InputDevice.SOURCE_GAMEPAD)))
+        }
+        key(KeyEvent.KEYCODE_DPAD_LEFT)
+        check(axes.move==-1.0)
+        pad.releaseHeld()
+        axes=ExternalAxes() // Field clears its copy on the same reset.
+        key(KeyEvent.KEYCODE_DPAD_LEFT,repeat=1)
+        key(KeyEvent.KEYCODE_BUTTON_A)
+        check(axes.move==0.0 && padJump.take() && !padJump.take())
+        key(KeyEvent.KEYCODE_DPAD_LEFT)
+        check(axes.move==-1.0)
+        pad.reset()
+        check(axes.move==0.0)
+
+        var edges=0
+        fun button()=Button(context)
+        val jump=button().apply {
+            contentDescription="Jump"
+            jumpOnContact({ true }) { edges++ }
+        }
+        lateinit var layout:NightLayout
+        val deck=NightDeck(context,HeroPreview(context,null,true),Hotbar(context,{},{ }),
+            button(),button(),button(),jump,button(),button(),button(),button(),button(),button(),
+            List(5) { button() },AureliaCursor(context)) { layout=it }
+        fun resize(w:Int) {
+            deck.requestLayout()
+            deck.measure(View.MeasureSpec.makeMeasureSpec(w,View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(800,View.MeasureSpec.EXACTLY))
+            deck.layout(0,0,w,800)
+        }
+        val room=NightHeading("Honey Saint",'2',301,76,1)
+        val panel=RootsPanel(0,IntArray(28).apply { this[0]=RootsPanel.QUERY;this[7]=100 },
+            IntArray(0),IntArray(0))
+        val site=HorizonMark(1,301,6,0,true,true,0,counterweights=true,lift=true,shaftRow=76)
+        fun frame(rising:Boolean)=WaterRoad(IntArray(28).apply { this[27]=0x54524c31 },9,
+            IntArray(28),panel,SiteSurvey(2,room,listOf(room)),landmarks=listOf(site.copy(ascending=rising)))
+        fun pointer(action:Int,x:Float,y:Float) {
+            val event=MotionEvent.obtain(1,1,action,x,y,0)
+            try { check(deck.dispatchTouchEvent(event)) } finally { event.recycle() }
+        }
+        resize(480)
+        val x=jump.left+jump.width/2f
+        val y=jump.top+jump.height/2f
+        deck.combat(frame(false),100)
+        check(jump.stateDescription==ReliquaryCue.LIFT.spoken)
+        pointer(MotionEvent.ACTION_DOWN,x,y)
+        deck.combat(frame(true),100)
+        check(jump.isPressed && jump.stateDescription==ReliquaryCue.BRAKE.spoken)
+        pointer(MotionEvent.ACTION_UP,x,y)
+        check(edges==1 && !jump.isPressed && jump.contentDescription=="Jump")
+        pointer(MotionEvent.ACTION_DOWN,x,y)
+        check(edges==2)
+        val prefs=context.getSharedPreferences("night_hud",0)
+        val key="layout3_0_cover_false_${layout.upper}_false"
+        val previous=prefs.getString(key,null)
+        val swapped=layout.swapActions(5,7)
+        prefs.edit().putString(key,swapped.record()).apply()
+        try {
+            resize(480)
+            check(layout==swapped && jump.left==swapped.boxes[5].x && !jump.isPressed)
+            deck.resetControls()
+            pointer(MotionEvent.ACTION_UP,x,y)
+            check(edges==2 && jump.stateDescription==null && jump.tooltipText=="Jump")
+            deck.combat(frame(true),100,liveCue=false)
+            check(jump.stateDescription==null && jump.tooltipText=="Jump")
+            deck.update(true)
+            resize(720)
+            check(jump.left<360)
+            deck.combat(frame(true),100)
+            check(jump.stateDescription==ReliquaryCue.BRAKE.spoken)
+            pointer(MotionEvent.ACTION_DOWN,jump.left+jump.width/2f,jump.top+jump.height/2f)
+            pointer(MotionEvent.ACTION_UP,jump.left+jump.width/2f,jump.top+jump.height/2f)
+            check(edges==3)
+            fun bird(pose:Int)=WaterRoad(IntArray(28).apply { this[27]=0x54524c31 },9,
+                IntArray(28),panel,nightjar=Nightjar.read(IntArray(28).apply {
+                    this[0]=0x4e4a5231;this[1]=pose;this[4]=-1;this[6]=pose+1
+                }))
+            deck.combat(bird(0),100)
+            check(jump.stateDescription==ReliquaryCue.GLIDE.spoken)
+            pointer(MotionEvent.ACTION_DOWN,jump.left+jump.width/2f,jump.top+jump.height/2f)
+            deck.combat(bird(1),100)
+            check(jump.stateDescription==ReliquaryCue.FOLD.spoken && edges==4)
+            deck.resetControls()
+            pointer(MotionEvent.ACTION_UP,jump.left+jump.width/2f,jump.top+jump.height/2f)
+            check(jump.stateDescription==null && edges==4)
+        } finally { prefs.edit().putString(key,previous).apply() }
+        println("RIDE_INPUT_PASS  left D-pad, single Jump edge, Brake, Glide, Fold, swap, resize and mirror")
+    }
+}

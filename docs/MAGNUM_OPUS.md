@@ -15,3 +15,15 @@ The [first Android 15 run](https://github.com/ShamelesAbyss/Vesperwake/actions/r
 Moonfir already gives two seeds for the last bundle of logs under a lamp. Let a new living fir call a night bird. Its outstretched crescent wings should teach an aerial move without another permanent button. A second press of Jump will open the glide. Keeping the lantern in place and the new tree healthy will matter long after the player has left the lodge.
 
 The goal is to use the existing grove record and physical lamp, without another inventory token or save format. Test the journey from empty hands on opposite coasts. A held jump must remain a normal jump. Keep grapples, rides, the shaft and trials in control of their own moves. Check remapped controls and compact and wide touch input at the winding house alongside the new artwork.
+
+## 27 December · Both coasts
+
+[PR 248 merged](https://github.com/ShamelesAbyss/Vesperwake/commit/a14cf5b4a2f281c70218b1e14e043e11468f4976) after 36 successful checks. The first emulator had a Pixel Launcher error over Vellum's Heroes menu. The identical baseline passed on a fresh runner. The reviewed tree matched 336 Android 15 and 178 Android 17 evidence files. [Production build](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52251532792) in progress. Keep Vellum as the public download until the direct signed upgrade passes.
+
+[Nightjar's first flight](horizon.md#the-moonfir-nightjar) is now playable in the development code. The first landing test caught a disagreement between collision and the normal near-ground check. Using the same ground probe cleared the last false flight state. Seeds 21, 29 and 54 cover opposite lamp orientations and an ancient tree. A desktop JNI journey earned the light, planted the fir, glided, reopened midair, steered west and landed. The Android gesture journey still needs a hosted run.
+
+![Native nightjar poses and reduced-motion comparison](horizon/nightjar.png)
+
+Twelve cels fit the existing Vulkan visitor path. Host GCC and MSVC each checked 9,600 draws. Peak use was 190 of 192 quads. The roost's positional call shares the wildlife cooldown. A fresh controller press is required after a resize, remap or lost presentation. The local API 34 input checks passed for D-pad release, mirroring, resize, Jump, Brake, Glide and Fold.
+
+Branch `astra/magnum-opus-nightjar` contains [the glide](https://github.com/ShamelesAbyss/Vesperwake/commit/4b72af1f) and [the native animation](https://github.com/ShamelesAbyss/Vesperwake/commit/48439e94). Rust passed 710 ordinary tests, 15 extended tests and 22 FFI tests. Strict Clippy passed. The ARM64 archive compiled. The next check follows the real Jump button through two paid landmarks in separate slots, switching display sizes at each cold restart. Physical fold behavior remains unmeasured.

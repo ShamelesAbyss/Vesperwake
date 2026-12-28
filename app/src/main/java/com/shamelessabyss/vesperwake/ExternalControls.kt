@@ -41,6 +41,12 @@ internal fun normalizeReportedAxis(raw:Float, minimum:Float, maximum:Float, flat
     return CenteredAxis.normalize(raw.toDouble(),minimum.toDouble(),maximum.toDouble(),flat.toDouble())
 }
 
+// A digital-only gamepad may report its directional keys as SOURCE_DPAD
+// without advertising a joystick. Leave standalone navigation keys to Android.
+internal fun gamepadDpad(sources:Int)=
+    sources and InputDevice.SOURCE_JOYSTICK==InputDevice.SOURCE_JOYSTICK ||
+        sources and InputDevice.SOURCE_GAMEPAD==InputDevice.SOURCE_GAMEPAD
+
 /** Android input events only. No BLE discovery, permission, device identity storage, or network. */
 internal class ExternalControls(context:Context,private val update:(ExternalAxes)->Unit,
     private val jump:()->Unit,private val use:(Boolean)->Unit,private val clear:()->Unit,
@@ -75,9 +81,15 @@ internal class ExternalControls(context:Context,private val update:(ExternalAxes
     fun start() { manager?.registerInputDeviceListener(listener,handler) }
     fun stop() { manager?.unregisterInputDeviceListener(listener); reset() }
     fun reset() {
+        releaseHeld()
+        clear(); publish()
+    }
+    // Field can revoke input on its own (resize, remap or a lost surface).
+    // Drop the adapter's key masks too, without calling back into Field.
+    fun releaseHeld() {
+        if(owner==null && keyboard==null)return
         owner?.let { analogLease.revoke(it,joystick) }
         owner=null; joystick=ExternalAxes(); pad=0; keys=0; keyboard=null
-        clear(); publish()
     }
     private fun using()=(pad and 4)!=0 || (keys and 64)!=0
     private fun axis(e:MotionEvent,device:InputDevice,code:Int):Double {
@@ -110,7 +122,7 @@ internal class ExternalControls(context:Context,private val update:(ExternalAxes
         if(e.action!=KeyEvent.ACTION_DOWN && e.action!=KeyEvent.ACTION_UP) return false
         val down=e.action==KeyEvent.ACTION_DOWN && !e.isCanceled
         val devicePad=e.isFromSource(InputDevice.SOURCE_GAMEPAD) || (e.isFromSource(InputDevice.SOURCE_DPAD) &&
-            e.device?.sources?.let { (it and InputDevice.SOURCE_JOYSTICK)==InputDevice.SOURCE_JOYSTICK }==true)
+            e.device?.sources?.let(::gamepadDpad)==true)
         val prior=using()
         var jumpNow=false
         if(devicePad) {

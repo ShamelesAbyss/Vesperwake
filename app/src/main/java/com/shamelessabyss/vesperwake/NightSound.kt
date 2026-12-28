@@ -66,7 +66,8 @@ internal object NightSound {
     class Listener {
         private var lastSession=0L
         private var last=Long.MIN_VALUE
-        fun observe(sid:Long,tick:Long,x:Double,y:Double,before:IntArray?,now:IntArray?):Voice? {
+        fun observe(sid:Long,tick:Long,x:Double,y:Double,before:IntArray?,now:IntArray?,
+                    bird:Nightjar?=null,previousBird:Nightjar?=null):Voice? {
             if(sid<=0 || tick<0 || now==null || now.size!=28 || now[0]!=0x574c4431) return null
             if(sid!=lastSession || tick<last) {
                 lastSession=sid
@@ -89,7 +90,9 @@ internal object NightSound {
                 }
                 return null
             }
-            if(tick-last<480L || now[1] !in 1..43) return null
+            if(tick-last<480L)return null
+            bird?.call(previousBird,x,y)?.let { last=tick; return it }
+            if(now[1] !in 1..43) return null
             val dx=now[2]/16.0-x
             val dy=now[3]/16.0-y
             if(!dx.isFinite() || !dy.isFinite() || abs(dx)>9 || abs(dy)>4) return null
