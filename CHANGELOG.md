@@ -1,5 +1,10 @@
 # Changelog
 
+## In development · [Crowncut 0.0.96](release/v0.0.96.md)
+
+- Catch a bolt with a rising Wire sword stroke to recover up to 40 focus. The second Wire page in the Kit shows the angle and timing.
+- Six high-cut poses and two return poses keep the weapon, armor and lamp fitted. A successful catch flashes gold and frees the next strike.
+
 ## In development · [Belfry 0.0.95](release/v0.0.95.md)
 
 - A pair of paid Lumen lamps can make the return from a narrow Echohover crossing possible without a grapple. Pearl bats point out the takeoff and the two ledges.

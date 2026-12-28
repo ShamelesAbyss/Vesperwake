@@ -14,7 +14,9 @@ internal object Silkcut {
             if(session!=sid) { session=sid;parries=0 }
             if(field.blocks<=parries)return false
             parries=field.blocks
-            return live && stance(TrailPose.NORMAL,kit,field,true).silkStep in 6..7
+            if(!live)return false
+            val edge=stance(TrailPose.NORMAL,kit,field,true)
+            return edge.silkStep in 6..7 || edge.crownStep in 6..7
         }
     }
 
@@ -25,6 +27,22 @@ internal object Silkcut {
             (base!=TrailPose.NORMAL && base!=TrailPose.COIL && base!=TrailPose.LUNGE))return base
         val edge=kotlin.math.abs(kit.castX)
         val left=field.recovery
+        if(edge in 1101..1109 || edge in 1201..1206) {
+            val step=when {
+                left in 1..9 && edge==1100+left -> when(left) {
+                    9->0
+                    8,7->1
+                    6,5->2
+                    4,3->3
+                    2->4
+                    else->5
+                }
+                left==0 && field.riposte in 85..90 && edge==1116+field.riposte ->
+                    if(field.riposte>=88)6 else 7
+                else->return base
+            }
+            return TrailPose.entries[TrailPose.CROWN_0.ordinal+step]
+        }
         return when {
             left in 1..9 && edge==100+left -> when(left) {
                 9 -> TrailPose.SILK_0

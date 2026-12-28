@@ -102,7 +102,7 @@ internal object SilkcutArt {
 
     // Fixed-point distances in hundredths of a texel. Flared quillons,
     // wire basket, a copper pin in the fuller and a single white edge.
-    private fun blade(a:Int,b:Int,i:Int):Int {
+    fun blade(a:Int,b:Int,i:Int):Int {
         val r=abs(b)
         val light=i<3 || i>=6
         if(a in -576..-310 && r<=minOf(173,750+a))return when {

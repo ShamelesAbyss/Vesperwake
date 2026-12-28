@@ -6530,7 +6530,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     pose.pivot -> p.pivotLeft
                     pose.lowstep && p.x!=p.x0 -> p.x<p.x0
                     pose.highline -> Highline.left(kit,p.x,playerFacesLeft)
-                    pose.shorthaft || pose.silk || pose.crosscut -> (kit?.castX ?: 0)<0
+                    pose.shorthaft || pose.silk || pose.crown || pose.crosscut -> (kit?.castX ?: 0)<0
                     pose.spear && wakeHit -> (kit?.castX ?: 0)<0
                     pose.spear && sceneMatchesRaster && p.spearHit!=null -> p.spearHit.facing(p.x,playerFacesLeft)
                     else -> pose.facesLeft(playerFacesLeft,p.leviathan)

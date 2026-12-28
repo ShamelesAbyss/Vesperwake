@@ -1,5 +1,11 @@
 # Magnum Opus · field journal
 
+## 28 December · A spark along the edge
+
+[Crowncut](../release/v0.0.96.md) uses the Wire sword earned from timber and Whalefall copper. A rising cut through a live bolt banks up to one spell in the existing focus pool. The six [blade poses and two return frames](horizon/crowncut.png) use the accepted attack and parry direction. No input delay, second hit or extra recovery timer.
+
+In separate desktop JNI runs, aim (±85, −52) turned the west bolt at 58 and the east at 50. At (±80, −60) the bolt got through. The comparison spent the same three spells first. Level, rising and missed swings left one, two and one further casts. The seventeen lessons fit eight tested sheets and the gear pass peaked at 63 of 64 quads.
+
 ## 28 December · Two lights below ground
 
 [Belfry](../release/v0.0.95.md) turns the exit problem at the bottom of Echohover into a building choice. The player lights both sides before opening the plug. Two bats mark the jump, which needs a clear shaft, a natural crossing, a dry floor and two paid lamps. A single jump carries both [left and right returns](horizon/belfry.png). The same collision sweep stops the Hero at an obstruction.

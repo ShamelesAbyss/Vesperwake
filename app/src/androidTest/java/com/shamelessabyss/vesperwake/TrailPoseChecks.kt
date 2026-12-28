@@ -255,7 +255,7 @@ internal object TrailPoseChecks {
 
     private fun jointedGear() {
         val poses=TrailPose.entries.filter { it.arc!=null }
-        check(poses.map { it.slot }==(84..325).toList())
+        check(poses.map { it.slot }==(84..333).toList())
         val guard=poses.filter { it.buckler }
         val hurt=poses.filter { it.hurt }
         check(guard.map { it.slot }==(94..99).toList())
@@ -1085,7 +1085,50 @@ internal object TrailPoseChecks {
         check(strokes[3].handY<strokes[3].headY-14)
     }
 
+    private fun crowncut() {
+        val cuts=TrailPose.entries.filter { it.crown }
+        check(cuts.map { it.slot }==(326..333).toList())
+        check(TrailPose.entries.all { it.crown || it.crownStep == -1 })
+        val blade=page(worn=1 shl 12)
+        val b=LumenQuadBatch(1,1)
+        val other=LumenQuadBatch(32,32)
+        for((i,p) in cuts.withIndex()) {
+            check(p.crownStep==i && p.name=="CROWN_$i" && p.combat && !p.silk && p.silkStep == -1)
+            check(!p.maul && !p.guard && !p.working && !p.airborne && !p.spear)
+            check(p.facesLeft(true,null) && !p.facesLeft(false,null))
+            check(maxOf(p.heelY,p.toeY)==44)
+            val dx=CrowncutArt.tipX(p)-11-p.handX
+            val dy=CrowncutArt.tipY(p)-p.handY
+            check(dx*dx+dy*dy in 1080..1240 && dy<0)
+            if(i in 1..3 || i>=6)check(-dy>2*kotlin.math.abs(dx))
+            for(left in listOf(false,true))for(foundry in listOf(false,true)) {
+                b.clear()
+                b.artReady=foundry
+                check(blade.outfit(b,16f,24f,32f,left,0,false,pose=p))
+                check(b.count==1 && b.dropped==0)
+                check(b.flags[0]==(LumenQuadBatch.TEX_SURVEYOR or LumenQuadBatch.FLAG_CRITICAL))
+                val f=b.floats
+                val cut=1134+64*i
+                check(f[0]==(if(left)-38f else 10f) && f[1]==-18f && f[2]-f[0]==60f && f[3]==30f)
+                check((f[4]*1956).roundToInt()==if(left)cut+60 else cut)
+                check((f[6]*1956).roundToInt()==if(left)cut else cut+60)
+                check((f[5]*468).roundToInt()==418 && (f[7]*468).roundToInt()==466)
+                for(which in 0..2) {
+                    other.clear()
+                    other.artReady=foundry
+                    val s=if(which==0)page(worn=1) else blade
+                    s.outfit(other,16f,24f,32f,left,0,which==1,animate=which!=2,pose=p)
+                    check(other.dropped==0 && other.count>0)
+                    for(q in 0 until other.count)check(other.flags[q] and 255!=LumenQuadBatch.TEX_SURVEYOR)
+                }
+            }
+        }
+        check(cuts[2].heelY<44 && cuts[7].toeY<cuts[6].toeY)
+        check(CrowncutArt.tipX(cuts[7])<CrowncutArt.tipX(cuts[6]))
+    }
+
     fun verify() {
+        crowncut()
         zenith()
         kestrel()
         bellvault()
@@ -1212,6 +1255,7 @@ internal object TrailPoseChecks {
                 check(f[0]==0f && f[1]==0f && f[2]==32f && f[3]==48f)
                 val cell=if(pose.slot>=94)96+pose.slot-94 else pose.slot
                 val x=when(pose.slot) {
+                    in 326..333 -> 846+(pose.slot-326)*36
                     in 320..325 -> 2+(pose.slot-320)*36
                     in 316..319 -> 1802+(pose.slot-316)*36
                     in 311..315 -> 1622+(pose.slot-311)*36
@@ -1331,7 +1375,7 @@ internal object TrailPoseChecks {
                     // planted floor, even in the deepest compression.
                     if((pose.buckler || pose.hurt) && id==1 && b.flags[j] and 255==LumenQuadBatch.TEX_SCENE)
                         check(f[k+3]<=46f)
-                    if((pose.silk || pose.crosscut) && id==28) {
+                    if((pose.silk || pose.crown || pose.crosscut) && id==28) {
                         if(b.flags[j] and 255==LumenQuadBatch.TEX_SCENE)check(f[k+3]<=46f)
                         if(j>0 && b.flags[j] and 255==LumenQuadBatch.TEX_SOLID) {
                             val l=if(left)32f-f[k+2] else f[k]
@@ -1361,7 +1405,7 @@ internal object TrailPoseChecks {
         // Hash the original seven rows and earlier strips using fixed synthetic
         // inputs above. Hero dyes in the live page remain unconstrained.
         verifySheet(source,checkLegacy=true)
-        println("TRAIL_POSES_PASS 48 actions, 36 stride poses, 10 jump and landing poses, 12 guard and hurt poses, 10 maul poses, 12 spell poses, 12 water poses, 6 close counters, 12 highline poses, 8 wire poses, 6 twin poses, 12 low poses, 12 fishing poses, 12 pivots, 8 throws and catches, 6 lamp poses, 12 Lastwick poses, 8 Shearlight poses, 11 Slipwake poses, 8 Highstep poses, 5 Snare poses, 12 swim poses, 16 rider poses, 5 lance poses, 12 Windrunner poses, 5 Bellvault poses, 4 Kestrel poses, 6 Zenith poses, 24 original frames, CRB1 bytes, mirror, two gear paths, reduced motion, peak $peak/64")
+        println("TRAIL_POSES_PASS 48 actions, 36 stride poses, 10 jump and landing poses, 12 guard and hurt poses, 10 maul poses, 12 spell poses, 12 water poses, 6 close counters, 12 highline poses, 8 wire poses, 6 twin poses, 12 low poses, 12 fishing poses, 12 pivots, 8 throws and catches, 6 lamp poses, 12 Lastwick poses, 8 Shearlight poses, 11 Slipwake poses, 8 Highstep poses, 5 Snare poses, 12 swim poses, 16 rider poses, 5 lance poses, 12 Windrunner poses, 5 Bellvault poses, 4 Kestrel poses, 6 Zenith poses, 8 Crowncut poses, 24 original frames, CRB1 bytes, mirror, two gear paths, reduced motion, peak $peak/64")
     }
 
     // Invoked with both synthetic pigments and the fitted production page.
@@ -1382,9 +1426,22 @@ internal object TrailPoseChecks {
                     n%TechniqueInk.STRIP/TechniqueInk.W==i && strip[n]!=0
                 })
             }
-            check(strips.size==16)
+            check(strips.size==17)
         }
         if(checkLegacy) {
+            // Rebuild the entire pre-Crowncut sheet, preserving all pixels
+            // outside the new body and weapon strips, even the empty tail.
+            val zenith=MessageDigest.getInstance("SHA-256")
+            zenith.update(rgba,0,1956*416*4)
+            val blank=ByteArray(800*4)
+            for(y in 416..467) {
+                val row=y*1956*4
+                zenith.update(rgba,row,844*4)
+                zenith.update(blank)
+                zenith.update(rgba,row+1644*4,(1956-1644)*4)
+            }
+            check(zenith.digest().joinToString("") { "%02x".format(it) }==
+                "b76e46181de767a31e0fd99eb6c0a08c9690ad76e3cd7a0f78c6c8797e855d87")
             // Reconstruct each complete synthetic sheet. The only
             // ignored texels are in the later additions to the last row.
             // Gutters and every byte beyond Kestrel stay checked.
@@ -1437,7 +1494,9 @@ internal object TrailPoseChecks {
             if(y>=416) {
                 val body=x<216 && x%36 in 2..33 && y in 418..465
                 val tool=x in 220..843 && (x-220)%52 in 2..49 && y in 418..465
-                if(!body && !tool)check(color==0) { "Ninth row gutter at $x, $y" }
+                val sword=x in 844..1131 && (x-844)%36 in 2..33 && y in 418..465
+                val wire=x in 1132..1643 && (x-1132)%64 in 2..61 && y in 418..465
+                if(!body && !tool && !sword && !wire)check(color==0) { "Ninth row gutter at $x, $y" }
             } else if(y>=364) {
                 if(x>=1944 || x%36 !in 2..33 || y !in 366..413)
                     check(color==0) { "Eighth row gutter at $x, $y" }
@@ -1496,7 +1555,7 @@ internal object TrailPoseChecks {
                     }
                     check(pose[p.arc.scarfY*32+3]!=0)
                 }
-                if(p.swimming || p.bridle || p.windrun || p.kestrel || p.zenith) {
+                if(p.swimming || p.bridle || p.windrun || p.kestrel || p.zenith || p.crown) {
                     check(pose[p.arc.scarfY*32+3]!=0)
                     check(pose[(p.lampY-2)*32+p.lampX+3]!=0) { "$p lantern glove" }
                 }
@@ -1560,7 +1619,7 @@ internal object TrailPoseChecks {
                     for(x in 19..23)check(pose[41*32+x]!=0) { "$p stirrup $x" }
                     for(x in 22..27)check(pose[23*32+x]!=0) { "$p rein hand $x" }
                 }
-                if(p.lastwick || p.shear || p.slip || p.highstep || p.snare || p.swimming || p.bridle || p.windrun || p.bellvault || p.kestrel || p.zenith) {
+                if(p.lastwick || p.shear || p.slip || p.highstep || p.snare || p.swimming || p.bridle || p.windrun || p.bellvault || p.kestrel || p.zenith || p.crown) {
                     for(y in 10..13)for(x in 15..25) {
                         val original=source[(y+2)*324+x+2]
                         if(original!=0)check(pose[32*(y+p.headY)+x+p.headX]==original) { "$p visor $x,$y" }
@@ -1632,6 +1691,21 @@ internal object TrailPoseChecks {
                         val original=source[(y+2)*324+x+2]
                         if(original!=0)check(pose[32*(y+p.headY)+x+p.headX]==original)
                         check(pigment(x-16+p.headX,y-24+p.headY)==0) { "$p visor $x,$y" }
+                    }
+                }
+                if(p.crown) {
+                    val weapon=418*TrailSheet.WIDTH+1134+p.crownStep*64
+                    fun pigment(x:Int,y:Int)=page[weapon+(y+42)*TrailSheet.WIDTH+x+6]
+                    val tx=CrowncutArt.tipX(p)
+                    val ty=CrowncutArt.tipY(p)
+                    check(pigment(tx,ty)==(if(p.crownStep in 3..5)0xfffff6cb.toInt() else 0xffedffff.toInt()))
+                    check(pigment(11+p.handX,p.handY)==pose[(24+p.handY)*32+27+p.handX])
+                    check(pigment(p.arc.elbowX-16,p.arc.elbowY-24)==pose[p.arc.elbowY*32+p.arc.elbowX])
+                    check((pigment(tx-5,ty)==0xffffb762.toInt())==(p.crownStep>=6))
+                    for(y in 6..13)for(x in 15..25) {
+                        val original=source[(y+2)*324+x+2]
+                        if(original!=0)check(pose[32*(y+p.headY)+x+p.headX]==original)
+                        check(pigment(x-16+p.headX,y-24+p.headY)==0) { "$p visor strike at $x,$y" }
                     }
                 }
                 if(p.silk) {

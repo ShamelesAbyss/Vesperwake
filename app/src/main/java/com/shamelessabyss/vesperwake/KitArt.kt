@@ -15,7 +15,7 @@ internal fun TrailPose.bowHandX(tilt:Int):Int=when {
 // clear the visor. The fitted blades use their painted grips instead.
 // Long upright grips must follow the forward shoulder during a pivot.
 // A level Reed thrust is already clear of the visor at the glove.
-private fun TrailPose.readyX(worn:Int)=if(silk || crosscut || snare || ((pivot || highstep) && !worn.hasKit(1)))
+private fun TrailPose.readyX(worn:Int)=if(silk || crown || crosscut || snare || ((pivot || highstep) && !worn.hasKit(1)))
     maxOf(handX,headX+3) else handX
 
 /** The same 32 by 48 pose coordinates as HeroPixels. Read the native worn
@@ -44,8 +44,8 @@ internal fun RootsPanel.outfit(b:LumenQuadBatch,x:Float,y:Float,u:Float,left:Boo
     }
     // Locomotion owns the grip. The accepted shot owns the tilt and string.
     if((pose.snare && worn.hasKit(15) || pose.maul && worn.hasKit(16) || pose.shorthaft && worn.hasKit(1) ||
-            pose.silk && worn.hasKit(13) || pose.crosscut && worn.hasKit(14)) && !stowed && (animate || pose.bellvault) && !busy) {
-        if((pose.shorthaft || pose.silk || pose.crosscut || pose.snare) && worn.hasKit(6)) ArsenalArt.pack(b,x,y+pose.chest*scale,scale,left)
+            (pose.silk || pose.crown) && worn.hasKit(13) || pose.crosscut && worn.hasKit(14)) && !stowed && (animate || pose.bellvault) && !busy) {
+        if((pose.shorthaft || pose.silk || pose.crown || pose.crosscut || pose.snare) && worn.hasKit(6)) ArsenalArt.pack(b,x,y+pose.chest*scale,scale,left)
         kitWear(worn,pose) { l,t,w,h,c ->
             val a=x+scale*(if(left)-l-w else l)
             val d=y+scale*(t+pose.chest)
@@ -55,9 +55,10 @@ internal fun RootsPanel.outfit(b:LumenQuadBatch,x:Float,y:Float,u:Float,left:Boo
             pose.snare -> SnareArt.draw(b,pose,x,y,scale,left)
             pose.shorthaft -> ShorthaftArt.draw(b,pose,x,y,scale,left)
             pose.crosscut -> CrosscutArt.draw(b,pose,x,y,scale,left)
-            pose.silk -> {
+            pose.silk || pose.crown -> {
                 if(worn!=(1 shl 12))beltLamp(b,pose,x,y,scale,left)
-                SilkcutArt.draw(b,pose,x,y,scale,left)
+                if(pose.crown)CrowncutArt.draw(b,pose,x,y,scale,left)
+                else SilkcutArt.draw(b,pose,x,y,scale,left)
             }
             else -> MaulArt.draw(b,pose,x,y,scale,left)
         }
@@ -103,7 +104,7 @@ internal fun RootsPanel.outfit(b:LumenQuadBatch,x:Float,y:Float,u:Float,left:Boo
     val grip=when {
         pose.spellStep in 6..11 && !worn.hasKit(28) -> 0
         pose.maul && !worn.hasKit(16) -> 0
-        pose.shorthaft || pose.silk || pose.crosscut || pose.snare -> 0
+        pose.shorthaft || pose.silk || pose.crown || pose.crosscut || pose.snare -> 0
         pose.archery && !worn.hasKit(2) && !worn.hasKit(23) && !worn.hasKit(26) -> 0
         pose.lowstep || pose.lastwick -> minOf(8,pose.chest)
         stowed -> pose.chest
@@ -135,7 +136,7 @@ internal fun RootsPanel.outfit(b:LumenQuadBatch,x:Float,y:Float,u:Float,left:Boo
         // staff above the floor without lifting the cuff over the eyes.
         when {
             worn.hasKit(1) && (pose==TrailPose.FLECHE || pose==TrailPose.EXTEND) -> 3
-            (pose.silk || pose.crosscut || pose.snare || (pose.highstep && grip==0)) && worn.hasKit(28) -> -1
+            (pose.silk || pose.crown || pose.crosscut || pose.snare || (pose.highstep && grip==0)) && worn.hasKit(28) -> -1
             else -> 0
         },pose.buckler,
         if(animate && !busy)pose.spellStep else -1)

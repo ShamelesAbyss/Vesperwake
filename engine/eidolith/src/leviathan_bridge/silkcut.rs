@@ -8,14 +8,18 @@ pub(super) enum Edge {
     None,
     Swing(i32),
     Return(i32),
+    Rising(i32),
+    Crown(i32),
 }
 
 impl Edge {
     pub(super) fn swing(dx: i32, dy: i32) -> Self {
-        // Only a near-level cut fits the horizontal sprites. An overhead
-        // cut keeps its regular grip and full directional deflection.
+        // A deliberate upward diagonal has a facing and a second grip.
+        // Straight vertical and low cuts keep their old deflection geometry.
         if dx != 0 && 2 * i64::from(dy).abs() <= i64::from(dx).abs() {
             Self::Swing(dx.signum())
+        } else if dx != 0 && dy < 0 {
+            Self::Rising(dx.signum())
         } else {
             Self::None
         }
@@ -24,12 +28,28 @@ impl Edge {
     pub(super) fn reflected(self) -> Self {
         match self {
             Self::Swing(side) => Self::Return(side),
+            Self::Rising(side) => Self::Crown(side),
             _ => Self::None,
         }
     }
 
+    // Only the first returned bolt consumes a live Wire Sword window.
+    // Refill at most the cost of one ordinary spell, after normal regeneration.
+    pub(super) fn catch_light(&mut self, focus: &mut u8) {
+        if matches!(self, Self::Rising(_)) {
+            *focus = focus.saturating_add(40).min(120);
+        }
+        *self = self.reflected();
+    }
+
     fn word(self, recovery: u64, counter: u16) -> i32 {
         match self {
+            Self::Rising(d) if (1..=9).contains(&recovery) => d * (1100 + recovery as i32),
+            Self::Crown(d)
+                if recovery == 0 && (RIPOSTE_TICKS - 5..=RIPOSTE_TICKS).contains(&counter) =>
+            {
+                d * (1206 - i32::from(RIPOSTE_TICKS - counter))
+            }
             Self::Swing(d) if (1..=9).contains(&recovery) => d * (100 + recovery as i32),
             Self::Return(d)
                 if recovery == 0 && (RIPOSTE_TICKS - 5..=RIPOSTE_TICKS).contains(&counter) =>
@@ -86,4 +106,38 @@ fn the_return_belongs_only_to_a_live_level_cut() {
     }
     assert_eq!(Edge::swing(0, 0).word(9, 0), 0);
     assert_eq!(Edge::swing(i32::MIN, i32::MIN).word(9, 0), 0);
+}
+
+#[test]
+fn crowncut_returns_one_spell_only_for_a_rising_intercept() {
+    for side in [-1, 1] {
+        for offset in [-50, 0, 50, 51, 100] {
+            let mut ordinary = Edge::swing(side * 100, offset);
+            let mut focus = 20;
+            ordinary.catch_light(&mut focus);
+            assert_eq!(focus, 20);
+        }
+        for offset in [-51, -61, -70, i32::MIN] {
+            for spent in [0u8, 1, 39, 40, 80, 120] {
+                let mut edge = Edge::swing(side * 100, offset);
+                for n in 1..=9 {
+                    assert_eq!(edge.word(n, 0), side * (1100 + n as i32));
+                }
+                assert_eq!(edge.word(0, 90), 0);
+                let mut focus = 120 - spent;
+                edge.catch_light(&mut focus);
+                let paid = 120 - spent.saturating_sub(40);
+                assert_eq!(focus, paid);
+                for n in 85..=90 {
+                    assert_eq!(edge.word(0, n), side * (1116 + i32::from(n)));
+                }
+                assert_eq!(edge.word(0, 84), 0);
+                assert_eq!(edge.word(1, 90), 0);
+                edge.catch_light(&mut focus);
+                assert_eq!(focus, paid);
+            }
+        }
+    }
+    assert_eq!(Edge::swing(0, -100).word(9, 0), 0);
+    assert_eq!(Edge::swing(i32::MIN, i32::MIN).word(9, 0), -1109);
 }

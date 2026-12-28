@@ -1305,7 +1305,7 @@ impl VesperWorld {
                 if s.blade.take().is_some() {
                     // Return control on contact. A whiff, block or ordinary
                     // guard parry still pays the full weapon recovery.
-                    s.silkcut = s.silkcut.reflected();
+                    s.silkcut.catch_light(&mut s.focus);
                     s.next_strike = tick;
                 }
             }
