@@ -1,5 +1,13 @@
 # Magnum Opus · field journal
 
+## Kilnwing is live · [0.0.46](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.46)
+
+[Download and routes](../release/v0.0.46.md) · [Source](https://github.com/ShamelesAbyss/Vesperwake/commit/bb0fefab82f503256660e74cf3e4b116f35833e5) · [Signed upgrade](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52291788189) · [Android flight](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52286822091)
+
+The public APK and Drive copy matched the protected package. After 37 signed upgrade checks we watched the Hero take two distinct steps, catch a lift and land on a tower in the separate Android 15 journey. Two other expeditions stayed intact across the restart.
+
+[Brineglass](https://github.com/ShamelesAbyss/Vesperwake/tree/astra/magnum-opus-brineglass) takes the same Hero down to a copper seam and out to sea. Its spear counter, lit cave and delayed double haul passed desktop JNI. [Flint](https://github.com/ShamelesAbyss/Vesperwake/tree/astra/magnum-opus-flint) adds pick, axe and construction poses. Both are still in development.
+
 ## 28 December · Two frames without a footprint
 
 [Play Swoop](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.45) · [Kilnwing branch](https://github.com/ShamelesAbyss/Vesperwake/tree/astra/magnum-opus-kilnwing) · [Frame sheet](horizon/stride.png)
