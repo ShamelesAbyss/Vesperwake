@@ -168,9 +168,12 @@ impl VesperWorld {
             || self.wild.hunt.is_some()
             || self.bell.view.site.is_some()
             || eye.1 < self.surface(eye.0) + 4
-            || !self.open_dry(eye)
         {
             return p;
+        }
+        if !self.open_dry(eye) {
+            // A successful wash can flood the bank under the observer.
+            return if self.flowing(eye.0, eye.1) { self.siltbell(eye) } else { p };
         }
         // Prefer a lit ceiling beside a bore. Resolve ties by a fixed
         // world address, so walking beneath it doesn't drag the organism
@@ -218,7 +221,11 @@ impl VesperWorld {
         if sun[0] != 0 {
             return sun;
         }
-        self.whalefall(eye)
+        let whale = self.whalefall(eye);
+        if whale[0] != 0 {
+            return whale;
+        }
+        self.siltbell(eye)
     }
 }
 

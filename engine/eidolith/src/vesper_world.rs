@@ -1288,8 +1288,12 @@ impl VesperWorld {
         let ripe = self.ripe_cap(x,y);
         let bounty = if Self::ore(mat) { self.cave_yield(x,y) } else { None };
         let lens = (t == TILE_STONE).then(||self.sun_lens(x,y)).flatten();
+        let wash = t == TILE_EARTH && self.siltbell_ready(x, y);
         if !self.change_tile(x, y, TILE_AIR) {
             return false;
+        }
+        if wash && self.catchment_origin(x, y) {
+            self.flint += 2;
         }
         // A primed Hollow Sun has room for both edits. Its second
         // harvest is the actual neighboring crystal, never minted stock.

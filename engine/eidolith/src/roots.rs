@@ -5,6 +5,7 @@ use crate::{drift::Drift, grove::Grove, hearth::Hearth, vesper_world::VesperWorl
 mod chandelier;
 mod hollow_sun;
 mod horizon;
+mod siltbell;
 mod waybill;
 mod whalefall;
 pub const RRT1: i32 = 0x52525431;
