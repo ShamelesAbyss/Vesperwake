@@ -5,7 +5,14 @@ package com.shamelessabyss.vesperwake
  * line of sight and mineral depletion. No retargeting or retained scratch. */
 internal class Chandelier private constructor(private val x:Int,private val y:Int,
     val stage:Int,private val variation:Int,private val mineral:Int,
-    private val dx:Int,private val dy:Int,private val phase:Int,private val interval:Int=0) {
+    private val dx:Int,private val dy:Int,private val phase:Int,private val interval:Int=0,
+    val well:Int=0,private val remaining:Int=0) {
+    fun drawWell(b:LumenQuadBatch,mx:Float,my:Float,cx:Double,cy:Double,u:Float,
+                 heroY:Double,animate:Boolean) {
+        if(!pan || well==0)return
+        Wellrise.draw(b,well,remaining,phase,dx,mx+((x+.5-cx)*u).toFloat(),
+            my+((y-cy)*u).toFloat(),mx,my,u,my+((heroY-cy)*u).toFloat(),animate)
+    }
     val tuned get()=interval!=0
     val overtoneHint get()="Three empty copper sockets are singing. Follow the sparks to the "+
         (if(dx>0)"right" else "left")+" and mine iron at "+(x+dx)+", "+(y+dy)+
@@ -18,6 +25,12 @@ internal class Chandelier private constructor(private val x:Int,private val y:In
     fun sealAt(tx:Int,ty:Int)=pan && stage==3 && x==tx && y==ty
     val washHint:String get() {
         val toward=if(dx>0)"left" else "right"
+        when(well) {
+            1 -> return "Light the brass corners at "+(x+dx)+", "+(y-4)+
+                " with one Lumen. Fish the wash with one moss for oil. Stand in the middle of the wet bank."
+            2 -> return "Jump from the wet bank to ride the light. Steer onto a rim as daylight breaks. Jump again to brake."
+            3 -> return "Keep to the shaft. Step onto either rim at the crest. Jump again to brake."
+        }
         if(mineral==1)return "The bank screens the loose sand. Edge a little $toward until the marked cut is clear."
         return when(stage) {
             0 -> "Keep the clay beneath the shell intact. Dig the marked cup beside it. Bring one stone to line the bottom."
@@ -57,7 +70,10 @@ internal class Chandelier private constructor(private val x:Int,private val y:In
                     val ty=if(stage==1 || stage==2)p[2]+1 else p[2]
                     if(p[5]!=tx || p[6]!=ty || p[8]!=0 || p[9]!=0)return null
                 } else if(p[5]!=0 || p[6]!=0 || (stage==5)!=(p[9]==1000))return null
-                return Chandelier(p[1],p[2],stage,6,p[11],p[4],p[9],p[7])
+                val well=p[12]
+                if(well !in 0..3 || well!=0 && (stage!=5 || p[8]!=1000 || p[9]!=1000) ||
+                    (if(well==3)p[13] !in 1..63 else p[13]!=0))return null
+                return Chandelier(p[1],p[2],stage,6,p[11],p[4],p[9],p[7],well=well,remaining=p[13])
             }
             if(p[3] !in 0..2)return null
             if(p[0]==0x57484c31) {

@@ -3,11 +3,17 @@ use super::super::horizon::hike::*;
 use super::*;
 use crate::vesper_world::{RECIPE_FLINT_KNIFE, RECIPE_PRESS_STONE};
 
+mod wellrise;
+
 fn bank(seed: i64, foot: i32, floor_y: i32) -> VesperWorld {
     let mut w = landing(seed);
     for _ in 0..30 {
         w.step_tick(0., false);
     }
+    dig_bank(w, foot, floor_y)
+}
+
+fn dig_bank(mut w: VesperWorld, foot: i32, floor_y: i32) -> VesperWorld {
     walk(&mut w, foot);
     while floor(&w) < floor_y {
         let y = floor(&w);

@@ -412,6 +412,7 @@ internal object NightEquipmentChecks {
         LastwickChecks.verify()
         ShearlightChecks.verify()
         SlipwakeChecks.verify()
+        WellriseChecks.verify()
         ArcfallChecks.verify()
         GuardChecks.verify()
         SpindleChecks.verify()

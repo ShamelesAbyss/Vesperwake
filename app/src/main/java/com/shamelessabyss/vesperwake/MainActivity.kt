@@ -6313,6 +6313,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     val beforeCap=vkFgBatch.count
                     cap.draw(vkFgBatch,mx,my,cx,cy,u,canAnimateField && !weatherMotionReduced,cap.mural)
                     if(BuildConfig.DEBUG && vkFgBatch.count>beforeCap)chandelierStage=cap.stage
+                    cap.drawWell(vkFgBatch,mx,my,cx,cy,u,playerY,canAnimateField && !weatherMotionReduced)
                 }
                 p.vault?.art?.draw(vkFgBatch,cx,cy,mx,my,u,p.clockTicks,canAnimateField && !weatherMotionReduced)
                 vkFgBatch.holdForLater(LumenQuadBatch.CURSOR_RESERVE)

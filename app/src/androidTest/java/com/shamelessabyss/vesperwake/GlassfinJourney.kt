@@ -192,6 +192,7 @@ internal object GlassfinJourney {
             inventory(0, 5, 1, 3)
             val caught = checkNotNull(rt.worldEncode())
             runner.runOnMainSync { rt.close() }
+            val rise = WellriseJourney.verify(runner, caught.copyOf())
             rt = EidolithNativeRuntime()
             check(rt.start())
             open(caught)
@@ -203,7 +204,7 @@ internal object GlassfinJourney {
             open()
             inventory(1, 5, 0, 2)
             check(original.contentEquals(full))
-            return "GLASSFIN_JNI_PASS seed=38 bank=-133,1 float=-132,0 early=2 late=3 moss=1 lumen=1 stale=0 cold=1"
+            return "GLASSFIN_JNI_PASS seed=38 bank=-133,1 float=-132,0 early=2 late=3 moss=1 lumen=1 stale=0 cold=1\n$rise"
         } finally {
             runner.runOnMainSync { rt.close() }
         }

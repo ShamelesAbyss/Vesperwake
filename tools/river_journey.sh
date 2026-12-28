@@ -195,6 +195,7 @@ if [[ $mode == bells ]]; then
   step pan nightSiltbell 'SIL1_DRAW_PASS seed=38 bank=-131,1 stage=5 siblings=unchanged'
   grep -Fq 'FORD_JNI_PASS seed=38' pan.log
   grep -Fq 'GLASSFIN_JNI_PASS seed=38 bank=-133,1 float=-132,0 early=2 late=3 moss=1 lumen=1 stale=0 cold=1' pan.log
+  grep -Fq 'WELLRISE_JNI_PASS seed=38 lamp=-132,-3 ticks=50 rims=-134,-132 free=0 lumen=1,0 flint=3 cold=1' pan.log
   grep -Fq 'SILTBELL_JNI_PASS seed=38 bank=-131,1' pan.log
   step winged nightLacewing 'LACEWING_DRAW_PASS seed=142 hosts=-22,-19 lamp=-18,43 siblings=unchanged'
   grep -Fq 'SHEARLIGHT_HARVEST_PASS seed=142 receiver=-22,44 moss=1,3 lumen=0,1 axe=24,23' winged.log
