@@ -200,32 +200,48 @@ internal class NightFlight(private val test: Instrumentation, private val nightj
     private fun glide(start: DrawnPrisma, cold: Boolean): DrawnPrisma {
         await("ordinary Jump on Moonfir soil") { it.grounded && cue(ReliquaryCue.NONE) }
         image(if (cold) "reopened" else "roost")
-        report("grounded / tap Jump")
-        tapJump()
-        // A new edge needs a release tick. Never spend the brief unassisted
-        // jump taking or compressing a screenshot.
-        val rising = await("Glide offered") {
-            !it.grounded && it.y < start.y - .5 && cue(ReliquaryCue.GLIDE)
+        // Keep a thumb on the floating stick throughout the two Jump taps.
+        // Each tap is a distinct Android pointer-down/up pair. Closing the
+        // whole gesture between taps can block on a compositor sync long
+        // enough for an ordinary jump to land on software Vulkan.
+        val x = area.left + area.width() * .19f
+        val y = area.top + area.height() * .80f
+        touch().use { fingers ->
+            fingers.down(2, x, y)
+            fun jumpContact() {
+                fingers.down(9, hit.exactCenterX(), hit.exactCenterY())
+                fingers.up(9)
+            }
+            report("grounded / stick held / tap Jump")
+            val begin = SystemClock.uptimeMillis()
+            jumpContact()
+            val rising = await("Glide offered") {
+                !it.grounded && it.y < start.y - .5 && cue(ReliquaryCue.GLIDE)
+            }
+            val gap = SystemClock.uptimeMillis() - begin
+            jumpContact()
+            val open = await("Fold offered") { !it.grounded && cue(ReliquaryCue.FOLD) }
+            report("Glide at ${rising.tick} / second tap after ${gap}ms / Fold at ${open.tick}")
+            if (!cold) {
+                fingers.move(2 to (x - radius * .50f to y))
+                await("west in flight") { it.x <= start.x - .66 && !it.grounded }
+                fingers.move(2 to (x to y))
+                report("steered west in flight")
+            }
+            // An ordinary jump would have landed. Use two distinct presented
+            // ticks with the full fall-speed and clearance assertions.
+            val first = await("slow fall") {
+                it.tick >= rising.tick + 32 && !it.grounded && it.y < start.y - .65 && cue(ReliquaryCue.FOLD)
+            }
+            val next = await("continued slow fall") {
+                it.tick >= first.tick + 6 && !it.grounded && cue(ReliquaryCue.FOLD)
+            }
+            val rate = (next.y - first.y) / (next.tick - first.tick)
+            check(rate > 0 && rate <= .043001) { "Nightjar fall was $rate tiles/tick" }
+            image(if (cold) "return-flight" else "flight")
+            report("Fold held from ${first.tick} to ${next.tick} fall=$rate")
+            fingers.up(2)
         }
-        tapJump()
-        val open = await("Fold offered") { !it.grounded && cue(ReliquaryCue.FOLD) }
-        report("Glide at ${rising.tick} / second tap / Fold at ${open.tick}")
-        if (!cold) {
-            steer(-.50f, { !it.grounded }, { it.x <= start.x - .66 && !it.grounded })
-            report("steered west in flight")
-        }
-        // By now an ordinary jump would have landed. Measure the vertical
-        // speed over separate presented ticks while the Fold cue is live.
-        val first = await("slow fall") {
-            it.tick >= rising.tick + 32 && !it.grounded && it.y < start.y - .65 && cue(ReliquaryCue.FOLD)
-        }
-        val next = await("continued slow fall") {
-            it.tick >= first.tick + 6 && !it.grounded && cue(ReliquaryCue.FOLD)
-        }
-        val rate = (next.y - first.y) / (next.tick - first.tick)
-        check(rate > 0 && rate <= .043001) { "Nightjar fall was $rate tiles/tick" }
-        image(if (cold) "return-flight" else "flight")
-        report("Fold held from ${first.tick} to ${next.tick} fall=$rate")
         val end = await("Moonfir landing") { it.grounded && cue(ReliquaryCue.NONE) }
         check(abs(end.y + .72 + 9) < .085)
         check(if (cold) abs(end.x - start.x) < .05 else end.x in -24.0..-22.0)

@@ -1,5 +1,21 @@
 # Magnum Opus · field journal
 
+## 28 December · The winding house opens
+
+**Live** [Reliquary 0.0.43](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.43) · **Candidate** [Nightjar and Cloudbreak](../release/v0.0.44.md) · **Next** Swoop
+
+[Production signing](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52251532792) and the [direct Android 14 update](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52252455445) passed at [a14cf5b4](https://github.com/ShamelesAbyss/Vesperwake/commit/a14cf5b4a2f281c70218b1e14e043e11468f4976). A Pixel Launcher dialog interrupted the first signed run before the update. A fresh guest passed the same assertions on the original packages. All 37 signed captures, 55 GitHub asset digests, a public download and Drive copies of the APK and notes matched. Both dedications and the Nightwatch banner are intact in [the release record](https://github.com/ShamelesAbyss/Vesperwake/pull/249).
+
+[Before update](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.43/v42-before.png) · [After update](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.43/v43-upgraded.png) · [After mining and reopening](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.43/v43-reopened.png)
+
+The [combined Nightjar code](https://github.com/ShamelesAbyss/Vesperwake/commit/883ad1557846d9bfaaf954896c73cd62feab52fb) passed 711 ordinary Rust tests, 15 extended tests, 22 FFI tests, strict Clippy, 144 Linux tooling tests and the Android 14 host controller checks. The ARM64 native archive compiled. Hosted touch journeys in two slots, the wider regression suite and a signed upgrade still gate the next release. The first test of a dive interrupt on `astra/magnum-opus-swoop` stopped the aimed hunter without resetting its neighbor. Keep it separate while Nightjar qualifies.
+
+### Nightjar on Android · [PR 250](https://github.com/ShamelesAbyss/Vesperwake/pull/250)
+
+The local ARM64 build completed all 116 Gradle tasks. In the [first hosted touch test](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52257529306/job/161603154712), the winding house carried the player home through a brake and restart. On the wide display a second Jump opened the nightjar’s wings. The player steered west, fell at 0.043 tiles per tick and saved. After reopening on the compact display the Fold cue arrived 27 ticks after the Glide sighting, too close to landing for the timed fall check. The next test keeps the left thumb on the floating stick while the right taps twice, recording the input interval. Both displays must still show the same clearance, fall speed, unchanged inventory and landing.
+
+### Earlier entries
+
 ## 27 December 2026 · The return route
 
 **Live** [Vellum 0.0.42](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.42) · **Candidate** [Reliquary 0.0.43, PR 248](https://github.com/ShamelesAbyss/Vesperwake/pull/248) · **Next** [Nightjar](https://github.com/ShamelesAbyss/Vesperwake/tree/astra/magnum-opus-nightjar)

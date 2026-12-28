@@ -3,11 +3,11 @@
 </p>
 
 <h1 align="center">Vesperwake</h1>
-<p align="center"><strong>v0.0.42 Vellum &nbsp; · &nbsp; Offline survival sandbox for Android &nbsp; · &nbsp; EIDOLITH 0.6.0 AION</strong></p>
+<p align="center"><strong>v0.0.43 Reliquary &nbsp; · &nbsp; Offline survival sandbox for Android &nbsp; · &nbsp; EIDOLITH 0.6.0 AION</strong></p>
 <p align="center">
-  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.42/Vesperwake-v0.0.42-android.apk"><strong>Download the signed ARM64 APK</strong></a>
-  &nbsp; · &nbsp; <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.42">Release notes</a>
-  &nbsp; · &nbsp; <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.42/SHA256SUMS.txt">Checksums</a>
+  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.43/Vesperwake-v0.0.43-android.apk"><strong>Download the signed ARM64 APK</strong></a>
+  &nbsp; · &nbsp; <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.43">Release notes</a>
+  &nbsp; · &nbsp; <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.43/SHA256SUMS.txt">Checksums</a>
 </p>
 
 A little coral flag flies over a roof on the horizon. Walk toward it and you might find a ruined watch. Clear the patrol, put the roof back on and ask the keeper where the old mine lies. By the time you climb out, you can pick out **your own roof** against the evening sky.
@@ -25,15 +25,15 @@ Vesperwake is a single-player world you can reshape, from the fishing banks of L
 </p>
 
 <p align="center">
-  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.42/android15-orchard.png"><img src="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.42/android15-orchard.png" width="49%" alt="Moonfir orchard after the harvest on Android 15"></a>
-  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.42/android15-fenreturn-steppe-reopened.png"><img src="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.42/android15-fenreturn-steppe-reopened.png" width="49%" alt="The steppe after reopening an expedition on Android 15"></a>
+  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.43/android15-orchard.png"><img src="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.43/android15-orchard.png" width="49%" alt="Moonfir orchard after the harvest on Android 15"></a>
+  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.43/android15-fenreturn-steppe-reopened.png"><img src="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.43/android15-fenreturn-steppe-reopened.png" width="49%" alt="The steppe after reopening an expedition on Android 15"></a>
 </p>
 
 ## First expedition
 
 **Android 8 or newer · ARM64 · Vulkan.** Download the APK above and play offline. No account required.
 
-> **Updating from Crossroads?** Save on solid ground and export a copy of your worlds. Install Vellum directly over the official v0.0.33 APK and choose **Update**. Uninstalling can erase local worlds. River QA saves are separate. Builds before Bedrock cannot read VSPR v6 saves.
+> **Updating from Vellum?** Save on solid ground and export a copy of your worlds. Install Reliquary directly over the official v0.0.42 APK and choose **Update**. Uninstalling can erase local worlds. River QA saves are separate. Builds before Bedrock cannot read VSPR v6 saves.
 
 ### A first night on the river
 
@@ -74,26 +74,30 @@ Build freely with individual blocks, platforms, spans and stairs, or follow a re
 To claim a watch, clear its patrol and enclose a dry room with **six timber back panels and a three-stone roof**. Stand in the middle and choose **Camp → Set home**. A guild banner rises. Rest inside to recover life up to 80. Take out a panel and the room loses its shelter until you repair it.
 
 <p align="center">
-  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.42/android17-home-breach.png"><img src="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.42/android17-home-breach.png" width="49%" alt="Android 17 capture of a damaged shelter"></a>
-  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.42/android17-home-restored.png"><img src="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.42/android17-home-restored.png" width="49%" alt="The same shelter after repairs on Android 17"></a>
+  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.43/android17-home-breach.png"><img src="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.43/android17-home-breach.png" width="49%" alt="Android 17 capture of a damaged shelter"></a>
+  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.43/android17-home-restored.png"><img src="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.43/android17-home-restored.png" width="49%" alt="The same shelter after repairs on Android 17"></a>
 </p>
 
 <p align="center"><em>One room, before and after repairs · Android 17</em></p>
 
 Ask a keeper for directions under **Pack → Kiln**. Nera knows the mines, Orrin follows the water and Siv watches the high roads. At a registered cabin, **Pack → Shop** opens the household market.
 
-[Reliquary in development](docs/horizon.md#the-winding-house) connects two underground chambers. Fit the stone counterweights on your way down and light the chapel to ride the open shaft back.
+[Reliquary](docs/horizon.md#the-winding-house) connects two underground chambers. Fit the stone counterweights on your way down and light the chapel to ride the open shaft back.
 
 ## Gallery
 
+[![Empty brackets, fitted weights and powered lift in Sporewood](docs/horizon/reliquary-winding.png)](docs/horizon.md#the-winding-house)
+
+*Controlled rendering of the Tiny 142 winding house.* [Compare the eight entrances](docs/horizon/reliquary-crowns.png) · [View the ink sketches](docs/horizon/reliquary-archive.png) · [Watch a separate Nullbloom expedition on Android 15](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.43/android15-nullbloom.mp4) (accelerated inputs, spoilers).
+
 <p align="center">
-  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.42/v42-cabin-plan.png"><img src="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.42/v42-cabin-plan.png" width="49%" alt="Cabin plan and construction requirements"></a>
-  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.42/v42-journal.png"><img src="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.42/v42-journal.png" width="49%" alt="The expedition journal in Vellum"></a>
+  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.43/v43-cabin-plan.png"><img src="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.43/v43-cabin-plan.png" width="49%" alt="Cabin plan and construction requirements"></a>
+  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.43/v43-journal.png"><img src="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.43/v43-journal.png" width="49%" alt="The expedition journal in Reliquary"></a>
 </p>
 
 <p align="center"><em>Plan a cabin. Carry a sketch of the places you find. Select a capture to open it at full size.</em></p>
 
-[Field album](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.42/v42-album.png) · [Timber market](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.42/android15-timber-sale.png) · [Cloudpine cabin](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.42/android15-bloom-reopened.png) · [Restored HUD](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.42/v42-hud-return.png) · [World afflictions](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.42/v42-afflictions.png)
+[Field album](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.43/v43-album.png) · [Timber market](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.43/android15-timber-sale.png) · [Cloudpine cabin](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.43/android15-bloom-reopened.png) · [Restored HUD](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.43/v43-hud-return.png) · [World afflictions](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.43/v43-afflictions.png)
 
 <details>
 <summary><strong>Inside the art studio • landscapes, buildings and lighting</strong></summary>
@@ -125,7 +129,7 @@ Choose **Fatebound** to let the seed decide the world’s affliction. Choose **N
 
 Nullbloom leads to the Hollow Choir. Gilded Rot brings the Saint of Wax. After Ascension, watch for violet sparks beyond the Walking Furnace. Bring one stone and two Lumen for the [Oracle of Ash](docs/NIGHTFALL_ORACLE.md).
 
-[Convergence capture](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.42/v42-convergence.png) · [Hunt logic](engine/eidolith/src/hunt.rs) · [Projectile flight](engine/eidolith/src/hunt/flight.rs)
+[Convergence capture](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.43/v43-convergence.png) · [Hunt logic](engine/eidolith/src/hunt.rs) · [Projectile flight](engine/eidolith/src/hunt/flight.rs)
 
 </details>
 
@@ -182,19 +186,18 @@ The [Chimera Foundry](https://github.com/ShamelesAbyss/Chimera-Foundry) supplies
 
 ## Release qualification
 
-Vellum combines **nine milestones** into one signed update from Crossroads. The [integrated review](https://github.com/ShamelesAbyss/Vesperwake/pull/234) passed 39 checks. The [signed Android 14 upgrade](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52170870132) covered 37 stages. The release record also covers Android 15 and 17 gameplay evidence.
+Reliquary passed [36 integrated checks](https://github.com/ShamelesAbyss/Vesperwake/pull/248/checks) and a [37-stage signed update from Vellum](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52252455445) on Android 14. The [Android 15 expedition](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52248473457) tested the lift through native commands. Compact and wide tests also ran on Android 17. Hosted results do not establish sustained Fold performance.
 
-Physical fold transitions, sustained frame rates, heat, speaker quality, multitouch and TalkBack still need device testing. Host renders and emulator results have different limits.
-
-[Source at release](https://github.com/ShamelesAbyss/Vesperwake/commit/bef8155f4614425412aede0d5d6a5901bfa6324e) · [Production signing](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52170079848) · [Verification record](release/v0.0.42.md) · [Development ledger](docs/apotheosis.md)
+[Source at release](https://github.com/ShamelesAbyss/Vesperwake/commit/a14cf5b4a2f281c70218b1e14e043e11468f4976) · [Production signing](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52251532792) · [Verification record](release/v0.0.43.md) · [Development ledger](docs/apotheosis.md) · [Magnum Opus journal](docs/MAGNUM_OPUS.md)
 
 ## Release record
 
 <details>
-<summary><strong>From Lantern at the Threshold to Vellum</strong></summary>
+<summary><strong>From Lantern at the Threshold to Reliquary</strong></summary>
 
 | Version | Milestone |
 | --- | --- |
+| [**0.0.43 · Reliquary**](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.43) | Power the winding house, stop inside a shaft and spot the chapel by its twin braziers. |
 | [**0.0.42 · Vellum**](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.42) | Nine milestones in one update. Remember and revisit landmarks, restore a beacon, climb five bells, raise a keep and light a protected crossing. |
 | [**0.0.33 · Crossroads**](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.33) | Ask a keeper about an undiscovered destination. Recognize a restored watch or your own home from the road. |
 | [**0.0.32 · Bedrock**](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.32) | Follow a claimed cairn home and build timber stairs. Refilling a vein preserves its mining history. |

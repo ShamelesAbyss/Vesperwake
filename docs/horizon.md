@@ -445,7 +445,7 @@ Start on **Unified Tiny 21** with empty hands. Make a hatchet and gather the log
 * As **Glide** appears on Jump, tap it again. The bird banks and the fall slows. Steer with the left stick.
 * Tap **Fold** or press down to dive. A landing folds the wings automatically. Keep a hook ready if you are planning a long crossing.
 
-The glide adds no height. It works above the surface even far from Moonfir, until the lamp or living roost is lost. It yields to a mount, grapple, dodge, trial or powered shaft. Reopening preserves the tree, lamp and player position. If you saved in the air, press Jump again to glide.
+In still air the glide adds no height. It works above the surface even far from Moonfir, until the lamp or living roost is lost. It yields to a mount, grapple, dodge, trial or powered shaft. Reopening preserves the tree, lamp and player position. If you saved in the air, press Jump again to glide.
 
 The illustration shows native quads on a host test palette. The bottom row shows the mirrored reduced-motion poses.
 
