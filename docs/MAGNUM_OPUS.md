@@ -1,5 +1,13 @@
 # Magnum Opus · field journal
 
+## Swoop · candidate [0.0.45](../release/v0.0.45.md)
+
+[Play Nightjar](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.44) · [Swoop branch](https://github.com/ShamelesAbyss/Vesperwake/tree/astra/magnum-opus-swoop) · [Quarry and cliffs](horizon.md#reading-the-lip)
+
+Nightjar passed the direct signed upgrade in 37 captures. The public download and the protected package matched, the 63 GitHub digests checked out, and the APK and release notes on Drive had identical hashes to the published files. The signed test retained the count of zero discoveries. Larger discovery logs, physical speakers and sustained Fold performance still need hardware or broader fixtures.
+
+The next expedition follows the bird into battle. A gold double chevron on Jump points across the lip only once the traveler’s boots have cleared it. A copper quill on Attack shows which hunter can lose a shot to a dive. A new test comparing Gradle, the packaging workflow and the signer rejected a stale code before any build. All 80 packaging and upgrade tests passed on the new baseline. The final cue changes passed the full Rust suite, the three-seed cliff traversal, host controller checks and the paid-spear desktop JNI replay. The next step is Android gameplay and the signed upgrade from the published Nightjar APK.
+
 ## Nightjar is live · [0.0.44](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.44)
 
 [Download and routes](../release/v0.0.44.md) · [Source](https://github.com/ShamelesAbyss/Vesperwake/commit/fcbd3f69df516baa79133e531241bcdf40f5b64a) · [Signed upgrade](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52268738138) · [Android flight](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52263810965)
