@@ -154,6 +154,7 @@ impl VesperWorld {
                 self.leviathan.ensure_mut().grapple_vel = (self.wild.action.vx, self.vy);
                 self.wild.action.riding = false;
                 self.end_courser();
+                self.end_bellvault();
                 true
             }
             260 => {
@@ -171,6 +172,7 @@ impl VesperWorld {
                 a.anchor = None;
                 a.line = None;
                 self.end_courser();
+                self.end_bellvault();
                 true
             }
             261 if self.inventory[4] > 0 && self.wild.action.ward == 0 => {
@@ -187,6 +189,7 @@ impl VesperWorld {
                 self.wild.action.dodge.interrupt();
                 self.wild.action.guard = 24;
                 self.end_courser();
+                self.end_bellvault();
                 self.wild.action.rest = if self.roots.kit.buckler() { 36 } else { 48 };
                 let s = self.leviathan.ensure_mut();
                 s.player_combat.guard.raise(0.0, 12);

@@ -4828,8 +4828,14 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             val lower=BuildConfig.NIGHTFALL && !manual && !upward &&
                 (verticalGrip.descending(controlProfile) || padLower)
             usedTool=usedTool || (gesture.aimActive && gesture.mineRequested && mode==Tile.AIR)
-            val assisted=if(manual || upward || lower || !controlProfile.autoHop) { autoHop.reset(); false }
+            // An assisted step must never spend a voluntary Maul vault.
+            val hop=if(manual || upward || lower || !controlProfile.autoHop) { autoHop.reset(); false }
                 else autoHop.request(g,axis,usedTool)
+            // Only pay for the extra read if a hop would actually fire.
+            // Several simulation ticks can elapse between displayed frames.
+            val assisted=hop && !(g.nativeAuthority!=null &&
+                nativeWorldRuntime?.waterRoad(nativeWorldSessionId,96,0,RootsPanel.QUERY,rootsScratch)==0 &&
+                Bellvault.reserved(rootsScratch))
             val groundedBefore=g.isGrounded
             val oldX=g.x; val oldY=g.y
             val incomingVelocity=g.verticalVelocity
@@ -6390,7 +6396,11 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 val cut=Crosscut.stance(slash,kit,p.leviathan,bladeReady)
                 val snared=Snare.caught(kit,p.leviathan,bladeReady)
                 val hook=Snare.stance(cut,snared,p.leviathan?.recovery ?: 0)
-                val strike=AnvilStroke.stance(hook,maul && p.grounded && p.x==p.x0,p.leviathan,p.maulHit)
+                val vault=if(sceneMatchesRaster && fieldArmed && p.grounded && !p.exhausted &&
+                    p.progress<=0 && p.guideMode==Tile.AIR && !groveHand && p.road?.duel==false)
+                    Bellvault.active(kit) else 0
+                val strike=Bellvault.pose(vault,p.leviathan?.recovery ?: 0,canAnimateField)
+                    ?: AnvilStroke.stance(hook,maul && p.grounded && p.x==p.x0,p.leviathan,p.maulHit)
                 // The firing vector is sealed by the actual command. Never
                 // steer a released bow with the next thumb sample.
                 val release=if(fieldArmed && canAnimateField && sceneMatchesRaster &&
@@ -6482,6 +6492,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     work!=null -> work.left
                     bow!=null -> p.fletching?.left ?: playerFacesLeft
                     pose.spell -> SpellSpindle.facing(kit?.castWord ?: 0,p.spindle,playerFacesLeft)
+                    pose.bellvault -> vault<0
                     pose.maul -> p.maulHit?.left ?: playerFacesLeft
                     pose.tidehand -> ((kit?.tide?.get(27) ?: 0) ushr 12 and 7)<2
                     pose.recurve && kit!=null -> Recurve.left(kit,pose,playerFacesLeft)
@@ -6517,6 +6528,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     if(!canAnimateField || weatherMotionReduced)0L else p.clockTicks,vkTerrainIds,p.left,p.top,cols,tide,sx,sy)
                 if(BuildConfig.NIGHTFALL && passHud && p.road?.duel==true)
                     castDrawn=Corolla.behind(vkFgBatch,kit,sx,center,u,playerX,playerY)
+                if(pose.bellvault)
+                    Bellvault.lift(vkFgBatch,pose,sx,sy,u,faceLeft,canAnimateField && !weatherMotionReduced)
                 if(pose.windrun && !weatherMotionReduced)
                     Windrunner.kick(vkFgBatch,pose,faceLeft,sx,sy,u,playerX,playerY,
                         p.layers.masked,p.left,p.top,cols)

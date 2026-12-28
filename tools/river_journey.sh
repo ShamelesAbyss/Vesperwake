@@ -270,6 +270,7 @@ if [[ $mode == classic ]]; then
   grep -Fq 'GLASSREEF_JNI_PASS seed=142 lamp=39,14 shelf=43,15 copper=1 moss=2 refill=0 cold=4' thumbs.log
   grep -Fq 'HEELSTRIKE_JNI_PASS seed=142 strike=105 counter=50,0 hunters=2 contacts=0 recovery=20 wave=14 gaps=2 late_bolts=2 reopen=3' thumbs.log
   grep -Fq 'ANVIL_JNI_PASS seed=142 maul=16 stone=12,8,0 strike=105 east=1 west=1 recovery=20 gap=0 early=95 late=125 hp=100,98 reopen=2' thumbs.log
+  grep -Fq 'BELLVAULT_JNI_PASS seed=142 maul=16 warning=24 steps=8,9 sides=1120,-1120 recovery=20 jump=382,282 last=19 expired=20 steer=1 cold=3' thumbs.log
   grep -Fq 'STORMGLASS_JNI_PASS seed=142 iron=3,2 arrows=6,4 bank=104,6 impact=105,107 hunter=106,5 age=9 flash=12 hp=40 contacts=0 sides=2 quads=14 cue=1 negatives=6 cold=2' thumbs.log
   grep -Fq 'CINDERCOMB_JNI_PASS seed=142 lamp=47,16 apron=45 stages=1,2,3,4 quads=24 iron=3,0 arrows=12,24,30 normal=6 stale=3 cap=spent cold=6' thumbs.log
   grep -Fq 'ECHOHOVER_JNI_PASS seed=142 lamps=40,44 plug=42,13 landing=17 ledges=44,40 cold=4' thumbs.log

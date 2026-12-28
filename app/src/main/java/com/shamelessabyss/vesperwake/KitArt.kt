@@ -42,7 +42,7 @@ internal fun RootsPanel.outfit(b:LumenQuadBatch,x:Float,y:Float,u:Float,left:Boo
     }
     // Locomotion owns the grip. The accepted shot owns the tilt and string.
     if((pose.snare && worn.hasKit(15) || pose.maul && worn.hasKit(16) || pose.shorthaft && worn.hasKit(1) ||
-            pose.silk && worn.hasKit(13) || pose.crosscut && worn.hasKit(14)) && !stowed && animate && !busy) {
+            pose.silk && worn.hasKit(13) || pose.crosscut && worn.hasKit(14)) && !stowed && (animate || pose.bellvault) && !busy) {
         if((pose.shorthaft || pose.silk || pose.crosscut || pose.snare) && worn.hasKit(6)) ArsenalArt.pack(b,x,y+pose.chest*scale,scale,left)
         kitWear(worn,pose) { l,t,w,h,c ->
             val a=x+scale*(if(left)-l-w else l)

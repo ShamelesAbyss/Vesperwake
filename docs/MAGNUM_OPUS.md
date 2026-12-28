@@ -1,5 +1,9 @@
 # Magnum Opus · field journal
 
+## 28 December · The weight of an answer
+
+[Bellvault](../release/v0.0.89.md) gives the player the choice to leave the ground after a running finisher. The second hunter keeps its shot. The [desktop study](horizon/bellvault.png) shows a grounded contact and a rising coil. Sixteen grip checks cover static and animated equipment, and eight sheets retained 25,792,512 prior bytes. The normal controls decide whether to spend the jump.
+
 ## 28 December · A boot that stays put
 
 [Windrunner](../release/v0.0.88.md) began with a skid. Five pixels of movement per drawing overshot a measured 3.52. Both boots now pass through 22, 18, 15 and 11 while planted. At full extension a three-pixel shaded join keeps the jaw seated on the collar in 96 fitted poses. The [host study](horizon/windrunner.png) shows three of the surfaces. The Hero needs no new item or world.

@@ -456,7 +456,18 @@ internal enum class TrailPose(
     WINDRUN_8 (307,5, 2, 3, 15,12,44,32, 5,23, ArcCut(19,35,23,29, 0, 0,27,12,20)),
     WINDRUN_9 (308,4, 0, 1, 11,17,44,35, 3,26, ArcCut(15,36,25,29,-1, 1,28,10,18)),
     WINDRUN_10(309,3,-1,-1,  4,22,40,37, 1,27, ArcCut(12,34,26,31,-2, 1,27,11,16)),
-    WINDRUN_11(310,3,-2,-2,  4,25,36,42, 0,26, ArcCut(11,32,25,33,-3, 1,26,13,16));
+    WINDRUN_11(310,3,-2,-2,  4,25,36,42, 0,26, ArcCut(11,32,25,33,-3, 1,26,13,16)),
+
+    // The bright head rings the ground, then rebounds as the knees fold.
+    // Keep the lead boot planted as the shoulders roll back for the leap.
+    BELLVAULT_0(311, 5,5,6, 4,24,39,44, 1,26, ArcCut(12,36,27,37,  0, 6,33,14,23, 21,28)),
+    BELLVAULT_1(312, 5,9,9, 5,24,44,44, 0,29, ArcCut(11,40,27,40, -1, 7,35,12,22, 20,30)),
+    BELLVAULT_2(313, 2,8,8, 5,24,44,44, 1,33, ArcCut(10,39,26,39, -3, 7,36,18,20, 18,30)),
+    BELLVAULT_3(314,-3,1,2, 7,24,40,44, 2,34, ArcCut(13,34,24,35, -5, 6,29,24,18, 17,33)),
+    BELLVAULT_4(315,-2,0,0, 8,24,44,44, 3,31, ArcCut(13,36,23,34, -5, 1,24,21,19, 18,30));
+
+    val bellvault get()=slot in 311..315
+    val vaultStep get()=if(bellvault)slot-311 else -1
 
     val windrun get()=slot in 299..310
     val windStep get()=if(windrun)slot-299 else -1
@@ -504,8 +515,16 @@ internal enum class TrailPose(
     val arcfall get()=slot in 84..93
     val buckler get()=slot in 94..99
     val hurt get()=slot in 100..105
-    val maul get()=slot in 106..115
-    val maulStep get()=if(maul)slot-106 else -1
+    val maul get()=slot in 106..115 || bellvault
+    val maulStep get()=when(slot) {
+        in 106..115 -> slot-106
+        311 -> 8
+        312 -> 4
+        313 -> 9
+        314 -> 5
+        315 -> 0
+        else -> -1
+    }
     val spell get()=slot in 116..127
     val spellStep get()=if(spell)slot-116 else -1
     val wading get()=slot in 128..139 || swimming
@@ -668,6 +687,7 @@ internal object TrailSheet {
     // on a fresh row so that every old row prefix stays byte identical.
     private fun cell(pose:TrailPose)=if(pose.slot<94)pose.slot else pose.slot+2
     fun left(pose:TrailPose)=when {
+        pose.bellvault -> 1622+pose.vaultStep*36
         pose.windrun -> 1190+pose.windStep*36
         pose.courser -> 1010+pose.chargeStep*36
         pose.bridle -> 434+pose.rideStep*36
@@ -693,7 +713,7 @@ internal object TrailSheet {
         else -> PrismaAtlas.SURVEYOR_WIDTH+2+(cell(pose)/6)*72+(pose.slot%2)*36
     }
     fun top(pose:TrailPose)=2+when {
-        pose.swimming || pose.bridle || pose.courser || pose.windrun -> 364
+        pose.swimming || pose.bridle || pose.courser || pose.windrun || pose.bellvault -> 364
         pose.lastwick || pose.shear || pose.slip || pose.highstep || pose.snare -> 312
         pose.slot in 216..219 -> 104
         pose==TrailPose.TALLOW_4 -> 156
@@ -980,7 +1000,7 @@ internal object TrailSheet {
                 // Keep the rear knee behind the coat. The lifted front
                 // boot crosses the hem, then reaches out to catch the fall.
                 limb(13,28+y,arc.rearX,arc.rearY,"#hhchh#")
-                if(p.highStep in 0..4) {
+                if(p.highStep in 0..4 || p.vaultStep==0 || p.vaultStep==3) {
                     // The folded shank is nearly horizontal. Paint its
                     // thickness across the shin and darken the underside.
                     stroke(arc.rearX,arc.rearY,p.heel,p.heelY-1,foldedShin)
@@ -1008,6 +1028,10 @@ internal object TrailSheet {
                 // up with the belt one beat after the lead foot lands.
                 if(p.slipStep in 2..6)stamp(0,23+y-(if(p.slipStep in 3..5)3 else 1),slipHem)
                 if(p.highStep in 0..5)stamp(1,22+y-(if(p.highStep in 1..3)2 else 0),stepVent)
+                if(p.vaultStep in 0..3) {
+                    // The pleat rises on impact, then trails the hips as they uncoil.
+                    stamp(1,22+y+2*(p.vaultStep-2),windVent)
+                }
                 if(p.wading) {
                     // The wet hem trails the shoulder. As the boot rises
                     // the lined corner curls up, exposing the dark lining.
@@ -1027,7 +1051,10 @@ internal object TrailSheet {
                     sleeve(7,backArm,p.lampX+3,p.lampY-1)
                 }
                 stamp(6,24+y,skirt)
-                limb(16+p.headX,15+p.headY,16,19+y,"#dhccld#")
+                if(p.bellvault) {
+                    limb(15+p.headX,14+p.headY,16,21+y,"#ddbbdd#")
+                    stamp(11+p.headX,14+p.headY,windCollar)
+                } else limb(16+p.headX,15+p.headY,16,19+y,"#dhccld#")
                 patch(8,17,17,7,8,17+y)
                 patch(10,24,14,4,10,24+y)
                 limb(19,29+y,arc.leadX,arc.leadY,"#hhcccl#")
@@ -1038,13 +1065,13 @@ internal object TrailSheet {
                 else stamp(p.toe-3,p.toeY-2,boot)
                 // A loose fold turns over at the apex. The tail is
                 // attached at the collar, behind the tailored braid.
-                if(p.highStep in 0..5 || p.snare) {
+                if(p.highStep in 0..5 || p.snare || p.bellvault) {
                     // The collar tugs against the loose tail, which turns
                     // over on the climb. Let the stitched edge show briefly.
                     val bend=(arc.scarfY+18+y)/2-1
                     sleeve(12,18+y,8,bend)
                     sleeve(8,bend,5,arc.scarfY)
-                    stamp(0,arc.scarfY-2,if(p.highStep in 1..3 || p.snareStep in 1..2)stepTwist else stepTie)
+                    stamp(0,arc.scarfY-2,if(p.highStep in 1..3 || p.snareStep in 1..2 || p.vaultStep in 1..2)stepTwist else stepTie)
                 } else if(p.slipStep in 1..7) {
                     // A forked scarf catches the air. The ribbon's end
                     // still climbs for a tick after the shoulder banks.
@@ -1220,6 +1247,7 @@ internal object TrailSheet {
                 sleeve(19,21+y,arc.elbowX,arc.elbowY)
                 sleeve(arc.elbowX,arc.elbowY,27+p.handX,24+p.handY)
                 if(p.highstep)stamp(arc.elbowX-3,arc.elbowY-2,stepCuff)
+                if(p.bellvault)stamp(arc.elbowX-3,arc.elbowY-2,vaultBrace)
                 if(p.silk) {
                     // A folded silk edge at the sword elbow. Keep the
                     // gloved knuckles open to the light above the cup.
@@ -1760,6 +1788,13 @@ internal object TrailSheet {
         "###hcc#.",
         "#lg##h#.",
         ".##..#.."
+    )
+    private val vaultBrace=arrayOf(
+        ".#####.",
+        "#lcgms#",
+        "#hcgrm#",
+        "#hdrg#.",
+        ".####.."
     )
     private val stepCuff=arrayOf(
         "..###..",

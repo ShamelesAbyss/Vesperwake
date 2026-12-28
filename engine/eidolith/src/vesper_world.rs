@@ -1056,7 +1056,13 @@ impl VesperWorld {
             self.start_wellrise();
         }
         if edge && !winch && self.is_grounded() {
-            self.vy = if riding { -0.37 } else { -0.30 };
+            self.vy = if riding {
+                -0.37
+            } else if !wading && !winding_before && dodge.is_none() && self.take_bellvault() {
+                -0.40
+            } else {
+                -0.30
+            };
         }
         self.jump_held = jump;
         // Transient wind assistance uses the ordinary four swept collision steps.
@@ -1109,6 +1115,7 @@ impl VesperWorld {
         if riding || self.wild.action.ride_stride != 0 {
             self.measure_courser(saddle, wading);
         }
+        self.measure_bellvault(saddle, wading);
         // One substep can settle toward the same stone floor without
         // colliding yet. Do not lift a held crouch for that single tick.
         // Preserve the original sweep, feet probe, velocity and jump rules.

@@ -1,5 +1,10 @@
 # Changelog
 
+## In development · [Bellvault 0.0.89](release/v0.0.89.md)
+
+- A running Maul finisher on a winding pack hunter can buy a high, steerable jump. Follow the rising chevrons.
+- Five grounded recovery poses retain the weapon grip, including the reduced-motion coil. The opportunity belongs to this fight and expires on reload.
+
 ## In development · [Windrunner 0.0.88](release/v0.0.88.md)
 
 - Reach full stride on an ordinary dry path. Twelve new poses share the existing atlas and react to actual movement.

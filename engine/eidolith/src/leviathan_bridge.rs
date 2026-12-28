@@ -8,6 +8,7 @@ pub(crate) mod longpoint_tests;
 mod patrol;
 mod silkcut;
 mod courser;
+mod bellvault;
 mod crosscut;
 mod slipwake;
 mod snare;
@@ -113,6 +114,7 @@ pub struct LeviathanSession {
     pub last_parries: u32,
     next_strike: u64,
     ground_strike: patrol::GroundStrike,
+    hammer_run: i8,
     silkcut: silkcut::Edge,
     crosscut: crosscut::Pair,
     blade: Option<BladeWindow>,
@@ -146,6 +148,7 @@ impl LeviathanSession {
             last_parries: 0,
             next_strike: 0,
             ground_strike: patrol::GroundStrike::None,
+            hammer_run: 0,
             silkcut: silkcut::Edge::None,
             crosscut: crosscut::Pair::default(),
             blade: None,
@@ -623,6 +626,11 @@ impl LeviathanSession {
                 tick,
             );
             let damage = self.ecosystem.hp[i] - foe.hp;
+            if weapon == WeaponClass::Hammer && hits == 1 && damage > 0. && !foe.alive
+                && !counter && !swoop && (2.0..=2.8).contains(&best.1) && best.0.cos() >= 0.98
+            {
+                self.arm_bellvault(terrain, i, dx);
+            }
             if slipped && damage > 0. {
                 self.ground_strike = patrol::GroundStrike::Slipwake(if dx < 0. { -1 } else { 1 });
             }

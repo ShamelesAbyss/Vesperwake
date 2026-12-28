@@ -17,7 +17,7 @@ internal object AnvilJourney {
         EARLY(95), LATE(125), WEST_GAP, EAST_GAP, JUMP, PLAIN, MISS(aim = UP), TILT(aim = (15 shl 16) or 100)
     }
 
-    fun verify(rt: EidolithNativeRuntime, quarry: ByteArray): String {
+    fun verify(rt: EidolithNativeRuntime, quarry: ByteArray, runner: android.app.Instrumentation): String {
         val pose = DoubleArray(3)
         val meta = LongArray(4)
         val stock = IntArray(6)
@@ -275,7 +275,8 @@ internal object AnvilJourney {
             check(!stroke.current(sid, start, epoch, hit, worn))
         }
         for (trial in Heel.entries) heelstrike(trial)
-        return "ANVIL_JNI_PASS seed=142 maul=16 stone=12,8,0 strike=105 east=1 west=1 " +
+        val vault=BellvaultJourney.verify(runner,earned)
+        return vault+"\nANVIL_JNI_PASS seed=142 maul=16 stone=12,8,0 strike=105 east=1 west=1 " +
             "recovery=20 gap=0 early=95 late=125 hp=100,98 reopen=2\n" +
             "HEELSTRIKE_JNI_PASS seed=142 strike=105 counter=50,0 hunters=2 contacts=0 " +
             "recovery=20 wave=14 gaps=2 late_bolts=2 reopen=3"
