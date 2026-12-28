@@ -27,6 +27,8 @@ impl VesperWorld {
         if out[25..28] == [0; 3] {
             out[25] = if self.roots.kit.wire_sword() {
                 self.silkcut_word()
+            } else if self.roots.kit.twin_knives() {
+                self.crosscut_word()
             } else {
                 self.shorthaft_word()
             };

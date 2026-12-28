@@ -7,6 +7,7 @@ mod longpoint;
 pub(crate) mod longpoint_tests;
 mod patrol;
 mod silkcut;
+mod crosscut;
 
 use crate::boss_engine::{
     BossActor2D, BossAttackSpec, BossPart, BossPartKind, BossRigKind, PhaseSpec,
@@ -109,6 +110,7 @@ pub struct LeviathanSession {
     next_strike: u64,
     shorthaft_side: i8,
     silkcut: silkcut::Edge,
+    crosscut: crosscut::Pair,
     blade: Option<BladeWindow>,
     backdraw: [Option<longpoint::Backdraw>; longpoint::DRAWS],
     next_cast: u64,
@@ -139,6 +141,7 @@ impl LeviathanSession {
             next_strike: 0,
             shorthaft_side: 0,
             silkcut: silkcut::Edge::None,
+            crosscut: crosscut::Pair::default(),
             blade: None,
             backdraw: [None; longpoint::DRAWS],
             next_cast: 0,
@@ -535,6 +538,17 @@ impl LeviathanSession {
                 hits = 1;
             }
         }
+        // A crossed cut changes the critical roll of a single real contact.
+        // All normal sweep, distance, obstruction and counter rules still apply.
+        let crossed = self.crosscut.contact(
+            tick,
+            lead.filter(|_| hits == 1 && !swoop && self.patrol_origin.is_some()
+                && self.player_combat.guard.counter_ready_ticks == 0)
+                .map(|(i, _)| i)
+                .filter(|&i| self.ecosystem.faction[i] == 1
+                    && self.ecosystem.role[i] == SpeciesRole::PackHunter)
+                .map(|i| self.ecosystem.id[i]),
+        );
         for &(i, dx, dy) in &contacts[..hits] {
             let counter = self.player_combat.guard.counter_ready_ticks > 0
                 && lead.is_some_and(|(slot, _)| slot == i);
@@ -555,7 +569,7 @@ impl LeviathanSession {
                 spec.poise_damage,
                 spec.element,
                 spec.is_heavy,
-                spec.crit_chance,
+                if crossed { 1. } else { spec.crit_chance },
                 // The engine applies a 1.5x weak point bonus as well. Keep
                 // the grounded tip at normal spear critical damage (36).
                 if tip { 1.2 } else { spec.crit_mult },
@@ -630,7 +644,7 @@ impl LeviathanSession {
                 self.ecosystem.x[i],
                 self.ecosystem.y[i],
                 10,
-                if counter || tip {
+                if counter || tip || crossed {
                     [0.58, 0.98, 0.86, 1.0]
                 } else {
                     [1.0, 0.78, 0.35, 1.0]
@@ -759,6 +773,7 @@ impl VesperWorld {
                 self.roots.watch.fighting = None;
                 s.ecosystem = EcosystemWorld2D::new(LEVIATHAN_FRAME_MAX_ECO, 16);
                 s.patrol_origin = None;
+                s.crosscut = crosscut::Pair::default();
                 s.windups = Default::default();
                 s.recoil.fill(Recoil::default());
                 s.player_combat.guard.counter_ready_ticks = 0;
@@ -946,6 +961,13 @@ impl VesperWorld {
             s.blade = None;
             s.shorthaft_side = 0;
             s.silkcut = silkcut::Edge::None;
+            if !ranged && kit.twin_knives() && self.wild.action.guard == 0
+                && !self.wild.action.crouched && s.dry_footing(&WorldTerrainQuery(self))
+            {
+                s.crosscut.start(dx, dy);
+            } else {
+                s.crosscut = crosscut::Pair::default();
+            }
             if ranged {
                 s.focus -= price;
                 s.next_cast = tick + 1;
@@ -1023,6 +1045,11 @@ impl VesperWorld {
                 || self.wild.action.dodge.evading() || self.roots.hearth.hp <= 0
             {
                 s.silkcut = silkcut::Edge::None;
+            }
+            if !on_trail || !self.roots.kit.twin_knives() || guard_ticks != 0
+                || crouched || self.roots.hearth.hp <= 0 || !s.dry_footing(&WorldTerrainQuery(self))
+            {
+                s.crosscut = crosscut::Pair::default();
             }
             s.blade = s.blade.filter(|blade| {
                 tick <= blade.until

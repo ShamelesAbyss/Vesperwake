@@ -1,5 +1,11 @@
 # Magnum Opus · field journal
 
+## 28 December · Two hands at the whale
+
+A lamp can shut one side of the fight. Lift it out, walk toward the whale and open a second copper seam one block below the floor. Bring the metal back and make [Twin knives](../release/v0.0.63.md). Six painted poses use the six ticks of recovery. One crossing over the visor had to move up so the guard clears the Hero’s face. [See both hands in motion](horizon/crosscut.png).
+
+The replay now earns both deposits, takes two real contacts in either direction and checks the same hunter with and without the angled return. Crossing on the thirteenth tick is too late. Killing the process clears the opening. Silkcut passed 116 Android build tasks. Lacewing passed 764 Rust checks, 15 extended checks, 22 FFI checks and strict Clippy. Whalefall passed all 40 pull request checks including the cold flight on a fresh worker.
+
 ## 28 December · One lamp, two trees
 
 The Bellcaps west of the whale have just enough space for a [Lacewing](../release/v0.0.62.md). A block in either row sends it away. The [native study](horizon/lacewing.png) compares two wing positions. On Tiny 142, a desktop replay lit the west tree, moved the lamp, lit the east tree and came back to the original save. Reopening a pruned tree cannot make a second Lumen.

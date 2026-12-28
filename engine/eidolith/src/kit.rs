@@ -328,6 +328,9 @@ impl Kit {
     pub(crate) fn paired(&self) -> bool {
         self.wearing(14) || self.wearing(SICKLE)
     }
+    pub(crate) fn twin_knives(&self) -> bool {
+        self.wearing(14)
+    }
     pub(crate) fn wire_sword(&self) -> bool {
         self.wearing(13)
     }

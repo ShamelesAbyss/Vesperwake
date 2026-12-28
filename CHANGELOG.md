@@ -1,5 +1,11 @@
 # Changelog
 
+## In development · [Crosscut 0.0.63](release/v0.0.63.md)
+
+- Equip Twin knives and alternate shallow high and low cuts on one patrol hunter. Time the return for a critical.
+- Follow the two hands through six mirrored poses with separate cold and copper trails. A split spark confirms the crossing.
+- Learn the technique in Gear. Attacks still start on the accepted input and use the original six recovery ticks.
+
 ## In development · [Lacewing 0.0.62](release/v0.0.62.md)
 
 - Carry a single lamp to two wild cave trees. A moth crosses the dry passage when both roots can share its light.

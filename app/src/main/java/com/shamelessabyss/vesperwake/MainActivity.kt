@@ -6249,11 +6249,12 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     kit.worn.hasKit(16) && !kit.dead && !kit.riding && !kit.crouched && !kit.hooked &&
                     kit.guarding==0 && kit.castWord==0 && !p.exhausted && p.progress<=0 &&
                     p.road?.duel==false && p.guideMode==Tile.AIR && !groveHand
-                val slash=Silkcut.stance(point,kit,p.leviathan,
-                    fieldArmed && canAnimateField && sceneMatchesRaster && !groveHand &&
+                val bladeReady=fieldArmed && canAnimateField && sceneMatchesRaster && !groveHand &&
                     !p.exhausted && p.grounded && p.progress<=0 && p.guideMode==Tile.AIR &&
-                    p.road?.expedition==true && !p.road.duel)
-                val strike=AnvilStroke.stance(slash,maul && p.grounded && p.x==p.x0,p.leviathan,p.maulHit)
+                    p.road?.expedition==true && !p.road.duel
+                val slash=Silkcut.stance(point,kit,p.leviathan,bladeReady)
+                val cut=Crosscut.stance(slash,kit,p.leviathan,bladeReady)
+                val strike=AnvilStroke.stance(cut,maul && p.grounded && p.x==p.x0,p.leviathan,p.maulHit)
                 // The firing vector is sealed by the actual command. Never
                 // steer a released bow with the next thumb sample.
                 val release=if(fieldArmed && canAnimateField && sceneMatchesRaster &&
@@ -6295,7 +6296,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     pose.spell -> SpellSpindle.facing(kit?.castWord ?: 0,p.spindle,playerFacesLeft)
                     pose.maul -> p.maulHit?.left ?: playerFacesLeft
                     pose.highline -> Highline.left(kit,p.x,playerFacesLeft)
-                    pose.shorthaft || pose.silk -> (kit?.castX ?: 0)<0
+                    pose.shorthaft || pose.silk || pose.crosscut -> (kit?.castX ?: 0)<0
                     pose.spear && sceneMatchesRaster && p.spearHit!=null -> p.spearHit.facing(p.x,playerFacesLeft)
                     else -> pose.facesLeft(playerFacesLeft,p.leviathan)
                 }
@@ -6324,6 +6325,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                         p.leviathan?.takeIf {
                             (p.grounded || pose.airborne) && !kit.riding && !kit.hooked && kit.guarding==0 && it.evadeDirection==0
                         }?.recovery ?: 0,if(bow!=null)p.fletching else null,bow)
+                if(holding && pose.crosscut && !weatherMotionReduced)
+                    CrosscutGlint.draw(vkFgBatch,pose,kit?.castX ?: 0,sx,sy,u,faceLeft)
                 if(pose.shorthaft && !weatherMotionReduced)
                     Shorthaft.sparks(vkFgBatch,pose,sx,sy,u,faceLeft)
                 if(pose.wading && !weatherMotionReduced)

@@ -67,9 +67,12 @@ impl LeviathanSession {
     }
 
     pub(super) fn patrol_footing(&self, terrain: &WorldTerrainQuery<'_>) -> bool {
+        self.patrol_origin.is_some() && self.dry_footing(terrain)
+    }
+
+    pub(super) fn dry_footing(&self, terrain: &WorldTerrainQuery<'_>) -> bool {
         let w = terrain.0;
-        self.patrol_origin.is_some()
-            && self.player_combat.locomotion == CombatLocomotion::Ground
+        self.player_combat.locomotion == CombatLocomotion::Ground
             && w.is_grounded()
             && !w.wading_at_feet()
             && !w.wild.action.riding
