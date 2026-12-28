@@ -123,6 +123,8 @@ if [[ $mode == bloom || $mode == rot ]]; then
   step reopen "nightReopen-$mode" NIGHT_ROUTE_PASS
   if [[ $mode == bloom ]]; then
     [[ $(grep -Fc 'FIELDNOTES_PASS worn=15 lesson=Snare steps=1,2,3 captions=3 closed=1 paused=1 gear=unchanged stock=unchanged' reopen.log) == 1 ]]
+    grep -Eq 'BRIDLE_DRAW_PASS tick=[0-9]+ slot=(278|279|280|281) dismount=1 stock=unchanged' reopen.log
+    grep -Fq 'BRIDLE_JNI_PASS seed=142 arena=98,7 stone=4,1,0 moss=3 warnings=3 counters=3 gate=3 poses=16 speed=155,110 jumps=35,29 dismount=1 cold=1' reopen.log
   fi
   if wait "$recorder" && adb pull /sdcard/ascension.mp4 recording.tmp &&
       grep -aq moov recording.tmp && grep -aq mdat recording.tmp; then

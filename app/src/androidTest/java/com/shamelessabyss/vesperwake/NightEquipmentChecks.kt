@@ -510,6 +510,7 @@ internal object NightEquipmentChecks {
         ForgeQuoteChecks.verify()
         StormglassChecks.verify()
         VelvetdeepChecks.verify()
+        BridleChecks.verify()
         check(kitListings(page(26),"",4).size==10)
         check(kitListings(page(27),"Reed Regent",5).single().id==27)
         val old=page(1,3,6,7,22,9,10,24,21)

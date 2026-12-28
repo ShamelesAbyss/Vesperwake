@@ -1,5 +1,10 @@
 # Changelog
 
+## In development · [Bridle 0.0.85](release/v0.0.85.md)
+
+- The Crown stag and its rider now share a measured canter, jump and landing. The earned mount keeps its last facing at rest.
+- The Hero rises in the stirrups. Equipment, lamp and reins stay attached as the rider moves.
+
 ## In development · [Velvetdeep 0.0.84](release/v0.0.84.md)
 
 - A lit old crown can shelter a six-step natural cave floor. Stand under it for faster spell recovery or prune for moss and light.

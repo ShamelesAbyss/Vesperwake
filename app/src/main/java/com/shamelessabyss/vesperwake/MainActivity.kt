@@ -5980,6 +5980,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         var velvetDrawn=false
         var shownCommit:BuildCommitNotice?=null
         var heroSlot=-2
+        var mountedDrawn=false
         var chainDrawn=false
         var castDrawn=false
         val playerX=p.x0+(p.x-p.x0)*t; val playerY=p.y0+(p.y-p.y0)*t
@@ -6444,9 +6445,22 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     canAnimateField && sceneMatchesRaster,Tallow.quiet(controls) && work==null &&
                         !groveHand && p.progress<=0 && !p.exhausted && mode==Tile.AIR &&
                         release==null && tide==null && p.guideMode==Tile.AIR,System.nanoTime()) else -1
-                val pose=if(wickStep>=0)TrailPose.entries[TrailPose.LASTWICK_0.ordinal+wickStep]
+                val onFoot=if(wickStep>=0)TrailPose.entries[TrailPose.LASTWICK_0.ordinal+wickStep]
                     else harvest?.pose(p.clockTicks) ?: tide ?: Arcfall.stride(slip,p.x-p.x0,if(bow!=null)p.fletching?.left else null)
+                val sx=mx+(playerX-cx).toFloat()*u
+                val center=my+(playerY-cy).toFloat()*u
+                val mounted=sceneMatchesRaster && kit!=null && kit.riding && !kit.dead &&
+                    !kit.hooked && !p.exhausted && p.road?.expedition==true && wickStep<0
+                val hoof=if(mounted)Bridle.hoof(center,originY,u,p.y-p.top,p.grounded && p.floorContact) else center
+                val saddle=if(mounted)Bridle.frame(p.grounded,p.x-p.x0,p.y-p.y0,p.gaitPhase,
+                    t.toDouble(),p.clockTicks,flight,p.landingAge,canAnimateField) else -1
+                if(mounted)mountedDrawn=BridleArt.draw(vkFgBatch,sx,hoof,u,playerFacesLeft,saddle)
+                // A paid tool or strike keeps its hand and direction on
+                // the very first frame. Ordinary travel takes the reins.
+                val pose=if(mountedDrawn && onFoot==TrailPose.NORMAL && work==null &&
+                    p.progress<=0 && !groveHand && kit?.guarding==0)Bridle.pose(saddle) else onFoot
                 val faceLeft=when {
+                    pose.bridle -> playerFacesLeft
                     pose.slip -> p.leviathan?.evadeDirection== -1
                     pose.lastwick -> playerFacesLeft
                     pose.shear && harvest!=null -> harvest.left
@@ -6470,11 +6484,10 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 val sFrame=SurveyorAnimation.frame(
                     p.clockTicks,p.x!=p.x0,!p.grounded,p.progress>0 && mode==Tile.AIR,
                     canAnimateField,flight,p.landingAge)
-                val sx=mx+(playerX-cx).toFloat()*u
-                val center=my+(playerY-cy).toFloat()*u
                 // The body clears the lip before it moves across it. Keep
                 // camera interpolation, never interpolate boots through rock.
-                val sy=if(p.grounded && p.floorContact && (p.y==p.y0 || pose.highstep) && kit?.riding!=true && p.road?.expedition==true)
+                val sy=if(mountedDrawn)Bridle.riderY(hoof,u,saddle)
+                    else if(p.grounded && p.floorContact && (p.y==p.y0 || pose.highstep) && kit?.riding!=true && p.road?.expedition==true)
                     TrailPose.plantedY(center,originY,u,p.y-p.top,sFrame) else center
                 if(spear && canAnimateField && sceneMatchesRaster && p.spearHit!=null)
                     p.spearHit.mark(vkFgBatch,mx,my,cx,cy,u,p.leviathan?.recovery ?: 0)
@@ -6529,7 +6542,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 if(!pose.lastwick && !drawnTool && work?.axe==true) {
                     WorkToolArt.hatchet(vkFgBatch,sx+(if(faceLeft)-1f else 1f)*(11.5f+pose.handX)*u/32f,
                         sy+(.5f+pose.handY)*u/32f,u,faceLeft,work.upgraded)
-                } else if(!pose.lastwick && !pose.shear && !pose.slip && !pose.swimming && !drawnTool && !groveAxe && !holding && !pose.rope && !pose.combat && !pose.lowstep && !pose.tidehand &&
+                } else if(!pose.lastwick && !pose.shear && !pose.slip && !pose.swimming && !pose.bridle && !drawnTool && !groveAxe && !holding && !pose.rope && !pose.combat && !pose.lowstep && !pose.tidehand &&
                     p.guideMode==Tile.AIR && vkFgBatch.canFitScene(1)) Lanternfen.pick(vkFgBatch,
                     sx+u*(if(faceLeft)-pose.handX else pose.handX)/32f,
                     sy+u*(if(pose.alive)pose.handY else pose.chest)/32f,u,faceLeft,
@@ -6869,7 +6882,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 val latestCast=if(p.leviathan!=null && p.road?.duel==true && (castDrawn || vkFgBatch.canFitScene(172))) p.road.scenery else null
                 if(BuildConfig.NIGHTFALL && p.road!=null)
                     aureliaField(vkFgBatch,p.road,resolvedControls(),mx+(playerX-cx).toFloat()*u,
-                        my+(playerY-cy).toFloat()*u,u,playerX,playerY,p.clockTicks,controls.mineRequested,chainDrawn,castDrawn,p.grounded)
+                        my+(playerY-cy).toFloat()*u,u,playerX,playerY,p.clockTicks,controls.mineRequested,chainDrawn,castDrawn,p.grounded,mountedDrawn)
                 if(BuildConfig.NIGHTFALL && p.road?.duel==true) {
                     huntFeedback.draw(vkFgBatch,gAtlas,p.road,mx+(playerX-cx).toFloat()*u,
                         my+(playerY-cy).toFloat()*u,u,playerX,playerY)

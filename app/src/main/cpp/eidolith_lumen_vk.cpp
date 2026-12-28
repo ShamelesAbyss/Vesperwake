@@ -23,6 +23,7 @@ extern "C" const uint8_t vesper_body_page[], vesper_body_end[];
 
 #include "eidolith_arsenal.hpp"
 #include "eidolith_velvetdeep.hpp"
+#include "eidolith_bridle.hpp"
 #include "eidolith_lumen_budget.hpp"
 #include "eidolith_lumen_present.hpp"
 #include "eidolith_display_intervals.hpp"
@@ -1202,6 +1203,7 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
                 std::memcpy(dest+row*foundry::width*4,src.rgba.data()+row*512*4,512*4);
             arsenal::upload<foundry::width,foundry::height>(dest);
             velvetdeep::upload<foundry::width,foundry::height>(dest);
+            bridle::upload<foundry::width,foundry::height>(dest);
             uLongf decoded=size_bytes-header;
             if (uintptr_t(vesper_body_end)-uintptr_t(vesper_body_page)!=foundry::bytes ||
                 uncompress(dest+header,&decoded,vesper_body_page,foundry::bytes)!=Z_OK ||

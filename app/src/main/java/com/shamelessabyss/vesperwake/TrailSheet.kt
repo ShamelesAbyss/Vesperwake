@@ -413,7 +413,29 @@ internal enum class TrailPose(
     SWIM_8 (274, 5, 9, 5,  3,12,29,40, 2,12, ArcCut(11,35,19,37,  1, 15,33, 7,24)),
     SWIM_9 (275, 4, 8, 4,  5,13,33,42, 3,11, ArcCut(11,36,20,37, -3, 14,32, 6,26)),
     SWIM_10(276, 2, 5, 3,  9,16,39,43, 3,13, ArcCut(14,35,22,36, -2, 11,31, 8,23)),
-    SWIM_11(277, 1, 3, 2, 11,20,40,42, 2,16, ArcCut(16,33,24,34,  0,  6,28,10,22));
+    SWIM_11(277, 1, 3, 2, 11,20,40,42, 2,16, ArcCut(16,33,24,34,  0,  6,28,10,22)),
+
+    // The Crown stag moves through a fixed rein hand and stirrup.
+    // Rise off the cantle, then let the knees take the landing.
+    BRIDLE_0 (278, 0, 0, 0, 15,20,37,40, 3,28, ArcCut(18,30,23,32,-2,-1,25,24,20)),
+    BRIDLE_1 (279, 0,-1,-1, 15,20,36,40, 3,27, ArcCut(18,29,23,31,-2,-1,24,23,20)),
+    BRIDLE_2 (280,-1,-1,-1, 14,20,36,40, 2,27, ArcCut(17,29,23,31,-2,-1,24,21,19)),
+    BRIDLE_3 (281,-1, 0, 0, 14,20,37,40, 2,28, ArcCut(17,30,24,32,-2,-1,25,22,19)),
+    BRIDLE_4 (282, 1, 1, 1, 14,20,38,40, 3,29, ArcCut(17,31,25,33,-2,-1,26,20,21)),
+    BRIDLE_5 (283, 2, 0, 0, 14,20,37,40, 2,28, ArcCut(17,30,25,32,-2,-1,25,18,22)),
+    BRIDLE_6 (284, 2,-1,-1, 13,20,36,40, 2,27, ArcCut(16,29,24,31,-2,-1,24,16,22)),
+    BRIDLE_7 (285, 1,-2,-2, 12,20,35,40, 1,26, ArcCut(15,28,23,30,-2,-1,23,15,21)),
+    BRIDLE_8 (286, 0,-1,-1, 12,20,36,40, 1,27, ArcCut(15,28,23,30,-2,-1,24,17,20)),
+    BRIDLE_9 (287, 0, 0, 0, 13,20,37,40, 2,28, ArcCut(16,29,24,31,-2,-1,25,19,20)),
+    BRIDLE_10(288, 1, 1, 0, 14,20,38,40, 2,29, ArcCut(17,30,25,32,-2,-1,26,21,21)),
+    BRIDLE_11(289, 2, 2, 1, 15,20,38,40, 3,29, ArcCut(18,31,25,33,-2,-1,26,19,22)),
+    BRIDLE_12(290, 3,-1,-2, 11,20,35,40, 1,26, ArcCut(14,28,24,30,-2,-1,23,14,22)),
+    BRIDLE_13(291, 2,-2,-2, 12,20,34,40, 2,25, ArcCut(15,28,23,30,-2,-1,22,12,21)),
+    BRIDLE_14(292,-1, 0, 0, 16,20,37,40, 3,28, ArcCut(19,30,25,32,-2,-1,25,11,19)),
+    BRIDLE_15(293, 3, 3, 2, 16,20,39,40, 3,30, ArcCut(19,32,26,34,-2,-1,27,16,22));
+
+    val bridle get()=slot in 278..293
+    val rideStep get()=if(bridle)slot-278 else -1
 
     val swimming get()=slot in 266..277
     val swimStep get()=if(swimming)slot-266 else -1
@@ -615,6 +637,7 @@ internal object TrailSheet {
     // on a fresh row so that every old row prefix stays byte identical.
     private fun cell(pose:TrailPose)=if(pose.slot<94)pose.slot else pose.slot+2
     fun left(pose:TrailPose)=when {
+        pose.bridle -> 434+pose.rideStep*36
         pose.swimming -> 2+pose.swimStep*36
         pose.snare -> 1406+pose.snareStep*36
         pose.highstep -> 1118+pose.highStep*36
@@ -637,7 +660,7 @@ internal object TrailSheet {
         else -> PrismaAtlas.SURVEYOR_WIDTH+2+(cell(pose)/6)*72+(pose.slot%2)*36
     }
     fun top(pose:TrailPose)=2+when {
-        pose.swimming -> 364
+        pose.swimming || pose.bridle -> 364
         pose.lastwick || pose.shear || pose.slip || pose.highstep || pose.snare -> 312
         pose.slot in 216..219 -> 104
         pose==TrailPose.TALLOW_4 -> 156
@@ -711,7 +734,7 @@ internal object TrailSheet {
             }
         }
         val y=p.chest
-        if(p.combat || p.alive || p.working || p.highline || p.lowstep || p.tidehand || p.lastwick || p.shear || p.slip) {
+        if(p.combat || p.alive || p.bridle || p.working || p.highline || p.lowstep || p.tidehand || p.lastwick || p.shear || p.slip) {
             // Draw through the joints. The scarf, knee and shin move
             // independently. Ground contacts end on the original row 45.
             fun stroke(ax:Int,ay:Int,bx:Int,by:Int,art:Array<String>) {
@@ -730,6 +753,38 @@ internal object TrailSheet {
                 fun sleeve(ax:Int,ay:Int,bx:Int,by:Int) {
                     if(kotlin.math.abs(bx-ax)>=kotlin.math.abs(by-ay))stroke(ax,ay,bx,by,lining)
                     else limb(ax,ay,bx,by,"#hccl#")
+                }
+                if(p.bridle) {
+                    // The far boot hooks the belly. The near foot stays on
+                    // the same iron while the rider rises in the stirrups.
+                    limb(13,27+y,arc.rearX,arc.rearY,"#hhhch#")
+                    limb(arc.rearX,arc.rearY,p.heel,p.heelY-1,"#ddbd#")
+                    stamp(p.heel-3,p.heelY-4,kick)
+                    stamp(arc.rearX-3,arc.rearY-2,rearKnee)
+                    stamp(6,22+y,skirt)
+                    sleeve(12,19+y,8,p.lampY-4)
+                    sleeve(8,p.lampY-4,p.lampX+3,p.lampY-1)
+                    limb(16+p.headX,15+p.headY,16,20+y,"#dhccld#")
+                    patch(8,17,17,7,8,17+y)
+                    patch(10,24,14,4,10,24+y)
+                    // A double fold above the knee keeps the coat solid
+                    // over the seat even on the high suspension frames.
+                    stroke(14,27+y,arc.leadX,arc.leadY,lining)
+                    limb(arc.leadX,arc.leadY,p.toe,p.toeY-2,"#ddbbd#")
+                    stamp(p.toe-3,p.toeY-4,stirrup)
+                    stamp(arc.leadX-3,arc.leadY-2,leadKnee)
+                    sleeve(13,18+y,8,(arc.scarfY+17+y)/2)
+                    sleeve(8,(arc.scarfY+17+y)/2,4,arc.scarfY)
+                    stamp(0,arc.scarfY-2,if(p.rideStep<4)stepTwist else streamer)
+                    sleeve(18,20+y,arc.elbowX,arc.elbowY)
+                    sleeve(arc.elbowX,arc.elbowY,25,23)
+                    stamp(arc.elbowX-3,arc.elbowY-2,stepCuff)
+                    stamp(22,21,gauntlet)
+                    patch(8,3,18,14,8+p.headX,3+p.headY)
+                    patch(8,17,4,3,8+p.headX,17+p.headY)
+                    stamp(p.lampX,p.lampY-3,wrist)
+                    patch(3,29,6,9,p.lampX,p.lampY)
+                    return
                 }
                 if(p.swimming) {
                     val dive=p.swimStep>=6
@@ -1323,6 +1378,14 @@ internal object TrailSheet {
     private val litPane=arrayOf(".mssm.",".mswm.",".mssm.")
     // Water pulls the toe into line with the calf, then the sole
     // turns broadside to drive the next stroke.
+    private val stirrup=arrayOf(
+        "#bdddg#..",
+        "#ddbrgg#.",
+        "#ddbbbbd#",
+        "#ddddddd#",
+        ".#ggggg#.",
+        "..#####.."
+    )
     private val kick=arrayOf(
         ".#ddbd#.",
         ".#bggb#.",

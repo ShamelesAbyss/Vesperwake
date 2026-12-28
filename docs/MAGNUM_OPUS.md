@@ -1,5 +1,11 @@
 # Magnum Opus · field journal
 
+## 28 December · A foot in the iron
+
+[Bridle](../release/v0.0.85.md) pairs sixteen new Hero poses with a sixteen-frame Crown stag. The old mount alternated two leg positions from stick input, even when blocked. The new one uses the same distance signal as the Hero. Keeping the toes on one stirrup and the hand at the same rein point made room for the elbow to absorb the landing. [Fitted sheet](horizon/bridle.png).
+
+The desktop route earned the Marsh Seal after three Regent counters. It cleared two real shelves and remounted after a cold reopen. The equipment check kept 704 packed combinations clear of the grip. Stormglass completed all 116 Android build tasks. The Velvetdeep branch merged the Heelstrike source with an identical tree. The production update check from Lacewing remains separate from these development branches.
+
 ## 28 December · A shelter you can spend
 
 [Velvetdeep](../release/v0.0.84.md) started with a problem in the [Whalefall room](horizon/velvetdeep.png). The old lamp linked two crowns, and the new growth would hide the moth between them. The tree now yields its space only after the new art fits and the relay passes in front. Both atlas modes matched the old moth cuts through 240 phases in both directions. The bright spores follow actual focus recovery. Breaking contact halfway across the charge on a clock wrap delayed the fourth cast by exactly ten ticks.

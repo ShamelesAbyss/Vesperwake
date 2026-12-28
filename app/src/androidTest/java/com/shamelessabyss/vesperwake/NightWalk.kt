@@ -1080,6 +1080,28 @@ internal class NightWalk(
         test.runOnMainSync { field.setTag(R.id.vesper_prisma_proof, drawn) }
     }
 
+    private fun rideAfterReturn() {
+        val before=checkNotNull(drawn.get())
+        check(before.heroSlot !in 278..293)
+        tap("Mount")
+        until("saddle after claiming the Regent",12000) {
+            val p=drawn.get()
+            p!=null && p.tick>before.tick && p.grounded && p.heroSlot in 278..281
+        }
+        val mounted=checkNotNull(drawn.get())
+        shot("bridle")
+        tap("Mount")
+        until("both boots back on the floor",12000) {
+            val p=drawn.get()
+            p!=null && p.tick>mounted.tick && p.grounded && p.heroSlot in 0..277
+        }
+        val after=checkNotNull(drawn.get())
+        check(after.moss==before.moss && after.earth==before.earth &&
+            after.stone==before.stone && after.lumen==before.lumen)
+        log("BRIDLE_DRAW_PASS tick="+mounted.tick+" slot="+mounted.heroSlot+" dismount=1 stock=unchanged")
+        validateSlot()
+    }
+
     private fun play(reopened: Boolean) {
         startTrace()
         try {
@@ -1091,7 +1113,11 @@ internal class NightWalk(
             until("normal gameplay") { (drawn.get()?.tick ?: 0) >= tick + 2 }
             check(NightfallEnding.read(drawn.get()?.wildlife) == ending)
             saveAndRead()
-            if (reopened && !rot) fieldCombat()
+            if (reopened && !rot) {
+                fieldCombat()
+                rideAfterReturn()
+                log(BridleJourney.verify(test))
+            }
             log("complete ending=$ending reopened=$reopened")
         } catch (t: Throwable) {
             log("failed $command $t cause=${t.cause}")
