@@ -13,6 +13,7 @@ def part(start, end):
 
 Path(sys.argv[1]).write_text(r"""
 #include <cassert>
+#include <cstring>
 #include <vector>
 #include <limits>
 #include <string>
@@ -35,8 +36,8 @@ using namespace eidolith::lumen;
 struct Host {
     int atlas_gpu_w=strata::width,atlas_gpu_h=strata::height;
     struct Texture { bool resident=false; int w=0,h=0; } scene_tex, surveyor_tex;
-    mutable foundry::Playback foundry_clock{};
-""" + part("    struct PendingFrame {", "    mutable std::mutex") +
+""" + part("    mutable foundry::Playback foundry_clock", "#ifdef VESPER_RIVER_OWNERS") +
+    part("    struct PendingFrame {", "    mutable std::mutex") +
     part("    uint32_t buildQuadInstances(", "    void workerRenderFrame(") + r"""
 };
 int main(){
@@ -112,6 +113,37 @@ int main(){
             budget,peak,kMaxInstances,kMaxInstances*sizeof(QuadInstance),t(50),t(95),t(99),t(100));
     }
     std::vector<QuadInstance> out(kMaxInstances);
+    // Keep both planes saturated. Compare each deferred part byte for
+    // byte with the same linked tree behind the fog. The same renderer
+    // then serves a dark frame, so stale wings would also fail this test.
+    {
+        f.view_w=988; f.view_h=870;
+        f.tile_pitch_px=36.f;
+        const unsigned last=kTotalOverlayQuadBudget-1;
+        f.fg_quads[last-2].x0=333;
+        auto& mark=f.fg_quads[last-1];
+        const unsigned flag=(sporelight::lit|sporelight::relay|1)<<16;
+        auto& root=f.bg_quads[4];
+        root=QuadInstance{382,460,36,49,2,15,3,-1,float(flag|474),0,0,0,0,0,0,1,kTreeCommand};
+        for(bool linked:{true,false}) {
+            if(!linked)root.tr-=float(sporelight::relay<<16);
+            QuadInstance original[kTreeBudget]{};
+            const auto cuts=drawTree(root,original,kTreeBudget,988,870);
+            assert(cuts>=14);
+            VistaLedger wall{},light{};
+            mark.flags=0;
+            const auto a=renderer.buildQuadInstances(out.data(),f,kVistaBudget,&wall);
+            assert(wall.trees==cuts && wall.foreground==kTotalOverlayQuadBudget && out[a-1].x0==12345);
+            mark.flags=kTreeCommand;
+            const auto b=renderer.buildQuadInstances(out.data(),f,kVistaBudget,&light);
+            const unsigned count=linked?14u:0u;
+            assert(a==b+1 && light.trees+count==cuts && light.foreground==last+count);
+            assert(out[b-1].x0==12345 && out[b-2-count].x0==333);
+            assert(!std::memcmp(out.data()+b-1-count,original+cuts-count,count*sizeof(QuadInstance)));
+            assert(!renderer.wingLight.count && light.instances==b);
+        }
+        std::puts("WING_PLANES_PASS full cave, fog, moth, Hero, dark frame");
+    }
     // One ordinary tile per visible cell. Compare shared cuts against
     // independent per-tile projection, including both clipping boundaries.
     Host::PendingFrame pan;
