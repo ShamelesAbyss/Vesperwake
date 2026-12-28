@@ -75,7 +75,7 @@ internal fun RootsPanel.outfit(b:LumenQuadBatch,x:Float,y:Float,u:Float,left:Boo
     if(useArt) ArsenalArt.draw(b,this,x,y+(bob+grip)*scale,scale,left,wild,animate,
         if(pose==TrailPose.NORMAL || pose.alive || pose.spear || pose==TrailPose.LUNGE || pose==TrailPose.COIL) fieldRecovery else 0,pose.handX,
         // The horizontal Reed shaft sits three pixels above its pivot.
-        if(worn.hasKit(1) && (pose==TrailPose.FLECHE || pose==TrailPose.EXTEND))3 else 0)
+        if(worn.hasKit(1) && (pose==TrailPose.FLECHE || pose==TrailPose.EXTEND))3 else 0,pose.buckler)
     return holding
 }
 
@@ -166,7 +166,7 @@ internal inline fun kitBlocks(worn:Int,busy:Boolean,foundry:Boolean=false,
         return false
     }
     if(worn.hasKit(6) && !foundry){
-        val shield=if(pose.guard)7 else -17
+        val shield=if(pose.buckler)8+pose.handX else if(pose.guard)7 else -17
         block(shield,-4,12,16,ink)
         block(shield+1,-3,10,12,brass)
         block(shield+3,0,6,6,ash)

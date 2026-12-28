@@ -3,11 +3,12 @@ package com.shamelessabyss.vesperwake
 
 import com.shamelessabyss.vesperwake.core.PrismaAtlas
 
-/** Baked jump joints. The field greaves and the coat share the knees,
+/** Baked joints. The field greaves and the coat share the knees,
  * even when a boot folds a full shank length behind the thigh. */
 internal class ArcCut(
     val rearX:Int,val rearY:Int,val leadX:Int,val leadY:Int,
-    val handX:Int,val handY:Int,val elbowY:Int,val scarfY:Int
+    val handX:Int,val handY:Int,val elbowY:Int,val scarfY:Int,
+    val elbowX:Int=21
 )
 
 /** Attachment points on a right-facing 32 × 48 Hero. Offsets are from the
@@ -131,7 +132,25 @@ internal enum class TrailPose(
     AIR_REACH(90, 1,2,1, 8,25,41,43, 0,18, ArcCut(12,35,23,35, -1,1,26,10)),
     LAND_TOUCH(91, 1,2,2, 8,25,42,44, 0,21, ArcCut(12,36,22,36, -1,1,27,12)),
     LAND_SINK(92, 4,5,6, 7,24,44,44, 1,30, ArcCut(12,40,26,38, 0,3,32,17)),
-    LAND_RISE(93, 2,3,3, 9,23,44,44, 3,32, ArcCut(13,37,24,36, -1,1,28,24));
+    LAND_RISE(93, 2,3,3, 9,23,44,44, 3,32, ArcCut(13,37,24,36, -1,1,28,24)),
+
+    // Set the forward foot and lower the hips. Impact drives the rim
+    // into the tucked elbow before the planted leg throws it back up.
+    GUARD_RAISE(94, 0,1,1, 10,23,44,42, 3,30, ArcCut(13,36,24,34, -3,0,28,26,18)),
+    GUARD_PLANT(95, 1,3,3, 7,25,43,44, 1,32, ArcCut(12,38,26,37, -1,-1,28,23,19)),
+    GUARD_BRACE(96, 2,4,4, 5,25,44,44, 0,30, ArcCut(10,39,26,38, 0,-1,28,21,20)),
+    PARRY_CONTACT(97, -3,3,5, 5,25,44,43, 0,24, ArcCut(9,40,23,36, -4,0,30,14,16)),
+    PARRY_SWEEP(98, -1,-2,-1, 6,25,42,44, 1,29, ArcCut(13,36,26,35, 0,-2,20,17,22)),
+    PARRY_RECOVER(99, 1,1,2, 8,24,44,44, 2,32, ArcCut(12,37,25,36, -1,-1,26,25,21)),
+
+    // The head snaps away first. The lamp swings past on its own arc
+    // as the heel catches, the chest folds, and the gait opens again.
+    HURT_FLINCH(100, -4,-2,-1, 9,22,44,42, 5,29, ArcCut(12,35,20,33, -2,-2,24,24,20)),
+    HURT_STAGGER(101, -6,0,1, 5,20,44,37, 3,32, ArcCut(10,36,23,31, -5,-1,26,21,16)),
+    HURT_CATCH(102, -2,4,5, 5,22,44,40, 0,27, ArcCut(10,40,25,34, -4,0,30,13,17)),
+    HURT_RECOIL(103, 4,7,7, 6,24,44,44, 0,22, ArcCut(13,41,26,39, 0,0,32,16,21)),
+    HURT_REGAIN(104, 2,3,4, 8,24,43,44, 1,28, ArcCut(13,39,26,38, -1,0,30,20,20)),
+    HURT_SETTLE(105, 0,1,1, 10,22,44,44, 3,31, ArcCut(13,37,23,36, 0,0,26,25,22));
 
     val archery get()=slot in 66..83
     val recoil get()=if(archery)(slot-66)%6 else -1
@@ -141,9 +160,11 @@ internal enum class TrailPose(
     val toolStep get()=if(slot in 54..59)slot-54 else -1
     val rope get()=slot in 3..5
     val spear get()=slot in 48..53
-    val combat get()=slot in 6..11 || spear || archery
+    val combat get()=slot in 6..11 || spear || archery || buckler || hurt
     val gait get()=slot in 18..41
-    val arcfall get()=arc!=null
+    val arcfall get()=slot in 84..93
+    val buckler get()=slot in 94..99
+    val hurt get()=slot in 100..105
     val landing get()=slot in 91..93
     val airborne get()=slot in 42..47 || slot in 84..90
     // Oppose the near knee with a backswing. The two suspension frames
@@ -172,7 +193,7 @@ internal enum class TrailPose(
         1 -> false
         else -> facing
     }
-    val guard get()=this==DEFLECT || this==BRACE
+    val guard get()=this==DEFLECT || this==BRACE || buckler
     // Vertical displacement of the weapon pivot, independent of the
     // shoulder. Long weapons must clear the same ground as the boots.
     val handY get()=arc?.handY ?: if(archery) (if(tilt<0)-5 else tilt*4)+when(recoil) {
@@ -273,15 +294,18 @@ internal enum class TrailPose(
 }
 
 /** Only the Vulkan upload is wider. Leave the 24 dressed cells, every gutter
- * and the CRB1 tail unchanged. Thirty-two additional columns with two-texel gutters.
+ * and the CRB1 tail unchanged. Thirty-six additional columns with two-texel gutters.
  * Bake on the existing upload path, never in the frame loop. */
 internal object TrailSheet {
-    const val WIDTH=PrismaAtlas.SURVEYOR_WIDTH+1152
+    const val WIDTH=PrismaAtlas.SURVEYOR_WIDTH+1296
     const val HEIGHT=PrismaAtlas.SURVEYOR_HEIGHT
     const val U=1f/WIDTH
     const val V=1f/HEIGHT
-    fun left(pose:TrailPose)=PrismaAtlas.SURVEYOR_WIDTH+2+(pose.slot/6)*72+(pose.slot%2)*36
-    fun top(pose:TrailPose)=2+(pose.slot%6/2)*52
+    // Arcfall ends with two empty cells. Start the next pair of columns
+    // on a fresh row so that every old row prefix stays byte identical.
+    private fun cell(pose:TrailPose)=if(pose.slot<94)pose.slot else pose.slot+2
+    fun left(pose:TrailPose)=PrismaAtlas.SURVEYOR_WIDTH+2+(cell(pose)/6)*72+(pose.slot%2)*36
+    fun top(pose:TrailPose)=2+(cell(pose)%6/2)*52
 
     fun rgba(pixels:IntArray):ByteArray {
         require(pixels.size==WIDTH*HEIGHT)
@@ -357,7 +381,13 @@ internal object TrailSheet {
                 limb(13,28+y,arc.rearX,arc.rearY,"#hhchh#")
                 limb(arc.rearX,arc.rearY,p.heel,p.heelY-1,"#ddbd#")
                 stamp(arc.rearX-3,arc.rearY-1,rearKnee)
-                stamp(p.heel-3,p.heelY-2,boot)
+                val drive=(p.buckler || p.hurt) && p.heelY<44
+                stamp(p.heel-3,p.heelY-2,if(drive)pivot else boot)
+                // A pleat whips out behind the belt on the two heaviest
+                // changes of direction, then folds back under the lamp.
+                if(p==TrailPose.PARRY_CONTACT || p==TrailPose.PARRY_SWEEP ||
+                    p==TrailPose.HURT_CATCH || p==TrailPose.HURT_RECOIL)
+                    stamp(0,25+y,flyaway)
                 val backArm=if(p.lampY<24) 19+y else 23+y
                 sleeve(12,20+y,7,backArm)
                 sleeve(7,backArm,p.lampX+3,p.lampY-1)
@@ -368,7 +398,8 @@ internal object TrailSheet {
                 limb(19,29+y,arc.leadX,arc.leadY,"#hhcccl#")
                 limb(arc.leadX,arc.leadY,p.toe,p.toeY-1,"#ddbbd#")
                 stamp(arc.leadX-3,arc.leadY-2,leadKnee)
-                stamp(p.toe-3,p.toeY-2,boot)
+                if((p.hurt || p.buckler) && p.toeY<44)stamp(p.toe-3,p.toeY-4,raisedToe)
+                else stamp(p.toe-3,p.toeY-2,boot)
                 // A loose fold turns over at the apex. The tail is
                 // attached at the collar, behind the tailored braid.
                 val fold=(18+y+arc.scarfY)/2-2
@@ -377,8 +408,8 @@ internal object TrailSheet {
                 stamp(0,arc.scarfY-1,ribbon)
                 patch(8,3,18,14,8+p.headX,3+p.headY)
                 patch(8,17,4,3,8+p.headX,17+p.headY)
-                sleeve(19,21+y,21,arc.elbowY)
-                sleeve(21,arc.elbowY,27+p.handX,24+p.handY)
+                sleeve(19,21+y,arc.elbowX,arc.elbowY)
+                sleeve(arc.elbowX,arc.elbowY,27+p.handX,24+p.handY)
                 stamp(25+p.handX,22+p.handY,knuckle)
                 stamp(p.lampX,p.lampY-3,wrist)
                 patch(3,29,6,9,p.lampX,p.lampY)
@@ -692,6 +723,29 @@ internal object TrailSheet {
         "....#gggrd#",
         "....#bbdd#",
         "....#ddd#"
+    )
+    private val flyaway=arrayOf(
+        "........#####",
+        "##....##lllc#",
+        "#l####llccch#",
+        ".#llllcchhh#",
+        "..##chhh###",
+        ".#lc####",
+        ".###"
+    )
+    private val raisedToe=arrayOf(
+        "......###",
+        "..##.#gr##",
+        ".#db#bbgr#",
+        "#dbbbbgr#",
+        "#rgggr##",
+        ".#####"
+    )
+    private val pivot=arrayOf(
+        "##dbdd#",
+        "#rgbbbd##",
+        ".##rggggr#",
+        "...#######"
     )
     private val boot=arrayOf(
         ".#dbdd#",

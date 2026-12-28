@@ -24,7 +24,7 @@ internal object LongpointJourney {
             for (trial in Miss.entries) road.miss(spear, trial)
             road.priority(spear)
             return "LONGPOINT_JNI_PASS seed=142 counter=65,0 hits=1 patrol=2,1 recovery=10 " +
-                "replay=0 misses=${Miss.entries.size} priority=1 reopen=1"
+                "replay=0 misses=${Miss.entries.size} priority=1 reopen=1 " + BucklerJourney.verify(rt,spear)
         } finally {
             runner.runOnMainSync { rt.close() }
         }

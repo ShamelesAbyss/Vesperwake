@@ -76,14 +76,18 @@ internal object ArsenalArt {
     }
 
     fun draw(b:LumenQuadBatch,s:RootsPanel,x:Float,y:Float,scale:Float,left:Boolean,
-             wild:IntArray?,animate:Boolean,fieldRecovery:Int=0,handX:Int=0,weaponDrop:Int=0) {
+             wild:IntArray?,animate:Boolean,fieldRecovery:Int=0,handX:Int=0,weaponDrop:Int=0,shieldFollow:Boolean=false) {
+        val weapon=hand(s.worn)
+        val raised=s.guarding in 1..24
+        var front=-1
         if(s.worn.hasKit(6)) {
             val shield=ArsenalFrames.pose6
-            val raised=s.guarding in 1..24
             val pose=if(animate && raised) shield.frame(24-s.guarding,7) else shield.first
-            place(b,x,y,scale,left,pose,if(raised) 24 else 0)
+            // Carry a braced shield outside the shaft. Keep the stowed one behind it.
+            if(raised && shieldFollow && weapon!=null) front=pose
+            else place(b,x,y,scale,left,pose,if(raised && shieldFollow) 26+handX else if(raised) 24 else 0)
         }
-        val weapon=hand(s.worn) ?: return
+        if(weapon==null)return
         var pose=weapon.first
         if(animate && fieldRecovery in 1..20 && wild!=null && wild.size==28 &&
             wild[0]==0x574c4431 && wild[14]==0) {
@@ -103,6 +107,7 @@ internal object ArsenalArt {
             }
         }
         place(b,x,y+scale*weaponDrop,scale,left,pose,handX)
+        if(front>=0)place(b,x,y,scale,left,front,26+handX)
     }
 
     private fun place(b:LumenQuadBatch,x:Float,y:Float,scale:Float,left:Boolean,pose:Int,shift:Int) {
