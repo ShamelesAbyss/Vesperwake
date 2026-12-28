@@ -14,7 +14,7 @@ internal object FieldnotesGallery {
     private const val h=TechniqueInk.H
     private const val strip=TechniqueInk.STRIP
     private const val width=strip*2+36
-    private const val height=6*(h+18)+12
+    private const val height=7*(h+18)+12
     private const val amber=0xffcb7e
     private const val mint=0x85f0d4
     private const val dusk=0x131224
@@ -70,10 +70,10 @@ internal object FieldnotesGallery {
     @JvmStatic fun main(args:Array<String>) {
         plate.fill(dusk)
         label(15,35,"VESPERWAKE    /    FIELDNOTES",0xffedca)
-        label(15,52,"HOST STUDY   /   ALL ELEVEN TECHNIQUES",mint)
+        label(15,52,"HOST STUDY   /   ALL TWELVE TECHNIQUES",mint)
         label(15,69,"SIX FITTED HEROES   /   THREE MOMENTS",amber)
         val items=(1..KIT_LAST).filter { Fieldnotes.forItem(it)!=null }
-        check(items.size==11)
+        check(items.size==12)
         var count=0
         for(look in NightLook.styles.indices) {
             val page=body(look)
@@ -90,7 +90,7 @@ internal object FieldnotesGallery {
                     cels.add(cel.contentHashCode())
                     count++
                     if(look!=j%NightLook.styles.size || active!=j%3)continue
-                    val x=12+(j+1)%2*(strip+12)
+                    val x=if(j==items.lastIndex)(width-strip)/2 else 12+(j+1)%2*(strip+12)
                     val y=6+(j+1)/2*(h+18)
                     label(x+2,y+3,note.name.uppercase(),if(j%2==0)amber else mint)
                     for(r in 0 until h)picture.copyInto(plate,(y+14+r)*width+x,r*strip,r*strip+strip)

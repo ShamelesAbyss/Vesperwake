@@ -5,12 +5,18 @@ use super::VesperWorld;
 
 const FORD: i32 = 0x464f_5231;
 
+#[cfg(test)]
+mod stormglass;
+
 impl VesperWorld {
     pub(super) fn ford_frame(&self) -> [i32; 28] {
         let mut p = [0; 28];
         if self.roots.drift.pools.empty() {
             return p;
         }
+        // A storm flash can be seen from a dry bank. It never grants a
+        // wading pose or changes the original thirteen water samples.
+        self.stormglass_frame(&mut p);
         let (x, y) = self.wading_cell();
         let level = |col, row| i32::from(self.pool_depth(col, row).unwrap_or(0));
         let toe = level(x, y);

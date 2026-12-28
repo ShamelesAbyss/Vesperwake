@@ -508,6 +508,7 @@ internal object NightEquipmentChecks {
         FieldnotesChecks.verify(page(15))
         CindercombChecks.verify()
         ForgeQuoteChecks.verify()
+        StormglassChecks.verify()
         check(kitListings(page(26),"",4).size==10)
         check(kitListings(page(27),"Reed Regent",5).single().id==27)
         val old=page(1,3,6,7,22,9,10,24,21)

@@ -39,7 +39,9 @@ internal object TechniqueInk {
             b.surveyor(0,X,Y,32f,false,p)
             if(p.archery) {
                 val arrow=when(item) { 2->3; 23->4; else->5 }
-                check(FletchingArt.draw(b,X+11.5f+p.handX,Y+.5f+p.handY,32f,false,p.recoil,item,arrow,p.tilt))
+                // The ammunition page demonstrates the basic Yew bow.
+                val bow=if(item==5)2 else item
+                check(FletchingArt.draw(b,X+11.5f+p.handX,Y+.5f+p.handY,32f,false,p.recoil,bow,arrow,p.tilt))
             } else {
                 val wild=if(thrust)IntArray(28).apply { this[0]=0x574c4431 } else null
                 kit.outfit(b,X,Y,32f,false,0,false,wild,pose=p,fieldRecovery=if(thrust)10 else 0)

@@ -10,6 +10,7 @@ mod silkcut;
 mod crosscut;
 mod slipwake;
 mod snare;
+mod stormglass;
 
 use crate::boss_engine::{
     BossActor2D, BossAttackSpec, BossPart, BossPartKind, BossRigKind, PhaseSpec,
@@ -115,6 +116,8 @@ pub struct LeviathanSession {
     crosscut: crosscut::Pair,
     blade: Option<BladeWindow>,
     backdraw: [Option<longpoint::Backdraw>; longpoint::DRAWS],
+    storm_arrows: [Option<(u32, i8)>; LEVIATHAN_FRAME_MAX_PROJS],
+    storm_flash: Option<stormglass::Flash>,
     next_cast: u64,
     focus: u8,
     hit_grace: u8,
@@ -146,6 +149,8 @@ impl LeviathanSession {
             crosscut: crosscut::Pair::default(),
             blade: None,
             backdraw: [None; longpoint::DRAWS],
+            storm_arrows: [None; LEVIATHAN_FRAME_MAX_PROJS],
+            storm_flash: None,
             next_cast: 0,
             focus: 120,
             hit_grace: 0,
@@ -409,6 +414,14 @@ impl LeviathanSession {
             if let Some(hunter) = hunter {
                 if let Some(slot) = self.backdraw.iter_mut().find(|s| s.is_none()) {
                     *slot = Some(longpoint::Backdraw { handle, hunter, direct: spec.damage });
+                }
+            } else if pkind == ProjectileKind::LightningBolt && draw.is_some() && !windlass
+                && dx != 0. && dy > 0.
+            {
+                // Only a primary, paid single shaft. Keep its direction at release
+                // even when the player turns, changes ammunition or fires again.
+                if let Some(slot) = self.storm_arrows.get_mut(handle.index as usize) {
+                    *slot = Some((handle.generation, dx.signum() as i8));
                 }
             }
             true
@@ -795,6 +808,7 @@ impl VesperWorld {
                 self.roots.watch.fighting = None;
                 s.ecosystem = EcosystemWorld2D::new(LEVIATHAN_FRAME_MAX_ECO, 16);
                 s.patrol_origin = None;
+                s.clear_stormglass();
                 s.crosscut = crosscut::Pair::default();
                 s.windups = Default::default();
                 s.recoil.fill(Recoil::default());
@@ -1060,6 +1074,9 @@ impl VesperWorld {
         let on_trail =
             self.wild.hunt.is_none() && self.bell.view.site.is_none() && !self.road.down();
         if let Some(s) = cell.get_mut() {
+            if !on_trail || self.roots.hearth.hp <= 0 {
+                s.clear_stormglass();
+            }
             if s.focus < 120 {
                 let charge = 1 + u8::from(on_trail && self.starwell_active());
                 s.focus = (s.focus + charge).min(120);
@@ -1151,6 +1168,7 @@ impl VesperWorld {
                     }
                     ProjectileEvent::HitTarget {
                         handle,
+                        kind,
                         target_id,
                         owner_id,
                         poise_damage,
@@ -1159,6 +1177,11 @@ impl VesperWorld {
                         y,
                         ..
                     } => {
+                        // Storm shafts pierce. A body hit spends the opportunity
+                        // to conduct, even if the shaft later strikes the bed.
+                        if kind == ProjectileKind::LightningBolt {
+                            s.take_storm_arrow(handle);
+                        }
                         if target_id == 1 && on_trail && s.hit_grace == 0 && guard_ticks == 0 {
                             wounded = true;
                             s.hit_grace = 90;
@@ -1188,7 +1211,14 @@ impl VesperWorld {
                         s.particles
                             .emit_impact_sparks(x, y, 10, [1.0, 0.65, 0.3, 1.0], true);
                     }
-                    ProjectileEvent::HitTerrain { x, y, .. } => {
+                    ProjectileEvent::HitTerrain {
+                        handle, kind, tile_x, tile_y, normal_y, x, y, ..
+                    } => {
+                        if kind == ProjectileKind::LightningBolt && normal_y < -0.99 {
+                            if let Some(side) = s.take_storm_arrow(handle) {
+                                s.stormglass(self, tile_x, tile_y - 1, side);
+                            }
+                        }
                         s.particles
                             .emit_impact_sparks(x, y, 5, [0.85, 0.82, 0.72, 0.85], false);
                     }

@@ -2782,6 +2782,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private var lastChannel:SpellSpindle?=null
     private var lastMaul:AnvilStroke?=null
     private var heardHeelstrike:AnvilStroke?=null
+    private val stormRing=Stormglass.Cue()
     private var spearImpact:Longpoint?=null
     private var lastShot:Fletching?=null
     private var lastWork:WorkStroke?=null
@@ -3712,8 +3713,12 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         val blight=if(wild.getOrNull(24) in 1..3 && read(100) && rootsScratch[0]==0x43524231 &&
             rootsScratch[1] in 1..2 && (wild[24]==3 || wild[24]==rootsScratch[1]) &&
             rootsScratch[3] in 1..7) rootsScratch.copyOf() else null
-        val ford=if(!riding && !hooked && !crouched && guarding==0 && wild[14]==0 &&
-            !reduceAmbientMotion && read(Fordlight.PAGE))Fordlight.read(rootsScratch) else null
+        // A dry archer may send a charge across a wet bank. Only read the
+        // wet projection once, even while the Hero is in the same pool.
+        val riverRead=wild[14]==0 && read(Fordlight.PAGE)
+        val ford=if(riverRead && !riding && !hooked && !crouched && guarding==0 &&
+            !reduceAmbientMotion)Fordlight.read(rootsScratch) else null
+        val storm=if(riverRead)Stormglass.read(rootsScratch) else null
         val trees=groveWindow.read(sid,left,cols,groveKey) { id,out,offset ->
             if(!read(id))false else { rootsScratch.copyInto(out,offset); true }
         } ?: return null
@@ -3721,7 +3726,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             deckWindow.sample(sid,g.x,g.y,left,cols,groveKey,rootsScratch,p[2]==1,gameplayAllowed){ read(it) }
         }
         return RootsPanel(page,p,trees,if(page==2 || p[2]==1)columns(70,4) else IntArray(0),river,worn,RootsPanel.victoryMask(wild),
-            groveKey[6],groveKey[7],groveKey[8],groveKey[9],groveKey[10],groveKey[11],groveKey[12],groveKey[13],groveKey[14],groveKey[15],riding,guarding,ward,rest,hooked,anchorX,anchorY,stag,focus,shotX,shotY,shot,cord,blight,crouched,if(page==0)nearbyHint else 0,deckRows=deckRows,ford=ford,tide=tide)
+            groveKey[6],groveKey[7],groveKey[8],groveKey[9],groveKey[10],groveKey[11],groveKey[12],groveKey[13],groveKey[14],groveKey[15],riding,guarding,ward,rest,hooked,anchorX,anchorY,stag,focus,shotX,shotY,shot,cord,blight,crouched,if(page==0)nearbyHint else 0,deckRows=deckRows,ford=ford,tide=tide,storm=storm)
     }
     private var roadTarget:RoadTarget?=null
     private var roadDown:RoadTarget?=null
@@ -6331,6 +6336,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     if(BuildConfig.DEBUG && vkFgBatch.count>beforeCap)chandelierStage=cap.stage
                     cap.drawWell(vkFgBatch,mx,my,cx,cy,u,playerY,canAnimateField && !weatherMotionReduced)
                 }
+                if(sceneMatchesRaster)p.road?.scenery?.storm?.draw(vkFgBatch,mx,my,cx,cy,u,
+                    canAnimateField && !weatherMotionReduced)
                 if(sceneMatchesRaster)p.road?.comb?.draw(vkFgBatch,mx,my,cx,cy,u,canAnimateField && !weatherMotionReduced)
                 p.vault?.art?.draw(vkFgBatch,cx,cy,mx,my,u,p.clockTicks,canAnimateField && !weatherMotionReduced)
                 vkFgBatch.holdForLater(LumenQuadBatch.CURSOR_RESERVE)
@@ -6743,6 +6750,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     val watchHint=vaultHint ?: fire?.hint(fieldArmed)
                     val stance=if(fieldArmed && road?.duel==false && !road.fighting && road.roots?.dead==false)
                         when {
+                            road.scenery?.storm!=null -> "Stormglass   /   Aim broken"
                             Snare.caught(road.scenery,p.leviathan,p.grounded && p.progress<=0)!=null ->
                                 "Snare   /   Hook set"
                             p.maulHit?.heelstrike==true && p.grounded -> "Heelstrike   /   Both hunters staggered"
@@ -6914,6 +6922,11 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     chime(GlassCue.GUARD)
                     tactile()
                 }
+            }
+            if(stormRing.hear(p.road?.session ?: 0L,p.clockTicks,p.road?.scenery?.storm,
+                    liveField && fieldArmed && p.controlRevision==controlsGeneration && p.bell?.site==null)) {
+                chime(GlassCue.GUARD)
+                tactile()
             }
             if(silkRing.hear(p.road?.session ?: 0L,p.road?.scenery,p.leviathan,
                     liveField && p.controlRevision==controlsGeneration && p.bell?.site==null && fieldArmed)) {

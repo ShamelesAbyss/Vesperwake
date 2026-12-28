@@ -1,5 +1,11 @@
 # Magnum Opus · field journal
 
+## 28 December · Shooting short
+
+[Stormglass](../release/v0.0.83.md) makes the floor a useful target. The first test cut the bank at (104, 6) and fired from both sides. The heron had 40 health when it lost its warning. A shot through the body left 14 instead. The [study](horizon/stormglass.png) caught two detached tines on the surface. Both now meet the stem. The guide check also caught a repeated pose, which prompted a new low release in the [twelve-page manual](horizon/stormglass-manual.png).
+
+[Heelstrike](https://github.com/ShamelesAbyss/Vesperwake/pull/264) now waits for a visible Android opening instead of a fixed delay. The fishing route passed with two submitted bite poses and the same stock after reopening at a different size. The screen capture still shows the waiting float. Final full-display checks, signing and publication are separate gates.
+
 ## 28 December · Below the visor
 
 [Undertow](../release/v0.0.82.md) grew out of two cuts in the same pan. The narrow shaft held the Hero underwater from kick to landing. Widening it let the helmet come up, so we could test both transitions during one jump. The [stroke study](horizon/undertow.png) uses six poses in each direction of vertical travel. The old pixels stay in place and the native backlight now accepts the taller sheet.

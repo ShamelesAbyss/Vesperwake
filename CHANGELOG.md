@@ -1,5 +1,10 @@
 # Changelog
 
+## In development · [Stormglass 0.0.83](release/v0.0.83.md)
+
+- Shoot the flooded bed to interrupt one winding hunter. The light follows actual wet cells and the arrow is spent.
+- Find the twelfth illustrated technique on the iron-arrow card. The guide now contains 36 distinct steps.
+
 ## In development · [Undertow 0.0.82](release/v0.0.82.md)
 
 - Swim through a flooded shaft with six rising and six diving poses. The Hero stows weapons during the stroke and returns to the shallow-water poses at the surface.

@@ -4,7 +4,7 @@ package com.shamelessabyss.vesperwake
 internal object FieldnotesChecks {
     fun verify(kit:IntArray) {
         val before=kit.copyOf()
-        val expected=mapOf(1 to "Slipwake",2 to "Backdraw",6 to "Parry",13 to "Silkcut",
+        val expected=mapOf(1 to "Slipwake",2 to "Backdraw",5 to "Stormglass",6 to "Parry",13 to "Silkcut",
             14 to "Crosscut",15 to "Snare",16 to "Heelstrike",23 to "Frost and Return",
             26 to "Twin shot",27 to "Recurve",28 to "Needle")
         val seen=HashSet<TrailPose>()
@@ -20,7 +20,8 @@ internal object FieldnotesChecks {
             val item=rows.getValue(id)
             check(kitListings(kit,lesson.name.lowercase(),0).contains(item))
         }
-        check(seen.size==33 && captions.size==33)
+        check(seen.size==36 && captions.size==36)
+        check(kitListings(kit,"Iron Stormglass",0).single().id==5)
         check(kitListings(kit,"sNaRe",4).single().id==15)
         check(kitListings(kit,"Snare",5).isEmpty())
         check(kitListings(kit,"Heelstrike Snare",0).isEmpty())
