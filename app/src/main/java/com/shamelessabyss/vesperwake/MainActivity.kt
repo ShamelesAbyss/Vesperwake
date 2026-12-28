@@ -3803,13 +3803,22 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             rt.waterRoad(sid,Nightjar.PAGE,0,RootsPanel.QUERY,rootsScratch)==0)
             Nightjar.read(rootsScratch) else null
         val cave=sites!=null && rt.waterRoad(sid,Chandelier.PAGE,0,RootsPanel.QUERY,rootsScratch)==0
-        // All three readings come from this publication. A mined tooth
+        // All four readings come from this publication. A mined tooth
         // invalidates the forge without a second world query or draw cache.
         val chandelier=if(cave) Chandelier.read(rootsScratch) else null
         val comb=if(cave) Cindercomb.read(rootsScratch) else null
         val velvet=if(cave) Velvetdeep.read(rootsScratch) else null
-        val next=WaterRoad(roadBuffer.copyOf(),sid,wild?.copyOf(),panel,sites,ember,marks,house,bird,chandelier,comb,velvet)
-        world?.let { g -> nightSounds.observe(sid,g.clockTicks,g.x,g.y,previous?.wild,next.wild,bird,previous?.nightjar) }?.let { voice ->
+        val echo=if(cave) Echohover.read(rootsScratch) else null
+        val next=WaterRoad(roadBuffer.copyOf(),sid,wild?.copyOf(),panel,sites,ember,marks,house,bird,chandelier,comb,velvet,echo)
+        world?.let { g ->
+            nightSounds.observe(sid,g.clockTicks,g.x,g.y,previous?.wild,next.wild,bird,previous?.nightjar)
+                ?: if(previous?.session==sid && echo!=null && echo.callsAfter(previous.echo)) {
+                    val dx=echo.plug+.5-g.x
+                    val dy=echo.floor-1.6-g.y
+                    if(dx*dx+dy*dy<=64.0)NightSound.Voice(EidolithNativeRuntime.SOUND_ECHO,3,.26f,
+                        dx.toFloat(),dy.toFloat()) else null
+                } else null
+        }?.let { voice ->
             post { if(active && !menuGate.open && nativeWorldSessionId==sid && hasWindowFocus() && viewportPlaying) {
                 if(isNativeAudioActive()) onNativeSound(voice.nativeId,voice.priority,voice.gain,voice.dx,voice.dy)
                 else if(voice.id==NightSound.CALL) spatialChime(GlassCue.CREATURE,voice.dx.toDouble(),voice.dy.toDouble())
@@ -6350,6 +6359,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 if(sceneMatchesRaster)p.road?.scenery?.storm?.draw(vkFgBatch,mx,my,cx,cy,u,
                     canAnimateField && !weatherMotionReduced)
                 if(sceneMatchesRaster)p.road?.comb?.draw(vkFgBatch,mx,my,cx,cy,u,canAnimateField && !weatherMotionReduced)
+                if(sceneMatchesRaster)p.road?.echo?.draw(vkFgBatch,mx,my,cx,cy,u,canAnimateField && !weatherMotionReduced)
                 p.vault?.art?.draw(vkFgBatch,cx,cy,mx,my,u,p.clockTicks,canAnimateField && !weatherMotionReduced)
                 vkFgBatch.holdForLater(LumenQuadBatch.CURSOR_RESERVE)
                 // Binding 1 keeps the same 32 × 48 character and feet anchor.

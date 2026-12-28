@@ -1,5 +1,9 @@
 # Magnum Opus · field journal
 
+## 28 December · What the stone answered
+
+[Echohover](../release/v0.0.87.md) follows the measured roof instead of tracing a fixed arc. The first pass put a wing into the wall on 32 of 480 views. Moving the hover point inward kept every sampled pixel clear. In the [host study](horizon/echohover.png) the lower ledge stays dark until the Hero actually opens it. Tiny 142 worked from both banks and existing natural rooms on seeds 12 and 37 passed the Rust geometry checks.
+
 ## 28 December · A clear point
 
 [Courser](../release/v0.0.86.md) grew out of a missed warning. A mounted thrust could hurt a hunter without stopping its shot. Now the last two measured steps can carry a level point through the warning. At the same damage, the control shot arrived nine ticks later. The successful pass broke it.

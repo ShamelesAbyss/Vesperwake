@@ -1,0 +1,168 @@
+// SPDX-License-Identifier: Apache-2.0
+package com.shamelessabyss.vesperwake
+
+import android.app.Instrumentation
+import java.util.UUID
+import kotlin.math.abs
+import kotlin.math.roundToInt
+
+/** Light the real Tiny 142 shaft before breaking through to the quarry.
+ * Exercise each bank from the same earned checkpoint, never a player save. */
+internal object EchohoverJourney {
+    fun verify(runner: Instrumentation): String {
+        var rt = EidolithNativeRuntime()
+        try {
+            check(rt.start())
+            val pose = DoubleArray(3)
+            val meta = LongArray(4)
+            val stock = IntArray(6)
+            val reply = IntArray(28)
+            var sid = 0L
+            fun page(n: Int) = IntArray(28).also {
+                check(rt.waterRoad(sid, n, 0, RootsPanel.QUERY, it) == 0)
+            }
+            fun step(axis: Double = 0.0, jump: Boolean = false) =
+                check(rt.worldStepTick(axis, jump, pose, meta) >= 0)
+            fun save() = checkNotNull(rt.worldEncode())
+            fun open(bytes: ByteArray) {
+                sid = rt.worldDecode(bytes)
+                check(sid > 0 && bytes.contentEquals(save()))
+                check(rt.worldReadSnapshot(pose, stock, meta) == 0)
+            }
+            fun tile(x: Int, y: Int) = rt.worldTile(x, y)
+            fun use(n: Int, verb: Int) {
+                val p = page(n)
+                check(verb in p.slice(3..6))
+                check(rt.waterRoad(sid, p[1], verb, 0, reply) == 1)
+            }
+            fun row() = (pose[1] + .72).roundToInt()
+            fun grounded() = meta[2] and 1L != 0L
+            fun walk(column: Int) {
+                repeat(256) {
+                    val dx = column + .5 - pose[0]
+                    if (abs(dx) < .01 && grounded()) return
+                    step((dx / .11).coerceIn(-1.0, 1.0))
+                }
+                error("Echohover approach to $column blocked at ${pose.contentToString()}")
+            }
+            fun cut(x: Int, y: Int) {
+                repeat(64) {
+                    step()
+                    when (val result = rt.worldWorkMine(sid, meta[0], x, y)) {
+                        2 -> Unit
+                        3 -> return
+                        else -> error("Echohover cut $x,$y returned $result at ${meta[0]}")
+                    }
+                }
+                error("Echohover cut did not finish at $x,$y")
+            }
+            fun land(y: Int) {
+                repeat(120) {
+                    step()
+                    if (grounded() && row() == y) return
+                }
+                error("Echohover landing on $y blocked at ${pose.contentToString()}")
+            }
+            var cold = 0
+            fun reopen(bytes: ByteArray) {
+                runner.runOnMainSync { rt.close() }
+                rt = EidolithNativeRuntime()
+                check(rt.start())
+                open(bytes)
+                cold++
+            }
+            fun inventory(stone: Int, lumen: Int) {
+                check(rt.worldReadSnapshot(pose, stock, meta) == 0)
+                check(stock.contentEquals(intArrayOf(0, 0, 0, stone, lumen, 0))) { stock.contentToString() }
+            }
+            fun roost(side: Int = 0, ready: Boolean = true) {
+                val p = page(126)
+                val want = if (side == 0) List(13) { 0 } else listOf(
+                    0x45434831, 42, 13, side, 42 - 2 * side, 12, 17, side, 42 + 2 * side, 10, 0,
+                    (meta[0] % 240).toInt(), if (ready) 1 else 0
+                )
+                check(p.slice(15..27) == want) {
+                    "Echohover at ${pose.contentToString()} tick ${meta[0]} expected $want got ${p.contentToString()}"
+                }
+            }
+
+            val id = 0x5757575757575757L
+            open(checkNotNull(rt.forgeBirth(142, UUID(id, id), 0, 1, null, IntArray(24), 1)))
+            repeat(30) { step() }
+            inventory(0, 0)
+            for (verb in 120..123) use(1, verb)
+            walk(48)
+            repeat(page(1)[19]) {
+                use(1, 124)
+                repeat(15) { step() }
+            }
+            repeat(30) { step() }
+            use(1, 125)
+            walk(52)
+            use(3, 163)
+            use(3, 164)
+            inventory(0, 1)
+            check(page(4)[21] == 42)
+            walk(42)
+            for (y in 2..12) {
+                check(row() == y)
+                cut(42, y)
+                land(y + 1)
+            }
+            inventory(11, 1)
+            val shaft = save()
+            for (side in listOf(1, -1)) {
+                open(shaft)
+                val lamp = 42 - 2 * side
+                val ledge = 42 + 2 * side
+                // Only the lamp alcove is excavated. Leave the roost roof,
+                // stone plug and all three rows of the lower room intact.
+                for (i in 1..2) for (y in 12 downTo 10) cut(42 - i * side, y)
+                inventory(16, 2)
+                check(tile(42 - side, 9) == 3 && tile(42, 13) == 3)
+                for (i in 0..2) {
+                    val x = 42 + i * side
+                    check((14..16).all { tile(x, it) == 0 } && tile(x, 17) == 3)
+                }
+                roost()
+                step()
+                check(rt.worldPlace(sid, meta[0], lamp, 12, 4) == 0)
+                inventory(16, 1)
+                val lit = save()
+                roost(side)
+                check(save().contentEquals(lit))
+                cut(lamp, 12)
+                inventory(16, 2)
+                roost()
+
+                reopen(lit)
+                inventory(16, 1)
+                check(tile(lamp, 12) == 4)
+                roost(side)
+                step(jump = true)
+                check(!grounded())
+                roost(side, false)
+                land(13)
+                roost(side)
+
+                cut(42, 13)
+                check(tile(42, 13) == 0)
+                roost()
+                land(17)
+                walk(ledge)
+                check(grounded() && row() == 17)
+                inventory(17, 1)
+                roost()
+                reopen(save())
+                check(abs(pose[0] - (ledge + .5)) < .01 && row() == 17)
+                check(tile(lamp, 12) == 4 && tile(42, 13) == 0)
+                inventory(17, 1)
+                roost()
+            }
+            check(cold == 4)
+            return "ECHOHOVER_JNI_PASS seed=142 lamps=40,44 plug=42,13 landing=17 ledges=44,40 cold=$cold"
+        } finally {
+            runner.runOnMainSync { rt.close() }
+        }
+    }
+}

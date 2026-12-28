@@ -1,5 +1,10 @@
 # Changelog
 
+## In development · [Echohover 0.0.87](release/v0.0.87.md)
+
+- A Pearl bat sounds thin stone above a dry landing. Its call, rim light and field note follow the live cave.
+- Sixteen poses, a motion-reduced cue and two paid lamp approaches share the existing scene and save format.
+
 ## In development · [Courser 0.0.86](release/v0.0.86.md)
 
 - A level mounted Reed spear strike can spoil one hunter’s warning on dry ground. The ordinary hit retains its damage and recovery.

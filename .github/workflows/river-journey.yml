@@ -58,6 +58,8 @@ jobs:
           "$RUNNER_TEMP/velvetdeep"
           g++ -std=c++17 -O2 -Wall -Wextra -Werror -pedantic -Iapp/src/main/cpp tests/eidolith_bridle.cpp -o "$RUNNER_TEMP/bridle"
           "$RUNNER_TEMP/bridle"
+          g++ -std=c++17 -O2 -Wall -Wextra -Werror -pedantic -Iapp/src/main/cpp tests/eidolith_echohover.cpp -o "$RUNNER_TEMP/echohover"
+          "$RUNNER_TEMP/echohover"
           g++ -std=c++17 -O2 -Wall -Wextra -Werror -pedantic -Iapp/src/main/cpp tests/eidolith_kilnwing.cpp -o "$RUNNER_TEMP/kilnwing"
           "$RUNNER_TEMP/kilnwing"
           g++ -std=c++17 -O2 -Wall -Wextra -Werror -pedantic -Iapp/src/main/cpp tests/eidolith_cloudbreak.cpp -o "$RUNNER_TEMP/cloudbreak"

@@ -192,6 +192,9 @@ internal class TrailJournal private constructor(
             val cost=pick.ingredients.joinToString("   ·   ") { "${it.tile.name.lowercase()} ${it.held}/${it.required}" }
             add(Note("Mossbound pick","$cost\nIt cuts stone faster. Reserve three stone first if the Chime is still silent.",MOSSBOUND_BADGE,listOf(Link.Recipe(pick.plan))))
         }
+        road.echo?.let { bat ->
+            add(Note("Echohover   ·   The singing stone",bat.hint,stoneIcon))
+        }
         road.velvet?.let { bower ->
             add(Note("Velvetdeep   ·   A breathing roof",bower.hint,mossIcon,listOf(Link.Work(1))))
         }
