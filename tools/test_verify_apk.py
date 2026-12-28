@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 import hashlib
+import re
 import struct
 import unittest
 from unittest.mock import patch
@@ -26,6 +27,18 @@ LAUNCHER = '''  E: manifest (line=2)
 '''
 
 class Qualification(unittest.TestCase):
+    def test_production_badging_matches_gradle_and_signer(self):
+        """Catch a stale version code before waiting for the Android build."""
+        root = Path(__file__).resolve().parents[1]
+        gradle = (root / "app/build.gradle.kts").read_text(encoding="utf8")
+        code, = re.findall(r"versionCode\s*=\s*when\s*[{][^}]*?else\s*->\s*(\d+)\s*[}]", gradle)
+        name, = re.findall(r'versionName\s*=\s*when\s*[{][^}]*?else\s*->\s*"([0-9.]+)"\s*[}]', gradle)
+        self.assertEqual(name, f"0.0.{code}")
+        workflow = root / f".github/workflows/android-official-v{int(code):03}.yml"
+        package = f"package: name='com.shamelessabyss.vesperwake' versionCode='{code}' versionName='{name}'"
+        self.assertIn(f'grep -Fq "{package}"', workflow.read_text(encoding="utf8"))
+        signer = (root / "tools/sign_official_apk.sh").read_text(encoding="utf8")
+        self.assertIn(f"{name}) readonly CODE={code} ;;", signer)
     def test_standard_packaging_is_kotlin_canvas_with_procedural_audio(self):
         with TemporaryDirectory() as path:
             apk = Path(path) / "sample.apk"
