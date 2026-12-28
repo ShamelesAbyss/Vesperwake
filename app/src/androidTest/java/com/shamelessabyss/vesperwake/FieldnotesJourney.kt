@@ -3,7 +3,10 @@ package com.shamelessabyss.vesperwake
 
 import android.app.Instrumentation
 import android.graphics.Rect
+import android.os.Bundle
 import android.os.SystemClock
+import android.view.InputDevice
+import android.view.MotionEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.ScrollView
 import java.util.concurrent.FutureTask
@@ -60,15 +63,18 @@ internal object FieldnotesJourney {
         fun List<AccessibilityNodeInfo>.key(name: String) = singleOrNull {
             it.isEnabled && it.isClickable && it.contentDescription?.toString() == name
         }
-        fun await(label: String, scroll: Boolean = false, ready: (List<AccessibilityNodeInfo>) -> Boolean) {
+        fun await(label: String, scroll: Boolean = false, back: Boolean = false,
+                  ready: (List<AccessibilityNodeInfo>) -> Boolean) {
             val limit = SystemClock.uptimeMillis() + 8000
             var next = SystemClock.uptimeMillis() + 400
             while (SystemClock.uptimeMillis() < limit) {
                 val frame = visible()
                 if (ready(frame)) return
                 if (scroll && SystemClock.uptimeMillis() >= next) {
+                    val direction = if (back) AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD
+                        else AccessibilityNodeInfo.ACTION_SCROLL_FORWARD
                     frame.firstOrNull { it.className?.toString() == ScrollView::class.java.name && it.isScrollable }
-                        ?.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD)
+                        ?.performAction(direction)
                     next = SystemClock.uptimeMillis() + 400
                 }
                 SystemClock.sleep(65)
@@ -97,6 +103,83 @@ internal object FieldnotesJourney {
                 keys.none { frame.key(it) != null } && frame.none { it.text?.toString() in lesson.steps }
         }
         check(inventory() == before) { "Fieldnotes advanced the world or changed the equipped Kit or supplies" }
+
+        // All gear includes the Maul pattern even when the Hero only carries
+        // the halberd. Card order changes with stock, so find it by name.
+        val (heel, vault) = Fieldnotes.lessons(16)
+        check(heel.name == "Heelstrike" && vault.name == "Bellvault")
+        val captions = heel.steps + vault.steps
+        check(captions.toSet().size == 6)
+        val maul = kitItemName(16)
+        fun backToGear() = await("Back to Gear", scroll = true, back = true) { frame ->
+            frame.singleOrNull { it.isEnabled && it.isClickable && it.text?.toString() == "Back" }
+                ?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true
+        }
+        // Wait for the actual button to stop moving after a page reveal.
+        // The tap is sent to its visible screen bounds, independent of DPI.
+        fun touch(name: String, back: Boolean = false) {
+            val hit = Rect()
+            await(name, scroll = true, back = back) { frame ->
+                val bounds = Rect()
+                frame.key(name)?.getBoundsInScreen(bounds)
+                frame.firstOrNull { it.className?.toString() == ScrollView::class.java.name }?.let { body ->
+                    val viewport = Rect()
+                    body.getBoundsInScreen(viewport)
+                    if (!bounds.intersect(viewport)) bounds.setEmpty()
+                }
+                val stable = !bounds.isEmpty && bounds == hit
+                hit.set(bounds)
+                stable
+            }
+            val down = SystemClock.uptimeMillis()
+            for (action in intArrayOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
+                val event = MotionEvent.obtain(down, SystemClock.uptimeMillis(), action,
+                    hit.exactCenterX(), hit.exactCenterY(), 0)
+                event.source = InputDevice.SOURCE_TOUCHSCREEN
+                try { check(ui.injectInputEvent(event, false)) } finally { event.recycle() }
+            }
+        }
+        fun caption(page: Technique, step: Int) {
+            await("${page.name} step ${step + 1}", scroll = true) { frame ->
+                frame.key(keys[step])?.isSelected == true &&
+                    keys.indices.none { it != step && frame.key(keys[it])?.isSelected == true } &&
+                    frame.mapNotNull { it.text?.toString() }.filter { it in captions } == listOf(page.steps[step])
+            }
+        }
+        backToGear()
+        await("Maul pattern", scroll = true) { frame ->
+            frame.singleOrNull {
+                it.isEnabled && it.isClickable && it.contentDescription?.toString()?.startsWith("$maul, ") == true
+            }?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true
+        }
+        touch("Study $maul")
+        caption(heel, 0)
+        touch(keys[1])
+        caption(heel, 1)
+        touch("Study ${vault.name}")
+        for (step in keys.indices) {
+            if (step != 0) touch(keys[step])
+            caption(vault, step)
+        }
+        check(inventory() == before) { "Reading Bellvault altered the paused expedition" }
+        touch("Study ${heel.name}")
+        caption(heel, 0)
+        touch(close, back = true)
+        await("collapsed Maul card", scroll = true) { it.key("Study $maul")?.isSelected == false }
+        backToGear()
+        await("worn halberd", scroll = true, back = true) {
+            it.key(card)?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true
+        }
+        await("restored Snare card", scroll = true) { frame ->
+            frame.key(study)?.isSelected == false && frame.key(close) == null &&
+                keys.none { frame.key(it) != null } &&
+                frame.none { it.text?.toString() in captions || it.text?.toString() in lesson.steps }
+        }
+        check(inventory() == before) { "Turning the Maul pages changed the equipped Kit or supplies" }
+        test.sendStatus(1, Bundle().apply {
+            putString("stage", "INK_FIELDNOTES_PASS worn=15 pattern=16 lessons=Heelstrike,Bellvault,Heelstrike " +
+                "steps=1,2,3 reset=1 snare=restored paused=1 gear=unchanged stock=unchanged")
+        })
         return "FIELDNOTES_PASS worn=15 lesson=Snare steps=1,2,3 captions=3 closed=1 paused=1 gear=unchanged stock=unchanged"
     }
 }

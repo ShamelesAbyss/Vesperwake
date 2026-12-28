@@ -1,5 +1,9 @@
 # Magnum Opus · field journal
 
+## 28 December · On the reverse of a card
+
+[Marginalia](../release/v0.0.90.md) adds second techniques without another permanent HUD control. A turn changes the captions and the three fitted drawings on one plate. [Nine new moments](horizon/marginalia.png) bring the book to 45 across fifteen lessons. All the older strips match the original pixels.
+
 ## 28 December · The weight of an answer
 
 [Bellvault](../release/v0.0.89.md) gives the player the choice to leave the ground after a running finisher. The second hunter keeps its shot. The [desktop study](horizon/bellvault.png) shows a grounded contact and a rising coil. Sixteen grip checks cover static and animated equipment, and eight sheets retained 25,792,512 prior bytes. The normal controls decide whether to spend the jump.

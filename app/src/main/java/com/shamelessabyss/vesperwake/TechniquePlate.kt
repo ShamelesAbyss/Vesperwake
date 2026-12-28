@@ -19,7 +19,7 @@ internal class TechniquePlate(context:Context,private val hero:HeroIdentity?=nul
     private val paint=Paint().apply { isFilterBitmap=false }
     private val crop=Rect()
     private val frame=Rect()
-    private var item=0
+    private var leaf:Technique?=null
     private var focus=0
     private var book:Book?=null
     private var pending:Runnable?=null
@@ -27,15 +27,15 @@ internal class TechniquePlate(context:Context,private val hero:HeroIdentity?=nul
     init { importantForAccessibility=IMPORTANT_FOR_ACCESSIBILITY_NO }
 
     fun show(item:Int,frames:List<TrailPose>,index:Int) {
-        require(index in 0..2 && frames.size==3 && Fieldnotes.forItem(item)?.frames==frames)
-        this.item=item
+        require(index in 0..2 && frames.size==3)
+        leaf=Fieldnotes.lessons(item).single { it.frames==frames }
         focus=index
         if(isAttachedToWindow)load()
         invalidate()
     }
 
     private fun load() {
-        if(item==0 || pending!=null || book!=null)return
+        if(leaf==null || pending!=null || book!=null)return
         val existing=recent
         if(existing!=null && existing.look==hero?.look) {
             book=existing
@@ -70,7 +70,7 @@ internal class TechniquePlate(context:Context,private val hero:HeroIdentity?=nul
 
     override fun onDraw(canvas:Canvas) {
         val folio=book ?: return
-        val art=folio.strips[item] ?: return
+        val art=folio.strips[leaf?.name ?: return] ?: return
         val w=TechniqueInk.W
         val h=TechniqueInk.H
         val scale=minOf(width.toFloat()/(w*3),height.toFloat()/h)
@@ -88,7 +88,7 @@ internal class TechniquePlate(context:Context,private val hero:HeroIdentity?=nul
         }
     }
 
-    private class Book(val look:List<Int>?,val strips:Array<Bitmap?>,val plain:Bitmap,val gold:Bitmap)
+    private class Book(val look:List<Int>?,val strips:Map<String,Bitmap>,val plain:Bitmap,val gold:Bitmap)
     private companion object {
         private val main=Handler(Looper.getMainLooper())
         private val worker=ThreadPoolExecutor(0,1,6L,TimeUnit.SECONDS,LinkedBlockingQueue<Runnable>()) { task ->
@@ -111,10 +111,9 @@ internal class TechniquePlate(context:Context,private val hero:HeroIdentity?=nul
             TrailSheet.bake(page)
             fun bitmap(pixels:IntArray)=Bitmap.createBitmap(
                 pixels,TechniqueInk.STRIP,TechniqueInk.H,Bitmap.Config.ARGB_8888)
-            val strips=arrayOfNulls<Bitmap>(KIT_LAST+1)
-            for(id in 1..KIT_LAST) {
-                val technique=Fieldnotes.forItem(id) ?: continue
-                strips[id]=bitmap(TechniqueInk.figures(page,id,technique.frames))
+            val strips=mutableMapOf<String,Bitmap>()
+            for(id in 1..KIT_LAST)for(technique in Fieldnotes.lessons(id)) {
+                strips[technique.name]=bitmap(TechniqueInk.figures(page,id,technique.frames))
             }
             return Book(hero?.look?.toList(),strips,bitmap(TechniqueInk.paper(false)),
                 bitmap(TechniqueInk.paper(true))).also { recent=it }

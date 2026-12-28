@@ -25,6 +25,26 @@ internal object FieldnotesChecks {
         check(kitListings(kit,"sNaRe",4).single().id==15)
         check(kitListings(kit,"Snare",5).isEmpty())
         check(kitListings(kit,"Heelstrike Snare",0).isEmpty())
+        val second=mapOf(1 to "Shorthaft",2 to "Sunshot",16 to "Bellvault")
+        val names=mutableSetOf<String>()
+        for(id in -1..29) {
+            val lessons=Fieldnotes.lessons(id)
+            check(lessons.map { it.name }==listOfNotNull(expected[id],second[id]))
+            for(page in lessons) {
+                check(page.frames.toSet().size==3 && page.steps.size==3 && names.add(page.name))
+                check(page.steps.all { it.isNotBlank() })
+                check(Fieldnotes.matches(id,page.name.lowercase()))
+                check(kitListings(kit,page.name.lowercase(),0).single().id==id)
+            }
+            if(lessons.size==2) {
+                val extra=lessons.last()
+                check(extra.frames!=lessons.first().frames)
+                check(extra.steps.all { captions.add(it) })
+            }
+        }
+        check(names.size==15 && captions.size==45)
+        check(kitListings(kit,"Maul Bellvault",0).single().id==16)
+        check(kitListings(kit,"Yew Shorthaft",0).isEmpty())
         check(kit.contentEquals(before))
     }
 }

@@ -186,6 +186,7 @@ internal class NightPack(
     // Ephemeral reading position, distinct from every command or fitting.
     private var studyId=0
     private var studyStep=0
+    private var studyLeaf=0
     private val cards=stack()
     private val heroColumn=stack()
 
@@ -1552,6 +1553,7 @@ internal class NightPack(
     private fun leaveCard() {
         studyId=0
         studyStep=0
+        studyLeaf=0
         leaf=null
         skillScroll=null
         loadout=-1
@@ -2006,7 +2008,9 @@ internal class NightPack(
 
     /** Keep the learning panel after the actual inventory actions. Opening a
      * page neither requests a new Rust quote nor invalidates a live fitting. */
-    private fun offerStudy(item:Item,row:KitListing,lesson:Technique) {
+    private fun offerStudy(item:Item,row:KitListing,first:Technique) {
+        val lessons=Fieldnotes.lessons(row.id)
+        var lesson=lessons.getOrNull(if(studyId==row.id)studyLeaf else 0) ?: first
         val card=stack()
         val toggle=button("Study · ${lesson.name}") {}
         val panel=stack().apply {
@@ -2066,6 +2070,28 @@ internal class NightPack(
                 panel.full(rail(steps))
             } else panel.full(steps)
             panel.full(instruction)
+            if(lessons.size>1) {
+                val next=button("") {}
+                fun labelNext() {
+                    val title=lessons[(studyLeaf+1)%lessons.size].name
+                    next.text="Next · $title"
+                    next.contentDescription="Study $title"
+                }
+                labelNext()
+                // Keep the same plate and focused button through a page turn.
+                // The image worker draws both lessons in one pass.
+                next.setOnClickListener {
+                    if(live() && studyId==row.id && next.isAttachedToWindow) {
+                        studyLeaf=(studyLeaf+1)%lessons.size
+                        lesson=lessons[studyLeaf]
+                        toggle.text="Close · ${lesson.name}"
+                        labelNext()
+                        select(0)
+                        reveal()
+                    }
+                }
+                panel.full(next)
+            }
             select(studyStep)
         }
         card.full(toggle)
@@ -2076,6 +2102,8 @@ internal class NightPack(
             if(live()) {
                 studyId=if(studyId==row.id)0 else row.id
                 studyStep=0
+                studyLeaf=0
+                lesson=first
                 display(studyId!=0)
                 if(studyId!=0)reveal()
             }

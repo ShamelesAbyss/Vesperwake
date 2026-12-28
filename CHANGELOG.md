@@ -1,5 +1,10 @@
 # Changelog
 
+## In development · [Marginalia 0.0.90](release/v0.0.90.md)
+
+- Turn the field cards for the Reed spear, Yew bow and Maul. Find Shorthaft, Sunshot and Bellvault by name.
+- Page turns reset the lesson to step one and retain the selected equipment.
+
 ## In development · [Bellvault 0.0.89](release/v0.0.89.md)
 
 - A running Maul finisher on a winding pack hunter can buy a high, steerable jump. Follow the rising chevrons.
