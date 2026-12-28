@@ -1,6 +1,8 @@
 # Changelog
 
-## In development · [Lacewing 0.0.62](release/v0.0.62.md)
+## [Lacewing 0.0.62](release/v0.0.62.md)
+
+One signed update from Whalefall includes all nine chapters from Spindle through Lacewing. Android 14 preserved both save modes in a direct upgrade. The moth stays visible in dense cave fog, and wet-light accents accept the expanded Hero sheet.
 
 - Carry a single lamp to two wild cave trees. A moth crosses the dry passage when both roots can share its light.
 - Read the donor’s direction in Grove. Prune the far tree before touching the near one to keep both harvests.

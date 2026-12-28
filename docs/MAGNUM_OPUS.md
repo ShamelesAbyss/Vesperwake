@@ -1,5 +1,11 @@
 # Magnum Opus · field journal
 
+## 28 December · The moth crosses
+
+[Released Lacewing](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.62) from [the reviewed merge](https://github.com/ShamelesAbyss/Vesperwake/commit/c5d4e7558579311f4060c939201e71f1c99abd5c). All 40 checks passed. The [first live moth](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.62/android15-lacewing.png) crossed 20 screen pixels to [its next position](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.62/android15-lacewing-next.png) after the fog fix. [The Regent exchange](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.62/android15-bloom.mp4) still crowds the visor. Corolla addresses it on the next branch.
+
+The in-place upgrade from Whalefall kept Lark and Wren separate through 37 verified Android 14 captures. The public APK matched the signed bytes. SHA-256 `693f83c155537f8ed28fa5619b5a75611d61c92042dea716b4b25c85a07f3c08`. All 70 GitHub asset digests matched. Physical Fold performance remains open. Tallow and Heelstrike continue on isolated branches.
+
 ## 28 December · The roots beyond the lamp
 
 [Lacewing](../release/v0.0.62.md) combines nine chapters. A fifth row of Hero artwork exposed a four-row limit in the native color accents. The fix keeps the earlier sheets valid. The new field checks follow the Hero in the water and the moth against the stone. The desktop suite passed 764 Rust tests, 15 extended cases, 22 bridge tests and 151 packaging and verification checks. Whalefall is the sole signed starting point for this upgrade.
