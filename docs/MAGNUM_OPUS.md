@@ -1,5 +1,10 @@
 # Magnum Opus · field journal
 
+## 28 December · The missing rod
+
+The first Supper run in [Heelstrike](https://github.com/ShamelesAbyss/Vesperwake/pull/264) asked for two live poses after the emulator had disabled animations. A desktop replay from the same bank on seed 12 found the float at −327, −3. All 245 ticks matched, including the bite at tick 4006. With motion reduced, the Hero now holds the rod steady and changes grip at the bite. The Android journey enables the clock for the cast, still requires two distinct pulls and restores the guest setting before reopening.
+
+
 ## 28 December · The moth crosses
 
 [Released Lacewing](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.62) from [the reviewed merge](https://github.com/ShamelesAbyss/Vesperwake/commit/c5d4e7558579311f4060c939201e71f1c99abd5c). All 40 checks passed. The [first live moth](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.62/android15-lacewing.png) crossed 20 screen pixels to [its next position](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.62/android15-lacewing-next.png) after the fog fix. [The Regent exchange](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.62/android15-bloom.mp4) still crowds the visor. Corolla addresses it on the next branch.

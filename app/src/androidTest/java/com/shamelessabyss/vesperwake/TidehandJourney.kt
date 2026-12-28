@@ -90,6 +90,15 @@ internal object TidehandJourney {
                 val field = kit(q, true)
                 val shown = Tidehand.pose(field, grounded, true)
                 check(shown == Tidehand.pose(kit(q, false), grounded, true))
+                val still=when(word) {
+                    in 601..608 -> TrailPose.TIDE_5
+                    in 609..612 -> TrailPose.TIDE_10
+                    else -> null
+                }
+                for(panel in listOf(field,kit(q,false))) {
+                    check(Tidehand.pose(panel,grounded,true,animate=false)==still)
+                    check(Tidehand.pose(panel,grounded,false,animate=false)==null)
+                }
                 if (word == 0) {
                     check(shown == null)
                     return
