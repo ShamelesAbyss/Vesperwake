@@ -71,6 +71,23 @@ void admission() {
     bad=q;bad.y0=0;reject(bad);
     bad.y0=kRows+10*kTile;reject(bad);
     assert(!std::memcmp(f.data(),empty.data(),sizeof(f)));
+    for(auto site:sites)for(unsigned tick=0;tick<240;++tick) {
+        auto light=command(site,tick,false);
+        light.ba=11;
+        constexpr unsigned cap=eidolith::lumen::hollow_sun::kGlow;
+        Frame out{};
+        assert(!drawWild(light,out.data(),cap-1,kCols,kRows));
+        assert(!std::memcmp(out.data(),empty.data(),sizeof(out)));
+        out[cap].flags=0x1234;
+        const auto n=drawWild(light,out.data(),cap,kCols,kRows);
+        assert(n==(site.stage==0 ? 0u : site.stage==1 ? 6u : 16u));
+        assert(out[cap].flags==0x1234);
+        for(unsigned j=0;j<n;++j) {
+            const int center=kX+(j<6?0:site.side*kTile);
+            assert(out[j].x0>=center-6 && out[j].x1<=center+6);
+            assert(out[j].y1<=kY && out[j].y0>=kY-(j<6 ? 120 : 12));
+        }
+    }
     // One pixel of overlap on any edge must still admit the whole batch.
     for(float u:{1.f,23.75f,2048.f}) {
         auto edge=q;

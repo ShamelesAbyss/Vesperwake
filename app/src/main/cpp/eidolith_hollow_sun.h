@@ -7,11 +7,12 @@
 namespace eidolith::lumen::hollow_sun {
 // One WLD1 attachment fits the existing wildlife allocation, including
 // both moths and the two ground cues. Coordinates rise from the crystal.
-inline constexpr unsigned kBudget=224;
+inline constexpr unsigned kBudget=224, kGlow=16;
 template<class Q>
 unsigned draw(Q* dst,unsigned room,float width,float height,float x,float y,float u,
-              int stage,int side,unsigned phase,bool reduced) noexcept {
-    if(!dst || room<kBudget || stage<0 || stage>2 || phase>=240 ||
+              int stage,int side,unsigned phase,bool reduced,bool foreground=false) noexcept {
+    const unsigned limit=foreground?kGlow:kBudget;
+    if(!dst || room<limit || stage<0 || stage>2 || phase>=240 ||
        (stage==0?side!=0:(side!=-1 && side!=1)) ||
        !(width>0 && width<=65536 && height>0 && height<=65536 && u>=1 && u<=2048 &&
          x> -5*u && x<width+5*u && y>0 && y<height+10*u))return 0;
@@ -20,7 +21,7 @@ unsigned draw(Q* dst,unsigned room,float width,float height,float x,float y,floa
     const float p=u/12.f;
     unsigned n=0;
     auto bar=[&](int l,int bottom,int w,int h,unsigned c,int a=255,unsigned low=0){
-        if(n>=kBudget)return;
+        if(n>=limit)return;
         auto f=[](unsigned b,int s){return float((b>>s)&255)/255.f;};
         if(!low)low=c;
         dst[n++]={x+l*p,y-(bottom+h)*p,x+(l+w)*p,y-bottom*p,
@@ -36,6 +37,31 @@ unsigned draw(Q* dst,unsigned room,float width,float height,float x,float y,floa
     const unsigned gold=lit?0xffb849:0x817296;
     const unsigned glow=lit?0xffeb96:0xa291ad;
     const unsigned seed=lit?0xffffdf:0xa6cee5;
+    auto arrow=[&](){
+        if(stage==2) {
+            const int b=2+t%24/8;
+            const int l=12*side;
+            bar(l-5,0,10,1,gold);
+            for(int j=0;j<4;++j){
+                bar(l-j-1,b+j,2,1,seed);
+                bar(l+j,b+j,2,1,seed);
+            }
+            bar(l-1,b+5,2,foreground?7-b:5,gold);
+        }
+    };
+    if(foreground) {
+        if(!lit)return 0;
+        // Keep the city behind terrain. Only the guaranteed dry shaft
+        // and (when armed) the empty tile above the cut pierce the haze.
+        bar(-4,0,8,44,jade,48,iron);
+        bar(-1,0,2,44,mint,192,jade);
+        bar(-4,0,8,1,mint);
+        bar(-5,63,10,2,jade);
+        bar(-2,60,4,8,mint);
+        bar(-1,58,2,12,seed);
+        arrow();
+        return n;
+    }
     // Terraced backlight behind a half-submerged city. The stepped
     // penumbra fades into natural bedrock beyond the side towers.
     for(int j=0;j<6;++j) {
@@ -151,16 +177,7 @@ unsigned draw(Q* dst,unsigned room,float width,float height,float x,float y,floa
         // Paid lamp on the opposite side from the strike.
         bar(-24*side-1,12,2,10,jade,153);
         bar(-24*side-2,21,4,1,mint);
-        if(stage==2) {
-            const int b=2+t%24/8;
-            const int l=12*side;
-            bar(l-5,0,10,1,gold);
-            for(int j=0;j<4;++j){
-                bar(l-j-1,b+j,2,1,seed);
-                bar(l+j,b+j,2,1,seed);
-            }
-            bar(l-1,b+5,2,5,gold);
-        }
+        arrow();
     }
     return n;
 }

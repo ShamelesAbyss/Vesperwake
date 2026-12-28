@@ -2019,15 +2019,23 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
         unsigned trim=std::min(3u*kHearthBudget,spare);
         unsigned flowers=extended && surveyor_tex.resident ?
             std::min(waterlight::maxFlowers,spare-trim) : 0u;
-        // The salvage chain belongs in front of the water. Admit one
-        // attachment only after reserving all later HUD and hearth draws.
-        bool chainRoom=spare-trim-flowers>=brineglass::kBudget;
+        // A paid pendant must outshine the deep fog. Reserve every later
+        // command (including the Hero, tools and HUD) before expanding it.
+        // One attachment of each kind may draw, and neither can borrow
+        // another slot twice, even for a malformed stream.
+        unsigned wildlifeRoom=spare-trim-flowers;
+        bool chainUsed=false,pendantUsed=false;
         for (const auto& q : frame.fg_quads) {
             if (n >= capacity) break;
-            if (q.flags==kWildCommand && q.ba==8.f) {
-                if (chainRoom && capacity-n>=brineglass::kBudget) {
-                    chainRoom=false;
-                    n+=drawWild(q,out+n,brineglass::kBudget,frame.view_w,frame.view_h);
+            if (q.flags==kWildCommand && (q.ba==8.f || q.ba==9.f || q.ba==11.f)) {
+                const bool chain=q.ba==8.f;
+                const unsigned budget=chain ? brineglass::kBudget :
+                    q.ba==11.f ? hollow_sun::kGlow : chandelier::kBudget;
+                auto& consumed=chain ? chainUsed : pendantUsed;
+                if (!consumed && wildlifeRoom>=budget && capacity-n>=budget) {
+                    consumed=true;
+                    wildlifeRoom-=budget;
+                    n+=drawWild(q,out+n,budget,frame.view_w,frame.view_h);
                 }
                 continue;
             }
