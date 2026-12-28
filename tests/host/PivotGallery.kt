@@ -423,3 +423,161 @@ internal object TallowGallery {
         println("TALLOW_HOST_PASS $mirrors mirror pairs, lamp visible, peak $peak/64 quads")
     }
 }
+
+/** Tiny 142, AnvilJourney's paid Maul route. Replay the six captured LEV1
+ * samples against the actual stroke, pose and outfit paths. This host
+ * study uses a static Lanternfen backdrop, not a Vulkan screen capture. */
+internal object HeelstrikeGallery {
+    private const val width=344
+    private const val ground=91
+    private const val pitch=32f
+    private const val x=52.5
+    private const val y=1.2775000000000107
+    private const val cy=ground-.72f*pitch
+    private const val cx=width/2f
+    private const val worn=32768
+    private val ages=listOf(-1,0,2,6,12,16)
+    private val records=listOf(
+        intArrayOf(0x4c455631,0,0,2,3,12802,2,2,458779,3536,90,16,458779,3184,90,16),
+        intArrayOf(0x4c455631,0,0,2,24,1310722,2,2,589851,3536,90,16,589851,3184,90,16),
+        intArrayOf(0x4c455631,0,0,2,21,1179650,2,2,589851,3558,90,16,589851,3162,90,16),
+        intArrayOf(0x4c455631,0,0,2,21,917506,2,2,589851,3589,90,16,589851,3131,90,16),
+        intArrayOf(0x4c455631,0,0,2,20,524290,2,2,589851,3600,90,16,589851,3120,90,16),
+        intArrayOf(0x4c455631,0,0,2,19,262146,2,2,589851,3600,90,16,589851,3120,90,16)
+    )
+
+    // Command 8, species 27. The only clips in this capture are the
+    // Grass Wolf's pack call and first 16 ticks of scent reacquisition.
+    // Read both facings directly from the shipping Foundry cells.
+    private val creatures by lazy {
+        val stream=File("app/src/main/cpp/foundry.rgba.z").inputStream()
+        java.util.zip.InflaterInputStream(stream).use { it.readBytes() }
+            .also { check(it.size==1792*1536*4) }
+    }
+    private val table by lazy {
+        File("app/src/main/cpp/foundry_cells.inc").readText().substringAfter("Frame cells[]={")
+            .substringBefore("};").lines().filter { it.contains('{') }.map { line ->
+                line.substringAfter('{').substringBefore('}').split(',').map { it.toInt() }
+            }
+    }
+    private fun Paper.wolf(f:FloatArray,k:Int,age:Int) {
+        check(f[k+4]==27f && (f[k+6]==0f || f[k+6]==8f))
+        val start=if(f[k+6]==8f)1681 else 1633
+        val first=start+if(f[k+5]<0f)6 else 0
+        val elapsed=maxOf(0,age)*1000/60
+        val frame=table.subList(first,first+6).first { elapsed<it[6] }
+        val s=f[k+2]*2.10f/42f
+        val l=f[k]-s*frame[4]
+        val t=f[k+1]+.5f*pitch-s*frame[5]
+        for(j in t.roundToInt() until (t+s*frame[3]).roundToInt())
+        for(i in l.roundToInt() until (l+s*frame[2]).roundToInt()) {
+            val u=frame[0]+((i+.5f-l)/s).toInt()
+            val v=frame[1]+((j+.5f-t)/s).toInt()
+            val pos=((v-512)*1792+u)*4
+            fun ch(n:Int)=creatures[pos+n].toInt() and 255
+            val c=(ch(3) shl 24) or (ch(0) shl 16) or (ch(1) shl 8) or ch(2)
+            val at=j*width+i
+            pixels[at]=over(pixels[at],c)
+        }
+    }
+
+    private fun Paper.paint(b:LumenQuadBatch,age:Int) {
+        check(b.dropped==0 && b.criticalDrops==0)
+        val f=b.floats
+        for(q in 0 until b.count) {
+            val k=q*16
+            if(b.flags[q] and 255==8) {
+                wolf(f,k,age)
+                continue
+            }
+            check(b.flags[q] and 255==0)
+            fun ch(n:Int)=(f[k+n]*255).roundToInt()
+            val c=(ch(11) shl 24) or (ch(8) shl 16) or (ch(9) shl 8) or ch(10)
+            for(j in f[k+1].roundToInt() until minOf(height,f[k+3].roundToInt()))
+            for(i in f[k].roundToInt() until f[k+2].roundToInt()) {
+                val at=j*width+i
+                pixels[at]=over(pixels[at],c)
+            }
+        }
+    }
+
+    private fun Paper.vista() {
+        fun layer(art:FenArt,left:Int,top:Int,w:Int,h:Int) {
+            for(j in 0 until h)for(i in 0 until w) {
+                val c=fen[(art.y+j*art.h/h)*512+art.x+i*art.w/w]
+                val at=(top+j)*width+left+i
+                pixels[at]=over(pixels[at],c)
+            }
+        }
+        for(j in 0 until ground)fill(0,j,width,1,over(0x212046,0xffad82 or ((j*255/ground) shl 24)))
+        for(i in 0..26)fill((i*61+7)%width,2+(i*i*17)%28,1,1,0xd1b7c4)
+        layer(FenArt.MOON,190,4,41,41)
+        layer(FenArt.RANGE,0,31,width,ground-31)
+        layer(FenArt.WOOD,0,57,width,ground-57)
+    }
+
+    @JvmStatic fun main(args:Array<String>) {
+        ImageIO.setUseCache(false)
+        val world=IntArray(28).apply { this[0]=0x574c4431 }
+        val samples=records.map { checkNotNull(LeviathanScene.decode(it,it.size,world)) }
+        val strike=checkNotNull(AnvilStroke.read(14,932,0,x,y,100,samples[0],samples[1]))
+        check(strike.heelstrike && strike.left==null && AnvilStroke.between(samples[0],x))
+        val body=atlas("01223030")
+        val stone=ImageIO.read(File("app/src/main/assets/"+PrismaAtlas.TERRAIN_ASSET))
+        val titles=listOf("TWO WARNINGS","CRUSH","SPLIT","FULL REACH","RECOIL","RETURN")
+        val plate=Paper(2*width+12,422)
+        plate.text(10,8,"VESPERWAKE    H E E L S T R I K E",0xffdb9b)
+        plate.text(plate.width-154,8,"TINY 142    LEV1 REPLAY    HOST STUDY",0x9eead4)
+        val waveCounts=mutableListOf<Int>()
+        for((i,field) in samples.withIndex()) {
+            val frame=Paper(width,107)
+            val b=LumenQuadBatch(128,64)
+            val age=ages[i]
+            val tick=932L+maxOf(0,age)
+            val current=if(age<0)null else strike
+            check(strike.current(14,tick,0,field,worn)==(age>=0))
+            val pose=AnvilStroke.stance(if(age<0)TrailPose.NORMAL else TrailPose.LUNGE,true,field,current)
+            check(pose.slot==listOf(112,114,114,110,115,111)[i])
+            frame.vista()
+            field.background(b,cx,cy,x,y,pitch,x,tick,true)
+            check(b.count==if(age<0)30 else 6)
+            frame.paint(b,age)
+            for(j in ground until frame.height)for(col in 0 until width) {
+                val px=col+4
+                val tile=PrismaAtlas.terrain(PrismaAtlas.terrainId(2,14,px/32%3))
+                frame.pixels[j*width+col]=stone.getRGB(tile.left+px%32*3/4,tile.top+(j-ground)*3/4)
+            }
+            b.clear()
+            current?.wave(b,cx,cy,x,y,pitch,field.recovery)
+            waveCounts.add(b.count)
+            for(q in 0 until b.count/2) {
+                val l=q*16
+                val r=(q+b.count/2)*16
+                check(b.floats[l]<cx && b.floats[r]>cx)
+                check(abs(b.floats[l]+b.floats[r+2]-width)<.001f)
+            }
+            frame.paint(b,age)
+            val hero=sprite(body,pose,false,worn)
+            for(k in hero.indices)if(hero[k]!=0) {
+                val at=(ground-floorY+k/W)*width+(width-W)/2+k%W
+                frame.pixels[at]=over(frame.pixels[at],hero[k])
+            }
+            b.clear()
+            field.counterMark(b,cx,cy,pitch)
+            frame.paint(b,age)
+            val left=4+i%2*(width+4)
+            val top=21+i/2*127
+            plate.fill(left,top,width,15,0x2b2440)
+            plate.text(left+6,top+5,"0"+(i+1),0xf8bd80)
+            plate.text(left+19,top+5,titles[i],0xffedca)
+            plate.text(left+width-38,top+5,"TICK $tick",0x99dfce)
+            for(row in 0 until frame.height)
+                frame.pixels.copyInto(plate.pixels,(top+15+row)*plate.width+left,row*width,(row+1)*width)
+        }
+        check(waveCounts==listOf(0,2,6,14,4,0))
+        plate.text(10,407,"MAUL    PARRY THEN AIM DOWN",0xffdb9b)
+        plate.text(plate.width-134,407,"BOTH GRASS WOLVES KEEP 16 HP",0x9eead4)
+        check(ImageIO.write(plate.png(3),"png",File(args.single())))
+        println("HEELSTRIKE_HOST_PASS six LEV1 samples, wave cuts $waveCounts")
+    }
+}

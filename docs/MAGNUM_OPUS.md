@@ -1,5 +1,11 @@
 # Magnum Opus · field journal
 
+## 28 December · Making room
+
+[Heelstrike](../release/v0.0.72.md) trades a Maul counter for breathing room. The first proof follows the earned Tiny 142 quarry climb, a parry and a blow at tick 932. All three desktop bridge runs kept both hunters at 16 health, with 14 wave marks at peak. A gap on either side preserved both warnings. The [six samples](horizon/heelstrike.png) use the actual actor positions on a static host background. This is the same patrol and footing query as Anvil.
+
+`astra/magnum-opus-heelstrike` includes Tallow, the new crouch and lantern test and the reviewed Lacewing tree. Android evidence for the new controls is still pending.
+
 ## 28 December · A light raised in silence
 
 [Tallow](../release/v0.0.71.md) uses the same depth boundary as cave ambience. Six idle poses come from the exact dressed texture. The first pass put the pick through the eyes and the Reed into the floor. The corrected [host strip](horizon/tallow.png) passed 888 mirrored gear checks at a peak of 63 of 64 quads. The earlier Pivot strip still matches exactly. Lowstep and Tallow now have an Android touch and presentation test awaiting its first hosted run.
