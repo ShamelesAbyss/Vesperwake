@@ -115,6 +115,49 @@ pub(in crate::roots) fn walk(w: &mut VesperWorld, x: i32) {
     panic!("stuck at {},{} heading to {x}", w.x, w.y);
 }
 
+// Follow the ordinary grove and market route from empty pockets, then
+// choose a mine or bank. The seed determines which side has the grove.
+pub(in crate::roots) fn trade_for_light(seed: i64) -> (VesperWorld, i32, i32) {
+    let mut w = landing(seed);
+    for _ in 0..30 {
+        w.step_tick(0., false);
+    }
+    assert_eq!(w.inventory, [0; 6]);
+    assert_eq!(w.roots_frame(126), [0; 28]);
+    let spawn = w.x.floor() as i32;
+    let centre = w.roots_frame(4)[21];
+    let invoke = |w: &mut VesperWorld, page, verb| {
+        let p = w.roots_frame(page);
+        assert!(p[3..7].contains(&verb), "{seed} {verb} {p:?}");
+        assert!(w.roots_use(w.world_session_id, p[1] as u32, verb));
+    };
+    for verb in 120..=123 {
+        invoke(&mut w, 1, verb);
+    }
+    walk(&mut w, spawn + 4 * (centre - spawn).signum());
+    // The first trunk can be on the far side of the graded path.
+    let grove = w.roots_frame(1);
+    if !grove[3..7].contains(&124) {
+        let target = w.x.floor() as i32 + grove[26];
+        walk(&mut w, target);
+    }
+    for _ in 0..w.roots_frame(1)[19] {
+        invoke(&mut w, 1, 124);
+        for _ in 0..15 {
+            w.step_tick(0., false);
+        }
+    }
+    for _ in 0..30 {
+        w.step_tick(0., false);
+    }
+    invoke(&mut w, 1, 125);
+    walk(&mut w, spawn);
+    invoke(&mut w, 3, 163);
+    invoke(&mut w, 3, 164);
+    assert_eq!(w.inventory[4], 1);
+    (w, spawn, centre)
+}
+
 pub(in crate::roots) fn descend(w: &mut VesperWorld, x: i32, slot: usize) {
     for _ in 0..128 {
         let way = w.roots_frame(98);

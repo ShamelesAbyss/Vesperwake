@@ -8,6 +8,9 @@ pub(crate) mod longpoint_tests;
 mod patrol;
 mod silkcut;
 mod crosscut;
+mod slipwake;
+mod snare;
+mod stormglass;
 
 use crate::boss_engine::{
     BossActor2D, BossAttackSpec, BossPart, BossPartKind, BossRigKind, PhaseSpec,
@@ -113,6 +116,8 @@ pub struct LeviathanSession {
     crosscut: crosscut::Pair,
     blade: Option<BladeWindow>,
     backdraw: [Option<longpoint::Backdraw>; longpoint::DRAWS],
+    storm_arrows: [Option<(u32, i8)>; LEVIATHAN_FRAME_MAX_PROJS],
+    storm_flash: Option<stormglass::Flash>,
     next_cast: u64,
     focus: u8,
     hit_grace: u8,
@@ -144,6 +149,8 @@ impl LeviathanSession {
             crosscut: crosscut::Pair::default(),
             blade: None,
             backdraw: [None; longpoint::DRAWS],
+            storm_arrows: [None; LEVIATHAN_FRAME_MAX_PROJS],
+            storm_flash: None,
             next_cast: 0,
             focus: 120,
             hit_grace: 0,
@@ -408,6 +415,14 @@ impl LeviathanSession {
                 if let Some(slot) = self.backdraw.iter_mut().find(|s| s.is_none()) {
                     *slot = Some(longpoint::Backdraw { handle, hunter, direct: spec.damage });
                 }
+            } else if pkind == ProjectileKind::LightningBolt && draw.is_some() && !windlass
+                && dx != 0. && dy > 0.
+            {
+                // Only a primary, paid single shaft. Keep its direction at release
+                // even when the player turns, changes ammunition or fires again.
+                if let Some(slot) = self.storm_arrows.get_mut(handle.index as usize) {
+                    *slot = Some((handle.generation, dx.signum() as i8));
+                }
             }
             true
         };
@@ -424,6 +439,7 @@ impl LeviathanSession {
     // Ecology rewrites steering velocity each tick. Resolve a separate, brief
     // impulse on the same live body after steering. No second actor or path.
     fn step_recoil(&mut self, terrain: &WorldTerrainQuery<'_>) {
+        let snared = self.snare_slot(terrain);
         let e = &mut self.ecosystem;
         for (i, kick) in self.recoil.iter_mut().take(e.entity_count()).enumerate() {
             if kick.ticks == 0 || !e.alive[i] {
@@ -431,12 +447,15 @@ impl LeviathanSession {
             }
             let x = e.x[i];
             let y = e.y[i];
-            let mut dx = kick.speed * f32::from(kick.ticks) / (60. * f32::from(RECOIL_TICKS));
+            let caught = snared == Some(i);
+            let speed = if caught { kick.speed.signum() * 18. } else { kick.speed };
+            let mut dx = speed * f32::from(kick.ticks) / (60. * f32::from(RECOIL_TICKS));
             kick.ticks -= 1;
             if kick.pull {
                 // Never drag the target through the hero, even if the hero
                 // steps across the line during the pull.
-                let room = (terrain.0.x as f32 - x) * dx.signum() - 1.;
+                let gap = if caught { snare::STANDOFF } else { 1. };
+                let room = (terrain.0.x as f32 - x) * dx.signum() - gap;
                 if room <= 0. {
                     kick.ticks = 0;
                     continue;
@@ -444,7 +463,7 @@ impl LeviathanSession {
                 dx = dx.signum() * dx.abs().min(room);
             }
             let nx = x + dx;
-            // At most 11/60 of a tile per tick, so the leading face cannot
+            // At most 18/60 of a tile per tick, so the leading face cannot
             // skip a column. Habitat spawns stand 0.6 tile above their floor.
             // Keep a 0.02 tile margin for f32 rounding in distant regions.
             let col = (nx + dx.signum() * 0.499).floor() as i32;
@@ -560,6 +579,9 @@ impl LeviathanSession {
             let tip = lead == Some((i, true))
                 && !counter
                 && self.ecosystem.state[i] == EcologyState::Telegraph;
+            let slipped = weapon == WeaponClass::Spear && hits == 1 && !counter && !tip && !swoop
+                && best.1 < 3. && best.0.cos() >= 0.98 && dy.abs() <= 0.72
+                && self.slipwake(terrain, i, dx);
             let mut foe = Combatant::new(
                 self.ecosystem.id[i],
                 1,
@@ -574,7 +596,7 @@ impl LeviathanSession {
                 spec.poise_damage,
                 spec.element,
                 spec.is_heavy,
-                if crossed { 1. } else { spec.crit_chance },
+                if crossed || slipped { 1. } else { spec.crit_chance },
                 // The engine applies a 1.5x weak point bonus as well. Keep
                 // the grounded tip at normal spear critical damage (36).
                 if tip { 1.2 } else { spec.crit_mult },
@@ -600,6 +622,9 @@ impl LeviathanSession {
                 tick,
             );
             let damage = self.ecosystem.hp[i] - foe.hp;
+            if slipped && damage > 0. {
+                self.ground_strike = patrol::GroundStrike::Slipwake(if dx < 0. { -1 } else { 1 });
+            }
             self.ecosystem.hp[i] = foe.hp;
             self.ecosystem.record_damage_threat(i, 1, x, y, damage);
             if counter {
@@ -639,6 +664,11 @@ impl LeviathanSession {
                     if swept {
                         contact = Some((self.ecosystem.x[i], self.ecosystem.y[i]));
                     }
+                    if weapon == WeaponClass::HookWhip && hits == 1 && damage > 0.
+                        && !counter && !swoop && best.1 >= 3.25 && best.0.cos() >= 0.98
+                    {
+                        self.catch_hook(terrain, i, dx);
+                    }
                     self.interrupt_windup(i);
                     if shorthaft {
                         self.ground_strike = patrol::GroundStrike::Shorthaft(if dx < 0. { -1 } else { 1 });
@@ -649,7 +679,7 @@ impl LeviathanSession {
                 self.ecosystem.x[i],
                 self.ecosystem.y[i],
                 10,
-                if counter || tip || crossed {
+                if counter || tip || crossed || slipped {
                     [0.58, 0.98, 0.86, 1.0]
                 } else {
                     [1.0, 0.78, 0.35, 1.0]
@@ -778,6 +808,7 @@ impl VesperWorld {
                 self.roots.watch.fighting = None;
                 s.ecosystem = EcosystemWorld2D::new(LEVIATHAN_FRAME_MAX_ECO, 16);
                 s.patrol_origin = None;
+                s.clear_stormglass();
                 s.crosscut = crosscut::Pair::default();
                 s.windups = Default::default();
                 s.recoil.fill(Recoil::default());
@@ -998,6 +1029,12 @@ impl VesperWorld {
                 }
             }
             s.next_strike = tick + kit.handling().1 as u64;
+            // The first accepted attack spends the opening, even a miss.
+            for read in &mut s.windups {
+                if matches!(read, patrol::Windup::Slipped { .. }) {
+                    *read = patrol::Windup::Idle;
+                }
+            }
             if ranged {
                 for _ in 0..draw.map_or(1, |d| d.shafts) {
                     self.roots.kit.loose_special();
@@ -1037,11 +1074,16 @@ impl VesperWorld {
         let on_trail =
             self.wild.hunt.is_none() && self.bell.view.site.is_none() && !self.road.down();
         if let Some(s) = cell.get_mut() {
+            if !on_trail || self.roots.hearth.hp <= 0 {
+                s.clear_stormglass();
+            }
             if s.focus < 120 {
-                let charge = 1 + u8::from(on_trail && self.starwell_active());
+                // A live Starwell takes precedence. The two shelters never stack.
+                let charge = 1 + u8::from(on_trail && (self.starwell_active() || self.velvetdeep_active()));
                 s.focus = (s.focus + charge).min(120);
             }
             s.hit_grace = s.hit_grace.saturating_sub(1);
+            let incoming = s.approaching(&q);
             s.player_combat.x = px;
             s.player_combat.y = py;
             s.player_combat.locomotion = loco;
@@ -1127,6 +1169,7 @@ impl VesperWorld {
                     }
                     ProjectileEvent::HitTarget {
                         handle,
+                        kind,
                         target_id,
                         owner_id,
                         poise_damage,
@@ -1135,6 +1178,11 @@ impl VesperWorld {
                         y,
                         ..
                     } => {
+                        // Storm shafts pierce. A body hit spends the opportunity
+                        // to conduct, even if the shaft later strikes the bed.
+                        if kind == ProjectileKind::LightningBolt {
+                            s.take_storm_arrow(handle);
+                        }
                         if target_id == 1 && on_trail && s.hit_grace == 0 && guard_ticks == 0 {
                             wounded = true;
                             s.hit_grace = 90;
@@ -1164,7 +1212,14 @@ impl VesperWorld {
                         s.particles
                             .emit_impact_sparks(x, y, 10, [1.0, 0.65, 0.3, 1.0], true);
                     }
-                    ProjectileEvent::HitTerrain { x, y, .. } => {
+                    ProjectileEvent::HitTerrain {
+                        handle, kind, tile_x, tile_y, normal_y, x, y, ..
+                    } => {
+                        if kind == ProjectileKind::LightningBolt && normal_y < -0.99 {
+                            if let Some(side) = s.take_storm_arrow(handle) {
+                                s.stormglass(self, tile_x, tile_y - 1, side);
+                            }
+                        }
                         s.particles
                             .emit_impact_sparks(x, y, 5, [0.85, 0.82, 0.72, 0.85], false);
                     }
@@ -1172,6 +1227,7 @@ impl VesperWorld {
                 }
             }
             if on_trail {
+                s.read_crossing(&q, incoming);
                 s.ecosystem.step(dt, px, py, 1, 0, &[], &q);
                 s.read_patrol(&q);
                 for index in 0..s.ecosystem.events.len() {
@@ -1193,7 +1249,9 @@ impl VesperWorld {
                                 angle.cos() * 6.,
                                 angle.sin() * 6.,
                             );
-                            s.projectiles.spawn(bolt);
+                            if let Some(handle) = s.projectiles.spawn(bolt) {
+                                s.remember_shot(attacker_id, handle);
+                            }
                         }
                     }
                 }

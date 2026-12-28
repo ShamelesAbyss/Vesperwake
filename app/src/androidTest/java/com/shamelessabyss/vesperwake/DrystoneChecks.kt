@@ -68,7 +68,35 @@ internal object DrystoneChecks {
         }
     }
 
+    private fun plumbline() {
+        val signs=mutableSetOf<Int>()
+        var peak=0
+        for(family in 1..3)for(depth in 1..25) {
+            val mark=Drystone(-9,19,family,1,depth)
+            val still=LumenQuadBatch(Drystone.LIMIT)
+            mark.emit(still,tick=Long.MIN_VALUE,animate=false)
+            val again=LumenQuadBatch(Drystone.LIMIT)
+            mark.emit(again,tick=Long.MAX_VALUE,animate=false)
+            check(still.floats.contentEquals(again.floats) && still.flags.all { it==0 })
+            check(signs.add(still.floats.contentHashCode()))
+            for(limit in listOf(Drystone.SIMPLE,Drystone.LIMIT)) {
+                val batch=LumenQuadBatch(limit+HUD,HUD)
+                for(unit in listOf(8f,13.5f,14f,31.875f,80f))for(step in 0..15) {
+                    batch.clear()
+                    mark.emit(batch,unit,step*7L)
+                    validate(batch,1,unit,if(unit<14f)Drystone.SIMPLE else limit)
+                    peak=maxOf(peak,batch.count)
+                }
+            }
+            val tight=LumenQuadBatch(Drystone.SIMPLE-1)
+            mark.emit(tight)
+            check(tight.count==0 && tight.dropped==0)
+        }
+        println("PLUMBLINE_PAINT_PASS 75 depth marks, 12000 frames, peak $peak/64")
+    }
+
     fun verify() {
+        plumbline()
         val detailed=LumenQuadBatch(Drystone.LIMIT+HUD,HUD)
         val compact=LumenQuadBatch(Drystone.SIMPLE+HUD,HUD)
         val largeSet=mutableSetOf<Int>()

@@ -6,6 +6,78 @@
 
 Android 14 upgraded from 62 in place through 37 signed captures. All 74 public asset digests matched. The public APK matched the signed build at SHA-256 `a78d1d815c15200bb78f96af97a579f28341cc603bfa490a2b5eca885a479523`. Physical Fold performance is still unmeasured. The next twelve chapters, Plumbline through Velvetdeep, are together in an isolated branch. Bridle follows the Hero into the saddle.
 
+## 28 December · A shelter you can spend
+
+[Velvetdeep](../release/v0.0.84.md) started with a problem in the [Whalefall room](horizon/velvetdeep.png). The old lamp linked two crowns, and the new growth would hide the moth between them. The tree now yields its space only after the new art fits and the relay passes in front. Both atlas modes matched the old moth cuts through 240 phases in both directions. The bright spores follow actual focus recovery. Breaking contact halfway across the charge on a clock wrap delayed the fourth cast by exactly ten ticks.
+
+The [Heelstrike merge](https://github.com/ShamelesAbyss/Vesperwake/pull/264) cleared 40 checks and [production signing](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52386148811). The [direct upgrade](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52387348154) is the next gate. Local Stormglass passed 814 engine tests, 15 extended cases and 22 bridge tests. Velvetdeep has a new Android drawing assertion in the original Lacewing slot.
+
+## 28 December · Shooting short
+
+[Stormglass](../release/v0.0.83.md) makes the floor a useful target. The first test cut the bank at (104, 6) and fired from both sides. The heron had 40 health when it lost its warning. A shot through the body left 14 instead. The [study](horizon/stormglass.png) caught two detached tines on the surface. Both now meet the stem. The guide check also caught a repeated pose, which prompted a new low release in the [twelve-page manual](horizon/stormglass-manual.png).
+
+[Heelstrike](https://github.com/ShamelesAbyss/Vesperwake/pull/264) now waits for a visible Android opening instead of a fixed delay. The fishing route passed with two submitted bite poses and the same stock after reopening at a different size. The screen capture still shows the waiting float. Final full-display checks, signing and publication are separate gates.
+
+## 28 December · Below the visor
+
+[Undertow](../release/v0.0.82.md) grew out of two cuts in the same pan. The narrow shaft held the Hero underwater from kick to landing. Widening it let the helmet come up, so we could test both transitions during one jump. The [stroke study](horizon/undertow.png) uses six poses in each direction of vertical travel. The old pixels stay in place and the native backlight now accepts the taller sheet.
+
+Fieldnotes and Cindercomb are pushed in their own branches. Heelstrike’s last full Android 17 run added a clear photograph of a falling tree. Every original file was still present and the extra frame passed digest verification. Seven suites passed the combined review. The remaining Android 15 fishing check was rerun after a blank opening capture.
+
+## 28 December · Keep the tooth
+
+[Cindercomb](../release/v0.0.81.md) turns an unmined vein into part of a workshop. Removing the last three blocks gives iron now. Leaving them intact makes future ore go twice as far. The [field study](horizon/cindercomb.png) shows the crack, empty socket, mites and anvil. The lamp is recoverable. A dug-out support is gone for good.
+
+The live Kit and view share Rust’s reading of the wall. A ready pocket wins over an unfinished one the same distance away. The paid JNI route on Tiny 142 returned 12, 12 and 6 after taking back the lamp. Rust also opened the pocket from the opposite side and worked at three other seeds. Android and release checks remain separate.
+
+## 28 December · Reading a hunter
+
+[Fieldnotes](../release/v0.0.80.md) grew from the difficulty of learning Snare in the few ticks before a bolt arrives. The player can now hold the three moments side by side. The [study](horizon/fieldnotes.png) fits all eleven techniques to six appearances. Its first pass allocated an extra full sheet to translate color formats. The pack now uses the fitted pixels directly. Recipe search and the 33 distinct captions passed host checks.
+
+[Heelstrike](https://github.com/ShamelesAbyss/Vesperwake/pull/264) landed at −23.004 twice after the steering test stopped holding west through a screenshot. The opening capture on the fishing lane arrived before the decoder. Fieldnotes keeps the launch deadline, waits for a visible frame and still checks the Skip control. Next up is a forge carved into an iron seam.
+
+## 28 December · A hook in the warning
+
+[Snare](../release/v0.0.79.md) gives the Hook halberd a reason to hold its reach. Both Tiny 142 hunters started at 40 health. The one at the point came close, the one behind still fired. A jump after three ticks left the catch at 52/64 of a tile. Replacing the target, closing the path or facing a committed bolt breaks the sequence. The old library rejected the new receipt. Two desktop JNI replays with the new library matched, including both camera directions and reloads.
+
+The [art study](horizon/snare.png) uses the last five free body cells and fitted weapon crops. The seven looks and a synthetic fixture retained their prior bytes. The branch is `astra/magnum-opus-snare`. [Heelstrike](https://github.com/ShamelesAbyss/Vesperwake/pull/264) is running a fresh Android matrix after the westward gesture fix. The next step is to make advanced weapon techniques easier to learn while choosing equipment.
+
+## 28 December · The way out is in the catch
+
+[Wellrise](../release/v0.0.78.md) brings the light from a blind fish back into the shaft. On Tiny 38 a late reel paid the lamp, and the two rim landings kept three flint. On Tiny 4 the surge can flood the empty socket. I hung the traded lamp first. The 20-tick drive there lets the same jump reach daylight. The gold light originally hid behind the Hero’s sleeve. [The revised study](horizon/wellrise.png) puts it outside the shoulder. A host sweep covered 1,920 samples including both banks and the drawing limit.
+
+The work is on `astra/magnum-opus-wellrise`, including both Tidehand modes from [Heelstrike](https://github.com/ShamelesAbyss/Vesperwake/pull/264). The corrected Android 15 fishing run reached two live bite poses and retained stock on the wider screen. Full Android verification of the new shaft remains open. Next comes another close combat exchange.
+
+## 28 December · A boot on the lip
+
+[Highstep](../release/v0.0.77.md) follows actual contact. Rust’s quick support probe can fire before the sole is down, so only a completed sweep plants a boot. The [outfit study](horizon/highstep.png) caught a pick across the eyes and two long weapons below the ledge. Their revised grips passed 1,248 mirrored checks. Tests interrupted a real climb on Tiny 142 and refused a blocked climb on Tiny 38.
+
+Branch `astra/magnum-opus-highstep` follows Slipwake. Heelstrike’s Android fishing run submitted two bite frames but its screenshot still showed the waiting float. Highstep now checks the actual screenshot too. The Flight replay missed the narrow west landing by 0.02 tile. The original acceptance window remains in place. Wellrise is exploring a way back up a shaft with the lamp from a catch.
+
+## 28 December · Through the shot
+
+[Slipwake](../release/v0.0.76.md) starts with a threat you can see. Cross the real flight of a hunter’s bolt and land a spear thrust after protection ends. The [host strip](horizon/slipwake.png) covers 11 frames, 484 mirrored pairs and a peak of 59 of 64 actor quads. Tests exercised all 256 packed timer values, wet and dry steps and both directions of the follow-through. Tiny 142 yielded a single 36-point hit per replay with 100 Hero health and ten recovery ticks.
+
+Branch `astra/magnum-opus-slipwake` follows Shearlight. [Heelstrike](https://github.com/ShamelesAbyss/Vesperwake/pull/264) is in its second Android run. The first fishing test requested moving frames with system animation disabled. The corrected run requires live movement and the reduced motion path now has distinct waiting and bite grips. Next up are ordinary movement and underground exploration.
+
+## 28 December · The hand and the lamp
+
+[Shearlight](../release/v0.0.75.md) follows the Lumen from a high shelf into a field lamp. The first confirmed cut can change the selected tree, so the picture follows the original coordinates, species and tree identity. It also checks for the new shoot. Movement ends the reach without delaying input. A directly lit tree cannot summon an extra visitor.
+
+The [host study](horizon/shearlight.png) passed 176 mirrored equipment checks. The separate motion study covered 384 frames and rejected partial effects under pressure. Desktop bridge tests earned both mirrored harvests and matched all eight poses to the correct sapling. The Android route on `astra/magnum-opus-shearlight` now goes beyond watching the moth. [Heelstrike](https://github.com/ShamelesAbyss/Vesperwake/pull/264) is in qualification against the verified Lacewing baseline.
+
+## 28 December · The last light to land
+
+[Lastwick](../release/v0.0.74.md) gives a fallen Hero a final handhold and a separate rise at home. A world clock stops at zero health, so only the cloth, gear and lamp use a presentation timer. The game can interrupt the return on any frame. The new Surveyor in Permanent Death never plays the old Hero’s recovery.
+
+The first version exceeded Kotlin’s method limit. The outfit now sends integer rectangles through a small typed callback. The [twelve drawings](horizon/lastwick.png) fit into one new row, adding 406,848 bytes per RGBA copy. Host timing covered 1,402 samples. The shaft journey checks submitted Hero frames on Android. Branch `astra/magnum-opus-lastwick` follows Plumbline. Next up is the moment a lit crown changes hands.
+
+## 28 December · Who worked the shaft
+
+[Plumbline](../release/v0.0.73.md) follows three guilds from the surface cairn down a shaft dug by the player. Rust reports the length of a continuous dry cut in the existing read-only vault view. An early sketch showed the fifth notch twice. The [corrected study](horizon/plumbline.png) and 12,000 host frames now show each depth once, with a peak of 44 of 64 quads. The paid vault routes cover refilling the mouth, reloading and cutting it free. No buried coordinate, new command or save field.
+
+Branch `astra/magnum-opus-plumbline` follows Heelstrike. Next up is the Hero’s posture when a life ends or a Surveyor returns.
+
 ## 28 December · Steering before the shutter
 
 PR 264’s fishing correction passed on Android 15. The display could lag the submitted rod, so the bite photograph still shows the waiting float. A separate Highstep change now checks the picture directly. On Moonfir a full west drag landed 0.02 tile past the boundary. A second run spent the flight waiting for a frame and held the stick after touchdown.

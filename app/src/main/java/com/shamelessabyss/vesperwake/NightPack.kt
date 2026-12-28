@@ -183,6 +183,9 @@ internal class NightPack(
     private val page=road?.roots
     private val listColumn=stack()
     private val detail=stack()
+    // Ephemeral reading position, distinct from every command or fitting.
+    private var studyId=0
+    private var studyStep=0
     private val cards=stack()
     private val heroColumn=stack()
 
@@ -885,7 +888,10 @@ internal class NightPack(
 
     private fun pattern(row:KitListing,source:NightEquipment):Item {
         val detail=if(!row.packed || row.id in 3..5) row.cost+"\n" else ""
-        return Item("kit.${row.id}",row.name,row.id,row.state,detail+source.inspect(row),
+        val pocket=if(row.id==5)
+            "\nCindercomb · Under the miner’s bells, cut two blocks high into a dry iron wall. Hollow the bottom one block deeper. Leave the iron roof and floor. Set a Lumen at the back. With a field bench, stand at the mouth for double the arrows."
+        else ""
+        return Item("kit.${row.id}",row.name,row.id,row.state,detail+source.inspect(row)+pocket,
             source.count(row),kit=row)
     }
 
@@ -1361,7 +1367,7 @@ internal class NightPack(
 
     private fun search()=EditText(owner).apply {
         setText(query)
-        hint="Recipe, ingredient or effect"
+        hint="Recipe, ingredient or technique"
         contentDescription="Find recipes"
         filters=arrayOf(InputFilter.LengthFilter(64))
         setSingleLine(true)
@@ -1418,7 +1424,8 @@ internal class NightPack(
         return result.filter { it ->
             (!pinnedOnly || it.key in pins) && (tab==Tab.PACK ||
                 ((!readyOnly || it.ready) && words.all { word ->
-                    "${it.name} ${it.subtitle} ${it.description} ${it.kit?.cost.orEmpty()}".contains(word,true)
+                    "${it.name} ${it.subtitle} ${it.description} ${it.kit?.cost.orEmpty()}".contains(word,true) ||
+                        (it.kit?.let { row -> Fieldnotes.matches(row.id,word) } == true)
                 }))
         }
     }
@@ -1543,6 +1550,8 @@ internal class NightPack(
     }
 
     private fun leaveCard() {
+        studyId=0
+        studyStep=0
         leaf=null
         skillScroll=null
         loadout=-1
@@ -1992,6 +2001,85 @@ internal class NightPack(
             })
         }
         detail.full(wrapActions(actions))
+        if(row!=null) Fieldnotes.forItem(row.id)?.let { offerStudy(item,row,it) }
+    }
+
+    /** Keep the learning panel after the actual inventory actions. Opening a
+     * page neither requests a new Rust quote nor invalidates a live fitting. */
+    private fun offerStudy(item:Item,row:KitListing,lesson:Technique) {
+        val card=stack()
+        val toggle=button("Study · ${lesson.name}") {}
+        val panel=stack().apply {
+            background=VesperSurface(owner,VesperSurface.Kind.PORTRAIT)
+            setPadding(dp(4),dp(5),dp(4),dp(6))
+        }
+        fun live()=inspecting && selected==item.key && window.isShowing && card.isAttachedToWindow
+        fun reveal() {
+            card.post {
+                if(!live())return@post
+                val height=minOf(card.height,body.height-body.paddingTop-body.paddingBottom)
+                if(height>0)card.requestRectangleOnScreen(android.graphics.Rect(0,0,card.width,height),true)
+            }
+        }
+        fun display(open:Boolean) {
+            toggle.text=if(open)"Close · ${lesson.name}" else "Study · ${lesson.name}"
+            toggle.contentDescription=if(open)"Close technique" else "Study ${row.name}"
+            toggle.isSelected=open
+            panel.removeAllViews()
+            panel.visibility=if(open)View.VISIBLE else View.GONE
+            if(!open)return
+            val plate=TechniquePlate(owner,hero).apply {
+                importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            }
+            val instruction=text("",white,14f).apply {
+                setPadding(dp(8),dp(4),dp(8),dp(6))
+                accessibilityLiveRegion=View.ACCESSIBILITY_LIVE_REGION_POLITE
+            }
+            val steps=line()
+            fun select(beat:Int) {
+                studyStep=beat
+                plate.show(row.id,lesson.frames,beat)
+                for(i in 0..2) {
+                    val b=steps.getChildAt(i) as Button
+                    val active=i==beat
+                    b.isSelected=active
+                    b.setTextColor(if(active)golden else lilac)
+                    b.background=VesperSurface(owner,if(active)VesperSurface.Kind.CURRENT else VesperSurface.Kind.KEY)
+                    b.text=if(active)"◆ ${i+1}" else "${i+1}"
+                }
+                instruction.text=lesson.steps[beat]
+            }
+            repeat(3) { i ->
+                steps.share(button("${i+1}") {
+                    if(live() && studyId==row.id && i!=studyStep) {
+                        select(i)
+                        reveal()
+                    }
+                }.apply {
+                    contentDescription="Technique step ${i+1} of 3"
+                    setPadding(dp(2),dp(2),dp(2),dp(2))
+                })
+            }
+            panel.addView(plate,LinearLayout.LayoutParams(-1,dp(92)))
+            if(panelSpace<dp(162)) {
+                for(i in 0..2)steps.getChildAt(i).layoutParams=LinearLayout.LayoutParams(dp(50),-2)
+                panel.full(rail(steps))
+            } else panel.full(steps)
+            panel.full(instruction)
+            select(studyStep)
+        }
+        card.full(toggle)
+        card.full(panel)
+        detail.full(card)
+        display(studyId==row.id)
+        toggle.setOnClickListener {
+            if(live()) {
+                studyId=if(studyId==row.id)0 else row.id
+                studyStep=0
+                display(studyId!=0)
+                if(studyId!=0)reveal()
+            }
+        }
     }
 
     private fun showComparison(fit:PackComparison) {

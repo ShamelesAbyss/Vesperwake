@@ -3,6 +3,7 @@ use super::super::hike::*;
 use crate::{materials::CanonicalMaterial, vesper_world::*};
 
 mod anvil;
+mod snare;
 
 const STONE: usize = TILE_STONE as usize;
 const HOIST: i32 = 1 << 7;

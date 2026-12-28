@@ -329,6 +329,22 @@ impl VesperWorld {
             i32::from(self.tool_tier),
             remaining,
         ]);
+        // Plumbline measures the exposed face back to the original mouth.
+        // Even a side approach needs a continuous, dry cut. The deepest
+        // survey is 19 + 8 tiles, with the final two reserved for seals.
+        // Leave board costs to ARC1, which checks each reachable placement.
+        let depth = y - s.surface;
+        if stage == 1
+            && (1..=25).contains(&depth)
+            && self.open_dry((x, s.surface - 1))
+            && (s.surface..y).all(|row| {
+                self.edits.get(&(x, row)) == Some(&TILE_AIR)
+                    && !self.flowing(x, row)
+                    && !self.has_platform(x, row)
+            })
+        {
+            p[14] = depth;
+        }
         let mut rev = self.roots.serial ^ self.terrain_epoch as u32;
         for v in [
             TAG,

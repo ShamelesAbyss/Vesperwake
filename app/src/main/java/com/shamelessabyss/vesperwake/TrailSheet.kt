@@ -333,8 +333,104 @@ internal enum class TrailPose(
     TALLOW_2(218,-2, 1,1, 11,21,44,44, 0,22, ArcCut(14,36,23,36, 1,-1,26,14,23)),
     TALLOW_3(219,-3,-1,0, 11,21,44,44, 0,17, ArcCut(13,36,22,36, 0,-1,25,19,23)),
     TALLOW_4(220,-3,-2,-1,11,21,44,44, 0,13, ArcCut(12,35,22,36, 0,-2,24,22,22)),
-    TALLOW_5(221,-2,-1,0, 11,21,44,44, 0,14, ArcCut(13,36,22,36, 1,-1,25,23,23));
+    TALLOW_5(221,-2,-1,0, 11,21,44,44, 0,14, ArcCut(13,36,22,36, 1,-1,25,23,23)),
 
+    // Lastwick. The unarmed palm breaks the fall. The cage reaches the
+    // floor before the chin. On return the near knee bears the first lift.
+    LASTWICK_0 (222,-4, 0, 1,10,22,44,39, 1,24, ArcCut(12,36,22,32, -2,-8,21,24,22)),
+    LASTWICK_1 (223,-2, 4, 4, 9,24,44,44, 0,28, ArcCut(12,38,22,35,  0, 1,28,19,22)),
+    LASTWICK_2 (224, 1,10, 8, 6,24,42,44, 0,34, ArcCut(13,42,24,35,  1,10,33,17,23)),
+    LASTWICK_3 (225, 4,16,12, 4,22,44,44, 1,37, ArcCut(13,42,21,38,  1,19,36,21,25)),
+    LASTWICK_4 (226, 6,22,13, 4,16,44,44, 3,37, ArcCut(11,42,17,42,  0,19,41,27,22)),
+    LASTWICK_5 (227, 6,28,14, 3,13,44,44, 5,37, ArcCut(10,42,16,42, -3,19,42,36,17)),
+
+    LASTWICK_6 (228, 5,20,13, 4,19,44,44, 4,37, ArcCut(12,42,20,38, -1,19,40,30,21)),
+    LASTWICK_7 (229, 2,14,11, 5,23,44,44, 1,34, ArcCut(13,42,23,35,  1,19,36,31,26)),
+    LASTWICK_8 (230, 1,10, 8, 6,24,42,44, 0,28, ArcCut(13,42,23,33, -3, 8,33,32,21)),
+    LASTWICK_9 (231,-1, 6, 5, 7,23,41,44, 1,22, ArcCut(12,38,23,34, -5, 5,28,30,20)),
+    LASTWICK_10(232,-2, 1, 1, 9,22,44,44, 0,20, ArcCut(12,36,22,36, -6,-3,25,27,22)),
+    LASTWICK_11(233, 0, 0, 0,11,21,44,44, 2,27, ArcCut(12,35,21,35, -1, 3,26,24,22)),
+
+    // Shearlight. Rise on the planted toe, pull the shelf down, then
+    // shelter the ember against the coat while meeting the other hand.
+    SHEAR_0(234, 0, 1, 2, 10,22,44,44, 3,29, ArcCut(12,37,22,36, -1, -4,25,23,22)),
+    SHEAR_1(235,-2,-1, 0,  9,23,44,44, 2,30, ArcCut(11,36,22,35,  1,-12,21,25,26)),
+    SHEAR_2(236,-2,-2,-2,  8,23,40,44, 2,31, ArcCut(12,33,22,34,  1,-17,15,27,27)),
+    SHEAR_3(237,-2,-1, 0,  7,23,42,44, 1,31, ArcCut(11,34,23,35,  1,-13,19,25,27)),
+    SHEAR_4(238,-3, 1, 2,  8,23,44,44, 1,30, ArcCut(11,37,23,36, -1, -7,24,20,25)),
+    SHEAR_5(239,-1, 3, 3,  9,22,44,44, 2,28, ArcCut(12,38,22,37,-10, -1,29,18,24)),
+    SHEAR_6(240, 0, 4, 3, 10,22,44,44, 5,27, ArcCut(12,37,21,37,-17,  2,29,21,20)),
+    SHEAR_7(241,-1,-1, 0, 11,21,44,44, 1,15, ArcCut(12,35,21,35,-14, -2,26,25,20)),
+
+    // Slipwake, one exposure per LEV1 age. Leave the rear boot on the
+    // ground through the drive. The lead sole takes over on the bank,
+    // then the trailing boot scuffs back down during the recovery.
+    SLIP_0 (242,-2, 3,3,10,20,44,44, 4,32, ArcCut(13,38,22,37, -1, 0,30,25,21)),
+    SLIP_1 (243, 0, 8,6, 8,16,44,42, 3,31, ArcCut(14,40,22,35, -2, 3,33,22,19)),
+    SLIP_2 (244, 4,10,7, 5,18,44,39, 1,28, ArcCut(12,39,24,33,  0, 6,35,18,21)),
+    SLIP_3 (245, 6,11,8, 3,23,44,41, 0,24, ArcCut(10,40,26,34,  1, 7,35,15,23)),
+    SLIP_4 (246, 6,12,8, 3,25,42,44, 0,21, ArcCut(11,40,26,37,  1, 9,35,13,24)),
+    SLIP_5 (247, 5,11,8, 5,24,39,44, 0,20, ArcCut(12,39,25,38,  1,10,36,12,22)),
+    SLIP_6 (248, 3, 9,7, 7,23,38,44, 1,22, ArcCut(14,38,25,37,  0, 8,34,14,21)),
+    SLIP_7 (249, 0, 7,6, 9,22,40,44, 2,25, ArcCut(16,37,24,36,  0, 5,33,18,20)),
+    SLIP_8 (250,-2, 5,5, 8,22,42,44, 4,29, ArcCut(14,37,23,36,  1, 1,30,22,23)),
+    SLIP_9 (251,-1, 2,2, 8,22,44,44, 5,31, ArcCut(12,37,23,35,  0,-2,28,25,23)),
+    SLIP_10(252, 0, 0,0,10,21,44,44, 4,30, ArcCut(12,36,22,35, -1,-1,27,24,21)),
+
+    // Highstep. The leading sole reaches the lip even when the body
+    // stops just short of its centre. Pull the far boot under the hip
+    // as the torso comes up. The lamp hangs back through the crest.
+    HIGH_0(253, 4, 5,4,  5,25,41,44, 2,27, ArcCut(11,38,26,35,  1, 0,29,17,23)),
+    HIGH_1(254, 3, 7,5,  4,25,37,44, 1,24, ArcCut(12,36,26,33,  1, 0,31,14,23)),
+    HIGH_2(255, 4, 5,4,  5,24,34,44, 0,21, ArcCut(14,34,26,32,  1, 0,29,12,22)),
+    HIGH_3(256, 3, 2,2,  7,23,35,44, 0,20, ArcCut(16,33,25,33,  0,-1,27,13,21)),
+    HIGH_4(257, 0,-1,0,  9,22,38,44, 1,22, ArcCut(17,34,24,34,  1,-2,26,17,20)),
+    HIGH_5(258, 0,-2,-1,12,21,42,44, 2,26, ArcCut(16,35,23,35,  1,-2,25,21,19)),
+    HIGH_6(259,-1, 1,1, 12,21,44,44, 4,30, ArcCut(15,37,23,36,  0,-1,28,25,21)),
+    HIGH_7(260, 0, 0,0, 11,21,44,44, 4,31, ArcCut(13,36,22,35,  1, 0,27,23,22)),
+
+    // The hook drops behind its catch before the weight shifts to the
+    // rear boot. Both soles stay in place as the haft slides through.
+    SNARE_0(261, 2, 0,0,  5,24,44,44, 2,31, ArcCut(11,35,24,34, 1, 1,23,20,23,18,29)),
+    SNARE_1(262, 5, 4,3,  5,24,44,44, 1,32, ArcCut(14,36,26,36, 1, 3,26,14,24,18,28)),
+    SNARE_2(263, 2, 6,5,  5,24,44,44, 0,31, ArcCut(12,39,26,37,-1, 4,31,11,21,16,27)),
+    SNARE_3(264,-4, 3,2,  5,24,44,44, 1,35, ArcCut( 7,37,22,36,-4, 1,31,17,17,13,27)),
+    SNARE_4(265,-1,-1,0,  5,24,44,44, 1,33, ArcCut( 9,35,21,35,-2,-2,28,24,19,16,28)),
+
+    // The recovery crosses the collar as the kicking leg gathers.
+    // Only the deep-water sample frees the hand and floats the pack.
+    SWIM_0 (266, 0, 1, 1,  5,19,36,40, 1,21, ArcCut(14,33,23,31, -1, -4,25,15,22)),
+    SWIM_1 (267,-2, 0, 0,  4,15,37,39, 1,23, ArcCut(13,32,24,31,  1,-11,20,16,26)),
+    SWIM_2 (268,-3,-1,-1,  6,19,41,40, 1,26, ArcCut(12,34,23,32,  0,-20,13,20,25)),
+    SWIM_3 (269,-3,-2,-1, 11,22,43,42, 2,29, ArcCut(13,34,19,34,  1,-17,15,21,26)),
+    SWIM_4 (270,-1,-1, 0, 14,19,41,43, 2,28, ArcCut(13,34,20,35,  1, -3,23,19,25)),
+    SWIM_5 (271, 1, 1, 1, 10,21,37,42, 1,25, ArcCut(16,32,21,34, -2,  7,27,16,22)),
+
+    // The sash streams up over the shoulder on the dive. Knees fold
+    // forward before the extended rear foot drives away from the surface.
+    SWIM_6 (272, 2, 4, 2,  7,17,38,41, 1,18, ArcCut(15,35,24,33,  0,  2,28,11,21)),
+    SWIM_7 (273, 4, 7, 4,  4,15,33,40, 1,14, ArcCut(12,36,22,34,  1,  8,28, 8,25)),
+    SWIM_8 (274, 5, 9, 5,  3,12,29,40, 2,12, ArcCut(11,35,19,37,  1, 15,33, 7,24)),
+    SWIM_9 (275, 4, 8, 4,  5,13,33,42, 3,11, ArcCut(11,36,20,37, -3, 14,32, 6,26)),
+    SWIM_10(276, 2, 5, 3,  9,16,39,43, 3,13, ArcCut(14,35,22,36, -2, 11,31, 8,23)),
+    SWIM_11(277, 1, 3, 2, 11,20,40,42, 2,16, ArcCut(16,33,24,34,  0,  6,28,10,22));
+
+    val swimming get()=slot in 266..277
+    val swimStep get()=if(swimming)slot-266 else -1
+
+    val snare get()=slot in 261..265
+    val snareStep get()=if(snare)slot-261 else -1
+
+    val highstep get()=slot in 253..260
+    val highStep get()=if(highstep)slot-253 else -1
+
+    val slip get()=slot in 242..252
+    val slipStep get()=if(slip)slot-242 else -1
+
+    val shear get()=slot in 234..241
+    val shearStep get()=if(shear)slot-234 else -1
+    val lastwick get()=slot in 222..233
+    val lastStep get()=if(lastwick)slot-222 else -1
     val tallow get()=slot in 216..221
 
     val archery get()=slot in 66..83
@@ -350,7 +446,7 @@ internal enum class TrailPose(
     val lineY get()=.5f+handY
     val rope get()=slot in 3..5 || highline
     val spear get()=slot in 48..53
-    val combat get()=slot in 6..11 || spear || archery || buckler || hurt || maul || spell || shorthaft || silk || crosscut || recurve
+    val combat get()=slot in 6..11 || spear || archery || buckler || hurt || maul || spell || shorthaft || silk || crosscut || recurve || snare
     val gait get()=slot in 18..41
     val arcfall get()=slot in 84..93
     val buckler get()=slot in 94..99
@@ -359,8 +455,8 @@ internal enum class TrailPose(
     val maulStep get()=if(maul)slot-106 else -1
     val spell get()=slot in 116..127
     val spellStep get()=if(spell)slot-116 else -1
-    val wading get()=slot in 128..139
-    val wadeStep get()=if(wading)slot-128 else -1
+    val wading get()=slot in 128..139 || swimming
+    val wadeStep get()=if(slot in 128..139)slot-128 else -1
     val shorthaft get()=slot in 140..145
     val shortStep get()=if(shorthaft)slot-140 else -1
     val silk get()=slot in 158..165
@@ -376,7 +472,7 @@ internal enum class TrailPose(
     val recurve get()=slot in 208..215
     val recurveStep get()=if(recurve)slot-208 else -1
     val landing get()=slot in 91..93
-    val airborne get()=slot in 42..47 || slot in 84..90 || this==WATER_RISE || this==WATER_FALL || lineStep in 0..9
+    val airborne get()=swimming || slot in 42..47 || slot in 84..90 || this==WATER_RISE || this==WATER_FALL || lineStep in 0..9
     // Oppose the near knee with a backswing. The two suspension frames
     // raise both soles without changing the simulated floor or collider.
     val suspension get()=this==RUN_5 || this==RUN_11
@@ -396,7 +492,7 @@ internal enum class TrailPose(
         STEP_3,STEP_9,RUN_4,RUN_8,INHALE,RELEASE,PLUNGE -> -1
         else -> 0
     }
-    val alive get()=slot in 12..47 || arcfall || wading || pivot || tallow
+    val alive get()=slot in 12..47 || arcfall || wading || pivot || tallow || highstep
     val dodge get()=slot in 6..8
     fun facesLeft(facing:Boolean,field:LeviathanScene?)=if(!dodge) facing else when(field?.evadeDirection) {
         -1 -> true
@@ -441,7 +537,9 @@ internal enum class TrailPose(
             if(frame in 12..13 || frame in 18..21) return center
             val feet=localY+.72
             val row=kotlin.math.round(feet)
-            if(kotlin.math.abs(feet-row)>.001) return center
+            // A 0.018 gravity tick is swept in four substeps. A settled
+            // sole can stop just under 0.0045 tiles short of the grid.
+            if(kotlin.math.abs(feet-row)>.0046) return center
             return kotlin.math.floor(origin+row.toFloat()*unit)-unit*(22f/32f)
         }
 
@@ -509,14 +607,21 @@ internal enum class TrailPose(
 internal object TrailSheet {
     const val MAUL_X=PrismaAtlas.SURVEYOR_WIDTH+1440
     const val WIDTH=MAUL_X+192
-    const val HEIGHT=PrismaAtlas.SURVEYOR_HEIGHT+156
+    // Append one row without moving a single existing texel.
+    const val HEIGHT=PrismaAtlas.SURVEYOR_HEIGHT+260
     const val U=1f/WIDTH
     const val V=1f/HEIGHT
     // Arcfall ends with two empty cells. Start the next pair of columns
     // on a fresh row so that every old row prefix stays byte identical.
     private fun cell(pose:TrailPose)=if(pose.slot<94)pose.slot else pose.slot+2
     fun left(pose:TrailPose)=when {
-        // Fill the six vacant cells. Keep every existing UV and page size.
+        pose.swimming -> 2+pose.swimStep*36
+        pose.snare -> 1406+pose.snareStep*36
+        pose.highstep -> 1118+pose.highStep*36
+        pose.slip -> 722+pose.slipStep*36
+        pose.shear -> 434+pose.shearStep*36
+        pose.lastwick -> 2+pose.lastStep*36
+        // Tallow fills six vacancies on the earlier rows.
         pose.slot in 216..217 -> 1406+(pose.slot-216)*36
         pose.slot in 218..219 -> 1694+(pose.slot-218)*36
         pose.tallow -> 1922
@@ -532,6 +637,8 @@ internal object TrailSheet {
         else -> PrismaAtlas.SURVEYOR_WIDTH+2+(cell(pose)/6)*72+(pose.slot%2)*36
     }
     fun top(pose:TrailPose)=2+when {
+        pose.swimming -> 364
+        pose.lastwick || pose.shear || pose.slip || pose.highstep || pose.snare -> 312
         pose.slot in 216..219 -> 104
         pose==TrailPose.TALLOW_4 -> 156
         pose.tallow || pose.tidehand || pose.pivot || pose.recurve -> PrismaAtlas.SURVEYOR_HEIGHT+104
@@ -545,7 +652,7 @@ internal object TrailSheet {
     fun palmX(p:TrailPose)=1906+(p.lowStep%4)*13
     fun palmY(p:TrailPose)=210+(p.lowStep/4)*11
 
-    fun rgba(pixels:IntArray):ByteArray {
+    fun bake(pixels:IntArray) {
         require(pixels.size==WIDTH*HEIGHT)
         for(pose in TrailPose.entries) if(pose!=TrailPose.NORMAL) paint(pixels,pose)
         MaulArt.bake(pixels)
@@ -553,6 +660,11 @@ internal object TrailSheet {
         SilkcutArt.bake(pixels)
         CrosscutArt.bake(pixels)
         TidehandArt.bake(pixels)
+        SnareArt.bake(pixels)
+    }
+
+    fun rgba(pixels:IntArray):ByteArray {
+        bake(pixels)
         val out=ByteArray(pixels.size*4)
         for(i in pixels.indices) {
             val c=pixels[i]
@@ -599,7 +711,7 @@ internal object TrailSheet {
             }
         }
         val y=p.chest
-        if(p.combat || p.alive || p.working || p.highline || p.lowstep || p.tidehand) {
+        if(p.combat || p.alive || p.working || p.highline || p.lowstep || p.tidehand || p.lastwick || p.shear || p.slip) {
             // Draw through the joints. The scarf, knee and shin move
             // independently. Ground contacts end on the original row 45.
             fun stroke(ax:Int,ay:Int,bx:Int,by:Int,art:Array<String>) {
@@ -619,13 +731,117 @@ internal object TrailSheet {
                     if(kotlin.math.abs(bx-ax)>=kotlin.math.abs(by-ay))stroke(ax,ay,bx,by,lining)
                     else limb(ax,ay,bx,by,"#hccl#")
                 }
+                if(p.swimming) {
+                    val dive=p.swimStep>=6
+                    val armX=27+p.handX
+                    val armY=24+p.handY
+                    // A shank travels almost horizontally in the tuck.
+                    // Turn the brush across the leg and point the boot.
+                    fun paddle(kx:Int,ky:Int,foot:Int,sole:Int,near:Boolean) {
+                        val folded=kotlin.math.abs(foot-kx)>kotlin.math.abs(sole-ky)
+                        if(folded)stroke(kx,ky,foot,sole-1,foldedShin)
+                        else limb(kx,ky,foot,sole-1,if(near)"#ddbbd#" else "#ddbd#")
+                        stamp(foot-3,sole-4,if(folded)flipper else kick)
+                        stamp(kx-3,ky-2,if(near)leadKnee else rearKnee)
+                    }
+                    limb(13,28+y,arc.rearX,arc.rearY,"#hhchh#")
+                    paddle(arc.rearX,arc.rearY,p.heel,p.heelY,false)
+                    // Swing the lantern wide of the breastplate. Its arm
+                    // lifts first on the dive, then settles as we surface.
+                    val lampArm=if(dive)p.lampY+4 else p.lampY-1
+                    sleeve(12,20+y,8,lampArm)
+                    sleeve(8,lampArm,p.lampX+3,p.lampY-1)
+                    val hip=if(dive)21 else 24
+                    stamp(if(dive)2 else 4,hip+y,if(dive)buoyant else wetHem)
+                    stamp(6,23+y,skirt)
+                    limb(16+p.headX,15+p.headY,16,19+y,"#dhccld#")
+                    patch(8,17,17,7,8,17+y)
+                    patch(10,24,14,4,10,24+y)
+                    limb(19,28+y,arc.leadX,arc.leadY,"#hhcccl#")
+                    paddle(arc.leadX,arc.leadY,p.toe,p.toeY,true)
+                    // The end of the scarf folds over before changing
+                    // direction. Keep the loose seam behind the helmet.
+                    val fold=(arc.scarfY+18+y)/2+if(dive)-1 else 1
+                    sleeve(12,18+y,8,fold)
+                    sleeve(8,fold,4,arc.scarfY)
+                    stamp(0,arc.scarfY-2,if(dive)streamer else stepTwist)
+                    sleeve(19,21+y,arc.elbowX,arc.elbowY)
+                    sleeve(arc.elbowX,arc.elbowY,armX,armY)
+                    stamp(arc.elbowX-3,arc.elbowY-2,stepCuff)
+                    stamp(armX-3,armY-2,when(p.swimStep) {
+                        1,2,3 -> scoop
+                        7,8,9 -> plunge
+                        4,6 -> slideFingers
+                        else -> gauntlet
+                    })
+                    patch(8,3,18,14,8+p.headX,3+p.headY)
+                    patch(8,17,4,3,8+p.headX,17+p.headY)
+                    stamp(p.lampX,p.lampY-3,wrist)
+                    patch(3,29,6,9,p.lampX,p.lampY)
+                    return
+                }
+                if(p.lastwick) {
+                    val i=p.lastStep
+                    val hx=27+p.handX
+                    val hy=24+p.handY
+                    // A grounded leg folds underneath the hem. Lay a
+                    // horizontal shin with the same weight as a vertical one.
+                    fun shin(kx:Int,ky:Int,foot:Int,sole:Int) {
+                        if(kotlin.math.abs(foot-kx)>kotlin.math.abs(sole-ky))
+                            stroke(kx,ky,foot,sole-1,foldedShin)
+                        else limb(kx,ky,foot,sole-1,"#ddbd#")
+                        stamp(foot-3,sole-2,if(sole<44)pivot else boot)
+                    }
+                    val neck=12+p.headX
+                    val collar=17+p.headY
+                    limb(13,27+y,arc.rearX,arc.rearY,"#hhchh#")
+                    shin(arc.rearX,arc.rearY,p.heel,p.heelY)
+                    stamp(arc.rearX-3,arc.rearY-1,rearKnee)
+                    sleeve(11,20+y,7,21+y)
+                    sleeve(7,21+y,p.lampX+3,p.lampY-1)
+                    if(i in 3..7)stamp(2,32,fold)
+                    else stamp(5,24+y,skirt)
+                    patch(8,17,17,7,8,17+y)
+                    patch(10,24,14,4,10,24+y)
+                    limb(19,28+y,arc.leadX,arc.leadY,"#hhcccl#")
+                    shin(arc.leadX,arc.leadY,p.toe,p.toeY)
+                    stamp(arc.leadX-3,arc.leadY-2,leadKnee)
+                    // The loose end overtakes the shoulder, then pools
+                    // beside the wick. Draw the face in front on the fold.
+                    val bend=(arc.scarfY+collar)/2-2
+                    sleeve(neck,minOf(42,collar),9,bend)
+                    sleeve(9,bend,4,arc.scarfY)
+                    stamp(0,arc.scarfY-2,ribbon)
+                    limb(16,19+y,16+p.headX,minOf(41,collar),"#dhccld#")
+                    fun face()=patch(8,3,18,14,8+p.headX,3+p.headY)
+                    if(i !in 4..6)face()
+                    sleeve(19,21+y,arc.elbowX,arc.elbowY)
+                    sleeve(arc.elbowX,arc.elbowY,hx,hy)
+                    stamp(arc.elbowX-3,arc.elbowY-2,swordCuff)
+                    if(i in 4..6)face()
+                    val palm=when(i) {
+                        0,1 -> openPalm
+                        2,3,4,6,7 -> lowPalm
+                        5 -> slackPalm
+                        8,9 -> gauntlet
+                        else -> knuckle
+                    }
+                    stamp(hx-3,hy-2,palm)
+                    stamp(p.lampX,p.lampY-3,wrist)
+                    patch(3,29,6,9,p.lampX,p.lampY)
+                    return
+                }
                 // Keep the rear knee behind the coat. The lifted front
                 // boot crosses the hem, then reaches out to catch the fall.
                 limb(13,28+y,arc.rearX,arc.rearY,"#hhchh#")
-                limb(arc.rearX,arc.rearY,p.heel,p.heelY-1,"#ddbd#")
+                if(p.highStep in 0..4) {
+                    // The folded shank is nearly horizontal. Paint its
+                    // thickness across the shin and darken the underside.
+                    stroke(arc.rearX,arc.rearY,p.heel,p.heelY-1,foldedShin)
+                } else limb(arc.rearX,arc.rearY,p.heel,p.heelY-1,"#ddbd#")
                 stamp(arc.rearX-3,arc.rearY-1,rearKnee)
-                val twoHands=p.maul || p.shorthaft || p.highline || p.crosscut || p.tidehand
-                val planted=p.buckler || p.hurt || twoHands || p.spell || p.wading || p.silk || p.lowstep || p.pivot || p.recurve
+                val twoHands=p.maul || p.shorthaft || p.highline || p.crosscut || p.tidehand || p.snare
+                val planted=p.buckler || p.hurt || twoHands || p.spell || p.wading || p.silk || p.lowstep || p.pivot || p.recurve || p.shear || p.slip || p.highstep
                 if((p.wading || p.lowstep) && p.heelY<44 && p.heel>p.toe)stamp(p.heel-3,p.heelY-4,raisedToe)
                 else stamp(p.heel-3,p.heelY-2,if(planted && p.heelY<44)pivot else boot)
                 // A pleat whips out behind the belt on the two heaviest
@@ -637,10 +853,15 @@ internal object TrailSheet {
                     p==TrailPose.SILK_1 || p==TrailPose.SILK_2 || p==TrailPose.SILK_6 ||
                     p==TrailPose.CROSS_1 || p==TrailPose.CROSS_3 ||
                     p==TrailPose.TIDE_3 || p==TrailPose.TIDE_8 ||
+                    p.snareStep in 1..2 ||
                     p.pivotStep in 2..4 || p.pivotStep in 9..11 ||
                     p.recurveStep in 1..3 || p==TrailPose.RECURVE_6 ||
                     p==TrailPose.CAST_0 || p==TrailPose.CAST_1 || p==TrailPose.CHANNEL_2)
                     stamp(0,25+y,flyaway)
+                // A driving boot pulls the coat lining taut. It catches
+                // up with the belt one beat after the lead foot lands.
+                if(p.slipStep in 2..6)stamp(0,23+y-(if(p.slipStep in 3..5)3 else 1),slipHem)
+                if(p.highStep in 0..5)stamp(1,22+y-(if(p.highStep in 1..3)2 else 0),stepVent)
                 if(p.wading) {
                     // The wet hem trails the shoulder. As the boot rises
                     // the lined corner curls up, exposing the dark lining.
@@ -655,7 +876,7 @@ internal object TrailSheet {
                     // Free the off hand by hooking the lamp to the belt.
                     limb(11,27+y,p.lampX+3,p.lampY,"#bg#")
                 } else {
-                    val backArm=if(p.tallow)minOf(26+y,p.lampY+3) else if(p.lampY<24) 19+y else 23+y
+                    val backArm=if(p.tallow || p.shear || p.slip || p.highstep)minOf(26+y,p.lampY+3) else if(p.lampY<24) 19+y else 23+y
                     sleeve(12,20+y,7,backArm)
                     sleeve(7,backArm,p.lampX+3,p.lampY-1)
                 }
@@ -671,7 +892,21 @@ internal object TrailSheet {
                 else stamp(p.toe-3,p.toeY-2,boot)
                 // A loose fold turns over at the apex. The tail is
                 // attached at the collar, behind the tailored braid.
-                if(p.pivotStep in 0..1) {
+                if(p.highStep in 0..5 || p.snare) {
+                    // The collar tugs against the loose tail, which turns
+                    // over on the climb. Let the stitched edge show briefly.
+                    val bend=(arc.scarfY+18+y)/2-1
+                    sleeve(12,18+y,8,bend)
+                    sleeve(8,bend,5,arc.scarfY)
+                    stamp(0,arc.scarfY-2,if(p.highStep in 1..3 || p.snareStep in 1..2)stepTwist else stepTie)
+                } else if(p.slipStep in 1..7) {
+                    // A forked scarf catches the air. The ribbon's end
+                    // still climbs for a tick after the shoulder banks.
+                    val kink=(18+y+arc.scarfY)/2
+                    sleeve(12,18+y,9,kink)
+                    sleeve(9,kink,5,arc.scarfY)
+                    stamp(0,arc.scarfY-2,slipTail)
+                } else if(p.pivotStep in 0..1) {
                     // On a reversal the free end still points along
                     // the old slipstream. Flip it back over the collar.
                     stamp(12,arc.scarfY-15,turnScarf)
@@ -684,6 +919,35 @@ internal object TrailSheet {
                 }
                 patch(8,3,18,14,8+p.headX,3+p.headY)
                 patch(8,17,4,3,8+p.headX,17+p.headY)
+                if(p.slip) {
+                    val hx=27+p.handX
+                    val hy=24+p.handY
+                    sleeve(19,21+y,arc.elbowX,arc.elbowY)
+                    sleeve(arc.elbowX,arc.elbowY,hx,hy)
+                    stamp(arc.elbowX-3,arc.elbowY-2,swordCuff)
+                    stamp(hx-3,hy-2,when(p.slipStep) {
+                        in 3..5 -> skidPalm
+                        2,6,7 -> slideFingers
+                        else -> knuckle
+                    })
+                    stamp(p.lampX,p.lampY-3,wrist)
+                    patch(3,29,6,9,p.lampX,p.lampY)
+                    return
+                }
+                if(p.shear) {
+                    val hx=27+p.handX
+                    val hy=24+p.handY
+                    sleeve(19,21+y,arc.elbowX,arc.elbowY)
+                    sleeve(arc.elbowX,arc.elbowY,hx,hy)
+                    stamp(arc.elbowX-3,arc.elbowY-2,swordCuff)
+                    stamp(p.lampX,p.lampY-3,wrist)
+                    stamp(hx-3,hy-3,harvest[p.shearStep])
+                    patch(3,29,6,9,p.lampX,p.lampY)
+                    // Mint against the normal amber. Only the last cel
+                    // catches the light. Retain the fitted cage and wick.
+                    if(p.shearStep==7)stamp(p.lampX,p.lampY+4,litPane)
+                    return
+                }
                 if(p.recurve) {
                     val hx=27+p.handX
                     val hy=24+p.handY
@@ -701,6 +965,23 @@ internal object TrailSheet {
                     stamp(hx-3,hy-4,glove)
                     stamp(p.lampX,p.lampY-3,wrist)
                     patch(3,29,6,9,p.lampX,p.lampY)
+                    return
+                }
+                if(p.snare) {
+                    // The second hand braces below the chin. Put the
+                    // fitted cuffs back above the breastplate and haft.
+                    val bend=if(p.snareStep==3)9 else 11
+                    sleeve(12,20+y,bend,arc.backY+2)
+                    sleeve(19,21+y,arc.elbowX,arc.elbowY)
+                    repeat(2) { pass ->
+                        if(pass==1)base=SnareArt.foreground(p)
+                        sleeve(bend,arc.backY+2,arc.backX,arc.backY)
+                        sleeve(arc.elbowX,arc.elbowY,27+p.handX,24+p.handY)
+                        stamp(arc.elbowX-3,arc.elbowY-2,stepCuff)
+                        stamp(arc.backX-3,arc.backY-2,gauntlet)
+                        stamp(24+p.handX,22+p.handY,knuckle)
+                        patch(3,29,6,9,p.lampX,p.lampY)
+                    }
                     return
                 }
                 if(p.tidehand) {
@@ -792,6 +1073,7 @@ internal object TrailSheet {
                 }
                 sleeve(19,21+y,arc.elbowX,arc.elbowY)
                 sleeve(arc.elbowX,arc.elbowY,27+p.handX,24+p.handY)
+                if(p.highstep)stamp(arc.elbowX-3,arc.elbowY-2,stepCuff)
                 if(p.silk) {
                     // A folded silk edge at the sword elbow. Keep the
                     // gloved knuckles open to the light above the cup.
@@ -802,7 +1084,7 @@ internal object TrailSheet {
                     0,1 -> stamp(25+p.handX,20+p.handY,castPalm)
                     2,3 -> stamp(25+p.handX,21+p.handY,castCurl)
                     4 -> stamp(25+p.handX,22+p.handY,openPalm)
-                    else -> stamp((if(p.silk || p.pivot || p.tallow)24 else 25)+p.handX,22+p.handY,knuckle)
+                    else -> stamp((if(p.silk || p.pivot || p.tallow || p.highstep)24 else 25)+p.handX,22+p.handY,knuckle)
                 }
                 if(!twoHands)stamp(p.lampX,p.lampY-3,wrist)
                 patch(3,29,6,9,p.lampX,p.lampY)
@@ -1026,6 +1308,77 @@ internal object TrailSheet {
         "###.##hhhhhhcccc####",
         ".....###########"
     )
+    // Fingers part under the cap, pinch, roll the stem into the palm,
+    // then guide the two pale gills edge-first through the cage.
+    private val harvest=arrayOf(
+        arrayOf("...#w#.","..#gg#.",".#mgg#w","#mgrgg#","#hgrr#.",".#hh#..","..##..."),
+        arrayOf(".#w.#w.",".#g.#g#",".#g#g#.","#mggrg#","#mgrgg#",".#rrr#.","..###.."),
+        arrayOf("..#gg#.",".#g##gw","#mgswg#","#mgggr#",".#rgg#.","..#mm#.","..#hd#."),
+        arrayOf("..#ss#.","..#mms#",".#gwwg#","#mgrgg#","#mgggr#",".#rrr#.","..###.."),
+        arrayOf("..sss..",".smwwm.","..#mw#g",".#sggg#","#mgrr#.",".#mm#..","..##..."),
+        arrayOf(".ss....","smwms..",".#wsgg#","#ggmrg#","#rrrmm#",".###hh#","....##."),
+        arrayOf("...##..","..#mg#.",".#ggg##","#sggrmg",".ms#rr#","..w.##.","......."),
+        arrayOf("...###.",".##grr#","#wgggm#",".#rggm#","..#rr#.","...##..",".......")
+    )
+    private val litPane=arrayOf(".mssm.",".mswm.",".mssm.")
+    // Water pulls the toe into line with the calf, then the sole
+    // turns broadside to drive the next stroke.
+    private val kick=arrayOf(
+        ".#ddbd#.",
+        ".#bggb#.",
+        ".#dbbbd#",
+        ".#rgggb#",
+        "..#rdgg#",
+        "...#####"
+    )
+    private val flipper=arrayOf(
+        ".###....",
+        "#bdg##..",
+        "#dbggb#.",
+        "#rbbbbd#",
+        ".#grgg#.",
+        "..####.."
+    )
+    private val buoyant=arrayOf(
+        "####..........",
+        "#llc#...###...",
+        ".#lcc###lcl##.",
+        ".#hcclllllccl#",
+        "#hlhcccccccch#",
+        "###hhhccchhh#.",
+        "...#########.."
+    )
+    private val streamer=arrayOf(
+        "..#lg###",
+        ".#cc#ll#",
+        "#lcchc#.",
+        ".#lcch#.",
+        "..#clch#",
+        "...##hc#",
+        ".....###"
+    )
+    private val scoop=arrayOf(
+        "..gw#g.",
+        ".#gggw#",
+        ".#rggg#",
+        "#msrg#.",
+        ".#mm#.."
+    )
+    private val plunge=arrayOf(
+        ".#mm#..",
+        "#msgr#.",
+        "#rgggg#",
+        ".#grgw#",
+        "..gw#g."
+    )
+    private val foldedShin=arrayOf("#","d","b","d","#")
+    private val slackPalm=arrayOf(
+        ".......",
+        ".####..",
+        "#mggr##",
+        "#rrggg#",
+        ".######"
+    )
     private val lining=arrayOf("#","l","c","h","#")
     private val nearRing=arrayOf(
         "..###..",
@@ -1207,6 +1560,69 @@ internal object TrailSheet {
         "#mgg##.",
         ".#rrg#.",
         "..###.."
+    )
+    private val stepVent=arrayOf(
+        ".....#######",
+        "...##lllcclc#",
+        ".##lccchhhhc#",
+        "#lcchhh#####",
+        ".##cc##ggg#",
+        "#chh#gr###",
+        "#######"
+    )
+    private val stepTie=arrayOf(
+        "...###..",
+        ".##llc#.",
+        "#mlccch#",
+        ".#cchh#.",
+        "##hh##..",
+        "#lg#....",
+        ".##....."
+    )
+    private val stepTwist=arrayOf(
+        ".####...",
+        "#llcc##.",
+        ".#hccll#",
+        "###hcc#.",
+        "#lg##h#.",
+        ".##..#.."
+    )
+    private val stepCuff=arrayOf(
+        "..###..",
+        ".#lcml#",
+        "#hcclg#",
+        ".#hcgr#",
+        "..###.."
+    )
+    private val slipHem=arrayOf(
+        "###.....######",
+        ".#ll####llllcc#",
+        "..#clllllccccch#",
+        ".#hhccccchhhhhh#",
+        "#lccchhhh######",
+        "#####ggg##"
+    )
+    private val slipTail=arrayOf(
+        "##.####",
+        "#l#llcl#",
+        ".#lcclc#",
+        "##chhh#",
+        "#cc###",
+        ".##"
+    )
+    private val slideFingers=arrayOf(
+        "..####.",
+        ".#mggw#",
+        "#msrrg#",
+        ".#gg#gw",
+        "..#g#w."
+    )
+    private val skidPalm=arrayOf(
+        ".#mm#..",
+        "#msgr#.",
+        "#mgrgg#",
+        ".#rgggw",
+        "..gw#w."
     )
     private val lowPalm=arrayOf(
         ".#mg##.",

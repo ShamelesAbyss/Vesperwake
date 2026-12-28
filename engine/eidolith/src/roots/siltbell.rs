@@ -70,11 +70,111 @@ impl VesperWorld {
             if !self.generated_water(x, row) {
                 continue;
             }
-            if let Some(p) = self.wash_page(x, y, dx) {
+            if let Some(mut p) = self.wash_page(x, y, dx) {
+                // SIL1[12] is 1 for a reachable socket, 2 for a ready lamp,
+                // 3 during the powered ascent. [13] is the live lift clock.
+                // Keep the fishing quote independent of this movement cue.
+                if dx.abs() == 2 && full(&p) {
+                    p[12] = self.wellrise_socket(foot, y, x + dx.signum());
+                }
                 return p;
             }
         }
         [0; 28]
+    }
+
+    // wash_page already checks the bottom three rows for solids, panels
+    // and platforms. Also reserve room for the crest of the final jump.
+    fn wellrise_bore(&self, foot: i32, y: i32) -> bool {
+        let rim = self.surface(foot);
+        (7..=20).contains(&(y - rim))
+            && (rim - 3..y - 3).all(|row| {
+                self.tile(foot, row) == TILE_AIR
+                    && !self.has_platform(foot, row)
+                    && !self.panel(foot, row)
+            })
+    }
+
+    // Water in the bank is the power source. Do not require the fishing
+    // float to remain dry, or a catch to have come from this same bank.
+    fn wellrise_socket(&self, foot: i32, y: i32, cup: i32) -> i32 {
+        let a = &self.wild.action;
+        if !self.roots.active
+            || !self.wading_at_feet()
+            || (self.x - (f64::from(foot) + 0.5)).abs() > 0.21
+            || self.lift_ticks != 0
+            || self.winding
+            || self.gliding
+            || self.jump_held
+            || a.riding
+            || a.anchor.is_some()
+            || a.crouched
+            || a.down_held
+            || a.guard != 0
+            || a.dodge.evading()
+            || a.dodge.stride().is_some()
+            || self.rod_pose() != 0
+            || !self.wellrise_bore(foot, y)
+            || self.has_platform(cup, y - 4)
+            || self.panel(cup, y - 4)
+        {
+            return 0;
+        }
+        let socket = y - 4;
+        if self.is_placed_lumen(cup, socket) {
+            2
+        } else {
+            i32::from(self.reachable(cup, socket) && self.open_dry((cup, socket)))
+        }
+    }
+
+    pub(crate) fn wellrise_ready(&self) -> bool {
+        let p = self.chandelier_frame();
+        p[0] == SIL && p[12] == 2
+    }
+
+    pub(crate) fn start_wellrise(&mut self) {
+        // Recheck after steering. A jump moving off the lip is an ordinary jump.
+        let p = self.chandelier_frame();
+        if p[0] == SIL && p[12] == 2 {
+            let depth = p[2] - self.surface(p[1] + 2 * p[4]);
+            // Finish the drive one tile below the rim. The existing jump
+            // arc carries the Hero over it and leaves time to step ashore.
+            self.lift_ticks = (((depth - 1) * 10 + 2) / 3) as u8;
+            self.wellrise = Some((p[1], p[2], p[4]));
+        }
+    }
+
+    pub(super) fn wellrise_frame(&self) -> Option<[i32; 28]> {
+        let (x, y, side) = self.wellrise?;
+        if self.lift_ticks == 0
+            || self.roots.hearth.hp <= 0
+            || self.road.down()
+            || self.wild.hunt.is_some()
+            || self.bell.view.site.is_some()
+            || self.x.floor() as i32 != x + 2 * side
+            || !self.is_placed_lumen(x + side, y - 4)
+            || !self.wellrise_bore(x + 2 * side, y)
+        {
+            return None;
+        }
+        let mut p = self.wash_page(x, y, side * 2)?;
+        if !full(&p) {
+            return None;
+        }
+        p[12] = 3;
+        p[13] = i32::from(self.lift_ticks);
+        Some(p)
+    }
+
+    pub(crate) fn wellrise_step(&mut self, brake: bool) {
+        if brake || self.wellrise_frame().is_none() {
+            self.wellrise = None;
+            self.lift_ticks = 0;
+            if brake {
+                self.vy = 0.;
+            }
+        }
     }
 
     fn wash_page(&self, x: i32, y: i32, dx: i32) -> Option<[i32; 28]> {
@@ -152,6 +252,10 @@ impl VesperWorld {
             i32::from(!released && stage != 2 && self.roots.active && !self.drift_clear(tx, ty));
         Some(p)
     }
+}
+
+fn full(p: &[i32; 28]) -> bool {
+    p[3] == 5 && p[8] == i32::from(LIQUID_MAX) && p[9] == i32::from(LIQUID_MAX)
 }
 
 #[cfg(test)]

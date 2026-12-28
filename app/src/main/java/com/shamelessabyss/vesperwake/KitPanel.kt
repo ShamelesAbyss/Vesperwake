@@ -49,12 +49,16 @@ internal fun dawnHunt(item:Int)=when(item) {
 }
 private fun relicGate(id:Int) = if(id==27) "Defeat the Reed Regent" else "Defeat the Unstruck Bell"
 
+// Read the ready quote only. p[13] is also the held amount on a shortage.
+private val RootsPanel.hotIron get()=page==5 && p[0]==RootsPanel.QUERY &&
+    p[15]==5 && p[5]==212 && p[25]==0 && p[13]==12 && p[20] in 0..48
+
 internal fun RootsPanel.kitLabel(v: Int): String = when (v) {
     210 -> "Prev"
     211 -> "Next"
     212 -> when (p[15]) {
         17 -> if (p[13] == 1) "Silver below" else "Slag below"
-        in 3..5 -> "Make 6"
+        in 3..5 -> if(hotIron) "Make 12" else "Make 6"
         else -> "Make"
     }
     213 -> if (p[15] in 3..5) "Load" else "Equip"
@@ -86,6 +90,7 @@ internal fun RootsPanel.kitDetail(): String {
     val recipe = item(n)
     val armor = if (p[23] == 4) "Set +10% damage" else "Armor " + p[23] + "/4"
     return when {
+        hotIron -> "Cindercomb   /   1 wood 1 iron   /   12 shots +65%"
         p[5] == 225 -> "HP " + p[7] + "/100   /   1 moss 1 earth"
         n == 12 && p[25] == 9 -> "Weapons 13-16, 26-28   /   Heal   /   Arrows"
         p[5] == 226 -> item(p[22]).name + "   /   2 wood" + when (p[22]) {
@@ -129,6 +134,7 @@ internal fun RootsPanel.kitStatus(): String {
         14 -> if (p[14] == 0) return "Find fresh rock   /   Stand beside a seam"
         15 -> return relicGate(n) + "   /   Field bench"
     }
+    if (hotIron) return "Storm arrows   /   Double yield while the comb is hot"
     if (p[6] == 229) return "6 wood arrows for 1 timber   /   Have " + p[18]
     if (n == 12 && missing == 9) return "Heal with moss and earth   /   Reuse 6 wood arrows"
     if (n == 7 && missing == 9 && p[7] in 1..99 && p[5] != 225)
@@ -150,6 +156,7 @@ internal fun RootsPanel.kitStatus(): String {
         else item(p[22]).name + "   /   " + p[p[22] + 15] + " shots"
     }
     if (n == 6) return "Pairs with spear, sword or sickle"
+    if (n == 15) return "Snare   /   Catch a winding hunter at reach"
     if (n == 14) return "Crosscut   /   Aim high then low on one hunter"
     if (n == 27) return "Follow up quickly   /   Buckler fits"
     if (n == 28) return "Bell pulse guards you at close range"
@@ -222,7 +229,7 @@ internal fun describeKit(page:IntArray,query:String,filter:Int):List<KitListing>
         val text="$id ${p.name} ${p.cost} ${p.effect} $state $role"
         if((filter==1 && n==0) || (filter==2 && !ready) || (filter==3 && !worn) ||
             (filter==4 && id !in WornSlot.HAND.patterns) || (filter==5 && id !in 21..25 && id !in 27..28) ||
-            terms.any { !text.contains(it,ignoreCase=true) }) null
+            terms.any { !text.contains(it,ignoreCase=true) && !Fieldnotes.matches(id,it) }) null
         else KitListing(id,p.name,p.cost,p.effect,state,n>0,ready,compare)
     }.sortedBy { when { it.packed->0;it.available->1;else->2 } }
 }

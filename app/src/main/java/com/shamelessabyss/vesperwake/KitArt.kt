@@ -15,7 +15,7 @@ internal fun TrailPose.bowHandX(tilt:Int):Int=when {
 // clear the visor. The fitted blades use their painted grips instead.
 // Long upright grips must follow the forward shoulder during a pivot.
 // A level Reed thrust is already clear of the visor at the glove.
-private fun TrailPose.readyX(worn:Int)=if(silk || crosscut || (pivot && !worn.hasKit(1)))
+private fun TrailPose.readyX(worn:Int)=if(silk || crosscut || snare || ((pivot || highstep) && !worn.hasKit(1)))
     maxOf(handX,headX+3) else handX
 
 /** The same 32 by 48 pose coordinates as HeroPixels. Read the native worn
@@ -27,18 +27,19 @@ internal fun RootsPanel.outfit(b:LumenQuadBatch,x:Float,y:Float,u:Float,left:Boo
     val bob=if(pose!=TrailPose.NORMAL) 0 else when(frame){5,9,12,13,19->-1;18->-2;21,23->1;22->3;else->0}
     // Keep the hands free on the winch and when feeling the way along
     // the floor. The equipped weapon and buckler stay on the pack.
-    val stowed=pose.spellStep in 0..5 || pose.working || pose.rope || pose.lowstep || pose.tidehand || pose.recurve || (busy && !pose.combat)
+    val stowed=pose.spellStep in 0..5 || pose.working || pose.rope || pose.lowstep || pose.tidehand || pose.recurve || pose.lastwick || pose.shear || pose.slip || pose.swimming || (busy && !pose.combat)
     val useArt=b.artReady && !stowed
     // Locomotion owns the grip. The accepted shot owns the tilt and string.
-    if((pose.maul && worn.hasKit(16) || pose.shorthaft && worn.hasKit(1) ||
+    if((pose.snare && worn.hasKit(15) || pose.maul && worn.hasKit(16) || pose.shorthaft && worn.hasKit(1) ||
             pose.silk && worn.hasKit(13) || pose.crosscut && worn.hasKit(14)) && !stowed && animate && !busy) {
-        if((pose.shorthaft || pose.silk || pose.crosscut) && worn.hasKit(6)) ArsenalArt.pack(b,x,y+pose.chest*scale,scale,left)
+        if((pose.shorthaft || pose.silk || pose.crosscut || pose.snare) && worn.hasKit(6)) ArsenalArt.pack(b,x,y+pose.chest*scale,scale,left)
         kitWear(worn,pose) { l,t,w,h,c ->
             val a=x+scale*(if(left)-l-w else l)
             val d=y+scale*(t+pose.chest)
             b.rect(a,d,a+w*scale,d+h*scale,c,LumenQuadBatch.FLAG_CRITICAL)
         }
         when {
+            pose.snare -> SnareArt.draw(b,pose,x,y,scale,left)
             pose.shorthaft -> ShorthaftArt.draw(b,pose,x,y,scale,left)
             pose.crosscut -> CrosscutArt.draw(b,pose,x,y,scale,left)
             pose.silk -> {
@@ -89,9 +90,9 @@ internal fun RootsPanel.outfit(b:LumenQuadBatch,x:Float,y:Float,u:Float,left:Boo
     val grip=when {
         pose.spellStep in 6..11 && !worn.hasKit(28) -> 0
         pose.maul && !worn.hasKit(16) -> 0
-        pose.shorthaft || pose.silk || pose.crosscut -> 0
+        pose.shorthaft || pose.silk || pose.crosscut || pose.snare -> 0
         pose.archery && !worn.hasKit(2) && !worn.hasKit(23) && !worn.hasKit(26) -> 0
-        pose.lowstep -> minOf(8,pose.chest)
+        pose.lowstep || pose.lastwick -> minOf(8,pose.chest)
         stowed -> pose.chest
         pose.combat || pose.alive -> pose.handY
         !pose.low || useArt && (worn.hasKit(1) || worn.hasKit(28)) -> 0
@@ -100,9 +101,11 @@ internal fun RootsPanel.outfit(b:LumenQuadBatch,x:Float,y:Float,u:Float,left:Boo
     val holding=kitBlocks(worn,stowed,useArt,pose,grip) { l,t,w,h,c ->
         val a=x+scale*(if(left)-l-w else l)
         val d=y+scale*(t+bob+grip)
-        b.rect(a,d,a+w*scale,d+h*scale,c,LumenQuadBatch.FLAG_CRITICAL)
+        val edge=if(pose.lastwick)minOf(d+h*scale,y+21*scale) else d+h*scale
+        if(edge>d)b.rect(a,d,a+w*scale,edge,c,LumenQuadBatch.FLAG_CRITICAL)
     }
-    if((pose.highline || pose.lowstep || pose.tidehand || pose.recurve) && worn!=0)beltLamp(b,pose,x,y,scale,left)
+    if(pose.lastStep in 4..6 && worn!=1 shl 6)foldedVisor(b,pose,x,y,scale,left,worn)
+    if((pose.highline || pose.lowstep || pose.tidehand || pose.recurve || pose.lastwick) && worn!=0)beltLamp(b,pose,x,y,scale,left)
     if(pose.tidehand)TidehandArt.draw(b,pose,x,y,scale,left)
     if(pose.lowstep && worn!=0) {
         val l=TrailSheet.palmX(pose)*TrailSheet.U
@@ -119,13 +122,40 @@ internal fun RootsPanel.outfit(b:LumenQuadBatch,x:Float,y:Float,u:Float,left:Boo
         // staff above the floor without lifting the cuff over the eyes.
         when {
             worn.hasKit(1) && (pose==TrailPose.FLECHE || pose==TrailPose.EXTEND) -> 3
-            (pose.silk || pose.crosscut) && worn.hasKit(28) -> -1
+            (pose.silk || pose.crosscut || pose.snare || (pose.highstep && grip==0)) && worn.hasKit(28) -> -1
             else -> 0
         },pose.buckler,
         if(animate && !busy)pose.spellStep else -1)
     // Expose the raised wrist and cage outside the shield and quiver.
-    if(pose.tallow && worn!=0)beltLamp(b,pose,x,y,scale,left)
+    if(pose.shearStep in 5..7 && worn!=0) {
+        // The harvest passes over the breastplate and into the cage.
+        val l=(TrailSheet.left(pose)+24+pose.handX)*TrailSheet.U
+        val r=l+7*TrailSheet.U
+        val t=(TrailSheet.top(pose)+21+pose.handY)*TrailSheet.V
+        val a=x+scale*(if(left)-15-pose.handX else 8+pose.handX)
+        val d=y+scale*(pose.handY-3)
+        b.textured(a,d,a+7*scale,d+7*scale,if(left)r else l,t,if(left)l else r,t+7*TrailSheet.V,
+            -1,LumenQuadBatch.TEX_SURVEYOR or LumenQuadBatch.FLAG_CRITICAL)
+    }
+    if((pose.tallow || pose.shear || pose.slip || pose.swimming || pose.highstep || pose.snare) && worn!=0)beltLamp(b,pose,x,y,scale,left)
     return holding
+}
+
+private fun foldedVisor(b:LumenQuadBatch,pose:TrailPose,x:Float,y:Float,scale:Float,left:Boolean,worn:Int) {
+    // Chin in front of the folded jacket. Restore the visor from
+    // the actual dyed cel, then fasten the headpiece above it.
+    val l=(TrailSheet.left(pose)+8+pose.headX)*TrailSheet.U
+    val r=l+18*TrailSheet.U
+    val t=(TrailSheet.top(pose)+3+pose.headY)*TrailSheet.V
+    val a=x+scale*(if(left)-10-pose.headX else pose.headX-8)
+    val d=y+scale*(pose.headY-21)
+    b.textured(a,d,a+18*scale,d+14*scale,if(left)r else l,t,if(left)l else r,t+14*TrailSheet.V,
+        -1,LumenQuadBatch.TEX_SURVEYOR or LumenQuadBatch.FLAG_CRITICAL)
+    if(worn.hasKit(7))kitWear(1 shl 6,pose) { dx,dy,w,h,c ->
+        val hx=x+scale*(if(left)-dx-w else dx)
+        val hy=y+scale*(dy+pose.chest)
+        b.rect(hx,hy,hx+w*scale,hy+h*scale,c,LumenQuadBatch.FLAG_CRITICAL)
+    }
 }
 
 // The lantern swings outside the rear knee and quiver. Reuse the
@@ -142,10 +172,116 @@ private fun beltLamp(b:LumenQuadBatch,pose:TrailPose,x:Float,y:Float,scale:Float
 
 internal fun Int.hasKit(id:Int)=this and (1 shl(id-1))!=0
 
+// A primitive callback keeps the packet small enough for Android and
+// avoids allocating boxed coordinates and colors per outfit rectangle.
+internal fun interface KitBlock {
+    operator fun invoke(l:Int,t:Int,w:Int,h:Int,color:Int)
+}
+
+private fun packedKit(worn:Int,pose:TrailPose,block:KitBlock) {
+    val brass=0xffefae61.toInt()
+    val ink=0xff211934.toInt()
+    val silver=0xffaff4df.toInt()
+    val ash=0xff855059.toInt()
+    val dusk=0xff534369.toInt()
+    val jewel=0xff59cfbf.toInt()
+    // Active mining and placement retain the hand. Keep an equipped
+    // weapon on the pack instead of dropping its silhouette entirely.
+    val sling=pose.highline || pose.lowstep || pose.tidehand || pose.recurve || pose.lastwick || pose.shear || pose.slip || pose.swimming
+    val mount=when {
+        worn.hasKit(26) -> {
+            block(-19,-21,4,31,ash)
+            block(-18,-21,1,22,silver)
+            block(-26,-15,18,3,brass)
+            block(-26,-13,2,5,jewel)
+            block(-10,-13,2,5,jewel)
+            -19
+        }
+        worn.hasKit(27) -> {
+            block(-18,-10,3,20,ash)
+            block(-24,-14,9,4,jewel)
+            block(-26,-12,3,7,silver)
+            block(-25,-6,4,2,silver)
+            -18
+        }
+        worn.hasKit(28) -> {
+            block(-19,-24,3,37,dusk)
+            block(-22,-30,9,8,brass)
+            block(-24,-24,13,2,silver)
+            block(-19,-22,3,4,jewel)
+            -19
+        }
+        worn.hasKit(2) || worn.hasKit(23) -> {
+            val rim=if(worn.hasKit(23)) silver else brass
+            block(-16,-16,1,29,dusk)
+            for(i in 0..2){
+                block(-18-i*2,-16+i*4,3,5,rim)
+                block(-18-i*2,9-i*4,3,5,rim)
+            }
+            block(-23,-4,3,7,ash)
+            -22
+        }
+        worn.hasKit(1) || worn.hasKit(15) || worn.hasKit(16) -> {
+            if(sling)block(-20,-24,4,36,ink)
+            block(-19,-24,2,36,ash)
+            if(sling)block(-18,-23,1,34,brass)
+            block(-19,-9,2,5,brass)
+            if(worn.hasKit(16)) {
+                block(-24,-26,13,8,ink); block(-23,-25,11,5,brass);block(-20,-25,5,5,ash)
+            } else {
+                block(-21,-28,6,7,jewel)
+                if(sling) {
+                    block(-20,-30,4,8,jewel)
+                    block(-20,-22,4,2,brass)
+                }
+                block(-19,-32,2,9,silver)
+                if(worn.hasKit(15)) {block(-25,-27,5,3,brass);block(-26,-29,3,9,silver)}
+            }
+            -19
+        }
+        worn.hasKit(13) || worn.hasKit(14) -> {
+            val paired=worn.hasKit(14)
+            for(n in 0..(if(paired)1 else 0)) {
+                val grip=-16-n*5
+                block(grip,-15,3,9,ash);block(grip-2,-9,7,3,brass)
+                block(grip,-6,3,if(paired)11 else 17,dusk)
+                block(grip,-6,1,if(paired)11 else 17,brass)
+            }
+            if(paired) -21 else -16
+        }
+        else -> 0
+    }
+    if(sling && worn.hasKit(6)) {
+        // The winch takes both hands. Hang the boss outside the
+        // stowed haft, high enough for the lamp to swing underneath.
+        block(-23,-5,17,3,ink)
+        block(-22,-4,15,1,brass)
+        block(-28,-8,11,10,ink)
+        block(-26,-10,7,14,ink)
+        block(-27,-7,9,8,brass)
+        block(-25,-9,5,12,brass)
+        block(-26,-6,7,6,dusk)
+        block(-24,-6,3,6,jewel)
+        block(-25,-4,5,2,ash)
+        block(-23,-4,2,2,silver)
+    } else if(mount!=0 && (pose.spell || sling)) {
+        // Keep the swinging lamp visible below a narrow shoulder sling.
+        block(mount,-5,-mount-8,3,ink)
+        block(mount,-4,-mount-8,1,ash)
+        block(mount,-6,2,5,brass)
+        block(-11,-5,2,3,silver)
+    } else if(mount!=0) {
+        block(mount,-3,-mount-4,6,ink)
+        block(mount,-2,-mount-4,3,ash)
+        block(mount+1,-2,3,2,brass)
+        block(-8,-2,2,4,silver)
+    }
+}
+
 /** The portrait and field share right-facing pixels. Mirror and bob are
  * applied at the final placement, never by mutating equipped slot IDs. */
-internal inline fun kitBlocks(worn:Int,busy:Boolean,foundry:Boolean=false,
-    pose:TrailPose=TrailPose.NORMAL,grip:Int=0,block:(Int,Int,Int,Int,Int)->Unit):Boolean {
+internal fun kitBlocks(worn:Int,busy:Boolean,foundry:Boolean=false,
+    pose:TrailPose=TrailPose.NORMAL,grip:Int=0,block:KitBlock):Boolean {
     val brass=0xffefae61.toInt()
     val ink=0xff211934.toInt()
     val silver=0xffaff4df.toInt()
@@ -160,97 +296,12 @@ internal inline fun kitBlocks(worn:Int,busy:Boolean,foundry:Boolean=false,
         block(-15,0,2,2,silver)
     }
     if(busy) {
-        // Active mining and placement retain the hand. Keep an equipped
-        // weapon on the pack instead of dropping its silhouette entirely.
-        val sling=pose.highline || pose.lowstep || pose.tidehand || pose.recurve
-        val mount=when {
-            worn.hasKit(26) -> {
-                block(-19,-21,4,31,ash)
-                block(-18,-21,1,22,silver)
-                block(-26,-15,18,3,brass)
-                block(-26,-13,2,5,jewel)
-                block(-10,-13,2,5,jewel)
-                -19
-            }
-            worn.hasKit(27) -> {
-                block(-18,-10,3,20,ash)
-                block(-24,-14,9,4,jewel)
-                block(-26,-12,3,7,silver)
-                block(-25,-6,4,2,silver)
-                -18
-            }
-            worn.hasKit(28) -> {
-                block(-19,-24,3,37,dusk)
-                block(-22,-30,9,8,brass)
-                block(-24,-24,13,2,silver)
-                block(-19,-22,3,4,jewel)
-                -19
-            }
-            worn.hasKit(2) || worn.hasKit(23) -> {
-                val rim=if(worn.hasKit(23)) silver else brass
-                block(-16,-16,1,29,dusk)
-                for(i in 0..2){
-                    block(-18-i*2,-16+i*4,3,5,rim)
-                    block(-18-i*2,9-i*4,3,5,rim)
-                }
-                block(-23,-4,3,7,ash)
-                -22
-            }
-            worn.hasKit(1) || worn.hasKit(15) || worn.hasKit(16) -> {
-                if(sling)block(-20,-24,4,36,ink)
-                block(-19,-24,2,36,ash)
-                if(sling)block(-18,-23,1,34,brass)
-                block(-19,-9,2,5,brass)
-                if(worn.hasKit(16)) {
-                    block(-24,-26,13,8,ink); block(-23,-25,11,5,brass);block(-20,-25,5,5,ash)
-                } else {
-                    block(-21,-28,6,7,jewel)
-                    if(sling) {
-                        block(-20,-30,4,8,jewel)
-                        block(-20,-22,4,2,brass)
-                    }
-                    block(-19,-32,2,9,silver)
-                    if(worn.hasKit(15)) {block(-25,-27,5,3,brass);block(-26,-29,3,9,silver)}
-                }
-                -19
-            }
-            worn.hasKit(13) || worn.hasKit(14) -> {
-                val paired=worn.hasKit(14)
-                for(n in 0..(if(paired)1 else 0)) {
-                    val grip=-16-n*5
-                    block(grip,-15,3,9,ash);block(grip-2,-9,7,3,brass)
-                    block(grip,-6,3,if(paired)11 else 17,dusk)
-                    block(grip,-6,1,if(paired)11 else 17,brass)
-                }
-                if(paired) -21 else -16
-            }
-            else -> 0
-        }
-        if(sling && worn.hasKit(6)) {
-            // The winch takes both hands. Hang the boss outside the
-            // stowed haft, high enough for the lamp to swing underneath.
-            block(-23,-5,17,3,ink)
-            block(-22,-4,15,1,brass)
-            block(-28,-8,11,10,ink)
-            block(-26,-10,7,14,ink)
-            block(-27,-7,9,8,brass)
-            block(-25,-9,5,12,brass)
-            block(-26,-6,7,6,dusk)
-            block(-24,-6,3,6,jewel)
-            block(-25,-4,5,2,ash)
-            block(-23,-4,2,2,silver)
-        } else if(mount!=0 && (pose.spell || sling)) {
-            // Keep the swinging lamp visible below a narrow shoulder sling.
-            block(mount,-5,-mount-8,3,ink)
-            block(mount,-4,-mount-8,1,ash)
-            block(mount,-6,2,5,brass)
-            block(-11,-5,2,3,silver)
-        } else if(mount!=0) {
-            block(mount,-3,-mount-4,6,ink)
-            block(mount,-2,-mount-4,3,ash)
-            block(mount+1,-2,3,2,brass)
-            block(-8,-2,2,4,silver)
-        }
+        // At the bottom of a fall the strapped pack tips onto the
+        // ground. Keep its pixel grid intact by turning every rectangle
+        // around the same pivot, including the buckler and its straps.
+        if(pose.lastStep in 4..6) packedKit(worn,pose) { dx,dy,w,h,color ->
+            block(dy-9,-dx-w-15,h,w,color)
+        } else packedKit(worn,pose,block)
         return false
     }
     if(worn.hasKit(6) && !foundry){
@@ -286,7 +337,7 @@ internal inline fun kitBlocks(worn:Int,busy:Boolean,foundry:Boolean=false,
     }
     // Keep the pack, armor and shield on their own anchors. Shift the
     // forward wrist and the entire grip together, before mirroring.
-    return kitHand(worn,foundry,ink,brass,ash,dusk,silver,jewel,pose.wading || (pose.pivot && !worn.hasKit(1))) { l,t,w,h,c ->
+    return kitHand(worn,foundry,ink,brass,ash,dusk,silver,jewel,pose.wading || pose.snare || ((pose.pivot || pose.highstep) && !worn.hasKit(1))) { l,t,w,h,c ->
         block(l+pose.readyX(worn),t,w,h,c)
     }
 }
@@ -433,14 +484,14 @@ internal inline fun kitWear(worn:Int,pose:TrailPose,block:(Int,Int,Int,Int,Int)-
     val dusk=0xff534369.toInt()
     val jewel=0xff59cfbf.toInt()
     if(worn.hasKit(21)){
-        val tail=if(pose.highline || pose.lowstep || pose.tidehand || pose.recurve)-27 else -23
-        val lift=if(pose.lowstep)maxOf(0,pose.chest-8) else 0
+        val tail=if(pose.highline || pose.lowstep || pose.tidehand || pose.recurve || pose.lastwick || pose.shear || pose.slip || pose.swimming || pose.highstep || pose.snare)-27 else -23
+        val lift=if(pose.lowstep || pose.lastwick)maxOf(0,pose.chest-8) else 0
         for(i in 0..3){
             block(tail+i*3,-18+i*6-lift,5,10,if(i%2==0)silver else jewel)
             block(tail+i*3,-8+i*6-lift,5,2,dusk)
         }
     }
-    if(worn.hasKit(7)){
+    if(worn.hasKit(7) && (pose.lastStep !in 4..6 || worn==1 shl 6)){
         val dx=pose.headX
         val dy=pose.headY-pose.chest
         block(dx-8,dy-21,14,4,ink)
@@ -494,5 +545,94 @@ internal inline fun kitWear(worn:Int,pose:TrailPose,block:(Int,Int,Int,Int,Int)-
             block(-15+n*3,-12+n*2,1,7,brass)
             block(-16+n*3,-13+n*2,3,3,flight)
         }
+    }
+}
+
+/** Item 15. The fork and the recurved tooth belong to the same rigid
+ * haft. Bake in the spare seventh-row strip behind the fitted arms, then
+ * mirror the entire grip in one critical Surveyor quad on both art paths. */
+internal object SnareArt {
+    private const val TOP=314
+    private const val INK=0xff201932.toInt()
+    private const val GOLD=0xffffbd64.toInt()
+    private const val LIGHT=0xfffff6d0.toInt()
+    private const val JADE=0xff62e4c7.toInt()
+    private const val SEA=0xff396587.toInt()
+    private fun cell(i:Int)=1586+72*i
+    fun foreground(p:TrailPose)=TOP*TrailSheet.WIDTH+cell(p.snareStep)
+    private val pointX=intArrayOf(45,49,43,34,32)
+    private val pointY=intArrayOf(-13,0,8,-5,-18)
+    private val alongX=intArrayOf(92,100,99,98,82)
+    private val alongY=intArrayOf(-39,-8,12,-22,-57)
+    fun tipX(p:TrailPose)=pointX[p.snareStep]
+    fun tipY(p:TrailPose)=pointY[p.snareStep]
+
+    // Read from the cutting point back to the collar. A daylight gap
+    // separates the recurved inner tooth from the binding on the shaft.
+    private val bill=arrayOf(
+        ".......######.....",
+        ".....##mmmmmm##...",
+        "..##.#msssswww##..",
+        "..gg##mswwssggwww#",
+        "##wggrwwggrsssmwww",
+        "..gg##mswgrrrsmw#.",
+        "..##.#mss###rsmw#.",
+        "......###..#ssmw#.",
+        "...........#smw#..",
+        "......w#..#ssmw#..",
+        "......ww##ssmw#...",
+        "......wsmsmmw#....",
+        "......#wwww##.....",
+        ".......####......."
+    )
+    private fun pigment(a:Int,b:Int):Int {
+        if(a< -49 || a>4790)return 0
+        if(a<1750 && b in -449..949) {
+            when(bill[(b+450)/100][17-(a+50)/100]) {
+                '#' -> return INK
+                'w' -> return LIGHT
+                'm' -> return JADE
+                's' -> return SEA
+                'g' -> return GOLD
+                'r' -> return 0xffb95649.toInt()
+            }
+        }
+        val edge=kotlin.math.abs(b)
+        if(a<1410 || edge>215)return 0
+        if(a>=4410 || a in 1740..1910)return when {
+            edge>160 || a>4700 -> INK
+            b<0 -> LIGHT
+            a<4500 -> GOLD
+            else -> JADE
+        }
+        if(edge>175)return 0
+        if(edge>104)return INK
+        if(a in 2170..2690 && ((a+b)/140)%2==0)return JADE
+        if(a in 3160..3280 || a in 3930..4040)return GOLD
+        return if(b<0)0xffd39367.toInt() else 0xff79415a.toInt()
+    }
+    fun bake(page:IntArray) {
+        for(p in TrailPose.entries)if(p.snare) {
+            val i=p.snareStep
+            val base=foreground(p)
+            for(y in -24..21)for(x in -16..51) {
+                val k=base+(24+y)*TrailSheet.WIDTH+x+16
+                // Both sleeves, the bracers and belt lamp were drawn
+                // during the fitting pass. Keep those pigments in front.
+                if(page[k]!=0)continue
+                val u=tipX(p)-x
+                val v=tipY(p)-y
+                page[k]=pigment(u*alongX[i]+v*alongY[i],u*alongY[i]-v*alongX[i])
+            }
+        }
+    }
+    fun draw(b:LumenQuadBatch,p:TrailPose,x:Float,y:Float,scale:Float,left:Boolean) {
+        val l=cell(p.snareStep)*TrailSheet.U
+        val r=(cell(p.snareStep)+68)*TrailSheet.U
+        val a=x-(if(left)52 else 16)*scale
+        val t=y-24*scale
+        b.textured(a,t,a+68*scale,t+46*scale,if(left)r else l,TOP*TrailSheet.V,
+            if(left)l else r,(TOP+46)*TrailSheet.V,-1,
+            LumenQuadBatch.TEX_SURVEYOR or LumenQuadBatch.FLAG_CRITICAL)
     }
 }

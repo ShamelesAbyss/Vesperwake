@@ -170,10 +170,11 @@ internal object PitJourney {
             VeinRecoveryJourney.verify(runner,rt,mined,latest)
             check(loads==7 && sounds==1)
             val anvil=AnvilJourney.verify(rt,quarry)
+            val snare=SnareJourney.verify(rt,quarry)
             return "CAPSTAN_JNI_PASS seed=142 west=$loads sound_cues=$sounds pair=32\n"+
                 "PIT_JNI_PASS seed=142 floor=17 timber=12,8 stone=12,10 ticks=8 copper=1 cold=1\n"+
                 "VEIN_JNI_PASS two_refills=2 copper=1 stone_return=2 hero=bound cold=2\n"+
-                "VEIN_RECOVERY_JNI_PASS seed=142 read_only=1 consent=1 files_unchanged=2\n"+anvil
+                "VEIN_RECOVERY_JNI_PASS seed=142 read_only=1 consent=1 files_unchanged=2\n"+anvil+"\n"+snare
         } finally {
             runner.runOnMainSync { rt.close() }
         }

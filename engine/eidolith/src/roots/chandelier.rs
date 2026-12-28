@@ -5,6 +5,8 @@ use super::VesperWorld;
 use crate::materials::CanonicalMaterial;
 use crate::vesper_world::{MAX_EDITS, TILE_AIR, TILE_STONE};
 
+mod cindercomb;
+
 type Cell = (i32, i32);
 
 // Centre-to-centre visibility. A diagonal ray must have an open side at
@@ -214,6 +216,9 @@ impl VesperWorld {
 
     pub(super) fn chandelier_frame(&self) -> [i32; 28] {
         let mut p = [0; 28];
+        if let Some(source) = self.wellrise_frame() {
+            return source;
+        }
         let eye = (self.x.floor() as i32, self.y.floor() as i32);
         if self.roots.hearth.hp <= 0
             || self.road.down()
@@ -272,6 +277,7 @@ impl VesperWorld {
             }
         }
         if p[0] != 0 {
+            self.cindercomb_frame(&mut p);
             return p;
         }
         let sun = self.hollow_sun(eye);
@@ -292,6 +298,7 @@ mod tests {
     use super::*;
     use crate::vesper_world::*;
 
+    mod cindercomb;
     mod overtones;
 
     fn buy_light(seed: i64) -> VesperWorld {
@@ -299,37 +306,7 @@ mod tests {
     }
 
     fn orchard(seed: i64, bring_moss: bool) -> VesperWorld {
-        let mut w = landing(seed);
-        for _ in 0..30 {
-            w.step_tick(0., false);
-        }
-        assert_eq!(w.inventory, [0; 6]);
-        assert_eq!(w.roots_frame(126), [0; 28]);
-        let spawn = w.x.floor() as i32;
-        let centre = w.roots_frame(4)[21];
-        let invoke = |w: &mut VesperWorld, page, verb| {
-            let p = w.roots_frame(page);
-            assert!(p[3..7].contains(&verb), "{seed} {verb} {p:?}");
-            assert!(w.roots_use(w.world_session_id, p[1] as u32, verb));
-        };
-        for verb in 120..=123 {
-            invoke(&mut w, 1, verb);
-        }
-        walk(&mut w, spawn + 4 * (centre - spawn).signum());
-        for _ in 0..w.roots_frame(1)[19] {
-            invoke(&mut w, 1, 124);
-            for _ in 0..15 {
-                w.step_tick(0., false);
-            }
-        }
-        for _ in 0..30 {
-            w.step_tick(0., false);
-        }
-        invoke(&mut w, 1, 125);
-        walk(&mut w, spawn);
-        invoke(&mut w, 3, 163);
-        invoke(&mut w, 3, 164);
-        assert_eq!(w.inventory[4], 1);
+        let (mut w, spawn, centre) = trade_for_light(seed);
         if bring_moss {
             let y = floor(&w);
             pick(&mut w, spawn - (centre - spawn).signum(), y);

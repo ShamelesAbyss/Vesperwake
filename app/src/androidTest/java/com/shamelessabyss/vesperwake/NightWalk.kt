@@ -813,12 +813,15 @@ internal class NightWalk(
                 val first=checkNotNull(drawn.get()).tick
                 until("Lacewing clearing",15000) {
                     val p=checkNotNull(drawn.get())
-                    p.tick>=first+12 && p.nativeSeed==142L && p.grounded &&
+                    p.tick>=first+12 && p.nativeSeed==142L && p.grounded && p.velvetDrawn &&
                         abs(p.x+18.4)<.04 && abs(p.y+.72-44)<.08 && p.lumen==0 && p.stone==8
                 }
+                val velvet="VELVETDEEP_DRAW_PASS seed=142 host=-19,44 lamp=-18,43"
+                log(velvet)
                 val evidence=LacewingPixels(test,field,drawn,folder,stamp)
                 log(evidence.visit { log("image $it") })
-                return "LACEWING_DRAW_PASS seed=142 hosts=-22,-19 lamp=-18,43"
+                val harvest=ShearlightJourney(test,field,drawn,::log).verify()
+                return "$velvet\n$harvest\nLACEWING_DRAW_PASS seed=142 hosts=-22,-19 lamp=-18,43"
             }
             if(whale) {
                 val first=checkNotNull(drawn.get()).tick
@@ -1025,6 +1028,17 @@ internal class NightWalk(
     }
 
     private fun fieldCombat() {
+        command = "study the worn Hook halberd"
+        tap("Pack")
+        tap("Gear")
+        val receipt = FieldnotesJourney.verify(test, activity, rt, sid)
+        val paused = checkNotNull(drawn.get()).tick
+        tap("Close")
+        until("return from Fieldnotes") {
+            button("Pause") != null && (drawn.get()?.tick ?: 0) > paused
+        }
+        log(receipt)
+        test.sendStatus(1, android.os.Bundle().apply { putString("stage", receipt) })
         val area=drawWeapon()
         val before = checkNotNull(drawn.get())
         log("drag Use $area from home tick=${before.tick}")

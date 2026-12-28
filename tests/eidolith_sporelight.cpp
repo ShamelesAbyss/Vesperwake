@@ -112,6 +112,23 @@ void lightPass() {
         drawTree(q,wall.data(),kTreeBudget,size,size,false,&light);
         assert(!light.count);
     }
+    // A projected Velvetdeep must keep identical relay geometry and light
+    // on both the standalone sheet and the Vulkan scene atlas.
+    for(int layer:{0,1})for(unsigned side:{0u,west})for(int phase=0;phase<240;phase++){
+        auto q=tree(1|lit|relay|side,phase);
+        const auto count=expand(q,full,layer);
+        q.tg=1.f;
+        const auto cuts=drawTree(q,wall.data(),kTreeBudget,size,size,layer,&light);
+        assert(!cuts && count>=14);
+        assert(light.emit(glow.data(),light.limit)==14);
+        assert(!std::memcmp(full.data()+count-14,glow.data(),14*sizeof(Q)));
+        assert(drawTree(q,wall.data(),kTreeBudget,size,size,layer)==14);
+        assert(!std::memcmp(wall.data(),glow.data(),14*sizeof(Q)));
+        auto quiet=tree(1|lit|side,phase);
+        quiet.tg=1.f;
+        assert(!drawTree(quiet,wall.data(),kTreeBudget,size,size,layer,&light) && !light.count);
+    }
+    std::puts("VELVETDEEP_FLIGHT_PASS 960 full and deferred relay frames");
     std::puts("WING_LIGHT_PASS 16 linked crowns, 224 cuts, overflow fallback, one discharge");
 }
 void flight() {

@@ -95,7 +95,8 @@ internal object PivotJourney {
             val after=IntArray(6)
             check(rt.worldReadSnapshot(p,after,m)==0 && m[0]==at && p.contentEquals(still) && stock.contentEquals(after))
             repeat(8) { check(tick()==0.0 && m[2] and 1L!=0L) }
-            return "PIVOT_JNI_PASS seed=142 frames=12 dx=$launch,$full,$reverse,0 jump=$interrupt cold=$at"
+            return "PIVOT_JNI_PASS seed=142 frames=12 dx=$launch,$full,$reverse,0 jump=$interrupt cold=$at\n" +
+                HighstepJourney.verify(rt)
         } finally {
             runner.runOnMainSync { rt.close() }
         }

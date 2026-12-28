@@ -80,7 +80,8 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
                         val scenery:RootsPanel?=null,sites:SiteSurvey?=null,
                         val ember:EmberWindow?=null,
                         val landmarks:List<HorizonMark> = emptyList(),val house:Homestead?=null,
-                        val nightjar:Nightjar?=null,val chandelier:Chandelier?=null) {
+                        val nightjar:Nightjar?=null,val chandelier:Chandelier?=null,val comb:Cindercomb?=null,
+                        val velvet:Velvetdeep?=null) {
     // Keep scenery and river telemetry on screen during combat. Only the
     // action surface changes ownership while the boss controls the strip.
     val sites=if(wild?.getOrNull(24)==3)sites?.convergence else sites
@@ -411,6 +412,7 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
     fun status():String? {
         wild?.let { if(it[5] in 8..9)fieldCue(it)?.let { warning->return warning } }
         if(roots?.open==true)return roots.status
+        if(!duel && !fighting && (wild?.get(20) ?: 0)>=0)roots?.lineHint?.let { return it }
         val p=wild ?: return null
         return when {
             p[14]==1 && scenery?.skillReady==true && p[5] and 1!=0->

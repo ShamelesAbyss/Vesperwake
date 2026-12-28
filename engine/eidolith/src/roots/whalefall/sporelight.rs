@@ -4,6 +4,8 @@ use super::{tests::shore, VesperWorld, MAX_EDITS, TILE_LUMEN, TILE_STONE};
 use crate::roots::horizon::hike::{build, pick, reopen, walk};
 use crate::vesper_world::TILE_MOSS;
 
+mod velvetdeep;
+
 fn act(w: &mut VesperWorld, verb: i32) {
     let page = w.roots_frame(1);
     assert!(page[3..7].contains(&verb), "unavailable {verb}: {page:?}");

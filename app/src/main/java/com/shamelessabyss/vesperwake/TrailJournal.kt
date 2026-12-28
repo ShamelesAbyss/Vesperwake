@@ -192,12 +192,30 @@ internal class TrailJournal private constructor(
             val cost=pick.ingredients.joinToString("   ·   ") { "${it.tile.name.lowercase()} ${it.held}/${it.required}" }
             add(Note("Mossbound pick","$cost\nIt cuts stone faster. Reserve three stone first if the Chime is still silent.",MOSSBOUND_BADGE,listOf(Link.Recipe(pick.plan))))
         }
+        road.velvet?.let { bower ->
+            add(Note("Velvetdeep   ·   A breathing roof",bower.hint,mossIcon,listOf(Link.Work(1))))
+        }
+        road.comb?.let { forge ->
+            val side=if(forge.side==1)"west" else "east"
+            val hint=when(forge.stage) {
+                1->"Cut the cracked iron at the back. Keep the tooth above it and both floor blocks."
+                2->"Set a Lumen in the turquoise socket. Keep the pocket dry."
+                3->"Bring a field bench. Stand on the $side side, just outside the mouth. Keep the floor and tooth intact."
+                else->"Choose iron arrows in Kit. One timber and one iron give twelve shots with room for twelve. With less space, check the normal batch of six."
+            }
+            add(Note("Cindercomb   ·   The iron hive",hint,5,when(forge.stage) {
+                1->listOf(Link.Work(2))
+                2->listOf(Link.Work(3))
+                else->listOf(Link.Work(5))
+            }))
+        }
         if(road.chandelier?.sun==true)add(Note("Hollow Sun   ·   The buried sky",
             road.chandelier.solarHint,mossIcon,listOf(Link.Work(2))))
         else if(road.chandelier?.fossil==true)add(Note("Whalefall   ·   The last sound",
             road.chandelier.whaleHint,mossIcon,listOf(Link.Work(2))))
-        else if(road.chandelier?.pan==true)add(Note("Siltbell   ·   The first wash",
-            road.chandelier.washHint,mossIcon,listOf(Link.Work(2))))
+        else if(road.chandelier?.pan==true)add(Note(
+            if(road.chandelier.well>0)"Wellrise   ·   The returning light" else "Siltbell   ·   The first wash",
+            road.chandelier.washHint,mossIcon,if(road.chandelier.well==1)listOf(Link.Work(2),Link.Work(3)) else listOf(Link.Work(2))))
         else if(road.chandelier?.reef==true)add(Note("Glassreef   ·   A garden of bait",
             "Light the coral with a Lumen. Cut the vein marked by its swimming ray to collect moss with the ore. Leave room for moss in your pack. The stone can be replaced, but the vein is gone. Take your moss fishing or start another garden.",mossIcon,listOf(Link.Work(2),Link.Work(3))))
         else if(road.chandelier?.tuned==true)add(Note("Overtones   ·   The answering wall",

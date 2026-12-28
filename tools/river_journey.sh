@@ -36,7 +36,16 @@ logpid=$!
 mode=${1:-35}
 previous_animator_scale=
 finish() {
-  local result=$? archive
+  local result=$? archive capture
+  local -a pack=(run-as "$app" tar -cf - files)
+  if [[ $mode == bells ]]; then
+    # Expand only capture names inside the guest, including on failure.
+    # Neither the seven slots nor their branch checkpoints leave Android.
+    capture='set --; for f in files/create-*.png files/journey/*.png files/journey/*.json files/journey/*.tsv; do
+      if [ -f "$f" ]; then set -- "$@" "$f"; fi
+    done; [ "$#" -gt 0 ] && exec tar -cf - "$@"'
+    pack=(run-as "$app" sh -c "'$capture'")
+  fi
   trap - EXIT
   set +e
   if (( result != 0 )); then mode=failure; fi
@@ -54,8 +63,9 @@ finish() {
   # shell v2 reports the remote exit code and keeps stderr out of the tar.
   # A short transfer must not silently turn a green run into missing evidence.
   for attempt in 1 2 3; do
-    if timeout 45s adb shell -T run-as "$app" tar -cf - files >"$archive" &&
-      python3 ../tools/river_captures.py "$archive" "$mode"; then
+    if timeout 45s adb shell -T "${pack[@]}" >"$archive" &&
+      python3 ../tools/river_captures.py "$archive" "$mode" &&
+      [[ $mode != bells || ( -s files/journey/undertow.tsv && -s files/journey/nightUndertow.json ) ]]; then
       rm -f -- "$archive"
       exit "$result"
     fi
@@ -111,6 +121,9 @@ if [[ $mode == bloom || $mode == rot ]]; then
   recorder=$!
   step ascend "nightAscend-$mode" NIGHT_ROUTE_PASS
   step reopen "nightReopen-$mode" NIGHT_ROUTE_PASS
+  if [[ $mode == bloom ]]; then
+    [[ $(grep -Fc 'FIELDNOTES_PASS worn=15 lesson=Snare steps=1,2,3 captions=3 closed=1 paused=1 gear=unchanged stock=unchanged' reopen.log) == 1 ]]
+  fi
   if wait "$recorder" && adb pull /sdcard/ascension.mp4 recording.tmp &&
       grep -aq moov recording.tmp && grep -aq mdat recording.tmp; then
     mv recording.tmp "ascension-$mode.mp4"
@@ -185,6 +198,7 @@ if [[ $mode == bells ]]; then
   fi
   step fossil nightWhalefall 'WHL1_DRAW_PASS seed=142 skull=-10,44 lamp=-8,43 stage=2 siblings=unchanged'
   grep -Fq 'SPORELIGHT_JNI_PASS seed=142 bellcap=-19,44 lamp=-18,43 moss=2 lumen=1 chop=8 replay=0 restore=1' fossil.log
+  grep -Fq 'VELVETDEEP_JNI_PASS seed=142 host=-19,44 lamps=-18,-20 span=6 sides=2 focus=20,30,40 jump=1 prune=1 regrow=1 cold=3 restore=1' fossil.log
   grep -Fq 'TALLOW_DRAW_PASS seed=142 floor=44' fossil.log
   grep -Fq 'LOWSTEP_DRAW_PASS seed=142 floor=44' fossil.log
   grep -Fq 'LOWSTEP_JNI_PASS seed=142 floor=44 crouch=2 spans=2 drop=40,42,44 held=1 timber=8 stale=0 cold=1' fossil.log
@@ -194,9 +208,24 @@ if [[ $mode == bells ]]; then
   grep -Fq 'WHALEFALL_JNI_PASS seed=142 skull=-10,44 lamp=-8,43' fossil.log
   step pan nightSiltbell 'SIL1_DRAW_PASS seed=38 bank=-131,1 stage=5 siblings=unchanged'
   grep -Fq 'FORD_JNI_PASS seed=38' pan.log
+  grep -Fq 'UNDERTOW_JNI_PASS seed=38 floor=5 cuts=3,6 deep=32 west=14 east=14 poses=12 wake=4 land=3 restore=1' pan.log
   grep -Fq 'GLASSFIN_JNI_PASS seed=38 bank=-133,1 float=-132,0 early=2 late=3 moss=1 lumen=1 stale=0 cold=1' pan.log
+  grep -Fq 'WELLRISE_JNI_PASS seed=38 lamp=-132,-3 ticks=50 rims=-134,-132 free=0 lumen=1,0 flint=3 cold=1' pan.log
   grep -Fq 'SILTBELL_JNI_PASS seed=38 bank=-131,1' pan.log
+  # Keep the cave and the subsequent harvest in a single real-time take.
+  timeout 63s adb shell screenrecord --size 736x768 --bit-rate 2700000 --time-limit 55 /sdcard/velvetdeep.mp4 >cave-record.log 2>&1 &
+  recorder=$!
   step winged nightLacewing 'LACEWING_DRAW_PASS seed=142 hosts=-22,-19 lamp=-18,43 siblings=unchanged'
+  grep -Fq 'VELVETDEEP_DRAW_PASS seed=142 host=-19,44 lamp=-18,43' winged.log
+  grep -Fq 'SHEARLIGHT_HARVEST_PASS seed=142 receiver=-22,44 moss=1,3 lumen=0,1 axe=24,23' winged.log
+  if wait "$recorder" && adb pull /sdcard/velvetdeep.mp4 cave.tmp &&
+     grep -aq moov cave.tmp && grep -aq mdat cave.tmp; then
+    mv cave.tmp velvetdeep.mp4
+  else
+    echo "No cave film. Consult the Vulkan capture series." >>cave-record.log
+  fi
+  step undertow nightUndertow 'UNDERTOW_DRAW_PASS seed=38 floor=5'
+  grep -Eq 'UNDERTOW_DRAW_PASS seed=38 floor=5 jump=[123] rise=(26[6-9]|27[01]) fall=27[2-7] settled=1 siblings=unchanged' undertow.log
   restore_motion
   exit 0
 fi
@@ -238,6 +267,7 @@ if [[ $mode == classic ]]; then
   grep -Fq 'RECURVE_JNI_PASS seed=142' thumbs.log
   grep -Fq 'OVERTONES_JNI_PASS seed=142 lamp=45,14 iron=46,15 sockets=3 chime=3 offset=-8 ordinary=1,0 tuned=1,1 replay=0 cold=4 fresh=1' thumbs.log
   grep -Fq 'PIVOT_JNI_PASS seed=142' thumbs.log
+  grep -Fq 'HIGHSTEP_JNI_PASS seed=142 east=203 west=113,122 frames=8,8 jump=125 cold=124 wall=38' thumbs.log
   grep -Fq 'FLETCHING_JNI_PASS seed=142 left=1 high=1 arrow=6,5 recovery=11,0 poses=6 replay=0 cold=1' thumbs.log
   grep -Fq 'HOLLOW_SUN_JNI_PASS seed=142 floor=28,53 lamp=30,52 cut=27,53 stone=7 lumen=1 refill=0 cold=3' thumbs.log
   grep -Fq 'SUNSHOT_JNI_PASS seed=142 crystal=28,53 arrows=6,5,4 locked=0 rebound=1 repeat=0 cold=2' thumbs.log
@@ -245,9 +275,13 @@ if [[ $mode == classic ]]; then
   grep -Fq 'GLASSREEF_JNI_PASS seed=142 lamp=39,14 shelf=43,15 copper=1 moss=2 refill=0 cold=4' thumbs.log
   grep -Fq 'HEELSTRIKE_JNI_PASS seed=142 strike=105 counter=50,0 hunters=2 contacts=0 recovery=20 wave=14 gaps=2 late_bolts=2 reopen=3' thumbs.log
   grep -Fq 'ANVIL_JNI_PASS seed=142 maul=16 stone=12,8,0 strike=105 east=1 west=1 recovery=20 gap=0 early=95 late=125 hp=100,98 reopen=2' thumbs.log
+  grep -Fq 'STORMGLASS_JNI_PASS seed=142 iron=3,2 arrows=6,4 bank=104,6 impact=105,107 hunter=106,5 age=9 flash=12 hp=40 contacts=0 sides=2 quads=14 cue=1 negatives=6 cold=2' thumbs.log
+  grep -Fq 'CINDERCOMB_JNI_PASS seed=142 lamp=47,16 apron=45 stages=1,2,3,4 quads=24 iron=3,0 arrows=12,24,30 normal=6 stale=3 cap=spent cold=6' thumbs.log
+  grep -Fq 'SNARE_JNI_PASS seed=142 hook=15 iron=2,0 strike=20 side=915,-947 pull64=105,26 hit=40,24 recovery=15 break=4 poses=5 links=21,18,0 flank_bolt=1 late_bolts=2 negatives=6 reopen=2' thumbs.log
   grep -Fq 'BUCKLER_JNI_PASS seed=142 worn=33 guard=24 rest=48,36 hit=65 hp=98,100,100 riposte=90,1,0 hurt=138' thumbs.log
   grep -Fq 'HIGHLINE_JNI_PASS seed=142 anchors=50,54 row=-3 paid=2 reel=2 payout=10 release=2 reopen=2 stale=0' thumbs.log
   grep -Fq 'SHORTHAFT_JNI_PASS seed=142 side=10,-10 hit=40,20 recovery=10 bolts=0,30,42 hp=100,98 reopen=1' thumbs.log
+  grep -Fq 'SLIPWAKE_JNI_PASS seed=142 side=810,-810' thumbs.log
   grep -Fq 'LONGPOINT_JNI_PASS seed=142 counter=65,0 hits=1 patrol=2,1 recovery=10 replay=0 misses=5 priority=1 reopen=1' thumbs.log
   grep -Fq 'TIDEHAND_JNI_PASS seed=29 bank=-288,6 float=-287,6 bite=60 moss=1 lumen=1 walk=2 stale=0 cold=2' thumbs.log
   grep -Fq 'BRINEGLASS_JNI_PASS seed=51 bank=384,8 cast=919 late=1129 deep=1189 moss=1 lumen=2 copper=2 stale=0 cold=2' thumbs.log

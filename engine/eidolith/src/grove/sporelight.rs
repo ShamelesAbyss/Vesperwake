@@ -4,6 +4,8 @@
 use super::{Root, Stem, VesperWorld, ANCIENT, FALLING, MATURE, SAPLING, TILE_AIR};
 use crate::worldforge::watershed::COSMO_RIVER;
 
+mod velvetdeep;
+
 // RRT1 resident strips only. Low 16 bits are still the original tree ID.
 // Zone, stage and sockets are covered by the existing pose/terrain key.
 pub(super) const LIT: i32 = 1 << 18;

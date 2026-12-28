@@ -301,6 +301,9 @@ pub struct VesperWorld {
     // Derived Classic plan and inspection only. Never written to VSPR.
     pub(crate) works: std::sync::OnceLock<Option<crate::water_sites::Site>>,
     pub(crate) lift_ticks: u8,
+    // Live Wellrise source (seal column, floor, bank side). The ordinary
+    // lift clock owns the drive. Neither it nor this anchor enters a save.
+    pub(crate) wellrise: Option<(i32, i32, i32)>,
     // Only the paid hardware persists. A returning hero must choose to ride again.
     pub(crate) winding: bool,
     // The grove journal owns the bond. No flight state enters a save.
@@ -362,6 +365,7 @@ impl VesperWorld {
             works: Default::default(),
             rating: None,
             lift_ticks: 0,
+            wellrise: None,
             winding: false,
             gliding: false,
             wing_left: false,
@@ -679,6 +683,12 @@ impl VesperWorld {
         self.depleted_veins.contains(&(x, y))
             && self.open_dry((x, y))
             && self.virgin_mineral(x, y) == crate::materials::CanonicalMaterial::CopperOre
+    }
+
+    // The rear of a worked iron pocket can hold either air or a paid lamp.
+    pub(crate) fn spent_iron_socket(&self, x: i32, y: i32) -> bool {
+        self.depleted_veins.contains(&(x, y))
+            && self.virgin_mineral(x, y) == crate::materials::CanonicalMaterial::IronOre
     }
 
     /// Canonical mineral resolution for a cell:
@@ -1008,6 +1018,10 @@ impl VesperWorld {
             0.0
         };
         let wading = self.wading_at_feet();
+        let edge = jump && !self.jump_held;
+        // Read the same wet bank as the HUD, before jump can release a
+        // crouch or a line. Only an unoccupied launch can own this edge.
+        let spring = edge && wading && self.lamp_count > 0 && self.wellrise_ready();
         let dive = self.gliding && !self.wild.action.down_held;
         let descending = self.lower_stance(jump);
         let axis = if self.wild.action.crouched { axis * 0.32 } else { axis };
@@ -1032,10 +1046,14 @@ impl VesperWorld {
                 self.vy = 0.0;
             }
         }
-        let edge = jump && !self.jump_held;
         let winding_before = self.winding;
         let winch = self.winding_step(edge, descending || self.wild.action.crouched);
         self.nightjar_step(edge, axis, winding_before || winch || descending || dodge.is_some() || wading);
+        if self.wellrise.is_some() {
+            self.wellrise_step(edge);
+        } else if spring && !winch && !winding_before && dodge.is_none() {
+            self.start_wellrise();
+        }
         if edge && !winch && self.is_grounded() {
             self.vy = if riding { -0.37 } else { -0.30 };
         }
@@ -1081,6 +1099,7 @@ impl VesperWorld {
         // The swept actor is also the brake. The first ceiling, including
         // an ordinary block placed in the bore, stops the drive entirely.
         if winch && self.vy == 0.0 { self.winding = false; }
+        if self.lift_ticks == 0 { self.wellrise = None; }
         if self.gliding && (self.grounded_last_tick || self.is_grounded()) {
             self.gliding = false;
             self.wing_farewell = 18;

@@ -29,20 +29,20 @@ fn maul() -> Vec<u8> {
     w.encode_save()
 }
 
-fn act(g: &mut EidolithRuntime, verb: i32, aim: i32) -> bool {
+pub(super) fn act(g: &mut EidolithRuntime, verb: i32, aim: i32) -> bool {
     let sid = g.vesper().world_session_id;
     let rev = g.vesper().wild_frame()[10] as u32;
     g.road_use(sid, rev, verb, aim)
 }
 
-fn frame(g: &EidolithRuntime) -> [i32; 640] {
+pub(super) fn frame(g: &EidolithRuntime) -> [i32; 640] {
     let mut p = [0; 640];
     let used = g.vesper().read_leviathan_frame(&mut p);
     assert_eq!(used, 8 + (p[1] * 6 + p[2] * 3 + p[3] * 4) as usize);
     p
 }
 
-fn patrol(bytes: &[u8], parry: bool, ticks: usize) -> EidolithRuntime {
+pub(super) fn patrol(bytes: &[u8], parry: bool, ticks: usize) -> EidolithRuntime {
     let mut g = EidolithRuntime::new(Default::default()).unwrap();
     g.vesper_decode(bytes).unwrap();
     assert!(act(&mut g, 258, UP));

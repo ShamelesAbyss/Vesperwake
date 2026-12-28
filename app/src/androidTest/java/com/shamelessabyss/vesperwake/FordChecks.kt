@@ -39,6 +39,46 @@ internal object FordChecks {
         }
         for(p in TrailPose.entries.filter { it.combat || it.rope || it.working || it.landing })
             check(f.layer(p,-132.5,.277,true,.052,0.0,.15,.8,44)==p)
+        submerged(a)
         println("FORD_HOST_PASS step=8 rest=2 air=2 mirrors=192")
+    }
+
+    private fun submerged(a:IntArray) {
+        fun water(head:Int,chest:Int)=checkNotNull(Fordlight.read(a.copyOf().apply {
+            this[5]=head
+            this[4]=chest
+            this[12]=0
+        }))
+        val deep=water(750,750)
+        val crest=water(749,1000)
+        val gap=water(1000,749)
+        val b=LumenQuadBatch(48,12)
+        for(left in listOf(false,true)) {
+            val dx=if(left)-.068 else .068
+            val seen=mutableListOf<Int>()
+            for(i in 0..31) {
+                val dy=(-282+18*i)/1000.0
+                fun beat(f:Fordlight,tick:Long,base:TrailPose=TrailPose.AIR_LAUNCH)=
+                    f.layer(base,-132.5,.177,false,dx,dy,.3,.5,tick)
+                val pose=beat(deep,i.toLong())
+                check(pose.swimming && pose.airborne && pose.wading && pose.wadeStep== -1)
+                check(beat(deep,Long.MAX_VALUE)==pose)
+                if(seen.lastOrNull()!=pose.swimStep)seen.add(pose.swimStep)
+                for(thin in listOf(crest,gap))
+                    check(beat(thin,0)==if(dy<0)TrailPose.WATER_RISE else TrailPose.WATER_FALL)
+                for(other in listOf(TrailPose.LAND_TOUCH,TrailPose.PARRY_CONTACT,TrailPose.REST,
+                    TrailPose.SNARE_1,TrailPose.CHANNEL_2,TrailPose.HANG))
+                    check(beat(deep,0,other)==other)
+                b.clear()
+                deep.wake(b,pose,300f,300f,300f,300f,-132.5,.177,32f,left,i.toLong())
+                check(b.count==4 && b.dropped==0)
+            }
+            check(seen==(0..11).toList())
+        }
+        val base=TrailPose.AIR_LAUNCH
+        for(dy in listOf(.0,.44,Double.NaN,Double.NEGATIVE_INFINITY))
+            check(deep.layer(base,-132.5,.177,false,.05,dy,.0,.0,1)==base)
+        check(deep.layer(base,-132.5,.177,true,.05,.12,.0,.0,1)==base)
+        check(deep.layer(base,-131.5,.177,false,.05,.12,.0,.0,1)==base)
     }
 }

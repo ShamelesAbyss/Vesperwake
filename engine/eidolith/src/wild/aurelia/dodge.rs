@@ -24,6 +24,13 @@ impl Dodge {
         self.direction != 0 && self.left >= REST - EVADE
     }
 
+    // One-based completed steps of an uninterrupted dodge. The final
+    // four strides are travel only and never protect against a hit.
+    pub(crate) fn stride(self) -> Option<(i8, u8)> {
+        let age = REST - self.left;
+        (self.direction != 0 && (1..=TRAVEL).contains(&age)).then_some((self.direction, age))
+    }
+
     // LEV1[5] high byte: six cooldown bits, then 0 idle / 1 left / 2 right.
     // A client can tell an interrupted move from one that is still evading.
     pub(crate) fn frame_bits(self) -> i32 {

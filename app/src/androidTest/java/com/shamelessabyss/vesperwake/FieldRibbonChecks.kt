@@ -50,6 +50,36 @@ internal object FieldRibbonChecks {
         check(page(3).status.startsWith("Sell cooked fish"))
         check(FieldRibbon.forPage(page(3))!!.items.none { it.label.startsWith("Cook") })
         p[3]=0
+        // Use the real Market verbs, never the Grove word on closed Trail.
+        val quote=p.copyOf().apply {
+            this[7]=100
+            this[27]=256 or 512 or 2048 or (3 shl 12) or (1 shl 15)
+        }
+        fun line(word:Int,open:Boolean=false)=RootsPanel(if(open)3 else 0,if(open)quote else p,
+            IntArray(0),IntArray(0),castX=word,tide=quote)
+        val wild=IntArray(28)
+        fun field(word:Int)=WaterRoad(a,999,wild,line(word)).status()
+        check(field(601)?.startsWith("Wait for the bite")==true && line(609).lineHint==null)
+        quote[27]=quote[27] or 1024
+        quote[3]=170
+        quote[4]=173
+        check(line(608).lineHint==null && line(0).lineHint==null)
+        for(word in 609..612) {
+            check(field(word)=="Bite!   Fish +1 Lumen   /   Market +125C")
+            check(line(word,true).status=="Bite!   Reel +1 Lumen   /   Market +125C")
+        }
+        check(FieldRibbon.forPage(line(609,true))!!.items.map { it.label }==listOf("Trail","Reel +1 Lumen"))
+        wild[20]=-1
+        check(field(609)?.startsWith("Loose footing")==true)
+        wild[20]=0
+        quote[4]=171
+        check(field(609)?.endsWith("Cook to heal")==true)
+        quote[3]=0
+        check(field(609)?.contains("Lumen")==false)
+        quote[4]=173
+        check(field(609)?.endsWith("125C for cooked fish")==true)
+        quote[27]=256
+        check(line(609).lineHint==null)
         p[27]=1
         check(FieldChoice.nearby(p)==FieldChoice.TRADE)
         p[27]=256

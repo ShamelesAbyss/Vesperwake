@@ -31,6 +31,21 @@ internal object VaultSignChecks {
                 check(!s.hint.contains("-41") && s.hint.length<=62)
             }
         }
+        for(family in 1..3) {
+            val lines=mutableSetOf<String>()
+            for(depth in 1..25) {
+                val p=page(1,family).apply { this[14]=depth }
+                val a=checkNotNull(VaultSign.read(p))
+                p.fill(0)
+                check(a.art.depth==depth && a.art.y==4 && a.hint.startsWith("$depth down"))
+                check(a.verb==0 && a.hint.length<=48 && a.tool==null)
+                lines+=a.hint.substringAfter('/')
+                for(stage in 2..9)check(VaultSign.read(page(stage,family).apply {this[14]=depth})==null)
+            }
+            check(lines.size==3)
+        }
+        for(n in listOf(-1,26,Int.MAX_VALUE))check(VaultSign.read(page(1).apply {this[14]=n})==null)
+        check(VaultSign.read(page(1).apply {this[15]=1})==null)
         fun stock(tier:Int,copper:Int,stone:Int=0)=checkNotNull(
             MineralStock.read(intArrayOf(tier,0,copper,0),stone))
         val copper=checkNotNull(VaultSign.read(page(7,2))?.tool)
