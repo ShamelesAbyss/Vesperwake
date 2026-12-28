@@ -104,6 +104,8 @@ internal class NightDeck(context:Context,private val portrait:HeroPreview,privat
     private var focus=-1
     private var spell=false
     private var counter=0
+    private var talon=0
+    private val diveTip="Swoop · Aim down at the winding hunter"
     private var ember:EmberWindow?=null
     private var strikeAnnounced=false
     private var recovery=0
@@ -117,6 +119,12 @@ internal class NightDeck(context:Context,private val portrait:HeroPreview,privat
         cancelPendingInputEvents()
         for(i in 0 until childCount)getChildAt(i).isPressed=false
         showJumpCue(ReliquaryCue.NONE)
+        if(talon>0) {
+            talon=0
+            use.tooltipText=staff.label
+            if(android.os.Build.VERSION.SDK_INT>=30)use.stateDescription=use.tooltipText
+            invalidate()
+        }
     }
     private fun showJumpCue(next:ReliquaryCue) {
         if(next==shaft)return
@@ -151,6 +159,13 @@ internal class NightDeck(context:Context,private val portrait:HeroPreview,privat
         }
         ember=opening
         val field=scene?.takeIf { armed && !casting && road?.roots?.dead==false }
+        val window=if(liveCue && road?.expedition==true && road.session>0 && !casting)
+            road.nightjar?.swoopTicks(field) ?: 0 else 0
+        val diveChanged=(talon>0)!=(window>0)
+        if(talon!=window) {
+            talon=window
+            invalidate()
+        }
         val remainingStep=if(evade==EvadeState.REST)field?.evadeRest ?: 0 else 0
         val stepSide=if(remainingStep>0)field?.evadeDirection ?: 0 else 0
         if(dodgeState!=evade || dodgeLeft!=remainingStep || dodgeSide!=stepSide) {
@@ -177,10 +192,10 @@ internal class NightDeck(context:Context,private val portrait:HeroPreview,privat
         tray.combat(action,left,recoveryMax)
         val oldCharge=staff.caption
         if(staff.update(road,armed))invalidate()
-        if(shownKit!=action || cueChanged || oldCharge!=staff.caption){
+        if(shownKit!=action || cueChanged || diveChanged || oldCharge!=staff.caption){
             shownKit=action
             use.background.level=action
-            use.tooltipText=when(action) {
+            use.tooltipText=if(talon>0)diveTip else when(action) {
                 0->"Use · Mine"
                 in 101..104->"Use · Place "+mode.name.lowercase()
                 else->if(opening==null)staff.label else "Attack · "+opening.instruction()
@@ -369,6 +384,23 @@ internal class NightDeck(context:Context,private val portrait:HeroPreview,privat
                 stroke.alpha=(255*use.alpha).toInt()
                 stroke.strokeWidth=maxOf(1f,r*.08f)
                 canvas.drawArc(x-r,y-r,x+r,y+r,-90f,360f*recovery/recoveryMax,false,stroke)
+            }
+        } else if(talon>0) {
+            rim(canvas,use,talon/18f,0xff97ecff.toInt())
+            if(use.visibility==VISIBLE) {
+                // Two copper quills point down without obscuring the weapon.
+                val d=minOf(use.width,use.height).toFloat()
+                val x=use.left+use.width*.5f
+                val y=use.top+use.height*.5f+d*.39f
+                for(i in 0..1) {
+                    stroke.color=if(i==0)0xff201431.toInt() else 0xffffc581.toInt()
+                    stroke.alpha=(255*use.alpha).toInt()
+                    stroke.strokeWidth=maxOf(1f,d*if(i==0).072f else .035f)
+                    for(s in -1..1 step 2) {
+                        canvas.drawLine(x,y,x+s*d*.136f,y-d*.105f,stroke)
+                        canvas.drawLine(x+s*d*.097f,y-d*.052f,x+s*d*.166f,y-d*.067f,stroke)
+                    }
+                }
             }
         } else rim(canvas,use,recovery.toFloat()/recoveryMax,0xffffc675.toInt())
         if(use.visibility==VISIBLE && staff.energy>=0 && counter==0) {

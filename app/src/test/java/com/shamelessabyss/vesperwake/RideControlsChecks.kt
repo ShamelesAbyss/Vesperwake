@@ -82,9 +82,10 @@ internal object RideInputChecks {
             contentDescription="Jump"
             jumpOnContact({ true }) { edges++ }
         }
+        val use=button()
         lateinit var layout:NightLayout
         val deck=NightDeck(context,HeroPreview(context,null,true),Hotbar(context,{},{ }),
-            button(),button(),button(),jump,button(),button(),button(),button(),button(),button(),
+            button(),button(),button(),jump,use,button(),button(),button(),button(),button(),
             List(5) { button() },AureliaCursor(context)) { layout=it }
         fun resize(w:Int) {
             deck.requestLayout()
@@ -147,6 +148,26 @@ internal object RideInputChecks {
             deck.resetControls()
             pointer(MotionEvent.ACTION_UP,jump.left+jump.width/2f,jump.top+jump.height/2f)
             check(jump.stateDescription==null && edges==4)
+            val wing=IntArray(28).apply {
+                this[0]=0x4e4a5231;this[1]=4;this[4]=-1;this[6]=1;this[11]=1;this[15]=-1
+            }
+            val signal=checkNotNull(Nightjar.read(wing))
+            val wild=IntArray(28).apply { this[0]=0x574c4431 }
+            val dive=WaterRoad(IntArray(28).apply { this[27]=0x54524c31 },9,wild,panel,nightjar=signal)
+            fun hunter(state:Int=7,y:Int=80,kind:Int=5,clock:Int=0)=LeviathanScene.decode(
+                intArrayOf(0x4c455631,0,0,1,0,clock,0,0,(state shl 16) or kind,48,y,30),12,wild)
+            check(signal.swoopTicks(hunter())==18)
+            for(absent in listOf(null,hunter(9),hunter(y= -80),hunter(kind=6),
+                hunter(clock=1 shl 16),hunter(clock=8 shl 8)))check(signal.swoopTicks(absent)==0)
+            wing[12]=17
+            check(Nightjar.read(wing)?.swoopTicks(hunter())==1)
+            deck.combat(dive,100,true,scene=hunter())
+            check(use.stateDescription.toString().startsWith("Swoop"))
+            deck.combat(dive,100,true,scene=hunter(),liveCue=false)
+            check(!use.stateDescription.toString().startsWith("Swoop"))
+            deck.combat(dive,100,true,scene=hunter())
+            deck.resetControls()
+            check(!use.stateDescription.toString().startsWith("Swoop"))
         } finally { prefs.edit().putString(key,previous).apply() }
         println("RIDE_INPUT_PASS  left D-pad, single Jump edge, Brake, Glide, Fold, swap, resize and mirror")
     }

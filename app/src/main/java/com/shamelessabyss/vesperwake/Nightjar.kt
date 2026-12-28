@@ -29,6 +29,16 @@ internal class Nightjar private constructor(private val pose:Int,private val x:I
         }
     }
 
+    // The world supplies the whole window. Never count down on HUD frames.
+    fun swoopTicks(scene:LeviathanScene?):Int {
+        if(sweep!=1 || scene==null || scene.recovery!=0 || scene.riposte!=0 || scene.evading)return 0
+        for(slot in 0..1) {
+            val foe=scene.patrol(slot) ?: continue
+            if(foe.hostile && foe.state==7 && foe.y>cutY/64.0-.72)return 18-age
+        }
+        return 0
+    }
+
     /** One soft positional call on a new open-beak pose. Listener applies
      * the same cooldown and combat priority as the other wildlife. */
     fun call(before:Nightjar?,heroX:Double,heroY:Double):NightSound.Voice? {
