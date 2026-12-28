@@ -4,14 +4,36 @@ package com.shamelessabyss.vesperwake
 /** The same 32 by 48 pose coordinates as HeroPixels. Read the native worn
  * mask only. A tool swing takes the hand back for the duration of the edit. */
 internal fun RootsPanel.outfit(b:LumenQuadBatch,x:Float,y:Float,u:Float,left:Boolean,frame:Int,busy:Boolean,
-    wild:IntArray?=null,animate:Boolean=true,pose:TrailPose=TrailPose.NORMAL,fieldRecovery:Int=0):Boolean {
+    wild:IntArray?=null,animate:Boolean=true,pose:TrailPose=TrailPose.NORMAL,fieldRecovery:Int=0,
+    shot:Fletching?=null):Boolean {
     val scale=u/32f
     val bob=if(pose!=TrailPose.NORMAL) 0 else when(frame){5,9,12,13,19->-1;18->-2;21,23->1;22->3;else->0}
     // Both hands are on the winch. Stow the actual kit, retaining a
     // buckler on the pack. A long shaft already reaches the ground.
     val stowed=pose.working || pose.rope || (busy && !pose.combat)
     val useArt=b.artReady && !stowed
+    if(pose.archery && shot!=null && animate && !busy && worn.hasKit(shot.weapon) &&
+        shot.tilt==pose.tilt && b.canFitScene(36)) {
+        // Put armor down first. It retains its critical budget and the
+        // gloves take the weapon only if its entire silhouette fits.
+        kitWear(worn,pose) { l,t,w,h,c ->
+            val a=x+scale*(if(left)-l-w else l)
+            val d=y+scale*(t+pose.chest)
+            b.rect(a,d,a+w*scale,d+h*scale,c,LumenQuadBatch.FLAG_CRITICAL)
+        }
+        val painted=FletchingArt.draw(b,x+(if(left)-1 else 1)*(11.5f+pose.handX)*scale,
+            y+(.5f+pose.handY)*scale,u,left,pose.recoil,shot.weapon,shot.arrow,pose.tilt)
+        if(painted)return true
+        // A full batch can exhaust physical slots while fitting armor.
+        // Use just the grip in this case, never repeat the wardrobe.
+        return kitBlocks(1 shl (shot.weapon-1),false,false,pose,pose.handY) { l,t,w,h,c ->
+            val a=x+scale*(if(left)-l-w else l)
+            val d=y+scale*(t+pose.handY)
+            b.rect(a,d,a+w*scale,d+h*scale,c,LumenQuadBatch.FLAG_CRITICAL)
+        }
+    }
     val grip=when {
+        pose.archery && !worn.hasKit(2) && !worn.hasKit(23) && !worn.hasKit(26) -> 0
         stowed -> pose.chest
         pose.combat || pose.alive -> pose.handY
         !pose.low || useArt && (worn.hasKit(1) || worn.hasKit(28)) -> 0

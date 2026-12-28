@@ -185,7 +185,55 @@ internal object TrailPoseChecks {
         }
     }
 
+    private fun archery() {
+        for(weapon in listOf(2,23,26)) for(arrow in 3..5) {
+            val bow=1 shl (weapon-1)
+            val worn=bow or (1 shl (arrow-1))
+            val duration=if(weapon==26)18 else 11
+            for(dx in listOf(-85,0,85)) for(dy in listOf(-50,0,50)) {
+                if(dx==0 && dy==0)continue
+                val shot=checkNotNull(Fletching.accepted(12,21,worn,(dx shl 16) or (dy and 65535)))
+                check(shot.left==(if(dx==0)null else dx<0) && shot.tilt==dy.compareTo(0))
+                check(shot.weapon==weapon && shot.arrow==arrow)
+                val steps=mutableSetOf<Int>()
+                for(age in 0 until duration) {
+                    val frame=checkNotNull(shot.pose(12,21L+age,bow,duration-age))
+                    check(frame.tilt==shot.tilt && frame.archery)
+                    steps.add(frame.recoil)
+                    check(shot.pose(13,21L+age,worn,duration-age)==null)
+                    check(shot.pose(12,21L+age,worn,duration-age-1)==null)
+                    check(shot.pose(12,21L+age,0,duration-age)==null)
+                }
+                check(steps.size==6 && shot.pose(12,21L+duration,worn,0)==null)
+                check(shot.pose(12,20L,worn,duration)==null)
+            }
+            val gear=page(worn=worn or (1 shl 6) or (1 shl 21) or (1 shl 8) or (1 shl 9))
+            for(tilt in -1..1) for(left in listOf(false,true)) {
+                val shot=checkNotNull(Fletching.accepted(12,21,worn,
+                    ((if(left)-75 else 75) shl 16) or (tilt*50 and 65535)))
+                val batch=LumenQuadBatch(128,48)
+                for(age in 0 until duration) {
+                    val pose=checkNotNull(shot.pose(12,21L+age,worn,duration-age))
+                    batch.clear()
+                    batch.surveyor(22,16f,24f,32f,left,pose)
+                    check(gear.outfit(batch,16f,24f,32f,left,22,false,pose=pose,shot=shot))
+                    check(batch.count in 2..96 && batch.dropped==0)
+                    check(batch.flags[batch.count-1]==0)
+                    for(j in 0 until batch.count) {
+                        val i=j*16
+                        check(batch.floats[i+1]>=-18f && batch.floats[i+3]<=50f)
+                    }
+                }
+            }
+            check(Fletching.accepted(12,21,bow,100)==null)
+            check(Fletching.accepted(0,21,worn,100)==null)
+            check(Fletching.accepted(12,21,worn,0)==null)
+            check(Fletching.accepted(12,21,worn,101)==null)
+        }
+    }
+
     fun verify() {
+        archery()
         grips()
         combat()
         fieldWork()
@@ -219,7 +267,7 @@ internal object TrailPoseChecks {
         check(layer(air=true,bird=dive,t=4)==TrailPose.PLUNGE)
         check(layer(air=true,bird=dive,animate=false)==TrailPose.NORMAL)
         check(layer(air=true)==TrailPose.NORMAL)
-        check(TrailSheet.WIDTH==1116 && TrailSheet.HEIGHT==156)
+        check(TrailSheet.WIDTH==1332 && TrailSheet.HEIGHT==156)
         for(unit in listOf(9f,17.25f,32f,44.125f,72f)) for(row in 1..127) {
             val origin=-85.27f
             val body=origin+(row-.72f)*unit
@@ -281,7 +329,7 @@ internal object TrailPoseChecks {
                 for(j in 0 until b.count) {
                     val k=j*16
                     check(f[k]<f[k+2] && f[k+1]<f[k+3])
-                    check(f[k+3]<=50f && f[k+1]>=-18f)
+                    check(f[k+3]<=50f && f[k+1]>=-18f) { "$pose weapon=$id native=$foundry quad=$j bounds="+f.slice(k..k+3) }
                 }
             }
         }
@@ -301,7 +349,7 @@ internal object TrailPoseChecks {
         val source=IntArray(324*156) { i -> if(i%324>=216 && i/324>=104)
             BlightSheet.pixels[(i/324-104)*108+i%324-216] else 0xffad4381.toInt()+i }
         verifySheet(source)
-        println("TRAIL_POSES_PASS 30 actions, 36 stride poses, 24 original frames, CRB1 bytes, mirror, two gear paths, reduced motion, peak $peak/64")
+        println("TRAIL_POSES_PASS 48 actions, 36 stride poses, 24 original frames, CRB1 bytes, mirror, two gear paths, reduced motion, peak $peak/64")
     }
 
     // Invoked with both synthetic pigments and the fitted production page.
@@ -325,6 +373,8 @@ internal object TrailPoseChecks {
             check(marks.add(pose.contentHashCode()))
             check(pose[32*(p.headY+10)+p.headX+21]==source[12*324+23])
             check(pose[32*(p.lampY+3)+p.lampX+2]==source[34*324+7])
+            if(p.archery) for(row in (15+p.headY)..(19+p.chest))
+                check((10..21).any { pose[32*row+it]!=0 })
             if(p.low || p.combat || p.working || p.alive && !p.airborne) {
                 val sole=if(p.suspension)43 else 45
                 check(pose.sliceArray(sole*32 until (sole+1)*32).any { it!=0 })

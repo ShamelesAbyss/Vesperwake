@@ -88,19 +88,48 @@ internal enum class TrailPose(
     RELEASE_LOW(62,3,4,4, 8,23,44,44,2,30),
     REACH_UP(63,-1,1,1, 9,23,44,44,2,29),
     SET_HIGH(64,0,-1,-1, 8,24,42,44,1,26),
-    RELEASE_HIGH(65,1,0,0, 8,23,43,44,2,28);
+    RELEASE_HIGH(65,1,0,0, 8,23,43,44,2,28),
+
+    // The release precedes the first painted frame. The rear elbow
+    // clears the string, then the lead heel takes the return.
+    LOOSE_HIGH_0(66, -1,-1,0, 6,24,44,44,2,27),
+    LOOSE_HIGH_1(67, -3,-2,-1, 6,24,44,44,2,26),
+    LOOSE_HIGH_2(68, -4,-1,0, 6,24,44,44,1,26),
+    LOOSE_HIGH_3(69, -3,0,1, 7,24,44,44,1,27),
+    LOOSE_HIGH_4(70, -2,1,2, 8,24,43,44,2,28),
+    LOOSE_HIGH_5(71, -1,0,1, 9,23,44,44,3,28),
+    LOOSE_LEVEL_0(72, 0,0,0, 6,24,44,44,2,27),
+    LOOSE_LEVEL_1(73, -2,-1,-1, 6,24,44,44,2,26),
+    LOOSE_LEVEL_2(74, -3,0,0, 6,24,44,44,1,26),
+    LOOSE_LEVEL_3(75, -2,1,1, 7,24,44,44,1,27),
+    LOOSE_LEVEL_4(76, -1,2,2, 8,24,43,44,2,28),
+    LOOSE_LEVEL_5(77, 0,1,1, 9,23,44,44,3,28),
+    LOOSE_LOW_0(78, 1,1,0, 6,24,44,44,2,27),
+    LOOSE_LOW_1(79, -1,0,-1, 6,24,44,44,2,26),
+    LOOSE_LOW_2(80, -2,1,0, 6,24,44,44,1,26),
+    LOOSE_LOW_3(81, -1,2,1, 7,24,44,44,1,27),
+    LOOSE_LOW_4(82, 0,3,2, 8,24,43,44,2,28),
+    LOOSE_LOW_5(83, 1,2,1, 9,23,44,44,3,28);
+
+    val archery get()=slot in 66..83
+    val recoil get()=if(archery)(slot-66)%6 else -1
+    val tilt get()=if(archery)(slot-66)/6-1 else 0
 
     val working get()=slot in 54..65
     val toolStep get()=if(slot in 54..59)slot-54 else -1
     val rope get()=slot in 3..5
     val spear get()=slot in 48..53
-    val combat get()=slot in 6..11 || spear
+    val combat get()=slot in 6..11 || spear || archery
     val gait get()=slot in 18..41
     val airborne get()=slot in 42..47
     // Oppose the near knee with a backswing. The two suspension frames
     // raise both soles without changing the simulated floor or collider.
     val suspension get()=this==RUN_5 || this==RUN_11
-    val handX get()=when(this) {
+    val handX get()=if(archery) when(recoil) {
+        1,3 -> -1
+        2 -> -2
+        else -> 0
+    } else when(this) {
         HIGH_TOOL -> -3
         LIFT_TOOL,TUCK_TOOL,CUP,REACH_UP -> -4
         SET_POINT -> -5
@@ -122,7 +151,11 @@ internal enum class TrailPose(
     val guard get()=this==DEFLECT || this==BRACE
     // Vertical displacement of the weapon pivot, independent of the
     // shoulder. Long weapons must clear the same ground as the boots.
-    val handY get()=when(this) {
+    val handY get()=if(archery) (if(tilt<0)-5 else tilt*4)+when(recoil) {
+        1,2 -> -1
+        4,5 -> 1
+        else -> 0
+    } else when(this) {
         COIL -> 1
         DRIVE -> 2
         DEFLECT -> -2
@@ -215,10 +248,10 @@ internal enum class TrailPose(
 }
 
 /** Only the Vulkan upload is wider. Leave the 24 dressed cells, every gutter
- * and the CRB1 tail unchanged. Twenty-two additional columns with two-texel gutters.
+ * and the CRB1 tail unchanged. Twenty-eight additional columns with two-texel gutters.
  * Bake on the existing upload path, never in the frame loop. */
 internal object TrailSheet {
-    const val WIDTH=PrismaAtlas.SURVEYOR_WIDTH+792
+    const val WIDTH=PrismaAtlas.SURVEYOR_WIDTH+1008
     const val HEIGHT=PrismaAtlas.SURVEYOR_HEIGHT
     const val U=1f/WIDTH
     const val V=1f/HEIGHT
@@ -370,13 +403,36 @@ internal object TrailSheet {
             stamp(p.toe-3,p.toeY-2,boot)
             // The off arm swings the same caged lamp. The leading cuff
             // meets the equipped grip, even in the low travelling pose.
-            limb(12,20+y,p.lampX+3,p.lampY-1,"#hccl#")
-            stamp(p.lampX,p.lampY-3,wrist)
+            if(p.archery) {
+                // A high shot lifts the chin away from the collar. Tuck
+                // the scarf behind the jaw and down into the breastplate.
+                limb(16+p.headX,15+p.headY,16,19+y,"#dhccld#")
+                // Both hands on the bow. Clip the lantern to the belt.
+                limb(10,26+y,p.lampX+3,p.lampY,"#bd#")
+            } else {
+                limb(12,20+y,p.lampX+3,p.lampY-1,"#hccl#")
+                stamp(p.lampX,p.lampY-3,wrist)
+            }
             stamp(6,25+y,skirt)
             patch(8,17,17,7,8,17+y)
             patch(10,24,14,4,10,24+y)
             patch(8,3,18,14,8+p.headX,3+p.headY)
             patch(8,17,4,3,8+p.headX,17+p.headY)
+            if(p.archery) {
+                val hand=27+p.handX
+                val joint=24+p.handY
+                val draw=when(p.recoil) { 0->15;1->11;2->9;3->10;4->13;else->16 }
+                val elbow=(draw-6).coerceAtLeast(3)
+                val grip=19-p.tilt*2+p.recoil
+                limb(12,20+y,elbow,grip+2,"#hccl#")
+                limb(elbow,grip+2,draw,grip,"#hclm#")
+                stamp(draw-2,grip-2,if(p.recoil in 1..3)openPalm else knuckle)
+                limb(20,20+y,23,22+p.tilt*3+y,"#hccl#")
+                limb(23,22+p.tilt*3+y,hand,joint,"#hclm#")
+                stamp(hand-2,joint-2,knuckle)
+                patch(3,29,6,9,p.lampX,p.lampY)
+                return
+            }
             if(p.working) {
                 val hand=27+p.handX
                 val joint=24+p.handY

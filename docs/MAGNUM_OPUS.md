@@ -1,5 +1,15 @@
 # Magnum Opus · field journal
 
+## 28 December · After the string leaves the glove
+
+![Yew bow, Marrow Bow and Windlass in six phases of a release](horizon/fletching.png)
+
+The Hero can turn and loose an arrow over a shoulder after backing away. A high shot tucks the lantern against the belt. The bow flexes in the forward hand while the other elbow clears the string. The Windlass takes longer to settle. Steering and moving still work immediately.
+
+This [development branch](https://github.com/ShamelesAbyss/Vesperwake/tree/astra/magnum-opus-fletching) adds eighteen poses for standing primary shots in the field. Rust keeps the full aim vector and projectile path. The three illustrated angles only change how the arms and weapon look. The gallery uses the fitted Hero sheet and actual tool renderer on a desktop.
+
+On Tiny 142 the desktop JNI route earned a Yew bow and six arrows, walked right, fired high to the left and reopened with five. It covered all six recoil poses and a refused repeat during recovery. The host render test covered 324 views and 648 insufficient budgets. An early study put a bow limb across the visor and left a gap over the collar. The second pass shifted the grip and extended the scarf. Android rendering and physical Fold performance still need checking.
+
 ## 28 December · A garden of bait
 
 [Flint development branch](https://github.com/ShamelesAbyss/Vesperwake/tree/astra/magnum-opus-flint) · [Kilnwing flight checks](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52286822091) · [Brineglass routes](../release/v0.0.47.md)

@@ -2413,7 +2413,8 @@ private data class Frame(val seed:Long,val flumeDatum:Int,val area: Area, val le
                          val resolve: Int, val exhausted: Boolean, val reaction: EncounterEvent, val survey: SurveyStep, val guideMode:Tile,
                          val pins:List<Trailmark>, val route:TrailRoute?, val surveyLine:SurveyLine?, val camps:List<Dig>,val echo:EchoDiscovery?,val look:Look,val landmark:FieldLandmark?,val moths:List<MirrorMoth>,val strata:StrataSlice?,val twoLights:JournalPage,val mineNotice:String?,val mineReceipt:MiningReceipt?,val miningChips:MiningChipBurst?,val mineFocus:MiningRefusalFocus?,val seamFace:Dig?,val bell:BellView?,val wisps:List<WispView>,val heldBuild:HeldBuildWorker.Preview?,val step:StepPreview?,val lastStepCommit:SwitchbackCommit?,val campFootprint:CampFramePreview?,val grounded:Boolean=false,val visibility:PrismaVisibilityMask?=null,val road:WaterRoad?=null,val wildScene:WildScene?=null,val coastReceipt:String?=null,val grapple:GrapplePreview?=null,
                          val leviathan:LeviathanScene?=null,val fires:WayfirePage?=null,val vault:VaultSign?=null,val seamNote:SeamNote?=null,val hoistWork:Int=0,
-                         val spearHit:Longpoint?=null,val toolWork:WorkStroke?=null)
+                         val spearHit:Longpoint?=null,val toolWork:WorkStroke?=null,
+                         val fletching:Fletching?=null)
 
 internal fun expeditionPreferences(context: Context) =
     context.getSharedPreferences("vesper_worlds_v1", Context.MODE_PRIVATE)
@@ -2770,6 +2771,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     // Hunts, menu actions and construction still require their displayed revision.
     private val fieldWild=IntArray(28)
     private var spearImpact:Longpoint?=null
+    private var lastShot:Fletching?=null
     private var lastWork:WorkStroke?=null
     private fun fieldCommand(session:Long,verb:Int,vector:Int):Boolean {
         val rt=nativeWorldRuntime ?: return false
@@ -2785,6 +2787,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             leviathanReader.read(rt,session,road) else null
         val accepted=rt.waterRoad(session,fieldWild[10],verb,vector,roadBuffer)==1
         if(accepted && verb==258) {
+            lastShot=if(road?.session==session && g!=null)
+                Fletching.accepted(session,g.clockTicks,road.scenery?.worn ?: 0,vector) else null
             spearImpact=if(before!=null && g!=null)
                 Longpoint.paid(session,g.clockTicks,g.terrainEpoch,before,leviathanReader.read(rt,session,road))
                 else null
@@ -5387,7 +5391,9 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             coastReceipt?.takeIf { g.clockTicks<coastUntil && road?.roots?.page==receiptPage && !road.roots.dead },grapple,leviathan,fires,vault,mineralFeedback.note,
             if(miningFraction>0f && dig!=null)hoistStroke.current(road,g.clockTicks,dig.x,dig.y) else 0,
             spearImpact?.takeIf { it.current(nativeWorldSessionId,g.clockTicks,g.terrainEpoch,leviathan) },
-            lastWork?.takeIf { it.live(nativeWorldSessionId,controlsGeneration,buildModeRevision,g.clockTicks) })
+            lastWork?.takeIf { it.live(nativeWorldSessionId,controlsGeneration,buildModeRevision,g.clockTicks) },
+            lastShot?.takeIf { it.pose(nativeWorldSessionId,g.clockTicks,road?.scenery?.worn ?: 0,
+                leviathan?.recovery ?: 0)!=null })
         cursor.patrol?.let { prior -> cursor.follow(prior,latest?.trackPatrol(prior)) }
         // Publish the requested pose before doing any speculative work.
         // On a spare simulation pulse, warm a bounded part of the leading
@@ -6158,11 +6164,22 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 val spear=fieldArmed && kit!=null && kit.worn.hasKit(1) && !kit.dead && !kit.riding &&
                     !kit.crouched && !kit.hooked && kit.guarding==0 && p.progress<=0 && p.guideMode==Tile.AIR
                 val strike=Longpoint.stance(actionPose,spear,p.x!=p.x0,p.grounded,canAnimateField,p.leviathan,p.spearHit)
-                val pose=work?.pose(p.clockTicks) ?: HeroStride.layer(strike,kit,p.grounded,p.progress>0,
+                // The firing vector is sealed by the actual command. Never
+                // steer a released bow with the next thumb sample.
+                val loose=if(fieldArmed && canAnimateField && sceneMatchesRaster &&
+                    kit!=null && p.road?.duel==false && p.guideMode==Tile.AIR &&
+                    (strike==TrailPose.LUNGE || strike==TrailPose.COIL) &&
+                    p.leviathan?.evadeDirection==0)
+                    p.fletching?.pose(p.road.session,p.clockTicks,kit.worn,p.leviathan.recovery) else null
+                val pose=work?.pose(p.clockTicks) ?: loose ?: HeroStride.layer(strike,kit,p.grounded,p.progress>0,
                     p.x-p.x0,p.gaitPhase,t.toDouble(),p.clockTicks,canAnimateField,
                     p.flight==SurveyorFlight.Pose.LAND,p.road?.nightjar)
-                val faceLeft=work?.left ?: if(pose.spear && sceneMatchesRaster && p.spearHit!=null)
-                    p.spearHit.facing(p.x,playerFacesLeft) else pose.facesLeft(playerFacesLeft,p.leviathan)
+                val faceLeft=when {
+                    work!=null -> work.left
+                    loose!=null -> p.fletching?.left ?: playerFacesLeft
+                    pose.spear && sceneMatchesRaster && p.spearHit!=null -> p.spearHit.facing(p.x,playerFacesLeft)
+                    else -> pose.facesLeft(playerFacesLeft,p.leviathan)
+                }
                 val sFrame=SurveyorAnimation.frame(
                     p.clockTicks,p.x!=p.x0,!p.grounded,p.progress>0 && mode==Tile.AIR,
                     canAnimateField,SurveyorAnimation.flightForContext(p.flight,motionContextCurrent),p.landingAge)
@@ -6181,7 +6198,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                         p.road?.wild,canAnimateField,pose,
                         p.leviathan?.takeIf {
                             (p.grounded || pose.airborne) && !kit.riding && !kit.hooked && kit.guarding==0 && it.evadeDirection==0
-                        }?.recovery ?: 0)
+                        }?.recovery ?: 0,if(loose!=null)p.fletching else null)
                 val drawnTool=work!=null && pose.toolStep>=0 && WorkToolArt.draw(vkFgBatch,
                     sx+(if(faceLeft)-1f else 1f)*(11.5f+pose.handX)*u/32f,
                     sy+(.5f+pose.handY)*u/32f,u,faceLeft,pose.toolStep,work.axe,work.upgraded)
