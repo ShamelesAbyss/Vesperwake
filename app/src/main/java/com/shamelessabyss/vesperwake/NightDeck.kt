@@ -106,7 +106,9 @@ internal class NightDeck(context:Context,private val portrait:HeroPreview,privat
     private var counter=0
     private var talon=0
     private var quillAngle=0f
-    private val diveTip="Swoop · Aim along the copper quill and strike"
+    private var diveTip:String?=null
+    private var feltDive=false
+    private var hapticCues=false
     private var ember:EmberWindow?=null
     private var strikeAnnounced=false
     private var recovery=0
@@ -122,6 +124,7 @@ internal class NightDeck(context:Context,private val portrait:HeroPreview,privat
         showJumpCue(ReliquaryCue.NONE)
         if(talon>0) {
             talon=0
+            diveTip=null
             use.tooltipText=staff.label
             if(android.os.Build.VERSION.SDK_INT>=30)use.stateDescription=use.tooltipText
             invalidate()
@@ -161,10 +164,17 @@ internal class NightDeck(context:Context,private val portrait:HeroPreview,privat
         ember=opening
         val field=scene?.takeIf { armed && !casting && road?.roots?.dead==false }
         val swoop=if(liveCue && road?.expedition==true && road.session>0 && !casting)
-            road.nightjar?.swoop(field) else null
+            road.nightjar?.swoop(field,cursor.patrol,road.session) else null
         val window=swoop?.ticks ?: 0
         val angle=swoop?.rotation ?: 0f
-        val diveChanged=(talon>0)!=(window>0)
+        if(liveCue && road?.nightjar?.diving==false)feltDive=false
+        if(swoop!=null && !feltDive) {
+            feltDive=true
+            if(hapticCues && use.isShown && use.isEnabled && use.hasWindowFocus())
+                use.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK)
+        }
+        val diveChanged=diveTip!=swoop?.spoken
+        diveTip=swoop?.spoken
         if(talon!=window || quillAngle!=angle) {
             talon=window
             quillAngle=angle
@@ -199,7 +209,7 @@ internal class NightDeck(context:Context,private val portrait:HeroPreview,privat
         if(shownKit!=action || cueChanged || diveChanged || oldCharge!=staff.caption){
             shownKit=action
             use.background.level=action
-            use.tooltipText=if(talon>0)diveTip else when(action) {
+            use.tooltipText=diveTip ?: when(action) {
                 0->"Use · Mine"
                 in 101..104->"Use · Place "+mode.name.lowercase()
                 else->if(opening==null)staff.label else "Attack · "+opening.instruction()
@@ -425,7 +435,11 @@ internal class NightDeck(context:Context,private val portrait:HeroPreview,privat
         importantForAccessibility=IMPORTANT_FOR_ACCESSIBILITY_NO
         for(v in listOf(portrait,tray,survey,pack,pause,jump,use,guard,hook,mount,ward,interact)+tools) addView(v)
     }
-    fun update(mirrored:Boolean) { mirror=mirrored; requestLayout() }
+    fun update(mirrored:Boolean,haptics:Boolean=false) {
+        mirror=mirrored
+        hapticCues=haptics
+        requestLayout()
+    }
     fun refreshHero(identity:HeroIdentity?) {
         portrait.show(identity)
         portrait.contentDescription="Equipment · "+(identity?.name ?: "Surveyor")

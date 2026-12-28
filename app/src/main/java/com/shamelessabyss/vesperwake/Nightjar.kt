@@ -36,14 +36,26 @@ internal class Nightjar private constructor(private val pose:Int,private val x:I
     }
 
     // The world supplies the whole window. Never count down on HUD frames.
-    class Opening(val ticks:Int,val rotation:Float)
-    fun swoop(scene:LeviathanScene?):Opening? {
+    val diving get()=sweep==1
+
+    class Opening(val ticks:Int,val rotation:Float) {
+        // Directions stay in world space on mirrored and remapped decks.
+        val spoken get()=when {
+            rotation < -60f -> "Swoop · Aim right, just below level"
+            rotation < -18f -> "Swoop · Aim down and right"
+            rotation > 60f -> "Swoop · Aim left, just below level"
+            rotation > 18f -> "Swoop · Aim down and left"
+            else -> "Swoop · Aim straight down"
+        }
+    }
+    fun swoop(scene:LeviathanScene?,lock:PatrolLock?=null,sid:Long=0L):Opening? {
         if(sweep!=1 || scene==null || scene.recovery!=0 || scene.riposte!=0 || scene.evading || openings==0)return null
         for(slot in 0..1) {
             // NJR1 uses the live LEV1 slot order. Rust alone checks
             // current weapon geometry and the solid tiles between us.
             if(openings and (1 shl slot)==0)continue
             val foe=scene.patrol(slot) ?: continue
+            if(lock!=null && !lock.pointsAt(sid,foe))continue
             val dx=foe.x-cutX/64.0
             val dy=foe.y-cutY/64.0+.72
             if(foe.hostile && foe.state==7 && dy>0) {

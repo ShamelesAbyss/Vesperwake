@@ -467,7 +467,7 @@ The summit, open air beside the cliff and dry footing below it matter. A roof ac
 
 ![Copper and blue crescents in a dive, followed by an interrupted shot](horizon/swoop.png)
 
-Glide above a patrol and **press down while falling**. Use the movement stick, a gamepad’s left stick or D-pad, or keyboard **S**. Release Down before jumping. A copper quill on Attack points toward a hunter you can reach. Aim along it with a spear, wire sword, twin knives or sickle. The blue rim closes when the hunter commits or your dive ends, whichever comes first. The quill gives a bearing and leaves the strike in your hands.
+Glide above a patrol and **press down while falling**. Use the movement stick, a gamepad’s left stick or D-pad, or keyboard **S**. Release Down before jumping. A copper quill on Attack points toward a hunter you can reach. Aim along it with a spear, wire sword, twin knives or sickle. The blue rim closes when the hunter commits or your dive ends, whichever comes first. The quill follows your locked hunter. If that hunter leaves reach it goes dark, even if another hunter moves close. With haptics enabled you get a short tick when the opening appears. Attack gives the direction in words for screen readers. A mirrored deck keeps east on the right.
 
 A spray of feathers and one echo from the hunter mark the interruption. A late attack cannot recall a bolt. A miss spends the opening. Land before trying again. If you reopen a save in midair, you can still glide right away. Touch down before attempting a fresh Swoop.
 

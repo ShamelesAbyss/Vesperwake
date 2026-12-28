@@ -1878,7 +1878,7 @@ class MainActivity : Activity(), MenuSaveOwner {
             deck=layer
             layer.refreshHero(hero)
             field.onPortraitKit={ face.showKit(it,compact=true) }
-            layer.update(controls.read().mirrored)
+            controls.read().let { layer.update(it.mirrored,it.haptics) }
             layout.addView(layer,FrameLayout.LayoutParams(-1,-1))
         } else {
             bar.addView(jumpButton,LinearLayout.LayoutParams(edge,edge))
@@ -2182,7 +2182,7 @@ class MainActivity : Activity(), MenuSaveOwner {
         if(!::controls.isInitialized) return
         val profile=controls.read()
         field.applyProfile(profile)
-        deck?.update(profile.mirrored)
+        deck?.update(profile.mirrored,profile.haptics)
         updateHoldTool?.invoke(profile.holdBuildAim)
         val compact=resources.configuration.smallestScreenWidthDp in 1..599 && !isInMultiWindowMode
         val desired=if(profile.compactLandscape && compact) android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
