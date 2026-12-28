@@ -8,7 +8,10 @@ internal class Echohover private constructor(val plug:Int,val floor:Int,val side
         val ledge=if(exit>0)"right" else "left"
         val start=if(ready)"Cut the singing stone at $plug, $floor."
             else "Stand between the lamp and the ringing stone at $plug, $floor."
-        return "$start The drop is ${landing-floor} blocks. Walk two steps $ledge at the bottom. Keep your grapple ready for the climb out."
+        val climb=if(landing-floor<=4 && (plug-lamp)*side==2)
+            "For a flat, dry room, try Lumen two steps either side of the gap before cutting. Jump between the bats."
+            else "Keep your grapple ready for the climb out."
+        return "$start The drop is ${landing-floor} blocks. Walk two steps $ledge at the bottom. $climb"
     }
 
     // Never call on a new observation, another passage, a paused frame or a long jump in time.

@@ -1,5 +1,11 @@
 # Magnum Opus · field journal
 
+## 28 December · Two lights below ground
+
+[Belfry](../release/v0.0.95.md) turns the exit problem at the bottom of Echohover into a building choice. The player lights both sides before opening the plug. Two bats mark the jump, which needs a clear shaft, a natural crossing, a dry floor and two paid lamps. A single jump carries both [left and right returns](horizon/belfry.png). The same collision sweep stops the Hero at an obstruction.
+
+Tiny 142 passed both orders over desktop JNI. One lamp or a blocked bore restored ordinary speed. A cold midair save did not rearm the leap. Three Rust gameplay tests and 1,920 desktop motion and geometry cases passed. Android capture remains separate.
+
 ## 28 December · The roof seam
 
 [Zenith](../release/v0.0.94.md) gives standing roof cuts a six-pose cycle with both [pick fittings](horizon/zenith.png). The tool changes direction around the glove. A stroke through the center keeps the last facing, and a confirmed cut goes directly to impact. We lifted the lamp over the stowed kit after checking the mirrored grip. No input queue or change to the tick that actually removes a block.

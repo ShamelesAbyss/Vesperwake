@@ -8,6 +8,8 @@ use crate::{
     worldforge::watershed::COSMO_RIVER,
 };
 
+mod belfry;
+
 const ECH1: i32 = 0x4543_4831;
 
 #[cfg(test)]

@@ -1022,6 +1022,9 @@ impl VesperWorld {
         // Read the same wet bank as the HUD, before jump can release a
         // crouch or a line. Only an unoccupied launch can own this edge.
         let spring = edge && wading && self.lamp_count > 0 && self.wellrise_ready();
+        // A paired lamp vault is a grounded jump, not a second lift clock.
+        // Read the starting position before stance and rope cancellation.
+        let belfry = edge && !wading && self.lamp_count >= 2 && self.belfry_ready();
         let dive = self.gliding && !self.wild.action.down_held;
         let descending = self.lower_stance(jump);
         let axis = if self.wild.action.crouched { axis * 0.32 } else { axis };
@@ -1063,6 +1066,8 @@ impl VesperWorld {
                 -0.37
             } else if !wading && !winding_before && dodge.is_none() && self.take_bellvault() {
                 -0.40
+            } else if belfry && !winding_before && dodge.is_none() && self.belfry_ready() {
+                -0.42
             } else {
                 -0.30
             };

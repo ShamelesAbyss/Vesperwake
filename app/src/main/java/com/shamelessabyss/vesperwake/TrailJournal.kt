@@ -198,6 +198,9 @@ internal class TrailJournal private constructor(
         road.choir?.let { hall ->
             add(Note("Chorusglass   ·   The answering vein",hall.hint,stoneIcon))
         }
+        road.belfry?.let { chamber ->
+            add(Note("Belfry   ·   A way out",chamber.hint,stoneIcon))
+        }
         road.echo?.let { bat ->
             add(Note("Echohover   ·   The singing stone",bat.hint,stoneIcon))
         }

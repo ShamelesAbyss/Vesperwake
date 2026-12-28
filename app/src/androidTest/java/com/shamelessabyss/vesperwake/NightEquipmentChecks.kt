@@ -513,6 +513,7 @@ internal object NightEquipmentChecks {
         StormglassChecks.verify()
         VelvetdeepChecks.verify()
         EchohoverChecks.verify()
+        BelfryChecks.verify()
         ChorusglassChecks.verify()
         WindrunnerChecks.verify()
         KestrelChecks.verify()

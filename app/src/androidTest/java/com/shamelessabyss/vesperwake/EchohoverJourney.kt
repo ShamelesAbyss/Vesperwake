@@ -111,6 +111,7 @@ internal object EchohoverJourney {
             }
             inventory(11, 1)
             val shaft = save()
+            val entrances = mutableMapOf<Int, ByteArray>()
             for (side in listOf(1, -1)) {
                 open(shaft)
                 val lamp = 42 - 2 * side
@@ -129,6 +130,7 @@ internal object EchohoverJourney {
                 check(rt.worldPlace(sid, meta[0], lamp, 12, 4) == 0)
                 inventory(16, 1)
                 val lit = save()
+                entrances[side] = lit
                 roost(side)
                 check(save().contentEquals(lit))
                 cut(lamp, 12)
@@ -222,8 +224,95 @@ internal object EchohoverJourney {
             check(tile(40, 10) == 0 && tile(41, 10) == 0 && tile(40, 12) == 4 && tile(42, 13) == 3)
             roost(1)
             check(cold - priorLoads == 3)
-            return echo + "\nZENITH_JNI_PASS seed=142 roof=40,10,41,10 ticks=22,15 slots=320..325 " +
+            val zenith = "\nZENITH_JNI_PASS seed=142 roof=40,10,41,10 ticks=22,15 slots=320..325 " +
                 "stone=15,16 lumen=1,2,1 lamp=40,12 cold=${cold - priorLoads}"
+
+            // Each return starts from one of the two paid lamp saves above.
+            // A second lamp earns a way back through the original plug.
+            val beforeBelfry = cold
+            val bats = LumenQuadBatch(Belfry.LIMIT)
+            fun belfry(ready: Boolean) {
+                val p = page(126)
+                val pair = checkNotNull(Belfry.read(p)) { p.contentToString() }
+                check(pair.x == 42 && pair.lip == 13 && pair.floor == 17)
+                check(pair.ready == ready && pair.phase == (meta[0] % 240).toInt())
+                bats.clear()
+                check(pair.draw(bats, 256f, 192f, pose[0], pose[1], 32f, true))
+                check(bats.count == Belfry.LIMIT && bats.dropped == 0)
+                check(bats.flags.count { it == LumenQuadBatch.TEX_SCENE } == 2)
+            }
+            fun ordinaryJump(axis: Double = 0.0) {
+                step(axis, true)
+                check(!grounded() && abs(pose[2] + .282) < 1e-6)
+            }
+            for (side in listOf(-1, 1)) {
+                val first = entrances.getValue(side)
+                open(first)
+                cut(42, 13)
+                land(17)
+                roost()
+                ordinaryJump()
+
+                open(first)
+                for (i in 1..2) for (y in 12 downTo 10) cut(42 + i * side, y)
+                inventory(21, 2)
+                step()
+                check(rt.worldPlace(sid, meta[0], 42 + 2 * side, 12, 4) == 0)
+                inventory(21, 1)
+                cut(42, 13)
+                land(17)
+                inventory(22, 1)
+                val floor = save()
+                belfry(true)
+                check(floor.contentEquals(save()))
+
+                walk(42 + side)
+                belfry(false)
+                ordinaryJump()
+                open(floor)
+                step(side.toDouble())
+                belfry(true)
+                ordinaryJump(side.toDouble())
+
+                // A player-built obstruction must revoke the return on reload.
+                open(floor)
+                step()
+                check(rt.worldPlace(sid, meta[0], 42, 14, 3) == 0)
+                roost()
+                reopen(save())
+                inventory(21, 1)
+                check(tile(42, 14) == 3)
+                roost()
+                ordinaryJump()
+
+                reopen(floor)
+                belfry(true)
+                step(jump = true)
+                check(!grounded() && abs(pose[2] + .402) < 1e-6)
+                roost()
+                reopen(save())
+                roost()
+                step(jump = true)
+                check(pose[2] > -.30) // No stored second launch.
+
+                open(floor)
+                step(jump = true)
+                check(!grounded() && abs(pose[2] + .402) < 1e-6)
+                for (n in 1..48) {
+                    val clear = pose[1] + .72 < 13 && abs(pose[0] - 42.5) < .9
+                    step(if (clear) side.toDouble() else 0.0)
+                    if (grounded()) break
+                }
+                check(grounded() && row() == 13 && pose[0].toInt() == 42 + side)
+                inventory(22, 1)
+                reopen(save())
+                check(row() == 13 && pose[0].toInt() == 42 + side)
+                check(tile(42, 13) == 0 && tile(40, 12) == 4 && tile(44, 12) == 4)
+                inventory(22, 1)
+            }
+            check(cold - beforeBelfry == 8)
+            return echo + zenith + "\nBELFRY_JNI_PASS seed=142 lamps=40,44 lip=13 floor=17 " +
+                "lift=402 jump=282 exits=41,43 stone=22 lumen=1 cold=${cold - beforeBelfry}"
         } finally {
             runner.runOnMainSync { rt.close() }
         }

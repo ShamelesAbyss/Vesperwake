@@ -1,5 +1,10 @@
 # Changelog
 
+## In development · [Belfry 0.0.95](release/v0.0.95.md)
+
+- A pair of paid Lumen lamps can make the return from a narrow Echohover crossing possible without a grapple. Pearl bats point out the takeoff and the two ledges.
+- Tested both exits, changes to the chamber and opening an airborne save. No additional save data.
+
 ## In development · [Zenith 0.0.94](release/v0.0.94.md)
 
 - Aim overhead while mining to raise the iron or Mossbound pick through six new poses. Straight-up cuts remember the last facing. The belt lamp remains visible over stowed gear.

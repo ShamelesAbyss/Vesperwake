@@ -165,6 +165,7 @@ impl VesperWorld {
                 self.velvetdeep_frame(&mut cave);
                 self.echohover_frame(&mut cave);
                 self.chorusglass_frame(&mut cave);
+                self.belfry_frame(&mut cave);
                 return cave;
             }
             127 => return self.ford_frame(),

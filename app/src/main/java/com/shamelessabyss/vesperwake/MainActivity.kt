@@ -3810,7 +3810,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         val velvet=if(cave) Velvetdeep.read(rootsScratch) else null
         val echo=if(cave) Echohover.read(rootsScratch) else null
         val choir=if(cave) Chorusglass.read(rootsScratch) else null
-        val next=WaterRoad(roadBuffer.copyOf(),sid,wild?.copyOf(),panel,sites,ember,marks,house,bird,chandelier,comb,velvet,echo,choir)
+        val belfry=if(cave) Belfry.read(rootsScratch) else null
+        val next=WaterRoad(roadBuffer.copyOf(),sid,wild?.copyOf(),panel,sites,ember,marks,house,bird,chandelier,comb,velvet,echo,choir,belfry)
         world?.let { g ->
             nightSounds.observe(sid,g.clockTicks,g.x,g.y,previous?.wild,next.wild,bird,previous?.nightjar)
                 ?: if(previous?.session==sid && echo!=null && echo.callsAfter(previous.echo)) {
@@ -3818,6 +3819,9 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     val dy=echo.floor-1.6-g.y
                     if(dx*dx+dy*dy<=64.0)NightSound.Voice(EidolithNativeRuntime.SOUND_ECHO,3,.26f,
                         dx.toFloat(),dy.toFloat()) else null
+                } else if(previous?.session==sid && belfry?.ready==true &&
+                    previous.belfry?.let { it.x==belfry.x && it.floor==belfry.floor && !it.ready }==true) {
+                    NightSound.Voice(EidolithNativeRuntime.SOUND_ECHO,3,.21f,0f,-1.5f)
                 } else if(previous?.session==sid && choir!=null && choir.ringsAfter(previous.choir)) {
                     val dx=choir.x+.5-g.x
                     val dy=choir.y-2.5-g.y
@@ -6372,6 +6376,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     canAnimateField && !weatherMotionReduced)
                 if(sceneMatchesRaster)p.road?.comb?.draw(vkFgBatch,mx,my,cx,cy,u,canAnimateField && !weatherMotionReduced)
                 if(sceneMatchesRaster)p.road?.echo?.draw(vkFgBatch,mx,my,cx,cy,u,canAnimateField && !weatherMotionReduced)
+                if(sceneMatchesRaster)p.road?.belfry?.draw(vkFgBatch,mx,my,cx,cy,u,canAnimateField && !weatherMotionReduced)
                 if(sceneMatchesRaster)p.road?.choir?.let { hall ->
                     if(ChorusglassArt.draw(vkFgBatch,mx,my,cx,cy,u,hall,canAnimateField && !weatherMotionReduced)
                         && BuildConfig.DEBUG)choirStage=hall.stage
