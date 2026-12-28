@@ -16,9 +16,9 @@
 - Read a guard, a reflected bolt or a lost hit point in the Hero’s stance. Keep moving or attacking through the reaction.
 - Carry the shield in front of the spear during a raised guard. The lantern and boots follow the recovery.
 
-## In development · [Arcfall 0.0.50](release/v0.0.50.md)
+## [Arcfall 0.0.50](release/v0.0.50.md)
 
-This candidate includes the two development milestones below. It targets a direct update from Brineglass.
+Stable [signed ARM64 release](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.50) including Flint and Fletching. A direct update from Brineglass passed on Android 14.
 
 - Jump, turn and land through ten fitted poses. Keep the aim of a paid bow shot while backpedaling or falling.
 - Guard on the impact tick and retain a buffered tap through a short frame stall.
@@ -36,13 +36,17 @@ This candidate includes the two development milestones below. It targets a direc
 - Find Glassreef colonies in dry pockets of the flooded clay. Raise another on a moss shelf by the hanging bells.
 - Follow the ray to a workable vein. A confirmed cut can earn fresh fishing bait alongside the stone and ore.
 
-## In development · [Brineglass 0.0.47](release/v0.0.47.md)
+## [Brineglass 0.0.47](release/v0.0.47.md)
+
+Stable [signed ARM64 release](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.47) with an in-place upgrade from Kilnwing verified on Android 14.
 
 - Wait on a deep Dreadtide salvage line for a second copper ore. The crab and offer depend on the wreck, the pack and the water under the float.
 - Use a Lumen to find workable mineral faces under dry natural roofs. The moth reads the same tools and terrain as the pick.
 - Turn a bolt parry into one precise, extended Reed spear thrust. Six Hero poses and a confirmed contact flash accompany it.
 
-## In development · [Kilnwing 0.0.46](release/v0.0.46.md)
+## [Kilnwing 0.0.46](release/v0.0.46.md)
+
+Stable [signed ARM64 release](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.46) with an in-place upgrade from Swoop verified on Android 14.
 
 - Build a wind column beside four to six stone using a spare Lumen. Recover it to move the lift.
 - Follow a copper bird at the hearth and a directional bell at the ledge. Combat takes priority.

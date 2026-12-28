@@ -4,7 +4,7 @@
 
 Whalefall has a place in four tested natural chambers. The lamp and the tooth use ordinary construction and mining. The paid descent on Tiny 142 reached the copper floor at 44, recovered a Lumen, refilled the hole and reopened without a second reward. A walk under the tail exposed a short search radius. Walking all ten columns now keeps the whale in view. On the desktop replay the median lit read with terrain available fell from 103 to 49 microseconds. A cold walk cost 90 instead of 82. Live edits, sluices and ore depletion still count.
 
-The hand caption now checks the actual available width. Of 3,456 test layouts, 288 kept the spoken hint and long press without a caption. The Gear return no longer announces Mine. The combined Android journey must still show the lamp, a paid shot and a guard. The [signed Arcfall upgrade](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52316638153) is running again after an Android system dialog covered the older title.
+The hand caption now checks the actual available width. Of 3,456 test layouts, 288 kept the spoken hint and long press without a caption. The Gear return no longer announces Mine. The combined Android journey is set to check the lamp, a paid shot and a guard. The [signed Arcfall upgrade](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52316638153) passed on its second runner after an Android system dialog covered the older title.
 
 ## 28 December · A hammer and an unbroken floor
 
@@ -18,9 +18,17 @@ Anvil follows Buckler on the next development stack. The Maul already hits hard 
 
 Buckler adds twelve fitted Hero poses. In the first render the spear crossed the shield. The moving shield now draws over the shaft, and the toe of the spear clears the floor. The desktop JNI test earned the equipment, raised Guard on five different ticks, then followed a second bolt through the open counter and a save. A live Android check will tap Guard after loosing the Yew bow. That archer has no shield equipped. The paid spear expedition checks the buckler separately.
 
+## Arcfall is live · [0.0.50](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.50)
+
+[Install and play](../release/v0.0.50.md) · [Source](https://github.com/ShamelesAbyss/Vesperwake/commit/edfd7451f9e249cd790f255178704ac16a7456c5) · [Signed upgrade](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52316638153) · [Android journeys](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52311305695)
+
+The jump and the draw finally meet in a cave. [Watch the bow](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.50/android15-arcfall.mp4) or [the pick](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.50/android15-flint.mp4) on the Android 15 emulator. The cave jump itself was checked through the game bridge. The signed upgrade passed 37 stages on Android 14 after a system dialog covered the old version on the first runner. The public APK and Drive copy matched the signed package.
+
+[Buckler](https://github.com/ShamelesAbyss/Vesperwake/tree/astra/magnum-opus-buckler) and [Anvil](https://github.com/ShamelesAbyss/Vesperwake/tree/astra/magnum-opus-anvil) feed [Whalefall](https://github.com/ShamelesAbyss/Vesperwake/tree/astra/magnum-opus-relief). This development branch adds a way to break a flanking attack and a fossil that lights up when a miner returns its missing eye.
+
 ## 28 December · One route through three milestones
 
-Brineglass passed 40 checks on [PR 256](https://github.com/ShamelesAbyss/Vesperwake/pull/256). Its [signed upgrade test](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52304561622) started on the exact production hashes. The chapel screenshot showed that the lit colony was too dark in fog. The next candidate checks the light on the screenshot as well as the submitted command.
+Brineglass passed 40 checks on [PR 256](https://github.com/ShamelesAbyss/Vesperwake/pull/256). Its [signed upgrade test](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52304561622) passed on the exact production hashes. The chapel screenshot showed that the lit colony was too dark in fog. The next candidate checks the light on the screenshot as well as the submitted command.
 
 The branch `astra/magnum-opus-arcfall-release` brings the three playable changes together. Flint supplies the working hand, Fletching the bow and buried wheel, Arcfall the jump. The direct upgrade gate accepts the signed Brineglass digest and version 50. Versions 48 and 49 remain development records. The local engine suite passed 735 tests, 15 extended checks, 22 FFI checks and strict lint. The release tool suite passed 149 checks on Ubuntu. The next gates are Android gameplay, upgrade and qualification.
 
@@ -78,6 +86,14 @@ The first low swing clipped the standing row. The wrist now rolls through contac
 
 Both illustrations are host renders. The paid mine worked on four seeds. A separate geometry test found wild reefs in seven unedited worlds and checked their coordinates after reopening. It placed an observer at each ledge. It did not test the walking route. A desktop JNI expedition on 142 earned the supplies and reopened four times. The reef peaked at 220 of 224 quads in 56,640 native samples. The Android tests now look for a moving pick before a real stone gain and for the cold reef return. Device results are still open.
 
+## Brineglass is live · [0.0.47](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.47)
+
+[Download and routes](../release/v0.0.47.md) · [Source](https://github.com/ShamelesAbyss/Vesperwake/commit/88c5d12eb30c47a55e68b3f76664f33646531199) · [Signed upgrade](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52304561622) · [Android journeys](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52298459746)
+
+The same lamp that feeds a rooftop lift can now guide a miner to copper. The Android test captured the lit chamber and checked the crab and counter through JNI. The signed upgrade passed all 37 stages. The public APK and Drive copy matched the production package.
+
+[Flint](https://github.com/ShamelesAbyss/Vesperwake/tree/astra/magnum-opus-flint) brings a living reef, a pick and a wood axe. [Fletching](https://github.com/ShamelesAbyss/Vesperwake/tree/astra/magnum-opus-fletching) turns a parry into an escape for archers and a buried crystal into the axle of a sun. Both feed [Arcfall](https://github.com/ShamelesAbyss/Vesperwake/tree/astra/magnum-opus-arcfall-release), a single development candidate. Its Hero can turn while firing and leap off the light in a Hollow Sun. The three are still undergoing qualification.
+
 ## 28 December · How the moth earns your trust
 
 [Field routes](../release/v0.0.47.md) · [Kilnwing qualification](https://github.com/ShamelesAbyss/Vesperwake/pull/254) · [Development branch](https://github.com/ShamelesAbyss/Vesperwake/tree/astra/magnum-opus-brineglass)
@@ -93,6 +109,14 @@ It was tempting to have a moth point at the richest vein. The useful clue is the
 The spear now reaches a little farther only after a parry. An early look showed the shaft grazing the chin during contact. Lowering the horizontal grip by three pixels preserved the buckler and upright pose. A retreat exposed a second problem. The rightward counter inherited the last leftward step. The Hero now turns to the struck hunter on confirmed contact. The host checked 48 draws, both directions and both wardrobes. A native replay of that retreat confirmed the direction, pose and 14 impact quads. The three plates here are native and fitted sprite studies. The chapel, counter and deep haul passed desktop JNI. Android qualification for these remains open.
 
 Kilnwing separately passed its Android 15 flight journey. In the compact return the Hero went from an idle glance through steps 19 and 20, then drew breath in pose 14. The paid tower flight landed on stone and reopened above the hearth without changing the other two expeditions.
+
+## Kilnwing is live · [0.0.46](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.46)
+
+[Download and routes](../release/v0.0.46.md) · [Source](https://github.com/ShamelesAbyss/Vesperwake/commit/bb0fefab82f503256660e74cf3e4b116f35833e5) · [Signed upgrade](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52291788189) · [Android flight](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52286822091)
+
+The public APK and Drive copy matched the protected package. After 37 signed upgrade checks we watched the Hero take two distinct steps, catch a lift and land on a tower in the separate Android 15 journey. Two other expeditions stayed intact across the restart.
+
+[Brineglass](https://github.com/ShamelesAbyss/Vesperwake/tree/astra/magnum-opus-brineglass) takes the same Hero down to a copper seam and out to sea. Its spear counter, lit cave and delayed double haul passed desktop JNI. [Flint](https://github.com/ShamelesAbyss/Vesperwake/tree/astra/magnum-opus-flint) adds pick, axe and construction poses. Both are still in development.
 
 ## 28 December · Two frames without a footprint
 
