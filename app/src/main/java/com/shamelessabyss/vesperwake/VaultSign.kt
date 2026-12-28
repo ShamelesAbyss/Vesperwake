@@ -26,7 +26,7 @@ internal class VaultSign private constructor(
                 p[7] !in 1..9 || p[8] !in -65536..65535 || p[9] !in -4096..4096 ||
                 p[10]!=p[2]-1 || p[11]!=2 || p[12] !in 0..3 ||
                 p[3]!=(if(p[7]==4) TAKE else 0) ||
-                (4..6).any { p[it]!=0 } || (14..27).any { p[it]!=0 })return null
+                (4..6).any { p[it]!=0 } || p[14] !in 0..25 || p[14]>0 && p[7]!=1 || (15..27).any { p[it]!=0 })return null
             val stage=p[7]
             if(when(stage){
                 1 -> p[13] !in 1..2
@@ -39,7 +39,8 @@ internal class VaultSign private constructor(
             val reward="+${p[11]} $name"
             val tool=if(stage==7)VaultTool(MineralTool.entries[p[10]-1],p[12]) else null
             val hint=when(stage) {
-                1 -> "Cairn   /   Dig beneath it for $name"
+                1 -> if(p[14]==0)"Cairn   /   Dig beneath it for $name"
+                    else Plumbline.hint(p[2],p[14])
                 2 -> "Vault   /   Mine both seal stones"
                 3 -> "Vault   /   Cut the last seal"
                 4 -> "Interact   /   Collect $reward"
@@ -49,7 +50,7 @@ internal class VaultSign private constructor(
                 9 -> "Guild lamp   /   Down to follow the steps"
                 else -> "Vault   /   Stand on dry ground on foot"
             }
-            return VaultSign(Drystone(p[8],p[9],p[2],stage),p[1],p[3],hint,if(stage==9)"" else reward,tool)
+            return VaultSign(Drystone(p[8],p[9],p[2],stage,p[14]),p[1],p[3],hint,if(stage==9)"" else reward,tool)
         }
     }
 }

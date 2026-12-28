@@ -1,5 +1,10 @@
 # Changelog
 
+## In development · [Plumbline 0.0.73](release/v0.0.73.md)
+
+- Follow three guild inscriptions through a shaft you excavate. The marks count the open, dry descent and respond to construction.
+- Keep both vault seals concealed until physically reached and retain the existing two-unit supply reward.
+
 ## In development · [Heelstrike 0.0.72](release/v0.0.72.md)
 
 - Aim down between two winding hunters after a parry. The Maul drives both back along a continuous floor without taking their health.

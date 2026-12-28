@@ -1,5 +1,11 @@
 # Magnum Opus · field journal
 
+## 28 December · Who worked the shaft
+
+[Plumbline](../release/v0.0.73.md) follows three guilds from the surface cairn down a shaft dug by the player. Rust reports the length of a continuous dry cut in the existing read-only vault view. An early sketch showed the fifth notch twice. The [corrected study](horizon/plumbline.png) and 12,000 host frames now show each depth once, with a peak of 44 of 64 quads. The paid vault routes cover refilling the mouth, reloading and cutting it free. No buried coordinate, new command or save field.
+
+Branch `astra/magnum-opus-plumbline` follows Heelstrike. Next up is the Hero’s posture when a life ends or a Surveyor returns.
+
 ## 28 December · Making room
 
 [Heelstrike](../release/v0.0.72.md) trades a Maul counter for breathing room. The first proof follows the earned Tiny 142 quarry climb, a parry and a blow at tick 932. All three desktop bridge runs kept both hunters at 16 health, with 14 wave marks at peak. A gap on either side preserved both warnings. The [six samples](horizon/heelstrike.png) use the actual actor positions on a static host background. This is the same patrol and footing query as Anvil.

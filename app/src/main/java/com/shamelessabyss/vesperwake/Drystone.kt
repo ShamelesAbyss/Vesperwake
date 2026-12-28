@@ -2,8 +2,8 @@
 package com.shamelessabyss.vesperwake
 
 /** Art for a single visible VLT1 anchor. The caller gates lighting and
- * publishes the four Rust facts together. No geology or loot is inferred. */
-internal class Drystone(val x:Int,val y:Int,val family:Int,val stage:Int) {
+ * publishes the Rust facts together. No geology or loot is inferred. */
+internal class Drystone(val x:Int,val y:Int,val family:Int,val stage:Int,val depth:Int=0) {
     private class Masonry(val shadow:Int,val face:Int,val edge:Int,val inlay:Int,val spark:Int)
     companion object {
         const val LIMIT=64
@@ -27,7 +27,7 @@ internal class Drystone(val x:Int,val y:Int,val family:Int,val stage:Int) {
     }
 
     fun draw(b:LumenQuadBatch,cx:Double,cy:Double,mx:Float,my:Float,u:Float,tick:Long,animate:Boolean) {
-        if(family !in 1..3 || stage !in 1..9 || !b.canFitScene(SIMPLE) ||
+        if(depth !in 0..25 || depth>0 && stage!=1 || family !in 1..3 || stage !in 1..9 || !b.canFitScene(SIMPLE) ||
             u !in 1f..4096f || !cx.isFinite() || !cy.isFinite() ||
             !mx.isFinite() || !my.isFinite() || mx<=0 || my<=0)return
         val left=mx+(x-cx).toFloat()*u
@@ -154,6 +154,96 @@ internal class Drystone(val x:Int,val y:Int,val family:Int,val stage:Int) {
                     }
                 }
             }
+            return
+        }
+        if(stage==1 && depth>0) {
+            // A single lit, excavated cell. Its openwork shows how the
+            // crew carried light. The point always marks the next cut.
+            val tier=if(depth>=9)2 else if(depth>=4)1 else 0
+            slab(2,0,12,2,cut.shadow,INK)
+            slab(1,2,14,1,cut.edge,cut.face)
+            slab(3,3,10,5,INK)
+            slab(6,7,4,8,INK)
+            slab(7,7,2,8,BRASS,BRONZE)
+            slab(5,14,6,2,cut.edge,cut.shadow)
+            slab(7,14,2,1,shine,cut.inlay,glow)
+            if(fine) {
+                // Brass depth notches advance down the left rail. The
+                // carved rim opens once at four cuts and again at nine.
+                for(i in 0 until minOf(5,(depth-1)%5+1))slab(0,4+2*i,1,1,cut.spark)
+                for(i in 0 until (depth-1)/5)slab(15,4+2*i,1,1,GOLD)
+                for(side in 0..1) {
+                    val a=if(side==0)1 else 13
+                    slab(a,3,2,2,cut.face,cut.shadow)
+                    if(tier>=1) {
+                        slab(a,5,2,2,cut.edge,cut.face)
+                        slab(a,7,1,1,cut.inlay)
+                    }
+                    if(tier==2) {
+                        slab(a,12,2,1,BRASS)
+                        slab(a+side,13,1,2,shine,cut.inlay,glow)
+                    }
+                }
+            }
+            when(family) {
+                1 -> { // A flint striker and two green sparks.
+                    slab(3,8,5,3,cut.edge,cut.face)
+                    slab(8,8,5,3,cut.face,cut.shadow)
+                    slab(7,10,2,3,shine,cut.inlay,glow)
+                    if(fine) {
+                        slab(3,9,3,2,cut.shadow,INK)
+                        slab(10,9,3,2,cut.edge,cut.face)
+                        slab(6,10,4,1,DAWN,cut.spark)
+                        slab(7,11,1,1,DAWN)
+                        if(tier>0) {
+                            val lift=if(animate)phase/5 else 1
+                            slab(5,11+lift,1,1,shine)
+                            slab(10,14-lift,1,1,cut.spark)
+                        }
+                        if(tier==2) {
+                            slab(3,11,1,2,cut.inlay)
+                            slab(12,11,1,2,cut.inlay)
+                        }
+                    }
+                }
+                2 -> { // A copper basin hung beneath a trickling spout.
+                    slab(4,7,8,3,cut.edge,cut.shadow)
+                    slab(2,9,12,2,BRASS,cut.face)
+                    slab(4,10,8,1,shine,cut.inlay,glow)
+                    if(fine) {
+                        slab(5,7,6,2,cut.face,BRONZE)
+                        slab(6,7,4,2,GOLD,cut.face)
+                        slab(7,11,2,3,INK)
+                        slab(7,13-(if(animate)phase/6 else 1),2,1,COLD,DAWN,glow)
+                        if(tier>=1) {
+                            slab(3,11,2,1,cut.edge)
+                            slab(11,11,2,1,cut.edge)
+                        }
+                        if(tier==2) {
+                            slab(4,12,1,2,cut.face)
+                            slab(11,12,1,2,cut.face)
+                            slab(5,10,2,1,DAWN)
+                        }
+                    }
+                }
+                else -> { // A three-pronged crystal signal.
+                    slab(3,7,3,5,cut.edge,cut.face)
+                    slab(10,7,3,5,cut.edge,cut.face)
+                    slab(7,8,2,6,shine,cut.inlay,glow)
+                    if(fine) {
+                        slab(4,8,1,5,cut.spark,cut.inlay)
+                        slab(11,8,1,5,cut.inlay,cut.shadow)
+                        slab(6,9,4,3,cut.inlay,cut.shadow)
+                        slab(7,10,2,2,DAWN,cut.spark)
+                        if(tier>0)for(side in 0..1)slab(3+side*9,12,1,2,cut.spark,cut.inlay)
+                        if(tier==2)for(i in 0..2) {
+                            val pulse=if(!animate || phase/5==i)DAWN else cut.inlay
+                            slab(3+4*i,13,2,1,pulse,cut.spark,glow)
+                        }
+                    }
+                }
+            }
+            point(3,shine)
             return
         }
         if(stage==1) {

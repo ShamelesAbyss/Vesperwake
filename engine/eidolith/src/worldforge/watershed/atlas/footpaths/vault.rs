@@ -145,6 +145,7 @@ fn return_by_boards(paid: &Hike) {
     }
     let signal = h.w.roots_frame(104);
     assert_eq!((signal[7], signal[8], signal[9]), (9, x, top));
+    assert_eq!(signal[14..], [0; 14]);
     assert_eq!(signal[3], 0);
     assert!(!h.w.roots_use(h.sid, signal[1] as u32, TAKE));
     // Relieve an interior board. The light has to go dark even with the
@@ -198,6 +199,35 @@ fn vault_platforms_return_to_the_surface_with_grove_timber() {
     paid_routes(true);
 }
 
+// Fork a real descent before either seal comes into view. Close the
+// shaft overhead with the dig's own stock, then work that block again.
+fn check_plumbline(h: &Hike, x: i32, top: i32) {
+    let mut shaft = Hike::<false> {
+        w: h.w.clone(),
+        ..*h
+    };
+    let depth = shaft.floor() - top;
+    let read = |h: &Hike, expected: i32| {
+        let save = h.w.encode_save();
+        let p = h.w.roots_frame(104);
+        assert_eq!((p[3], p[7], p[8], p[9]), (0, 1, x, h.floor()));
+        assert_eq!(p[14], expected);
+        assert_eq!(p[15..], [0; 13]);
+        assert_eq!(h.w.roots_frame(123), [0; 28]);
+        assert_eq!(h.w.encode_save(), save);
+    };
+    reopen(&mut shaft);
+    read(&shaft, depth);
+    assert!(shaft.build(x, top));
+    read(&shaft, 0);
+    reopen(&mut shaft);
+    read(&shaft, 0);
+    assert!(shaft.hold_pick(x, top, false));
+    read(&shaft, depth);
+    reopen(&mut shaft);
+    read(&shaft, depth);
+}
+
 fn paid_routes(boards: bool) {
     for (seed, dir, kind) in [(101, -1, 1), (142, 1, 2), (HOLDOUT, 1, 3)] {
         let size = Size::Tiny;
@@ -241,6 +271,7 @@ fn paid_routes(boards: bool) {
             let clue = h.w.roots_frame(104);
             if clue[7] == 1 && clue[2] == kind {
                 assert_eq!(clue[9], h.w.surface(clue[8]));
+                assert_eq!(clue[14..], [0; 14]);
                 assert_eq!(clue[3], 0);
                 assert!(!h.w.roots_use(h.sid, clue[1] as u32, TAKE));
                 x = Some(clue[8]);
@@ -252,18 +283,24 @@ fn paid_routes(boards: bool) {
         h.walk(x);
         let top = h.floor();
         eprintln!("VAULT {seed} first clue x={x} surface={top} family={kind}");
-        for _ in 0..32 {
+        for cuts in 0..32 {
             let cue = h.w.roots_frame(104);
             assert_eq!(cue[0], 0x564c5431);
             assert_eq!(cue[2], kind);
             assert_eq!(cue[10], kind - 1);
             assert_eq!(cue[11], 2);
-            assert_eq!(cue[14..], [0; 14]);
+            assert_eq!(cue[15..], [0; 13]);
             assert_eq!(cue[8], x);
             if cue[7] == 2 {
+                assert_eq!(cue[14], 0);
                 break;
             }
             assert_eq!((cue[7], cue[13]), (1, 2));
+            assert_eq!((cue[3], cue[9], cue[14]), (0, top + cuts, cuts));
+            assert!((0..=25).contains(&cuts));
+            if !boards && cuts == 5 {
+                check_plumbline(&h, x, top);
+            }
             cut(&mut h, x, cue[9]);
         }
         let seal = h.w.roots_frame(104);
@@ -274,11 +311,13 @@ fn paid_routes(boards: bool) {
         reopen(&mut h);
         let half = h.w.roots_frame(104);
         assert_eq!((half[7], half[13]), (3, 1));
+        assert_eq!(half[14..], [0; 14]);
         assert_eq!(half[9], seal[9] + 1);
         assert!(!h.w.roots_use(h.sid, half[1] as u32, TAKE));
         cut(&mut h, x, half[9]);
         let offered = h.w.roots_frame(104);
         assert_eq!((offered[7], offered[3], offered[13]), (4, TAKE, 0));
+        assert_eq!(offered[14..], [0; 14]);
         let before = h.w.encode_save();
         assert!(!before.windows(4).any(|v| v == b"VLT1"));
         let rev = offered[1] as u32;
@@ -323,17 +362,20 @@ fn paid_routes(boards: bool) {
         full.iron = full.flint;
         let denied = full.roots_frame(104);
         assert_eq!((denied[3], denied[7]), (0, 5));
+        assert_eq!(denied[14..], [0; 14]);
         assert!(!full.roots_use(h.sid, denied[1] as u32, TAKE));
         if kind > 1 {
             let mut weak = h.w.clone();
             weak.tool_tier = 0;
             let denied = weak.roots_frame(104);
             assert_eq!((denied[3], denied[7]), (0, 7));
+            assert_eq!(denied[14..], [0; 14]);
             assert!(!weak.roots_use(h.sid, denied[1] as u32, TAKE));
         }
         // Confirm a live jump closes the action before the edit.
         h.step(0., true);
         assert_eq!(h.w.roots_frame(104)[7], 8);
+        assert_eq!(h.w.roots_frame(104)[14..], [0; 14]);
         assert!(!h.w.roots_use(h.sid, rev, TAKE));
         h.rest();
         // Replace a seal in normal play and cut again. The old revision
@@ -360,6 +402,7 @@ fn paid_routes(boards: bool) {
         assert_eq!(h.w.roots_frame(123), receipt);
         let spent = h.w.roots_frame(104);
         assert_eq!((spent[7], spent[3]), (6, 0));
+        assert_eq!(spent[14..], [0; 14]);
         assert!(!h.w.roots_use(h.sid, spent[1] as u32, TAKE));
         assert_eq!(stock(&h.w, kind), total);
         if boards {
