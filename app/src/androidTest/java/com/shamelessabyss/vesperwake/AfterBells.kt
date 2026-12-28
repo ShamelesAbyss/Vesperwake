@@ -8,23 +8,27 @@ import com.shamelessabyss.vesperwake.core.WorldSlot
 import java.util.concurrent.TimeUnit
 
 /** Open only the next unused slot on a disposable River guest. */
-internal class AfterBells(private val test:Instrumentation,private val bow:Boolean) {
+internal class AfterBells(private val test:Instrumentation,private val bow:Boolean,private val whale:Boolean=false) {
     private val context=test.targetContext
     private val directory=SlotDirectory(context.filesDir.toPath())
     private val previous=linkedMapOf<WorldSlot,ByteArray>()
     private val prefs=expeditionPreferences(context)
-    private val slot=if(bow)WorldSlot.THREE else WorldSlot.TWO
+    private val slot=if(whale)WorldSlot.FOUR else if(bow)WorldSlot.THREE else WorldSlot.TWO
 
     fun prepare():String {
         check(BuildConfig.DEBUG && BuildConfig.RIVER_REPORT && BuildConfig.NIGHTFALL &&
             context.packageName=="com.shamelessabyss.vesperwake.qa.river")
         check(directory.files(slot).vacant)
-        for(other in listOfNotNull(WorldSlot.ONE,WorldSlot.TWO.takeIf { bow })) {
+        for(other in listOfNotNull(WorldSlot.ONE,WorldSlot.TWO.takeIf { bow || whale },WorldSlot.THREE.takeIf { whale })) {
             previous[other]=checkNotNull(directory.files(other).primary.bytes)
         }
         check(prefs.getString("active",null)==previous.keys.last().name)
         lateinit var earned:ByteArray
-        val native=if(bow) FletchingJourney.verify(test){earned=it} else HollowSunJourney.verify(test){earned=it}
+        val native=when {
+            whale -> WhalefallJourney.verify(test){earned=it}
+            bow -> FletchingJourney.verify(test){earned=it}
+            else -> HollowSunJourney.verify(test){earned=it}
+        }
         WorldLane.worker.submit {
             check(directory.createContinentalWithReceipt(slot,earned).status==WorldCreationStatus.CREATED)
             check(prefs.edit().putString("active",slot.name).commit())

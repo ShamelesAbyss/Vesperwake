@@ -3,8 +3,10 @@ package com.shamelessabyss.vesperwake
 
 import android.content.Context
 import android.app.Activity
+import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
+import android.graphics.Rect
 import com.shamelessabyss.vesperwake.core.Tile
 import com.shamelessabyss.vesperwake.core.MobileIntent
 import com.shamelessabyss.vesperwake.core.restore
@@ -14,6 +16,58 @@ import com.shamelessabyss.vesperwake.core.NightBox
 import com.shamelessabyss.vesperwake.core.NightLayout
 import com.shamelessabyss.vesperwake.core.nightLayout
 import com.shamelessabyss.vesperwake.core.overlaps
+import kotlin.math.ceil
+
+/** The hand is a real control. Its caption is paint only. Try the player's
+ * chosen edge first, then the opposite edge and the free sides. A full
+ * bottom row can put the caption just outside the group on the same axis. */
+internal fun NightLayout.handHint(w:Int,h:Int,prompt:Int,scene:FieldNoticeSpace,shaft:NightBox?):NightBox? {
+    val hand=boxes.getOrNull(11) ?: return null
+    val gap=maxOf(2,h/8)
+    if(prompt !in 1..2 || w<=0 || h<=0 || hand.w<=0 || hand.h<=0 ||
+        w>width-2*gap || h>height-2*gap || !scene.matches(this))return null
+    val x=(hand.x+(hand.w-w)/2).coerceIn(gap,width-w-gap)
+    val y=(hand.y+(hand.h-h)/2).coerceIn(gap,height-h-gap)
+    val portrait=boxes[0]
+    val life=portrait.copy(w=portrait.w+ceil(unit*3.65).toInt())
+    fun free(l:Int,t:Int):NightBox? {
+        // Notices occupy the upper two fifths. Leave the Hero clear too.
+        if(l<gap || l+w>width-gap || t<height*2/5 || t+h>height-gap ||
+            t<height*3/5 && l<width/2+unit && l+w>width/2-unit)return null
+        val box=NightBox(l,t,w,h)
+        if(life.overlaps(box) || shaft?.overlaps(box)==true || scene.blocks(box) ||
+            boxes.any { it.w>0 && it.h>0 && it.overlaps(box) })return null
+        return box
+    }
+    val above=hand.y-h-gap
+    val below=hand.y+hand.h+gap
+    free(x,if(prompt==2)above else below)?.let { return it }
+    free(x,if(prompt==2)below else above)?.let { return it }
+    free(hand.x+hand.w+gap,y)?.let { return it }
+    free(hand.x-w-gap,y)?.let { return it }
+    var column:NightBox?=null
+    var row:NightBox?=null
+    var distance=Int.MAX_VALUE
+    for(i in 5 until boxes.size) {
+        val b=boxes[i]
+        if(b.w==0 || b.h==0)continue
+        val top=b.y-gap-h
+        // Keep the hand and label aligned through a crowded radial layout.
+        if(top<hand.y && y-top<=5*unit && top>(column?.y ?: -1))free(x,top)?.let { column=it }
+        val side=if(b.x<hand.x)b.x-w-gap else b.x+b.w+gap
+        val dx=kotlin.math.abs(x-side)
+        if(dx>=distance || dx>4*unit)continue
+        // On a short landscape display the utility strip can wrap across
+        // the bottom. Check the near edge of the row just above it.
+        val spot=free(side,y) ?: free(side,b.y+(b.h-h)/2) ?: continue
+        val delta=dx+kotlin.math.abs(y-spot.y)
+        if(delta<distance && delta<=5*unit) {
+            row=spot
+            distance=delta
+        }
+    }
+    return column ?: row
+}
 
 /** Local brackets teach a recipe without naming the unreached chapel.
  * Only a live HZN1 ride can change Jump to a brake. */
@@ -265,34 +319,61 @@ internal class NightDeck(context:Context,private val portrait:HeroPreview,privat
     // Rings use measured child bounds, including mirrored, resized and
     // individually moved buttons. No touch layer and no animation clock.
     private var cue=""
+    private val handIcon=Bitmap.createBitmap(checkNotNull(AureliaActionArt.pixels("Interact")),
+        AureliaActionArt.SIZE,AureliaActionArt.SIZE,Bitmap.Config.ARGB_8888)
+    private val handTarget=Rect()
+    private var cueLayout:NightLayout?=null
+    private var cueRevision=-1L
+    private var cueArea:NightBox?=null
+    private var shaftArea:NightBox?=null
+    private var cueShaft:NightBox?=null
     private val caption=Paint(Paint.ANTI_ALIAS_FLAG).apply{
         textAlign=Paint.Align.CENTER
         typeface=android.graphics.Typeface.create(android.graphics.Typeface.SERIF,android.graphics.Typeface.BOLD)
     }
     fun contextual(label:String){
-        if(cue==label)return
+        if(cue==label) {
+            if(cue.isNotEmpty() && appearance.prompt!=0 && cueRevision!=notices.space.revision)invalidate()
+            return
+        }
         cue=label
+        cueLayout=null
         interact.contentDescription=if(cue.isEmpty())"Interact" else "Interact · $label"
         interact.tooltipText=if(cue.isEmpty())"Hold for actions" else "$label · hold for actions"
         invalidate()
     }
     private fun drawCue(c:Canvas){
         if(appearance.prompt==0 || cue.isEmpty() || interact.visibility!=VISIBLE || interact.width==0)return
-        val d=resources.displayMetrics.density
-        val x=interact.left+interact.width*.5f
-        val y=(if(appearance.prompt==2)interact.top-11*d else interact.bottom+11*d)
-            .coerceIn(10*d,maxOf(10*d,height-10*d))
+        val deck=deckBounds ?: return
+        val d=density
         caption.textSize=minOf(13*d,interact.width*.24f)
-        val half=caption.measureText(cue)*.5f+6*d
-        val cx=x.coerceIn(half,maxOf(half,width-half))
+        val space=notices.space
+        val moved=cueRevision!=space.revision
+        cueRevision=space.revision
+        if(deck!==cueLayout || cueShaft!=shaftArea ||
+            moved && (!space.matches(deck) || cueArea?.let(space::blocks)!=false)) {
+            cueLayout=deck
+            cueShaft=shaftArea
+            val h=ceil(maxOf(20*d,caption.descent()-caption.ascent()+2*d)).toInt()
+            val w=ceil(caption.measureText(cue)+12*d).toInt()+h
+            cueArea=deck.handHint(w,h,appearance.prompt,space,shaftArea)
+        }
+        val box=cueArea ?: return
+        val y=box.y+box.h*.5f
+        val cx=box.x+(box.w+box.h)*.5f
         caption.color=0xe61c1832.toInt()
         caption.alpha=(appearance.promptAlpha*2.22f).toInt()
-        c.drawRoundRect(cx-half,y-10*d,cx+half,y+10*d,6*d,6*d,caption)
+        c.drawRoundRect(box.x.toFloat(),box.y.toFloat(),(box.x+box.w).toFloat(),(box.y+box.h).toFloat(),6*d,6*d,caption)
         caption.color=0xffffdd9b.toInt()
         caption.alpha=(appearance.promptAlpha*2.55f).toInt()
+        // Keep the action identifiable if the label had to clear a row.
+        val inset=maxOf(1,box.h/10)
+        handTarget.set(box.x+3*inset,box.y+inset,box.x+box.h+inset,box.y+box.h-inset)
+        c.drawBitmap(handIcon,null,handTarget,caption)
         c.drawText(cue,cx,y-(caption.ascent()+caption.descent())*.5f,caption)
     }
     private fun shaftCue(c:Canvas) {
+        shaftArea=null
         if(shaft==ReliquaryCue.NONE || jump.visibility!=VISIBLE)return
         val button=shaft.button
         val unit=minOf(jump.width,jump.height).toFloat()
@@ -316,6 +397,7 @@ internal class NightDeck(context:Context,private val portrait:HeroPreview,privat
             val box=NightBox((cx-half).toInt()-1,(y-h).toInt()-1,(2*half).toInt()+3,(2*h).toInt()+3)
             if(box.x<0 || box.y<height*.6f || box.x+box.w>width || deck.boxes.any {it.overlaps(box)} ||
                 !notices.space.matches(deck) || notices.space.blocks(box))return
+            shaftArea=box
         }
         val alpha=if(button)jump.alpha else appearance.promptAlpha*.01f
         caption.color=0xff19152b.toInt()

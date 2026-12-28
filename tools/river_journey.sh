@@ -179,6 +179,8 @@ if [[ $mode == bells ]]; then
   else
     echo "Guest recording unavailable. Check both Vulkan witnesses." >>record.log
   fi
+  step fossil nightWhalefall 'WHL1_DRAW_PASS seed=142 skull=-10,44 lamp=-8,43 stage=2 siblings=unchanged'
+  grep -Fq 'WHALEFALL_JNI_PASS seed=142 skull=-10,44 lamp=-8,43' fossil.log
   restore_motion
   exit 0
 fi

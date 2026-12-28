@@ -47,6 +47,8 @@ jobs:
           "$RUNNER_TEMP/chandelier"
           g++ -std=c++17 -O2 -Wall -Wextra -Werror -pedantic -Iapp/src/main/cpp tests/eidolith_hollow_sun.cpp -o "$RUNNER_TEMP/hollow_sun"
           "$RUNNER_TEMP/hollow_sun"
+          g++ -std=c++17 -O2 -Wall -Wextra -Werror -pedantic -Iapp/src/main/cpp tests/eidolith_whalefall.cpp -o "$RUNNER_TEMP/whalefall"
+          "$RUNNER_TEMP/whalefall"
           g++ -std=c++17 -O2 -Wall -Wextra -Werror -pedantic -Iapp/src/main/cpp tests/eidolith_kilnwing.cpp -o "$RUNNER_TEMP/kilnwing"
           "$RUNNER_TEMP/kilnwing"
           g++ -std=c++17 -O2 -Wall -Wextra -Werror -pedantic -Iapp/src/main/cpp tests/eidolith_cloudbreak.cpp -o "$RUNNER_TEMP/cloudbreak"

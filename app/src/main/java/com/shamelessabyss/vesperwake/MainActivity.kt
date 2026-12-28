@@ -22,7 +22,7 @@ data class DrawnPrisma(val tick:Long,val x:Double,val y:Double,val moss:Int,val 
     val grounded:Boolean,val terrainSlots:Int,val terrainAndLightBytes:Long,val terrainEpoch:Long,val miningProgress:Float,
     val mineMode:Boolean,val contextual:Boolean,val profile:Int=-1,val nativeSeed:Long=0,
     val wildlife:IntArray?=null,val geology:ByteArray?=null,val fieldLeft:Int=0,val fieldTop:Int=0,val fieldWidth:Int=0,val reflected:ByteArray?=null, val heroSlot:Int=-2,
-    val chandelierStage:Int=-1,val solarStage:Int=-1,val weaponDrawn:Boolean=false)
+    val chandelierStage:Int=-1,val solarStage:Int=-1,val weaponDrawn:Boolean=false,val fossilStage:Int=-1)
 
 private data class TrailSurveyView(
     val pins:List<Trailmark>,val focused:Int?,val route:TrailRoute?,val bearing:TrailmarkBearing?=null, val arrival:Trailmark?=null,
@@ -1801,13 +1801,7 @@ class MainActivity : Activity(), MenuSaveOwner {
                     field.cursor.message("Release aim and return to the trail to change weapons")
                     return true
                 }
-                val draw=!field.fieldArmed
-                field.selectMode(Tile.AIR)
-                field.setWeaponDrawn(draw)
-                hotbar.refresh(stock,Tile.AIR)
-                val notice=if(draw)"Weapon drawn. Tap Target lock to track. Flick Mount to dodge." else "Weapon sheathed. Pick ready."
-                field.announceForAccessibility(notice)
-                field.cursor.message(notice)
+                toggleFieldWeapon(field)
                 return true
             }
             lock.tooltipText="Tap to track · hold to draw or sheathe"
@@ -2112,12 +2106,8 @@ class MainActivity : Activity(), MenuSaveOwner {
         }
         sheet.onFieldWeapon={
             if(live() && owner.packRoad()?.let { it.expedition && !it.duel && it.roots?.dead==false }==true) {
-                val draw=!owner.fieldArmed
-                selectTool(Tile.AIR)
-                owner.setWeaponDrawn(draw)
+                toggleFieldWeapon(owner)
                 win.dismiss()
-                Toast.makeText(this,if(draw)"Strike to challenge a patrol. Guard or flick Mount to dodge."
-                    else "Weapon sheathed. Use mines again.", Toast.LENGTH_SHORT).show()
             }
         }
         sheet.onAction={ action -> if(live()) when(action) {
@@ -2169,6 +2159,22 @@ class MainActivity : Activity(), MenuSaveOwner {
                     }
                 }
             }
+        }
+    }
+
+    // Both controls enter the same stance. AIR clears placement and held
+    // input, but only the final stance belongs in the HUD and speech.
+    private fun toggleFieldWeapon(owner:Field) {
+        val draw=!owner.fieldArmed
+        owner.selectMode(Tile.AIR)
+        owner.setWeaponDrawn(draw)
+        hotbar.refresh(stock,Tile.AIR)
+        // Allow the Gear dialog to dismiss before announcing on the field.
+        owner.post {
+            if(owner===field && owner.isShown && owner.fieldArmed==draw)
+                owner.announceForAccessibility(if(draw)
+                    "Weapon drawn. Tap Target lock to track. Guard or flick Mount to dodge."
+                    else "Weapon sheathed. Pick ready.")
         }
     }
 
@@ -5984,10 +5990,10 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     homeMark=p.wildScene?.focusMark ?: 0,young=p.wildScene?.focusYoung==true)
                 p.leviathan?.background(vkBgBatch,mx,my,cx,cy,u,p.x,p.clockTicks,canAnimateField && !weatherMotionReduced)
                 p.wildScene?.draw(vkBgBatch,mx,my,cx,cy,u,canAnimateField && !weatherMotionReduced)
-                if(sceneMatchesRaster) p.road?.chandelier?.takeIf { it.stage==0 || it.sun }?.let { cap ->
+                if(sceneMatchesRaster) p.road?.chandelier?.takeIf { it.stage==0 || it.mural }?.let { cap ->
                     val beforeCap=vkBgBatch.count
                     cap.draw(vkBgBatch,mx,my,cx,cy,u,canAnimateField && !weatherMotionReduced)
-                    if(BuildConfig.DEBUG && vkBgBatch.count>beforeCap && (!cap.sun || cap.stage==0))chandelierStage=cap.stage
+                    if(BuildConfig.DEBUG && vkBgBatch.count>beforeCap && (!cap.mural || cap.stage==0))chandelierStage=cap.stage
                 }
                 if(sceneMatchesRaster) p.road?.nightjar?.draw(vkBgBatch,mx,my,cx,cy,u,
                     canAnimateField && !weatherMotionReduced)
@@ -6208,7 +6214,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 // colonies still belong to the distant cave wall.
                 if(sceneMatchesRaster)p.road?.chandelier?.takeIf { it.stage>0 }?.let { cap ->
                     val beforeCap=vkFgBatch.count
-                    cap.draw(vkFgBatch,mx,my,cx,cy,u,canAnimateField && !weatherMotionReduced,cap.sun)
+                    cap.draw(vkFgBatch,mx,my,cx,cy,u,canAnimateField && !weatherMotionReduced,cap.mural)
                     if(BuildConfig.DEBUG && vkFgBatch.count>beforeCap)chandelierStage=cap.stage
                 }
                 p.vault?.art?.draw(vkFgBatch,cx,cy,mx,my,u,p.clockTicks,canAnimateField && !weatherMotionReduced)
@@ -6706,7 +6712,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 proof?.set(DrawnPrisma(p.clockTicks,p.x,p.y,p.moss,p.earth,p.stone,p.lumen,p.grounded,
                     vkTerrainIds.size,2L*vkTerrainIds.size+vkLightLevels.size,
                     p.rasterEpoch,p.progress,p.guideMode==Tile.AIR,armedCamp!=null || stepLease.isEngaged(),p.road?.wild?.get(27) ?: -1,p.seed,p.road?.wild?.copyOf(),proofRock,p.left,p.top,p.area.cols,proofLight,heroSlot,chandelierStage,
-                    if(p.road?.chandelier?.sun==true)chandelierStage else -1,fieldArmed))
+                    if(p.road?.chandelier?.sun==true)chandelierStage else -1,fieldArmed,
+                    if(p.road?.chandelier?.fossil==true)chandelierStage else -1))
                 p.bell?.let { trial ->
                     trial.site?.takeIf { trial.state in BELL_VISIBLE }?.let { site ->
                         val bx=mx+(site.x+.5-cx).toFloat()*u
