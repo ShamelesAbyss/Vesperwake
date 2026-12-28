@@ -194,6 +194,8 @@ internal class TrailJournal private constructor(
         }
         if(road.chandelier?.sun==true)add(Note("Hollow Sun   ·   The buried sky",
             road.chandelier.solarHint,mossIcon,listOf(Link.Work(2))))
+        else if(road.chandelier?.fossil==true)add(Note("Whalefall   ·   The last sound",
+            road.chandelier.whaleHint,mossIcon,listOf(Link.Work(2))))
         else if(road.chandelier?.reef==true)add(Note("Glassreef   ·   A garden of bait",
             "Light the coral with a Lumen. Cut the vein marked by its swimming ray to collect moss with the ore. Leave room for moss in your pack. The stone can be replaced, but the vein is gone. Take your moss fishing or start another garden.",mossIcon,listOf(Link.Work(2),Link.Work(3))))
         else if(road.chandelier!=null)add(Note("The miner’s moth",

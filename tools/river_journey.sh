@@ -152,6 +152,7 @@ if [[ $mode == bells ]]; then
   grep -Fq 'SUNSHOT_JNI_PASS seed=142 crystal=28,53 arrows=6,5,4 locked=0 rebound=1 repeat=0 cold=2' archer.log
   grep -Fq 'FIELD_TIMING_JNI_PASS buffered=2,4,6 rejected=7 guard=65 hp=98,100' archer.log
   grep -Eq 'ARCFALL_DRAW_PASS seed=142 jump=[123] rise=8[456] fall=(8[89]|90) land=9[123] settled=1' archer.log
+  grep -Eq 'BUCKLER_DRAW_PASS seed=142 (first=94 next=9[56]|first=95 next=96) idle=1' archer.log
   grep -Eq 'FLETCHING_DRAW_PASS seed=142 heroSlot=(6[6-9]|7[0-9]|8[0-3]) settled=1 siblings=unchanged' archer.log
   if wait "$recorder" && adb pull /sdcard/fletching.mp4 recording.tmp &&
      grep -aq moov recording.tmp && grep -aq mdat recording.tmp; then
@@ -178,6 +179,8 @@ if [[ $mode == bells ]]; then
   else
     echo "Guest recording unavailable. Check both Vulkan witnesses." >>record.log
   fi
+  step fossil nightWhalefall 'WHL1_DRAW_PASS seed=142 skull=-10,44 lamp=-8,43 stage=2 siblings=unchanged'
+  grep -Fq 'WHALEFALL_JNI_PASS seed=142 skull=-10,44 lamp=-8,43' fossil.log
   restore_motion
   exit 0
 fi
@@ -217,6 +220,8 @@ if [[ $mode == classic ]]; then
   grep -Fq 'SUNSHOT_JNI_PASS seed=142 crystal=28,53 arrows=6,5,4 locked=0 rebound=1 repeat=0 cold=2' thumbs.log
   grep -Fq 'BACKDRAW_JNI_PASS arrow=6,5,4 counter=90,70,0 impact=13 hp=100,100,98' thumbs.log
   grep -Fq 'GLASSREEF_JNI_PASS seed=142 lamp=39,14 shelf=43,15 copper=1 moss=2 refill=0 cold=4' thumbs.log
+  grep -Fq 'ANVIL_JNI_PASS seed=142 maul=16 stone=12,8,0 strike=105 east=1 west=1 recovery=20 gap=0 early=95 late=125 hp=100,98 reopen=2' thumbs.log
+  grep -Fq 'BUCKLER_JNI_PASS seed=142 worn=33 guard=24 rest=48,36 hit=65 hp=98,100,100 riposte=90,1,0 hurt=138' thumbs.log
   grep -Fq 'LONGPOINT_JNI_PASS seed=142 counter=65,0 hits=1 patrol=2,1 recovery=10 replay=0 misses=5 priority=1 reopen=1' thumbs.log
   grep -Fq 'BRINEGLASS_JNI_PASS seed=51 bank=384,8 cast=919 late=1129 deep=1189 moss=1 lumen=2 copper=2 stale=0 cold=2' thumbs.log
   grep -Fq 'NIGHTJAR_JNI_PASS seed=21 held=1 glide=1 reopen=1 steer=west fold=1 landing=1' thumbs.log

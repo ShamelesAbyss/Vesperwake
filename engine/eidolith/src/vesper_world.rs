@@ -1286,7 +1286,7 @@ impl VesperWorld {
         let t = self.tile(x,y);
         let mat = self.mineral_at(x,y);
         let ripe = self.ripe_cap(x,y);
-        let reef = Self::ore(mat) && self.reef_cut(x,y);
+        let bounty = if Self::ore(mat) { self.cave_yield(x,y) } else { None };
         let lens = (t == TILE_STONE).then(||self.sun_lens(x,y)).flatten();
         if !self.change_tile(x, y, TILE_AIR) {
             return false;
@@ -1301,9 +1301,9 @@ impl VesperWorld {
         if let Some(g) = ripe { self.reap_cap(x,y,g); }
         self.inventory[usize::from(t)] += 1;
         self.award_mineral(mat);
-        if reef {
-            let moss = &mut self.inventory[usize::from(TILE_MOSS)];
-            *moss = (*moss + 1).min(MAX_EDITS as i32);
+        if let Some(bonus) = bounty {
+            let stock = &mut self.inventory[usize::from(bonus)];
+            *stock = (*stock + 1).min(MAX_EDITS as i32);
         }
         true
     }

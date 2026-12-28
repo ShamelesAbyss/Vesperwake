@@ -6,10 +6,71 @@ import android.graphics.Canvas
 import com.shamelessabyss.vesperwake.core.NightLayout
 import com.shamelessabyss.vesperwake.core.adjusted
 import com.shamelessabyss.vesperwake.core.nightLayout
+import com.shamelessabyss.vesperwake.core.overlaps
+import com.shamelessabyss.vesperwake.core.swapActions
+import kotlin.math.ceil
 
 /** A real Canvas crop of the upper HUD. No Activity, timers or game mutation. */
 internal object AureliaHudChecks {
+    fun interactionHints() {
+        val space=FieldNoticeSpace()
+        fun inspect(deck:NightLayout,d:Float,required:Boolean=false) {
+            val w=ceil(86*d).toInt()
+            val h=ceil(20*d).toInt()
+            space.begin(deck.width,deck.height)
+            space.publish()
+            check(deck.handHint(w,h,0,space,null)==null)
+            for(prompt in 1..2) {
+                val area=deck.handHint(w,h,prompt,space,null)
+                if(required)checkNotNull(area)
+                if(area==null)continue
+                check(area.x>=0 && area.y>=0 && area.x+w<=deck.width && area.y+h<=deck.height)
+                check(deck.boxes.none { it.w>0 && it.overlaps(area) })
+                check(deck.handHint(w,h,prompt,space,area)?.overlaps(area)!=true)
+                // A newly presented Vulkan readout owns the same pixels.
+                space.begin(deck.width,deck.height)
+                space.reserve(area.x.toFloat(),area.y.toFloat(),(area.x+w).toFloat(),(area.y+h).toFloat())
+                space.publish()
+                check(deck.handHint(w,h,prompt,space,null)?.let(space::blocks)!=true)
+                space.begin(deck.width,deck.height)
+                space.publish()
+            }
+        }
+        for(mirror in listOf(false,true))for(lower in listOf(false,true)) {
+            // Measured bow-return and Hollow Sun viewport, excluding insets.
+            val fold=nightLayout(988,869,1.35f,lower,mirror,100)
+            inspect(fold,1.35f,true)
+            inspect(fold.swapActions(11,5),1.35f)
+            inspect(nightLayout(720,1480,2f,lower,mirror,100),2f,true)
+            for(scale in listOf(100,135))inspect(nightLayout(640,320,1f,lower,mirror,scale),1f,true)
+        }
+        val deck=nightLayout(988,869,1.35f,false,false,100).adjusted(11,640,704,74,65)
+        val hand=deck.boxes[11]
+        check(hand.w==74)
+        check(deck.handHint(116,27,1,space,null)==null) // Previous orientation
+        space.begin(deck.width,deck.height)
+        space.publish()
+        check(checkNotNull(deck.handHint(116,27,1,space,null)).y>=hand.y+hand.h)
+        check(checkNotNull(deck.handHint(116,27,2,space,null)).y+27<=hand.y)
+        space.begin(deck.width,deck.height)
+        space.reserve(0f,0f,deck.width.toFloat(),deck.height.toFloat())
+        space.publish()
+        check(deck.handHint(116,27,1,space,null)==null)
+
+        // Crop only the art. Equipment speech and the empty bow badge read the original mask.
+        for(slot in WornSlot.entries)for(id in slot.patterns) {
+            val bit=1 shl (id-1)
+            val carried=slot==WornSlot.HAND || slot==WornSlot.AMMO || slot==WornSlot.SHIELD
+            check(compactPortraitMask(bit)==if(carried)0 else bit)
+        }
+        val jacket=1 shl 7
+        val bow=jacket or 2
+        check(compactPortraitMask(bow or 4)==jacket && compactPortraitMask(bow)==jacket)
+        check(NightPortrait.emptyBow(bow) && !NightPortrait.emptyBow(bow or 4))
+    }
+
     fun verify() {
+        interactionHints()
         StarwellDialChecks.verify()
         val layers=HorizonWindow()
         val page=intArrayOf(0x485a4e31,392,264,119539712,0,0,0,0,0,0,15,6,0,0,0,0,

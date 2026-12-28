@@ -22,7 +22,7 @@ data class DrawnPrisma(val tick:Long,val x:Double,val y:Double,val moss:Int,val 
     val grounded:Boolean,val terrainSlots:Int,val terrainAndLightBytes:Long,val terrainEpoch:Long,val miningProgress:Float,
     val mineMode:Boolean,val contextual:Boolean,val profile:Int=-1,val nativeSeed:Long=0,
     val wildlife:IntArray?=null,val geology:ByteArray?=null,val fieldLeft:Int=0,val fieldTop:Int=0,val fieldWidth:Int=0,val reflected:ByteArray?=null, val heroSlot:Int=-2,
-    val chandelierStage:Int=-1,val solarStage:Int=-1,val weaponDrawn:Boolean=false)
+    val chandelierStage:Int=-1,val solarStage:Int=-1,val weaponDrawn:Boolean=false,val fossilStage:Int=-1)
 
 private data class TrailSurveyView(
     val pins:List<Trailmark>,val focused:Int?,val route:TrailRoute?,val bearing:TrailmarkBearing?=null, val arrival:Trailmark?=null,
@@ -1801,13 +1801,7 @@ class MainActivity : Activity(), MenuSaveOwner {
                     field.cursor.message("Release aim and return to the trail to change weapons")
                     return true
                 }
-                val draw=!field.fieldArmed
-                field.selectMode(Tile.AIR)
-                field.setWeaponDrawn(draw)
-                hotbar.refresh(stock,Tile.AIR)
-                val notice=if(draw)"Weapon drawn. Tap Target lock to track. Flick Mount to dodge." else "Weapon sheathed. Pick ready."
-                field.announceForAccessibility(notice)
-                field.cursor.message(notice)
+                toggleFieldWeapon(field)
                 return true
             }
             lock.tooltipText="Tap to track · hold to draw or sheathe"
@@ -2112,12 +2106,8 @@ class MainActivity : Activity(), MenuSaveOwner {
         }
         sheet.onFieldWeapon={
             if(live() && owner.packRoad()?.let { it.expedition && !it.duel && it.roots?.dead==false }==true) {
-                val draw=!owner.fieldArmed
-                selectTool(Tile.AIR)
-                owner.setWeaponDrawn(draw)
+                toggleFieldWeapon(owner)
                 win.dismiss()
-                Toast.makeText(this,if(draw)"Strike to challenge a patrol. Guard or flick Mount to dodge."
-                    else "Weapon sheathed. Use mines again.", Toast.LENGTH_SHORT).show()
             }
         }
         sheet.onAction={ action -> if(live()) when(action) {
@@ -2169,6 +2159,22 @@ class MainActivity : Activity(), MenuSaveOwner {
                     }
                 }
             }
+        }
+    }
+
+    // Both controls enter the same stance. AIR clears placement and held
+    // input, but only the final stance belongs in the HUD and speech.
+    private fun toggleFieldWeapon(owner:Field) {
+        val draw=!owner.fieldArmed
+        owner.selectMode(Tile.AIR)
+        owner.setWeaponDrawn(draw)
+        hotbar.refresh(stock,Tile.AIR)
+        // Allow the Gear dialog to dismiss before announcing on the field.
+        owner.post {
+            if(owner===field && owner.isShown && owner.fieldArmed==draw)
+                owner.announceForAccessibility(if(draw)
+                    "Weapon drawn. Tap Target lock to track. Guard or flick Mount to dodge."
+                    else "Weapon sheathed. Pick ready.")
         }
     }
 
@@ -2414,7 +2420,8 @@ private data class Frame(val seed:Long,val flumeDatum:Int,val area: Area, val le
                          val pins:List<Trailmark>, val route:TrailRoute?, val surveyLine:SurveyLine?, val camps:List<Dig>,val echo:EchoDiscovery?,val look:Look,val landmark:FieldLandmark?,val moths:List<MirrorMoth>,val strata:StrataSlice?,val twoLights:JournalPage,val mineNotice:String?,val mineReceipt:MiningReceipt?,val miningChips:MiningChipBurst?,val mineFocus:MiningRefusalFocus?,val seamFace:Dig?,val bell:BellView?,val wisps:List<WispView>,val heldBuild:HeldBuildWorker.Preview?,val step:StepPreview?,val lastStepCommit:SwitchbackCommit?,val campFootprint:CampFramePreview?,val grounded:Boolean=false,val visibility:PrismaVisibilityMask?=null,val road:WaterRoad?=null,val wildScene:WildScene?=null,val coastReceipt:String?=null,val grapple:GrapplePreview?=null,
                          val leviathan:LeviathanScene?=null,val fires:WayfirePage?=null,val vault:VaultSign?=null,val seamNote:SeamNote?=null,val hoistWork:Int=0,
                          val spearHit:Longpoint?=null,val toolWork:WorkStroke?=null,
-                         val fletching:Fletching?=null)
+                         val fletching:Fletching?=null,val hurtAge:Int=GuardMotion.QUIET,
+                         val maulHit:AnvilStroke?=null)
 
 internal fun expeditionPreferences(context: Context) =
     context.getSharedPreferences("vesper_worlds_v1", Context.MODE_PRIVATE)
@@ -2770,6 +2777,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     // movement for defenses and after movement for directional attacks.
     // Hunts, menu actions and construction still require their displayed revision.
     private val fieldWild=IntArray(28)
+    private var lastMaul:AnvilStroke?=null
     private var spearImpact:Longpoint?=null
     private var lastShot:Fletching?=null
     private var lastWork:WorkStroke?=null
@@ -2782,8 +2790,9 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         val recent=latest
         val road=recent?.road
         val g=world
-        val before=if(verb==258 && g?.isGrounded==true && road?.session==session &&
-            road.scenery?.worn?.hasKit(1)==true && (recent?.leviathan?.riposte ?: 0)>0)
+        val maul=verb==258 && road?.session==session && road.scenery?.worn?.hasKit(16)==true
+        val before=if(maul || (verb==258 && g?.isGrounded==true && road?.session==session &&
+            road.scenery?.worn?.hasKit(1)==true && (recent?.leviathan?.riposte ?: 0)>0))
             leviathanReader.read(rt,session,road) else null
         val solar=verb==Sunshot.VERB
         val revision=if(solar)g?.clockTicks?.toInt() ?: return false else fieldWild[10]
@@ -2802,7 +2811,10 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     tactile()
                 }
             }
-            spearImpact=if(before!=null && g!=null)
+            lastMaul=if(maul && g!=null)
+                AnvilStroke.read(session,g.clockTicks,g.terrainEpoch,g.x,g.y,vector,before,
+                    leviathanReader.read(rt,session,road)) else null
+            spearImpact=if(!maul && before!=null && g!=null)
                 Longpoint.paid(session,g.clockTicks,g.terrainEpoch,before,leviathanReader.read(rt,session,road))
                 else null
         }
@@ -5419,6 +5431,13 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 layerBuilds++
             }
         }
+        val prior=latest
+        val hurtAge=if(road?.expedition==true && prior!=null && road.session==prior.road?.session &&
+            prior.wildlifeLifecycle==motionLifecycle && prior.wildlifeViewport==viewport.revision &&
+            prior.wildlifeMenu==gate.revision && !gate.open)
+            GuardMotion.age(prior.hurtAge,g.clockTicks-prior.clockTicks,
+                prior.road?.scenery?.p?.getOrNull(7) ?: 0,road.scenery?.p?.getOrNull(7) ?: 0)
+            else GuardMotion.QUIET
         latest = Frame(g.seed,g.groundElevation(Lanternfen.spill(g.seed)),a,left,top,rasterEpoch,terrainRaster,layers,raster,classicOverride,geology,rasterIndex,oreAppearance,wetLampTiles,x0,y0,g.x,g.y,strideBefore,strideAfter,surveyorStride.phase,surveyorFlight.pose,surveyorFlight.landingAge,time,stock.earth,stock.lumen,stock.moss,stock.stone,saveNotice,g.clockTicks,phase,weather,rainWindow,shelterSurvey.statusAt(g,sx,sy),animals,animalMotion,gate.revision,viewport.revision,motionLifecycle,previewGeneration,reach,g.ownsMossboundPick,dig,building,buildCommitNotice,
             miningFraction,lit,RegionClimate.at(floor(g.x).toInt()),encounter.warning,encounter.resolve,encounter.isExhausted,reaction,g.currentSurveyStep(),selected,trailSnapshot,refreshTrailSurvey(g).route,surveyLine,camps,echoMark,camera,landmark,moths,strata,twoLights.page,mineNotice,mineReceipt,miningChips,mineFocus,seamFace,activeBellView,wisps.list(),holdPreview,stepPreview,lastStepCommit,campFootprint,g.isGrounded,visibility,road,wildScene,
             coastReceipt?.takeIf { g.clockTicks<coastUntil && road?.roots?.page==receiptPage && !road.roots.dead },grapple,leviathan,fires,vault,mineralFeedback.note,
@@ -5426,7 +5445,9 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             spearImpact?.takeIf { it.current(nativeWorldSessionId,g.clockTicks,g.terrainEpoch,leviathan) },
             lastWork?.takeIf { it.live(nativeWorldSessionId,controlsGeneration,buildModeRevision,g.clockTicks) },
             lastShot?.takeIf { it.pose(nativeWorldSessionId,g.clockTicks,road?.scenery?.worn ?: 0,
-                leviathan?.recovery ?: 0)!=null })
+                leviathan?.recovery ?: 0)!=null },hurtAge,
+            lastMaul?.takeIf { it.current(nativeWorldSessionId,g.clockTicks,g.terrainEpoch,leviathan,
+                road?.scenery?.worn ?: 0) })
         cursor.patrol?.let { prior -> cursor.follow(prior,latest?.trackPatrol(prior)) }
         // Publish the requested pose before doing any speculative work.
         // On a spare simulation pulse, warm a bounded part of the leading
@@ -5969,10 +5990,10 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     homeMark=p.wildScene?.focusMark ?: 0,young=p.wildScene?.focusYoung==true)
                 p.leviathan?.background(vkBgBatch,mx,my,cx,cy,u,p.x,p.clockTicks,canAnimateField && !weatherMotionReduced)
                 p.wildScene?.draw(vkBgBatch,mx,my,cx,cy,u,canAnimateField && !weatherMotionReduced)
-                if(sceneMatchesRaster) p.road?.chandelier?.takeIf { it.stage==0 || it.sun }?.let { cap ->
+                if(sceneMatchesRaster) p.road?.chandelier?.takeIf { it.stage==0 || it.mural }?.let { cap ->
                     val beforeCap=vkBgBatch.count
                     cap.draw(vkBgBatch,mx,my,cx,cy,u,canAnimateField && !weatherMotionReduced)
-                    if(BuildConfig.DEBUG && vkBgBatch.count>beforeCap && (!cap.sun || cap.stage==0))chandelierStage=cap.stage
+                    if(BuildConfig.DEBUG && vkBgBatch.count>beforeCap && (!cap.mural || cap.stage==0))chandelierStage=cap.stage
                 }
                 if(sceneMatchesRaster) p.road?.nightjar?.draw(vkBgBatch,mx,my,cx,cy,u,
                     canAnimateField && !weatherMotionReduced)
@@ -6193,7 +6214,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 // colonies still belong to the distant cave wall.
                 if(sceneMatchesRaster)p.road?.chandelier?.takeIf { it.stage>0 }?.let { cap ->
                     val beforeCap=vkFgBatch.count
-                    cap.draw(vkFgBatch,mx,my,cx,cy,u,canAnimateField && !weatherMotionReduced,cap.sun)
+                    cap.draw(vkFgBatch,mx,my,cx,cy,u,canAnimateField && !weatherMotionReduced,cap.mural)
                     if(BuildConfig.DEBUG && vkFgBatch.count>beforeCap)chandelierStage=cap.stage
                 }
                 p.vault?.art?.draw(vkFgBatch,cx,cy,mx,my,u,p.clockTicks,canAnimateField && !weatherMotionReduced)
@@ -6204,7 +6225,12 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     p.leviathan,p.road?.wild)
                 val spear=fieldArmed && kit!=null && kit.worn.hasKit(1) && !kit.dead && !kit.riding &&
                     !kit.crouched && !kit.hooked && kit.guarding==0 && p.progress<=0 && p.guideMode==Tile.AIR
-                val strike=Longpoint.stance(actionPose,spear,p.x!=p.x0,p.grounded,canAnimateField,p.leviathan,p.spearHit)
+                val point=Longpoint.stance(actionPose,spear,p.x!=p.x0,p.grounded,canAnimateField,p.leviathan,p.spearHit)
+                val maul=fieldArmed && canAnimateField && sceneMatchesRaster && kit!=null &&
+                    kit.worn.hasKit(16) && !kit.dead && !kit.riding && !kit.crouched && !kit.hooked &&
+                    kit.guarding==0 && kit.castWord==0 && !p.exhausted && p.progress<=0 &&
+                    p.road?.duel==false && p.guideMode==Tile.AIR && !groveHand
+                val strike=AnvilStroke.stance(point,maul && p.grounded && p.x==p.x0,p.leviathan,p.maulHit)
                 // The firing vector is sealed by the actual command. Never
                 // steer a released bow with the next thumb sample.
                 val release=if(fieldArmed && canAnimateField && sceneMatchesRaster &&
@@ -6219,15 +6245,20 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 val settling=flight==SurveyorFlight.Pose.LAND && (p.x==p.x0 || p.landingAge<=1)
                 val base=work?.pose(p.clockTicks) ?: loose ?: HeroStride.layer(strike,kit,p.grounded,p.progress>0,
                     p.x-p.x0,p.gaitPhase,t.toDouble(),p.clockTicks,canAnimateField,settling,p.road?.nightjar)
-                val body=Arcfall.layer(base,kit,flight,p.landingAge,p.y-p.y0,
+                val jumpBody=Arcfall.layer(base,kit,flight,p.landingAge,p.y-p.y0,
                     canAnimateField && p.road?.expedition==true && !p.road.duel &&
                     p.progress<=0 && !p.exhausted && (release!=null || (p.leviathan?.recovery ?: 0)==0) &&
                     (p.leviathan?.evadeDirection ?: 0)==0)
+                val body=GuardMotion.layer(jumpBody,kit,p.leviathan?.riposte ?: 0,p.hurtAge,
+                    canAnimateField && sceneMatchesRaster && p.grounded && p.x==p.x0 &&
+                    p.road?.expedition==true && p.progress<=0 && p.guideMode==Tile.AIR &&
+                    !p.exhausted && !groveHand)
                 val bow=release?.takeIf { body.archery || body.gait || body.arcfall }
                 val pose=Arcfall.stride(body,p.x-p.x0,if(bow!=null)p.fletching?.left else null)
                 val faceLeft=when {
                     work!=null -> work.left
                     bow!=null -> p.fletching?.left ?: playerFacesLeft
+                    pose.maul -> p.maulHit?.left ?: playerFacesLeft
                     pose.spear && sceneMatchesRaster && p.spearHit!=null -> p.spearHit.facing(p.x,playerFacesLeft)
                     else -> pose.facesLeft(playerFacesLeft,p.leviathan)
                 }
@@ -6240,6 +6271,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     TrailPose.plantedY(center,originY,u,p.y-p.top,sFrame) else center
                 if(spear && canAnimateField && sceneMatchesRaster && p.spearHit!=null)
                     p.spearHit.mark(vkFgBatch,mx,my,cx,cy,u,p.leviathan?.recovery ?: 0)
+                if(maul && !weatherMotionReduced)
+                    p.maulHit?.wave(vkFgBatch,mx,my,cx,cy,u,p.leviathan?.recovery ?: 0)
                 if(bow!=null && !weatherMotionReduced)
                     p.fletching?.burst?.draw(vkFgBatch,mx,my,cx,cy,u,p.clockTicks)
                 val beforeHero=vkFgBatch.count
@@ -6252,6 +6285,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                         p.leviathan?.takeIf {
                             (p.grounded || pose.airborne) && !kit.riding && !kit.hooked && kit.guarding==0 && it.evadeDirection==0
                         }?.recovery ?: 0,if(bow!=null)p.fletching else null,bow)
+                if(pose.buckler && !weatherMotionReduced && kit?.worn?.hasKit(6)==true)
+                    GuardMotion.glint(vkFgBatch,pose,p.leviathan?.riposte ?: 0,sx,sy,u,faceLeft)
                 val drawnTool=work!=null && pose.toolStep>=0 && WorkToolArt.draw(vkFgBatch,
                     sx+(if(faceLeft)-1f else 1f)*(11.5f+pose.handX)*u/32f,
                     sy+(.5f+pose.handY)*u/32f,u,faceLeft,pose.toolStep,work.axe,work.upgraded)
@@ -6491,6 +6526,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     val watchHint=vaultHint ?: fire?.hint(fieldArmed)
                     val stance=if(fieldArmed && road?.duel==false && !road.fighting && road.roots?.dead==false)
                         when {
+                            (p.leviathan?.riposte ?: 0)>0 && road.scenery?.worn?.hasKit(16)==true ->
+                                "Anvil   /   Strike while the other hunter winds up"
                             (p.leviathan?.riposte ?: 0)>0 && road.scenery?.worn?.hasKit(1)==true ->
                                 "Longpoint   /   Plant your feet and aim straight"
                             (p.leviathan?.riposte ?: 0)>0 -> "Parried!   /   Strike in melee for a critical"
@@ -6675,7 +6712,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 proof?.set(DrawnPrisma(p.clockTicks,p.x,p.y,p.moss,p.earth,p.stone,p.lumen,p.grounded,
                     vkTerrainIds.size,2L*vkTerrainIds.size+vkLightLevels.size,
                     p.rasterEpoch,p.progress,p.guideMode==Tile.AIR,armedCamp!=null || stepLease.isEngaged(),p.road?.wild?.get(27) ?: -1,p.seed,p.road?.wild?.copyOf(),proofRock,p.left,p.top,p.area.cols,proofLight,heroSlot,chandelierStage,
-                    if(p.road?.chandelier?.sun==true)chandelierStage else -1,fieldArmed))
+                    if(p.road?.chandelier?.sun==true)chandelierStage else -1,fieldArmed,
+                    if(p.road?.chandelier?.fossil==true)chandelierStage else -1))
                 p.bell?.let { trial ->
                     trial.site?.takeIf { trial.state in BELL_VISIBLE }?.let { site ->
                         val bx=mx+(site.x+.5-cx).toFloat()*u

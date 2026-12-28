@@ -141,12 +141,23 @@ fn reef(w: &VesperWorld, x: i32, top: i32) -> bool {
 impl VesperWorld {
     // Read the very same guide as the player. Check only on a completed
     // natural ore cut. Depletion belongs to the original edit transaction.
-    pub(crate) fn reef_cut(&self, x: i32, y: i32) -> bool {
-        if !self.roots.active || self.lamp_count == 0 {
-            return false;
+    pub(crate) fn cave_yield(&self, x: i32, y: i32) -> Option<u8> {
+        if self.lamp_count == 0 {
+            return None;
         }
         let p = self.chandelier_frame();
-        p[8] == 3 && p[3] == 2 && p[5] == x && p[6] == y
+        if p[3] != 2 {
+            return None;
+        }
+        match p[0] {
+            0x4348_4e31 if self.roots.active && p[8] == 3 && (p[5], p[6]) == (x, y) => {
+                Some(crate::vesper_world::TILE_MOSS)
+            }
+            super::whalefall::WHL if (p[1], p[2]) == (x, y) => {
+                Some(crate::vesper_world::TILE_LUMEN)
+            }
+            _ => None,
+        }
     }
 
     pub(super) fn chandelier_frame(&self) -> [i32; 28] {
@@ -200,11 +211,14 @@ impl VesperWorld {
                 p[6] = ty;
             }
         }
-        if p[0] == 0 {
-            self.hollow_sun(eye)
-        } else {
-            p
+        if p[0] != 0 {
+            return p;
         }
+        let sun = self.hollow_sun(eye);
+        if sun[0] != 0 {
+            return sun;
+        }
+        self.whalefall(eye)
     }
 }
 

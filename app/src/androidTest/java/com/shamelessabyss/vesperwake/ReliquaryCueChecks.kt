@@ -50,6 +50,22 @@ internal object ReliquaryCueChecks {
         check(voice.id==NightSound.CALL && voice.dx==2f && voice.dy<0f)
         check(heard(500,null)==null && heard(960,singing)==null)
         val scene=LumenQuadBatch(2,1)
+        for(side in listOf(-1,1))for(stage in 0..2) {
+            val p=IntArray(28).apply {
+                intArrayOf(0x57484c31,-10,44,stage,side,-10+2*side,43,239,2).copyInto(this)
+            }
+            val whale=checkNotNull(Chandelier.read(p))
+            check(whale.fossil && whale.mural && !whale.sun && !whale.reef && "copper" in whale.whaleHint)
+            for(front in listOf(false,true)) {
+                whale.draw(scene,100f,100f,-9.5,43.0,32f,true,front)
+                check(scene.count==1 && scene.flags[0]==8 && scene.floats[0]==100f &&
+                    scene.floats[1]==132f && scene.floats[4]==stage.toFloat() &&
+                    scene.floats[5]==side.toFloat() && scene.floats[15]==(if(front)13f else 12f))
+                scene.clear()
+            }
+            for((w,v) in listOf(4 to 0,5 to -10,6 to 44,7 to 240,8 to 1,8 to 4))
+                check(Chandelier.read(p.copyOf().apply { this[w]=v })==null)
+        }
         // SUN1. The arrow is only allowed beside the actual crystal.
         val sun=IntArray(28).also { intArrayOf(0x53554e31,28,53,2,-1,27,53,91).copyInto(it) }
         val lens=checkNotNull(Chandelier.read(sun))

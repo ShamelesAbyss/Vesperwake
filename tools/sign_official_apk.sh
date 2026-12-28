@@ -57,6 +57,7 @@ case "$VERSION" in
   0.0.46) readonly CODE=46 ;;
   0.0.47) readonly CODE=47 ;;
   0.0.50) readonly CODE=50 ;;
+  0.0.53) readonly CODE=53 ;;
   *) echo 'Unrecognized official signing version' >&2; exit 64 ;;
 esac
 [[ -n "${ANDROID_HOME:-}" && -n "${RUNNER_TEMP:-}" ]] || { echo 'Android SDK or trusted runner temp is unavailable' >&2; exit 64; }

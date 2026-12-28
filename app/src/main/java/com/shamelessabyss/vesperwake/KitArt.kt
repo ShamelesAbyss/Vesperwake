@@ -23,6 +23,15 @@ internal fun RootsPanel.outfit(b:LumenQuadBatch,x:Float,y:Float,u:Float,left:Boo
     val stowed=pose.working || pose.rope || (busy && !pose.combat)
     val useArt=b.artReady && !stowed
     // Locomotion owns the grip. The accepted shot owns the tilt and string.
+    if(pose.maul && worn.hasKit(16) && !stowed && animate && !busy) {
+        kitWear(worn,pose) { l,t,w,h,c ->
+            val a=x+scale*(if(left)-l-w else l)
+            val d=y+scale*(t+pose.chest)
+            b.rect(a,d,a+w*scale,d+h*scale,c,LumenQuadBatch.FLAG_CRITICAL)
+        }
+        MaulArt.draw(b,pose,x,y,scale,left)
+        return true
+    }
     val bow=when {
         pose.archery -> pose
         pose.gait || pose.arcfall -> release
@@ -61,6 +70,7 @@ internal fun RootsPanel.outfit(b:LumenQuadBatch,x:Float,y:Float,u:Float,left:Boo
         }
     }
     val grip=when {
+        pose.maul && !worn.hasKit(16) -> 0
         pose.archery && !worn.hasKit(2) && !worn.hasKit(23) && !worn.hasKit(26) -> 0
         stowed -> pose.chest
         pose.combat || pose.alive -> pose.handY
@@ -75,7 +85,7 @@ internal fun RootsPanel.outfit(b:LumenQuadBatch,x:Float,y:Float,u:Float,left:Boo
     if(useArt) ArsenalArt.draw(b,this,x,y+(bob+grip)*scale,scale,left,wild,animate,
         if(pose==TrailPose.NORMAL || pose.alive || pose.spear || pose==TrailPose.LUNGE || pose==TrailPose.COIL) fieldRecovery else 0,pose.handX,
         // The horizontal Reed shaft sits three pixels above its pivot.
-        if(worn.hasKit(1) && (pose==TrailPose.FLECHE || pose==TrailPose.EXTEND))3 else 0)
+        if(worn.hasKit(1) && (pose==TrailPose.FLECHE || pose==TrailPose.EXTEND))3 else 0,pose.buckler)
     return holding
 }
 
@@ -166,7 +176,7 @@ internal inline fun kitBlocks(worn:Int,busy:Boolean,foundry:Boolean=false,
         return false
     }
     if(worn.hasKit(6) && !foundry){
-        val shield=if(pose.guard)7 else -17
+        val shield=if(pose.buckler)8+pose.handX else if(pose.guard)7 else -17
         block(shield,-4,12,16,ink)
         block(shield+1,-3,10,12,brass)
         block(shield+3,0,6,6,ash)

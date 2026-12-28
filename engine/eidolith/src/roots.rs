@@ -6,6 +6,7 @@ mod chandelier;
 mod hollow_sun;
 mod horizon;
 mod waybill;
+mod whalefall;
 pub const RRT1: i32 = 0x52525431;
 #[derive(Clone, Debug, Default)]
 pub struct Roots {

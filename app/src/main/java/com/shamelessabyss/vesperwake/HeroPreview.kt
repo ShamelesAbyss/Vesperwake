@@ -14,6 +14,12 @@ import android.provider.Settings
 import android.view.View
 import com.shamelessabyss.vesperwake.core.SurveyorAnimation
 
+// The compact badge already represents the weapon and empty quiver.
+// Don't paint a second full-length weapon or its ammunition across the face.
+private val carriedGear=listOf(WornSlot.HAND,WornSlot.AMMO,WornSlot.SHIELD)
+    .fold(0) { mask,slot -> slot.patterns.fold(mask) { bits,id -> bits or (1 shl (id-1)) } }
+internal fun compactPortraitMask(worn:Int)=worn and carriedGear.inv()
+
 internal class HeroPreview(context:Context,private val base:Bitmap?,private val still:Boolean=false):View(context) {
     private val paint=Paint().apply { isFilterBitmap=false }
     private val src=Rect()
@@ -76,7 +82,7 @@ internal class HeroPreview(context:Context,private val base:Bitmap?,private val 
             val full=baseFrame.width!=r.width
             baseFrame.getPixels(p,(NightPortrait.Y-24)*NightPortrait.WIDTH+NightPortrait.X-16,
                 NightPortrait.WIDTH,if(full) r.left else 0,if(full) r.top else 0,32,48)
-            NightPortrait.compose(p,worn)
+            NightPortrait.compose(p,if(compact)compactPortraitMask(worn) else worn)
             Bitmap.createBitmap(p,NightPortrait.WIDTH,NightPortrait.HEIGHT,Bitmap.Config.ARGB_8888)
         } else null
         invalidate()

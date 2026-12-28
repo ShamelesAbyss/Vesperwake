@@ -1,5 +1,23 @@
 # Magnum Opus · field journal
 
+## 28 December · Beneath the old seabed
+
+Whalefall has a place in four tested natural chambers. The lamp and the tooth use ordinary construction and mining. The paid descent on Tiny 142 reached the copper floor at 44, recovered a Lumen, refilled the hole and reopened without a second reward. A walk under the tail exposed a short search radius. Walking all ten columns now keeps the whale in view. On the desktop replay the median lit read with terrain available fell from 103 to 49 microseconds. A cold walk cost 90 instead of 82. Live edits, sluices and ore depletion still count.
+
+The hand caption now checks the actual available width. Of 3,456 test layouts, 288 kept the spoken hint and long press without a caption. The Gear return no longer announces Mine. The combined Android journey is set to check the lamp, a paid shot and a guard. The [signed Arcfall upgrade](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52316638153) passed on its second runner after an Android system dialog covered the older title.
+
+## 28 December · A hammer and an unbroken floor
+
+The [Android 15 journey](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52311305695) captured a charged Hollow Sun, 174 gold pixels in the marked tile, a jump with takeoff 84, descent 88, landing 93 and idle 14, and the paid Yew bow release on frame 75. The compact descent showed 142 turquoise pixels in the lit colony. The bow capture also showed an unwanted Mine notification and a hand label touching the rim. Those need a separate fix.
+
+Anvil follows Buckler on the next development stack. The Maul already hits hard enough to drop a wounded hunter. Its new counter spends that one contact to stop the other hunter winding up. A gap kills the wave. Tiny 142 earned the Maul in the same pit used to test the hoist. The desktop JNI test ran both directions and six negative cases. The previous atlas bytes survived the wider Maul page. Physical performance remains open.
+
+## 28 December · A shield in front of the shaft
+
+[Arcfall PR 258](https://github.com/ShamelesAbyss/Vesperwake/pull/258) carries the direct Brineglass update. Local Android checks, release lint and the ARM64 package passed. The hosted journeys are underway.
+
+Buckler adds twelve fitted Hero poses. In the first render the spear crossed the shield. The moving shield now draws over the shaft, and the toe of the spear clears the floor. The desktop JNI test earned the equipment, raised Guard on five different ticks, then followed a second bolt through the open counter and a save. A live Android check will tap Guard after loosing the Yew bow. That archer has no shield equipped. The paid spear expedition checks the buckler separately.
+
 ## Arcfall is live · [0.0.50](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.50)
 
 [Install and play](../release/v0.0.50.md) · [Source](https://github.com/ShamelesAbyss/Vesperwake/commit/edfd7451f9e249cd790f255178704ac16a7456c5) · [Signed upgrade](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52316638153) · [Android journeys](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52311305695)

@@ -146,7 +146,10 @@ def collect(archive, root, mode):
             check_arcfall(picked["files/journey/arcfall.tsv"])
             if not any(name.endswith(".tsv") and b"SUN1_VISIBLE rect=" in data for name, data in picked.items()):
                 raise ValueError("Missing lit Hollow Sun pointer")
-            for label, stage in (("nightHollowSun","hollow-sun"), ("nightBow","bow-return")):
+            if not any(name.endswith(".tsv") and b"WHL1_VISIBLE rect=" in data for name, data in picked.items()):
+                raise ValueError("Missing Whalefall cue")
+            for label, stage in (("nightHollowSun","hollow-sun"), ("nightBow","bow-return"),
+                                 ("nightWhalefall","whalefall")):
                 key = f"files/journey/{label}.json"
                 lumen = json.loads(picked[key])["renderer_backend"]["lumen"]
                 if not lumen["proven_direct_vulkan"] or lumen["dropped_critical_quads"] != 0:

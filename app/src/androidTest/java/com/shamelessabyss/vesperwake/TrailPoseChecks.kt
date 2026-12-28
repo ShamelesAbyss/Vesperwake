@@ -5,9 +5,9 @@ import com.shamelessabyss.vesperwake.core.PrismaAtlas
 import kotlin.math.roundToInt
 
 internal object TrailPoseChecks {
-    private fun page(worn:Int=0,low:Boolean=false,riding:Boolean=false,line:IntArray?=null,alive:Boolean=true)=
+    private fun page(worn:Int=0,low:Boolean=false,riding:Boolean=false,line:IntArray?=null,alive:Boolean=true,guarding:Int=0)=
         RootsPanel(0,IntArray(28).apply { this[7]=if(alive) 70 else 0 },IntArray(0),IntArray(0),
-            worn=worn,crouched=low,riding=riding,hooked=line!=null,hookX=38,hookY=6,cord=line)
+            worn=worn,crouched=low,riding=riding,hooked=line!=null,hookX=38,hookY=6,cord=line,guarding=guarding)
 
     private fun combat() {
         val wild=IntArray(28).apply { this[0]=0x574c4431 }
@@ -252,17 +252,44 @@ internal object TrailPoseChecks {
         }
     }
 
-    private fun arcfall() {
-        val poses=TrailPose.entries.filter { it.arcfall }
-        check(poses.map { it.slot }==(84..93).toList())
-        check(poses.first()==TrailPose.AIR_LAUNCH && poses.last()==TrailPose.LAND_RISE)
+    private fun jointedGear() {
+        val poses=TrailPose.entries.filter { it.arc!=null }
+        check(poses.map { it.slot }==(84..115).toList())
+        val guard=poses.filter { it.buckler }
+        val hurt=poses.filter { it.hurt }
+        check(guard.map { it.slot }==(94..99).toList())
+        check(hurt.map { it.slot }==(100..105).toList())
+        for(p in guard+hurt) {
+            check(p.combat && !p.arcfall && !p.airborne && !p.landing && !p.alive)
+            check(p.buckler==p.guard && p.hurt!=p.guard && !p.dodge && !p.spear && !p.archery)
+            check(maxOf(p.toeY,p.heelY)==44)
+            check(p.facesLeft(true,null) && !p.facesLeft(false,null))
+        }
+        check(TrailPose.GUARD_RAISE.toeY<44 && TrailPose.GUARD_BRACE.toeY==44)
+        check(TrailPose.PARRY_CONTACT.handX<TrailPose.GUARD_BRACE.handX)
+        check(TrailPose.PARRY_SWEEP.handY<TrailPose.PARRY_CONTACT.handY)
+        check(TrailPose.HURT_STAGGER.toeY<TrailPose.HURT_CATCH.toeY)
+        check(TrailPose.HURT_RECOIL.headY>TrailPose.HURT_REGAIN.headY)
+        val blows=poses.filter { it.maul }
+        check(blows.map { it.slot }==(106..115).toList())
+        check(blows.map { it.maulStep }==(0..9).toList())
+        check(TrailPose.entries.all { it.maul || it.maulStep == -1 })
+        check(TrailPose.MAUL_DRAG.headY>TrailPose.MAUL_STRIKE.headY)
+        check(TrailPose.ANVIL_TURN.handY<TrailPose.MAUL_LIFT.handY)
+        check(TrailPose.ANVIL_CRUSH.heelY<TrailPose.MAUL_STRIKE.heelY)
+        for(p in blows) {
+            check(p.combat && !p.arcfall && !p.airborne && !p.guard && !p.dodge && !p.hurt)
+            check(maxOf(p.toeY,p.heelY)==44)
+            check(p.facesLeft(true,null) && !p.facesLeft(false,null))
+            val arc=checkNotNull(p.arc)
+            val dx=27+p.handX-arc.backX
+            val dy=24+p.handY-arc.backY
+            // Six texels along a rotating haft, rounded to the nearest pixel.
+            check(dx*dx+dy*dy in 32..41)
+        }
         val kneepads=page(worn=1 shl 8)
         val b=LumenQuadBatch(8,8)
         for(p in poses) {
-            check(p.alive && !p.gait && !p.archery && !p.working && !p.spear && !p.dodge)
-            check(p.airborne==(p.slot<=90) && p.landing!=p.airborne)
-            val sole=maxOf(p.heelY,p.toeY)
-            check(if(p.landing)sole==44 else sole<44)
             val arc=checkNotNull(p.arc)
             for(left in listOf(false,true)) {
                 b.clear()
@@ -276,6 +303,18 @@ internal object TrailPoseChecks {
                     check(b.floats[i*16+1]==kneeY-2f && b.floats[i*16+3]==kneeY+3f)
                 }
             }
+        }
+    }
+
+    private fun arcfall() {
+        val poses=TrailPose.entries.filter { it.arcfall }
+        check(poses.map { it.slot }==(84..93).toList())
+        check(poses.first()==TrailPose.AIR_LAUNCH && poses.last()==TrailPose.LAND_RISE)
+        for(p in poses) {
+            check(p.alive && !p.gait && !p.archery && !p.working && !p.spear && !p.dodge)
+            check(p.airborne==(p.slot<=90) && p.landing!=p.airborne)
+            val sole=maxOf(p.heelY,p.toeY)
+            check(if(p.landing)sole==44 else sole<44)
         }
         check(TrailPose.LAND_TOUCH.toeY==44 && TrailPose.LAND_TOUCH.heelY<44)
         check(TrailPose.LAND_SINK.heelY==44 && TrailPose.LAND_SINK.headY>TrailPose.LAND_RISE.headY)
@@ -305,6 +344,7 @@ internal object TrailPoseChecks {
     }
 
     fun verify() {
+        jointedGear()
         arcfall()
         archery()
         grips()
@@ -340,7 +380,7 @@ internal object TrailPoseChecks {
         check(layer(air=true,bird=dive,t=4)==TrailPose.PLUNGE)
         check(layer(air=true,bird=dive,animate=false)==TrailPose.NORMAL)
         check(layer(air=true)==TrailPose.NORMAL)
-        check(TrailSheet.WIDTH==1476 && TrailSheet.HEIGHT==156)
+        check(TrailSheet.MAUL_X==1764 && TrailSheet.WIDTH==1956 && TrailSheet.HEIGHT==156)
         for(unit in listOf(9f,17.25f,32f,44.125f,72f)) for(row in 1..127) {
             val origin=-85.27f
             val body=origin+(row-.72f)*unit
@@ -385,14 +425,16 @@ internal object TrailPoseChecks {
             for(id in listOf(0,1,2,13,14,15,16,23,26,27,28)) {
                 val hand=if(id==0) 0 else item(id)
                 val shield=if(id in listOf(0,1,13,27)) item(6) else 0
-                val s=page(worn=full or hand or shield)
+                val s=page(worn=full or hand or shield,guarding=if(pose.buckler && shield!=0)23 else 0)
                 b.clear()
                 b.surveyor(22,16f,24f,32f,left,pose)
                 val f=b.floats
                 check(b.count==1 && b.flags[0]==(LumenQuadBatch.TEX_SURVEYOR or LumenQuadBatch.FLAG_CRITICAL))
                 check(f[0]==0f && f[1]==0f && f[2]==32f && f[3]==48f)
-                val x=326+pose.slot/6*72+pose.slot%2*36
-                val y=2+pose.slot%6/2*52
+                val cell=if(pose.slot>=94)96+pose.slot-94 else pose.slot
+                val x=326+cell/6*72+cell%2*36
+                val y=2+cell%6/2*52
+                check(x+34<=TrailSheet.MAUL_X && y+50<=TrailSheet.HEIGHT)
                 check((f[4]*TrailSheet.WIDTH).roundToInt()==(if(left)x+32 else x))
                 check((f[6]*TrailSheet.WIDTH).roundToInt()==(if(left)x else x+32))
                 check((f[5]*156).roundToInt()==y && (f[7]*156).roundToInt()==y+48)
@@ -403,6 +445,10 @@ internal object TrailPoseChecks {
                     val k=j*16
                     check(f[k]<f[k+2] && f[k+1]<f[k+3])
                     check(f[k+3]<=50f && f[k+1]>=-18f) { "$pose weapon=$id native=$foundry quad=$j bounds="+f.slice(k..k+3) }
+                    // Keep the heel of the long Reed shaft above the
+                    // planted floor, even in the deepest compression.
+                    if((pose.buckler || pose.hurt) && id==1 && b.flags[j] and 255==LumenQuadBatch.TEX_SCENE)
+                        check(f[k+3]<=46f)
                 }
             }
         }
@@ -422,7 +468,7 @@ internal object TrailPoseChecks {
         val source=IntArray(324*156) { i -> if(i%324>=216 && i/324>=104)
             BlightSheet.pixels[(i/324-104)*108+i%324-216] else 0xffad4381.toInt()+i }
         verifySheet(source)
-        println("TRAIL_POSES_PASS 48 actions, 36 stride poses, 10 jump and landing poses, 24 original frames, CRB1 bytes, mirror, two gear paths, reduced motion, peak $peak/64")
+        println("TRAIL_POSES_PASS 48 actions, 36 stride poses, 10 jump and landing poses, 12 guard and hurt poses, 10 maul poses, 24 original frames, CRB1 bytes, mirror, two gear paths, reduced motion, peak $peak/64")
     }
 
     // Invoked with both synthetic pigments and the fitted production page.
@@ -431,14 +477,22 @@ internal object TrailPoseChecks {
         for(y in 0 until 156) source.copyInto(page,y*TrailSheet.WIDTH,y*324,y*324+324)
         val rgba=TrailSheet.rgba(page)
         check(rgba.size==TrailSheet.WIDTH*156*4)
+        val maulPixels=IntArray(10)
         for(i in page.indices) {
             val x=i%TrailSheet.WIDTH
             val y=i/TrailSheet.WIDTH
             val color=page[i]
             if(x<324) check(color==source[y*324+x])
-            else if(x%36 !in 2..33 || y%52 !in 2..49 || x>=1404 && y>=104) check(color==0)
+            else if(x>=TrailSheet.MAUL_X) {
+                val col=x-TrailSheet.MAUL_X
+                val step=y/52*4+col/48
+                if(step>=10 || col%48 !in 2..45 || y%52 !in 2..49)check(color==0)
+                else if(color!=0)maulPixels[step]++
+            } else if(x%36 !in 2..33 || y%52 !in 2..49 ||
+                y>=104 && (x in 1404..1475 || x>=1692)) check(color==0)
             for(channel in 0..3) check(rgba[i*4+channel]==(color ushr (((2-channel) and 3)*8)).toByte())
         }
+        check(maulPixels.all { it>0 })
         val marks=mutableSetOf<Int>()
         for(p in TrailPose.entries.drop(1)) {
             val base=TrailSheet.top(p)*TrailSheet.WIDTH+TrailSheet.left(p)
@@ -446,7 +500,9 @@ internal object TrailPoseChecks {
             check(marks.add(pose.contentHashCode()))
             check(pose[32*(p.headY+10)+p.headX+21]==source[12*324+23])
             check(pose[32*(p.lampY+3)+p.lampX+2]==source[34*324+7])
-            if(p.arcfall) {
+            if(p.arc!=null) {
+                check(pose[p.arc.elbowY*32+p.arc.elbowX]!=0)
+                if(p.maul)check(pose[p.arc.backY*32+p.arc.backX]!=0)
                 check(pose[(24+p.handY)*32+27+p.handX]!=0)
                 check(pose[(p.toeY+1)*32+p.toe]!=0 && pose[(p.heelY+1)*32+p.heel]!=0)
                 check(pose.indexOfLast { it!=0 }/32==maxOf(p.heelY,p.toeY)+1)

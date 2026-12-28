@@ -137,6 +137,49 @@ impl VesperWorld {
         }
         Some(())
     }
+    /// A fully visible patch can prove unedited, naturally dry air.
+    /// The packed C4 plane uses zero only for natural air. Ambiguous
+    /// matter, a changed sluice, a partial view or contention falls back
+    /// to direct queries. The caller must still check every live overlay.
+    pub(crate) fn view_proves_air(&self, x: i32, y: i32, size: usize) -> bool {
+        let Some(key) = self.continental_key() else {
+            return false;
+        };
+        if self.terrain_version() < crate::worldforge::watershed::COSMO_RIVER
+            || self.aqueduct_sluice_open()
+        {
+            return false;
+        }
+        let Ok(guard) = self.river_view.0.try_lock() else {
+            return false;
+        };
+        let identity = (key, self.terrain_version(), self.world_session_id, false);
+        let Some(view) = guard.as_ref().filter(|v| v.identity == identity) else {
+            return false;
+        };
+        let Some((left, top)) = view.fringe.origin else {
+            return false;
+        };
+        let col = i64::from(x) - i64::from(left);
+        let row = i64::from(y) - i64::from(top);
+        let w = view.cache.width;
+        let h = view.cache.height;
+        if col < 0
+            || row < 0
+            || size > w
+            || size > h
+            || col as usize > w - size
+            || row as usize > h - size
+        {
+            return false;
+        }
+        let cells = view.cache.cells();
+        (0..size).all(|dy| {
+            let i = (row as usize + dy) * w + col as usize;
+            cells[i..i + size].iter().all(|&b| b == 0)
+        })
+    }
+
     /// Read just the overlapping natural tiles for a four-column RRT1
     /// detail page. Never shift the viewport, prepare its fringe, or wait
     /// for a render reader. Missing cells use the ordinary terrain query.
