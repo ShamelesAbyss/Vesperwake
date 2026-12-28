@@ -22,7 +22,8 @@ data class DrawnPrisma(val tick:Long,val x:Double,val y:Double,val moss:Int,val 
     val grounded:Boolean,val terrainSlots:Int,val terrainAndLightBytes:Long,val terrainEpoch:Long,val miningProgress:Float,
     val mineMode:Boolean,val contextual:Boolean,val profile:Int=-1,val nativeSeed:Long=0,
     val wildlife:IntArray?=null,val geology:ByteArray?=null,val fieldLeft:Int=0,val fieldTop:Int=0,val fieldWidth:Int=0,val reflected:ByteArray?=null, val heroSlot:Int=-2,
-    val chandelierStage:Int=-1,val solarStage:Int=-1,val weaponDrawn:Boolean=false,val fossilStage:Int=-1,val washStage:Int=-1)
+    val chandelierStage:Int=-1,val solarStage:Int=-1,val weaponDrawn:Boolean=false,val fossilStage:Int=-1,val washStage:Int=-1,
+    val velvetDrawn:Boolean=false)
 
 private data class TrailSurveyView(
     val pins:List<Trailmark>,val focused:Int?,val route:TrailRoute?,val bearing:TrailmarkBearing?=null, val arrival:Trailmark?=null,
@@ -3802,11 +3803,12 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             rt.waterRoad(sid,Nightjar.PAGE,0,RootsPanel.QUERY,rootsScratch)==0)
             Nightjar.read(rootsScratch) else null
         val cave=sites!=null && rt.waterRoad(sid,Chandelier.PAGE,0,RootsPanel.QUERY,rootsScratch)==0
-        // Both projections must come from this publication. A mined tooth
+        // All three readings come from this publication. A mined tooth
         // invalidates the forge without a second world query or draw cache.
         val chandelier=if(cave) Chandelier.read(rootsScratch) else null
         val comb=if(cave) Cindercomb.read(rootsScratch) else null
-        val next=WaterRoad(roadBuffer.copyOf(),sid,wild?.copyOf(),panel,sites,ember,marks,house,bird,chandelier,comb)
+        val velvet=if(cave) Velvetdeep.read(rootsScratch) else null
+        val next=WaterRoad(roadBuffer.copyOf(),sid,wild?.copyOf(),panel,sites,ember,marks,house,bird,chandelier,comb,velvet)
         world?.let { g -> nightSounds.observe(sid,g.clockTicks,g.x,g.y,previous?.wild,next.wild,bird,previous?.nightjar) }?.let { voice ->
             post { if(active && !menuGate.open && nativeWorldSessionId==sid && hasWindowFocus() && viewportPlaying) {
                 if(isNativeAudioActive()) onNativeSound(voice.nativeId,voice.priority,voice.gain,voice.dx,voice.dy)
@@ -5975,6 +5977,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         var armedWisp=false
         var buildAction=""
         var chandelierStage=-1
+        var velvetDrawn=false
         var shownCommit:BuildCommitNotice?=null
         var heroSlot=-2
         var chainDrawn=false
@@ -6015,6 +6018,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             if(p.x!=p.x0) playerFacesLeft=p.x<p.x0
 
             var wingLight=false
+            var treeStart=0
+            var treeEnd=0
             // BG layer: moon, stars, parallax skyline, strata cave backing
             if((qaPassMask and 4)!=0) {
                 val road=p.road
@@ -6072,7 +6077,9 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 } else aion.architecture(-1,0,0)
                 p.road?.horizon(vkBgBatch,mx,my,cx,cy,u,if(canAnimateField && !weatherMotionReduced)p.clockTicks else 0L,skyDrawn=true)
                 p.road?.verge(vkBgBatch,skyTransit,mx,my,cx,cy,u,p.left,p.top,cols,rows,terrainCells,p.seed,if(canAnimateField && !weatherMotionReduced)p.clockTicks else 0L,detail?.mist ?: 2)
+                treeStart=vkBgBatch.count
                 wingLight=p.road?.scenery?.canopy(vkBgBatch,mx,my,cx,cy,u,if(canAnimateField && !weatherMotionReduced)p.clockTicks else 0L)==true
+                treeEnd=vkBgBatch.count
                 if(atSurface) {
                     val issued=vkBgBatch.attempted
                     val emitted=vkBgBatch.count
@@ -6326,6 +6333,9 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     vkFgBatch.rect(x-u*0.04f,y-u*0.8f,x+u*0.04f,y,0xffcbb8e6.toInt())
                     vkFgBatch.rect(x,y-u*0.8f,x+u*0.38f,y-u*0.48f,if(p.route?.mark==pin) 0xffffd880.toInt() else 0xff9ecae1.toInt())
                 }
+                if(sceneMatchesRaster && vkFgBatch.canFitScene(VelvetdeepArt.LIMIT+1))
+                    velvetDrawn=p.road?.velvet?.paint(vkFgBatch,vkBgBatch,treeStart,treeEnd,
+                        mx,my,cx,cy,u,canAnimateField && !weatherMotionReduced)==true
                 // Release only the linked moths from the accepted tree stream.
                 if(wingLight && sceneMatchesRaster)vkFgBatch.rect(0f,0f,0f,0f,0,9)
                 // Draw lit caps after the fog and before the Hero. Dark
@@ -6970,7 +6980,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     p.rasterEpoch,p.progress,p.guideMode==Tile.AIR,armedCamp!=null || stepLease.isEngaged(),p.road?.wild?.get(27) ?: -1,p.seed,p.road?.wild?.copyOf(),proofRock,p.left,p.top,p.area.cols,proofLight,heroSlot,chandelierStage,
                     if(p.road?.chandelier?.sun==true)chandelierStage else -1,fieldArmed,
                     if(p.road?.chandelier?.fossil==true)chandelierStage else -1,
-                    if(p.road?.chandelier?.pan==true)chandelierStage else -1))
+                    if(p.road?.chandelier?.pan==true)chandelierStage else -1,velvetDrawn))
                 p.bell?.let { trial ->
                     trial.site?.takeIf { trial.state in BELL_VISIBLE }?.let { site ->
                         val bx=mx+(site.x+.5-cx).toFloat()*u

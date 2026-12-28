@@ -1,5 +1,10 @@
 # Changelog
 
+## In development · [Velvetdeep 0.0.84](release/v0.0.84.md)
+
+- A lit old crown can shelter a six-step natural cave floor. Stand under it for faster spell recovery or prune for moss and light.
+- Animated gills, a location-specific journal hint and the original moth flight share the same cave. The existing atlas and save format remain in use.
+
 ## In development · [Stormglass 0.0.83](release/v0.0.83.md)
 
 - Shoot the flooded bed to interrupt one winding hunter. The light follows actual wet cells and the arrow is spent.

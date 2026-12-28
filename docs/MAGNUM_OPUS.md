@@ -1,5 +1,11 @@
 # Magnum Opus · field journal
 
+## 28 December · A shelter you can spend
+
+[Velvetdeep](../release/v0.0.84.md) started with a problem in the [Whalefall room](horizon/velvetdeep.png). The old lamp linked two crowns, and the new growth would hide the moth between them. The tree now yields its space only after the new art fits and the relay passes in front. Both atlas modes matched the old moth cuts through 240 phases in both directions. The bright spores follow actual focus recovery. Breaking contact halfway across the charge on a clock wrap delayed the fourth cast by exactly ten ticks.
+
+The [Heelstrike merge](https://github.com/ShamelesAbyss/Vesperwake/pull/264) cleared 40 checks and [production signing](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52386148811). The [direct upgrade](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52387348154) is the next gate. Local Stormglass passed 814 engine tests, 15 extended cases and 22 bridge tests. Velvetdeep has a new Android drawing assertion in the original Lacewing slot.
+
 ## 28 December · Shooting short
 
 [Stormglass](../release/v0.0.83.md) makes the floor a useful target. The first test cut the bank at (104, 6) and fired from both sides. The heron had 40 health when it lost its warning. A shot through the body left 14 instead. The [study](horizon/stormglass.png) caught two detached tines on the surface. Both now meet the stem. The guide check also caught a repeated pose, which prompted a new low release in the [twelve-page manual](horizon/stormglass-manual.png).

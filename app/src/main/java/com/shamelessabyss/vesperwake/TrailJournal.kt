@@ -192,6 +192,9 @@ internal class TrailJournal private constructor(
             val cost=pick.ingredients.joinToString("   ·   ") { "${it.tile.name.lowercase()} ${it.held}/${it.required}" }
             add(Note("Mossbound pick","$cost\nIt cuts stone faster. Reserve three stone first if the Chime is still silent.",MOSSBOUND_BADGE,listOf(Link.Recipe(pick.plan))))
         }
+        road.velvet?.let { bower ->
+            add(Note("Velvetdeep   ·   A breathing roof",bower.hint,mossIcon,listOf(Link.Work(1))))
+        }
         road.comb?.let { forge ->
             val side=if(forge.side==1)"west" else "east"
             val hint=when(forge.stage) {

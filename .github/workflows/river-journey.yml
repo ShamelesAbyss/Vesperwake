@@ -54,6 +54,8 @@ jobs:
           gzip -dc app/src/main/assets/prisma/lanternfen.rgba.gz > "$RUNNER_TEMP/grove.rgba"
           g++ -std=c++17 -O2 -Wall -Wextra -Werror -pedantic -Iapp/src/main/cpp tests/eidolith_sporelight.cpp -o "$RUNNER_TEMP/sporelight"
           "$RUNNER_TEMP/sporelight" "$RUNNER_TEMP/grove.rgba"
+          g++ -std=c++17 -O2 -Wall -Wextra -Werror -pedantic -Iapp/src/main/cpp tests/eidolith_velvetdeep.cpp -o "$RUNNER_TEMP/velvetdeep"
+          "$RUNNER_TEMP/velvetdeep"
           g++ -std=c++17 -O2 -Wall -Wextra -Werror -pedantic -Iapp/src/main/cpp tests/eidolith_kilnwing.cpp -o "$RUNNER_TEMP/kilnwing"
           "$RUNNER_TEMP/kilnwing"
           g++ -std=c++17 -O2 -Wall -Wextra -Werror -pedantic -Iapp/src/main/cpp tests/eidolith_cloudbreak.cpp -o "$RUNNER_TEMP/cloudbreak"

@@ -1078,7 +1078,8 @@ impl VesperWorld {
                 s.clear_stormglass();
             }
             if s.focus < 120 {
-                let charge = 1 + u8::from(on_trail && self.starwell_active());
+                // A live Starwell takes precedence. The two shelters never stack.
+                let charge = 1 + u8::from(on_trail && (self.starwell_active() || self.velvetdeep_active()));
                 s.focus = (s.focus + charge).min(120);
             }
             s.hit_grace = s.hit_grace.saturating_sub(1);

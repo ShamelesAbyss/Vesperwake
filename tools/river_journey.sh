@@ -198,6 +198,7 @@ if [[ $mode == bells ]]; then
   fi
   step fossil nightWhalefall 'WHL1_DRAW_PASS seed=142 skull=-10,44 lamp=-8,43 stage=2 siblings=unchanged'
   grep -Fq 'SPORELIGHT_JNI_PASS seed=142 bellcap=-19,44 lamp=-18,43 moss=2 lumen=1 chop=8 replay=0 restore=1' fossil.log
+  grep -Fq 'VELVETDEEP_JNI_PASS seed=142 host=-19,44 lamps=-18,-20 span=6 sides=2 focus=20,30,40 jump=1 prune=1 regrow=1 cold=3 restore=1' fossil.log
   grep -Fq 'TALLOW_DRAW_PASS seed=142 floor=44' fossil.log
   grep -Fq 'LOWSTEP_DRAW_PASS seed=142 floor=44' fossil.log
   grep -Fq 'LOWSTEP_JNI_PASS seed=142 floor=44 crouch=2 spans=2 drop=40,42,44 held=1 timber=8 stale=0 cold=1' fossil.log
@@ -212,6 +213,7 @@ if [[ $mode == bells ]]; then
   grep -Fq 'WELLRISE_JNI_PASS seed=38 lamp=-132,-3 ticks=50 rims=-134,-132 free=0 lumen=1,0 flint=3 cold=1' pan.log
   grep -Fq 'SILTBELL_JNI_PASS seed=38 bank=-131,1' pan.log
   step winged nightLacewing 'LACEWING_DRAW_PASS seed=142 hosts=-22,-19 lamp=-18,43 siblings=unchanged'
+  grep -Fq 'VELVETDEEP_DRAW_PASS seed=142 host=-19,44 lamp=-18,43' winged.log
   grep -Fq 'SHEARLIGHT_HARVEST_PASS seed=142 receiver=-22,44 moss=1,3 lumen=0,1 axe=24,23' winged.log
   step undertow nightUndertow 'UNDERTOW_DRAW_PASS seed=38 floor=5'
   grep -Eq 'UNDERTOW_DRAW_PASS seed=38 floor=5 jump=[123] rise=(26[6-9]|27[01]) fall=27[2-7] settled=1 siblings=unchanged' undertow.log

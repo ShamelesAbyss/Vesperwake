@@ -48,11 +48,13 @@ internal class AfterBells(private val test:Instrumentation,private val bow:Boole
             }
             whale -> {
                 val fossil=WhalefallJourney.verify(test){earned=it}
-                fossil+"\n"+SporelightJourney.verify(test,earned) { bytes ->
+                val spore=SporelightJourney.verify(test,earned) { bytes ->
                     check(branch.createNewFile())
                     branch.outputStream().use { it.write(bytes);it.fd.sync() }
                     check(bytes.contentEquals(branch.readBytes()))
                 }
+                val bower=VelvetdeepJourney.verify(test,branch.readBytes())
+                fossil+"\n"+spore+"\n"+bower
             }
             bow -> PivotJourney.verify(test)+"\n"+FletchingJourney.verify(test){earned=it}
             else -> HollowSunJourney.verify(test){earned=it}

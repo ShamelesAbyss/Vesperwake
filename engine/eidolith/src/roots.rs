@@ -158,7 +158,11 @@ impl VesperWorld {
             123 => return self.vault_record(),
             124 => return self.waybill(),
             125 => return self.nightjar_frame(),
-            126 => return self.chandelier_frame(),
+            126 => {
+                let mut cave = self.chandelier_frame();
+                self.velvetdeep_frame(&mut cave);
+                return cave;
+            }
             127 => return self.ford_frame(),
             99 => return self.cord_page(),
             100 => return self.blight_page(),

@@ -108,6 +108,25 @@ template<class Q> unsigned drawTree(const Q& q,Q* dst,unsigned room,float width,
         Q cut{l,t,l+w*u,t+h*u,a,b,c,d,r,g,blue,alpha,r,g,blue,alpha,art>=0?4u:0u};
         dst[n++]=combined ? foundry::scene(cut) : cut;
     };
+    // A complete foreground Velvetdeep cap replaces this lit trunk only.
+    // Its relay still follows the same flight and late-light budget.
+    const auto moth=[&](){
+        const unsigned treeCuts=n;
+        const bool defer=light && light->count<=light->limit-light->cuts;
+        if(defer) {
+            dst=light->parts+light->count;
+            n=0;
+        }
+        sporelight::lacewing(part,host&3,host&sporelight::west?-1.f:1.f,unsigned(q.y1));
+        if(defer) {
+            light->count+=n;
+            n=treeCuts;
+        }
+    };
+    if(q.tg==1.f && (host&sporelight::lit)!=0) {
+        if(host&sporelight::relay)moth();
+        return n;
+    }
     constexpr unsigned bark=0xff5a3040, shade=0xff29182c, rim=0xffedac65;
     constexpr unsigned foliage[]={0,0xffaf98ee,0xff95e6e8,0xffc8dd90,0xffefbf95,0xffc1a6eb,
         0xff7aeac2,0xff518dc8,0xff51b796,0xffe57889,0xffee974f,0xffbce6fa,0xffc5d971,
@@ -160,19 +179,7 @@ template<class Q> unsigned drawTree(const Q& q,Q* dst,unsigned room,float width,
     if(host) {
         sporelight::paint(part,host,stage,sp,key,tree.cut,tree.spread,grain,color.sun,
                           girth,rise,run,left,wind,unsigned(q.y1),q.u1<=2);
-        if(host&sporelight::relay) {
-            const unsigned treeCuts=n;
-            const bool defer=light && light->count<=light->limit-light->cuts;
-            if(defer) {
-                dst=light->parts+light->count;
-                n=0;
-            }
-            sporelight::lacewing(part,host&3,host&sporelight::west?-1.f:1.f,unsigned(q.y1));
-            if(defer) {
-                light->count+=n;
-                return treeCuts;
-            }
-        }
+        if(host&sporelight::relay)moth();
         return n;
     }
     const float tilt=std::abs(run);
