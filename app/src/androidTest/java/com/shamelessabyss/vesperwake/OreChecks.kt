@@ -105,6 +105,22 @@ internal object OreChecks {
         check(hit(intArrayOf(2,0,0,7),intArrayOf(2,0,0,8))?.spoken?.contains("8 Iron")==true)
         check(hit(knife,knife)==null && hit(knife,intArrayOf(0,3,0,1))==null)
         check(hit(knife,intArrayOf(1,3,0,0))==null && hit(knife,intArrayOf(0,3,0,0),gain=0)==null)
+        val copperPick=intArrayOf(2,0,0,1)
+        val twin=intArrayOf(2,0,0,3)
+        for(fast in listOf(false,true))for(assisted in listOf(false,true)) {
+            val pair=checkNotNull(hit(copperPick,twin,fast=fast,assisted=assisted))
+            check(pair.ore==MinedOre.IRON && pair.amount==2 && pair.guide==null)
+            check(pair.visual=="Iron +2 · Stone +1 / 3 iron held" && pair.spoken.contains("two iron"))
+            val now=(if(fast)6L else 14L)/(if(assisted)2 else 1)
+            check(pair.pairedAge(now,7,11)==0 && pair.pairedAge(now+29,7,11)==29)
+            check(pair.pairedAge(now+30,7,11)== -1 && pair.pairedAge(now-1,7,11)== -1)
+            check(pair.pairedAge(now,8,11)== -1 && pair.pairedAge(now,7,12)== -1)
+        }
+        check(hit(copperPick,twin,gain=0)==null && hit(copperPick,twin,mossGain=1)==null)
+        check(hit(copperPick,intArrayOf(2,1,0,3))==null)
+        check(hit(copperPick,intArrayOf(2,0,0,4))==null)
+        check(hit(intArrayOf(1,0,0,1),intArrayOf(1,0,0,3))==null)
+        check(hit(intArrayOf(2,0,0,8190),intArrayOf(2,0,0,8192))?.amount==2)
         val weak=MineResult.INSUFFICIENT_TOOL
         val unknown=checkNotNull(hit(knife,IntArray(4),weak,stone=0))
         check(unknown.ore==null && unknown.guide==SeamGuide(MineralTool.KNIFE,0,0,false))

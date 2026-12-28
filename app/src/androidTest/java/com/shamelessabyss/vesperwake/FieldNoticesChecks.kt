@@ -24,6 +24,23 @@ internal object FieldNoticesChecks {
         check(FieldNotices.worldId(header.copyOf().also { it[33]=0 })==null)
         check(FieldNotices.worldId(null)==null)
 
+        val paired=FieldNoticesLog()
+        paired.bind(world,541,23,1,null)
+        fun record(tick:Long,earth:Int,stone:Int,note:SeamNote?=null)=
+            paired.read(tick,tick*100,70,earth,0,0,stone,0,0,false,note)
+        val wash=SeamNote("","",MineResult.MINED,1,2,2,1,1,MinedOre.FLINT,amount=2)
+        val ironPair=SeamNote("","",MineResult.MINED,3,4,3,1,1,MinedOre.IRON,amount=2)
+        record(1,0,0)
+        record(2,1,0,wash)
+        check(paired.visible?.text=="+2 Flint")
+        record(3,1,1,ironPair)
+        check(paired.visible?.text=="+2 Iron")
+        record(4,1,1,ironPair)
+        record(5,1,2,SeamNote("","",MineResult.MINED,3,4,5,1,1,MinedOre.IRON))
+        check(paired.history()==listOf("+3 Iron","+2 Stone","+2 Flint","+1 Earth"))
+        val coldPairs=FieldNoticesLog()
+        coldPairs.bind(world,541,24,5,paired.encode())
+        check(coldPairs.history()==paired.history() && coldPairs.visible==null)
         val n=FieldNoticesLog()
         n.bind(world,541,23,1,null)
         fun tick(t:Long,count:Int=0,coins:Long=0,hp:Int=70,quiet:Boolean=false,at:Long=t*100,

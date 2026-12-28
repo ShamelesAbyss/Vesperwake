@@ -1,5 +1,11 @@
 # Magnum Opus · field journal
 
+## 28 December · A second note
+
+[Knell](../release/v0.0.97.md) follows two real mining receipts. The old journal expected one mineral and a stone host. Twin flint comes out of earth, and the two-lamp iron seam pays two. Both now carry the measured amount, with a [short paired flight](horizon/knell.png) at the cut. No change to the award or save.
+
+Paid desktop JNI routes passed at (220, 52) on Tiny 142 and (−131, 1) on Tiny 38. The journal and inventory agreed after cold reopen. Both replacement attempts produced no bonus. Three hundred host draw cases covered age, reserve and bounds.
+
 ## 28 December · A spark along the edge
 
 [Crowncut](../release/v0.0.96.md) uses the Wire sword earned from timber and Whalefall copper. A rising cut through a live bolt banks up to one spell in the existing focus pool. The six [blade poses and two return frames](horizon/crowncut.png) use the accepted attack and parry direction. No input delay, second hit or extra recovery timer.

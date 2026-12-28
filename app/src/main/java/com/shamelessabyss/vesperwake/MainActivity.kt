@@ -6650,6 +6650,14 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     ?: cosmeticTier.rainStreaks(weatherMotionReduced)
                 Lanternfen.rain(vkFgBatch,p.rainWindow,p.index,rainStreaks,width,height,scale,
                     p.clockTicks,cx,cy,u,p.left,p.top,detail?.rainInk ?: 2)
+                // The real mining receipt owns both halves of the fall.
+                if(canAnimateField && !weatherMotionReduced && sceneMatchesRaster && atPlayerCamera()) {
+                    val reward=p.seamNote
+                    val age=reward?.pairedAge(p.clockTicks,controlsGeneration,buildModeRevision) ?: -1
+                    if(reward!=null && age>=0)KnellArt.draw(vkFgBatch,
+                        mx+(reward.x+.5-cx).toFloat()*u,my+(reward.y+.5-cy).toFloat()*u,
+                        u,age,reward.ore==MinedOre.IRON)
+                }
                 // Mining chips
                 if(canAnimateField && atPlayerCamera()) p.miningChips?.let { burst ->
                     val age=burst.ageAt(p.clockTicks,controlsGeneration,buildModeRevision)

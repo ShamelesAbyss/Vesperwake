@@ -514,6 +514,7 @@ internal object NightEquipmentChecks {
         VelvetdeepChecks.verify()
         EchohoverChecks.verify()
         BelfryChecks.verify()
+        KnellArtChecks.verify()
         ChorusglassChecks.verify()
         WindrunnerChecks.verify()
         KestrelChecks.verify()

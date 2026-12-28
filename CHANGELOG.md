@@ -1,5 +1,10 @@
 # Changelog
 
+## In development · [Knell 0.0.97](release/v0.0.97.md)
+
+- Count both pieces from Chorusglass and Siltbell in field notices, including earth from a river wash.
+- Show paired mineral fragments at the break when motion and render space allow.
+
 ## In development · [Crowncut 0.0.96](release/v0.0.96.md)
 
 - Catch a bolt with a rising Wire sword stroke to recover up to 40 focus. The second Wire page in the Kit shows the angle and timing.
