@@ -1,5 +1,10 @@
 # Changelog
 
+## In development · [Undertow 0.0.82](release/v0.0.82.md)
+
+- Swim through a flooded shaft with six rising and six diving poses. The Hero stows weapons during the stroke and returns to the shallow-water poses at the surface.
+- Extend the Vulkan backlight and keep the original Hero artwork byte-identical.
+
 ## In development · [Cindercomb 0.0.81](release/v0.0.81.md)
 
 - Carve a lantern forge under the miner’s bells. A properly supported pocket doubles iron-arrow output while the Hero works beside it.

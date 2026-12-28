@@ -395,7 +395,28 @@ internal enum class TrailPose(
     SNARE_1(262, 5, 4,3,  5,24,44,44, 1,32, ArcCut(14,36,26,36, 1, 3,26,14,24,18,28)),
     SNARE_2(263, 2, 6,5,  5,24,44,44, 0,31, ArcCut(12,39,26,37,-1, 4,31,11,21,16,27)),
     SNARE_3(264,-4, 3,2,  5,24,44,44, 1,35, ArcCut( 7,37,22,36,-4, 1,31,17,17,13,27)),
-    SNARE_4(265,-1,-1,0,  5,24,44,44, 1,33, ArcCut( 9,35,21,35,-2,-2,28,24,19,16,28));
+    SNARE_4(265,-1,-1,0,  5,24,44,44, 1,33, ArcCut( 9,35,21,35,-2,-2,28,24,19,16,28)),
+
+    // The recovery crosses the collar as the kicking leg gathers.
+    // Only the deep-water sample frees the hand and floats the pack.
+    SWIM_0 (266, 0, 1, 1,  5,19,36,40, 1,21, ArcCut(14,33,23,31, -1, -4,25,15,22)),
+    SWIM_1 (267,-2, 0, 0,  4,15,37,39, 1,23, ArcCut(13,32,24,31,  1,-11,20,16,26)),
+    SWIM_2 (268,-3,-1,-1,  6,19,41,40, 1,26, ArcCut(12,34,23,32,  0,-20,13,20,25)),
+    SWIM_3 (269,-3,-2,-1, 11,22,43,42, 2,29, ArcCut(13,34,19,34,  1,-17,15,21,26)),
+    SWIM_4 (270,-1,-1, 0, 14,19,41,43, 2,28, ArcCut(13,34,20,35,  1, -3,23,19,25)),
+    SWIM_5 (271, 1, 1, 1, 10,21,37,42, 1,25, ArcCut(16,32,21,34, -2,  7,27,16,22)),
+
+    // The sash streams up over the shoulder on the dive. Knees fold
+    // forward before the extended rear foot drives away from the surface.
+    SWIM_6 (272, 2, 4, 2,  7,17,38,41, 1,18, ArcCut(15,35,24,33,  0,  2,28,11,21)),
+    SWIM_7 (273, 4, 7, 4,  4,15,33,40, 1,14, ArcCut(12,36,22,34,  1,  8,28, 8,25)),
+    SWIM_8 (274, 5, 9, 5,  3,12,29,40, 2,12, ArcCut(11,35,19,37,  1, 15,33, 7,24)),
+    SWIM_9 (275, 4, 8, 4,  5,13,33,42, 3,11, ArcCut(11,36,20,37, -3, 14,32, 6,26)),
+    SWIM_10(276, 2, 5, 3,  9,16,39,43, 3,13, ArcCut(14,35,22,36, -2, 11,31, 8,23)),
+    SWIM_11(277, 1, 3, 2, 11,20,40,42, 2,16, ArcCut(16,33,24,34,  0,  6,28,10,22));
+
+    val swimming get()=slot in 266..277
+    val swimStep get()=if(swimming)slot-266 else -1
 
     val snare get()=slot in 261..265
     val snareStep get()=if(snare)slot-261 else -1
@@ -434,8 +455,8 @@ internal enum class TrailPose(
     val maulStep get()=if(maul)slot-106 else -1
     val spell get()=slot in 116..127
     val spellStep get()=if(spell)slot-116 else -1
-    val wading get()=slot in 128..139
-    val wadeStep get()=if(wading)slot-128 else -1
+    val wading get()=slot in 128..139 || swimming
+    val wadeStep get()=if(slot in 128..139)slot-128 else -1
     val shorthaft get()=slot in 140..145
     val shortStep get()=if(shorthaft)slot-140 else -1
     val silk get()=slot in 158..165
@@ -451,7 +472,7 @@ internal enum class TrailPose(
     val recurve get()=slot in 208..215
     val recurveStep get()=if(recurve)slot-208 else -1
     val landing get()=slot in 91..93
-    val airborne get()=slot in 42..47 || slot in 84..90 || this==WATER_RISE || this==WATER_FALL || lineStep in 0..9
+    val airborne get()=swimming || slot in 42..47 || slot in 84..90 || this==WATER_RISE || this==WATER_FALL || lineStep in 0..9
     // Oppose the near knee with a backswing. The two suspension frames
     // raise both soles without changing the simulated floor or collider.
     val suspension get()=this==RUN_5 || this==RUN_11
@@ -587,13 +608,14 @@ internal object TrailSheet {
     const val MAUL_X=PrismaAtlas.SURVEYOR_WIDTH+1440
     const val WIDTH=MAUL_X+192
     // Append one row without moving a single existing texel.
-    const val HEIGHT=PrismaAtlas.SURVEYOR_HEIGHT+208
+    const val HEIGHT=PrismaAtlas.SURVEYOR_HEIGHT+260
     const val U=1f/WIDTH
     const val V=1f/HEIGHT
     // Arcfall ends with two empty cells. Start the next pair of columns
     // on a fresh row so that every old row prefix stays byte identical.
     private fun cell(pose:TrailPose)=if(pose.slot<94)pose.slot else pose.slot+2
     fun left(pose:TrailPose)=when {
+        pose.swimming -> 2+pose.swimStep*36
         pose.snare -> 1406+pose.snareStep*36
         pose.highstep -> 1118+pose.highStep*36
         pose.slip -> 722+pose.slipStep*36
@@ -615,6 +637,7 @@ internal object TrailSheet {
         else -> PrismaAtlas.SURVEYOR_WIDTH+2+(cell(pose)/6)*72+(pose.slot%2)*36
     }
     fun top(pose:TrailPose)=2+when {
+        pose.swimming -> 364
         pose.lastwick || pose.shear || pose.slip || pose.highstep || pose.snare -> 312
         pose.slot in 216..219 -> 104
         pose==TrailPose.TALLOW_4 -> 156
@@ -707,6 +730,55 @@ internal object TrailSheet {
                 fun sleeve(ax:Int,ay:Int,bx:Int,by:Int) {
                     if(kotlin.math.abs(bx-ax)>=kotlin.math.abs(by-ay))stroke(ax,ay,bx,by,lining)
                     else limb(ax,ay,bx,by,"#hccl#")
+                }
+                if(p.swimming) {
+                    val dive=p.swimStep>=6
+                    val armX=27+p.handX
+                    val armY=24+p.handY
+                    // A shank travels almost horizontally in the tuck.
+                    // Turn the brush across the leg and point the boot.
+                    fun paddle(kx:Int,ky:Int,foot:Int,sole:Int,near:Boolean) {
+                        val folded=kotlin.math.abs(foot-kx)>kotlin.math.abs(sole-ky)
+                        if(folded)stroke(kx,ky,foot,sole-1,foldedShin)
+                        else limb(kx,ky,foot,sole-1,if(near)"#ddbbd#" else "#ddbd#")
+                        stamp(foot-3,sole-4,if(folded)flipper else kick)
+                        stamp(kx-3,ky-2,if(near)leadKnee else rearKnee)
+                    }
+                    limb(13,28+y,arc.rearX,arc.rearY,"#hhchh#")
+                    paddle(arc.rearX,arc.rearY,p.heel,p.heelY,false)
+                    // Swing the lantern wide of the breastplate. Its arm
+                    // lifts first on the dive, then settles as we surface.
+                    val lampArm=if(dive)p.lampY+4 else p.lampY-1
+                    sleeve(12,20+y,8,lampArm)
+                    sleeve(8,lampArm,p.lampX+3,p.lampY-1)
+                    val hip=if(dive)21 else 24
+                    stamp(if(dive)2 else 4,hip+y,if(dive)buoyant else wetHem)
+                    stamp(6,23+y,skirt)
+                    limb(16+p.headX,15+p.headY,16,19+y,"#dhccld#")
+                    patch(8,17,17,7,8,17+y)
+                    patch(10,24,14,4,10,24+y)
+                    limb(19,28+y,arc.leadX,arc.leadY,"#hhcccl#")
+                    paddle(arc.leadX,arc.leadY,p.toe,p.toeY,true)
+                    // The end of the scarf folds over before changing
+                    // direction. Keep the loose seam behind the helmet.
+                    val fold=(arc.scarfY+18+y)/2+if(dive)-1 else 1
+                    sleeve(12,18+y,8,fold)
+                    sleeve(8,fold,4,arc.scarfY)
+                    stamp(0,arc.scarfY-2,if(dive)streamer else stepTwist)
+                    sleeve(19,21+y,arc.elbowX,arc.elbowY)
+                    sleeve(arc.elbowX,arc.elbowY,armX,armY)
+                    stamp(arc.elbowX-3,arc.elbowY-2,stepCuff)
+                    stamp(armX-3,armY-2,when(p.swimStep) {
+                        1,2,3 -> scoop
+                        7,8,9 -> plunge
+                        4,6 -> slideFingers
+                        else -> gauntlet
+                    })
+                    patch(8,3,18,14,8+p.headX,3+p.headY)
+                    patch(8,17,4,3,8+p.headX,17+p.headY)
+                    stamp(p.lampX,p.lampY-3,wrist)
+                    patch(3,29,6,9,p.lampX,p.lampY)
+                    return
                 }
                 if(p.lastwick) {
                     val i=p.lastStep
@@ -1249,6 +1321,56 @@ internal object TrailSheet {
         arrayOf("...###.",".##grr#","#wgggm#",".#rggm#","..#rr#.","...##..",".......")
     )
     private val litPane=arrayOf(".mssm.",".mswm.",".mssm.")
+    // Water pulls the toe into line with the calf, then the sole
+    // turns broadside to drive the next stroke.
+    private val kick=arrayOf(
+        ".#ddbd#.",
+        ".#bggb#.",
+        ".#dbbbd#",
+        ".#rgggb#",
+        "..#rdgg#",
+        "...#####"
+    )
+    private val flipper=arrayOf(
+        ".###....",
+        "#bdg##..",
+        "#dbggb#.",
+        "#rbbbbd#",
+        ".#grgg#.",
+        "..####.."
+    )
+    private val buoyant=arrayOf(
+        "####..........",
+        "#llc#...###...",
+        ".#lcc###lcl##.",
+        ".#hcclllllccl#",
+        "#hlhcccccccch#",
+        "###hhhccchhh#.",
+        "...#########.."
+    )
+    private val streamer=arrayOf(
+        "..#lg###",
+        ".#cc#ll#",
+        "#lcchc#.",
+        ".#lcch#.",
+        "..#clch#",
+        "...##hc#",
+        ".....###"
+    )
+    private val scoop=arrayOf(
+        "..gw#g.",
+        ".#gggw#",
+        ".#rggg#",
+        "#msrg#.",
+        ".#mm#.."
+    )
+    private val plunge=arrayOf(
+        ".#mm#..",
+        "#msgr#.",
+        "#rgggg#",
+        ".#grgw#",
+        "..gw#g."
+    )
     private val foldedShin=arrayOf("#","d","b","d","#")
     private val slackPalm=arrayOf(
         ".......",

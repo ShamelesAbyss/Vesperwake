@@ -85,7 +85,7 @@ struct Fixture {
             base.u0=float(x)/width; base.u1=float(x+24)/width;
             base.flags=2;
             base.y1=base.y0+12;
-            for (unsigned height : {312u,364u}) {
+            for (unsigned height : {312u,364u,416u}) {
                 base.v0=float(y)/height; base.v1=float(y+22)/height;
                 if (!water::backlight(mark,base,clock,width,height))
                     throw std::runtime_error("missing CRB1 backlight");

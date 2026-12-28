@@ -6440,6 +6440,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     pose.tidehand -> ((kit?.tide?.get(27) ?: 0) ushr 12 and 7)<2
                     pose.recurve && kit!=null -> Recurve.left(kit,pose,playerFacesLeft)
                     pose.snare -> (kit?.castX ?: 0)<0
+                    pose.swimming && p.x!=p.x0 -> p.x<p.x0
                     pose.highstep -> p.stepLeft
                     pose.pivot -> p.pivotLeft
                     pose.lowstep && p.x!=p.x0 -> p.x<p.x0
@@ -6511,7 +6512,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 if(!pose.lastwick && !drawnTool && work?.axe==true) {
                     WorkToolArt.hatchet(vkFgBatch,sx+(if(faceLeft)-1f else 1f)*(11.5f+pose.handX)*u/32f,
                         sy+(.5f+pose.handY)*u/32f,u,faceLeft,work.upgraded)
-                } else if(!pose.lastwick && !pose.shear && !pose.slip && !drawnTool && !groveAxe && !holding && !pose.rope && !pose.combat && !pose.lowstep && !pose.tidehand &&
+                } else if(!pose.lastwick && !pose.shear && !pose.slip && !pose.swimming && !drawnTool && !groveAxe && !holding && !pose.rope && !pose.combat && !pose.lowstep && !pose.tidehand &&
                     p.guideMode==Tile.AIR && vkFgBatch.canFitScene(1)) Lanternfen.pick(vkFgBatch,
                     sx+u*(if(faceLeft)-pose.handX else pose.handX)/32f,
                     sy+u*(if(pose.alive)pose.handY else pose.chest)/32f,u,faceLeft,

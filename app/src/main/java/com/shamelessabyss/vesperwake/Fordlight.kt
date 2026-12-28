@@ -29,6 +29,14 @@ internal class Fordlight private constructor(
             !dx.isFinite() || !dy.isFinite() || abs(dy)>.43 || abs(dx)>.15)return base
         if(!grounded) {
             if(!base.airborne || !base.arcfall || base.landing || dy==0.0)return base
+            // Use the same tick displacement as Arcfall. The stroke opens
+            // on ascent, folds at the apex and extends again on the dive.
+            // A frame skip or a surface crossing cannot queue another stroke.
+            if(head>=750 && chest>=750) {
+                val speed=(abs(dy)*20.0+1e-8).toInt().coerceAtMost(5)
+                val stroke=if(dy<0)5-speed else 6+speed
+                return TrailPose.entries[TrailPose.SWIM_0.ordinal+stroke]
+            }
             return if(dy<0)TrailPose.WATER_RISE else TrailPose.WATER_FALL
         }
         if(base.slot in 12..17 && abs(dx)<1e-9)

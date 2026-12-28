@@ -36,7 +36,16 @@ logpid=$!
 mode=${1:-35}
 previous_animator_scale=
 finish() {
-  local result=$? archive
+  local result=$? archive capture
+  local -a pack=(run-as "$app" tar -cf - files)
+  if [[ $mode == bells ]]; then
+    # Expand only capture names inside the guest, including on failure.
+    # Neither the seven slots nor their branch checkpoints leave Android.
+    capture='set --; for f in files/create-*.png files/journey/*.png files/journey/*.json files/journey/*.tsv; do
+      if [ -f "$f" ]; then set -- "$@" "$f"; fi
+    done; [ "$#" -gt 0 ] && exec tar -cf - "$@"'
+    pack=(run-as "$app" sh -c "'$capture'")
+  fi
   trap - EXIT
   set +e
   if (( result != 0 )); then mode=failure; fi
@@ -54,8 +63,9 @@ finish() {
   # shell v2 reports the remote exit code and keeps stderr out of the tar.
   # A short transfer must not silently turn a green run into missing evidence.
   for attempt in 1 2 3; do
-    if timeout 45s adb shell -T run-as "$app" tar -cf - files >"$archive" &&
-      python3 ../tools/river_captures.py "$archive" "$mode"; then
+    if timeout 45s adb shell -T "${pack[@]}" >"$archive" &&
+      python3 ../tools/river_captures.py "$archive" "$mode" &&
+      [[ $mode != bells || ( -s files/journey/undertow.tsv && -s files/journey/nightUndertow.json ) ]]; then
       rm -f -- "$archive"
       exit "$result"
     fi
@@ -197,11 +207,14 @@ if [[ $mode == bells ]]; then
   grep -Fq 'WHALEFALL_JNI_PASS seed=142 skull=-10,44 lamp=-8,43' fossil.log
   step pan nightSiltbell 'SIL1_DRAW_PASS seed=38 bank=-131,1 stage=5 siblings=unchanged'
   grep -Fq 'FORD_JNI_PASS seed=38' pan.log
+  grep -Fq 'UNDERTOW_JNI_PASS seed=38 floor=5 cuts=3,6 deep=32 west=14 east=14 poses=12 wake=4 land=3 restore=1' pan.log
   grep -Fq 'GLASSFIN_JNI_PASS seed=38 bank=-133,1 float=-132,0 early=2 late=3 moss=1 lumen=1 stale=0 cold=1' pan.log
   grep -Fq 'WELLRISE_JNI_PASS seed=38 lamp=-132,-3 ticks=50 rims=-134,-132 free=0 lumen=1,0 flint=3 cold=1' pan.log
   grep -Fq 'SILTBELL_JNI_PASS seed=38 bank=-131,1' pan.log
   step winged nightLacewing 'LACEWING_DRAW_PASS seed=142 hosts=-22,-19 lamp=-18,43 siblings=unchanged'
   grep -Fq 'SHEARLIGHT_HARVEST_PASS seed=142 receiver=-22,44 moss=1,3 lumen=0,1 axe=24,23' winged.log
+  step undertow nightUndertow 'UNDERTOW_DRAW_PASS seed=38 floor=5'
+  grep -Eq 'UNDERTOW_DRAW_PASS seed=38 floor=5 jump=[123] rise=(26[6-9]|27[01]) fall=27[2-7] settled=1 siblings=unchanged' undertow.log
   restore_motion
   exit 0
 fi

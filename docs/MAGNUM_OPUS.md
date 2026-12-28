@@ -1,5 +1,11 @@
 # Magnum Opus · field journal
 
+## 28 December · Below the visor
+
+[Undertow](../release/v0.0.82.md) grew out of two cuts in the same pan. The narrow shaft held the Hero underwater from kick to landing. Widening it let the helmet come up, so we could test both transitions during one jump. The [stroke study](horizon/undertow.png) uses six poses in each direction of vertical travel. The old pixels stay in place and the native backlight now accepts the taller sheet.
+
+Fieldnotes and Cindercomb are pushed in their own branches. Heelstrike’s last full Android 17 run added a clear photograph of a falling tree. Every original file was still present and the extra frame passed digest verification. Seven suites passed the combined review. The remaining Android 15 fishing check was rerun after a blank opening capture.
+
 ## 28 December · Keep the tooth
 
 [Cindercomb](../release/v0.0.81.md) turns an unmined vein into part of a workshop. Removing the last three blocks gives iron now. Leaving them intact makes future ore go twice as far. The [field study](horizon/cindercomb.png) shows the crack, empty socket, mites and anvil. The lamp is recoverable. A dug-out support is gone for good.

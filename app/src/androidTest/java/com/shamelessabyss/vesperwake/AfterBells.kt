@@ -9,12 +9,12 @@ import java.util.concurrent.TimeUnit
 import java.io.File
 
 /** Open only the next unused slot on a disposable River guest. */
-internal class AfterBells(private val test:Instrumentation,private val bow:Boolean,private val whale:Boolean=false,private val pan:Boolean=false,private val wing:Boolean=false) {
+internal class AfterBells(private val test:Instrumentation,private val bow:Boolean,private val whale:Boolean=false,private val pan:Boolean=false,private val wing:Boolean=false,private val undertow:Boolean=false) {
     private val context=test.targetContext
     private val directory=SlotDirectory(context.filesDir.toPath())
     private val previous=linkedMapOf<WorldSlot,ByteArray>()
     private val prefs=expeditionPreferences(context)
-    private val slot=if(wing)WorldSlot.SIX else if(pan)WorldSlot.FIVE else if(whale)WorldSlot.FOUR else if(bow)WorldSlot.THREE else WorldSlot.TWO
+    private val slot=if(undertow)WorldSlot.numbered(7) else if(wing)WorldSlot.SIX else if(pan)WorldSlot.FIVE else if(whale)WorldSlot.FOUR else if(bow)WorldSlot.THREE else WorldSlot.TWO
 
     fun prepare():String {
         check(BuildConfig.DEBUG && BuildConfig.RIVER_REPORT && BuildConfig.NIGHTFALL &&
@@ -26,7 +26,13 @@ internal class AfterBells(private val test:Instrumentation,private val bow:Boole
         check(prefs.getString("active",null)==previous.keys.last().name)
         lateinit var earned:ByteArray
         val branch=File(context.filesDir,"river-lacewing.bin")
+        val pool=File(context.noBackupFilesDir,"river-undertow.bin")
         val native=when {
+            undertow -> {
+                check(pool.isFile && pool.length()>0)
+                earned=pool.readBytes()
+                "Undertow from the excavated Siltbell shaft"
+            }
             wing -> {
                 check(branch.isFile && branch.length()>0)
                 earned=branch.readBytes()
@@ -34,7 +40,11 @@ internal class AfterBells(private val test:Instrumentation,private val bow:Boole
             }
             pan -> {
                 val wash=SiltbellJourney.verify(test){earned=it}
-                wash+"\n"+FordJourney.verify(test,earned)
+                wash+"\n"+FordJourney.verify(test,earned)+"\n"+UndertowJourney.verify(test,earned) { bytes ->
+                    check(pool.createNewFile())
+                    pool.outputStream().use { it.write(bytes);it.fd.sync() }
+                    check(bytes.contentEquals(pool.readBytes()))
+                }
             }
             whale -> {
                 val fossil=WhalefallJourney.verify(test){earned=it}
