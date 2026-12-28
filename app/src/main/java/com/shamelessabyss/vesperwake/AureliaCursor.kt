@@ -308,6 +308,7 @@ internal class AureliaCursor(private val context:Context,private val beforeChang
         pinned=floating.absolute
         lastTouch=SystemClock.uptimeMillis()
         if(pinned)memory.pin(ray,lastTouch) else memory.steer(ray,lastTouch,continuing)
+        stroke?.steered=true
         dragging=true
     }
     private fun sample(now:Long):WorldPoint? {

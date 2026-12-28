@@ -8,7 +8,7 @@ import kotlin.math.abs
  * remaining recovery tick and remains free to interrupt it. */
 internal class Fletching private constructor(
     private val session:Long,private val fired:Long,
-    val weapon:Int,val arrow:Int,val tilt:Int,val left:Boolean?,
+    val weapon:Int,val arrow:Int,val tilt:Int,val left:Boolean?,val burst:Sunshot?,
 ) {
     private val span=if(weapon==26)18 else 11
 
@@ -28,7 +28,7 @@ internal class Fletching private constructor(
             return (bow==2 || bow==(1 shl 22)) && (arrow==4 || arrow==8 || arrow==16)
         }
 
-        fun accepted(sid:Long,tick:Long,worn:Int,vector:Int):Fletching? {
+        fun accepted(sid:Long,tick:Long,worn:Int,vector:Int,burst:Sunshot?=null):Fletching? {
             val dx=vector shr 16
             val dy=vector.toShort().toInt()
             if(sid<=0 || tick<0 || vector==0 || dx !in -100..100 || dy !in -100..100)return null
@@ -49,7 +49,7 @@ internal class Fletching private constructor(
                 dy<0 -> -1
                 else -> 1
             }
-            return Fletching(sid,tick,weapon,arrow,tilt,if(dx==0)null else dx<0)
+            return Fletching(sid,tick,weapon,arrow,tilt,if(dx==0)null else dx<0,burst)
         }
     }
 }

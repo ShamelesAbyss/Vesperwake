@@ -630,6 +630,7 @@ internal class NightWalk(
                 shot("hollow-sun")
                 return "SUN1_DRAW_PASS seed=142 crystal=28,53 lamp=30,52 stage=2"
             }
+            val arc = observeJump()
             val area=drawWeapon()
             val before=checkNotNull(drawn.get())
             val revision=checkNotNull(before.wildlife)[10]
@@ -659,10 +660,54 @@ internal class NightWalk(
                 val p=checkNotNull(drawn.get())
                 p.tick>before.tick+12 && p.heroSlot !in 66..83
             }
-            return "FLETCHING_DRAW_PASS seed=142 heroSlot=$released settled=1"
+            return "$arc\nFLETCHING_DRAW_PASS seed=142 heroSlot=$released settled=1"
         } finally {
             test.runOnMainSync { field.setTag(R.id.vesper_prisma_proof,null) }
         }
+    }
+
+    // Keep the ordinary camera, frame pacing and input path. Sampling the
+    // existing mailbox makes no screenshot or UI-thread round trip mid-air.
+    private fun observeJump(): String {
+        command = "jump at the forge"
+        val area = Rect()
+        until("Jump and standing hero") {
+            button("Jump")?.getBoundsInScreen(area)
+            val p = drawn.get()
+            !area.isEmpty && p != null && p.grounded && p.heroSlot in 12..17
+        }
+        val file = File(folder, "arcfall.tsv")
+        file.writeText("jump\telapsed_ms\ttick\tseed\tx\ty\tgrounded\thero_slot\n")
+        // Allow a busy software renderer to skip the six-tick landing.
+        // Never join the rise of one jump to the landing of another.
+        for (attempt in 1..3) {
+            val arc = ArcfallRun(attempt, SystemClock.elapsedRealtime(), checkNotNull(drawn.get()))
+            val down = now()
+            fun touch(action: Int) {
+                val event = MotionEvent.obtain(down, now(), action, area.exactCenterX(), area.exactCenterY(), 0)
+                event.source = InputDevice.SOURCE_TOUCHSCREEN
+                try { check(ui.injectInputEvent(event, false)) } finally { event.recycle() }
+            }
+            touch(MotionEvent.ACTION_DOWN)
+            var held = true
+            try {
+                while (now() - down < 8000 && !arc.settled) {
+                    val p = checkNotNull(drawn.get())
+                    arc.observe(SystemClock.elapsedRealtime(), p)
+                    if (held && !p.grounded) {
+                        touch(MotionEvent.ACTION_UP)
+                        held = false
+                    }
+                    SystemClock.sleep(4)
+                }
+            } finally {
+                if (held) touch(MotionEvent.ACTION_UP)
+                file.appendText(arc.rows.toString())
+            }
+            check(arc.settled && !held) { "Jump did not return to idle on attempt $attempt" }
+            arc.receipt()?.let { log(it); return it }
+        }
+        error("No complete submitted jump in arcfall.tsv")
     }
 
     private fun drawWeapon():Rect {

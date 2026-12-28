@@ -1,5 +1,11 @@
 # Changelog
 
+## In development · [Arcfall 0.0.50](release/v0.0.50.md)
+
+- Jump, turn and land through ten fitted poses. Keep the aim of a paid bow shot while backpedaling or falling.
+- Guard on the impact tick and retain a buffered tap through a short frame stall.
+- Fire straight down over a lit Hollow Sun for one lift before landing. Cut the crystal instead to keep the Lumen.
+
 ## In development · [Fletching 0.0.49](release/v0.0.49.md)
 
 - Aim a Yew bow, Marrow bow or Windlass through eighteen fitted Hero poses. Tuck and brake on directional dodges.

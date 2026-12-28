@@ -25,6 +25,41 @@ def check_image(data, name):
     raise ValueError(f"Truncated PNG: {name}")
 
 
+def check_arcfall(data):
+    """Require every phase on the same measured jump, even on a slow guest."""
+    lines = data.decode("utf-8").splitlines()
+    if not lines or lines[0].split() != "jump elapsed_ms tick seed x y grounded hero_slot".split():
+        raise ValueError("Missing Arcfall trace header")
+    attempt = 0
+    for row in lines[1:]:
+        jump, elapsed, tick, seed, x, y, grounded, slot = row.split("\t")
+        jump, elapsed, tick, slot = map(int, (jump, elapsed, tick, slot))
+        x, y = float(x), float(y)
+        if seed != "142" or grounded not in ("true", "false"):
+            raise ValueError("Unexpected Arcfall world or footing")
+        if jump != attempt:
+            if jump != attempt + 1 or jump > 3 or grounded != "true" or not 12 <= slot <= 17:
+                raise ValueError("Arcfall must start on the ground")
+            attempt, start_x, start_y = jump, x, y
+            last_tick, last_time, phase, height = -1, 0, 0, 0
+        if not attempt or tick <= last_tick or elapsed < last_time or not abs(x - start_x) < .02:
+            raise ValueError("Discontinuous Arcfall samples")
+        last_tick, last_time = tick, elapsed
+        if grounded == "false":
+            height = max(height, start_y - y)
+            if phase == 0 and 84 <= slot <= 86 and y < start_y:
+                phase = 1
+            elif phase == 1 and 88 <= slot <= 90:
+                phase = 2
+        elif abs(y - start_y) < .15:
+            if phase == 2 and 91 <= slot <= 93:
+                phase = 3
+            elif phase == 3 and 12 <= slot <= 17 and height > 1:
+                phase = 4
+    if not attempt or phase != 4:
+        raise ValueError("Missing Arcfall rise, fall, landing or settled idle")
+
+
 def collect(archive, root, mode):
     # Android tar includes the private slot files. Never extract arbitrary
     # members, follow links or put that tar under the upload directory.
@@ -106,6 +141,7 @@ def collect(archive, root, mode):
                     if backend["proven_direct_vulkan"] is not True or backend["dropped_critical_quads"] != 0:
                         raise ValueError(f"Lost Vulkan or HUD evidence for {report}")
         if mode=="bells":
+            check_arcfall(picked["files/journey/arcfall.tsv"])
             for label, stage in (("nightHollowSun","hollow-sun"), ("nightBow","bow-return")):
                 key = f"files/journey/{label}.json"
                 lumen = json.loads(picked[key])["renderer_backend"]["lumen"]

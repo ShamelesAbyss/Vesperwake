@@ -4,7 +4,7 @@
 
 mod longpoint;
 #[cfg(test)]
-mod longpoint_tests;
+pub(crate) mod longpoint_tests;
 mod patrol;
 
 use crate::boss_engine::{

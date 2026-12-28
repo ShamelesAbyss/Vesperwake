@@ -1,5 +1,15 @@
 # Magnum Opus · field journal
 
+## 28 December · The last arrow on the way down
+
+![Two Heroes and one armored silhouette, from push-off through the landing](horizon/arcfall.png)
+
+The trailing foot lifts while the lantern is still down. At the top, the knees pass the belt and the scarf catches up. A low ceiling skips straight to the fall. Steering out of the landing hands the next stride back to the player. This plate shows ten frames drawn on the desktop from the game atlas.
+
+I caught the bowstring crossing the eye as the Hero ran backwards. Moving the glove and extending the cuff cleared the visor and ground across 3,672 sampled overlays. The previous 84 poses matched byte for byte. The six recoil phases now follow the armed hand through running and flight. A guard arriving on the hit tick saved two health in the native replay.
+
+At a Hollow Sun, keep the crystal and turn a downward arrow into a way back up. The earned Tiny 142 route passed through desktop JNI with six shafts, then five after the lift, then four on an ordinary shot. Reopening midair did not grant another lift. River now has a jump trace test. Hosted Arcfall playback and Fold hardware measurements are still open.
+
 ## 28 December · An eclipse at the bottom of the shaft
 
 [Kilnwing is live](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.46) · [Brineglass qualification](https://github.com/ShamelesAbyss/Vesperwake/pull/256) · [Flint](https://github.com/ShamelesAbyss/Vesperwake/tree/astra/magnum-opus-flint) · [Fletching](../release/v0.0.49.md)

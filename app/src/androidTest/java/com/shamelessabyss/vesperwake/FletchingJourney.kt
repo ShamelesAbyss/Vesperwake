@@ -13,7 +13,8 @@ import kotlin.math.roundToInt
 internal object FletchingJourney {
     fun verify(runner: Instrumentation, checkpoint: ((ByteArray) -> Unit)? = null): String {
         var rt = EidolithNativeRuntime()
-        try {
+        val atForge: ByteArray
+        val receipt = try {
             check(rt.start())
             val id = 0x2323232323232323L
             var sid = rt.worldDecode(checkNotNull(rt.forgeCreate(142, UUID(id, id), 0, 1, null, IntArray(24))))
@@ -132,7 +133,7 @@ internal object FletchingJourney {
             check(page(1)[8] == timber - 3)
             check(rt.worldReadSnapshot(pos, stock, meta) == 0 && stock[1] == 0)
             for (verb in intArrayOf(163, 165)) use(3, verb)
-            val atForge = checkNotNull(rt.worldEncode())
+            atForge = checkNotNull(rt.worldEncode())
             checkpoint?.invoke(atForge.copyOf())
             walk(spawn - 1)
             val start = pos[0]
@@ -175,10 +176,12 @@ internal object FletchingJourney {
             check(rt.worldReadSnapshot(pos, stock, meta) == 0 && meta[0] == tick)
             check(rt.readLeviathanFrame(scene) == 8 && scene[0] == 0x4c455631)
             check(scene[1] == 0 && scene[5] ushr 16 and 255 == 0)
-            return "FLETCHING_JNI_PASS seed=142 left=1 high=1 arrow=6,5 recovery=11,0 poses=${poses.size} replay=0 cold=1 " +
-                backdraw(atForge)
+            "FLETCHING_JNI_PASS seed=142 left=1 high=1 arrow=6,5 recovery=11,0 poses=${poses.size} replay=0 cold=1 " +
+                backdraw(atForge) + " " + FieldTiming.verify(rt, atForge)
         } finally {
             runner.runOnMainSync { rt.close() }
         }
+        // The second expedition inherits the earned equipment, never the patrol.
+        return receipt + " " + HollowSunJourney.verify(runner, atForge)
     }
 }

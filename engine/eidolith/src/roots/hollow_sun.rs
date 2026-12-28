@@ -18,7 +18,11 @@ impl VesperWorld {
         }
         // Keep the lens in view for the duration of a jump. Standing
         // still costs one row. There is no scan across a closed ledge.
-        let depth = if !self.is_grounded() || self.is_placed_lumen(eye.0, floor) {
+        let airborne = !self.is_grounded();
+        let depth = if airborne && self.swoop.spent && self.lamp_count > 0 {
+            // At most three additional rows for a rebound above a jump.
+            8
+        } else if airborne || self.is_placed_lumen(eye.0, floor) {
             5
         } else {
             1
@@ -108,6 +112,53 @@ impl VesperWorld {
         page
     }
 
+    // An ordinary primary attack owns the launch, ammo and recovery. Only
+    // the current manual stroke can ride a lit lens. A lock or repeat uses
+    // 258 even if its vector happens to point straight down.
+    pub(crate) fn sun_strike(&mut self, dx: i32, dy: i32) -> bool {
+        if self.wild.hunt.is_some() || dx.abs() > 20 || !(95..=100).contains(&dy) {
+            return false;
+        }
+        // Capture the draw before the last arrow can empty the quiver.
+        let bow = self.roots.kit.bow_draw().is_some_and(|d| !d.windlass);
+        if !self.try_hunt_attack(dx, dy) {
+            return false;
+        }
+        let a = &self.wild.action;
+        if !bow
+            || self.lamp_count == 0
+            || self.vy <= 0.
+            || self.swoop.spent
+            || self.winding
+            || self.gliding
+            || self.lift_ticks != 0
+            || a.riding
+            || a.anchor.is_some()
+            || a.dodge.evading()
+            || a.down_held
+            || a.guard != 0
+            || self.is_grounded()
+        {
+            return true;
+        }
+        // SUN1 already verifies the entire dry column. Keep both the
+        // player's footprint and the ray to the lens inside that column.
+        let p = self.chandelier_frame();
+        let (x, y) = (p[1], p[2]);
+        if p[0] == SUN && p[3] == 1 && (self.x - (f64::from(x) + 0.5)).abs() <= 0.22 {
+            let hit = self.x + (f64::from(y) - self.y) * f64::from(dx) / f64::from(dy);
+            if hit.floor() as i32 == x
+                && !(self.y.ceil() as i32..y).any(|row| self.has_platform(x, row))
+            {
+                // Landing re-arms this latch. Airborne loads already start
+                // spent, and the normal swept jump owns all further motion.
+                self.swoop.spent = true;
+                self.vy = -0.30;
+            }
+        }
+        true
+    }
+
     // Re-evaluate after the last pick stroke, before committing the first
     // edit. A stale view or a refused command can never issue a second cut.
     pub(crate) fn sun_lens(&self, x: i32, y: i32) -> Option<i32> {
@@ -129,6 +180,8 @@ mod ledges;
 mod tests {
     use super::super::horizon::hike::*;
     use super::*;
+    mod rebound;
+
     fn step_to(w: &mut VesperWorld, x: i32) {
         for _ in 0..600 {
             let dx = x as f64 + 0.5 - w.x;
@@ -145,6 +198,9 @@ mod tests {
         for _ in 0..30 {
             w.step_tick(0., false);
         }
+        light(w)
+    }
+    fn light(mut w: VesperWorld) -> VesperWorld {
         step_to(&mut w, 28);
         for y in (-1..=22).filter(|y| !(6..=8).contains(y)) {
             assert_eq!(floor(&w), y);

@@ -143,13 +143,38 @@ if [[ $mode == bells ]]; then
   step reopen nightBellReturn NIGHT_BELLS_PASS
   enable_motion
   step orrery nightHollowSun 'SUN1_DRAW_PASS seed=142 crystal=28,53 lamp=30,52 stage=2 siblings=unchanged'
+  # Timestamp the existing screenrecord on the Android elapsed clock.
+  # Without procfs or an encoder the per-tick Vulkan trace stays mandatory.
+  clock=$(adb shell cat /proc/uptime 2>/dev/null | awk 'NR==1 {print $1}' || true)
   timeout 53s adb shell screenrecord --size 736x768 --bit-rate 2600000 --time-limit 45 /sdcard/fletching.mp4 >record.log 2>&1 &
   recorder=$!
   step archer nightBow FLETCHING_DRAW_PASS
+  grep -Fq 'SUNSHOT_JNI_PASS seed=142 crystal=28,53 arrows=6,5,4 locked=0 rebound=1 repeat=0 cold=2' archer.log
+  grep -Fq 'FIELD_TIMING_JNI_PASS buffered=2,4,6 rejected=7 guard=65 hp=98,100' archer.log
+  grep -Eq 'ARCFALL_DRAW_PASS seed=142 jump=[123] rise=8[456] fall=(8[89]|90) land=9[123] settled=1' archer.log
   grep -Eq 'FLETCHING_DRAW_PASS seed=142 heroSlot=(6[6-9]|7[0-9]|8[0-3]) settled=1 siblings=unchanged' archer.log
   if wait "$recorder" && adb pull /sdcard/fletching.mp4 recording.tmp &&
      grep -aq moov recording.tmp && grep -aq mdat recording.tmp; then
     mv recording.tmp fletching.mp4
+    if [[ $clock =~ ^[0-9]+([.][0-9]+)?$ ]] && command -v ffmpeg >/dev/null; then
+      # Leave one second at both ends for encoder startup and presentation.
+      read -r seek span < <(awk -v clock="$clock" '/ARCFALL_DRAW_PASS/ {
+        for (i=1; i<=NF; i++) {
+          if ($i ~ /^start_ms=/) a=substr($i,10)/1000
+          if ($i ~ /^end_ms=/) b=substr($i,8)/1000
+        }
+        if (a>=clock && b>a) print (a-clock>1 ? a-clock-1 : 0), b-a+2
+        exit
+      }' archer.log) || true
+      if [[ -n ${seek:-} && -n ${span:-} ]] &&
+         timeout 12s ffmpeg -nostdin -v error -ss "$seek" -i fletching.mp4 -t "$span" -an \
+           -c:v libx264 -preset veryfast -crf 15 -threads 2 -f mp4 arcfall.tmp >>record.log 2>&1 &&
+         grep -aq avc1 arcfall.tmp && grep -aq mdat arcfall.tmp; then
+        mv arcfall.tmp arcfall.mp4
+      else
+        echo 'Jump excerpt unavailable. Full recording retained.' >>record.log
+      fi
+    fi
   else
     echo "Guest recording unavailable. Check both Vulkan witnesses." >>record.log
   fi
@@ -189,6 +214,7 @@ if [[ $mode == classic ]]; then
   step thumbs nightThumbs NIGHT_THUMBS_PASS
   grep -Fq 'FLETCHING_JNI_PASS seed=142 left=1 high=1 arrow=6,5 recovery=11,0 poses=6 replay=0 cold=1' thumbs.log
   grep -Fq 'HOLLOW_SUN_JNI_PASS seed=142 floor=28,53 lamp=30,52 cut=27,53 stone=7 lumen=1 refill=0 cold=3' thumbs.log
+  grep -Fq 'SUNSHOT_JNI_PASS seed=142 crystal=28,53 arrows=6,5,4 locked=0 rebound=1 repeat=0 cold=2' thumbs.log
   grep -Fq 'BACKDRAW_JNI_PASS arrow=6,5,4 counter=90,70,0 impact=13 hp=100,100,98' thumbs.log
   grep -Fq 'GLASSREEF_JNI_PASS seed=142 lamp=39,14 shelf=43,15 copper=1 moss=2 refill=0 cold=4' thumbs.log
   grep -Fq 'LONGPOINT_JNI_PASS seed=142 counter=65,0 hits=1 patrol=2,1 recovery=10 replay=0 misses=5 priority=1 reopen=1' thumbs.log

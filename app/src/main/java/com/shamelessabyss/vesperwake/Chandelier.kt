@@ -9,8 +9,8 @@ internal class Chandelier private constructor(private val x:Int,private val y:In
     val reef get()=variation==3
     val sun get()=variation==4
     val solarHint get()=when(stage) {
-        2 -> "Cut the stone under the gold arrow. The crystal and stone will come free together. Your lamp stays lit."
-        1 -> "Stand on the stone between your lamp and the crystal. Leave both sides of the crystal clear. Wait for the gold arrow before cutting."
+        2 -> "Cut under the gold arrow for stone and crystal. To keep the lift, leave the crystal intact. Fire a Yew or Marrow bow straight down while falling over it."
+        1 -> "Stand between lamp and crystal to line up a cut. Or jump over the crystal and aim a Yew or Marrow bow straight down as you fall. A fresh shot lifts you once before landing."
         else -> "Look for a crystal in the floor below the wheel. Set a Lumen two steps to one side, on the same ledge. Leave one stone between them."
     }
     companion object {

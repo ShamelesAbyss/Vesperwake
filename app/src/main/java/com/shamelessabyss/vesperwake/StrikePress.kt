@@ -5,10 +5,12 @@ package com.shamelessabyss.vesperwake
  * a held stick and then as a release packet. A release must never fire twice. */
 internal class StrikePress {
     var onDown=false
+    @Volatile var steered=false
     @Volatile private var cancelled=false
     private var used=false // world lane only
     fun cancel() { cancelled=true }
     fun accepted() { used=true }
+    fun freshDirection()=steered && !cancelled && !onDown && !used
     fun allows(release:Boolean, repeat:Boolean)=!cancelled && (!used || !release && repeat)
 }
 
@@ -19,9 +21,16 @@ internal class StrikeWindow(
     private val issued:Long, private val session:Long, private val strikeNumber:Int,
     private val terrain:Long, private val remaining:Int
 ) {
+    fun currentDirection(now:Long)=remaining==0 && now-issued in 0L..2L
     fun valid(now:Long,liveSession:Long,currentStrike:Int,liveTerrain:Long):Boolean =
         session>0 && session==liveSession && strikeNumber==currentStrike && terrain==liveTerrain &&
             now-issued in 0L..8L
+    // LEV1 is published once per displayed frame. During catch-up this
+    // same tap may run on two or more ticks before another publication.
+    // Sample Rust again only if the stale clock could keep a tap waiting.
+    inline fun recoveryBeforeStep(tick:Long,shownTick:Long,shown:Int,read:()->Int):Int =
+        if(tick>shownTick && remaining in 2..6 && shown in 2..remaining) read() else shown
+
     fun waitForRecovery(now:Long,left:Int):Boolean =
         remaining in 2..6 && left in 2..remaining && now-issued in 0L until remaining.toLong()
 }

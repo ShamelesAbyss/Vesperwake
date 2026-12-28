@@ -6,7 +6,7 @@ fn equipped(seed: i64) -> Vec<u8> {
     kit(seed, false)
 }
 
-fn kit(seed: i64, bow: bool) -> Vec<u8> {
+pub(crate) fn kit(seed: i64, bow: bool) -> Vec<u8> {
     let key = WorldKey {
         seed,
         size: Size::Tiny,

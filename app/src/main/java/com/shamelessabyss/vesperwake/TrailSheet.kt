@@ -3,11 +3,19 @@ package com.shamelessabyss.vesperwake
 
 import com.shamelessabyss.vesperwake.core.PrismaAtlas
 
+/** Baked jump joints. The field greaves and the coat share the knees,
+ * even when a boot folds a full shank length behind the thigh. */
+internal class ArcCut(
+    val rearX:Int,val rearY:Int,val leadX:Int,val leadY:Int,
+    val handX:Int,val handY:Int,val elbowY:Int,val scarfY:Int
+)
+
 /** Attachment points on a right-facing 32 × 48 Hero. Offsets are from the
  * standing head and chest. Boot centers use sheet pixels, before facing. */
 internal enum class TrailPose(
     val slot:Int,val headX:Int,val headY:Int,val chest:Int,
-    val heel:Int,val toe:Int,val heelY:Int,val toeY:Int,val lampX:Int,val lampY:Int
+    val heel:Int,val toe:Int,val heelY:Int,val toeY:Int,val lampX:Int,val lampY:Int,
+    val arc:ArcCut?=null
 ) {
     NORMAL(-1, 0,0,0, 11,21,44,44,3,29),
     KNEEL(0, 3,10,8, 8,24,44,44,2,34),
@@ -109,7 +117,21 @@ internal enum class TrailPose(
     LOOSE_LOW_2(80, -2,1,0, 6,24,44,44,1,26),
     LOOSE_LOW_3(81, -1,2,1, 7,24,44,44,1,27),
     LOOSE_LOW_4(82, 0,3,2, 8,24,43,44,2,28),
-    LOOSE_LOW_5(83, 1,2,1, 9,23,44,44,3,28);
+    LOOSE_LOW_5(83, 1,2,1, 9,23,44,44,3,28),
+
+    // The last pushing foot peels away, the lead thigh comes up, then the
+    // hem and lamp float past the shoulders on the way back down. No change
+    // to the world anchor. Contact, compression and recovery share row 45.
+    AIR_LAUNCH(84, 3,0,0, 7,18,43,40, 2,31, ArcCut(11,36,24,33, -1,0,24,26)),
+    AIR_RISE(85, 2,-2,-1, 6,19,41,36, 1,30, ArcCut(12,34,26,29, -2,-1,21,25)),
+    AIR_TUCK(86, 1,-2,-1, 6,18,38,34, 0,28, ArcCut(13,33,26,28, -3,-2,19,23)),
+    AIR_APEX(87, 0,-1,0, 7,19,36,35, 0,25, ArcCut(15,32,26,29, -2,-2,21,20)),
+    AIR_TIP(88, 1,1,1, 6,21,36,38, 0,22, ArcCut(14,33,26,31, 0,0,24,16)),
+    AIR_FALL(89, 2,2,1, 6,23,38,41, 0,19, ArcCut(13,34,25,34, 0,1,26,12)),
+    AIR_REACH(90, 1,2,1, 8,25,41,43, 0,18, ArcCut(12,35,23,35, -1,1,26,10)),
+    LAND_TOUCH(91, 1,2,2, 8,25,42,44, 0,21, ArcCut(12,36,22,36, -1,1,27,12)),
+    LAND_SINK(92, 4,5,6, 7,24,44,44, 1,30, ArcCut(12,40,26,38, 0,3,32,17)),
+    LAND_RISE(93, 2,3,3, 9,23,44,44, 3,32, ArcCut(13,37,24,36, -1,1,28,24));
 
     val archery get()=slot in 66..83
     val recoil get()=if(archery)(slot-66)%6 else -1
@@ -121,11 +143,13 @@ internal enum class TrailPose(
     val spear get()=slot in 48..53
     val combat get()=slot in 6..11 || spear || archery
     val gait get()=slot in 18..41
-    val airborne get()=slot in 42..47
+    val arcfall get()=arc!=null
+    val landing get()=slot in 91..93
+    val airborne get()=slot in 42..47 || slot in 84..90
     // Oppose the near knee with a backswing. The two suspension frames
     // raise both soles without changing the simulated floor or collider.
     val suspension get()=this==RUN_5 || this==RUN_11
-    val handX get()=if(archery) when(recoil) {
+    val handX get()=arc?.handX ?: if(archery) when(recoil) {
         1,3 -> -1
         2 -> -2
         else -> 0
@@ -141,7 +165,7 @@ internal enum class TrailPose(
         STEP_3,STEP_9,RUN_4,RUN_8,INHALE,RELEASE,PLUNGE -> -1
         else -> 0
     }
-    val alive get()=slot in 12..47
+    val alive get()=slot in 12..47 || arcfall
     val dodge get()=slot in 6..8
     fun facesLeft(facing:Boolean,field:LeviathanScene?)=if(!dodge) facing else when(field?.evadeDirection) {
         -1 -> true
@@ -151,7 +175,7 @@ internal enum class TrailPose(
     val guard get()=this==DEFLECT || this==BRACE
     // Vertical displacement of the weapon pivot, independent of the
     // shoulder. Long weapons must clear the same ground as the boots.
-    val handY get()=if(archery) (if(tilt<0)-5 else tilt*4)+when(recoil) {
+    val handY get()=arc?.handY ?: if(archery) (if(tilt<0)-5 else tilt*4)+when(recoil) {
         1,2 -> -1
         4,5 -> 1
         else -> 0
@@ -249,10 +273,10 @@ internal enum class TrailPose(
 }
 
 /** Only the Vulkan upload is wider. Leave the 24 dressed cells, every gutter
- * and the CRB1 tail unchanged. Twenty-eight additional columns with two-texel gutters.
+ * and the CRB1 tail unchanged. Thirty-two additional columns with two-texel gutters.
  * Bake on the existing upload path, never in the frame loop. */
 internal object TrailSheet {
-    const val WIDTH=PrismaAtlas.SURVEYOR_WIDTH+1008
+    const val WIDTH=PrismaAtlas.SURVEYOR_WIDTH+1152
     const val HEIGHT=PrismaAtlas.SURVEYOR_HEIGHT
     const val U=1f/WIDTH
     const val V=1f/HEIGHT
@@ -311,14 +335,54 @@ internal object TrailSheet {
         if(p.combat || p.alive || p.working) {
             // Draw through the joints. The scarf, knee and shin move
             // independently. Ground contacts end on the original row 45.
-            fun limb(ax:Int,ay:Int,bx:Int,by:Int,strip:String) {
-                val stroke=arrayOf(strip)
+            fun stroke(ax:Int,ay:Int,bx:Int,by:Int,art:Array<String>) {
                 val steps=maxOf(kotlin.math.abs(bx-ax),kotlin.math.abs(by-ay),1)
                 for(i in 0..steps) {
                     val x=(ax*(steps-i)+bx*i+steps/2)/steps
                     val row=(ay*(steps-i)+by*i+steps/2)/steps
-                    stamp(x-strip.length/2,row,stroke)
+                    stamp(x-art[0].length/2,row-art.size/2,art)
                 }
+            }
+            fun limb(ax:Int,ay:Int,bx:Int,by:Int,strip:String)=stroke(ax,ay,bx,by,arrayOf(strip))
+            val arc=p.arc
+            if(arc!=null) {
+                // Switch the brush across the joint when the forearm
+                // levels out. A horizontal cuff still needs full thickness.
+                fun sleeve(ax:Int,ay:Int,bx:Int,by:Int) {
+                    if(kotlin.math.abs(bx-ax)>=kotlin.math.abs(by-ay))stroke(ax,ay,bx,by,lining)
+                    else limb(ax,ay,bx,by,"#hccl#")
+                }
+                // Keep the rear knee behind the coat. The lifted front
+                // boot crosses the hem, then reaches out to catch the fall.
+                limb(13,28+y,arc.rearX,arc.rearY,"#hhchh#")
+                limb(arc.rearX,arc.rearY,p.heel,p.heelY-1,"#ddbd#")
+                stamp(arc.rearX-3,arc.rearY-1,rearKnee)
+                stamp(p.heel-3,p.heelY-2,boot)
+                val backArm=if(p.lampY<24) 19+y else 23+y
+                sleeve(12,20+y,7,backArm)
+                sleeve(7,backArm,p.lampX+3,p.lampY-1)
+                stamp(6,24+y,skirt)
+                limb(16+p.headX,15+p.headY,16,19+y,"#dhccld#")
+                patch(8,17,17,7,8,17+y)
+                patch(10,24,14,4,10,24+y)
+                limb(19,29+y,arc.leadX,arc.leadY,"#hhcccl#")
+                limb(arc.leadX,arc.leadY,p.toe,p.toeY-1,"#ddbbd#")
+                stamp(arc.leadX-3,arc.leadY-2,leadKnee)
+                stamp(p.toe-3,p.toeY-2,boot)
+                // A loose fold turns over at the apex. The tail is
+                // attached at the collar, behind the tailored braid.
+                val fold=(18+y+arc.scarfY)/2-2
+                limb(11,18+y,6,fold,"#hccl#")
+                limb(6,fold,3,arc.scarfY,"#hcl#")
+                stamp(0,arc.scarfY-1,ribbon)
+                patch(8,3,18,14,8+p.headX,3+p.headY)
+                patch(8,17,4,3,8+p.headX,17+p.headY)
+                sleeve(19,21+y,21,arc.elbowY)
+                sleeve(21,arc.elbowY,27+p.handX,24+p.handY)
+                stamp(25+p.handX,22+p.handY,knuckle)
+                stamp(p.lampX,p.lampY-3,wrist)
+                patch(3,29,6,9,p.lampX,p.lampY)
+                return
             }
             if(p.alive) {
                 // Articulate the hips, knees, cuffs and ankles individually.
@@ -538,6 +602,7 @@ internal object TrailSheet {
         "###.##hhhhhhcccc####",
         ".....###########"
     )
+    private val lining=arrayOf("#","l","c","h","#")
     private val ribbon=arrayOf(
         "..###",
         "#llcc#",
