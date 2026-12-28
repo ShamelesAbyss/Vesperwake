@@ -462,3 +462,13 @@ A curl of pale air and rising gold seeds marks a path to the high side. Walk to 
 | 54 | −128, −8 | West | −129, −11 |
 
 The summit, open air beside the cliff and dry footing below it matter. A roof across the column cuts off the wind. Clear the same gap and it can return. The comparison above uses native quads on a controlled background.
+
+### Swoop · steal the hunter’s shot
+
+![Copper and blue crescents in a dive, followed by an interrupted shot](horizon/swoop.png)
+
+Glide above a patrol and **press down while falling**. As the crescent opens, aim below you and strike with a spear, wire sword, twin knives or sickle. Watch the hunter’s warning ring. If you catch it in time a spray of feathers marks the interruption. A late attack cannot recall a bolt. A miss spends the opening. Land before trying again.
+
+On **Unified Tiny 21**, tend the Moonfir roost first. Walk west to **−51**. Mine one stone from the surface at **−14**, then make and equip a spear in Kit. Return three steps east to **−48**. Swing high to wake the patrol, jump east, glide near the crest, then press down and aim at the approaching hunter. The close strike can interrupt the hunter without needing the full reach of a spear tip.
+
+The strip shows host renders at four points during the dive and the hit. The flare is a response to a confirmed interruption. It does not add damage, extend an existing stun or spend a second attack.

@@ -14,6 +14,12 @@ The [combined Nightjar code](https://github.com/ShamelesAbyss/Vesperwake/commit/
 
 The local ARM64 build completed all 116 Gradle tasks. In the [first hosted touch test](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52257529306/job/161603154712), the winding house carried the player home through a brake and restart. On the wide display a second Jump opened the nightjar’s wings. The player steered west, fell at 0.043 tiles per tick and saved. After reopening on the compact display the Fold cue arrived 27 ticks after the Glide sighting, too close to landing for the timed fall check. The next test keeps the left thumb on the floating stick while the right taps twice, recording the input interval. Both displays must still show the same clearance, fall speed, unchanged inventory and landing.
 
+### Swoop · the close spear
+
+On [the Swoop branch](https://github.com/ShamelesAbyss/Vesperwake/commit/b5835524), a downward attack out of a glide can interrupt one hunter during its warning. The [route and feather study](horizon.md#swoop--steal-the-hunters-shot) show where to try it. I chose an opening over extra damage. A second hunter keeps its own timing.
+
+The first route reached the quarry but spent the last block needed to climb out. The playable route mines exposed stone on the upper lip. Rust and two desktop JNI runs crafted a spear from one timber and one stone on Tiny 21, reopened, woke the real patrol, changed warning 7 to recovery 9, rejected the repeated attack and reopened again. A separate controlled encounter covered the second hunter, prey, a dark lamp, an ordinary fold and a missed strike. The native renderer stayed within 79 of 80 quads in 144 cases. A new glide during the flash still offers Fold. Android system input for Swoop remains unverified.
+
 ### Earlier entries
 
 ## 27 December 2026 · The return route
