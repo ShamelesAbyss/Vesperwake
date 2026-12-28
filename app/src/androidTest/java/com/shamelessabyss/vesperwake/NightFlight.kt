@@ -125,15 +125,70 @@ internal class NightFlight(private val test: Instrumentation, private val nightj
         error("Timed out waiting for $stage at tick ${p?.tick}, position ${p?.x},${p?.y}")
     }
 
+    private fun shown(expected: ReliquaryCue): Boolean {
+        val spoken = expected.spoken.takeIf { expected.button }
+        return jump.isShown && jump.isEnabled && jump.hasWindowFocus() &&
+            jump.contentDescription.toString() == "Jump" && jump.tooltipText?.toString() == (spoken ?: "Jump") &&
+            (Build.VERSION.SDK_INT < 30 || jump.stateDescription?.toString() == spoken)
+    }
     private fun cue(expected: ReliquaryCue): Boolean {
         var ready = false
-        test.runOnMainSync {
-            val spoken = expected.spoken.takeIf { expected.button }
-            ready = jump.isShown && jump.isEnabled && jump.hasWindowFocus() &&
-                jump.contentDescription.toString() == "Jump" && jump.tooltipText?.toString() == (spoken ?: "Jump") &&
-                (Build.VERSION.SDK_INT < 30 || jump.stateDescription?.toString() == spoken)
-        }
+        test.runOnMainSync { ready = shown(expected) }
         return ready
+    }
+
+    // The Android input service may hold a caller while a transaction
+    // finishes. Record the presented pose and the accessible button on
+    // the UI thread together, including frames while a tap is in flight.
+    private inner class FlightTrace(private val ground:Double):Runnable, AutoCloseable {
+        private val rise=AtomicReference<DrawnPrisma>()
+        private val fold=AtomicReference<DrawnPrisma>()
+        private val slow=AtomicReference<DrawnPrisma>()
+        private val later=AtomicReference<DrawnPrisma>()
+        private var lastTick=Long.MIN_VALUE
+        private var closed=false
+
+        init { test.runOnMainSync { jump.postOnAnimation(this) } }
+
+        override fun run() {
+            if(closed)return
+            val p=pose.get()
+            if(p!=null && p.tick>lastTick) {
+                lastTick=p.tick
+                if(!p.grounded) {
+                    if(p.y<ground-.5 && shown(ReliquaryCue.GLIDE))rise.compareAndSet(null,p)
+                    val rising=rise.get()
+                    if(rising!=null && p.tick>rising.tick && shown(ReliquaryCue.FOLD)) {
+                        fold.compareAndSet(null,p)
+                        if(p.tick>=rising.tick+32 && p.y<ground-.65)slow.compareAndSet(null,p)
+                        val a=slow.get()
+                        if(a!=null && p.tick>=a.tick+6)later.compareAndSet(null,p)
+                    }
+                }
+            }
+            jump.postOnAnimation(this)
+        }
+
+        private fun frame(stage:String,ref:AtomicReference<DrawnPrisma>):DrawnPrisma {
+            await(stage) { ref.get()!=null }
+            return checkNotNull(ref.get())
+        }
+        fun rising()=frame("Glide offered",rise)
+        fun opening()=frame("Fold offered",fold)
+        fun verify() {
+            val a=frame("slow fall",slow)
+            val b=frame("continued slow fall",later)
+            val rate=(b.y-a.y)/(b.tick-a.tick)
+            check(rate>0 && rate<=.043001) { "Nightjar fall was $rate tiles/tick" }
+            report("Fold held from ${a.tick} to ${b.tick} fall=$rate")
+        }
+
+        override fun close() {
+            test.runOnMainSync {
+                closed=true
+                jump.removeCallbacks(this)
+            }
+        }
     }
 
     private fun touch() = GenesisSmoke.TouchSession { ui.injectInputEvent(it, false) }
@@ -152,8 +207,12 @@ internal class NightFlight(private val test: Instrumentation, private val nightj
             fingers.down(2, x, y)
             await("steering window", ready)
             fingers.move(2 to (x + radius * strength to y))
-            await("sideways displacement", reached)
+            val edge = await("sideways displacement", reached)
+            // Center the stick before releasing it. A system pointer-up may
+            // wait for the compositor while another few ticks still advance.
+            fingers.move(2 to (x to y))
             fingers.up(2)
+            report("braked horizontal input from tick ${edge.tick} at ${edge.x}")
         }
     }
 
@@ -188,7 +247,7 @@ internal class NightFlight(private val test: Instrumentation, private val nightj
             report("climbing again")
             // Only steer in the final narrow bore. The wall keeps us in
             // the shaft until the actor's feet clear the surface.
-            steer(.58f, { it.y < 9 && !it.grounded }, { it.x >= 302.34 })
+            steer(.42f, { it.y < 9 && !it.grounded }, { it.x >= 302.26 })
             val end = await("east landing") { landed(it) && cue(ReliquaryCue.NONE) }
             for ((stage, bitmap) in frames) image(stage, bitmap)
             return end
@@ -213,33 +272,25 @@ internal class NightFlight(private val test: Instrumentation, private val nightj
                 fingers.up(9)
             }
             report("grounded / stick held / tap Jump")
-            val begin = SystemClock.uptimeMillis()
-            jumpContact()
-            val rising = await("Glide offered") {
-                !it.grounded && it.y < start.y - .5 && cue(ReliquaryCue.GLIDE)
+            FlightTrace(start.y).use { trace ->
+                val begin = SystemClock.uptimeMillis()
+                jumpContact()
+                val rising = trace.rising()
+                val gap = SystemClock.uptimeMillis() - begin
+                jumpContact()
+                val open = trace.opening()
+                report("Glide at ${rising.tick} / second tap after ${gap}ms / Fold at ${open.tick}")
+                if (!cold) {
+                    fingers.move(2 to (x - radius * .50f to y))
+                    await("west in flight") { it.x <= start.x - .66 && !it.grounded }
+                    fingers.move(2 to (x to y))
+                    report("steered west in flight")
+                }
+                // Take the screen while the wings are open. PNG encoding
+                // and input acknowledgements do not stop the frame witness.
+                image(if (cold) "return-flight" else "flight")
+                trace.verify()
             }
-            val gap = SystemClock.uptimeMillis() - begin
-            jumpContact()
-            val open = await("Fold offered") { !it.grounded && cue(ReliquaryCue.FOLD) }
-            report("Glide at ${rising.tick} / second tap after ${gap}ms / Fold at ${open.tick}")
-            if (!cold) {
-                fingers.move(2 to (x - radius * .50f to y))
-                await("west in flight") { it.x <= start.x - .66 && !it.grounded }
-                fingers.move(2 to (x to y))
-                report("steered west in flight")
-            }
-            // An ordinary jump would have landed. Use two distinct presented
-            // ticks with the full fall-speed and clearance assertions.
-            val first = await("slow fall") {
-                it.tick >= rising.tick + 32 && !it.grounded && it.y < start.y - .65 && cue(ReliquaryCue.FOLD)
-            }
-            val next = await("continued slow fall") {
-                it.tick >= first.tick + 6 && !it.grounded && cue(ReliquaryCue.FOLD)
-            }
-            val rate = (next.y - first.y) / (next.tick - first.tick)
-            check(rate > 0 && rate <= .043001) { "Nightjar fall was $rate tiles/tick" }
-            image(if (cold) "return-flight" else "flight")
-            report("Fold held from ${first.tick} to ${next.tick} fall=$rate")
             fingers.up(2)
         }
         val end = await("Moonfir landing") { it.grounded && cue(ReliquaryCue.NONE) }
