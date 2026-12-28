@@ -262,3 +262,61 @@ fn nightjar_loses_the_wind_to_a_mount_grapple_dive_or_missing_lamp() {
     assert!(!w.gliding);
     assert_eq!(w.roots_frame(125), [0; 28]);
 }
+
+#[test]
+fn cloudbreak_crosses_the_living_face_on_both_coasts() {
+    for (seed, center, y, hand, col, floor, side, rise) in [
+        (21, -22, -9, 1, -64, -16, -1, 4),
+        (29, 163, 2, -1, 319, -11, 1, 5),
+        (54, -45, 6, 1, -128, -8, -1, 3),
+    ] {
+        let mut w = approach(seed, center, y, hand);
+        collect(&mut w, true);
+        use_offer(&mut w, 1, 126);
+        let mut w = hike::reopen(&w);
+        hike::walk(&mut w, col);
+        assert_eq!(hike::floor(&w), floor);
+        let p = w.roots_frame(125);
+        assert_eq!(&p[7..11], &[col, floor, side, 0], "seed {seed} {p:?}");
+        assert_eq!(p[1], 5);
+        let mut roof = w.clone();
+        roof.edits.insert((col, floor - 3), crate::vesper_world::TILE_STONE);
+        assert_eq!(roof.roots_frame(125)[9], 0);
+        let mut mined = w.clone();
+        mined.edits.insert((col, floor), crate::vesper_world::TILE_AIR);
+        assert_eq!(mined.roots_frame(125)[9], 0);
+        let mut ordinary = w.clone();
+        ordinary.step_tick(0., true);
+        wait(&mut ordinary, 35);
+        assert!(ordinary.is_grounded() && hike::floor(&ordinary) == floor);
+
+        w.step_tick(0., true);
+        wait(&mut w, 10);
+        w.step_tick(0., true);
+        assert!(w.gliding && w.roots_frame(125)[10] == 1);
+        let mut folded = w.clone();
+        folded.step_tick(0., false);
+        folded.step_tick(0., true);
+        assert!(!folded.gliding && folded.roots_frame(125)[10] == 0);
+        hike::settle(&mut folded);
+        assert_eq!(hike::floor(&folded), floor);
+        let crest = f64::from(floor-rise);
+        for _ in 0..80 {
+            if w.y + 0.72 < crest - 0.12 {break;}
+            w.step_tick(0., false);
+        }
+        assert!(w.y + 0.72 < crest);
+        let mut resumed = hike::reopen(&w);
+        assert!(!resumed.gliding);
+        resumed.step_tick(0., false);
+        resumed.step_tick(0., true);
+        assert!(resumed.gliding);
+        for _ in 0..10 {
+            w.step_tick(f64::from(side), false);
+        }
+        hike::settle(&mut w);
+        assert_eq!((w.x.floor() as i32, hike::floor(&w)), (col+side,floor-rise));
+        assert_eq!(w.inventory, ordinary.inventory);
+        println!("CLOUDBREAK {seed} {col} {floor} {side} {rise} tick {}",w.clock_ticks);
+    }
+}
