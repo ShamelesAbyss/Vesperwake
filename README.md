@@ -3,11 +3,11 @@
 </p>
 
 <h1 align="center">Vesperwake</h1>
-<p align="center"><strong>v0.0.62 Lacewing &nbsp; · &nbsp; Offline survival sandbox for Android &nbsp; · &nbsp; EIDOLITH 0.6.0 AION</strong></p>
+<p align="center"><strong>v0.0.72 Heelstrike &nbsp; · &nbsp; Offline survival sandbox for Android &nbsp; · &nbsp; EIDOLITH 0.6.0 AION</strong></p>
 <p align="center">
-  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.62/Vesperwake-v0.0.62-android.apk"><strong>Download the signed ARM64 APK</strong></a>
-  &nbsp; · &nbsp; <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.62">Release notes</a>
-  &nbsp; · &nbsp; <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.62/SHA256SUMS.txt">Checksums</a>
+  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.72/Vesperwake-v0.0.72-android.apk"><strong>Download the signed ARM64 APK</strong></a>
+  &nbsp; · &nbsp; <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.72">Release notes</a>
+  &nbsp; · &nbsp; <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.72/SHA256SUMS.txt">Checksums</a>
 </p>
 
 A little coral flag flies over a roof on the horizon. Walk toward it and you might find a ruined watch. Clear the patrol, put the roof back on and ask the keeper where the old mine lies. By the time you climb out, you can pick out **your own roof** against the evening sky.
@@ -25,15 +25,21 @@ Vesperwake is a single-player world you can reshape, from the fishing banks of L
 </p>
 
 <p align="center">
-  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.62/android15-lacewing.png"><img src="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.62/android15-lacewing.png" width="49%" alt="A moth between the lit Bellcaps on Android 15"></a>
-  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.62/android15-siltbell.png"><img src="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.62/android15-siltbell.png" width="49%" alt="A stone wash in the underground stream on Android 15"></a>
+  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.72/android15-tallow.png"><img src="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.72/android15-tallow.png" width="49%" alt="A raised lamp in the whale chamber on Android 15"></a>
+  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.72/android15-briar-return.png"><img src="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.72/android15-briar-return.png" width="49%" alt="A spell turned back against the Reed Regent on Android 15"></a>
 </p>
 
 ## First expedition
 
 **Android 8 or newer · ARM64 · Vulkan.** Download the APK above and play offline. No account required.
 
-> **Updating from Whalefall?** Save on solid ground and export a copy of your worlds. Install Lacewing directly over the official v0.0.53 APK and choose **Update**. Uninstalling can erase local worlds. River QA saves are separate. Builds before Bedrock cannot read VSPR v6 saves.
+> **Updating from Lacewing?** Save on solid ground and export a copy of your worlds. Install Heelstrike directly over the official v0.0.62 APK and choose **Update**. Uninstalling can erase local worlds. River QA saves are separate. Builds before Bedrock cannot read VSPR v6 saves.
+
+### Two hunters, one blow
+
+Bring a **Maul** onto dry ground. Parry a bolt, move between two warning hunters and aim down at your boots. Strike while both are still preparing to fire. A wave runs out along each side and the hunters recoil. Their health stays the same. Make your escape while they recover.
+
+[Learn Heelstrike](release/v0.0.72.md) · [See the Hero crouch](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.72/android15-lowstep.png) · [Watch the Android battle route](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.72/android15-bloom.mp4)
 
 ### The moth knows a second tree
 
@@ -254,9 +260,9 @@ The [Chimera Foundry](https://github.com/ShamelesAbyss/Chimera-Foundry) supplies
 
 ## Release qualification
 
-Lacewing passed [40 integrated checks](https://github.com/ShamelesAbyss/Vesperwake/pull/262/checks) and a [signed upgrade from Whalefall](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52361171735) on an Android 14 emulator with an ARM64 native bridge. The [Android journeys](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52355127738) include wading, two moth positions, a returned spell and a reopened ending. The 70-second clip follows the automated expedition on Android 15. It is silent. Physical Fold pacing, battery use and thermals remain unmeasured.
+Heelstrike passed [40 integrated checks](https://github.com/ShamelesAbyss/Vesperwake/pull/264/checks) and a [signed upgrade from Lacewing](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52387348154) on Android 14 with an ARM64 native bridge. The [Android journeys](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52382169917) verified the crouch, raised lamp and returned spell. Fishing reopened on a wider display with its earnings intact. The silent film follows a 70-second automated Android 15 battle route. Fold pacing, battery use and thermals still need physical testing.
 
-[Source at release](https://github.com/ShamelesAbyss/Vesperwake/commit/c5d4e7558579311f4060c939201e71f1c99abd5c) · [Production signing](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52360050387) · [Verification record](release/v0.0.62.md) · [Development ledger](docs/apotheosis.md) · [Magnum Opus journal](docs/MAGNUM_OPUS.md)
+[Source at release](https://github.com/ShamelesAbyss/Vesperwake/commit/e44f074993a24f21efce812cd49da2456284362c) · [Production signing](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52386148811) · [Qualification record](release/v0.0.72.md) · [Development ledger](docs/apotheosis.md) · [Magnum Opus journal](docs/MAGNUM_OPUS.md)
 
 ## Release record
 

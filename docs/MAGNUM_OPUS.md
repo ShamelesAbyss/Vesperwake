@@ -1,5 +1,11 @@
 # Magnum Opus · field journal
 
+## 28 December · Space between warnings
+
+[Released Heelstrike](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.72) from [the verified merge](https://github.com/ShamelesAbyss/Vesperwake/commit/e44f074993a24f21efce812cd49da2456284362c). The field test recorded a [lowered stance](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.72/android15-lowstep.png) and a [raised lamp](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.72/android15-tallow.png) in the same chamber. The [Regent return](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.72/android15-briar-return.png) keeps the visor clear. The fishing shot trailed the submitted bite, so Highstep checks the visible float as well.
+
+Android 14 upgraded from 62 in place through 37 signed captures. All 74 public asset digests matched. The public APK matched the signed build at SHA-256 `a78d1d815c15200bb78f96af97a579f28341cc603bfa490a2b5eca885a479523`. Physical Fold performance is still unmeasured. The next twelve chapters, Plumbline through Velvetdeep, are together in an isolated branch. Bridle follows the Hero into the saddle.
+
 ## 28 December · Steering before the shutter
 
 PR 264’s fishing correction passed on Android 15. The display could lag the submitted rod, so the bite photograph still shows the waiting float. A separate Highstep change now checks the picture directly. On Moonfir a full west drag landed 0.02 tile past the boundary. A second run spent the flight waiting for a frame and held the stick after touchdown.
