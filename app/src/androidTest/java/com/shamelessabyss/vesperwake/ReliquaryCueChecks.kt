@@ -91,6 +91,33 @@ internal object ReliquaryCueChecks {
         cap.draw(scene,300f,300f,41.5,14.0,24f,true)
         check(scene.count==1 && scene.dropped==0)
         scene.clear()
+        for(side in intArrayOf(-1,1))for(stage in 0..5) {
+            val p=IntArray(28)
+            p[0]=0x53494c31;p[1]=-131;p[2]=1;p[3]=stage;p[4]=side;p[7]=239
+            if(stage<4) {
+                p[5]=if(stage==3)-131 else -131+side
+                p[6]=if(stage==1 || stage==2)2 else 1
+            } else {
+                p[8]=if(stage==5)1000 else 500
+                p[9]=p[8]
+            }
+            val screened=Chandelier.read(p.copyOf().apply { this[11]=1 })
+            check((screened!=null)==(stage==0 || stage==1 || stage==3))
+            val wash=checkNotNull(Chandelier.read(p))
+            check(wash.pan && wash.mural && !wash.fossil && !wash.sun && wash.washHint.isNotBlank())
+            check(wash.sealAt(-131,1)==(stage==3) && !wash.sealAt(-130,1))
+            for(front in listOf(false,true)) {
+                scene.clear()
+                wash.draw(scene,300f,300f,-130.5,1.0,24f,false,front)
+                check(scene.count==1 && scene.floats[4]==stage.toFloat() &&
+                    scene.floats[5]==side.toFloat() && scene.floats[6]==p[9].toFloat() &&
+                    scene.floats[8]==0f && scene.floats[15]==if(front)15f else 14f)
+            }
+            for((i,v) in listOf(3 to 6,4 to 0,5 to p[5]+1,6 to p[6]-1,7 to 240,8 to -1,
+                    9 to (if(stage==5)999 else 1000),11 to 2))
+                check(Chandelier.read(p.copyOf().apply { this[i]=v })==null)
+        }
+        scene.clear()
         val reef=checkNotNull(Chandelier.read(copper.copyOf().apply { this[8]=3 }))
         reef.draw(scene,300f,300f,41.5,14.0,24f,true)
         check(scene.count==1 && scene.floats[5]==3f && scene.floats[15]==9f)

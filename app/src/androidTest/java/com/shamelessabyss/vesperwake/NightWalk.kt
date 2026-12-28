@@ -500,6 +500,32 @@ internal class NightWalk(
     }
     // Check the two opaque colors in the single tile above the marked
     // stone. The lamp, wheel, Hero and adjacent lens are outside this box.
+    private fun verifyPan(image:Bitmap) {
+        val area=Rect()
+        test.runOnMainSync {
+            val p=checkNotNull(drawn.get())
+            check(p.washStage==5 && p.nativeSeed==38L)
+            val input=field.tag as DoubleArray
+            val pos=IntArray(2)
+            field.getLocationOnScreen(pos)
+            val scale=input[0]
+            // Copper shell on the right bank. Check only the gem in its
+            // spiral, clear of the waterline, Hero and HUD.
+            val x=pos[0]+field.width/2+((-130.78125-p.x-input[1])*scale).roundToInt()
+            val y=pos[1]+field.height/2+((-.34375-p.y-input[2])*scale).roundToInt()
+            val h=maxOf(3,(scale*.21).roundToInt())
+            area.set(x-h,y-h,x+h,y+h)
+        }
+        check(area.intersect(0,0,image.width,image.height))
+        var jewel=0
+        for(y in area.top until area.bottom)for(x in area.left until area.right) {
+            val c=image.getPixel(x,y)
+            if((c ushr 16 and 255) in 112..160 && (c ushr 8 and 255)>235 &&
+                (c and 255) in 200..245)jewel++
+        }
+        log("SIL1_VISIBLE rect=$area jade=$jewel")
+        check(jewel>=2)
+    }
     private fun verifySun(image: Bitmap, whale:Boolean=false) {
         val area=Rect()
         test.runOnMainSync {
@@ -537,10 +563,10 @@ internal class NightWalk(
             val file = File(folder, "$stamp-nightfall-$name.png")
             file.outputStream().use { check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) }
             log("image ${file.name}")
-            if (bolt != null || name=="hollow-sun" || name=="whalefall") {
+            if (bolt != null || name=="hollow-sun" || name=="whalefall" || name=="siltbell") {
                 val pixels = if (bitmap.config == Bitmap.Config.HARDWARE)
                     checkNotNull(bitmap.copy(Bitmap.Config.ARGB_8888, false)) else bitmap
-                try { if(bolt!=null)verifyBolt(pixels,bolt) else verifySun(pixels,name=="whalefall") } finally { if (pixels !== bitmap) pixels.recycle() }
+                try { if(bolt!=null)verifyBolt(pixels,bolt) else if(name=="siltbell")verifyPan(pixels) else verifySun(pixels,name=="whalefall") } finally { if (pixels !== bitmap) pixels.recycle() }
             }
         } finally {
             bitmap.recycle()
@@ -661,9 +687,21 @@ internal class NightWalk(
 
     // These live expeditions follow the existing bell journey on the
     // same isolated guest. No debug drive, injected pose or paused tick.
-    fun observeField(bow:Boolean,whale:Boolean=false):String {
+    fun observeField(bow:Boolean,whale:Boolean=false,pan:Boolean=false):String {
         startTrace()
         try {
+            if(pan) {
+                until("Tiny 38 stone pan",15000) {
+                    drawn.get()?.let { it.nativeSeed==38L && it.washStage==5 && it.heroSlot>=0 }==true
+                }
+                val first=checkNotNull(drawn.get()).tick
+                until("live wash",15000) {
+                    val p=checkNotNull(drawn.get())
+                    p.tick>=first+12 && p.washStage==5 && p.nativeSeed==38L && abs(p.x+132.5)<.12
+                }
+                shot("siltbell")
+                return "SIL1_DRAW_PASS seed=38 bank=-131,1 stage=5"
+            }
             until("Tiny 142 field",15000) {
                 drawn.get()?.let { it.nativeSeed==142L && it.grounded && it.heroSlot>=0 }==true
             }

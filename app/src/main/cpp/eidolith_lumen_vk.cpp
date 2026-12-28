@@ -2027,9 +2027,10 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
         bool chainUsed=false,pendantUsed=false;
         for (const auto& q : frame.fg_quads) {
             if (n >= capacity) break;
-            if (q.flags==kWildCommand && (q.ba==8.f || q.ba==9.f || q.ba==11.f || q.ba==13.f)) {
+            if (q.flags==kWildCommand && (q.ba==8.f || q.ba==9.f || q.ba==11.f || q.ba==13.f || q.ba==15.f)) {
                 const bool chain=q.ba==8.f;
                 const unsigned budget=chain ? brineglass::kBudget :
+                    q.ba==15.f ? siltbell::kGlow :
                     q.ba==13.f ? whalefall::kGlow :
                     q.ba==11.f ? hollow_sun::kGlow : chandelier::kBudget;
                 auto& consumed=chain ? chainUsed : pendantUsed;

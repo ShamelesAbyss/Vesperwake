@@ -9,7 +9,21 @@ internal class Chandelier private constructor(private val x:Int,private val y:In
     val reef get()=variation==3
     val sun get()=variation==4
     val fossil get()=variation==5
-    val mural get()=sun || fossil
+    val pan get()=variation==6
+    val mural get()=sun || fossil || pan
+    fun sealAt(tx:Int,ty:Int)=pan && stage==3 && x==tx && y==ty
+    val washHint:String get() {
+        val toward=if(dx>0)"left" else "right"
+        if(mineral==1)return "The bank screens the loose sand. Edge a little $toward until the marked cut is clear."
+        return when(stage) {
+            0 -> "Keep the clay beneath the shell intact. Dig the marked cup beside it. Bring one stone to line the bottom."
+            1 -> "Cut one layer deeper beneath the cup. Keep the bank under your feet."
+            2 -> "Set one stone at the bottom of the cup. Leave the space above it open to catch the wash."
+            3 -> "Cut the seal under the shell to the $toward. Stand back on the bank. The first wash carries two flint."
+            4 -> "The pan is filling. Follow the blue line to see the water rise."
+            else -> "The pan is full. Cut out its lining to recover the stone. Two flint and stone make a knife in the Workshop."
+        }
+    }
     val whaleHint:String get() {
         val ore=if(mineral==2)"copper" else "iron"
         val tool=if(mineral==2)"flint knife" else "copper pick"
@@ -28,7 +42,20 @@ internal class Chandelier private constructor(private val x:Int,private val y:In
     companion object {
         const val PAGE=126
         fun read(p:IntArray):Chandelier? {
-            if(p.size!=28 || p[3] !in 0..2 || p[7] !in 0..239)return null
+            if(p.size!=28 || p[7] !in 0..239)return null
+            if(p[0]==0x53494c31) {
+                val stage=p[3]
+                if(p[1] !in -65536..65535 || p[2] !in -4096..4095 || stage !in 0..5 ||
+                    p[4]!=1 && p[4]!=-1 || p[8] !in 0..1000 || p[9] !in 0..1000 ||
+                    p[11] !in 0..1 || p[11]==1 && stage!=0 && stage!=1 && stage!=3)return null
+                if(stage<4) {
+                    val tx=if(stage==3)p[1] else p[1]+p[4]
+                    val ty=if(stage==1 || stage==2)p[2]+1 else p[2]
+                    if(p[5]!=tx || p[6]!=ty || p[8]!=0 || p[9]!=0)return null
+                } else if(p[5]!=0 || p[6]!=0 || (stage==5)!=(p[9]==1000))return null
+                return Chandelier(p[1],p[2],stage,6,p[11],p[4],p[9],p[7])
+            }
+            if(p[3] !in 0..2)return null
             if(p[0]==0x57484c31) {
                 if(p[1] !in -65536..65535 || p[2] !in -4096..4095 || p[8] !in 2..3 ||
                     (p[4]!=1 && p[4]!=-1) || p[5]!=p[1]+2*p[4] || p[6]!=p[2]-1)return null
@@ -64,13 +91,14 @@ internal class Chandelier private constructor(private val x:Int,private val y:In
         val py=my+((y-cy)*u).toFloat()
         if(mural) {
             val span=if(fossil)7*u else 5*u
-            if(!(px> -span && px<mx*2+span && py>0 && py<my*2+10*u))return
+            if(!(px> -span && px<mx*2+span && (py>0 || pan && py> -2*u) && py<my*2+10*u))return
             val i=b.count*16
             b.rect(px,py,u,phase.toFloat(),0,8)
             b.floats[i+4]=stage.toFloat()
             b.floats[i+5]=dx.toFloat()
             b.floats[i+8]=if(animate)1f else 0f
-            b.floats[i+15]=(if(fossil)12f else 10f)+(if(glow)1f else 0f)
+            if(pan)b.floats[i+6]=dy.toFloat()
+            b.floats[i+15]=(if(pan)14f else if(fossil)12f else 10f)+(if(glow)1f else 0f)
             return
         }
         if(!(px> -1.5f*u && px<mx*2+1.5f*u && py<my*2 && py+3*u>0))return

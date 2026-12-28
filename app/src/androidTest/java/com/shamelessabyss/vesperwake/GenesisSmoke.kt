@@ -4229,15 +4229,16 @@ class GenesisSmoke : Instrumentation() {
                 result.putString("stream","\n$native\n$receipt\n")
                 finish(Activity.RESULT_OK,result); return
             }
-            if(scenario=="nightHollowSun" || scenario=="nightBow" || scenario=="nightWhalefall") {
+            if(scenario=="nightHollowSun" || scenario=="nightBow" || scenario=="nightWhalefall" || scenario=="nightSiltbell") {
                 val bow=scenario=="nightBow"
                 val whale=scenario=="nightWhalefall"
-                val stage=AfterBells(this,bow,whale)
+                val pan=scenario=="nightSiltbell"
+                val stage=AfterBells(this,bow,whale,pan)
                 val native=stage.prepare()
                 launchFieldFixture()
                 waitForStableDock()
                 val activity=resumed as MainActivity
-                val proof=NightWalk(this,activity,descriptiveView("Vesperwake world"),false).observeField(bow,whale)
+                val proof=NightWalk(this,activity,descriptiveView("Vesperwake world"),false).observeField(bow,whale,pan)
                 var report=""
                 runOnMainSync { report=activity.buildEidolithDiagnosticsJson() }
                 val backend=org.json.JSONObject(report).getJSONObject("renderer_backend").getJSONObject("lumen")

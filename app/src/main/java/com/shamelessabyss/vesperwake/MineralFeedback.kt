@@ -96,7 +96,7 @@ internal class SeamNote(val visual:String,val spoken:String,val result:MineResul
         result==reason && x==tx && y==ty && current(now,controls,revision) && now-tick<24
 }
 
-/** Single worker. Read stock only around a possible final stone hit or on refusal.
+/** Single worker. Read stock only around a possible final ore or seal hit, or on refusal.
  * Never poll native stock in the HUD or estimate deposits from depth, seed or colour. */
 internal class MineralFeedback(private val read:(IntArray)->Boolean) {
     companion object {
@@ -112,9 +112,10 @@ internal class MineralFeedback(private val read:(IntArray)->Boolean) {
         if(note?.current(now,controls,mode)==false) clear()
     }
 
-    fun work(world:Sandbox,tile:Tile,x:Int,y:Int,generation:Long,mode:Long):MineResult {
+    fun work(world:Sandbox,tile:Tile,x:Int,y:Int,generation:Long,mode:Long,pan:Boolean=false):MineResult {
         val stone=world.count(Tile.STONE)
-        val snapshot=tile==Tile.STONE && world.miningProgress>=world.requiredMiningTicks(tile)-1 && read(before)
+        val wash=pan && tile==Tile.EARTH
+        val snapshot=(tile==Tile.STONE || wash) && world.miningProgress>=world.requiredMiningTicks(tile)-1 && read(before)
         val moss=if(snapshot)world.count(Tile.MOSS) else 0
         val lumen=if(snapshot)world.count(Tile.LUMEN) else 0
         val result=world.workMine(x,y)
@@ -136,6 +137,15 @@ internal class MineralFeedback(private val read:(IntArray)->Boolean) {
                 note=when {
                     stock==null -> null
                     reason -> refusal(stock,result,x,y,time,generation,mode)
+                    wash -> {
+                        val prior=MineralStock.read(before,stone)
+                        if(prior!=null && stock.flint-prior.flint==2 && stock.tier==prior.tier &&
+                            stock.stone==stone && stock.copper==prior.copper && stock.iron==prior.iron)
+                            SeamNote("Siltbell · Flint +2",
+                                "The first wash carried two flint. You have ${stock.flint}.",
+                                result,x,y,time,generation,mode,MinedOre.FLINT)
+                        else null
+                    }
                     else -> reward(before,stock,stone,x,y,time,generation,mode,world.count(Tile.MOSS)==moss+1,
                         world.count(Tile.LUMEN)==lumen+1)
                 }

@@ -22,7 +22,7 @@ data class DrawnPrisma(val tick:Long,val x:Double,val y:Double,val moss:Int,val 
     val grounded:Boolean,val terrainSlots:Int,val terrainAndLightBytes:Long,val terrainEpoch:Long,val miningProgress:Float,
     val mineMode:Boolean,val contextual:Boolean,val profile:Int=-1,val nativeSeed:Long=0,
     val wildlife:IntArray?=null,val geology:ByteArray?=null,val fieldLeft:Int=0,val fieldTop:Int=0,val fieldWidth:Int=0,val reflected:ByteArray?=null, val heroSlot:Int=-2,
-    val chandelierStage:Int=-1,val solarStage:Int=-1,val weaponDrawn:Boolean=false,val fossilStage:Int=-1)
+    val chandelierStage:Int=-1,val solarStage:Int=-1,val weaponDrawn:Boolean=false,val fossilStage:Int=-1,val washStage:Int=-1)
 
 private data class TrailSurveyView(
     val pins:List<Trailmark>,val focused:Int?,val route:TrailRoute?,val bearing:TrailmarkBearing?=null, val arrival:Trailmark?=null,
@@ -5143,7 +5143,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             if(aim==null || encounter.isExhausted) { g.cancelMining(); mineNotice=null; mineFocus=null }
             else {
                 val was=g.tile(aim.x,aim.y)
-                val outcome=mineralFeedback.work(g,was,aim.x,aim.y,mineInputGeneration,mineModeRevision)
+                val pan=was==Tile.EARTH && latest?.road?.chandelier?.sealAt(aim.x,aim.y)==true
+                val outcome=mineralFeedback.work(g,was,aim.x,aim.y,mineInputGeneration,mineModeRevision,pan)
                 if(outcome==MineResult.MINED || outcome==MineResult.WORKING)
                     lastWork=WorkStroke.pick(lastWork,nativeWorldSessionId,mineInputGeneration,mineModeRevision,
                         g.clockTicks,g.x,aim.x,aim.y,outcome==MineResult.MINED,g.ownsMossboundPick)
@@ -6218,7 +6219,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 }
                 // Draw lit caps after the fog and before the Hero. Dark
                 // colonies still belong to the distant cave wall.
-                if(sceneMatchesRaster)p.road?.chandelier?.takeIf { it.stage>0 }?.let { cap ->
+                if(sceneMatchesRaster)p.road?.chandelier?.takeIf { it.stage>0 || it.pan }?.let { cap ->
                     val beforeCap=vkFgBatch.count
                     cap.draw(vkFgBatch,mx,my,cx,cy,u,canAnimateField && !weatherMotionReduced,cap.mural)
                     if(BuildConfig.DEBUG && vkFgBatch.count>beforeCap)chandelierStage=cap.stage
@@ -6726,7 +6727,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     vkTerrainIds.size,2L*vkTerrainIds.size+vkLightLevels.size,
                     p.rasterEpoch,p.progress,p.guideMode==Tile.AIR,armedCamp!=null || stepLease.isEngaged(),p.road?.wild?.get(27) ?: -1,p.seed,p.road?.wild?.copyOf(),proofRock,p.left,p.top,p.area.cols,proofLight,heroSlot,chandelierStage,
                     if(p.road?.chandelier?.sun==true)chandelierStage else -1,fieldArmed,
-                    if(p.road?.chandelier?.fossil==true)chandelierStage else -1))
+                    if(p.road?.chandelier?.fossil==true)chandelierStage else -1,
+                    if(p.road?.chandelier?.pan==true)chandelierStage else -1))
                 p.bell?.let { trial ->
                     trial.site?.takeIf { trial.state in BELL_VISIBLE }?.let { site ->
                         val bx=mx+(site.x+.5-cx).toFloat()*u

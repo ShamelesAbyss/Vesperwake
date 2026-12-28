@@ -148,7 +148,9 @@ def collect(archive, root, mode):
                 raise ValueError("Missing lit Hollow Sun pointer")
             if not any(name.endswith(".tsv") and b"WHL1_VISIBLE rect=" in data for name, data in picked.items()):
                 raise ValueError("Missing Whalefall cue")
-            for label, stage in (("nightHollowSun","hollow-sun"), ("nightBow","bow-return"),
+            if not any(name.endswith(".tsv") and b"SIL1_VISIBLE rect=" in data for name, data in picked.items()):
+                raise ValueError("Missing Siltbell gem")
+            for label, stage in (("nightSiltbell","siltbell"), ("nightHollowSun","hollow-sun"), ("nightBow","bow-return"),
                                  ("nightWhalefall","whalefall")):
                 key = f"files/journey/{label}.json"
                 lumen = json.loads(picked[key])["renderer_backend"]["lumen"]
