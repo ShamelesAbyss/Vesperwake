@@ -144,6 +144,8 @@ def collect(archive, root, mode):
                         raise ValueError(f"Lost Vulkan or HUD evidence for {report}")
         if mode=="bells":
             check_arcfall(picked["files/journey/arcfall.tsv"])
+            if not any(name.endswith(".tsv") and b"SUN1_VISIBLE rect=" in data for name, data in picked.items()):
+                raise ValueError("Missing lit Hollow Sun pointer")
             for label, stage in (("nightHollowSun","hollow-sun"), ("nightBow","bow-return")):
                 key = f"files/journey/{label}.json"
                 lumen = json.loads(picked[key])["renderer_backend"]["lumen"]

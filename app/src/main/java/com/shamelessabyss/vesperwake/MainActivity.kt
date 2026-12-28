@@ -22,7 +22,7 @@ data class DrawnPrisma(val tick:Long,val x:Double,val y:Double,val moss:Int,val 
     val grounded:Boolean,val terrainSlots:Int,val terrainAndLightBytes:Long,val terrainEpoch:Long,val miningProgress:Float,
     val mineMode:Boolean,val contextual:Boolean,val profile:Int=-1,val nativeSeed:Long=0,
     val wildlife:IntArray?=null,val geology:ByteArray?=null,val fieldLeft:Int=0,val fieldTop:Int=0,val fieldWidth:Int=0,val reflected:ByteArray?=null, val heroSlot:Int=-2,
-    val chandelierStage:Int=-1,val solarStage:Int=-1)
+    val chandelierStage:Int=-1,val solarStage:Int=-1,val weaponDrawn:Boolean=false)
 
 private data class TrailSurveyView(
     val pins:List<Trailmark>,val focused:Int?,val route:TrailRoute?,val bearing:TrailmarkBearing?=null, val arrival:Trailmark?=null,
@@ -2760,7 +2760,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     val aion=AionView(context)
     val huntFeedback=HuntFeedback(context)
     private data class AimTap(val intent:MobileIntent,val grove:SmartGrove?,val patrol:PatrolLock?,
-        val generation:Long,val tool:Long,val press:StrikePress?,val window:StrikeWindow?,val encounter:AimEncounter,val directTap:Boolean)
+        val generation:Long,val tool:Long,val press:StrikePress?,val window:StrikeWindow?,val encounter:AimEncounter,val confirmedPoint:Boolean)
     private val attackTap=AtomicReference<AimTap?>(null)
     private val groveGrip=GroveGrip()
     private var presentedBuild:BuildPreview?=null
@@ -2915,7 +2915,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 StrikeWindow(p.clockTicks,road.session,fieldStrikes,p.rasterEpoch,p.leviathan?.recovery ?: 0)
                 else null
             attackTap.set(AimTap(intent.copy(mineRequested=true),groveAim(p,intent),cursor.patrol,
-                controlsGeneration,buildModeRevision,if(released==null)cursor.stroke else null,window,encounter,released!=null))
+                controlsGeneration,buildModeRevision,if(released==null)cursor.stroke else null,window,encounter,
+                released!=null || cursor.confirmsPoint(intent,p.x,p.y)))
         } else {
             val shown=presentedBuild ?: return
             if(shown.generation!=controlsGeneration || shown.material!=mode || shown.status!=PlacementStatus.READY ||
@@ -5097,8 +5098,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 val vector=(dx shl 16) or (dy and 65535)
                 // The attack may be assisted, but a lift needs a fresh direction.
                 // Holding a previously fired stroke cannot spend the next jump.
-                val explicit=stroke?.freshDirection() ?: (tapUse?.directTap==true ||
-                    tapUse==null && !weaponLatched && hardware.aiming && (hardwareUse || buttonUse))
+                val explicit=tapUse?.confirmedPoint==true || stroke?.freshDirection()==true ||
+                    (stroke==null && tapUse==null && !weaponLatched && hardware.aiming && (hardwareUse || buttonUse))
                 val primary=Sunshot.primary(dx,dy,explicit,gesture.locked,
                     early?.currentDirection(g.clockTicks) ?: true,
                     latest?.road?.scenery?.worn ?: 0)
@@ -5971,7 +5972,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 if(sceneMatchesRaster) p.road?.chandelier?.takeIf { it.stage==0 || it.sun }?.let { cap ->
                     val beforeCap=vkBgBatch.count
                     cap.draw(vkBgBatch,mx,my,cx,cy,u,canAnimateField && !weatherMotionReduced)
-                    if(BuildConfig.DEBUG && vkBgBatch.count>beforeCap)chandelierStage=cap.stage
+                    if(BuildConfig.DEBUG && vkBgBatch.count>beforeCap && (!cap.sun || cap.stage==0))chandelierStage=cap.stage
                 }
                 if(sceneMatchesRaster) p.road?.nightjar?.draw(vkBgBatch,mx,my,cx,cy,u,
                     canAnimateField && !weatherMotionReduced)
@@ -5996,6 +5997,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 VaultMasonry.draw(vkFgBatch,vault,terrainCells,p.geology,p.lights,p.road?.scenery?.geology,
                     p.left,p.top,cols,p.x,p.y,originX,originY,u,detail?.vista ?: 800)
             }
+            val groveHand=p.road?.roots?.groveHands(fieldArmed,p.road.duel)==true
             val work=p.toolWork?.takeIf {
                 val kit=p.road?.scenery
                 canAnimateField && sceneMatchesRaster && !fieldArmed && p.road?.duel==false &&
@@ -6131,7 +6133,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     Lanternfen.animal(vkFgBatch,animal,p.animalMotion,if(motionContextCurrent) p.warning else null,
                         playerX,x,y,u,p.clockTicks,t,animOk)
                 }
-                p.road?.roots?.hands(vkFgBatch,mx,my,cx,cy,u,p.x,p.y,if(canAnimateField)p.clockTicks else 0L,work)
+                p.road?.roots?.hands(vkFgBatch,mx,my,cx,cy,u,p.x,p.y,if(canAnimateField)p.clockTicks else 0L,work,groveHand)
                 p.road?.manifestation(vkFgBatch,mx,my,cx,cy,u,p.x,p.y,
                     if(canAnimateField && !weatherMotionReduced)p.clockTicks else 0L,
                     vkTerrainIds,p.left,p.top,cols)
@@ -6245,7 +6247,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 if(BuildConfig.DEBUG && vkFgBatch.count>beforeHero)heroSlot=pose.slot
                 val holding=kit!=null && kit.worn!=0 && !kit.dead &&
                     kit.outfit(vkFgBatch,sx,sy,u,faceLeft,sFrame,
-                        p.progress>0 || (kit.page==1 && p.road?.duel!=true) || p.guideMode!=Tile.AIR,
+                        p.progress>0 || groveHand || p.guideMode!=Tile.AIR,
                         p.road?.wild,canAnimateField,pose,
                         p.leviathan?.takeIf {
                             (p.grounded || pose.airborne) && !kit.riding && !kit.hooked && kit.guarding==0 && it.evadeDirection==0
@@ -6253,7 +6255,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 val drawnTool=work!=null && pose.toolStep>=0 && WorkToolArt.draw(vkFgBatch,
                     sx+(if(faceLeft)-1f else 1f)*(11.5f+pose.handX)*u/32f,
                     sy+(.5f+pose.handY)*u/32f,u,faceLeft,pose.toolStep,work.axe,work.upgraded)
-                val groveAxe=work==null && p.road?.roots?.let { it.page==1 && it.p[9]>0 }==true
+                val groveAxe=work==null && groveHand && (p.road?.roots?.p?.get(9) ?: 0)>0
                 if(!drawnTool && work?.axe==true) {
                     WorkToolArt.hatchet(vkFgBatch,sx+(if(faceLeft)-1f else 1f)*(11.5f+pose.handX)*u/32f,
                         sy+(.5f+pose.handY)*u/32f,u,faceLeft,work.upgraded)
@@ -6673,7 +6675,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 proof?.set(DrawnPrisma(p.clockTicks,p.x,p.y,p.moss,p.earth,p.stone,p.lumen,p.grounded,
                     vkTerrainIds.size,2L*vkTerrainIds.size+vkLightLevels.size,
                     p.rasterEpoch,p.progress,p.guideMode==Tile.AIR,armedCamp!=null || stepLease.isEngaged(),p.road?.wild?.get(27) ?: -1,p.seed,p.road?.wild?.copyOf(),proofRock,p.left,p.top,p.area.cols,proofLight,heroSlot,chandelierStage,
-                    if(p.road?.chandelier?.sun==true)chandelierStage else -1))
+                    if(p.road?.chandelier?.sun==true)chandelierStage else -1,fieldArmed))
                 p.bell?.let { trial ->
                     trial.site?.takeIf { trial.state in BELL_VISIBLE }?.let { site ->
                         val bx=mx+(site.x+.5-cx).toFloat()*u

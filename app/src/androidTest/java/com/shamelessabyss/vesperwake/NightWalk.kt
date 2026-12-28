@@ -494,6 +494,37 @@ internal class NightWalk(
         log("Vulkan bolt $bolt screen=$x,$y radius=$radius rim=$rim core=$core")
         check(core >= 1 && rim >= 3) { "No projected projectile pixels at $x,$y" }
     }
+    // Check the two opaque colors in the single tile above the marked
+    // stone. The lamp, wheel, Hero and adjacent lens are outside this box.
+    private fun verifySun(image: Bitmap) {
+        val area=Rect()
+        test.runOnMainSync {
+            val p=checkNotNull(drawn.get())
+            check(p.grounded && p.solarStage==2 && p.nativeSeed==142L)
+            val input=field.tag as DoubleArray
+            val pos=IntArray(2)
+            field.getLocationOnScreen(pos)
+            val scale=input[0]
+            val x=pos[0]+field.width/2+((27.5-p.x-input[1])*scale).roundToInt()
+            val y=pos[1]+field.height/2+((52.5-p.y-input[2])*scale).roundToInt()
+            val h=(scale*.5).roundToInt()
+            area.set(x-h,y-h,x+h,y+h)
+        }
+        check(area.intersect(0,0,image.width,image.height))
+        var gold=0
+        var seed=0
+        for(y in area.top until area.bottom)for(x in area.left until area.right) {
+            val c=image.getPixel(x,y)
+            val r=c ushr 16 and 255
+            val g=c ushr 8 and 255
+            val b=c and 255
+            if(r>=222 && g in 140..218 && g-b>=59)gold++
+            if(r>=225 && g>=224 && b>=181)seed++
+        }
+        log("SUN1_VISIBLE rect=$area gold=$gold seed=$seed")
+        check(gold>=3 && seed>=3) { "Missing lit arrow at $area gold=$gold seed=$seed" }
+    }
+
     private fun shot(name: String, bolt: Bolt? = null) {
         SystemClock.sleep(200)
         val bitmap = checkNotNull(ui.takeScreenshot())
@@ -501,10 +532,10 @@ internal class NightWalk(
             val file = File(folder, "$stamp-nightfall-$name.png")
             file.outputStream().use { check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) }
             log("image ${file.name}")
-            if (bolt != null) {
+            if (bolt != null || name=="hollow-sun") {
                 val pixels = if (bitmap.config == Bitmap.Config.HARDWARE)
                     checkNotNull(bitmap.copy(Bitmap.Config.ARGB_8888, false)) else bitmap
-                try { verifyBolt(pixels, bolt) } finally { if (pixels !== bitmap) pixels.recycle() }
+                try { if(bolt!=null)verifyBolt(pixels,bolt) else verifySun(pixels) } finally { if (pixels !== bitmap) pixels.recycle() }
             }
         } finally {
             bitmap.recycle()
@@ -615,7 +646,7 @@ internal class NightWalk(
     // These two live expeditions follow the existing bell journey on the
     // same isolated guest. No debug drive, injected pose or paused tick.
     fun observeField(bow:Boolean):String {
-        test.runOnMainSync { field.setTag(R.id.vesper_prisma_proof, drawn) }
+        startTrace()
         try {
             until("Tiny 142 field",15000) {
                 drawn.get()?.let { it.nativeSeed==142L && it.grounded && it.heroSlot>=0 }==true
@@ -720,7 +751,7 @@ internal class NightWalk(
         until("drawn weapon and resumed field") {
             val p = drawn.get()
             button("Use")?.getBoundsInScreen(area)
-            p != null && p.tick >= resume + 3 && p.mineMode && !area.isEmpty
+            p != null && p.tick >= resume + 3 && p.mineMode && p.weaponDrawn && !area.isEmpty
         }
         return area
     }
@@ -758,12 +789,18 @@ internal class NightWalk(
         log("field combat complete using equipped polearm, inventory unchanged")
     }
 
-    private fun play(reopened: Boolean) {
+    // The evidence reader treats the first row as a header. Initialize
+    // the file before any image can become the first event, on every route.
+    private fun startTrace() {
         check(BuildConfig.DEBUG && BuildConfig.RIVER_REPORT &&
             test.targetContext.packageName == "com.shamelessabyss.vesperwake.qa.river")
         folder.mkdirs()
         trace.writeText("uptime_ms\ttick\tx\ty\tleg\tevent\n")
         test.runOnMainSync { field.setTag(R.id.vesper_prisma_proof, drawn) }
+    }
+
+    private fun play(reopened: Boolean) {
+        startTrace()
         try {
             until("live continental frame", 30000) { (drawn.get()?.profile ?: -1) >= 0 }
             validateSlot()

@@ -16,11 +16,52 @@ from PIL import Image
 from river_captures import check_image
 
 EXPECTED = {"bells": 1, "aurora": 2, "salvage": 2, "supper": 1, "rot": 2, "bloom": 2, "classic": 2, "lodge": 3, "pool": 3, "overdrive": 3, "reeds": 3, "watershed": 3, "horizon": 3, "upgrade": 3,
-            "outpost": 7, "35": 16, "37": 3, "slim": 0}
+            "outpost": 7, "35": 16, "37": 3, "slim": 0, "flight": 3}
 
 def require(ok, detail):
     if not ok:
         raise ValueError(detail)
+
+def review_flight(directory, receipts):
+    # Each route appends its cold return to the original log. Never let a
+    # save or screenshot from another slot stand in for either leg.
+    stages = {
+        "reliquary": (("lift", "chandelier", "brake", "resume"), ()),
+        "nightjar": (("roost", "flight"), ("return-flight", "stride", "stride-next")),
+        "kilnwing": (("hearth", "flight"), ()),
+    }
+    require(set(receipts) == {f"files/journey/{route}.tsv" for route in stages}, ("flight", receipts))
+    folder = directory / "files/journey"
+    for route, (outbound, returning) in stages.items():
+        rows = (folder / f"{route}.tsv").read_text().splitlines()
+        require(rows[0].split() == "uptime_ms tick x y lumen event".split(), (route, "header"))
+        events = [row.split("\t")[-1] for row in rows[1:]]
+        starts = [i for i, event in enumerate(events) if event.startswith("field=")]
+        require(len(starts) == 2 and events[starts[0]].endswith(" cold=false") and
+                events[starts[1]].endswith(" cold=true"), (route, "field sessions"))
+        for leg, run, expected in (
+            ("", events[starts[0]:starts[1]], (*outbound, "landing", "saved")),
+            ("Return", events[starts[1]:], ("reopened", *returning)),
+        ):
+            require(run.count("landing, unchanged stock") == 1, (route, leg, "landing"))
+            captures = [event for event in run if event.startswith("image ")]
+            require(captures == [f"image {route}-{stage}.png" for stage in expected],
+                    (route, leg, captures))
+            if not leg:
+                require("manual save verified" in run and
+                        run.index(captures[-2]) < run.index("manual save verified") < run.index(captures[-1]),
+                        (route, "save between landing and saved captures"))
+                if route == "reliquary":
+                    glow = [re.fullmatch(r"CHN1_VISIBLE rect=.+ turquoise=(\d+)", event) for event in run]
+                    require(any(hit and int(hit[1]) >= 8 for hit in glow) and
+                            any(event.startswith("CHN1_DRAW_PASS seed=142 floor=76 stage=1 lumen=4 ")
+                                for event in run), (route, "lit chandelier"))
+            for slot in {"reliquary": (), "nightjar": ("one",), "kilnwing": ("one", "two")}[route]:
+                require(run.count(f"slot {slot} unchanged") == 1, (route, leg, slot))
+            report = folder / f"night{route.capitalize()}{leg}.json"
+            lumen = json.loads(report.read_bytes())["renderer_backend"]["lumen"]
+            require(lumen["proven_direct_vulkan"] is True and lumen["dropped_critical_quads"] == 0,
+                    (route, leg, "Vulkan"))
 
 def review(directory, lane, head, tree, witchlight=False):
     source = (directory / "source.txt").read_text().splitlines()
@@ -75,6 +116,8 @@ def review(directory, lane, head, tree, witchlight=False):
     require(set(references)==journey and len(references)==len(journey),(lane,journey^set(references)))
     require(files == {p.relative_to(directory).as_posix() for p in (directory/"files").rglob("*") if p.is_file()},
             (lane,"foreign file"))
+    if lane=="flight":
+        review_flight(directory, receipts)
     if lane=="classic" and json.loads((directory/"fenwalk.json").read_text()).get("version_code",0) >= 30045:
         require("files/create-map-guide.png" in images, "Guide menu")
         require("session-guide-stop-follow-without-map-edit" in (directory/"thumbs.log").read_text(), "Guide toggle")

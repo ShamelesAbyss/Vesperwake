@@ -9,6 +9,10 @@ internal object ArcfallChecks {
             RootsPanel(0,IntArray(28).apply { this[7]=life },IntArray(0),IntArray(0),
                 worn=1,riding=onMount,hooked=hook,guarding=guard,crouched=low)
         val hero=page()
+        val grove=RootsPanel(1,IntArray(28),IntArray(0),IntArray(0))
+        check(grove.groveHands(false,false))
+        check(!grove.groveHands(true,false) && !grove.groveHands(false,true))
+        check(!hero.groveHands(false,false))
         for(body in TrailPose.entries) {
             check(Arcfall.stride(body,.1,false)==body && Arcfall.stride(body,-.1,true)==body)
             check(Arcfall.stride(body,.1,null)==body)

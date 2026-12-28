@@ -183,7 +183,11 @@ internal fun RootsPanel.soil(b:LumenQuadBatch,mx:Float,my:Float,cx:Double,cy:Dou
         b.floats[n*16+15]=1f
     }
 }
-internal fun RootsPanel.hands(b:LumenQuadBatch,mx:Float,my:Float,cx:Double,cy:Double,u:Float,px:Double,py:Double,tick:Long,work:WorkStroke?=null){
+// Changing the field stance does not close a Journal tab. Share one
+// decision between the Grove prop, the fallback pick and the actual kit.
+internal fun RootsPanel.groveHands(armed:Boolean,duel:Boolean)=page==1 && !armed && !duel
+
+internal fun RootsPanel.hands(b:LumenQuadBatch,mx:Float,my:Float,cx:Double,cy:Double,u:Float,px:Double,py:Double,tick:Long,work:WorkStroke?=null,grove:Boolean=page==1){
     val x=mx+(px-cx).toFloat()*u
     val foot=my+(py+.72-cy).toFloat()*u
     val t=(tick%120)*.05236f
@@ -208,7 +212,7 @@ internal fun RootsPanel.hands(b:LumenQuadBatch,mx:Float,my:Float,cx:Double,cy:Do
             b.rect(edge-.03f*u,oy-.33f*u,edge+.03f*u,oy-.15f*u,-1)
         }
     }
-    if(page==1){
+    if(grove && page==1){
         val dir=if(p[15]+.5<px)-1 else 1
         if(p[9]>0){
             val pivot=x+dir*u*.6f

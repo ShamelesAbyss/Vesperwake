@@ -140,9 +140,12 @@ internal class NightFlight(private val test: Instrumentation, private val nightj
 
     private fun image(stage: String, bitmap: Bitmap = checkNotNull(ui.takeScreenshot())) {
         try {
-            File(folder, "$name-$stage.png").outputStream().use {
+            val capture = File(folder, "$name-$stage.png")
+            check(capture.createNewFile()) { "Duplicate flight capture ${capture.name}" }
+            capture.outputStream().use {
                 check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it))
             }
+            report("image ${capture.name}")
         } finally { bitmap.recycle() }
     }
 
