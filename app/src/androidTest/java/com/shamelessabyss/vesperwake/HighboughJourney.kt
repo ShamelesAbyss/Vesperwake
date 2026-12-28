@@ -266,6 +266,7 @@ internal object HighboughJourney {
             repeat(10){ step() }
             step(0.0,true)
             check(page(Nightjar.PAGE)[10]==1)
+            val cloudbreak=checkNotNull(rt.worldEncode())
             var lift=0
             while(pose[1]+.72>=-20.12 && lift<80){ step();lift++ }
             check(pose[1]+.72 < -20.12)
@@ -365,6 +366,7 @@ internal object HighboughJourney {
             repeat(10){ step() }
             step(0.0,true)
             check(page(Nightjar.PAGE)[10]==1)
+            val kilnwing=checkNotNull(rt.worldEncode())
             for(tick in 1..80) { if(page(Nightjar.PAGE)[19]==1)break;step() }
             check(Nightjar.read(page(Nightjar.PAGE))?.ledge==1)
             repeat(10){ step(1.0) }
@@ -372,7 +374,18 @@ internal object HighboughJourney {
             check(meta[2] and 1L!=0L && pose[0] in 38.0..39.0 && abs(pose[1]+.72+6)<.085)
             reopen()
             check(rt.worldReadSnapshot(pose,stock,meta)==0 && stock.all { it==0 } && page()[8]==23)
-            return "KILNWING_JNI_PASS seed=21 lumen=1 stone=4 foot=37,-3 ledge=38,-6 cold=2\n"+
+            // Return to each paid updraft only after the original landings
+            // and all saved checkpoints have been independently confirmed.
+            fun ride(bytes:ByteArray,side:Int) {
+                runner.runOnMainSync { rt.close() }
+                rt=EidolithNativeRuntime()
+                check(rt.start())
+                KestrelJourney.ride(rt,bytes,side)
+            }
+            ride(cloudbreak,-1)
+            ride(kilnwing,1)
+            return "KESTREL_JNI_PASS seed=21 natural=west built=east cold=2 fold=2 redeploy=2\n"+
+                "KILNWING_JNI_PASS seed=21 lumen=1 stone=4 foot=37,-3 ledge=38,-6 cold=2\n"+
                 "SWOOP_JNI_PASS seed=21 stone=1 timber=1 warning=7 recovery=9 replay=0 cold=2\n"+
                 "CLOUDBREAK_JNI_PASS seed=21 foot=-64,-16 ledge=-65,-20 cold=1\n"+
                 "HIGHBOUGH_JNI_PASS seed=21 center=-22 fir=-19 seeds=1,3,2 timber=13,24 cold=2\n"+

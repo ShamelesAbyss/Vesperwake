@@ -3,6 +3,8 @@
 //! the session, location and offered choices. Time-dependent legality is rechecked.
 use crate::{drift::Drift, grove::Grove, hearth::Hearth, vesper_world::VesperWorld};
 mod chandelier;
+mod chorusglass;
+mod echohover;
 mod ford;
 mod hollow_sun;
 mod horizon;
@@ -161,6 +163,8 @@ impl VesperWorld {
             126 => {
                 let mut cave = self.chandelier_frame();
                 self.velvetdeep_frame(&mut cave);
+                self.echohover_frame(&mut cave);
+                self.chorusglass_frame(&mut cave);
                 return cave;
             }
             127 => return self.ford_frame(),
@@ -300,6 +304,12 @@ impl VesperWorld {
             _ => self.hearth_use(v),
         };
         if ok {
+            if matches!(page, 5 | 7) && self.roots.kit.field_weapon() != crate::combat::WeaponClass::Hammer {
+                self.end_bellvault();
+            }
+            if matches!(page, 5 | 7) && self.roots.kit.field_weapon() != crate::combat::WeaponClass::HookWhip {
+                self.end_wingover();
+            }
             self.roots.serial = self.roots.serial.wrapping_add(1);
             if matches!(v, 124 | 125 | 129 | 131) {
                 self.disturb(p[15], p[16])

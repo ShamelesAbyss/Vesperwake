@@ -63,6 +63,29 @@ internal object Fieldnotes {
             CHANNEL_4, "Aim straight and fire three tight bolts.")
     )
 
+    // A second leaf shares its weapon and the current Hero, never the
+    // selected step or the cached picture of the first technique.
+    private val reverse=mapOf(
+        1 to page("Shorthaft",
+            SHORT_0, "Face a hunter on level ground.",
+            SHORT_1, "Thrust straight as it aims, 1.25 to 3 tiles away.",
+            SHORT_5, "Copper sparks mean the shot broke."),
+        2 to page("Sunshot",
+            LOOSE_LOW_0, "Light the floor crystal under the Hollow Sun.",
+            LOOSE_LOW_3, "Fall over it. Release lock and aim straight down.",
+            LOOSE_LOW_5, "Fire once to rise. Land before another lift."),
+        15 to page("Wingover",
+            SAIL_0, "Glide down toward a hunter drawing a shot.",
+            PLUNGE, "Aim the hook down and across. Hit before it fires.",
+            SAIL_2, "Steer through the catch. Release to coast."),
+        16 to page("Bellvault",
+            WINDRUN_3, "Run at full stride on dry, level ground.",
+            BELLVAULT_0, "Finish one aiming hunter just over two tiles ahead.",
+            BELLVAULT_2, "Jump while the paired arrows rise. Steer in flight.")
+    )
+    private val book=pages.mapValues { (item,first) -> listOfNotNull(first,reverse[item]) }
+
+    fun lessons(item:Int):List<Technique> = book[item].orEmpty()
     fun forItem(item:Int):Technique? = pages[item]
-    fun matches(item:Int,term:String) = pages[item]?.name?.contains(term,ignoreCase=true)==true
+    fun matches(item:Int,term:String) = lessons(item).any { it.name.contains(term,ignoreCase=true) }
 }

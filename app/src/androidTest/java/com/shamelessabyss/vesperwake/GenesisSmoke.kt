@@ -4369,20 +4369,21 @@ class GenesisSmoke : Instrumentation() {
                 result.putString("stream","\n$native\n$receipt\n")
                 finish(Activity.RESULT_OK,result); return
             }
-            if(scenario=="nightHollowSun" || scenario=="nightBow" || scenario=="nightWhalefall" || scenario=="nightSiltbell" || scenario=="nightLacewing" || scenario=="nightUndertow") {
+            if(scenario=="nightHollowSun" || scenario=="nightBow" || scenario=="nightWhalefall" || scenario=="nightSiltbell" || scenario=="nightLacewing" || scenario=="nightUndertow" || scenario=="nightChorusglass") {
                 val bow=scenario=="nightBow"
                 val whale=scenario=="nightWhalefall"
                 val pan=scenario=="nightSiltbell"
                 val wing=scenario=="nightLacewing"
                 val undertow=scenario=="nightUndertow"
-                val stage=AfterBells(this,bow,whale,pan,wing,undertow)
+                val choir=scenario=="nightChorusglass"
+                val stage=AfterBells(this,bow,whale,pan,wing,undertow,choir)
                 val native=stage.prepare()
                 launchFieldFixture()
                 waitForStableDock()
                 val activity=resumed as MainActivity
                 val field=descriptiveView("Vesperwake world")
                 val proof=if(undertow) UndertowField(this,activity,field).observe(button("Jump"))
-                    else NightWalk(this,activity,field,false).observeField(bow,whale,pan,wing)
+                    else NightWalk(this,activity,field,false).observeField(bow,whale,pan,wing,choir)
                 var report=""
                 runOnMainSync { report=activity.buildEidolithDiagnosticsJson() }
                 val backend=org.json.JSONObject(report).getJSONObject("renderer_backend").getJSONObject("lumen")

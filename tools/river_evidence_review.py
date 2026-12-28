@@ -13,7 +13,7 @@ import re
 import sys
 from pathlib import Path
 from PIL import Image
-from river_captures import check_image
+from river_captures import check_image, check_kestrel
 
 EXPECTED = {"bells": 1, "aurora": 2, "salvage": 2, "supper": 1, "rot": 2, "bloom": 2, "classic": 2, "lodge": 3, "pool": 3, "overdrive": 3, "reeds": 3, "watershed": 3, "horizon": 3, "upgrade": 3,
             "outpost": 7, "35": 16, "37": 3, "slim": 0, "flight": 3}
@@ -28,12 +28,14 @@ def review_flight(directory, receipts):
     stages = {
         "reliquary": (("lift", "chandelier", "brake", "resume"), ()),
         "nightjar": (("roost", "flight"), ("return-flight", "stride", "stride-next")),
-        "kilnwing": (("hearth", "flight"), ()),
+        "kilnwing": (("hearth", "kestrel", "flight"), ()),
     }
     require(set(receipts) == {f"files/journey/{route}.tsv" for route in stages}, ("flight", receipts))
     folder = directory / "files/journey"
     for route, (outbound, returning) in stages.items():
         rows = (folder / f"{route}.tsv").read_text().splitlines()
+        if route == "kilnwing":
+            check_kestrel((folder / "kilnwing.tsv").read_bytes())
         require(rows[0].split() == "uptime_ms tick x y lumen event".split(), (route, "header"))
         events = [row.split("\t")[-1] for row in rows[1:]]
         starts = [i for i, event in enumerate(events) if event.startswith("field=")]

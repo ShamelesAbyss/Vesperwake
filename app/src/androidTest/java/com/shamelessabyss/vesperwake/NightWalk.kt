@@ -563,6 +563,52 @@ internal class NightWalk(
         log("SPORELIGHT_VISIBLE seed=142 hosts=2 gillPixels=$count east=${areas[0]} west=${areas[1]}")
     }
 
+    private fun chorusReady(p:DrawnPrisma) = p.nativeSeed==142L && p.grounded &&
+        p.heroSlot>=0 && p.choirStage==3 && abs(p.x-223.5)<.03 && abs(p.y+.72-52)<.08 &&
+        p.stone==26 && p.lumen==4
+
+    // The stained rose spans 3.70 tiles, centered 6.19 above the iron.
+    // Check its cool heart and the two colors of the surrounding petals
+    // separately. The lamp sockets and moving seam mark are outside both.
+    private fun verifyChorus(image:Bitmap) {
+        var cx=0.0
+        var cy=0.0
+        var scale=0.0
+        test.runOnMainSync {
+            val p=checkNotNull(drawn.get())
+            check(chorusReady(p))
+            val input=field.tag as DoubleArray
+            val pos=IntArray(2)
+            field.getLocationOnScreen(pos)
+            scale=input[0]
+            cx=pos[0]+field.width*.5+(220.5-p.x-input[1])*scale
+            cy=pos[1]+field.height*.5+(45.81-p.y-input[2])*scale
+        }
+        val radius=1.58*scale
+        val area=Rect((cx-radius).roundToInt(),(cy-radius).roundToInt(),
+            (cx+radius).roundToInt(),(cy+radius).roundToInt())
+        check(area.intersect(0,0,image.width,image.height))
+        var pearl=0
+        var brass=0
+        var lilac=0
+        for(y in area.top until area.bottom)for(x in area.left until area.right) {
+            val dx=(x+.5-cx)/scale
+            val dy=(y+.5-cy)/scale
+            val d=dx*dx+dy*dy
+            val c=image.getPixel(x,y)
+            val r=c ushr 16 and 255
+            val g=c ushr 8 and 255
+            val b=c and 255
+            if(d<.16 && g>=135 && b>=135 && g-r>=24 && b-r>=20)pearl++
+            if(d in .49..2.49) {
+                if(r>=150 && g>=96 && r-b>=55 && g-b>=20)brass++
+                if(r>=128 && b>=154 && b-g>=22 && r-g>=17)lilac++
+            }
+        }
+        log("CHR1_VISIBLE rect=$area pearl=$pearl brass=$brass lilac=$lilac")
+        check(pearl>=3 && brass>=6 && lilac>=6) { "Missing Chorusglass rose at $area" }
+    }
+
     private fun verifySun(image: Bitmap, whale:Boolean=false) {
         val area=Rect()
         test.runOnMainSync {
@@ -654,7 +700,7 @@ internal class NightWalk(
             val file = File(folder, "$stamp-nightfall-$name.png")
             file.outputStream().use { check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) }
             log("image ${file.name}")
-            if (bolt != null || name=="hollow-sun" || name=="whalefall" || name=="siltbell" || name=="briar-return") {
+            if (bolt != null || name=="hollow-sun" || name=="whalefall" || name=="siltbell" || name=="briar-return" || name=="chorusglass") {
                 val pixels = if (bitmap.config == Bitmap.Config.HARDWARE)
                     checkNotNull(bitmap.copy(Bitmap.Config.ARGB_8888, false)) else bitmap
                 try {
@@ -662,6 +708,7 @@ internal class NightWalk(
                         name == "briar-return" -> verifyCorolla(pixels, checkNotNull(briar))
                         bolt != null -> verifyBolt(pixels, bolt)
                         name == "siltbell" -> verifyPan(pixels)
+                        name == "chorusglass" -> verifyChorus(pixels)
                         else -> {
                             verifySun(pixels, name == "whalefall")
                             if (name == "whalefall") verifyBellcaps(pixels)
@@ -788,7 +835,7 @@ internal class NightWalk(
 
     // These live expeditions follow the existing bell journey on the
     // same isolated guest. No debug drive, injected pose or paused tick.
-    fun observeField(bow:Boolean,whale:Boolean=false,pan:Boolean=false,wing:Boolean=false):String {
+    fun observeField(bow:Boolean,whale:Boolean=false,pan:Boolean=false,wing:Boolean=false,choir:Boolean=false):String {
         startTrace()
         try {
             if(pan) {
@@ -808,6 +855,18 @@ internal class NightWalk(
             }
             until("Tiny 142 field",15000) {
                 drawn.get()?.let { it.nativeSeed==142L && it.grounded && it.heroSlot>=0 }==true
+            }
+            if(choir) {
+                var first= -1L
+                until("Chorusglass above the lit seam",15000) {
+                    val p=checkNotNull(drawn.get())
+                    if(!chorusReady(p))first= -1L
+                    else if(first<0 || p.tick<first)first=p.tick
+                    first>=0 && p.tick-first>=12
+                }
+                log("CHR1_READY seed=142 first=$first stone=26 lumen=4")
+                shot("chorusglass")
+                return "CHR1_DRAW_PASS seed=142 iron=220,52 lamps=218,222 stage=3"
             }
             if(wing) {
                 val first=checkNotNull(drawn.get()).tick
@@ -875,7 +934,9 @@ internal class NightWalk(
                 p.tick>before.tick+12 && p.heroSlot !in 66..83
             }
             val guard = observeGuard()
-            return "$arc\n$guard\nFLETCHING_DRAW_PASS seed=142 heroSlot=$released settled=1"
+            val wind = WindrunnerField(test, field, drawn).verify(File(folder, "$stamp-nightfall-windrunner.png"), ::log)
+            log(wind)
+            return "$arc\n$guard\n$wind\nFLETCHING_DRAW_PASS seed=142 heroSlot=$released settled=1"
         } finally {
             test.runOnMainSync { field.setTag(R.id.vesper_prisma_proof,null) }
         }
@@ -1037,8 +1098,7 @@ internal class NightWalk(
         until("return from Fieldnotes") {
             button("Pause") != null && (drawn.get()?.tick ?: 0) > paused
         }
-        log(receipt)
-        test.sendStatus(1, android.os.Bundle().apply { putString("stage", receipt) })
+        reportStage(receipt)
         val area=drawWeapon()
         val before = checkNotNull(drawn.get())
         log("drag Use $area from home tick=${before.tick}")
@@ -1081,6 +1141,38 @@ internal class NightWalk(
         test.runOnMainSync { field.setTag(R.id.vesper_prisma_proof, drawn) }
     }
 
+    // Keep one six-column row and one instrumentation status per result.
+    // The on-device TSV and the host reopen log are both release evidence.
+    private fun reportStage(message:String) {
+        for(line in message.lines()) {
+            check(line.isNotBlank() && '\t' !in line)
+            log(line)
+            test.sendStatus(1, android.os.Bundle().apply { putString("stage", line) })
+        }
+    }
+
+    private fun rideAfterReturn() {
+        val before=checkNotNull(drawn.get())
+        check(before.heroSlot !in 278..293)
+        tap("Mount")
+        until("saddle after claiming the Regent",12000) {
+            val p=drawn.get()
+            p!=null && p.tick>before.tick && p.grounded && p.heroSlot in 278..281
+        }
+        val mounted=checkNotNull(drawn.get())
+        shot("bridle")
+        tap("Mount")
+        until("both boots back on the floor",12000) {
+            val p=drawn.get()
+            p!=null && p.tick>mounted.tick && p.grounded && p.heroSlot in 0..277
+        }
+        val after=checkNotNull(drawn.get())
+        check(after.moss==before.moss && after.earth==before.earth &&
+            after.stone==before.stone && after.lumen==before.lumen)
+        reportStage("BRIDLE_DRAW_PASS tick="+mounted.tick+" slot="+mounted.heroSlot+" dismount=1 stock=unchanged")
+        validateSlot()
+    }
+
     private fun play(reopened: Boolean) {
         startTrace()
         try {
@@ -1092,7 +1184,11 @@ internal class NightWalk(
             until("normal gameplay") { (drawn.get()?.tick ?: 0) >= tick + 2 }
             check(NightfallEnding.read(drawn.get()?.wildlife) == ending)
             saveAndRead()
-            if (reopened && !rot) fieldCombat()
+            if (reopened && !rot) {
+                fieldCombat()
+                rideAfterReturn()
+                reportStage(BridleJourney.verify(test))
+            }
             log("complete ending=$ending reopened=$reopened")
         } catch (t: Throwable) {
             log("failed $command $t cause=${t.cause}")

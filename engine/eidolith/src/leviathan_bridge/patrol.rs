@@ -22,6 +22,9 @@ pub(super) enum GroundStrike {
     Slipwake(i8),
     Heelstrike,
     Snare(super::snare::Catch),
+    Courser { side: i8, broken: bool },
+    Bellvault(i8),
+    Wingover(super::wingover::Wingover),
 }
 
 #[derive(Clone, Copy, Default)]
@@ -134,6 +137,7 @@ impl LeviathanSession {
 
     pub(super) fn suspend_patrol(&mut self) {
         self.ground_strike = GroundStrike::None;
+        self.hammer_run = 0;
         self.silkcut = super::silkcut::Edge::None;
         self.crosscut = super::crosscut::Pair::default();
         if self.patrol_origin.is_none() {
@@ -261,8 +265,22 @@ impl VesperWorld {
             (GroundStrike::Heelstrike, WeaponClass::Hammer) if (1..=20).contains(&left) => {
                 700 + left as i32
             }
+            (GroundStrike::Bellvault(side), WeaponClass::Hammer)
+                if (1..=20).contains(&left) && self.bellvault_footing() =>
+            {
+                i32::from(side) * (1100 + left as i32)
+            }
             (GroundStrike::Snare(catch), WeaponClass::HookWhip) if (1..=15).contains(&left) => {
                 catch.word(s, self, left as i32)
+            }
+            (GroundStrike::Wingover(turn), WeaponClass::HookWhip) if (1..=15).contains(&left) => {
+                turn.word(s, self, left as i32)
+            }
+            (GroundStrike::Courser { side, broken }, WeaponClass::Spear)
+                if (1..=10).contains(&left) && self.courser_seated() =>
+            {
+                let base = if broken { 1000 } else { 1020 };
+                i32::from(side) * (base + left as i32)
             }
             _ => 0,
         }
