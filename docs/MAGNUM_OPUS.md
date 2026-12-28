@@ -1,5 +1,11 @@
 # Magnum Opus · field journal
 
+## 28 December · The eastern hunter
+
+Two patrol bolts arrive together. One well-timed guard turns them both. With the staff drawn, a short retreat puts the eastern hunter just beyond four tiles. The desktop replay answered while three guard ticks remained and the hunter fell eleven ticks later. A wide shot held the opening. The [Needle pose study](../docs/horizon/needle.png) includes the raised shield.
+
+A second volley can leave the hand while the first is still in flight. The client now checks the emission point of the three fast bolts as well as the spent counter and ordinary recovery. The extra jewel effect can disappear on a crowded frame without hiding a projectile.
+
 ## 28 December · A hand free for magic
 
 The Regent’s return can land one tick after the parry. Its flight clock then stops. Reading the remaining bloom as well as the flight keeps the glove moving through the impact while the shield is still raised. A second pass moved the Bell Staff clear of the visor. The desktop sweep checked 120 mirrored pairs. The [pose sheet](../docs/horizon/spindle.png) shows both the staff and the stowed weapon.
