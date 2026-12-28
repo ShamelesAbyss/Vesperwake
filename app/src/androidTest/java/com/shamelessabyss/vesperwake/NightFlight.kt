@@ -288,7 +288,7 @@ internal class NightFlight(private val test: Instrumentation, private val nightj
         }
         check(pendant.nativeSeed == 142L && pendant.lumen == 4)
         image("chandelier")
-        report("CHN1_DRAW_PASS seed=${pendant.nativeSeed} floor=76 stage=${pendant.chandelierStage} lumen=${pendant.lumen} tick=${pendant.tick}")
+        report("CHN1_DRAW_PASS seed=${pendant.nativeSeed} floor=76 stage=${pendant.chandelierStage} lumen=${pendant.lumen} tick=${pendant.tick}", pendant)
         report("Lift / tap Jump")
         tapJump()
         await("rising with Brake") { !it.grounded && it.y < 59 && cue(ReliquaryCue.BRAKE) }

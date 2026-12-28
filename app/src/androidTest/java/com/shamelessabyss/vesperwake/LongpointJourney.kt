@@ -95,9 +95,12 @@ internal object LongpointJourney {
             return checkNotNull(rt.worldEncode())
         }
 
+        private fun wild() = IntArray(28).also {
+            check(rt.waterRoad(sid, 0, 0, WILD, it) == 0 && it[0] == WILD)
+        }
+
         private fun act(verb: Int, aim: Int): Boolean {
-            val page = IntArray(28)
-            check(rt.waterRoad(sid, 0, 0, WILD, page) == 0 && page[0] == WILD)
+            val page = wild()
             val result = rt.waterRoad(sid, page[10], verb, aim, reply)
             check(result in 0..1)
             return result == 1
@@ -161,11 +164,36 @@ internal object LongpointJourney {
             val (aim, distance) = point(before)
             check(distance in 5.5..<5.6)
             check(before[1] == 0 && before[2] == 0 && counter(before) == 65 && recovery(before) == 0)
+            val field = wild()
+            val ready = checkNotNull(LeviathanScene.decode(before, before.size, field))
             check(act(STRIKE, aim))
             val after = scene()
             check(after[6] == before[6] + 1 && after[7] == before[7] && after[3] == 1)
             check(before.slice(12..15) == after.slice(8..11))
             check(counter(after) == 0 && recovery(after) == 10)
+
+            // Use the same field page on either side of this one command.
+            // No simulation tick, preview actor or forged contact in between.
+            val impact = checkNotNull(LeviathanScene.decode(after, after.size, field))
+            val paid = checkNotNull(Longpoint.paid(sid, meta[0], meta[1], ready, impact))
+            check(paid.current(sid, meta[0], meta[1], impact))
+            val heroX = pose[0]
+            val hunter = checkNotNull(ready.patrol(0))
+            check(hunter.x > heroX && !paid.facing(heroX, true)) // turned back after retreating west
+            val gear = read(5)
+            val body = read(96)
+            val kit = RootsPanel(5, gear, IntArray(0), IntArray(0), worn = gear[17],
+                riding = body[16] == 1, crouched = body[16] == 2,
+                guarding = body[17], hooked = body[20] == 1)
+            val spear = kit.worn.hasKit(1) && !kit.dead && !kit.riding && !kit.crouched &&
+                !kit.hooked && kit.guarding == 0
+            val base = TrailPose.choose(kit, grounded(), false, false, meta[0], true, impact, field)
+            check(Longpoint.stance(base, spear, false, grounded(), true, impact, paid) == TrailPose.FLECHE)
+            val pulse = LumenQuadBatch(16, 2)
+            paid.mark(pulse, 320f, 240f, heroX, pose[1], 28f, impact.recovery)
+            check(pulse.count == 14 && pulse.dropped == 0)
+            val center = (pulse.floats[0] + pulse.floats[2]) / 2
+            check(abs(center - (320 + (hunter.x - heroX) * 28)) < .001)
             check(!act(STRIKE, aim) && scene().contentEquals(after))
         }
 
