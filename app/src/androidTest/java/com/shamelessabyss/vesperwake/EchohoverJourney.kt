@@ -160,7 +160,70 @@ internal object EchohoverJourney {
                 roost()
             }
             check(cold == 4)
-            return "ECHOHOVER_JNI_PASS seed=142 lamps=40,44 plug=42,13 landing=17 ledges=44,40 cold=$cold"
+            val echo = "ECHOHOVER_JNI_PASS seed=142 lamps=40,44 plug=42,13 landing=17 ledges=44,40 cold=$cold"
+
+            // Revisit the paid checkpoint. Leave both ceiling blocks intact
+            // until the Hero can stand inside the two-high west alcove.
+            val priorLoads = cold
+            open(shaft)
+            for (x in 41 downTo 40) for (y in 12 downTo 11) cut(x, y)
+            inventory(15, 1)
+            val batch = LumenQuadBatch(2)
+            fun roof(x: Int, material: Int, ticks: Int, stone: Int) {
+                walk(x)
+                check(grounded() && row() == 13 && tile(x, 10) == material)
+                check(rt.worldReadSnapshot(pose, stock, meta) == 0)
+                val upgraded = meta[2] != 0L
+                check(!upgraded)
+                var prior: WorkStroke? = null
+                val slots = mutableSetOf<Int>()
+                for (n in 1..ticks) {
+                    step()
+                    val tick = meta[0]
+                    check(grounded() && abs(pose[0] - (x + .5)) < .01 && row() == 13)
+                    val result = rt.worldWorkMine(sid, tick, x, 10)
+                    check(result == if (n == ticks) 3 else 2)
+                    val proof = page(121)
+                    if (result == 2) {
+                        check(proof.slice(0..5) == listOf(0x4d494e31, x, 10, material, n, 0))
+                        check(tile(x, 10) == material)
+                    } else check(proof.all { it == 0 } && tile(x, 10) == 0)
+                    val work = WorkStroke.pick(prior, sid, 1, 1, tick, pose[0], x, 10,
+                        result == 3, upgraded, pose[1])
+                    check(work.overhead && work.live(sid, 1, 1, tick))
+                    val frame = work.pose(tick)
+                    check(frame.slot == if (result == 3) 323 else 320 + (n - 1) % 12 / 2)
+                    slots.add(frame.slot)
+                    val left = work.facesLeft(x == 40)
+                    batch.clear()
+                    batch.surveyor(0, 80f, 80f, 32f, left, frame)
+                    check(ZenithArt.draw(batch, frame, 80f, 80f, 32f, left, work.upgraded))
+                    check(batch.count == 2 && batch.dropped == 0)
+                    check(batch.floats[5] == 418 * TrailSheet.V && batch.floats[21] == 418 * TrailSheet.V)
+                    prior = work
+                }
+                check(slots == (320..325).toSet())
+                inventory(stone, 2)
+                val here = pose.copyOf()
+                reopen(save())
+                inventory(stone, 2)
+                check(pose.contentEquals(here) && tile(x, 10) == 0 && page(121).all { it == 0 })
+            }
+            roof(40, 4, 22, 15)
+            roof(41, 3, 15, 16)
+            walk(42)
+            roost()
+            step()
+            check(rt.worldPlace(sid, meta[0], 40, 12, 4) == 0)
+            inventory(16, 1)
+            roost(1)
+            reopen(save())
+            inventory(16, 1)
+            check(tile(40, 10) == 0 && tile(41, 10) == 0 && tile(40, 12) == 4 && tile(42, 13) == 3)
+            roost(1)
+            check(cold - priorLoads == 3)
+            return echo + "\nZENITH_JNI_PASS seed=142 roof=40,10,41,10 ticks=22,15 slots=320..325 " +
+                "stone=15,16 lumen=1,2,1 lamp=40,12 cold=${cold - priorLoads}"
         } finally {
             runner.runOnMainSync { rt.close() }
         }
