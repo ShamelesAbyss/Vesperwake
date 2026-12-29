@@ -1,5 +1,11 @@
 # Magnum Opus · field journal
 
+## 28 December · Crossing the opening
+
+The [Reprise candidate](../release/v0.0.100.md) combines seven chapters on the Wingover source. A review caught the Wire sharing a signal with the Maul. A new range for the rising edge keeps auto-hop independent. The landing stroke now checks the support immediately before the cut and yields as soon as the Hero starts to fall.
+
+On the desktop the nine-column survey kept the lantern bed in place during both crossings. The ninth-slot Android journey will require a walk, an exact touch preview, a spent lamp, three distinct images and a native read of the saved cut. Its hosted result is still open.
+
 ## 28 December · Return on the third beat
 
 [Reprise](../release/v0.0.100.md) offers a new choice after Crosscut. A level finishing blow earns a quick turn toward the second hunter. Rust checks the target, the time since the crossed hit and the result of the third attack. Three existing fitted knife poses carry the [gold finish](horizon/reprise.png). The effect takes at most 32 optional quads.
