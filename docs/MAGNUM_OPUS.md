@@ -18,6 +18,8 @@ Portage registers a retiring worker before queuing the final world save. A repla
 
 ## Diptych · two faces of the quarry
 
+The belt’s book and the radial Journal now open the same illustrated pages on expeditions. Equipment reads no longer rebuild the open Journal. Classic worlds still open the old notes. After the Tiny 541 withdrawal, reveal the belt button, touch Journal, select Discoveries, check the active header and open Field notes. Kotlin compilation and the host Pack checks passed. This touch route awaits hosted verification.
+
 Tiny 142, shaft 42, floor 17. Look for both blue fans before placing a Lumen at 44. The eastern cap warms. Mine 43 and look back at the west fan. It must stay in the same place through the cut and a cold reopen. Mirror the visit across the shaft. Plant earth where the seam was, then recover the lamp from the landing to make a moss bed. A wall or obstruction still removes the corresponding garden.
 
 Rust surveys the two pockets independently. The original focused shelf still owns the journal, work bonus and planting. The second shelf uses three optional words at the end of page 126. No new saved state. Each visible shelf can spend at most 110 quads and leaves the HUD reserve untouched.
@@ -25,6 +27,8 @@ Rust surveys the two pockets independently. The original focused shelf still own
 On Tiny 541 in Convergence, cut column 68 from −18 down to −16. One moss, one earth and one stone point to the Saint 20 tiles east. One more cut makes the nearer Choir affordable at 16 east. The native test takes both paths from that fork and withdraws with the full offering. In the touch route, withdraw from the Choir at 85, walk west down the ledge, then open Pack → Hunts. The direction on the detail page must match the view from the landing. No discovery, summon or spending occurs when reading the clue.
 
 ## Windfall · an orchard on the millrace
+
+On Homeward’s Lodge emulator captures the Pack tab remained selected in Discoveries. Windfall keeps Journal selected and prioritizes its button when the header is narrow. Repeat both Lodge visits with the new accessibility assertion, including entry through More. Host layout checks passed across ten widths, five font scales and both footer states. The orchard hint now explains that the moss must be natural.
 
 On Tiny −121, make a field axe, fell the Wickwillow at 205 and take the logs. Open the root bank at 201. Plant at 205 from 206 while Field report shows irrigation. Come back when the willow has grown. Compare the Grove offer with a stopped wheel or full seed pouch. Pruning the tended willow over a working bed pays one seed and two moss, leaves a shoot and wears the axe once. Reopen to check that the seed is still there and the harvest cannot be replayed. Stand at 206 and plant the new seed at 207. The strip should show both shoots at 205 and 207.
 

@@ -120,7 +120,7 @@ internal class NightPack(
     private var compact=false
     private var menuOnly=false
     private var panelSpace=0
-    private var headerFor:Tab?=null
+    private var headerFor:Int?=null
     private var stackActions=false
     private var stackPortrait=false
     private var lastSize=0L
@@ -170,6 +170,7 @@ internal class NightPack(
         .setView(root).create()
     private val nav=mutableListOf<Button>()
     private val header=line().apply { gravity=Gravity.CENTER_VERTICAL }
+    private val journalTab=button("Journal"){ if(leaf!=Leaf.JOURNAL)showExpeditionJournal() }
     private val more=button("More"){ if(leaf==Leaf.MORE)closeLeaf() else openLeaf(Leaf.MORE) }
     private val close=button("Close"){ window.dismiss() }
     private val footer=line()
@@ -216,7 +217,7 @@ internal class NightPack(
             nav.add(next)
         }
         nav.add(button("Map"){ onAction(Action.MAP) })
-        nav.add(button("Journal"){ showExpeditionJournal() })
+        nav.add(journalTab)
         nav.add(button("Links"){ if(leaf!=null)closeLeaf(); assigning=null; showLinks=!showLinks; drawLinks() })
         root.full(header)
         root.full(rail(shortcuts).apply { isFillViewport=true })
@@ -246,13 +247,13 @@ internal class NightPack(
         return maxOf(dp(48),view.measuredWidth)
     }
 
-    private fun fitHeader() {
+    private fun fitHeader(primary:Int) {
         header.removeAllViews()
-        headerFor=tab
+        headerFor=primary
         for(button in nav+more+close) button.setPadding(dp(7),dp(3),dp(7),dp(3))
         val widths=nav.map(::naturalWidth)
         val hiddenTools=compact || naturalWidth(footer)>panelSpace
-        val layout=NightPackLayout.header(panelSpace,widths,tab.ordinal,naturalWidth(more),
+        val layout=NightPackLayout.header(panelSpace,widths,primary,naturalWidth(more),
             naturalWidth(close),hiddenTools)
         menuOnly=layout.direct.isEmpty()
         fun place(choice:Button,width:Int) {
@@ -838,6 +839,9 @@ internal class NightPack(
         bookRead=true
         book=NightEquipment.from(snapshot)
         choosePattern=pick
+        // No Journal page consumes the equipment book. Rebuilding a page
+        // here can pull a reader back to the top after the first swipe.
+        if(leaf==Leaf.JOURNAL)return
         if(leaf!=null) { rebuild(); return }
         if(tab==Tab.HUNTS || inspecting && batch!=null) { drawLinks(); return }
         drawCards()
@@ -957,13 +961,18 @@ internal class NightPack(
     private fun rebuild() {
         assigning=null
         batch?.cancel()
-        for((i,choice) in tabs.withIndex()) {
-            val active=i==tab.ordinal
+        // Keep the underlying inventory tab for Back. The visible journal
+        // owns the highlight and the first claim on narrow header space.
+        val primary=if(leaf==Leaf.JOURNAL)nav.indexOf(journalTab) else tab.ordinal
+        if(headerFor!=primary) fitHeader(primary)
+        val current=if(leaf==Leaf.MORE || menuOnly)more else nav[primary]
+        for(choice in nav+more) {
+            val active=choice===current
+            if(choice.isSelected==active)continue
             choice.isSelected=active
             choice.background=VesperSurface(owner,if(active)VesperSurface.Kind.ACTION else VesperSurface.Kind.KEY)
             choice.setTextColor(if(active) golden else white)
         }
-        if(headerFor!=tab) fitHeader()
         for(child in listOf(listColumn,detail,cards,heroColumn)) (child.parent as? LinearLayout)?.removeView(child)
         content.removeAllViews()
         listColumn.removeAllViews()

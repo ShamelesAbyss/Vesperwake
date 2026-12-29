@@ -1784,7 +1784,7 @@ class MainActivity : Activity(), MenuSaveOwner {
                 setOnClickListener { showNightPack(true) }
             }
             hotbar.addCommands(tool,nativeControl("Craft","⚒") { showPanel(Panel.CRAFT) },
-                nativeControl("Journal","▤") { showPanel(Panel.JOURNAL) })
+                nativeControl("Journal","▤") { showNightPack(destination=13) })
             val auto=nativeControl("Auto select","") { field.autoTool()?.let { selectTool(it) } }
             var previous:Tile?=null
             var downAt=0L

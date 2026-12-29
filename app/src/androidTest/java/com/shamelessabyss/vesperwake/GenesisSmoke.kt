@@ -1367,6 +1367,23 @@ class GenesisSmoke : Instrumentation() {
             check(distance in scrollDialogTo("Follow violet spires").text.toString())
             dialogAction("Close")
             waitForVulkanInputWitness()
+            // A narrow or reordered belt can put the book outside the
+            // viewport. Reveal the real button, then inject a screen touch.
+            val journal=descriptiveView("Journal")
+            runOnMainSync {
+                check(journal is Button && journal.contentDescription.toString()=="Journal")
+                journal.requestRectangleOnScreen(Rect(0,0,journal.width,journal.height),true)
+            }
+            touch("Journal")
+            scrollDialogTo("Discoveries",true)
+            tapRow("Discoveries",exact=true)
+            scrollDialogTo("Field notes",true)
+            val selected=find("Journal",true) ?: target("More")
+            check(selected.isSelected && find("Pack",true)?.isSelected!=true)
+            tapRow("Field notes",exact=true)
+            target("Field journal")
+            dismissDialog("Field journal","Jump")
+            waitForVulkanInputWitness()
             return visit+"\nTRACES_TOUCH_PASS seed=541 chime=0 boss=7 stone=6 dx=$dx"
         } finally {
             runOnMainSync { field.setTag(R.id.vesper_prisma_proof,null) }
