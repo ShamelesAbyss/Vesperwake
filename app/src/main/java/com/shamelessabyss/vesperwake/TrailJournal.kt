@@ -21,6 +21,7 @@ internal class TrailJournal private constructor(
         data object Build:Link
         data object Map:Link
         data object Defense:Link
+        data object FieldReport:Link
     }
     data class Note(val title:String,val text:String,val badge:Int,val links:List<Link> = emptyList(),
                     val illustration:HorizonMark?=null)
@@ -44,6 +45,9 @@ internal class TrailJournal private constructor(
 
     private val awakened=p[22] and 1!=0
     private val river=panel.tabCount==6
+    // Older rivers have six tabs too. Only a valid BRD1 in this session
+    // means a family can settle here.
+    private val grazers=stores?.takeIf { it.session==road.session }?.grazers
     private val stone=stock.material(Tile.STONE)?.count ?: 0
     private val earth=stock.material(Tile.EARTH)?.count ?: 0
     private val claim=NightfallEnding.read(p)
@@ -175,6 +179,11 @@ internal class TrailJournal private constructor(
             add(paths())
             add(chime())
         }
+        if(grazers?.species!=null && grazers.nest==null) {
+            add(Note("${grazers.species}   ·   Nesting ground",
+                "Two grazers are resting here. Bring 2 moss and check Field report to give one family a permanent nest.",
+                mossIcon,listOf(Link.FieldReport)))
+        }
         if(!awakened) {
             add(Note("Leave a way back","Select the pick in the hotbar. Aim into the ground and hold Use. Cut steps down the side of the shaft. Select earth to place a foothold if you get stuck.",0))
         }
@@ -245,12 +254,21 @@ internal class TrailJournal private constructor(
                 "Load a Yew or Marrow bow. Parry a bolt, then find dry footing more than four tiles from the hunter, up to nine. Fire straight at it. Your arrow must reach that hunter before the mint ring fades. A clean hit shields you briefly from patrol bolts.",
                 2,listOf(Link.Defense,Link.Work(5))))
         add(Note("A naturalist’s sketchbook","When an animal appears on Trail, open Pack → Field report → Bestiary. Watch for feeding, shelter or a lunge. Opening the book records your observations. Find them again under Discoveries → Field album.",mossIcon))
+        if(panel.bankCultivation)add(Note("Windfall   ·   An orchard on the millrace",
+            "A waterwheel can tend an orchard before you fight the Regent. Try moss four to seven tiles downstream. Check Field report for irrigated soil, then plant in Grove. " +
+            "Once the tree is grown, look for Prune +seed while the wheel turns. Take two moss and a seed for a second tree. The first grows back from its shoot.",
+            mossIcon,listOf(Link.FieldReport,Link.Work(1),Link.Work(4))))
         add(Note("A path between trees",
             "Replant both sides of a path. Once the trunks are grown, stand between them to turn back a land predator. Keep a healthy trunk within five steps on either side, its roots within two levels of the path. A cut or a blocked trunk breaks the shelter. Keep a lamp for the way out.",
             mossIcon,listOf(Link.Work(1))))
-        if(river)add(Note("Following a young grazer",
-            "Make two quiet visits to a settled family. Carry a seed back to a stump on its moss bank in dry daylight. Let the herd settle after the axe. When the young one reaches the stump, check Field report and plant through Grove. A working wheel takes priority.",
-            mossIcon,listOf(Link.Work(1))))
+        grazers?.let { herd ->
+            val start=if(herd.nest==null)
+                "Find two grazers of one kind on dry, level ground. In Field report, choose Leave 2 moss and confirm a permanent nest."
+            else "${herd.species} family   ·   Map → Guide → Nest."
+            add(Note("Following a young grazer",
+                "$start Make two quiet visits in dry daylight. Bring a seed to a stump on the moss bank. Let the herd settle after the axe. When the young one arrives, check Field report and plant through Grove. A working wheel takes priority.",
+                mossIcon,listOf(Link.FieldReport,Link.Work(1))))
+        }
         val home=stores?.home
         val shelter=when(home?.label) {
             "Home"->"Your home is at ${home.x}, ${home.y}. Use one timber to rest. Add one moss for stew."

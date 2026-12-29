@@ -340,6 +340,9 @@ impl VesperWorld {
             | i32::from(patch) << 20
             | i32::from(flint_face(l.y)) << 21
             | i32::from(flint_face(l.y + 1)) << 22
+            // Bit 23 indicates bank cultivation exists in this world. The
+            // actual root and harvest quote remain on IRG1 and Grove.
+            | i32::from(self.terrain_version() == crate::worldforge::watershed::UNIFIED) << 23
             | (first << 24);
         p[9] = c.family as i32;
         p[10] = flags;

@@ -2,6 +2,11 @@
 package com.shamelessabyss.vesperwake
 
 private fun RootsPanel.waterFlag(bit: Int) = p[10] and bit != 0
+// RRT1 River bit 23 is owned by Rust. Historic wheel worlds can run
+// their original works without supporting irrigated Grove cuttings.
+internal val RootsPanel.bankCultivation get()=river.size==28 && river[0]==RootsPanel.QUERY &&
+    river[9] in 1..4 && river[10] and (1 shl 23)!=0
+
 private fun RootsPanel.offers(v: Int) = (3..6).any { p[it] == v }
 
 private fun RootsPanel.toward(x: Int): String {
@@ -43,10 +48,14 @@ internal fun RootsPanel.waterStatus(): String {
         routed && offers(193) -> "Lift bright marl here or return flow to the wheel"
         routed && !waterFlag(32768) -> "Stand on floor ${p[16] + 2} at X $x to move the lamp"
         routed -> "Lift the grate to return flow to the wheel"
+        bankCultivation && !waterFlag(2) && p[14]>0 && waterFlag(8) &&
+            (atWorks || kotlin.math.abs(p[17].toLong()-p[15])<=7) ->
+            "Wheel turning   /   Grove for seeds, Seal for marl"
         !atWorks && p[23] == 0 && p[22]<2 -> "Pale blue seam   /   Dig down twice at X ${p[21]}"
-        !atWorks && p[23] == 0 -> "Gather 6 stone for knife, Chime, Seal and pick"
+        !atWorks && p[23] == 0 -> "Knife   /   2 flint and 1 stone"
         !atWorks -> "Follow the wheel   /   ${toward(p[15])}"
-        !waterFlag(2) -> "Trail   /   Chime 3 stone, Regent 1 more"
+        !waterFlag(8) && offers(190) -> "Open the gate to turn the wheel"
+        !waterFlag(2) -> "Marl beds   /   The Regent holds the Marsh Seal"
         !waterFlag(4) -> "Fit the Marsh Seal into the gate"
         !waterFlag(8) -> "Release water to wet the clay"
         !waterFlag(256) -> "Watch the beds. Lift one bright marl."
@@ -64,6 +73,8 @@ internal fun RootsPanel.waterDetail(): String {
         waterFlag(65536) -> "Home flowing   /   Bed ${p[18]}   Marl ${p[19]}"
         waterFlag(2048) -> "Home waiting   /   Tank ${p[13]}"
         waterFlag(16384) -> "Grate carried   /   Home X $x   Floor ${p[16] + 2}"
+        bankCultivation && p[14]>0 && waterFlag(8) && !waterFlag(2) &&
+            kotlin.math.abs(p[17].toLong()-p[15])<=7 -> "Plant downstream   /   Check Field report"
         !waterFlag(1) && p[23] == 0 -> "Flint   ${toward(p[21])}   /   ${p[22]} of 2"
         else -> "Tank ${p[13]}   Marl ${p[19]}   " +
             if (waterFlag(32)) "Metered" else "Bed ${p[18]}"

@@ -14,6 +14,7 @@ internal class RootsPanel(val page:Int,val p:IntArray,val forest:IntArray,val ge
     val blight:IntArray?=null,val crouched:Boolean=false,val siteHint:Int=0,val deckRows:LongArray?=null,val ford:Fordlight?=null,val tide:IntArray?=null,
     val storm:Stormglass?=null){
     internal val spore=Sporelight.host(page,p,forest)
+    internal val windfall get()=page==1 && !Sporelight.lit(spore) && seedOffer(p)
     val skillKind get()=(focusWord ushr 8) and 15
     val skillReady get()=focusWord and 4096!=0
     val skillName get()=when(skillKind){
@@ -54,6 +55,20 @@ internal class RootsPanel(val page:Int,val p:IntArray,val forest:IntArray,val ge
             }
             return "+$logs timber   /   $reward"
         }
+        private fun seedOffer(p:IntArray)=p.size==28 && p[0]==QUERY && p[7]>0 &&
+            p[9] in 1..2 && p[10]==1 && p[17] in 2..3 && p[18] in 1..20 &&
+            p[19]>0 && p[19]==p[20] && p[24]>0 && p[25] in 0..98 &&
+            (3..6).any { p[it]==131 }
+
+        // An offer may expire between opening the panel and tapping it.
+        // Announce the actual harvest independently of optional artwork.
+        fun windfallReceipt(before:IntArray,after:IntArray,moss:Int,newMoss:Int):String? {
+            if(!seedOffer(before) || after.size!=28 || after[0]!=QUERY || after[7]<=0 ||
+                after[8]!=before[8] || after[9]!=before[9] || after[24]!=before[24]-1 ||
+                after[25]!=before[25]+1 || moss !in 0..8190 || newMoss!=moss+2)return null
+            return "Windfall   /   +1 seed   +2 moss"
+        }
+
         // WLD1 word 12 is boss health throughout a hunt, including the
         // first tick before state 1. Never mistake health for a victory.
         fun victoryMask(wild:IntArray):Int {
@@ -93,7 +108,11 @@ internal class RootsPanel(val page:Int,val p:IntArray,val forest:IntArray,val ge
     private fun quote(item:String,delta:Int)=item+" "+(if(delta>0)"+" else "")+delta+"C = "+(copper+delta)
     fun label(side:Int)=if(navigation(side)==16)"Camp" else if(navigation(side)==18)"Loft" else if(side in 10 until 10+tabCount) tabs[side-10] else when(verb(side)){
         120->"Branch";121->"Bark cord";122->"Flake";123->"Make axe";124->"Chop"
-        125->"Take logs";126->"Plant";127->"Hone 1W";128->"Brace 3W";129->"Stair 2W";130->"Reset edge";131->if(Sporelight.lit(spore))"Prune +Lumen" else "Prune +2 moss"
+        125->"Take logs";126->"Plant";127->"Hone 1W";128->"Brace 3W";129->"Stair 2W";130->"Reset edge";131->when {
+            windfall -> "Prune +seed"
+            Sporelight.lit(spore) -> "Prune +Lumen"
+            else -> "Prune +2 moss"
+        }
         132->"Stow 1W";133->"Take 1W";134->"Stow "+p[17]+"W";135->"Take "+p[18]+"W"
         144->"Dig down";145->"Footway";146->"Cut plug";147->"Brace 1W";148->"Unbrace"
         149->"Dig free";150->"Wall 1W";151->"Lift wall";152->"Pour sand";153->"Step up";154->"Fit lamp"
@@ -273,6 +292,7 @@ internal class RootsPanel(val page:Int,val p:IntArray,val forest:IntArray,val ge
         dead->"A cave-in took your pack. Your axe is safe."
         page==1 && p[9]==0->"Choose each material, then bind the axe"
         page==1 && p[17]==1->"Stand clear while it grows, then prune for bait"
+        windfall->"Prune for 1 seed and 2 moss. A shoot stays."
         page==1 && spore!=0->Sporelight.hint(spore,p)
         page==1 && (3..6).any { p[it]==131 }->"Prune for moss and leave a living shoot"
         page==1 && (3..6).any { p[it]==126 }->"Plant a seed, then prune the grown tree for bait"

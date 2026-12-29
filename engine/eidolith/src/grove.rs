@@ -692,6 +692,7 @@ impl VesperWorld {
         p[15..28].fill(0);
         let g = &self.roots.grove;
         p[9] = i32::from(g.axe);
+        p[10] = 0; // RRT1 Grove only. Extra seed in the live pruning offer.
         if self.continental_key().is_none() {
             return;
         }
@@ -790,6 +791,12 @@ impl VesperWorld {
         // boards. A field stone and a fresh binding restore a rough edge.
         if g.wear == 0 && self.roots.timber == 0 && wood_ground(self.tile(x, y)) {
             offer(130);
+        }
+        // Only a tended tree can seed a second bank without being felled.
+        // Wild sporelight brackets keep their separate Lumen reward.
+        if g.seeds < 99 && p[3..7].contains(&131) {
+            let root = (p[15], p[16]);
+            p[10] = i32::from(g.stems.contains_key(&root) && self.irrigated_cutting(root));
         }
     }
 
@@ -927,6 +934,7 @@ impl VesperWorld {
                 if g.stems.insert(root, stem).is_none() {
                     self.inventory[TILE_LUMEN as usize] += 1;
                 }
+                g.seeds += p[10] as u8;
                 g.wear -= 1;
                 g.next_bite = self.clock_ticks.saturating_add(12);
                 self.inventory[TILE_MOSS as usize] += 2;
@@ -1924,6 +1932,64 @@ mod tests {
         assert_eq!(w.encode_save(), saved.encode_save());
         wait_by_river(&mut plugged, 1379);
         assert_eq!(plugged.roots.grove.stems[&target].stage, SAPLING);
+    }
+
+    #[test]
+    fn windfall_a_working_wheel_can_start_a_second_grove() {
+        let mut w = watered_willow();
+        let root = (205, 6);
+        use_verb(&mut w, 126);
+        wait_by_river(&mut w, 1380);
+        let offer = w.roots_frame(1);
+        assert_eq!((offer[15], offer[16]), root);
+        assert_eq!((offer[10], offer[25]), (1, 0), "{offer:?}");
+        assert!(offer[3..7].contains(&131));
+        let moss = w.inventory[TILE_MOSS as usize];
+        let wear = w.roots.grove.wear;
+        let timber = w.roots.timber;
+        let flow = w.roots.leat.clone();
+
+        // Reopening forgets the pasture sample until the next survey.
+        let mut cold = reopen(&w);
+        let old = cold.roots_frame(1);
+        assert_eq!(old[10], 0);
+        assert!(old[3..7].contains(&131));
+        assert!(!cold.roots_use(cold.world_session_id, offer[1] as u32, 131));
+        wait_by_river(&mut cold, 30);
+        assert_eq!(cold.roots_frame(1)[10], 1);
+        assert!(!cold.roots_use(cold.world_session_id, old[1] as u32, 131));
+        assert_eq!(cold.roots.grove.wear, wear);
+
+        let mut full = w.clone();
+        full.roots.grove.seeds = 99;
+        assert_eq!(full.roots_frame(1)[10], 0);
+        use_verb(&mut full, 131);
+        assert_eq!(full.roots.grove.seeds, 99);
+        assert_eq!(full.inventory[TILE_MOSS as usize], moss + 2);
+
+        let mut plugged = w.clone();
+        assert_eq!(
+            plugged.place(1, 1, 204, 6, TILE_MOSS),
+            crate::vesper_world::PLACE_READY
+        );
+        assert_eq!(plugged.roots_frame(1)[10], 0);
+        assert!(!plugged.roots_use(1, offer[1] as u32, 131));
+        use_verb(&mut plugged, 131);
+        assert_eq!(plugged.roots.grove.seeds, 0);
+
+        use_verb(&mut w, 131);
+        assert_eq!(w.roots.grove.seeds, 1);
+        assert_eq!(w.roots.grove.wear, wear - 1);
+        assert_eq!(w.roots.timber, timber);
+        assert_eq!(w.inventory[TILE_MOSS as usize], moss + 2);
+        assert_eq!(w.roots.leat, flow);
+        let shoot = w.roots.grove.stems[&root];
+        assert_eq!(shoot.stage, SAPLING);
+        assert_eq!(shoot.due, w.clock_ticks + 2700);
+        let saved = reopen(&w);
+        assert_eq!(saved.roots.grove.seeds, 1);
+        assert_eq!(saved.roots_frame(1)[10], 0);
+        assert!(!saved.roots_frame(1)[3..7].contains(&131));
     }
 
     #[test]

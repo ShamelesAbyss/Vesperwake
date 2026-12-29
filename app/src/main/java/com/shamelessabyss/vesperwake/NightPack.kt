@@ -197,7 +197,7 @@ internal class NightPack(
             if(key!=android.view.KeyEvent.KEYCODE_BACK || (leaf==null && !inspecting && loadout<0))
                 return@setOnKeyListener false
             if(event.action==android.view.KeyEvent.ACTION_UP && !event.isCanceled) {
-                if(leaf!=null)closeLeaf() else returnToList()
+                if(leaf!=null)backFromLeaf() else returnToList()
             }
             true
         }
@@ -324,6 +324,27 @@ internal class NightPack(
     var onFieldReport:(()->Unit)?=null
     private var fieldReading:FieldReading?=null
     private var waitingForReport=false
+    private var reportFromJournal:Int?=null
+    private fun reportButton(fromJournal:Boolean=false):Button?=onFieldReport?.let { request ->
+        button("Field report") {
+            if(fromJournal && (leaf!=Leaf.JOURNAL || !canVisit))return@button
+            reportFromJournal=if(fromJournal)body.scrollY else null
+            waitingForReport=true
+            fieldReading=null
+            openLeaf(Leaf.PULSE)
+            request()
+        }
+    }
+    private fun backFromLeaf() {
+        val scroll=reportFromJournal
+        if(leaf!=Leaf.PULSE || scroll==null) { closeLeaf(); return }
+        reportFromJournal=null
+        fieldReading=null
+        waitingForReport=false
+        val seen=journalPage
+        openLeaf(Leaf.JOURNAL)
+        body.post { if(window.isShowing && leaf==Leaf.JOURNAL && journalPage==seen)body.scrollTo(0,scroll) }
+    }
     private var displayStats=""
     private var displayHistory=""
     fun showFieldReport(snapshot:FieldReading?,display:Pair<String,String>,memory:String) {
@@ -349,23 +370,26 @@ internal class NightPack(
                 full(text(body,white,15f))
             })
         }
-        content.full(FieldBestiary(owner,observation,road))
-        entry("Wildlife nearby",observation.wildlife)
-        entry("Sky and shelter",observation.weather)
-        observation.flight?.let { flight ->
-            content.full(stack().apply {
-                setPadding(dp(10),dp(5),dp(10),dp(10))
-                background=VesperSurface(owner,VesperSurface.Kind.PAGE)
-                full(heading(flight.heading))
-                addView(FlightTrail(owner,flight),LinearLayout.LayoutParams(-1,dp(42)))
-                full(text(flight.detail,white,15f))
-            })
+        fun surroundings() {
+            content.full(FieldBestiary(owner,observation,road))
+            entry("Wildlife nearby",observation.wildlife)
+            entry("Sky and shelter",observation.weather)
+            observation.flight?.let { flight ->
+                content.full(stack().apply {
+                    setPadding(dp(10),dp(5),dp(10),dp(10))
+                    background=VesperSurface(owner,VesperSurface.Kind.PAGE)
+                    full(heading(flight.heading))
+                    addView(FlightTrail(owner,flight),LinearLayout.LayoutParams(-1,dp(42)))
+                    full(text(flight.detail,white,15f))
+                })
+            }
+            observation.pasture?.let { entry("Ground in growth",it) }
+            observation.forage?.let { animal ->
+                entry(animal.title,animal.trail+"\n"+animal.trace)
+            }
+            entry("HYPERION  ·  Terrain",observation.terrain)
         }
-        observation.pasture?.let { entry("Ground in growth",it) }
-        observation.forage?.let { animal ->
-            entry(animal.title,animal.trail+"\n"+animal.trace)
-        }
-        entry("HYPERION  ·  Terrain",observation.terrain)
+        if(reportFromJournal==null)surroundings()
         observation.planting?.let { entry(it.heading,it.message) }
         // A repeated tap in the same place must never confirm a permanent
         // choice. The second button is below the first one, which now cancels.
@@ -406,6 +430,7 @@ internal class NightPack(
             if(canVisit && visit.ready)offer(R.string.visit_offer,R.string.visit_cancel,
                 R.string.visit_confirm,visit.first){ onQuietVisit(visit) }
         }
+        if(reportFromJournal!=null)surroundings()
         if(observation.pasture!=null)entry("A Cloudpine trick",
             "Raise a Moon fir and leave room above a nearby stump. After ten seconds a tuft owl can bring a seed. Keep its flight path clear.")
         entry("SYNAPSE  ·  World simulation",observation.cost+"\n"+observation.age)
@@ -485,7 +510,7 @@ internal class NightPack(
         drawLinks()
         content.full(line().apply {
             gravity=Gravity.CENTER_VERTICAL
-            addView(button("Back"){closeLeaf()})
+            addView(button("Back"){backFromLeaf()})
             share(heading(which.title))
         })
         when(which) {
@@ -1076,6 +1101,7 @@ internal class NightPack(
                         TrailJournal.Link.Build->if(canVisit && road?.fighting==false && onBuild!=null)
                             addView(button("Open Build"){ onBuild?.invoke() })
                         TrailJournal.Link.Defense->addView(button("Defense"){ showHuntPage(1) })
+                        TrailJournal.Link.FieldReport->if(canVisit)reportButton(fromJournal=true)?.let { addView(it) }
                         TrailJournal.Link.Map->addView(button("Map"){ onAction(Action.MAP) })
                         is TrailJournal.Link.Home->if(road!=null) addView(button("Guide me home") {
                             if(leaf==Leaf.JOURNAL && journalPage==TrailJournal.Page.RECORD &&
@@ -1347,14 +1373,7 @@ internal class NightPack(
         }
         if(tab==Tab.PACK) {
             addView(button("Hunt guide"){ showHuntPage() })
-            onFieldReport?.let { request ->
-                addView(button("Field report"){
-                    waitingForReport=true
-                    fieldReading=null
-                    openLeaf(Leaf.PULSE)
-                    request()
-                })
-            }
+            reportButton()?.let { addView(it) }
             addView(button("Sort · "+listOf("Type","Name","Count","Custom")[order]) {
                 swapping=null
                 order=(order+1)%4

@@ -6,7 +6,7 @@ package com.shamelessabyss.vesperwake
 internal class NightStores private constructor(
     val supplies:List<String>, val market:List<String>, val recovery:List<String>,
     val cabin:List<String>, val home:Location?, val dropped:Location?, val stall:Stall?,
-    val suppliesAtHand:Carried, val session:Long, val claimed:ClaimedCairn?
+    val suppliesAtHand:Carried, val session:Long, val claimed:ClaimedCairn?, val grazers:Grazers?
 ) {
     /** Parallel display data from the very same paused pages. A missing
      * page must never be mistaken for an empty stack. No edit or revision. */
@@ -14,6 +14,10 @@ internal class NightStores private constructor(
                        val silver:Int?,val slag:Int?,val crystal:Int?,val amber:Int?,val river:RiverOffer?)
     enum class RiverOffer { FLINT, COPPER, NONE }
     data class Location(val label:String,val x:Int,val y:Int)
+
+    // BRD1 is also the chart's source for Nest. Carry only the story and
+    // location into the journal. An offer always needs a fresh Field report.
+    data class Grazers(val species:String?,val nest:Location?)
 
     /** VLR1 describes a past claim. Only the original mouth is a
      * destination. Never substitute a live VLT1 seal or a proposed shaft. */
@@ -43,7 +47,7 @@ internal class NightStores private constructor(
         fun read(rt:EidolithNativeRuntime,sid:Long,roots:Boolean,kit:Boolean,
                  home:((IntArray?,IntArray?,IntArray?)->Unit)?=null):NightStores {
             fun frame(id:Int):IntArray? {
-                if(!roots) return null
+                if(!roots && id!=FieldFamily.PAGE) return null
                 val p=IntArray(28)
                 return if(rt.waterRoad(sid,id,0,RootsPanel.QUERY,p)==0) p else null
             }
@@ -56,7 +60,7 @@ internal class NightStores private constructor(
                 home(camp,loft,dig)
             }
             return from(frame(3),camp,if(kit)frame(5) else null,ore,if(kit)frame(4) else null,
-                sid,if(sid>0)frame(ClaimedCairn.PAGE) else null)
+                sid,if(sid>0)frame(ClaimedCairn.PAGE) else null,if(sid>0)frame(FieldFamily.PAGE) else null)
         }
 
         private fun validate(p:IntArray?)=p?.takeIf {
@@ -64,7 +68,7 @@ internal class NightStores private constructor(
         }
 
         fun from(hearth:IntArray?,camp:IntArray?,kit:IntArray?,ore:IntArray?,river:IntArray?=null,
-                 session:Long=0L,claim:IntArray?=null):NightStores {
+                 session:Long=0L,claim:IntArray?=null,brood:IntArray?=null):NightStores {
             val carried=mutableListOf<String>()
             val market=mutableListOf<String>()
             val recovery=mutableListOf<String>()
@@ -188,8 +192,11 @@ internal class NightStores private constructor(
                 tools?.get(1),tools?.get(2),tools?.get(3),assay?.ushr(24),
                 assay?.let { it ushr 16 and 255 },assay?.let { it ushr 8 and 255 },
                 assay?.let { it and 255 },upgraded)
+            val grazers=if(session<=0 || brood==null)null else FieldFamily.read(brood)?.let {
+                if(brood[2]>=5 && it.nest==null)null else Grazers(localSpecies(it.kind),it.nest)
+            }
             return NightStores(carried,market,recovery,cabin,home,pack,stall,held,session,
-                if(session>0)ClaimedCairn.read(claim) else null)
+                if(session>0)ClaimedCairn.read(claim) else null,grazers)
         }
     }
 }
