@@ -255,7 +255,7 @@ internal class TrailJournal private constructor(
                 2,listOf(Link.Defense,Link.Work(5))))
         add(Note("A naturalist’s sketchbook","When an animal appears on Trail, open Pack → Field report → Bestiary. Watch for feeding, shelter or a lunge. Opening the book records your observations. Find them again under Discoveries → Field album.",mossIcon))
         if(panel.bankCultivation)add(Note("Windfall   ·   An orchard on the millrace",
-            "A waterwheel can tend an orchard before you fight the Regent. Try moss four to seven tiles downstream. Check Field report for irrigated soil, then plant in Grove. " +
+            "A waterwheel can tend an orchard before you fight the Regent. Look for natural moss four to seven tiles downstream. Placed moss won’t work. Check Field report for irrigated soil, then plant in Grove. " +
             "Once the tree is grown, look for Prune +seed while the wheel turns. Take two moss and a seed for a second tree. The first grows back from its shoot.",
             mossIcon,listOf(Link.FieldReport,Link.Work(1),Link.Work(4))))
         add(Note("A path between trees",

@@ -847,6 +847,13 @@ internal class WaterJourney(
         tap(sheetRow("Journal"))
         tap(sheetRow("Discoveries"))
         val follow=sheetRow("Guide me home")
+        until(6000,"Journal owns the visible header") {
+            val journal=search { it.isVisibleToUser && it.isClickable && it.text?.toString()=="Journal" }
+            val selected=journal ?: search { it.isVisibleToUser && it.isClickable && it.text?.toString()=="More" }
+            selected?.isSelected==true && search {
+                it.isVisibleToUser && it.isClickable && it.isSelected && it.text?.toString()=="Pack"
+            }==null
+        }
         val target=checkNotNull(search { it.isClickable && it.text?.toString()=="Guide me home" })
             .contentDescription.toString().substringAfter(" · ")
         val xy=target.split(", ")

@@ -165,6 +165,13 @@ internal object NightPackChecks {
             val more=button(34)
             val close=button(37)
             val plan=NightPackLayout.header(width,tabs,active,more,close,footerHidden)
+            if(active==0) {
+                val journal=NightPackLayout.header(width,tabs,6,more,close,footerHidden)
+                check(6 in journal.direct || journal.direct.isEmpty() && journal.more && tabs[6]+more+close>width)
+                if(journal.direct.isNotEmpty()) {
+                    check(journal.direct.sumOf { tabs[it] }+close+(if(journal.more)more else 0)<=width)
+                }
+            }
             if(footerHidden) check(plan.more)
             if(!plan.more) check(plan.direct==tabs.indices.toList())
             if(plan.direct.isEmpty()) {
