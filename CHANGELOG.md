@@ -1,5 +1,10 @@
 # Changelog
 
+## In development · [Compass 0.0.112](release/v0.0.112.md)
+
+- Keep riding, wading, sprint and aerial action cues when system animations are disabled. Show effective weather motion in diagnostics.
+- Distinguish the cycle button from the pick and carry the journal trim onto the top deck and interaction hint.
+
 ## In development · [Waymark 0.0.111](release/v0.0.111.md)
 
 - Restored readable Hero motion with Android animators disabled. Added a player-facing build, rendering and motion report.

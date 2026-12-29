@@ -3739,8 +3739,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         // A dry archer may send a charge across a wet bank. Only read the
         // wet projection once, even while the Hero is in the same pool.
         val riverRead=wild[14]==0 && read(Fordlight.PAGE)
-        val ford=if(riverRead && !riding && !hooked && !crouched && guarding==0 &&
-            !reduceAmbientMotion)Fordlight.read(rootsScratch) else null
+        val ford=if(riverRead && !riding && !hooked && !crouched && guarding==0)Fordlight.read(rootsScratch) else null
         val storm=if(riverRead)Stormglass.read(rootsScratch) else null
         val trees=groveWindow.read(sid,left,cols,groveKey) { id,out,offset ->
             if(!read(id))false else { rootsScratch.copyInto(out,offset); true }
@@ -4126,7 +4125,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         return "$hint\n\n$direction\nTrailmarks are kept for this play session.$bearing$discovery\n$holding$weatherFront\nLeave a way back up. Short on steps after a fall? Look for a reachable sidewall before digging deeper."
     }
     fun movementReading():String {
-        val weather=if(controlProfile.reduceWeatherMotion)"reduced" else "full"
+        val weather=if(controlProfile.reduceWeatherMotion || reduceAmbientMotion)"reduced" else "full"
         val effects=if(reduceAmbientMotion)"off" else "on"
         val hz=display?.refreshRate?.toInt()?.let { "$it Hz" } ?: "unknown refresh"
         return heroReport.reading()+
@@ -6535,7 +6534,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     (p.leviathan?.evadeDirection ?: 0)==0)
                 val base=work?.pose(p.clockTicks) ?: loose ?: HeroStride.layer(recurve,kit,p.grounded,p.progress>0,
                     p.x-p.x0,p.gaitPhase,t.toDouble(),p.clockTicks,playHero,settling,p.road?.nightjar)
-                val lift=Kestrel.layer(base,p.road?.nightjar,canAnimateField && sceneMatchesRaster && !weatherMotionReduced &&
+                val lift=Kestrel.layer(base,p.road?.nightjar,playHero && sceneMatchesRaster &&
                     !p.grounded && !p.exhausted && !groveHand && release==null &&
                     kit?.castWord==0 && kit.guarding==0 && p.road?.expedition==true && !p.road.duel &&
                     (p.leviathan?.evadeDirection ?: 0)==0 && (p.leviathan?.recovery ?: 0)==0)
@@ -6544,10 +6543,10 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     p.progress<=0 && !p.exhausted && (release!=null || (p.leviathan?.recovery ?: 0)==0) &&
                     (p.leviathan?.evadeDirection ?: 0)==0)
                 val descent=Downstep.layer(jumpBody,kit,p.descent,
-                    flight==SurveyorFlight.Pose.FALL && sceneMatchesRaster && !weatherMotionReduced &&
+                    flight==SurveyorFlight.Pose.FALL && sceneMatchesRaster && playHero &&
                     !p.grounded && !p.floorContact && !groveHand && work==null && release==null &&
                     p.guideMode==Tile.AIR && !editing)
-                val sailing=Sailstep.layer(descent,kit,p.sailing && canAnimateField &&
+                val sailing=Sailstep.layer(descent,kit,p.sailing && playHero &&
                     sceneMatchesRaster && !p.grounded && !p.floorContact &&
                     !groveHand && work==null && release==null && p.guideMode==Tile.AIR && !editing &&
                     p.road?.expedition==true && !p.road.duel && !p.exhausted &&
@@ -6579,7 +6578,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 val pivot=PivotStep.roll(body,p.pivotFrame,p.x-p.x0,kit,walking,
                     p.pivotTravel,p.turning,t.toDouble())
                 val stepped=PivotStep.rise(pivot,p.stepFrame,kit,walking && p.floorContact)
-                val travel=Windrunner.layer(stepped,kit,walking && canAnimateField && p.sprinting && p.floorContact)
+                val travel=Windrunner.layer(stepped,kit,walking && p.sprinting && p.floorContact)
                 val offDuty=canAnimateField && sceneMatchesRaster &&
                     !settling && !groveHand && work==null && release==null && !fieldArmed &&
                     p.guideMode==Tile.AIR && mode==Tile.AIR && armedCamp==null &&
@@ -6601,7 +6600,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     work==null && release==null && harvest==null && tide==null &&
                     p.road?.expedition==true && !p.road.duel)
                 val composed=if(wickStep>=0)TrailPose.entries[TrailPose.LASTWICK_0.ordinal+wickStep]
-                    else if(wing!=null) Wingover.pose(if(playHero && !weatherMotionReduced)
+                    else if(wing!=null) Wingover.pose(if(playHero)
                         p.leviathan?.recovery ?: 0 else 11)
                     else harvest?.pose(p.clockTicks) ?: tide ?: Arcfall.stride(slip,p.x-p.x0,if(bow!=null)p.fletching?.left else null)
                 val onFoot=HeroMotion.essential(composed,reduceAmbientMotion)
@@ -6611,8 +6610,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     !kit.hooked && !p.exhausted && p.road?.expedition==true && wickStep<0
                 val hoof=if(mounted)Bridle.hoof(center,originY,u,p.y-p.top,p.grounded && p.floorContact) else center
                 val saddle=if(mounted)Bridle.frame(p.grounded,p.x-p.x0,p.y-p.y0,p.gaitPhase,
-                    t.toDouble(),p.clockTicks,flight,p.landingAge,canAnimateField) else -1
-                val pass=Courser.read(kit,p.leviathan?.recovery ?: 0,mounted && canAnimateField &&
+                    t.toDouble(),p.clockTicks,flight,p.landingAge,playHero,reduceAmbientMotion) else -1
+                val pass=Courser.read(kit,p.leviathan?.recovery ?: 0,mounted && playHero &&
                     onFoot==TrailPose.NORMAL && work==null && p.progress<=0 && !groveHand)
                 val rideLeft=if(pass!=0)pass<0 else playerFacesLeft
                 if(mounted)mountedDrawn=BridleArt.draw(vkFgBatch,sx,hoof,u,rideLeft,saddle)
@@ -6668,7 +6667,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     castDrawn=Corolla.behind(vkFgBatch,kit,sx,center,u,playerX,playerY)
                 if(pose.bellvault)
                     Bellvault.lift(vkFgBatch,pose,sx,sy,u,faceLeft,canAnimateField && !weatherMotionReduced)
-                if(pose.kestrel)
+                if(pose.kestrel && !weatherMotionReduced)
                     Kestrel.seeds(vkFgBatch,pose,p.road?.nightjar,sx,sy,u,faceLeft)
                 if(pose.windrun && !weatherMotionReduced)
                     Windrunner.kick(vkFgBatch,pose,faceLeft,sx,sy,u,playerX,playerY,

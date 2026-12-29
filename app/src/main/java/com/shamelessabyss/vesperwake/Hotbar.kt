@@ -258,6 +258,10 @@ internal class Hotbar(context:Context,private val openBackpack:()->Unit,private 
             isFocusable=true; isClickable=true; importantForAccessibility=IMPORTANT_FOR_ACCESSIBILITY_YES
             defaultFocusHighlightEnabled=false // Our focus corners are distinct from the equipped border.
         }
+        override fun drawableStateChanged() {
+            super.drawableStateChanged()
+            invalidate()
+        }
         override fun onFocusChanged(gainFocus:Boolean,direction:Int,previouslyFocusedRect:Rect?) {
             super.onFocusChanged(gainFocus,direction,previouslyFocusedRect)
             invalidate()
@@ -307,7 +311,7 @@ internal class Hotbar(context:Context,private val openBackpack:()->Unit,private 
             super.onDraw(canvas)
             val edge=(minOf(width,height)*.96f).coerceAtLeast(1f)
             painter.draw(canvas,(width-edge)/2,(height-edge)/2,edge,glyph,selected,
-                count<=0 && glyph!=HotbarGlyph.PICK,focused=hasFocus(),badge=tool ?: icon,weapon=tool!=null)
+                count<=0 && glyph!=HotbarGlyph.PICK,focused=hasFocus(),badge=tool ?: icon,weapon=tool!=null,pressed=isPressed)
             if(glyph==HotbarGlyph.PICK) {
                 if(tool!=null) {
                     val s=(edge*.30f).toInt()

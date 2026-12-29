@@ -255,10 +255,14 @@ internal fun styleNightButton(button:Button,label:String) {
         }
     } else if(label=="Cycle tool") {
         val sprites=NightPackIcons(resources)
-        LevelListDrawable().apply {
+        val exchange=Bitmap.createBitmap(CycleToolArt.pixels(),CycleToolArt.SIZE,CycleToolArt.SIZE,Bitmap.Config.ARGB_8888)
+        val badge=LevelListDrawable().apply {
             for(tile in listOf(Tile.AIR,Tile.EARTH,Tile.MOSS,Tile.STONE,Tile.LUMEN)) {
                 addLevel(tile.ordinal,tile.ordinal,sprites.badge(nightToolArt(tile),32))
             }
+        }
+        LayerDrawable(arrayOf(button.ink(exchange),InsetDrawable(badge,CycleToolArt.BADGE_INSET))).apply {
+            paddingMode=LayerDrawable.PADDING_MODE_STACK
         }
     } else {
         button.ink(buttonStamp(label) ?: return)
@@ -267,9 +271,9 @@ internal fun styleNightButton(button:Button,label:String) {
         intArrayOf(android.R.attr.state_focused),intArrayOf(android.R.attr.state_selected),
         intArrayOf(android.R.attr.state_activated),intArrayOf())
     val focus=0xffffd699.toInt()
-    val idle=if(round)0xffffd181.toInt() else 0xffd8a567.toInt()
-    val shell=GradientDrawable().apply {
-        if(round) shape=GradientDrawable.OVAL else cornerRadius=density*10
+    val idle=0xffffd181.toInt()
+    val shell=if(round) GradientDrawable().apply {
+        shape=GradientDrawable.OVAL
         setColor(ColorStateList(states,intArrayOf(0x80291f37.toInt(),0xf5534270.toInt(),
             0xe640325b.toInt(),0xed453351.toInt(),0xff16706e.toInt(),
             when(label){
@@ -281,8 +285,14 @@ internal fun styleNightButton(button:Button,label:String) {
             })))
         setStroke((density*(if(use)2f else 1.1f)).toInt().coerceAtLeast(1),
             ColorStateList(states,intArrayOf(0x77413454,focus,0xff98ebde.toInt(),focus,focus,idle)))
+    } else VesperSurface(button.context,VesperSurface.Kind.DECK)
+    val iconInset=when {
+        aux -> .235f
+        round -> .19f
+        label=="Cycle tool" -> .125f
+        else -> .17f
     }
-    val content=LayerDrawable(arrayOf(InsetDrawable(shell,if(aux).12f else .05f),InsetDrawable(icon,if(aux).235f else if(round).19f else .17f)))
+    val content=LayerDrawable(arrayOf(InsetDrawable(shell,if(aux).12f else .05f),InsetDrawable(icon,iconInset)))
     content.paddingMode=LayerDrawable.PADDING_MODE_STACK
     button.backgroundTintList=null
     button.background=RippleDrawable(ColorStateList.valueOf(0x6cefe4ff),content,null)

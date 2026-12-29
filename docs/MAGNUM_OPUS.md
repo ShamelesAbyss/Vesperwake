@@ -1,5 +1,11 @@
 # Magnum Opus · field journal
 
+## [Compass · 112](../release/v0.0.112.md) · waterline
+
+After the Wingover hardware report, the second pass found a frozen mounted frame and a wet-state filter in ordinary play. The player and stag now use the same four reduced-motion footfalls. The wet layer reads the existing Rust projection in either mode. Water effects and cosmetic horse movement still honor reduced motion. The belt distinguishes the pick from its neighboring cycle button, visible together in the Wingover and Waymark emulator captures.
+
+The local motion harness covered contact, flight, landing, wet crossings and matching seat heights. Android touch evidence on these changes remains pending.
+
 ## [Waymark · 111](../release/v0.0.111.md) · what reaches the player
 
 The owner reproduced sliding on a physical Pixel 10 Pro Fold with GrapheneOS using public Wingover. Changing Android animation settings immediately restored Hero movement. This confirms the Wingover symptom on hardware. It does not test Waymark. The publicly downloaded APK and the private Reprise candidate both contain the calls that feed Android's animator preference into stride tracking. The private candidate must not be promoted. Keep Wingover as the public baseline for a direct upgrade to Waymark.
