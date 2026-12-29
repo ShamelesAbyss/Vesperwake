@@ -11,12 +11,13 @@ internal class TrailJournal private constructor(
     private val road:WaterRoad,private val p:IntArray,private val panel:RootsPanel,
     private val stock:BackpackCatalog.Snapshot,private val stores:NightStores?,private val guide:HuntGuide
 ) {
-    enum class Page(val title:String) { NOW("Next step"), GUIDE("Field guide"), RECORD("Discoveries") }
+    enum class Page(val title:String) { NOW("Around you"), GUIDE("Field guide"), RECORD("Discoveries") }
     sealed interface Link {
         data class Work(val tab:Int):Link
         data class Recipe(val plan:Plan):Link
         data class Hunt(val id:Int):Link
         data class Follow(val place:NightHeading):Link
+        data object Build:Link
         data object Map:Link
         data object Defense:Link
     }
@@ -75,7 +76,7 @@ internal class TrailJournal private constructor(
             short==0 && ready && p[24]==0 ->
                 "On Trail, spend 3 stone once. Chime / Null binds this world to the Hollow Choir. Chime / Rot binds it to the Saint of Wax. The choice is permanent."
             short==0 && ready ->
-                "Open Trail and tap Awaken Chime. It costs 3 stone and opens lift and boss calls. This world keeps "+SeamGarden.name(p[24])+"."
+                "On Trail, Awaken Chime costs 3 stone. You keep "+SeamGarden.name(p[24])+"."
             short==0 -> "Return to Trail and check the live Chime offer before spending your stone."
             else -> {
                 if(press!=null)links.add(Link.Recipe(press.plan))
@@ -92,27 +93,78 @@ internal class TrailJournal private constructor(
             }
         }
         links.add(Link.Work(0))
-        return Note(if(short==0)"Wake the Chime" else "Gather stone   ·   $stone of 3",step,stoneIcon,links)
+        val title=if(guide.optionalChime)"Optional Chime" else if(short==0)"Wake the Chime" else "Gather stone"
+        val choice=if(guide.optionalChime)"Choose the Chime or your first relic for lift and deeper cuts. " else ""
+        return Note(title+if(short>0)"   ·   $stone of 3" else "",choice+step,stoneIcon,links)
+    }
+
+    private fun paths():Note {
+        val fishing=if(!river)"" else if((stock.material(Tile.MOSS)?.count ?: 0)>0)
+            " At an inland bank, cast in Market. Reel on a bite for Lumen or sell for 25 copper without timber. Each catch costs 1 moss."
+        else " Bring 1 moss to a fishing bank and cast in Market."
+        val actions=buildList {
+            add(Link.Work(1)); add(Link.Build)
+            if(river)add(Link.Work(3))
+            add(Link.Map)
+        }
+        val place=when {
+            panel.p[8]>0 -> "A stack of timber could be the start of a cabin. Try the house plan on a dry ledge."
+            earth>0 -> "An earth step can turn a steep bank into a crossing. Use Build to leave a way home."
+            else -> "A tree can become a cabin. Make an axe in Grove, collect the logs and plant a seed in the clearing."
+        }
+        return Note("Make your own trail",place+fishing+" Or follow a flag into the unknown.",mossIcon,actions)
     }
 
     private fun now()=buildList {
-        if(!awakened) {
-            add(chime())
-            add(Note("Leave a way back","Select the pick in the hotbar. Aim into the ground and hold Use. Cut steps down the side of the shaft. Select earth to place a foothold if you get stuck.",0))
+        val local=guide.optionalChime && guide.canCall(guide.station)
+        val garden=if(river && !awakened && SeamGarden.present(p)) {
+            val echo=SeamGarden.echo(p)
+            val recipe=if(echo)"One stone makes an Echo. Keep two more for the Choir."
+                else "One moss makes Wax. Keep one more for the Saint. Wax also heals up to 20 life."
+            val practice=when {
+                p[16] in 97..98 -> "Your brew is active. "
+                SeamGarden.wayside(p) -> "The buds have answered both lights. "
+                else -> "Keep the natural floor. In Build, place one Lumen on each side at foot height, one or two tiles away. Keep both paths clear. "
+            }
+            Note(if(echo)"The silver garden" else "The honey garden",
+                practice+recipe+" Brew on Trail for one extra life in a hunt called within 30 seconds. Remove both lamps to fight here, or leave them for your return.",
+                lampIcon,listOf(Link.Work(0),Link.Build))
+        } else null
+        if(!local && garden!=null)add(garden)
+        if(!awakened && !local) {
+            if(guide.optionalChime) {
+                add(paths())
+                add(chime())
+            } else {
+                // A permanent choice on an old unbound save must stay explicit.
+                add(chime())
+                add(paths())
+            }
+        }
+        if(!awakened && !guide.optionalChime) {
             add(Note("After the Chime","Keep one more stone for the Reed Regent. A call starts the fight. Taking the relic spends the stone.",1,listOf(Link.Hunt(1))))
         } else if(claim!=null) {
             add(Note(claim.title,"All relics claimed. Open Pause to read your ending. The land stays open for building and rematches.",lampIcon))
         } else guide.next?.let { hunt ->
             val here=guide.station==hunt.id
             val next=when {
-                here && p[26]==85 -> "The call is ready here. Choose Call on Trail. Keep the offering until you take the relic."
-                here -> "You found the site. Check the offering below and wait for Call on Trail."
+                guide.canCall(hunt.id) -> "The call is ready here. Choose Call on Trail. Keep the offering until you take the relic."+
+                    if(local)" Your first relic grants lift and deeper cuts." else ""
+                here -> "Bring the offering below. Check the ground and watch Trail for Call."
                 else -> guide.directions(hunt)
             }
             add(Note(hunt.title,next,1,listOf(Link.Hunt(hunt.id),Link.Work(0))))
             val recipes=guide.recipes(hunt).map { Link.Recipe(it.plan) }
             add(Note(guide.supplyHeading(hunt),guide.supplies(hunt).joinToString("\n"),stoneIcon,recipes))
             if(hunt.id==1)add(Note("Against the Regent","Deflect the Snare and ground the Thorns. Aim at the gold mark, then strike the open core. The Marsh Seal unlocks riding.",6,listOf(Link.Defense)))
+        }
+        if(local) {
+            if(garden!=null)add(garden)
+            add(paths())
+            add(chime())
+        }
+        if(!awakened) {
+            add(Note("Leave a way back","Select the pick in the hotbar. Aim into the ground and hold Use. Cut steps down the side of the shaft. Select earth to place a foothold if you get stuck.",0))
         }
         if(awakened && p[24]==3 && p[12] and 192!=192) {
             val open=(7..8).filterNot(guide::claimed)
@@ -154,6 +206,7 @@ internal class TrailJournal private constructor(
     }
 
     private fun guidebook()=buildList {
+        if(awakened)add(paths())
         if(road.scenery?.worn?.hasKit(16)==true)add(Note("Bellvault   ·   Borrow the blow",
             "Run at full stride on level dry ground. Finish a hunter as it aims, two to three tiles ahead. Swing the Maul straight toward it. Jump while the two arrows rise to vault higher. Keep running or turn in the air.",
             stoneIcon,listOf(Link.Work(5))))
@@ -193,7 +246,8 @@ internal class TrailJournal private constructor(
         val pick=stock.formula(Plan.MOSSBOUND_PICK.key)
         if(stock.equippedPick==BackpackCatalog.Tool.FIELD_PICK && pick!=null) {
             val cost=pick.ingredients.joinToString("   ·   ") { "${it.tile.name.lowercase()} ${it.held}/${it.required}" }
-            add(Note("Mossbound pick","$cost\nIt cuts stone faster. Reserve three stone first if the Chime is still silent.",MOSSBOUND_BADGE,listOf(Link.Recipe(pick.plan))))
+            val reserve=if(p[24]==0)" Keep three stone for your Chime choice." else ""
+            add(Note("Mossbound pick","$cost\nIt cuts stone faster.$reserve",MOSSBOUND_BADGE,listOf(Link.Recipe(pick.plan))))
         }
         road.choir?.let { hall ->
             add(Note("Chorusglass   ·   The answering vein",hall.hint,stoneIcon))
@@ -248,14 +302,16 @@ internal class TrailJournal private constructor(
             "Hang a Lumen near the bells under a dry stone roof. The caps glow in its light. Watch the moth. Three sparks lead to a vein within reach. Orange means copper, blue means iron, and lilac means flint. No sparks? Move the lamp or try a stronger tool. To grow a reef, set moss on stone two tiles to the side, in sight of the bells.",mossIcon,listOf(Link.Work(2))))
         if(road.chandelier?.let { !it.mural && !it.reef && !it.tuned }==true)
             add(Note("Chime   ·   A hollow chord",
-                "Look for three copper veins in a step across a dry pit from iron. Mine all three and keep the sockets empty. Awaken the Chime. Hang a lamp just inside the iron wall, one row above the ore. A thread of sparks means the far wall will give back copper.",mossIcon,listOf(Link.Work(2))))
+                "Look for three copper veins in a step across a dry pit from iron. Mine all three and keep the sockets empty. With the Chime awake, hang a lamp just inside the iron wall, one row above the ore. A thread of sparks means the far wall will give back copper.",mossIcon,listOf(Link.Work(2))))
         add(Note("Into the caves","Brace loose sand before digging. If sand traps you, open Dig and use Dig free. Carry a lamp and leave steps back to daylight.",0,listOf(Link.Work(2))))
         if(river) {
             val boards=stores?.stall?.boards
             val inn=if(boards==null)"Set home in a cabin, then open Market inside and enter Loft." else
                 "At home   ·   $boards of 6 boards. "+LanternHouse.next(boards)+"."
             add(Note("Lantern House","$inn Stow timber to welcome Wick, Ivy and Bran. Wick sells lamps. Ivy heals. Bran buys logs. At home, open Pack → Shop for their commissions. Each takes a turn offering a better price.",lampIcon,listOf(Link.Work(3),Link.Work(6))))
-            add(Note("A line in the water","At a fishing bank, open Market and cast. Wait for a bite. The catch costs one moss. Keep one log for Cook or reel for Lumen.",mossIcon,listOf(Link.Work(3))))
+            add(Note("A line in the water","Cast at an inland bank. When the line bites, reel for Lumen or open Market → Sell. "+
+                "Without timber, a fresh catch earns 25 copper. With a log, cook to heal or sell for 125 copper at full life. Each catch costs one moss.",
+                mossIcon,listOf(Link.Work(3))))
             add(Note("A first weapon","In Kit, one timber and one stone make a reed spear. Equip it for reach. Draw your weapon to face patrols and sheathe it to mine again.",1,listOf(Link.Work(5),Link.Defense)))
             add(Note("A break in the warning","Draw the Windlass and attack during a patrol’s amber warning. The paired bolts spend two arrows and can stop the shot. Your last arrow flies alone. Use the skill for one aimed arrow.",1,listOf(Link.Work(5))))
         }

@@ -452,18 +452,29 @@ impl VesperWorld {
         if grounded && centered && mineable {
             p[8] = 80
         }
+        let equipped = self.wild.tools & 1 != 0;
+        // A birthbound world already has its own ecology. A hand-made lamp,
+        // a hollow cut and a hunt belong to the local terrain. The original
+        // undecided worlds still need the owner's explicit choice of blight.
         if let Some(h) = self
             .wild
             .history
             .as_ref()
-            .filter(|_| self.wild.tools & 1 != 0)
+            .filter(|h| equipped || h.is_native())
         {
-            if self.lift_ticks == 0 {
+            if !equipped && self.inventory[3] >= 3 {
+                p[9] = 99;
+            } else if equipped && self.lift_ticks == 0 {
                 p[9] = if h.has(Boss::BellEater) { 92 } else { 83 }
             }
             let hab = self.continental_cell(x, y).map(|c| c.habitat);
             if let Some(b) = self.station(x, y) {
-                p[11] = b as i32 + 1;
+                let ready = self.ready_offering(b).is_some();
+                // Don't reveal an undiscovered station to an empty-handed
+                // traveller. The crafted tool still surveys unprepared sites.
+                if equipped || ready {
+                    p[11] = b as i32 + 1;
+                }
                 if b == Boss::KilnHeart
                     && h.age() == Age::Ascension
                     && h.has(Boss::KilnHeart)
@@ -472,7 +483,7 @@ impl VesperWorld {
                 {
                     self.publish_oracle_passage(x, y, p);
                 }
-                if self.ready_offering(b).is_some() {
+                if ready {
                     p[26] = 85
                 }
             } else if grounded
@@ -499,11 +510,7 @@ impl VesperWorld {
             }
             // A bearing to a *band*, never buried resources or an unseen
             // walkable target. The last step still tests the real floor.
-            if self.world_plan().is_some()
-                && p[25] <= 60
-                && p[11] == 0
-                && grounded
-            {
+            if equipped && self.world_plan().is_some() && p[25] <= 60 && p[11] == 0 && grounded {
                 if h.blight() == Blight::Convergence {
                     self.publish_front(x, h, p);
                 } else if !h.has(Boss::HollowChoir) && !h.has(Boss::HoneySaint) {
@@ -516,12 +523,8 @@ impl VesperWorld {
                 }
             }
         } else if self.inventory[3] >= 3 {
-            if p[24] != 0 {
-                p[9] = 99;
-            } else {
-                p[9] = 81;
-                p[26] = 82
-            }
+            p[9] = 81;
+            p[26] = 82
         }
         if grounded && !centered && p[8] == 0 {
             p[8] = 95;
@@ -793,6 +796,10 @@ impl VesperWorld {
                 }
                 let site = (a.x, a.y);
                 self.wild.hunt = None;
+                // The first claimed relic carries the same lift and deep
+                // cutting as a forged Chime. Commit the existing WLD1 bit
+                // together with the victory. A call or retreat earns neither.
+                self.wild.tools |= 1;
                 self.first_salvage(victory);
                 if matches!(victory, Victory::Sundering(_)) && self.world_plan().is_some() {
                     self.wild.sundering = Some(site);

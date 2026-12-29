@@ -85,6 +85,10 @@ internal class HuntGuide(road:WaterRoad?,private val stock:BackpackCatalog.Snaps
     private val legacy=field?.scenery?.tabCount==4
     private val chime=idle!=null && idle[22] and 1==0
     private val blight=idle?.get(24) ?: 0
+    // A birthbound world already has a blight. Only an older, unbound
+    // world must choose one before a hunt. The live Trail owns readiness.
+    val optionalChime=chime && blight in 1..3
+    private val needsChoice=chime && blight==0
     private val seals=if(!chime && blight in 1..3) idle?.let { RootsPanel.victoryMask(it) } ?: 0 else 0
     private val count=Integer.bitCount(seals and 255)
     val station=idle?.get(11)?.takeIf { it in 1..10 } ?: 0
@@ -92,21 +96,23 @@ internal class HuntGuide(road:WaterRoad?,private val stock:BackpackCatalog.Snaps
     fun claimed(id:Int)=id in 1..10 && seals and (1 shl (id-1))!=0
     fun heading()=when {
         idle==null -> "Continental field notes · return to the trail for live progress"
-        chime && blight==0 -> "Start with the Chime · collect 3 stone, then choose Null or Rot on Trail."
+        needsChoice -> "Start with the Chime · collect 3 stone, then choose Null or Rot on Trail."
         blight !in 1..3 -> "Return to the trail for live progress"
-        chime -> SeamGarden.name(blight)+" · Awaken Chime on Trail for 3 stone"
+        optionalChime -> SeamGarden.name(blight)+" · Chime optional"
         ending!=null -> (if(blight==3) "All ten relics" else "All nine relics")+" · "+ending.title
         else -> SeamGarden.name(blight)+" · $count of "+(if(blight==3)8 else 7)+" seals"+
             (if(count>=6) " · Ascension" else " · Six open Ascension")
     }
 
     fun absent(id:Int)=id==7 && blight==2 || id==8 && blight==1
+    fun canCall(id:Int)=id in 1..10 && id==station && blight in 1..3 && !absent(id) &&
+        (if(chime) field?.firstHunt==true else idle?.get(26)==85)
     fun objective():String {
         if(ending!=null)return "Open Pause to read your ending. All your rematches carry its gift."
         val opening=when {
             idle==null -> return "Back on Trail, open Hunts to check this world’s seals and the nearest call site."
-            chime && blight==0 -> "The first Chime choice in this older world is permanent. Null leads to the Choir. Rot leads to the Saint."
-            chime -> "Gather stone underground or press two earth into one stone in Craft. The Chime unlocks lift and boss calls."
+            needsChoice -> "The first Chime choice in this older world is permanent. Null leads to the Choir. Rot leads to the Saint."
+            optionalChime -> "Bring the offering to a hunt site. Your first relic grants lift and deeper cuts. For those tools sooner, spend 3 stone on the Chime."
             SeamGarden.contested(idle) -> "This bank is contested. Rain or water draws out the Saint. Dry ground calls the Choir."
             else -> ""
         }
@@ -165,8 +171,7 @@ internal class HuntGuide(road:WaterRoad?,private val stock:BackpackCatalog.Snaps
             "This world has Gilded Rot. Track the Saint of Wax for Golden Marrow and the Marrow Bow."
             else "This world has Nullbloom. Track the Hollow Choir for Void Chord and Hollow Mail."
         val prep=when {
-            !chime->""
-            blight!=0->"First, spend 3 stone on Awaken Chime in Trail. "
+            !needsChoice->""
             route.id==7->"Choose Chime / Null on Trail for 3 stone. "
             route.id==8->"Choose Chime / Rot on Trail for 3 stone. "
             else->"First, spend 3 stone on either Chime choice in Trail. "
@@ -196,7 +201,7 @@ internal class HuntGuide(road:WaterRoad?,private val stock:BackpackCatalog.Snaps
     fun status(id:Int)=when {
         idle==null -> ""
         absent(id) -> "Other blight"
-        id==station && idle[26]==85 -> if(claimed(id)) "Rematch here" else "Call here"
+        canCall(id) -> if(claimed(id)) "Rematch here" else "Call here"
         claimed(id) -> "Relic held"
         id>=9 && count<6 -> "Needs six seals"
         id==10 && !claimed(5) -> "Defeat Furnace"
@@ -213,7 +218,7 @@ internal class HuntGuide(road:WaterRoad?,private val stock:BackpackCatalog.Snaps
     fun costs(route:HuntRoute)=if(legacy) listOf(Tile.STONE) else route.cost
     private fun requirements(route:HuntRoute):Map<Tile,Int> {
         val want=costs(route).toMutableList()
-        if(chime) repeat(3){want.add(Tile.STONE)}
+        if(needsChoice) repeat(3){want.add(Tile.STONE)}
         return want.groupingBy { it }.eachCount()
     }
     fun recipes(route:HuntRoute)=requirements(route).mapNotNull { (tile,n) ->
@@ -234,7 +239,12 @@ internal class HuntGuide(road:WaterRoad?,private val stock:BackpackCatalog.Snaps
                 else -> "stone"
             }
             val need=if(have<n) " · short ${n-have}" else ""
-            "$n $label · carrying $have$need"
+            // Compare the two routes only while the shortcut is offered.
+            // Its cost must never affect the hunt's recipe links or deficit.
+            val extra=if(tile==Tile.STONE && optionalChime && route.id<=8 && idle?.get(9)==99 &&
+                !canCall(route.id) && have in n until n+3)
+                "\nOptional Chime first · short ${n+3-have} stone for both" else ""
+            "$n $label · carrying $have$need$extra"
         }
-    fun supplyHeading(route:HuntRoute)=route.offering+if(chime) " + Chime" else ""
+    fun supplyHeading(route:HuntRoute)=route.offering+if(needsChoice) " + Chime" else ""
 }

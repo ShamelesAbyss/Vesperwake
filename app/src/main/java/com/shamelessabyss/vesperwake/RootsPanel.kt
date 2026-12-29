@@ -32,6 +32,8 @@ internal class RootsPanel(val page:Int,val p:IntArray,val forest:IntArray,val ge
     }
     companion object {
         const val QUERY=0x52525431
+        // Only for an offered Market 173. Rust owns the bite and actual payout.
+        fun catchCopper(timber:Int)=if(timber==0)25 else 125
         // The paid Grove response is queried once on pickup. Show what
         // actually fit, including split logs and an almost full seed pouch.
         fun logReceipt(before:IntArray,after:IntArray):String? {
@@ -109,7 +111,7 @@ internal class RootsPanel(val page:Int,val p:IntArray,val forest:IntArray,val ge
         169->if(GlassfinCatch.offered(p))"Cast in pan" else "Cast line"
         170->if(GlassfinCatch.ready(p))"Reel + flint" else "Reel +1 Lumen"
         171->"Cook +"+min(60,100-p[7]);172->quote("Heal +"+min(if(boards>=2)70 else 40,100-p[7]),-20)
-        173->quote("Cook",125)
+        173->quote(if(p[8]==0)"Fresh" else "Cook",catchCopper(p[8]))
         174->"Net +2 Lumen";175->if(OceanLine.pearl(p))"Haul +2 Cu ore" else "Haul +1 Cu ore"
         215->"Build "+p[22]+"W "+p[23]+"S";216->"Panel 1W";217->"Lift +"+p[9]+"W"
         218->"Set home";219->"Use spawn";220->"Stew +"+min(40,100-p[7]);221->"Rest +"+min(15,100-p[7])
@@ -226,10 +228,10 @@ internal class RootsPanel(val page:Int,val p:IntArray,val forest:IntArray,val ge
         val take = if (page == 0) "Fish" else "Reel"
         return when {
             GlassfinCatch.ready(q) -> "Glassfin!   /   $take for Lumen and flint"
-            reel && sell -> "Bite!   $take +1 Lumen   /   Market +125C"
+            reel && sell -> "Bite!   $take +1 Lumen   /   Market +${catchCopper(q[8])}C"
             reel && cook -> "Bite!   $take +1 Lumen   /   Cook to heal"
             reel -> "Bite!   /   $take for 1 Lumen"
-            sell -> "Bite!   /   Market pays 125C for cooked fish"
+            sell -> "Bite!   /   Market pays ${catchCopper(q[8])}C for "+if(q[8]==0)"fresh fish" else "cooked fish"
             cook -> "Bite!   /   Cook with 1 wood to heal"
             q[27] and 2048 == 0 -> "Bring 1 moss for bait"
             else -> "Make room for Lumen"
@@ -284,7 +286,7 @@ internal class RootsPanel(val page:Int,val p:IntArray,val forest:IntArray,val ge
         page==2->"Dig at the shaft   /   Camp builds a shelter"
         page==3 && p[27] and 512!=0->fishingHint(p)
         page==3 && OceanLine.present(p[27])->OceanLine.hint(p)
-        page==3 && (3..6).any { p[it]==173 }->"Sell cooked fish for 1 moss and 1 wood"
+        page==3 && (3..6).any { p[it]==173 }->if(p[8]==0)"Sell fresh fish for 25C   /   1 moss" else "Sell cooked fish for 1 moss and 1 wood"
         page==3 && p[27] and 1024!=0->"Reel for lamp oil   /   Cooking also costs 1 wood"
         page==3 && p[27] and 256!=0 && p[27] and 2048==0->bankLine("Bring 1 moss for bait")
         page==3 && OceanLine.lantern(p[27]) && (3..6).any { p[it]==169 }->bankLine("Lit bank · Half the wait")

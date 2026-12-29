@@ -11,7 +11,7 @@ import java.util.UUID
 /** Exercise the production JNI and both sides of the custom save boundary.
  * No edits, platform hooks, hero assignments or changes to a player's slot. */
 internal object ForgeJourney {
-    fun verify(runner:android.app.Instrumentation):String {
+    fun verify(runner:android.app.Instrumentation, arrived:((ByteArray)->Unit)?=null):String {
         ForgeChoiceChecks.verify()
         ForgeVistaChecks.verify()
         val permit=CreationPermit()
@@ -84,8 +84,8 @@ internal object ForgeJourney {
                 check(page.all { it==0 })
             }
             terrainAndPasture(rt)
-            ConvergenceJourney.verify(runner,rt)
-            return LanternHouseJourney.verify(rt)
+            val firstHunts=ConvergenceJourney.verify(runner,rt,arrived)
+            return firstHunts+"\n"+LanternHouseJourney.verify(rt)
         } finally {
             runner.runOnMainSync { rt.close() }
         }

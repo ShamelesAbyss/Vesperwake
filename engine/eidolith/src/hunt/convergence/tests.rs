@@ -7,6 +7,8 @@ use crate::{
     worldforge::WorldKey,
 };
 
+mod wayside;
+
 fn world(seed: i64, size: Size, kind: Blight) -> VesperWorld {
     let key = WorldKey {
         seed,
@@ -214,7 +216,7 @@ fn the_two_strongholds_are_real_dry_stations_at_every_size() {
     }
 }
 
-fn quarry(w: &mut VesperWorld) {
+fn unpressed_quarry(w: &mut VesperWorld) {
     wait(w, 30);
     assert_eq!(w.foot(), (69, -18));
     assert_eq!(w.inventory, [0; 6]);
@@ -223,6 +225,11 @@ fn quarry(w: &mut VesperWorld) {
             dig(w, x, y);
         }
     }
+    assert_eq!(w.inventory, [0, 3, 3, 5, 0, 0]);
+}
+
+fn quarry(w: &mut VesperWorld) {
+    unpressed_quarry(w);
     assert!(w.craft(RECIPE_PRESS_STONE, 1));
     assert_eq!(&w.inventory[1..=3], &[3, 1, 6]);
 }
@@ -488,11 +495,34 @@ fn a_birthbound_world_cannot_change_its_choice_but_an_older_one_can_still_ring()
             Difficulty::Hard
         );
         walk(&mut w, 89);
+        // The forged blight is immutable on both routes. Without a full
+        // offering the unawakened site stays hidden. With one, only the
+        // native boss and the original optional Chime may be offered.
+        let mut short = w.clone();
+        if boss == 7 {
+            short.inventory[3] = 1;
+        } else {
+            short.inventory[2] = 0;
+        }
+        let hidden = short.wild_frame();
+        assert_eq!((hidden[11], hidden[24]), (0, blight as i32));
+        assert_ne!(hidden[26], 85);
+        assert!(!short.wild_use(short.world_session_id, hidden[10] as u32, 85));
         let page = w.wild_frame();
         assert_eq!(
             (page[24], page[9], page[11], page[19] >> 16),
-            (blight as i32, 99, 0, 0x4257)
+            (blight as i32, 99, boss, 0x4257)
         );
+        assert_eq!((page[22] & 1, page[26]), (0, 85));
+        for forbidden in [81, 82] {
+            assert!(!w.wild_use(w.world_session_id, page[10] as u32, forbidden));
+            assert_eq!(w.wild_frame(), page);
+        }
+        let mut first = w.clone();
+        command(&mut first, 85);
+        assert_eq!(first.wild_frame()[11], boss);
+        assert_eq!(first.wild.history.as_ref().unwrap().blight(), blight);
+        assert_eq!(first.wild.tools, 0);
         command(&mut w, 99);
         assert_eq!(w.wild_frame()[11], boss);
         reopen(&mut w);
@@ -593,4 +623,60 @@ fn paired_gardens_need_local_victory_and_open_light_on_both_sides() {
         assert_eq!(end.wild.remedy, Some((v, end.clock_ticks + 90 * 60)));
         assert_eq!(end.wild.action.ward, 600);
     }
+}
+
+#[test]
+fn freehold_two_first_relics_from_one_uncommitted_world() {
+    let mut original = world(541, Size::Tiny, Blight::Convergence);
+    quarry(&mut original);
+    reopen(&mut original);
+    let prior = original.encode_save();
+    let mut histories = Vec::new();
+    for (x, id, stone) in [(85, 7, 2), (89, 8, 1)] {
+        let mut w = original.clone();
+        walk(&mut w, x);
+        let offered = w.wild_frame();
+        assert_eq!((offered[11], offered[22], offered[26]), (id, 0, 85));
+        assert_eq!(offered[9], 99);
+        let stock = w.inventory;
+        command(&mut w, 85);
+        wait(&mut w, 1);
+        command(&mut w, 90);
+        assert_eq!(w.inventory, stock);
+        assert_eq!(w.wild.tools, 0);
+        assert_eq!(w.wild.history.as_ref().unwrap().count(), 0);
+        reopen(&mut w);
+        assert_eq!(w.wild_frame()[9], 99);
+        duel(&mut w, id);
+        assert_eq!(w.inventory[3], stock[3] - stone);
+        reopen(&mut w);
+        let now = w.wild_frame();
+        assert_eq!(
+            (now[9], now[12], now[22] & 3, now[23]),
+            (83, 1 << (id - 1), 1, 1)
+        );
+        assert!(!w.wild_use(w.world_session_id, now[10] as u32, 99));
+        histories.push(w.encode_save());
+    }
+    assert_ne!(histories[0], histories[1]);
+    assert_eq!(original.encode_save(), prior);
+}
+
+#[test]
+fn freehold_light_without_a_pact_or_a_relic() {
+    let mut w = world(541, Size::Tiny, Blight::Convergence);
+    quarry(&mut w);
+    let offered = w.wild_frame();
+    assert_eq!(offered[26], 94, "{offered:?}");
+    let (x, y) = w.foot();
+    let stock = w.inventory;
+    command(&mut w, 94);
+    assert_eq!(w.inventory[2], stock[2] - 1);
+    assert_eq!(w.inventory[3], stock[3] - 1);
+    assert!(!w.wild_use(w.world_session_id, offered[10] as u32, 94));
+    reopen(&mut w);
+    assert_eq!(w.tile(x + 1, y - 1), crate::vesper_world::TILE_LUMEN);
+    assert_eq!(w.wild.tools, 0);
+    assert_eq!(w.wild.history.as_ref().unwrap().count(), 0);
+    assert_eq!(w.wild_frame()[9], 99);
 }

@@ -144,7 +144,9 @@ impl Default for BellView {
 
 #[derive(Debug, Clone)]
 pub struct BellTrial {
-    site: Option<BellSite>,
+    // view.site is the live field lock. The last result can still identify
+    // its lamp for the Android notice after ordinary play has resumed.
+    finished_site: Option<BellSite>,
     session_id: u64,
     ends: i64,
     last: i64,
@@ -160,7 +162,7 @@ pub struct BellTrial {
 impl Default for BellTrial {
     fn default() -> Self {
         Self {
-            site: None,
+            finished_site: None,
             session_id: 0,
             ends: 0,
             last: -1,
@@ -172,6 +174,30 @@ impl Default for BellTrial {
             focus: 3,
             view: BellView::default(),
         }
+    }
+}
+
+impl BellTrial {
+    fn result(&self) -> BellView {
+        BellView {
+            site: self.view.site.or(self.finished_site),
+            ..self.view
+        }
+    }
+
+    fn finish(&mut self, state: i32) -> BellView {
+        if let Some(site) = self.view.site {
+            self.finished_site = Some(site);
+            self.view = BellView {
+                state,
+                site: None,
+                resonance: self.signals,
+                focus: self.focus,
+                remaining: 0,
+                guard_window: false,
+            };
+        }
+        self.result()
     }
 }
 
@@ -2047,7 +2073,7 @@ impl VesperWorld {
     /// Begin the authoritative Bell Below trial inside Rust.
     pub fn bell_begin(&mut self, x: i32, y: i32, lamp_x: i32, warning_window: i32) -> bool {
         let s = BellSite { x, y, lamp_x };
-        if self.bell.site.is_some()
+        if self.bell.view.site.is_some()
             || self.clock_ticks > i64::MAX - 256
             || !self.bell_fueled(s)
             || !self.bell_near(s)
@@ -2056,7 +2082,7 @@ impl VesperWorld {
         }
         self.bell.guard_lead = warning_window.clamp(20, 32);
         self.bell.session_id = self.world_session_id;
-        self.bell.site = Some(s);
+        self.bell.finished_site = None;
         self.bell.last = self.clock_ticks;
         self.bell.ends = self.clock_ticks + 42;
         self.bell.rest_until = 0;
@@ -2076,47 +2102,27 @@ impl VesperWorld {
     }
 
     pub fn bell_cancel(&mut self) {
-        if let Some(s) = self.bell.site.take() {
-            self.bell.view = BellView {
-                state: BELL_RETREATED,
-                site: Some(s),
-                resonance: self.bell.signals,
-                focus: self.bell.focus,
-                remaining: 0,
-                guard_window: false,
-            };
-        }
+        self.bell.finish(BELL_RETREATED);
     }
 
     /// Advance the authoritative Bell Below encounter one tick.
     pub fn bell_tick(&mut self, guard: bool) -> BellView {
-        let Some(s) = self.bell.site else {
-            return self.bell.view;
+        let Some(s) = self.bell.view.site else {
+            return self.bell.result();
         };
         let t = self.clock_ticks;
         if self.bell.session_id != self.world_session_id || !self.bell_near(s) || t > i64::MAX - 100 {
-            self.bell_cancel();
-            return self.bell.view;
+            return self.bell.finish(BELL_RETREATED);
         }
         if t <= self.bell.last {
             return self.bell.view;
         }
         if t - self.bell.last != 1 {
-            self.bell_cancel();
-            return self.bell.view;
+            return self.bell.finish(BELL_RETREATED);
         }
         self.bell.last = t;
         if !self.bell_fueled(s) {
-            self.bell.site = None;
-            self.bell.view = BellView {
-                state: BELL_DORMANT,
-                site: Some(s),
-                resonance: self.bell.signals,
-                focus: self.bell.focus,
-                remaining: 0,
-                guard_window: false,
-            };
-            return self.bell.view;
+            return self.bell.finish(BELL_DORMANT);
         }
         let rising = guard && !self.bell.held;
         self.bell.held = guard;
@@ -2165,23 +2171,13 @@ impl VesperWorld {
         } else if self.bell.primed {
             self.bell.signals -= 1;
             if self.bell.signals == 0 {
-                self.bell.site = None;
-                self.bell.view = BellView {
-                    state: BELL_QUIET,
-                    site: Some(s),
-                    resonance: 0,
-                    focus: self.bell.focus,
-                    remaining: 0,
-                    guard_window: false,
-                };
-                return self.bell.view;
+                return self.bell.finish(BELL_QUIET);
             }
             BELL_STAGGERED
         } else {
             self.bell.focus -= 1;
             if self.bell.focus == 0 {
-                self.bell_cancel();
-                return self.bell.view;
+                return self.bell.finish(BELL_RETREATED);
             }
             BELL_HIT
         };

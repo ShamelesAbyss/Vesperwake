@@ -43,6 +43,16 @@ internal object FieldChoice {
     const val FISH=30
     const val GROVE=11
     const val VAULT=31
+    const val HUNT_SITE=32
+    const val GARDEN=33
+
+    // The first slot may dig out the very floor that supports this garden.
+    // Resolve both the drawn prompt and the between-frame fallback here.
+    fun inspection(road:WaterRoad):Int=when {
+        road.firstHunt -> HUNT_SITE
+        road.wild?.let { SeamGarden.present(it) && it[22] and 1==0 }==true -> GARDEN
+        else -> ROSE
+    }
 
     // The active tool, any held gesture and an explicit manual selection
     // take precedence. Merely crossing a trunk never chops it.
@@ -56,12 +66,23 @@ internal object FieldChoice {
         if(!armed && tool!=Tile.AIR && validBuild)return BUILD
         if(!armed && !aimed && site!=0)return site
         if(!armed && !aimed && tool==Tile.AIR && (6..9).any{p.verb(it) in 124..125})return GROVE
+        // Inspect the offering, never start a new hunt or buy a Chime
+        // on an ambiguous contextual tap. Explicit Trail keys still work.
+        val context=inspection(road)
+        if(context!=ROSE)return context
         if(road.actionable)return 1
-        for(side in 3..5)if(road.slot(side)!=0)return side
+        for(side in 3..5)if(road.slot(side)!=0) {
+            return when(road.slot(side)) {
+                81,82,85,94,97,98,99 -> ROSE
+                else -> side
+            }
+        }
         return ROSE
     }
     fun label(road:WaterRoad?,choice:Int)=when(choice){
         TRADE->"Trade";BUILD->"Build";FISH->"Fish";STASH->"Open";GROVE->if(Sporelight.lit(road?.roots?.spore ?: 0))"Lit grove" else "Grove";VAULT->"Claim"
+        HUNT_SITE->"Hunt site"
+        GARDEN->"Garden"
         1->"Explore"
         in 3..5->road?.command(choice).orEmpty().substringBefore(" /").take(14)
         in 6..9->road?.roots?.label(choice).orEmpty()

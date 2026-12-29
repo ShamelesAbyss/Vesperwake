@@ -17,6 +17,8 @@ pub(super) const DREDGE: i32 = 175;
 #[cfg(test)]
 mod lantern_tests;
 #[cfg(test)]
+mod saltwind_tests;
+#[cfg(test)]
 mod wreck_tests;
 
 const BITE_WINDOW: i64 = 300;
@@ -46,6 +48,15 @@ const FULL: i32 = 1 << 21;
 // Less than the 150C replacement log. Buying timber to sell supper
 // always costs money, even before the cost of bait.
 pub(super) const ORDER_VALUE: i64 = 125;
+// Inland traders pay the ordinary cooked price less a banker's 100C log.
+const FRESH_VALUE: i64 = 25;
+pub(super) fn order_value(timber: i32) -> i64 {
+    if timber == 0 {
+        FRESH_VALUE
+    } else {
+        ORDER_VALUE
+    }
+}
 pub(super) const HEALER_COST: i64 = 20;
 pub(super) const SUPPER_HEAL: i32 = 60;
 
@@ -82,7 +93,7 @@ impl VesperWorld {
 
     #[cfg(test)]
     pub(crate) fn test_fishing_bank(&self)->Option<i32>{
-        self.catch_site().map(|site|self.sea_catch(site.1)>>17)
+        self.catch_site().map(|site| self.sea_catch(site.1).unwrap_or(0) >> 17)
     }
     fn catch_site(&self) -> Option<(Point, Point)> {
         if self.terrain_version() < COSMO_RIVER || !self.is_grounded() || self.roots.hearth.hp <= 0
@@ -114,29 +125,27 @@ impl VesperWorld {
         None
     }
 
-    fn sea_catch(&self, (x, y): Point) -> i32 {
+    // None means inland. Some(0) is shallow ocean water, where blocking
+    // the lower cell must not turn a marine cast into an inland sale.
+    fn sea_catch(&self, (x, y): Point) -> Option<i32> {
         // catch_site already tested the live surface and line of sight.
         // Require another cell of open ocean directly below, so a shallow
         // pool or a player-built ledge cannot pay out a deep-water catch.
-        let Some(top) = self.continental_cell(x, y) else {
-            return 0;
-        };
-        if top.matter != Matter::Water {
-            return 0;
-        }
+        let top = self.continental_cell(x, y)?;
         let sea = match top.habitat {
             Habitat::AuroralSea => AURORA,
             Habitat::Dreadtide => DREAD,
-            _ => return 0,
+            _ => return None,
         };
-        if self.open_water(x, y + 1)
+        if top.matter == Matter::Water
+            && self.open_water(x, y + 1)
             && self
                 .continental_cell(x, y + 1)
                 .is_some_and(|c| c.matter == Matter::Water && c.habitat == top.habitat)
         {
-            sea
+            Some(sea)
         } else {
-            0
+            Some(0)
         }
     }
 
@@ -179,12 +188,17 @@ impl VesperWorld {
         };
         *flags |= 256;
         let bait = self.inventory[TILE_MOSS as usize] > 0;
-        let cook =
-            bait && self.roots.timber > 0 && (h.hp < 100 || h.coins <= MAX_COINS - ORDER_VALUE);
         let lamps = self.inventory[TILE_LUMEN as usize];
         let oil = bait && lamps < SLOT;
         let glass = self.open_water(site.0.0, site.0.1 - 1);
-        let sea = if glass { 0 } else { self.sea_catch(site.1) };
+        let coast = if glass { None } else { self.sea_catch(site.1) };
+        let sea = coast.unwrap_or(0);
+        // Never substitute a smaller payout for a cooked order or displace
+        // a healing supper. Only an empty wood stack opens the fresh sale.
+        let supper = self.roots.timber > 0 && h.hp < 100;
+        let trade = bait
+            && (self.roots.timber > 0 || coast.is_none())
+            && (supper || h.coins <= MAX_COINS - order_value(self.roots.timber));
         if glass {
             *flags |= GLASSFIN;
         }
@@ -218,8 +232,8 @@ impl VesperWorld {
                 if oil {
                     offer(OIL)
                 }
-                if cook {
-                    offer(if h.hp < 100 { SUPPER } else { ORDER })
+                if trade {
+                    offer(if supper { SUPPER } else { ORDER })
                 }
                 // Append so the normal reel and cooking controls don't move
                 // at the midpoint. The flags also invalidate an old tap.
@@ -240,7 +254,7 @@ impl VesperWorld {
                     let (x, y) = line.float;
                     if *flags & WRECK_LIGHT != 0
                         && self.copper <= SLOT - 2
-                        && self.sea_catch((x, y + 1)) == DREAD
+                        && self.sea_catch((x, y + 1)) == Some(DREAD)
                     {
                         *flags |= CRAB;
                         if self.clock_ticks >= line.bite.saturating_add(BITE_WINDOW / 2 + CLIMB) {
@@ -250,7 +264,7 @@ impl VesperWorld {
                     offer(DREDGE);
                 }
             }
-        } else if cook || oil || catch {
+        } else if trade || oil || catch {
             if self.supper_lit(site.0) {
                 *flags |= FEN_LIGHT;
             }
@@ -301,12 +315,14 @@ impl VesperWorld {
                         }
                         self.copper += 1 + i32::from(flags & PEARL != 0);
                     }
-                    _ => {
+                    SUPPER => {
                         self.roots.timber -= 1;
-                        if verb == SUPPER {
-                            self.roots.hearth.hp = (self.roots.hearth.hp + SUPPER_HEAL).min(100);
-                        } else {
-                            self.roots.hearth.coins += ORDER_VALUE;
+                        self.roots.hearth.hp = (self.roots.hearth.hp + SUPPER_HEAL).min(100);
+                    }
+                    _ => {
+                        self.roots.hearth.coins += order_value(self.roots.timber);
+                        if self.roots.timber > 0 {
+                            self.roots.timber -= 1;
                         }
                     }
                 }

@@ -23,5 +23,11 @@ internal fun verifyHotbarFocusPaint() {
         check(cursor.first==0 && cursor.second>25)
         val both=colors(true,true)
         check(both.first>25 && both.second>25)
+        image.eraseColor(0)
+        painter.draw(Canvas(image),8f,8f,80f,HotbarGlyph.MOSS,false,false,pressed=true)
+        image.getPixels(pixels,0,96,0,0,96,96)
+        check(pixels.count { it==0xffa7ffeb.toInt() }>25)
+        check(pixels[8*96+8]==0 && pixels[14*96+14]==0)
+        check(pixels[14*96+48]!=0)
     } finally { image.recycle() }
 }

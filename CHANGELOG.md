@@ -1,5 +1,29 @@
 # Changelog
 
+## In development · [Wayside 0.0.115](release/v0.0.115.md)
+
+- Inspect a young garden without accidentally cutting its floor. Read the first clue on bare ground. Wildlife warnings take priority over the weapon reminder.
+- Grow a working garden by setting lamps on opposite sides of a natural seam. Brew Echo or Wax before any hunt or Chime.
+- Read a silver or honey bud at the garden. Its petals open when you can spare the ingredients without losing a local offering.
+- Open **The open trail** from the Pack. Local choices and nearby finds come first in a new world. Older worlds retain the explicit choice of blight.
+
+## In development · [Saltwind 0.0.114](release/v0.0.114.md)
+
+- Fish for a living before chopping a tree. An inland catch can earn 25 copper with one moss and an empty timber stack.
+- See the exact alternative to reeling, the live price and the resulting balance. Keep the cast in the water by closing the paused Market.
+- Give each boss health bar and warning one place on screen. Restore missing readouts when moved controls crowd out the main HUD.
+
+## In development · [Freehold 0.0.113](release/v0.0.113.md)
+
+- Bring a local offering straight to a hunt site in a world with a native blight. Claiming your first relic earns lift and deeper cuts. The Chime is an optional shortcut.
+- Set a lamp or widen a hollow before your first hunt. The Journal opens paths to building, growing, fishing and exploration.
+- Release the Bell Below field lock when the trial ends so trading and dodging work immediately.
+
+## In development · [Compass 0.0.112](release/v0.0.112.md)
+
+- Keep riding, wading, sprint and aerial action cues when system animations are disabled. Show effective weather motion in diagnostics.
+- Distinguish the cycle button from the pick and carry the journal trim onto the top deck and interaction hint.
+
 ## In development · [Waymark 0.0.111](release/v0.0.111.md)
 
 - Restored readable Hero motion with Android animators disabled. Added a player-facing build, rendering and motion report.

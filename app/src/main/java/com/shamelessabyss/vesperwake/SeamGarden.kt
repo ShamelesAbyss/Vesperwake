@@ -16,6 +16,11 @@ internal object SeamGarden {
     fun contested(p:IntArray)=present(p) && p[24]==3 && p[25] in 0..60 && (p[15]==3 || p[15]==7 && restored(p))
     fun sheltered(p:IntArray)=present(p) && p[19] and 7!=5
 
+    // A second light can nurse a young garden before any trophy. Only
+    // the Rust offer or its ingredient reserve proves the pair.
+    fun wayside(p:IntArray)=sheltered(p) && p[22] and 1==0 && p[23]==0 &&
+        p[19] and 7 in 0..1 && (p[26]==(if(echo(p))97 else 98) || p[19] and 16384!=0)
+
     // Restored light is reported by Rust for one protected, unbroken seam.
     // During Sundering, word 15 is instead a signed world coordinate.
     fun restored(p:IntArray)=sheltered(p) && p[25] in 0..60 && p[23]>=6 &&
@@ -41,10 +46,12 @@ internal object SeamGarden {
     fun hint(p:IntArray):String {
         val seconds=if(p[19] and 8192!=0)"45s" else "30s"
         return when {
+            p[16] in 97..98 && p[22] and 1==0 -> "Brew active   /   Mine both lamps to call here"
             p[16] in 97..98->"Guard ready   /   Mine the lamp to challenge"
             p[16] in 100..119->"Dressing active   /   Mine the lamp to challenge"
             restored(p) && p[26] in 97..98->if(p[22] and 16!=0)"Heal 20   /   Ward 8s   /   Boss life 90s"
                 else "Heal 20   /   Ward 8s   /   Boss life 60s"
+            p[26]==97 && p[22] and 1==0->"Echo   /   One extra boss life for "+seconds
             p[26]==97->"Higher lift and one boss life for "+seconds
             p[26]==98->"Heal up to 20 and gain one boss life for "+seconds
             p[19] and 16384!=0->if(echo(p))"Bring 3 stone   /   Keep 2 for Choir"
@@ -92,6 +99,20 @@ internal object SeamGarden {
                 b.rect(spark-.046f*u,sy,spark+.046f*u,sy+.092f*u,light)
                 val leaf=center+side*.119f*u
                 b.rect(leaf-.085f*u,crown+.2f*u,leaf+.085f*u,crown+.31f*u,bloom)
+            }
+        } else if(wayside(p)){
+            // A paired bud rises between the posts. Share the seven
+            // existing lamp quads and keep a readable shape at rest.
+            val crown=ground-1.64f*u
+            val tone=if(echo)0x7062b6ee else 0x70ffa550
+            b.fen(FenArt.HALO,0,center-u,crown-u,2*u,2*u,tone)
+            val open=if(code and 16384==0).19f+.035f*sin(wave*2) else .075f
+            for(d in -1..1 step 2) {
+                val x=center+d*open*u
+                val base=center+d*.31f*u
+                b.gradient(base-.06f*u,crown-.08f*u,base+.06f*u,crown+.31f*u,bloom,deep)
+                b.rect(x-.08f*u,crown-.22f*u,x+.08f*u,crown+.08f*u,bloom)
+                b.rect(x-.048f*u,crown-.26f*u,x+.048f*u,crown-.15f*u,light)
             }
         } else if(lit){
             val x=center+((code and 7)-2)*u

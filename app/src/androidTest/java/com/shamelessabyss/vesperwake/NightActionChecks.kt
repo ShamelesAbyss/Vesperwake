@@ -10,7 +10,34 @@ internal object NightActionChecks {
         src[at(i/n)*AureliaActionArt.SIZE+at(i%n)]
     }
 
+    private fun verifyCycle() {
+        val arrows=CycleToolArt.pixels()
+        val side=CycleToolArt.SIZE
+        val inset=(side*CycleToolArt.BADGE_INSET).toInt()
+        check(side==36 && arrows.size==side*side && side-2*inset>=16)
+        val window=inset until side-inset
+        for(i in arrows.indices) {
+            val x=i%side
+            val y=i/side
+            check((arrows[i]==0)==(arrows[arrows.lastIndex-i]==0))
+            if(arrows[i]!=0) {
+                check(arrows[i] ushr 24==255 && x in 1..34 && y in 1..34)
+                check(x !in window || y !in window)
+            }
+        }
+        // Both directions must still read independently of the active material.
+        for(n in listOf(16,22,30,36,54)) {
+            val icon=sample(arrows,n)
+            val half=icon.size/2
+            val mint=(0 until half).count { (icon[it] ushr 8 and 255)>175 }
+            val amber=(half until icon.size).count { (icon[it] ushr 16 and 255)>175 }
+            check(minOf(mint,amber)>=n*n/24) { "Cycle arrows at $n" }
+        }
+        check(nightToolArt(Tile.AIR)==0 && nightToolArt(Tile.BEDROCK)==0)
+    }
+
     fun verify() {
+        verifyCycle()
         val labels=listOf("Hook","Guard","Ward","Interact","Jump","Mount","Use","Attack","Sword",
             "Smart Cursor","Aim mode","Target lock","Auto select","Cycle profile",
             "Pause","Survey","Pack","Craft","Journal")

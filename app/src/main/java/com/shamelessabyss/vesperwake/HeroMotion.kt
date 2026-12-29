@@ -81,7 +81,9 @@ internal class HeroMotion {
                 // The four contact and passing drawings have matching
                 // shoulder heights within each gait. Sample by distance.
                 in 18..41 -> TrailPose.entries[pose.ordinal-(pose.slot-18)%3]
-                else -> pose
+                in 128..135 -> TrailPose.entries[pose.ordinal-pose.wadeStep%2]
+                TrailPose.WATER_IDLE_1.slot -> TrailPose.WATER_IDLE_0
+                else -> if(pose.windrun) TrailPose.entries[pose.ordinal-pose.windStep%3] else pose
             }
         }
     }

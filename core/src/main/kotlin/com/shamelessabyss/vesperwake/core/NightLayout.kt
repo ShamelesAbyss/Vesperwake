@@ -6,7 +6,11 @@ import kotlin.math.roundToInt
 
 data class NightBox(val x:Int,val y:Int,val w:Int,val h:Int)
 data class NightLayout(val width:Int,val height:Int,val unit:Int,val bottom:Int,val upper:Boolean,
-    val boxes:List<NightBox>,val textLeft:Int,val textRight:Int)
+    val boxes:List<NightBox>,val textLeft:Int,val textRight:Int) {
+    // The native action strip and Android overlay must agree on which
+    // readouts fit. Copying a deck after a remap gets a new solution.
+    internal val huntBands by lazy { fitDuelPlates() }
+}
 
 /** The first eight indices retain the original toolbar and accessibility order.
  * Indices 8..11 are hook, saddle, ward and interact. */

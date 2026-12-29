@@ -9,7 +9,7 @@ import kotlin.math.floor
 /** The stag and its rider share one seat and one measured gait. */
 internal object Bridle {
     fun frame(grounded:Boolean,dx:Double,dy:Double,phase:Double,blend:Double,tick:Long,
-              flight:SurveyorFlight.Pose,landingAge:Int,animate:Boolean):Int {
+              flight:SurveyorFlight.Pose,landingAge:Int,animate:Boolean,reduced:Boolean=false):Int {
         if(!animate || tick<0 || !dx.isFinite() || !dy.isFinite() ||
             phase !in 0.0..1.0 || !blend.isFinite())return 0
         if(!grounded)return when {
@@ -18,11 +18,14 @@ internal object Bridle {
             else -> 13
         }
         if(flight==SurveyorFlight.Pose.LAND && landingAge in 0..1)return 15
-        if(abs(dx)<1e-9 || abs(dx)>.5)return (tick%144/36).toInt()
+        if(abs(dx)<1e-9 || abs(dx)>.5)return if(reduced)0 else (tick%144/36).toInt()
         // Interpolate *distance*, including the seam at the end of a
         // stride. Repeating a presentation never advances a hoof.
         val f=phase-(1.0-blend.coerceIn(0.0,1.0))*abs(dx)/SurveyorStride.CYCLE
-        return 4+((f-floor(f))*8.0).toInt().coerceIn(0,7)
+        val beat=((f-floor(f))*8.0).toInt().coerceIn(0,7)
+        // Choose four hoof contacts without the high and low saddle extremes.
+        // Both halves of the mount and the rider consume this exact frame.
+        return 4+if(reduced)beat and 6 else beat
     }
 
     fun hoof(center:Float,origin:Float,u:Float,localY:Double,contact:Boolean):Float {

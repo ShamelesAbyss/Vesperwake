@@ -12,9 +12,26 @@ import android.graphics.Rect
 import android.graphics.Shader
 import android.graphics.drawable.Drawable
 
+/** The same two brass steps frame a page, a belt slot and an action cue.
+ * Callers own the path and the touch bounds. No layout or bitmap work here. */
+internal fun Path.fieldCut(l:Float,t:Float,r:Float,b:Float,radius:Float) {
+    rewind()
+    if(l>=r || t>=b)return
+    val span=minOf(radius,(r-l)*.5f,(b-t)*.5f)
+    val nib=span*.45f
+    moveTo(l+span,t)
+    lineTo(r-span,t);lineTo(r-span,t+nib);lineTo(r-nib,t+nib)
+    lineTo(r-nib,t+span);lineTo(r,t+span);lineTo(r,b-span)
+    lineTo(r-nib,b-span);lineTo(r-nib,b-nib);lineTo(r-span,b-nib)
+    lineTo(r-span,b);lineTo(l+span,b);lineTo(l+span,b-nib)
+    lineTo(l+nib,b-nib);lineTo(l+nib,b-span);lineTo(l,b-span)
+    lineTo(l,t+span);lineTo(l+nib,t+span);lineTo(l+nib,t+nib)
+    lineTo(l+span,t+nib);close()
+}
+
 /** Artwork for the expedition journal. No bitmap scaling, timers or additional touch surfaces. */
 internal class VesperSurface(context:Context, private val kind:Kind):Drawable() {
-    enum class Kind { FRAME, ACTION, KEY, MENU, INK, PICKER, PAGE, CURRENT, PORTRAIT }
+    enum class Kind { FRAME, ACTION, KEY, MENU, INK, PICKER, PAGE, CURRENT, PORTRAIT, DECK }
     private val density=context.resources.displayMetrics.density
     private val ink=Paint(Paint.ANTI_ALIAS_FLAG)
     private val outline=Path()
@@ -23,6 +40,7 @@ internal class VesperSurface(context:Context, private val kind:Kind):Drawable() 
     private var wash:LinearGradient?=null
     private var lit=false
     private var down=false
+    private var chosen=false
     private var enabled=true
     private var opacity=255
 
@@ -37,7 +55,10 @@ internal class VesperSurface(context:Context, private val kind:Kind):Drawable() 
         val active=android.R.attr.state_enabled in state
         val focus=android.R.attr.state_focused in state || android.R.attr.state_hovered in state
         val press=android.R.attr.state_pressed in state
-        if(enabled==active && lit==focus && down==press)return false
+        val equipped=kind==Kind.DECK && (android.R.attr.state_activated in state ||
+            android.R.attr.state_selected in state)
+        if(enabled==active && lit==focus && down==press && equipped==chosen)return false
+        chosen=equipped
         enabled=active
         lit=focus
         down=press
@@ -60,8 +81,9 @@ internal class VesperSurface(context:Context, private val kind:Kind):Drawable() 
             down -> intArrayOf(0xff2e223f.toInt(),0xff5e406d.toInt())
             kind==Kind.CURRENT -> intArrayOf(0xff234248.toInt(),0xff1b273a.toInt())
             kind==Kind.INK -> intArrayOf(0xff110f20.toInt(),0xff211b32.toInt())
-            kind==Kind.ACTION -> intArrayOf(0xff24505b.toInt(),0xff183445.toInt())
+            kind==Kind.ACTION || chosen -> intArrayOf(0xff24505b.toInt(),0xff183445.toInt())
             kind==Kind.PAGE -> intArrayOf(0xff29223c.toInt(),0xff1f1a32.toInt())
+            kind==Kind.DECK -> intArrayOf(0xe92d233e.toInt(),0xe019152a.toInt())
             kind==Kind.MENU -> intArrayOf(0xff332844.toInt(),0xff21192f.toInt())
             else -> intArrayOf(0xff443455.toInt(),0xff302443.toInt())
         }
@@ -70,17 +92,7 @@ internal class VesperSurface(context:Context, private val kind:Kind):Drawable() 
 
     // A stepped cut at each corner leaves room for brass pins on narrow controls.
     private fun cut(p:Float,r:Float) {
-        val a=p+r
-        val b=p+r*.45f
-        outline.rewind()
-        outline.moveTo(a,p)
-        outline.lineTo(w-a,p); outline.lineTo(w-a,b); outline.lineTo(w-b,b)
-        outline.lineTo(w-b,a); outline.lineTo(w-p,a); outline.lineTo(w-p,h-a)
-        outline.lineTo(w-b,h-a); outline.lineTo(w-b,h-b); outline.lineTo(w-a,h-b)
-        outline.lineTo(w-a,h-p); outline.lineTo(a,h-p); outline.lineTo(a,h-b)
-        outline.lineTo(b,h-b); outline.lineTo(b,h-a); outline.lineTo(p,h-a)
-        outline.lineTo(p,a); outline.lineTo(b,a); outline.lineTo(b,b); outline.lineTo(a,b)
-        outline.close()
+        outline.fieldCut(p,p,w-p,h-p,r)
     }
     private fun Canvas.stroke(color:Int,size:Float) {
         ink.color=color
@@ -201,7 +213,7 @@ internal class VesperSurface(context:Context, private val kind:Kind):Drawable() 
             hot -> 0xffa7ffeb.toInt()
             kind==Kind.CURRENT -> 0xff70bfba.toInt()
             !enabled -> 0xff66566f.toInt()
-            framed || kind==Kind.ACTION -> gold
+            framed || kind==Kind.ACTION || kind==Kind.DECK -> gold
             kind==Kind.PAGE -> 0xff514460.toInt()
             kind==Kind.INK -> 0xff917fa0.toInt()
             kind==Kind.MENU -> 0xffd3b190.toInt()
@@ -209,6 +221,9 @@ internal class VesperSurface(context:Context, private val kind:Kind):Drawable() 
         }
         val radius=if(framed)11f else 5f
         cut(1.5f,radius)
+        // The last mark may be a translucent bevel on compact controls.
+        // Never carry its alpha into the next wash after a resize.
+        ink.alpha=255
         ink.shader=wash
         drawPath(outline,ink)
         ink.shader=null
@@ -216,17 +231,20 @@ internal class VesperSurface(context:Context, private val kind:Kind):Drawable() 
             gloaming()
             cut(1.5f,radius)
         }
-        stroke(edge,if(hot)2.4f else if(framed || kind==Kind.ACTION)1.6f else 1f)
+        stroke(edge,if(hot || chosen)2.4f else if(framed || kind==Kind.ACTION)1.6f else 1f)
         if(framed)frontispiece()
         else if(kind==Kind.PICKER) {
             ink.color=gold
             for(i in 0..3)drawRect(w-21+i*1.5f,h/2-3+i*2,w-10-i*1.5f,h/2-1+i*2,ink)
-        } else if(kind==Kind.ACTION || kind==Kind.MENU || kind==Kind.KEY) {
+        } else if(kind==Kind.ACTION || kind==Kind.MENU || kind==Kind.KEY || kind==Kind.DECK) {
             ink.color=0x35fff0c2
             drawRect(9f,4f,w-9f,5f,ink)
             ink.color=0x6611091e
             drawRect(9f,h-6f,w-9f,h-4f,ink)
-            if(kind==Kind.MENU || (kind==Kind.ACTION && w>126f)) {
+            if(kind==Kind.DECK && w>=32f && h>=32f) {
+                gem(5f,h/2,1.2f,edge)
+                gem(w-5f,h/2,1.2f,edge)
+            } else if(kind==Kind.MENU || (kind==Kind.ACTION && w>126f)) {
                 gem(6f,h/2,1.8f,edge)
                 gem(w-6f,h/2,1.8f,edge)
             }

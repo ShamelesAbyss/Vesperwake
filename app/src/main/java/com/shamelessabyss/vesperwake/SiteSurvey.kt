@@ -117,7 +117,7 @@ internal enum class SiteClue(val code:Char,val sign:String,val short:String,val 
     FIR('1',"Twin firs","Cloudpine",
         "Look for a stand of mature trees on level forest ground. Cut timber in Grove and plant a seed for your return."),
     MARSH('4',"A pool beside the steppe","Lanternfen",
-        "Follow the steppe west into the marsh. Cast with moss from the dry bank. Cook supper with a log when the fish bites."),
+        "Follow the steppe west into the marsh. Cast with moss from the dry bank. Sell a fresh catch with an empty timber stack, cook with a log or reel for Lumen."),
     GLASS('9',"The singing verge","Glass",
         "Walk east from the narrow fishing pool. Listen as reeds give way to glass along the rising road."),
     DAWN('5',"The dawn shore","Dawn sea",
@@ -127,5 +127,5 @@ internal enum class SiteClue(val code:Char,val sign:String,val short:String,val 
     WIND('7',"The low vane","Rimepeak",
         "Search the high snowy ridge for a low bell. Brace the vane with one block, then ride the gust toward the floating shelves."),
     VAULT('2',"The chambered shaft","Sunscar",
-        "Walk across seven stone faces edged with sand. The guide remembers their middle on this journey. Dig there with a copper pick, past roots and spores to the crystal chamber. Awaken the Chime to call a hunt there.")
+        "Walk across seven stone faces edged with sand. The guide remembers their middle on this journey. Dig there with a copper pick, past roots and spores to the crystal chamber. Check the Journal for the local offering. The chamber listens when you bring it.")
 }

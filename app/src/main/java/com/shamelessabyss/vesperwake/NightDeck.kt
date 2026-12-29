@@ -327,6 +327,7 @@ internal class NightDeck(context:Context,private val portrait:HeroPreview,privat
     private var cueArea:NightBox?=null
     private var shaftArea:NightBox?=null
     private var cueShaft:NightBox?=null
+    private val cuePath=android.graphics.Path()
     private val caption=Paint(Paint.ANTI_ALIAS_FLAG).apply{
         textAlign=Paint.Align.CENTER
         typeface=android.graphics.Typeface.create(android.graphics.Typeface.SERIF,android.graphics.Typeface.BOLD)
@@ -363,7 +364,15 @@ internal class NightDeck(context:Context,private val portrait:HeroPreview,privat
         val cx=box.x+(box.w+box.h)*.5f
         caption.color=0xe61c1832.toInt()
         caption.alpha=(appearance.promptAlpha*2.22f).toInt()
-        c.drawRoundRect(box.x.toFloat(),box.y.toFloat(),(box.x+box.w).toFloat(),(box.y+box.h).toFloat(),6*d,6*d,caption)
+        val line=maxOf(1f,d*.8f)
+        cuePath.fieldCut(box.x+line,box.y+line,box.x+box.w-line,box.y+box.h-line,3f*d)
+        c.drawPath(cuePath,caption)
+        caption.style=Paint.Style.STROKE
+        caption.strokeWidth=line
+        caption.color=0xffdbb77f.toInt()
+        caption.alpha=(appearance.promptAlpha*1.85f).toInt()
+        c.drawPath(cuePath,caption)
+        caption.style=Paint.Style.FILL
         caption.color=0xffffdd9b.toInt()
         caption.alpha=(appearance.promptAlpha*2.55f).toInt()
         // Keep the action identifiable if the label had to clear a row.

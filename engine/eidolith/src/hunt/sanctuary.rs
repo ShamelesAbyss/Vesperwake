@@ -97,18 +97,19 @@ impl VesperWorld {
         if p[24] == 3 && p[25] <= 60 {
             p[15] = if contested { 3 } else { 0 };
         }
+        // The exposed west light is chosen first. Two on the same side
+        // never make a pair, and the east path must also be clear.
+        let paired = lamp.is_some_and(|dx| dx < 0) && self.second_post(x, y);
+        let equipped = self.wild.tools & 1 != 0;
         // Idle word 15 has a two-bit local crossing (0 or 3). Preserve
         // Sundering's signed coordinate and never repurpose a duel timer.
-        if mature
-            && p[23] >= 6
-            && p[25] <= 60
-            && self.wild.tools & 1 != 0
-            && lamp.is_some_and(|dx| dx < 0)
-            && self.second_post(x, y)
-        {
+        if mature && p[23] >= 6 && p[25] <= 60 && equipped && paired {
             p[15] |= 4;
         }
-        if self.wild.tools & 1 != 0 && lamp.is_some() && p[16] == 0 && matches!(p[26], 0 | 94) {
+        // A birthbound seam can be tended with opposed lamps before the
+        // first hunt. The Chime still lets a single lamp do the work.
+        let garden = paired && self.wild.history.as_ref().is_some_and(History::is_native);
+        if (equipped || garden) && lamp.is_some() && p[16] == 0 && matches!(p[26], 0 | 94) {
             // Reserve the corresponding offering even on old slots whose
             // only moss was meant for a return visit to the Honey Saint.
             let (brew, item) = if kind == Blight::Nullbloom {

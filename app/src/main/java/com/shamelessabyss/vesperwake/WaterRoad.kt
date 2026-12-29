@@ -137,6 +137,11 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
     }
     fun occupies(x:Int,y:Int)=!expedition && x in spring-5..spring+1 && a[17+x-spring+5]==y
     val duel get()=(wild?.get(14) ?: 0)>0
+    // A fight always owns the action row. Only exploration can collapse
+    // into the small contextual ribbon after the manual Trail timer.
+    fun quietField(manual:Boolean)=!duel && roots?.dead==false &&
+        !(roots.page==0 && (actionable || fieldNotice || manual))
+
     val extra get()=wild!=null
     fun slot(side:Int):Int {
         val p=wild ?: return 0
@@ -148,6 +153,13 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
         }
         return verb
     }
+    // Only a prepared, birthbound encounter can offer this path. Rust
+    // revalidates the local arena and stock when the player chooses Call.
+    val firstHunt get() = wild?.let { p ->
+        p[0]==0x574c4431 && p[14]==0 && p[24] in 1..3 && p[22] and 1==0 &&
+            p[11] in 1..8 && p[26]==85
+    } == true
+
     // UI navigation only. Never submit this value as a world verb.
     val quietTrail get()=expedition && a[2]==0 && !actionable && !duel &&
         roots?.page==0 && !roots.dead && wild?.get(11)==0 && wild[19] ushr 16 != 0x4257
@@ -273,8 +285,9 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
             else->"Recovering"
         }
         4->if(p[8]==89)"Quiet   /   Claim relic" else "Return to core"
-        5->"Fallen   /   Chime kept"
+        5->"Fallen   /   Pack safe"
         else->when {
+            SeamGarden.wayside(p)->if(SeamGarden.echo(p))"Wayside   /   Silver bud" else "Wayside   /   Honey bud"
             SeamGarden.restored(p)->if(SeamGarden.contested(p))"Twinroot Dawnwell" else "Dawnwell"
             SeamGarden.contested(p)->if(SeamGarden.echo(p))"Contested Nullbloom" else "Contested Rot"
             SeamGarden.sheltered(p)->if(SeamGarden.echo(p))"Quiet Choir" else "Wax garden"
@@ -387,7 +400,10 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
         duel->boss()+" "+p[12]+(if(p[13]==3 && p[12]>0)"  /  Rage" else "  /  Life "+p[16])
         p[25]>60 && p[23]==6->"Sundering   /   Ascension"
         p[20]<0->"Sand shifting / wait"
-        slot(4)==99->SeamGarden.name(p[24])+"   /   Chime ready"
+        SeamGarden.wayside(p)->SeamGarden.hint(p)
+        firstHunt->boss()+"   /   "+offering(p[11])
+        p[26]==94 && p[22] and 1==0->"Lamp   /   Earth + stone"
+        p[26]==84 && p[22] and 1==0->"Hollow slate   /   Cut alcove"
         SeamGarden.restored(p)->if(SeamGarden.echo(p))"Dawnwell   /   Silver echo" else "Dawnwell   /   Golden wax"
         SeamGarden.sheltered(p)->if(SeamGarden.echo(p))"Quiet Choir   /   Resonator" else "Golden sanctuary   /   Living wax"
         skyNotice && p[11]==0->windGuide()
@@ -398,7 +414,11 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
         p[26] in 100..119->"Cut the sprig / +1 life"
         p[16] in 100..119->herb(p[16])+" / +1 life"
         p[9]==81->"3 stone / choose blight"
-        p[24] in 1..3 && p[22] and 1==0->SeamGarden.name(p[24])+"   /   Dig for 3 stone"
+        p[24] in 1..3 && p[22] and 1==0->when {
+            p[1] in 4..43->fauna[p[1]-4].name+"   /   "+region
+            p[21]>4->"Depth "+p[21]+"   /   "+region
+            else->SeamGarden.name(p[24])+"   /   "+region
+        }
         p[26]==84->"Echo slate / widen sides"
         p[26]==93->"12 stone / 1 Lumen"
         p[25]>0->if(p[20]>0)"Hollow / "+p[20]+" away" else "Solid / muted"
@@ -410,8 +430,11 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
         a[2]==0->"Dig for 3 stone"
         else->hint()
     }
+    val wildlifeWarning get()=wild?.takeIf {
+        it[0]==0x574c4431 && it[26]!=90 && it[5] in 8..9
+    }?.let(::fieldCue)
     fun status():String? {
-        wild?.let { if(it[5] in 8..9)fieldCue(it)?.let { warning->return warning } }
+        wildlifeWarning?.let { return it }
         if(roots?.open==true)return roots.status
         if(!duel && !fighting && (wild?.get(20) ?: 0)>=0)roots?.lineHint?.let { return it }
         val p=wild ?: return null
@@ -440,16 +463,24 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
             p[14]!=0->if(p[7]!=0)"Avoid both marks   /   The gap is safe" else "Hold your stance"
             p[25]>60 && p[23]==6->"Six seals   /   Ascended to Hard   /   Act to skip"
             p[20]<0->"Loose footing   /   Move to stone or wait"
-            slot(4)==99->"Awaken Chime   /   3 stone opens hunts and lift"
-            SeamGarden.sheltered(p) && p[22] and 1==0 && p[26] !in 97..98 && p[19] and 16384==0->
-                "Gather 3 stone   /   Awaken the Chime before brewing"
+            SeamGarden.sheltered(p) && p[22] and 1==0->when {
+                p[16] in 97..98 || p[16] in 100..119 || p[26] in 97..98 || p[19] and 16384!=0 ->
+                    SeamGarden.hint(p)
+                else -> "Light both sides of the seam before brewing"
+            }
+            firstHunt->"Pay on claim   /   "+offering(p[11])+"   /   Relic grants lift"
+            p[26]==94 && p[22] and 1==0->"Lamp   /   One earth and one stone"
+            p[26]==84 && p[22] and 1==0->"Hollow slate   /   Widen the chamber"
+            SeamGarden.present(p) && p[22] and 1==0->"Garden   /   One lamp on each side"
+            slot(4)==99->"Optional lift   /   Chime for 3 stone or claim a relic"
             SeamGarden.sheltered(p)->SeamGarden.hint(p)
             skyNotice && (p[11]==0 || a[9]<0)->windGuide()
+            p[16]==97 && p[11]==0 && p[22] and 1==0->"Echo   /   One extra boss life"
             p[16]==97 && p[11]==0->"Echo   /   Higher lift and one extra boss life"
             p[16]==98 && p[11]==0->"Wax   /   One extra boss life"
             p[9]==81->"Echo Chime   /   3 stone   /   permanent choice"
             p[24] in 1..3 && p[22] and 1==0 && p[11]==0 && p[26]!=90->
-                "Gather 3 stone   /   Trail opens the Chime"
+                "Lift   /   First relic or a Chime for 3 stone"
             SeamGarden.contested(p) && p[11] in 7..8 && p[12] and (1 shl (p[11]-1))==0 && p[26]!=85->
                 (if(SeamGarden.echo(p))"Dry   /   Choir" else "Wet   /   Saint")+"   /   "+offering(p[11])
             oracleGate(p)->oracleHint(p)
@@ -504,7 +535,8 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
             else->"Seals "+p[23]+" of 6   /   seek a change in terrain"
         }
     }
-    fun wildBar(b:LumenQuadBatch,font:LumenUiAtlas,x:Float,y:Float,w:Float,h:Float){
+    fun wildBar(b:LumenQuadBatch,font:LumenUiAtlas,x:Float,y:Float,w:Float,h:Float,
+                bossPlate:Boolean=false,cuePlate:Boolean=false){
         val p=wild?:return
         val crit=LumenQuadBatch.FLAG_CRITICAL
         for(i in 0..2){
@@ -516,12 +548,15 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
             FieldCaption.enamel(b,l+inset,y+inset,l+w/3-inset,y+h-inset,h/32,tint,crit)
             b.actionLabel(font,label,l+w/6,y+h*.5f,w/3-8,h,tint,crit)
         }
-        if(duel && p[4]>0 && p[12]>0){
+        if(!bossPlate && duel && p[4]>0 && p[12]>0){
             val health=(p[12].toFloat()/p[4]).coerceIn(.01f,1f)
             b.rect(x,y-h*.16f,x+w,y-h*.09f,0xec311d32.toInt(),crit)
             b.rect(x,y-h*.16f,x+w*health,y-h*.09f,if(p[13]==3)0xffff614c.toInt() else 0xffe18ead.toInt(),crit)
             for(i in 1..2)b.rect(x+w*i/3-1,y-h*.16f,x+w*i/3+1,y-h*.09f,0xff311d32.toInt(),crit)
         }
+        // Aurelia shows a windup and an Ember opening, but never the
+        // contact countdown or the short strike window without Ember.
+        if(cuePlate && ((p[14]==1 && p[6]>0) || (p[14]==3 && ember!=null)))return
         val span=if(p[6]>0)p[6].toFloat() else 180f
         if(p[14] in 1..2)b.rect(x,y-h*.055f,x+w*(p[15]/span).coerceIn(.01f,1f),y,0xffffbe7b.toInt(),crit)
         if(p[14]==3 && p[8]==88)b.rect(x,y-h*.055f,x+w*(ember?.progress ?: (p[15]/span).coerceIn(.01f,1f)),

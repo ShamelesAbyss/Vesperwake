@@ -1,4 +1,4 @@
-"""Black-box signed upgrades on a clean verified emulator, including v93 directly to v111."""
+"""Black-box signed upgrades on a clean verified emulator, including v93 directly to v115."""
 import hashlib
 import json
 import re
@@ -79,12 +79,17 @@ def read_field(nodes, adb, label, prefix=False):
     raise RuntimeError("Missing report row " + label)
 
 
-def inspect_hearth(adb, wait, tap, tap_setting, nodes, checkpoint):
+def journal_button(version):
+    # Match the exact installed layout. Never accept the other build's label.
+    return "The open trail" if version >= 115 else "First steps · The Chime"
+
+
+def inspect_hearth(adb, wait, tap, tap_setting, nodes, checkpoint, version=27):
     """Read the upgraded world's commission guide and unopened Market."""
     # Lark has mined, but has never built a house or spent/earned copper.
     # Check the guidance specific to that situation. Never buy or bind a
     # service to obtain evidence, even when a trade happens to be in reach.
-    tap_setting("First steps · The Chime")
+    tap_setting(journal_button(version))
     wait("Expedition Journal")
     tap_setting("Field guide")
     wait("Fell and replant", prefix=True)
@@ -98,7 +103,7 @@ def inspect_hearth(adb, wait, tap, tap_setting, nodes, checkpoint):
     # The Back button scrolls with the guide. The app's own Back handler
     # closes just this page and restores the Pack position.
     adb("shell", "input", "keyevent", "KEYCODE_BACK")
-    wait("First steps · The Chime")
+    wait(journal_button(version))
     tap_setting("Shop")
     wait("Market")
     coins = wait("0 copper", prefix=True)
@@ -110,7 +115,7 @@ def inspect_hearth(adb, wait, tap, tap_setting, nodes, checkpoint):
     xy(wait("Open Market"))
     checkpoint("v28-shop", hero="Lark", stall=stall)
     tap("Back")
-    wait("First steps · The Chime")
+    wait(journal_button(version))
 
 
 def require_hand(node):
@@ -156,7 +161,7 @@ def inspect_house_plan(adb, wait, tap, tap_setting, nodes, checkpoint, version=2
     read_field(nodes, adb, "Plan   ·   Three dry bays, six back panels and a solid roof.")
     checkpoint(f"v{version}-cabin-plan", hero="Lark", site=address)
     tap("Back")
-    wait("First steps · The Chime")
+    wait(journal_button(version))
 
 
 def exercise(args, adb, wait, tap, tap_id, nodes, position, stock, png, tap_setting):
@@ -383,6 +388,9 @@ def exercise(args, adb, wait, tap, tap_id, nodes, position, stock, png, tap_sett
         known=verified_discovery_row(wait,active,prior_omen)
         checkpoint(f"v{first}-reopened",position=saved,inventory=inventory,discovered=known)
         if not args.previous:
+            if first==93:
+                from production_motion import capture_preflight
+                capture_preflight(args, adb, close, open_title, tap_id, settle, wait, stock, inventory)
             stage("BASELINE_ONLY_PASS")
             return
         close()
@@ -527,9 +535,9 @@ def exercise(args, adb, wait, tap, tap_id, nodes, position, stock, png, tap_sett
             if first>=25:
                 # The Chime is still silent. Follow the saved world’s own guidance,
                 # then inspect the Codex without spending the preserved stock.
-                tap_setting("First steps · The Chime")
+                tap_setting(journal_button(target))
                 wait("Expedition Journal")
-                wait("Next step")
+                wait("Around you" if target >= 115 else "Next step")
                 wait("Field guide")
                 checkpoint(f"v{target}-journal",hero="Lark")
                 if first>=26:
@@ -543,9 +551,9 @@ def exercise(args, adb, wait, tap, tap_id, nodes, position, stock, png, tap_sett
                     tap("Close field album")
                     wait("Field album   ·   Wildlife")
                 tap("Back")
-                wait("First steps · The Chime")
+                wait(journal_button(target))
                 if first==27:
-                    inspect_hearth(adb,wait,tap,tap_setting,nodes,checkpoint)
+                    inspect_hearth(adb,wait,tap,tap_setting,nodes,checkpoint,target)
                 if first>=28:
                     inspect_house_plan(adb,wait,tap,tap_setting,nodes,checkpoint,target)
                 if find(nodes(),"Craft") is None:
@@ -560,7 +568,7 @@ def exercise(args, adb, wait, tap, tap_id, nodes, position, stock, png, tap_sett
                 if find(nodes(),"Pack") is None:
                     tap("More")
                 tap("Pack")
-                wait("First steps · The Chime")
+                wait(journal_button(target))
             tap_setting("Field report")
             if first>=25:
                 tap("Bestiary",prefix=True)
@@ -600,7 +608,7 @@ def exercise(args, adb, wait, tap, tap_id, nodes, position, stock, png, tap_sett
             exercise_motion(args, report, adb, wait, tap, tap_setting, stock, position, nodes, close,
                             open_title, select_hero, settle, resume, presentation,
                             lambda touch: mine_behind(baseline, touch, wait, stock, radial=True))
-        stage("SIGNED_WAYMARK_UPGRADE_PASS" if first==93 else "SIGNED_WINGOVER_UPGRADE_PASS" if first==84 else "SIGNED_VELVETDEEP_UPGRADE_PASS" if first==72 else "SIGNED_HEELSTRIKE_UPGRADE_PASS" if first==62 else "SIGNED_LACEWING_UPGRADE_PASS" if first==53 else "SIGNED_WHALEFALL_UPGRADE_PASS" if first==50 else "SIGNED_ARCFALL_UPGRADE_PASS" if first==47 else "SIGNED_BRINEGLASS_UPGRADE_PASS" if first==46 else "SIGNED_KILNWING_UPGRADE_PASS" if first==45 else "SIGNED_SWOOP_UPGRADE_PASS" if first==44 else "SIGNED_NIGHTJAR_UPGRADE_PASS" if first==43 else "SIGNED_RELIQUARY_UPGRADE_PASS" if first==42 else "SIGNED_VELLUM_UPGRADE_PASS" if first==33 else "SIGNED_CROSSROADS_UPGRADE_PASS" if first==32 else "SIGNED_BEDROCK_UPGRADE_PASS" if first==31 else "SIGNED_WAYKEEPER_UPGRADE_PASS" if first==30 else "SIGNED_HORIZON_UPGRADE_PASS" if first==29 else "SIGNED_KINROOT_UPGRADE_PASS" if first==28 else "SIGNED_HEARTH_UPGRADE_PASS" if first==27 else "SIGNED_GLASSWAKE_UPGRADE_PASS" if first==26 else "SIGNED_TWINROOT_UPGRADE_PASS" if first==25 else "SIGNED_STARDRIFT_UPGRADE_PASS" if first==24 else "SIGNED_WATERSIGN_UPGRADE_PASS" if first==23 else "SIGNED_COUNTERMARK_UPGRADE_PASS" if first==22 else "SIGNED_RAINWARD_UPGRADE_PASS" if first==21 else "SIGNED_PATHLIGHT_UPGRADE_PASS" if first==20 else "SIGNED_SEEDKIN_UPGRADE_PASS" if first==19 else "SIGNED_DRYSTONE_UPGRADE_PASS" if first==18 else "SIGNED_STARWEAVE_UPGRADE_PASS" if first==17 else "SIGNED_KILNFALL_UPGRADE_PASS" if first==16 else "SIGNED_WAYFIRE_UPGRADE_PASS" if first==15 else "SIGNED_COUNTERLIGHT_UPGRADE_PASS" if first==14 else "SIGNED_SKYSTEP_UPGRADE_PASS" if first==13 else "SIGNED_MOONREACH_UPGRADE_PASS" if first==12 else "SIGNED_RAINFORGE_UPGRADE_PASS" if first==11 else "SIGNED_AFTERCURRENT_UPGRADE_PASS" if first==10 else "SIGNED_SPELLFLIGHT_UPGRADE_PASS" if first==9 else "SIGNED_PARALLAX_UPGRADE_PASS" if first==8 else "SIGNED_AURELIA_UPGRADE_PASS" if first==7 else "SIGNED_HEARTSTRIKE_UPGRADE_PASS" if first==6 else "SIGNED_RAINLINE_UPGRADE_PASS")
+        stage("SIGNED_WAYSIDE_UPGRADE_PASS" if first==93 else "SIGNED_WINGOVER_UPGRADE_PASS" if first==84 else "SIGNED_VELVETDEEP_UPGRADE_PASS" if first==72 else "SIGNED_HEELSTRIKE_UPGRADE_PASS" if first==62 else "SIGNED_LACEWING_UPGRADE_PASS" if first==53 else "SIGNED_WHALEFALL_UPGRADE_PASS" if first==50 else "SIGNED_ARCFALL_UPGRADE_PASS" if first==47 else "SIGNED_BRINEGLASS_UPGRADE_PASS" if first==46 else "SIGNED_KILNWING_UPGRADE_PASS" if first==45 else "SIGNED_SWOOP_UPGRADE_PASS" if first==44 else "SIGNED_NIGHTJAR_UPGRADE_PASS" if first==43 else "SIGNED_RELIQUARY_UPGRADE_PASS" if first==42 else "SIGNED_VELLUM_UPGRADE_PASS" if first==33 else "SIGNED_CROSSROADS_UPGRADE_PASS" if first==32 else "SIGNED_BEDROCK_UPGRADE_PASS" if first==31 else "SIGNED_WAYKEEPER_UPGRADE_PASS" if first==30 else "SIGNED_HORIZON_UPGRADE_PASS" if first==29 else "SIGNED_KINROOT_UPGRADE_PASS" if first==28 else "SIGNED_HEARTH_UPGRADE_PASS" if first==27 else "SIGNED_GLASSWAKE_UPGRADE_PASS" if first==26 else "SIGNED_TWINROOT_UPGRADE_PASS" if first==25 else "SIGNED_STARDRIFT_UPGRADE_PASS" if first==24 else "SIGNED_WATERSIGN_UPGRADE_PASS" if first==23 else "SIGNED_COUNTERMARK_UPGRADE_PASS" if first==22 else "SIGNED_RAINWARD_UPGRADE_PASS" if first==21 else "SIGNED_PATHLIGHT_UPGRADE_PASS" if first==20 else "SIGNED_SEEDKIN_UPGRADE_PASS" if first==19 else "SIGNED_DRYSTONE_UPGRADE_PASS" if first==18 else "SIGNED_STARWEAVE_UPGRADE_PASS" if first==17 else "SIGNED_KILNFALL_UPGRADE_PASS" if first==16 else "SIGNED_WAYFIRE_UPGRADE_PASS" if first==15 else "SIGNED_COUNTERLIGHT_UPGRADE_PASS" if first==14 else "SIGNED_SKYSTEP_UPGRADE_PASS" if first==13 else "SIGNED_MOONREACH_UPGRADE_PASS" if first==12 else "SIGNED_RAINFORGE_UPGRADE_PASS" if first==11 else "SIGNED_AFTERCURRENT_UPGRADE_PASS" if first==10 else "SIGNED_SPELLFLIGHT_UPGRADE_PASS" if first==9 else "SIGNED_PARALLAX_UPGRADE_PASS" if first==8 else "SIGNED_AURELIA_UPGRADE_PASS" if first==7 else "SIGNED_HEARTSTRIKE_UPGRADE_PASS" if first==6 else "SIGNED_RAINLINE_UPGRADE_PASS")
 
     def upgrade_overdrive():
         uid=install(old,4)

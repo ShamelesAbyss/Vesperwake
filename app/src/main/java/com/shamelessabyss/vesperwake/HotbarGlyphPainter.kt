@@ -11,21 +11,27 @@ internal class HotbarGlyphPainter {
     private val path=Path()
     private val p=Paint(Paint.ANTI_ALIAS_FLAG)
     fun draw(c:Canvas,left:Float,top:Float,size:Float,glyph:HotbarGlyph,selected:Boolean,unavailable:Boolean,
-             focused:Boolean=false,badge:Drawable?=null,weapon:Boolean=false) {
+             focused:Boolean=false,badge:Drawable?=null,weapon:Boolean=false,pressed:Boolean=false) {
         if(!size.isFinite() || size<=0f || !left.isFinite() || !top.isFinite()) return
         val edge=size*.075f
         p.style=Paint.Style.FILL
         val quiet=badge!=null && unavailable && !selected && !focused
         p.color=when {
+            pressed -> 0xff553e67.toInt()
             quiet -> 0x6a211d32
             selected -> 0xef342747.toInt()
             else -> 0xd0201831.toInt()
         }
-        c.drawRoundRect(left,top,left+size,top+size,size*.16f,size*.16f,p)
-        p.color=if(selected) 0xffffd6a5.toInt() else if(quiet)0x587e6a91 else 0xaa9b83b3.toInt()
+        path.fieldCut(left+edge,top+edge,left+size-edge,top+size-edge,size*.12f)
+        c.drawPath(path,p)
+        if(!quiet) {
+            p.color=if(pressed)0x554e3464 else 0x25ffedce
+            c.drawRect(left+size*.25f,top+size*.14f,left+size*.75f,top+size*.165f,p)
+        }
+        p.color=if(pressed)0xffa7ffeb.toInt() else if(selected) 0xffffd6a5.toInt() else if(quiet)0x587e6a91 else 0xaa9b83b3.toInt()
         p.style=Paint.Style.STROKE
         p.strokeWidth=size*(if(selected) .07f else .025f)
-        c.drawRoundRect(left+edge,top+edge,left+size-edge,top+size-edge,size*.15f,size*.15f,p)
+        c.drawPath(path,p)
         if(badge!=null) {
             // Shared illustrated Pack badges. Keep the counter and active
             // chevron clear of the central silhouette even at 48 dp.

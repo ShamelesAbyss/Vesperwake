@@ -1,5 +1,35 @@
 # Magnum Opus · field journal
 
+## Production continuity · Wingover to Wayside
+
+The signed Waymark [upgrade](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52477736386) reached the 37 screenshots, then could not capture two distinct images entirely inside the first reduced-motion swipe. Waymark stayed private. Wayside targets the published Wingover APK directly. The new rehearsal checks six swipes on Wingover. Lossless encoding happens after each gesture on the host. The signed candidate must independently show travel, the visible Vulkan report and motion with Android animators off and on. Never infer a physical Fold result from the emulator.
+
+## [Wayside · 115](../release/v0.0.115.md) · a garden before a fight
+
+Tiny 541, original quarry without pressing stone. Set a lamp at 69, reclaim it and kindle another. Build around 84 or 89. Revisit the level seam between the lights. Silver takes one stone and leaves two for the Choir. Honey takes a moss and leaves one for the Saint. Clear both lights to call a hunt, or leave the garden and return to it later. A wall in the beam disables brewing immediately. The existing save stores the lamps. No planted clock or new unlock bit.
+
+On a fresh uncovered seam the journal now offers a Build link. A prepared local hunt still comes first. Interact opens the drawer at a young garden, even when the same tile offers Cut down. The new Kotlin regression caught a destructive default on the earlier build. Wildlife warnings also take precedence over the weapon reminder.
+
+Rust tests compare 4 vs 3 life on a warm vs reopened first hunt. Kotlin desktop JNI passes both prices, lamp recovery, stale requests, reopening and the earlier two first hunts. The idle garden reuses seven Vulkan quads. Journal tests require exact versioned labels and preserve all 160 opening inventories. Check real Android lab traces and device visuals independently before publication.
+
+## [Saltwind · 114](../release/v0.0.114.md) · an angler’s first lamp
+
+The Tiny 29 test follows the west sign at −160 to −288,6. Mine two moss. In the first fork, compare light and darkness and try a moving cast. In the second, land two fresh orders with no timber or axe. Reopen at 50 copper. Turn back across the narrow shaft and buy a lamp at 37,1. Reopen at 10 copper and one lamp. The Market desk confirms the same balance as the Rust receipt. Keep this separate from the live touch test and from signed evidence.
+
+The Android 15 emulator warning capture showed duplicate boss health and timing bars. A shared layout now independently restores each missing readout when the main plates cannot fit. Contact and unassisted strike windows stay next to the keys. Test duplicate prevention, contact fallback and remapping on both display sizes.
+
+## [Freehold · 113](../release/v0.0.113.md) · two histories
+
+Start at a Tiny Convergence quarry on seed 541. Without a Chime, walk to column 85 or 89. Calling reserves the fight. Withdrawing keeps the materials. Claiming the relic consumes the offering and persists mask 64 or 128 respectively, with the existing lift and deep-cut bit. Opening the context action only inspects the offer. Old undecided worlds retain the explicit choice. The original paid route and six-seal threshold remain.
+
+The engine and Kotlin desktop JNI replay pass both branches from one save and the original paid route. The earlier Compass library fails the new call, as expected. Host checks cover 44 offering states and 160 opening inventories. Check the public Android journey separately. Continue with noncombat choices, settlement consequences and habitat recovery.
+
+## [Compass · 112](../release/v0.0.112.md) · waterline
+
+After the Wingover hardware report, the second pass found a frozen mounted frame and a wet-state filter in ordinary play. The player and stag now use the same four reduced-motion footfalls. The wet layer reads the existing Rust projection in either mode. Water effects and cosmetic horse movement still honor reduced motion. The belt distinguishes the pick from its neighboring cycle button, visible together in the Wingover and Waymark emulator captures.
+
+The local motion harness covered contact, flight, landing, wet crossings and matching seat heights. Android touch evidence on these changes remains pending.
+
 ## [Waymark · 111](../release/v0.0.111.md) · what reaches the player
 
 The owner reproduced sliding on a physical Pixel 10 Pro Fold with GrapheneOS using public Wingover. Changing Android animation settings immediately restored Hero movement. This confirms the Wingover symptom on hardware. It does not test Waymark. The publicly downloaded APK and the private Reprise candidate both contain the calls that feed Android's animator preference into stride tracking. The private candidate must not be promoted. Keep Wingover as the public baseline for a direct upgrade to Waymark.

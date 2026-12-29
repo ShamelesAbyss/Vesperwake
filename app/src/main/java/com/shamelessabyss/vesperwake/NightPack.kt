@@ -957,7 +957,9 @@ internal class NightPack(
             return
         }
         if(tab==Tab.PACK && journal()?.introduction==true)
-            listColumn.full(badgeButton("First steps · The Chime",nightToolArt(Tile.STONE)){ showExpeditionJournal() })
+            listColumn.full(badgeButton("The open trail",nightToolArt(Tile.MOSS)){ showExpeditionJournal() }.apply {
+                tooltipText="Explore local finds, build a home or look for a hunt."
+            })
         if(tab==Tab.PACK && !split && page!=null) listColumn.full(text(supplies(page),teal))
         val topFilters=tab==Tab.GEAR && hasBook && !split
         if(topFilters) content.full(filters())
@@ -1044,6 +1046,8 @@ internal class NightPack(
                     is TrailJournal.Link.Hunt->addView(button("Hunt · "+HuntNotes.routes[link.id-1].title) {
                         showHuntPage(id=link.id)
                     })
+                    TrailJournal.Link.Build->if(canVisit && road?.fighting==false && onBuild!=null)
+                        addView(button("Open Build"){ onBuild?.invoke() })
                     TrailJournal.Link.Defense->addView(button("Defense"){ showHuntPage(1) })
                     TrailJournal.Link.Map->addView(button("Map"){ onAction(Action.MAP) })
                     is TrailJournal.Link.Follow->if(road!=null) addView(button("Follow on map") {
@@ -1167,8 +1171,13 @@ internal class NightPack(
                         onAction(Action.MAP)
                     }.apply { contentDescription="Open map. Known landmark ${point.title}, at ${point.x}, ${point.y}." })
                 }
+                val approach=if(guide.optionalChime && route.id<=8)
+                    "When Call appears on Trail, the offering alone is enough. Your first relic grants lift and deeper cuts."
+                    else "Tap Call on Trail when the site answers."
                 note(guide.supplyHeading(route),guide.supplies(route).joinToString("\n")+
-                    "\nKeep the offering until you take the relic. Tap Call on Trail when the site answers.")
+                    "\n$approach Keep the offering until you take the relic.")
+                if(road!=null && canVisit && guide.canCall(route.id))
+                    content.full(button("Open Trail"){ onRoad(road.session,0) })
                 val plans=guide.recipes(route)
                 if(plans.isNotEmpty()) content.full(wrapActions(line().apply {
                     for(plan in plans) {

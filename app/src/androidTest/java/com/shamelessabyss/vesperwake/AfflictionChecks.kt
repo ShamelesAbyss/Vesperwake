@@ -139,6 +139,21 @@ internal object AfflictionChecks {
                 both[19]=both[19] and 16384.inv()
                 both[22]=0
                 check("before brewing" in road(both).status().orEmpty())
+                check(!SeamGarden.wayside(both))
+                val pair=both.copyOf().apply { this[26]=96+local;this[9]=99 }
+                check(SeamGarden.wayside(pair) && !SeamGarden.restored(pair))
+                val hint=road(pair).status().orEmpty()
+                check("30s" in hint && "lift" !in hint && "Chime" !in hint)
+                check(("Heal" in hint)==(local==2))
+                check(road(pair).prompt().startsWith("Wayside"))
+                check(!encode(pair).contentEquals(encode(both)))
+                val kept=pair.copyOf().apply { this[26]=0;this[19]=this[19] or 16384 }
+                check(SeamGarden.wayside(kept) && "Keep " in road(kept).status().orEmpty())
+                check(!encode(kept).contentEquals(encode(pair)))
+                check(!SeamGarden.wayside(pair.copyOf().apply { this[14]=1 }))
+                check(!SeamGarden.wayside(pair.copyOf().apply { this[22]=1 }))
+                check(!SeamGarden.wayside(pair.copyOf().apply { this[26]=99-local }))
+                check(!SeamGarden.wayside(pair.copyOf().apply { this[19]=this[19]+2 }))
             }
             if(lamp==1) {
                 val well=single.copyOf().apply {
