@@ -3824,6 +3824,11 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 } else if(previous?.session==sid && belfry?.ready==true &&
                     previous.belfry?.let { it.x==belfry.x && it.floor==belfry.floor && !it.ready }==true) {
                     NightSound.Voice(EidolithNativeRuntime.SOUND_ECHO,3,.21f,0f,-1.5f)
+                } else if(previous?.session==sid && understory?.stage==3 &&
+                    previous.understory?.let { it.stage==2 && it.x==understory.x && it.floor==understory.floor &&
+                        it.dir==understory.dir && (understory.phase-it.phase+240)%240 in 0..12 }==true) {
+                    NightSound.Voice(EidolithNativeRuntime.SOUND_BELL,3,.24f,
+                        (understory.x+.5+understory.dir-g.x).toFloat(),(understory.floor-1.5-g.y).toFloat())
                 } else if(previous?.session==sid && understory?.lit==true &&
                     previous.understory?.let { !it.lit && it.x==understory.x && it.floor==understory.floor &&
                         (understory.phase-it.phase+240)%240 in 0..12 }==true) {
@@ -6391,7 +6396,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 if(sceneMatchesRaster)p.road?.understory?.let { bed ->
                     if(bed.draw(vkFgBatch,mx,my,cx,cy,u,canAnimateField && !weatherMotionReduced) &&
                         BuildConfig.DEBUG) {
-                        understoryStage=if(bed.lit)1 else 0
+                        understoryStage=bed.stage
                         understoryDir=bed.dir
                     }
                 }

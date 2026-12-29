@@ -1,5 +1,11 @@
 # Magnum Opus · field journal
 
+## 0.0.103 · Goldroot · in development
+
+A garden for miners who stay after the ore is gone. Plant Earth in a worked Understory seam. Stand in the shaft and lift the Lumen to open a mint bell, then harvest the Moss or leave it where it grew. [Illustrated route](../release/v0.0.103.md).
+
+Tiny 142 desktop JNI passed both sides, paid soil, six reopens and the off-center control. Each garden uses the same terrain edits that save a lamp and a cut stone. The chime follows the opening, with no repeated flourish on reopening the world. The desktop study stayed inside 110 quads. Android evidence pending.
+
 ## 28 December · Through the volley
 
 [Skirl](../release/v0.0.102.md) uses the crossing already tracked for Slipwake. On the test shelf the opening failed on the right until we put back a block dug out to craft the bow. The missing floor interrupted the dodge. We kept that case in the route.

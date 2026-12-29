@@ -1311,7 +1311,18 @@ impl VesperWorld {
         if !self.mineable_material(x,y) || !self.check_edit_gate(session_id,event_id) {
             return false;
         }
-        self.mine_material(x,y)
+        let planted = self.goldroot_bed(x, y);
+        if !self.mine_material(x,y) {
+            return false;
+        }
+        // Reuse one existing earth edit, never mint a pickup. The player
+        // still has to mine the moss to bring it home.
+        if let Some((u, v)) = planted {
+            if self.edits.get(&(u, v)) == Some(&TILE_EARTH) {
+                self.change_tile(u, v, TILE_MOSS);
+            }
+        }
+        true
     }
 
     pub(crate) fn mineable_material(&self,x:i32,y:i32)->bool {

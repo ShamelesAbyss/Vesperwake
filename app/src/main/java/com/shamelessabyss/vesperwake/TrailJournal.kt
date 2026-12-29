@@ -202,9 +202,13 @@ internal class TrailJournal private constructor(
             val lamp="${bed.x+2*bed.dir}, ${bed.floor-1}"
             val edge="${bed.x+bed.dir}, ${bed.floor}"
             val here="${bed.x}, ${bed.floor}"
-            val hint=if(bed.lit) "Stand under the shaft at $here. Cut the gold seam at $edge for twice the work per strike. Take your lamp back afterward."
-                else "The pale caps lean toward an empty shelf. Place Lumen at $lamp and watch the roots reach for the stone at $edge."
-            add(Note("Understory   ·   The lantern bed",hint,mossIcon))
+            val hint=when(bed.stage) {
+                1 -> "Stand at $here. Cut the gold seam at $edge for double progress. Fill the cut with Earth before lifting the lamp to grow moss."
+                2 -> "The bell has closed around the soil. Stand at $here and mine your lamp at $lamp to open it."
+                3 -> "The mint bell marks a bed of moss at $edge. Cut it to take the moss home, or leave your garden here."
+                else -> "The pale caps lean toward an empty shelf. Place Lumen at $lamp and watch the roots reach for the stone at $edge."
+            }
+            add(Note(if(bed.stage>=2)"Goldroot   ·   The mint bell" else "Understory   ·   The lantern bed",hint,mossIcon))
         }
         road.belfry?.let { chamber ->
             add(Note("Belfry   ·   A way out",chamber.hint,stoneIcon))

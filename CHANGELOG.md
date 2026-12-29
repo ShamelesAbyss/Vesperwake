@@ -1,5 +1,9 @@
 # Changelog
 
+## In development · [Goldroot 0.0.103](release/v0.0.103.md)
+
+- Grow Moss in a worked underground bed with Earth and a recoverable lamp. Follow the changing journal clue, the amber bud and the open mint bell.
+
 ## In development · [Skirl 0.0.102](release/v0.0.102.md)
 
 - Fire a quick return at the owner of a bolt crossed during a dodge. Keep the paid ammunition, normal recovery and original damage.
