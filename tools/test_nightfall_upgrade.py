@@ -5,7 +5,7 @@ from unittest.mock import Mock, call, patch
 from nightfall_upgrade import installed_version, hud_style, require_hand, inspect_hearth, inspect_house_plan, mine_behind, read_field, survey_summary
 from smoke_official_apk import read_stock, select_setting, close_keyboard, enter_hero_name, verified_discovery_row
 
-from verify_nightfall_upgrade import compare, CONVERGENCE, OVERDRIVE, WAYFARER, RAINLINE, HEARTSTRIKE, AURELIA, PARALLAX, SPELLFLIGHT, AFTERCURRENT, RAINFORGE, MOONREACH, SKYSTEP, COUNTERLIGHT, WAYFIRE, KILNFALL, STARWEAVE, DRYSTONE, SEEDKIN, PATHLIGHT, RAINWARD, COUNTERMARK, WATERSIGN, STARDRIFT, TWINROOT, GLASSWAKE, HEARTH, KINROOT, HORIZON, WAYKEEPER, BEDROCK, CROSSROADS, VELLUM, RELIQUARY, NIGHTJAR, SWOOP, KILNWING, BRINEGLASS, ARCFALL, WHALEFALL, LACEWING, HEELSTRIKE, VELVETDEEP, WINGOVER, WAYSIDE, BOWER, upgrade_target, PKG, OWNER_CERT, NATIVE_RELEASE_MEMBER
+from verify_nightfall_upgrade import compare, CONVERGENCE, OVERDRIVE, WAYFARER, RAINLINE, HEARTSTRIKE, AURELIA, PARALLAX, SPELLFLIGHT, AFTERCURRENT, RAINFORGE, MOONREACH, SKYSTEP, COUNTERLIGHT, WAYFIRE, KILNFALL, STARWEAVE, DRYSTONE, SEEDKIN, PATHLIGHT, RAINWARD, COUNTERMARK, WATERSIGN, STARDRIFT, TWINROOT, GLASSWAKE, HEARTH, KINROOT, HORIZON, WAYKEEPER, BEDROCK, CROSSROADS, VELLUM, RELIQUARY, NIGHTJAR, SWOOP, KILNWING, BRINEGLASS, ARCFALL, WHALEFALL, LACEWING, HEELSTRIKE, VELVETDEEP, WINGOVER, WAYSIDE, BOWER, SORREL, SQUALL, upgrade_target, PKG, OWNER_CERT, NATIVE_RELEASE_MEMBER
 
 
 class ViewportTests(unittest.TestCase):
@@ -339,24 +339,131 @@ class UpgradeGateTests(unittest.TestCase):
             self.assertEqual(checkpoint.call_args_list, [call(stage, profile=saved) for stage in
                                                         ("v116-hud", "v117-hud", "v117-hud-return")])
 
+    def test_squall_accepts_only_the_signed_sorrel_download(self):
+        old = dict(self.wayfarer, version_name="0.0.117", version_code=117,
+                   sha256='e0ac410b693bfa51590d90b3f7a2064a276932f00dae164822f47f9d5d13e66a')
+        current = dict(old, version_name="0.0.118", version_code=118, sha256="d"*64)
+        self.assertEqual(old["sha256"], SORREL)
+        self.assertEqual(upgrade_target(SORREL, 117), 118)
+        pair = compare(old, current)
+        self.assertTrue(pair["package_upgrade_identity_valid"])
+        self.assertFalse(pair["installation_verified_by_this_check"])
+        self.assertFalse(pair["save_preservation_verified_by_this_check"])
+        for digest, code in ((BOWER, 117), (WAYSIDE, 117), (WINGOVER, 117), (SORREL, 116),
+                             (SORREL, 115), (SORREL, 93), (SORREL, 111), (SORREL, 118),
+                             ("e"*64, 117), ("f"*64, 118)):
+            with self.subTest(digest=digest, code=code), self.assertRaises(ValueError):
+                upgrade_target(digest, code)
+        for digest, code in ((WINGOVER, 93), (WAYSIDE, 115), (BOWER, 116)):
+            historical = dict(old, sha256=digest, version_code=code, version_name=f"0.0.{code}")
+            with self.subTest(baseline=code), self.assertRaises(ValueError):
+                compare(historical, current)
+        for change in (dict(version_name="0.0.117-qa"), dict(version_name="0.0.0117"),
+                       dict(version_code=93), dict(version_code=111), dict(version_code=115),
+                       dict(version_code=116), dict(version_code=118), dict(sha256=BOWER),
+                       dict(sha256=WAYSIDE), dict(sha256="a"*64)):
+            with self.subTest(baseline=change), self.assertRaises(ValueError):
+                compare(dict(old, **change), current)
+        for change in (dict(version_code=117), dict(version_name="0.0.118-qa"), dict(version_name="0.0.0118"),
+                       *(dict(sha256=h) for h in (SORREL, BOWER, WAYSIDE, WINGOVER, VELVETDEEP, CONVERGENCE, "wrong", "A"*64))):
+            with self.subTest(candidate=change), self.assertRaises(ValueError):
+                compare(old, dict(current, **change))
+        for change in (dict(package=PKG+".qa"), dict(certificate_sha256="e"*64), dict(debuggable=True),
+                       dict(distribution="debug"), dict(native_abis=["x86_64"]), dict(native_library="other.so"),
+                       dict(native_load_alignment_min_bytes=4096), dict(requested_permissions=["android.permission.INTERNET"])):
+            with self.subTest(previous=change), self.assertRaises(ValueError):
+                compare(dict(old, **change), current)
+            with self.subTest(current=change), self.assertRaises(ValueError):
+                compare(old, dict(current, **change))
+
+    def test_squall_keeps_the_sorrel_profile_without_reselecting(self):
+        from nightfall_upgrade import journal_button
+        self.assertEqual(journal_button(117), "The open trail")
+        self.assertEqual(journal_button(118), "The open trail")
+        for scope in ("Compact", "Unfolded"):
+            start, saved = [name+" · "+scope+" layout" for name in ("Standard", "Expanded")]
+            wait = Mock(side_effect=[{"text": title} for title in (start, saved, saved, saved)])
+            tap, setting, checkpoint = Mock(), Mock(), Mock()
+            profile = hud_style(wait, tap, setting, checkpoint, version=117)
+            hud_style(wait, tap, setting, checkpoint, profile, version=118, upgraded=True)
+            hud_style(wait, tap, setting, checkpoint, profile, version=118)
+            self.assertEqual(setting.call_args_list, [call("HUD style"), call("Expanded"),
+                                                       call("HUD style"), call("HUD style")])
+            self.assertEqual(checkpoint.call_args_list, [call(stage, profile=saved) for stage in
+                                                        ("v117-hud", "v118-hud", "v118-hud-return")])
+
+    def test_windfall_accepts_only_the_signed_squall_download(self):
+        old = dict(self.wayfarer, version_name="0.0.118", version_code=118,
+                   sha256='48ed37e00b5d0d3ba4903efe5391b70e3024f98f4e337cf1d5ffa7668914e5a6')
+        current = dict(old, version_name="0.0.121", version_code=121, sha256="d"*64)
+        self.assertEqual(old["sha256"], SQUALL)
+        self.assertEqual(upgrade_target(SQUALL, 118), 121)
+        pair = compare(old, current)
+        self.assertTrue(pair["package_upgrade_identity_valid"])
+        self.assertFalse(pair["installation_verified_by_this_check"])
+        self.assertFalse(pair["save_preservation_verified_by_this_check"])
+        for digest, code in ((SORREL, 118), (BOWER, 118), (WAYSIDE, 118), (WINGOVER, 118),
+                             (SQUALL, 117), (SQUALL, 116), (SQUALL, 115), (SQUALL, 93),
+                             (SQUALL, 111), (SQUALL, 121), ("e"*64, 118), ("f"*64, 121)):
+            with self.subTest(digest=digest, code=code), self.assertRaises(ValueError):
+                upgrade_target(digest, code)
+        for digest, code in ((WINGOVER, 93), (WAYSIDE, 115), (BOWER, 116), (SORREL, 117)):
+            historical = dict(old, sha256=digest, version_code=code, version_name=f"0.0.{code}")
+            with self.subTest(baseline=code), self.assertRaises(ValueError):
+                compare(historical, current)
+        for change in (dict(version_name="0.0.118-qa"), dict(version_name="0.0.0118"),
+                       dict(version_code=93), dict(version_code=111), dict(version_code=115),
+                       dict(version_code=116), dict(version_code=117), dict(version_code=121),
+                       dict(sha256=SORREL), dict(sha256=BOWER), dict(sha256=WAYSIDE), dict(sha256="a"*64)):
+            with self.subTest(baseline=change), self.assertRaises(ValueError):
+                compare(dict(old, **change), current)
+        for change in (dict(version_code=118), dict(version_code=119), dict(version_code=120),
+                       dict(version_name="0.0.121-qa"), dict(version_name="0.0.0121"),
+                       *(dict(sha256=h) for h in (SQUALL, SORREL, BOWER, WAYSIDE, WINGOVER, VELVETDEEP, CONVERGENCE, "wrong", "A"*64))):
+            with self.subTest(candidate=change), self.assertRaises(ValueError):
+                compare(old, dict(current, **change))
+        for change in (dict(package=PKG+".qa"), dict(certificate_sha256="e"*64), dict(debuggable=True),
+                       dict(distribution="debug"), dict(native_abis=["x86_64"]), dict(native_library="other.so"),
+                       dict(native_load_alignment_min_bytes=4096), dict(requested_permissions=["android.permission.INTERNET"])):
+            with self.subTest(previous=change), self.assertRaises(ValueError):
+                compare(dict(old, **change), current)
+            with self.subTest(current=change), self.assertRaises(ValueError):
+                compare(old, dict(current, **change))
+
+    def test_windfall_keeps_the_squall_profile_without_reselecting(self):
+        from nightfall_upgrade import journal_button
+        self.assertEqual(journal_button(118), "The open trail")
+        self.assertEqual(journal_button(121), "The open trail")
+        for scope in ("Compact", "Unfolded"):
+            start, saved = [name+" · "+scope+" layout" for name in ("Standard", "Expanded")]
+            wait = Mock(side_effect=[{"text": title} for title in (start, saved, saved, saved)])
+            tap, setting, checkpoint = Mock(), Mock(), Mock()
+            profile = hud_style(wait, tap, setting, checkpoint, version=118)
+            hud_style(wait, tap, setting, checkpoint, profile, version=121, upgraded=True)
+            hud_style(wait, tap, setting, checkpoint, profile, version=121)
+            self.assertEqual(setting.call_args_list, [call("HUD style"), call("Expanded"),
+                                                       call("HUD style"), call("HUD style")])
+            self.assertEqual(checkpoint.call_args_list, [call(stage, profile=saved) for stage in
+                                                        ("v118-hud", "v121-hud", "v121-hud-return")])
+
     def test_bower_installed_version_fields(self):
-        for code in (93, 111, 115, 116, 117):
+        for code in (93, 111, 115, 116, 117, 118, 119, 120, 121):
             package = f"    versionCode={code} minSdk=26 targetSdk=35\r\n    versionName=0.0.{code}\r\n"
             self.assertTrue(installed_version(package, code))
             for bad in (package.replace(" minSdk", "0 minSdk"), package.replace("\r\n", "-qa\r\n"),
                         package.replace("0.0.", "0.0.0"), package + f"versionName=0.0.{code}"):
                 self.assertFalse(installed_version(bad, code))
 
-    def test_sorrel_workflow_pair(self):
+    def test_windfall_workflow_pair(self):
         root = Path(__file__).resolve().parents[1]
         workflows = root / ".github/workflows"
-        candidate = (workflows / "android-official-v0117.yml").read_text(encoding="utf8")
-        upgrade = (workflows / "android-upgrade-v0117.yml").read_text(encoding="utf8")
+        candidate = (workflows / "android-official-v0121.yml").read_text(encoding="utf8")
+        upgrade = (workflows / "android-upgrade-v0121.yml").read_text(encoding="utf8")
         runner = (root / "tools/check_production_continuity.sh").read_text(encoding="utf8")
-        self.assertIn("bash tools/sign_official_apk.sh unsigned/Vesperwake-unsigned.apk signed 0.0.117", candidate)
-        self.assertIn("name: vesperwake-owner-signed-v0.0.117", candidate)
-        self.assertIn('.path==".github/workflows/android-official-v0117.yml"', upgrade)
-        self.assertIn("-n vesperwake-owner-signed-v0.0.117", upgrade)
+        self.assertIn("bash tools/sign_official_apk.sh unsigned/Vesperwake-unsigned.apk signed 0.0.121", candidate)
+        self.assertIn("name: vesperwake-owner-signed-v0.0.121", candidate)
+        self.assertIn('.path==".github/workflows/android-official-v0121.yml"', upgrade)
+        self.assertIn("-n vesperwake-owner-signed-v0.0.121", upgrade)
         self.assertIn("environment: release", candidate)
         self.assertIn("needs: unsigned", candidate)
         self.assertIn("github.event_name == 'workflow_dispatch' && github.repository == 'ShamelesAbyss/Vesperwake' && github.ref == 'refs/heads/main'", candidate)
@@ -366,12 +473,14 @@ class UpgradeGateTests(unittest.TestCase):
         self.assertIn("test_production_motion.py", candidate)
         self.assertIn("test_nightfall_upgrade test_production_motion", upgrade)
         self.assertIn("tools/production_motion.py", upgrade)
-        old = "Vesperwake-v0.0.116-android.apk"
-        new = "signed/Vesperwake-v0.0.117-android.apk"
-        self.assertIn(f"{BOWER}  {old}", upgrade)
-        self.assertIn("releases/download/v0.0.116/" + old, upgrade)
+        old = "Vesperwake-v0.0.118-android.apk"
+        new = "signed/Vesperwake-v0.0.121-android.apk"
+        self.assertIn(f"{SQUALL}  {old}", upgrade)
+        self.assertIn("releases/download/v0.0.118/" + old, upgrade)
         self.assertNotIn("Vesperwake-v0.0.93-android.apk", upgrade + runner)
         self.assertNotIn("Vesperwake-v0.0.115-android.apk", upgrade + runner)
+        self.assertNotIn("Vesperwake-v0.0.116-android.apk", upgrade + runner)
+        self.assertNotIn("Vesperwake-v0.0.117-android.apk", upgrade + runner)
         self.assertIn("timeout-minutes: 84", upgrade)
         self.assertIn(f"tools/verify_nightfall_upgrade.py {old} {new}", upgrade)
         self.assertIn("old=" + old, runner)
@@ -387,6 +496,7 @@ class UpgradeGateTests(unittest.TestCase):
         self.assertEqual(lines.count("  grep -Fq 'VERDIGRIS_JNI_PASS seed=142 moss=37,16 lamp=45,14 iron=46,15 chime=0 offset=-8 yield=1,1 replay=0 cold=4' thumbs.log"), 1)
         self.assertEqual(lines.count("  grep -Fq 'SQUALL_JNI_PASS seed=142 perch=42,-1 rain=1800 boss=4 call=1 withdraw=1 chime=0 stone=1 lumen=1 cold=1' thumbs.log"), 1)
         self.assertEqual(lines.count("  grep -Fq 'HEDGEROW_JNI_PASS seed=13 firs=56,63 foot=59,4 bear=29 ward=12 nick=8 lunge=9 hp=100 cold=2' thumbs.log"), 1)
+        self.assertEqual(lines.count("  grep -Fq 'WINDFALL_JNI_PASS seed=-121 roots=205,207 seeds=0,1,0 moss=+2 cold=2' thumbs.log"), 1)
         self.assertEqual(lines.count("  grep -Fq 'WAYSIDE_JNI_PASS seed=541 sites=84,89 lamps=2 remedies=97,98 reserve=2,1 chime=0 trophies=0' thumbs.log"), 1)
         self.assertEqual(lines.count("  grep -Fq 'FREEHOLD_TOUCH_PASS seed=541 x=85 boss=7 stone=6 drawer=1 call=1 withdraw=1 chime=0' thumbs.log"), 1)
         self.assertEqual(lines.count("  grep -Fq 'FREEHOLD_JNI_PASS seed=541 first=7,8 masks=64,128 retreat reopen' thumbs.log"), 1)
@@ -1019,7 +1129,7 @@ class InventoryProofTests(unittest.TestCase):
     def test_mining_must_increase_live_inventory_on_both_baselines(self, _sleep):
         world = {"bounds":"[0,0][1000,1000]"}
         dock = {"bounds":"[0,800][1000,1000]"}
-        for source, label in ((CONVERGENCE, "Vesperwake inventory hotbar"), (OVERDRIVE, "Jump"), (WAYFARER, "Jump"), (GLASSWAKE, "Jump"), (CROSSROADS, "Jump"), (VELLUM, "Jump"), (RELIQUARY, "Jump"), (NIGHTJAR, "Jump"), (SWOOP, "Jump"), (WINGOVER, "Jump"), (WAYSIDE, "Jump"), (BOWER, "Jump")):
+        for source, label in ((CONVERGENCE, "Vesperwake inventory hotbar"), (OVERDRIVE, "Jump"), (WAYFARER, "Jump"), (GLASSWAKE, "Jump"), (CROSSROADS, "Jump"), (VELLUM, "Jump"), (RELIQUARY, "Jump"), (NIGHTJAR, "Jump"), (SWOOP, "Jump"), (WINGOVER, "Jump"), (WAYSIDE, "Jump"), (BOWER, "Jump"), (SORREL, "Jump"), (SQUALL, "Jump")):
             wait = Mock(side_effect=[world, dock])
             adb = Mock()
             stock = Mock(side_effect=[{"Stone":1},{"Stone":1},{"Stone":2}])

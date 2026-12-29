@@ -1,5 +1,11 @@
 # Magnum Opus · field journal
 
+## Windfall · an orchard on the millrace
+
+On Tiny −121, make a field axe, fell the Wickwillow at 205 and take the logs. Open the root bank at 201. Plant at 205 from 206 while Field report shows irrigation. Come back when the willow has grown. Compare the Grove offer with a stopped wheel or full seed pouch. Pruning the tended willow over a working bed pays one seed and two moss, leaves a shoot and wears the axe once. Reopen to check that the seed is still there and the harvest cannot be replayed. Stand at 206 and plant the new seed at 207. The strip should show both shoots at 205 and 207.
+
+On seed 11, look for the two grazers. Try Journal → Field report, return to the same entry, then confirm the nest with two moss. Find the same family after a cold restart. Keep this a separate save from the orchard. Test the ordinary sporelight and lacewing cuts and a legacy world without a family page as controls. The two routes passed through desktop JNI. The 880 Rust tests, 22 FFI tests, 15 extended cases, Clippy, 114 upgrade and package tool checks, and the unsigned ARM64 build passed. Android gameplay, production signing and a direct upgrade still require separate verification.
+
 ## Homeward · the lights across the water
 
 Open Pack → Journal → Discoveries. Compare a clearing, a new home and a broken roof. A landmark lights one star. An earned relic lights one fire along the shore. The relief is symbolic and uses only disclosed places. Choose Guide me home to frame both endpoints without spending a map pin. Confirm unchanged pins and fog, even with a repair bearing or a stale page.

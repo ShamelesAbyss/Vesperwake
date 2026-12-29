@@ -50,9 +50,9 @@ class MotionTests(unittest.TestCase):
 
     def test_transport_names_each_verified_baseline(self):
         from production_motion import transport_marker
-        for code, title in ((93, "WINGOVER"), (115, "WAYSIDE"), (116, "BOWER")):
+        for code, title in ((93, "WINGOVER"), (115, "WAYSIDE"), (116, "BOWER"), (117, "SORREL"), (118, "SQUALL")):
             self.assertEqual(transport_marker(code), title + "_TRANSPORT_PASS screens=2 gestures=6")
-        for code in (None, *range(94, 115), 117):
+        for code in (None, *range(94, 115), 119, 120, 121):
             with self.subTest(code=code), self.assertRaises(RuntimeError):
                 transport_marker(code)
 
@@ -68,6 +68,26 @@ class MotionTests(unittest.TestCase):
             for broken in (raw[:15],raw[:-1],raw+b"x",struct.pack("<4I",w,h,2,1)+row*h):
                 with self.assertRaises(RuntimeError):
                     compositor_png(broken)
+
+    @patch("production_motion.compositor_png", side_effect=lambda raw: raw)
+    def test_slow_jump_capture_cannot_end_on_the_first_read(self, encode):
+        # One observed compact read lasted 975 ms, outlasting a 115 ms tap
+        # plus the whole 850 ms tail. Advance the guest clock on reads only.
+        clock = 0
+        def device(*command, **kwargs):
+            nonlocal clock
+            if command[0] == "exec-out":
+                clock += 975_000_000
+                time.sleep(.005)
+                return str(clock).encode()
+            return b""
+        with tempfile.TemporaryDirectory() as tmp, patch("production_motion.time.monotonic_ns",
+                side_effect=lambda: clock), patch("production_motion.save_capture",
+                side_effect=lambda path, data: {"sha256": data.decode()}):
+            result = burst(device, Path(tmp), "compact-jump", ("tap", 4, 5))
+            self.assertGreaterEqual(len(result["frames"]), 3)
+            self.assertLessEqual(len(result["frames"]), 11)
+            self.assertEqual(result["frames"][0]["end"], 975)
 
     @patch("production_motion.compositor_png", side_effect=lambda raw: raw)
     def test_frozen_sequence_fails(self, encode):

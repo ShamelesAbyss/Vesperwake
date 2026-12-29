@@ -1,5 +1,10 @@
 # Changelog
 
+## In development · [Windfall 0.0.121](release/v0.0.121.md)
+
+- Grow a second tree by pruning a mature one beside a working waterwheel. The root remains alive.
+- Open Field report from the journal to inspect a planting site or a pair of grazing animals. Back returns to the entry.
+
 ## In development · [Homeward 0.0.120](release/v0.0.120.md)
 
 - Discoveries draws a star for every place found, a shore light for each relic and a cabin that changes with its roof.
