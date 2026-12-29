@@ -2,6 +2,8 @@
 
 ## Diptych · two faces of the quarry
 
+The belt’s book and the radial Journal now open the same illustrated pages on expeditions. Equipment reads no longer rebuild the open Journal. Classic worlds still open the old notes. After the Tiny 541 withdrawal, reveal the belt button, touch Journal, select Discoveries, check the active header and open Field notes. Kotlin compilation and the host Pack checks passed. This touch route awaits hosted verification.
+
 Tiny 142, shaft 42, floor 17. Look for both blue fans before placing a Lumen at 44. The eastern cap warms. Mine 43 and look back at the west fan. It must stay in the same place through the cut and a cold reopen. Mirror the visit across the shaft. Plant earth where the seam was, then recover the lamp from the landing to make a moss bed. A wall or obstruction still removes the corresponding garden.
 
 Rust surveys the two pockets independently. The original focused shelf still owns the journal, work bonus and planting. The second shelf uses three optional words at the end of page 126. No new saved state. Each visible shelf can spend at most 110 quads and leaves the HUD reserve untouched.

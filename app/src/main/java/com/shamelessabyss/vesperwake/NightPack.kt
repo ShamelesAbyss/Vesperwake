@@ -836,6 +836,9 @@ internal class NightPack(
         bookRead=true
         book=NightEquipment.from(snapshot)
         choosePattern=pick
+        // No Journal page consumes the equipment book. Rebuilding a page
+        // here can pull a reader back to the top after the first swipe.
+        if(leaf==Leaf.JOURNAL)return
         if(leaf!=null) { rebuild(); return }
         if(tab==Tab.HUNTS || inspecting && batch!=null) { drawLinks(); return }
         drawCards()
