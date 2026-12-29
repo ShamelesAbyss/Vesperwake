@@ -124,6 +124,87 @@ internal object MarketDeskChecks {
         check(projected().count==36 && projected(cy=-4.03125).count==21)
     }
 
+    private fun minnow() {
+        val (bank,q)=stall(169)
+        val shade=1 shl 19
+        val lamp=1 shl 25
+        val offer=256 or 2048 or shade
+        bank[27]=offer
+        val book=checkNotNull(MarketBook.read(bank,q))
+        val order=checkNotNull(book.order(169))
+        check("Shaded bank" in book.location && book.title(169)=="Cast line")
+        check("3 extra seconds" in book.description(169) && "one moss" in book.description(169))
+        val panel=RootsPanel(3,bank,IntArray(0),IntArray(0))
+        check("+3s to reel" in panel.status && panel.label(6)=="Cast line")
+        bank[27]=offer xor shade
+        check(!order.matches(bank,q) && !OceanLine.shaded(bank))
+        bank[27]=offer or lamp
+        val both=checkNotNull(MarketBook.read(bank,q))
+        check("half the time" in both.description(169) && "3 extra seconds" in both.description(169))
+        check("Half the wait" in panel.status && "Shade +3s" in panel.status)
+        for(conflict in listOf(256,512,1024,2048,1 shl 12,1 shl 17,2 shl 17,1 shl 29,1 shl 30)) {
+            bank[27]=offer xor conflict
+            check(!OceanLine.shaded(bank))
+        }
+        bank[27]=offer
+        bank[3]=0
+        check(!OceanLine.shaded(bank) && !OceanLine.shaded(IntArray(0)))
+        val cast=offer or 512 or (3 shl 12)
+        bank[27]=cast
+        check(OceanLine.shaded(bank) && "Close Market" in checkNotNull(MarketBook.read(bank,q)).location)
+        for(conflict in listOf(256,1 shl 12,4 shl 12,3 shl 15,1 shl 17,2 shl 17,1 shl 29)) {
+            check(!OceanLine.shaded(bank.copyOf().apply { this[27]=cast xor conflict }))
+        }
+        // Negative bank coordinates. Check the float's actual foreground
+        // projection and the same HUD reserve used for the lamp and crab.
+        val water=ShortArray(35){-1}
+        fun draw(word:Int,tick:Long=0L,room:Int=34,ids:ShortArray?=water):LumenQuadBatch {
+            val b=LumenQuadBatch(room+64,64)
+            val page=RootsPanel(3,bank,IntArray(0),IntArray(0),castX=word,tide=bank)
+            page.drawCast(b,128f,96f,-2.625,-1.875,32f,-2.5,-2.72,tick,ids,-6,-4,7)
+            check(b.dropped==0 && b.criticalDrops==0 && b.attempted==b.count)
+            return b
+        }
+        check(draw(605).count==0)
+        water[11]=0x41ff
+        check(draw(605,ids=null).count==21 && draw(605,room=33).count==21)
+        check(draw(0).count==21 && draw(609).count==21)
+        val still=draw(605)
+        check(still.count==34 && still.floats.contentEquals(draw(605).floats))
+        check(still.floats[16*16]!=draw(605,30).floats[16*16])
+        // Trail defers the line to the rod pass. Compare just the minnow
+        // and leaf after the 48-sample line with the idle Market projection.
+        val trail=RootsPanel(0,stall().first,IntArray(0),IntArray(0),castX=605,tide=bank)
+        val fitted=LumenQuadBatch(66+64,64)
+        trail.drawCast(fitted,128f,96f,-2.625,-1.875,32f,-2.5,-2.72,0L,water,-6,-4,7,
+            TrailPose.TIDE_5,132f,69f)
+        check(fitted.count==66 && fitted.dropped==0)
+        check(fitted.floats.copyOfRange(48*16,61*16).contentEquals(still.floats.copyOfRange(16*16,29*16)))
+        bank[27]=cast or lamp
+        check(draw(605,room=33).count==28)
+        val lit=draw(605,room=48)
+        check(lit.count==34 && lit.floats[17*16+8]!=still.floats[17*16+8])
+        for(dx in listOf(-2,-1,1,2))for(fill in 4..15)for(word in listOf(605,609)) {
+            bank[27]=offer or 512 or ((dx+2) shl 12) or (if(word>=609)1024 else 0)
+            bank[3]=if(word>=609)170 else 0
+            water[10+dx]=(0x6100 or (239+fill)).toShort()
+            val x=132f+32f*dx
+            val surface=92f-32f*fill/15f
+            for(tick in listOf(0L,30L,90L)) {
+                val line=draw(word,tick)
+                check(line.count==34)
+                for(i in 16 until 29) {
+                    val at=16*i
+                    val p=line.floats
+                    check(p[at]>=x-16f && p[at]<p[at+2] && p[at+2]<=x+16f)
+                    check(p[at+1]>=surface-.001f && p[at+1]<p[at+3] && p[at+3]<=92f)
+                }
+                check(line.floats[29*16]==x-.08f*32f)
+            }
+        }
+        println("MINNOW_MARKET_PASS cast quote, lamp, stale order, marine exclusion and 288 float projections")
+    }
+
     private fun brineglass() {
         val (coast,q)=stall(175)
         val crab=1 shl 27
@@ -234,6 +315,7 @@ internal object MarketDeskChecks {
     @JvmStatic fun main(args:Array<String>)=verify()
 
     fun verify() {
+        minnow()
         freshCatch()
         brineglass()
         fishingLamp()

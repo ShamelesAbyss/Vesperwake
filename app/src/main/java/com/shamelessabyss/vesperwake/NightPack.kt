@@ -629,9 +629,17 @@ internal class NightPack(
     // Keep the spend button out of the first tap's target rectangle. A
     // second tap on the original row cancels the quote. Closing is free.
     private fun commissionCard(quote:LanternOrders,offer:LanternOrders.Offer)=stack().apply {
-        val accent=offer.person==quote.worker
+        val shaded=offer.person==NightStores.Trader.IVY && quote.treeOffset!=0
+        val accent=shaded || offer.person==quote.worker
         val ownerName=offer.person.label
-        full(text(if(accent)"On shift" else "Commission",if(accent)golden else lilac,14f,true))
+        val heading=when { shaded -> "Bower care"; accent -> "On shift"; else -> "Commission" }
+        full(text(heading,if(accent)golden else lilac,14f,true).apply {
+            if(shaded) {
+                gravity=Gravity.CENTER_VERTICAL
+                compoundDrawablePadding=dp(8)
+                setCompoundDrawablesRelative(icons.bower(quote.treeOffset,dp(36)),null,null,null)
+            }
+        })
         full(text(offer.deal,white,15f,true))
         full(text(offer.advice,if(offer.ready)teal else lilac))
         if(offer.ready) {
@@ -648,7 +656,7 @@ internal class NightPack(
             }
             full(review)
             confirm.full(text("This trade resumes play and saves your expedition.",lilac))
-            val send=button("Confirm · "+offer.deal,true) {
+            val send=button(if(shaded)"Confirm · Spend 1 moss" else "Confirm · "+offer.deal,true) {
                 if(leaf==Leaf.SHOP && confirm.isShown && houseOrders===quote && quote.accepts(offer)) {
                     if(!onTrade(quote,offer))review.announceForAccessibility("Trade unavailable. Reopen the shop.")
                 }

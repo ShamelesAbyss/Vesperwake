@@ -43,6 +43,10 @@ const SCALE: i32 = 1 << 30;
 const AURORA: i32 = 1 << 17;
 const DREAD: i32 = 2 << 17;
 const LATE: i32 = 1 << 19;
+// Marine timing and inland canopy never coexist. Do not reuse the sign
+// bit here: older Market readers reject negative quote words.
+const MINNOW: i32 = LATE;
+const SHADE_TICKS: i64 = 180;
 const DARK: i32 = 1 << 20;
 const FULL: i32 = 1 << 21;
 // Less than the 150C replacement log. Buying timber to sell supper
@@ -65,6 +69,7 @@ pub(super) struct Line {
     bank: Point,
     float: Point,
     lit: bool,
+    shaded: bool,
     cast: i64,
     bite: i64,
     end: i64,
@@ -221,6 +226,9 @@ impl VesperWorld {
             .line
             .filter(|line| self.clock_ticks < line.end && site == (line.bank, line.float))
         {
+            if line.shaded && coast.is_none() && !glass {
+                *flags |= MINNOW;
+            }
             if line.lit {
                 *flags |= FEN_LIGHT;
             }
@@ -265,6 +273,11 @@ impl VesperWorld {
                 }
             }
         } else if trade || oil || catch {
+            // An inland bank can be tended without a cabin or a lamp.
+            // The nearest healthy journalled trunk must shade this bank.
+            if coast.is_none() && !glass && matches!(self.living_canopy(site.0).abs(), 1..=6) {
+                *flags |= MINNOW;
+            }
             if self.supper_lit(site.0) {
                 *flags |= FEN_LIGHT;
             }
@@ -288,14 +301,19 @@ impl VesperWorld {
                 // A paid lamp draws fish closer. Lock the offer at cast
                 // time, retaining the ordinary deadline for slower hands.
                 let lit = self.supper_lit(bank);
+                // The offered word participates in the page revision. Lock
+                // the deadline once, even if a tree grows during the cast.
+                let shaded = flags & (MINNOW | AURORA | DREAD | GLASSFIN) == MINNOW;
+                let linger = if shaded { SHADE_TICKS } else { 0 };
                 let lead = if lit { delay / 2 } else { delay };
                 self.roots.hearth.line = Some(Line {
                     bank,
                     float,
                     lit,
+                    shaded,
                     cast: self.clock_ticks,
                     bite: self.clock_ticks.saturating_add(lead),
-                    end: self.clock_ticks.saturating_add(delay + BITE_WINDOW),
+                    end: self.clock_ticks.saturating_add(delay + BITE_WINDOW + linger),
                 });
             }
             OIL | SUPPER | ORDER | SHOAL | DREDGE => {

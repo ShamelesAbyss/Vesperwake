@@ -266,7 +266,7 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
         99->"Awaken Chime"
         84->if(side==3 && oracleGate(wild!!)) "Cut "+bearing(wild[13]) else "Cut alcove"
         85->"Call "+boss();86->"Deflect";87->"Ground";88->"Strike"
-        89->"Take relic";90->"Withdraw";91->"Recover";92->"Tongue lift";93->"Core drill"
+        89->"Take relic";90->"Withdraw";91->"Recover";92->"Tongue lift";93->"Forge drill"
         94->"Set lamp";95->"Center";else->""
     }
     private fun wildTitle(p:IntArray)=when(p[14]){
@@ -300,7 +300,7 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
         }
     }
     // The River page exists only on Deep Country. V1 has the original stone cost.
-    private fun offering(id:Int)=if(scenery?.tabCount!=6) "1 stone" else when(id) {
+    internal fun offering(id:Int)=if(scenery?.tabCount!=6) "1 stone" else when(id) {
         3->"1 stone + 1 moss"
         4->"1 stone + 1 Lumen"
         5->"1 stone + 2 earth"

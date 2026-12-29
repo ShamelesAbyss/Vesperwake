@@ -29,6 +29,8 @@ internal class MarketBook private constructor(private val p:IntArray,private val
     val keeper=if(home)MarketKeeper.HOME else MarketKeeper.BANK
     val location=when {
         life==0 -> "The expedition has fallen."
+        flags and 1792==768 && OceanLine.shaded(p) && flags and 2048!=0 ->
+            "Shade adds 3s to reel. Close Market and stay on this bank."
         flags and 768==768 && flags and 1024==0 ->
             "Line out  ·  Close Market and stay on this bank for the bite."
         fresh && offered(170) -> "Fishing bank  ·  Sell here or reel in Services"
@@ -38,6 +40,7 @@ internal class MarketBook private constructor(private val p:IntArray,private val
             offered(171) -> "Bite  ·  Cook supper in Services"
             else -> "Bite  ·  Check the catch in Services"
         }
+        offered(169) && OceanLine.shaded(p) -> "Shaded bank  ·  Cast a line in Services"
         offered(169) -> "Fishing bank  ·  Cast a line in Services"
         flags and 8!=0 -> "No safe place for the stall."
         flags and 1==0 -> "Stand on solid ground near the stall at "+p[19]+", "+p[20]+"."
@@ -109,6 +112,9 @@ internal class MarketBook private constructor(private val p:IntArray,private val
             "Stand in the wash. Keep the lining in place and wait for the lure to turn gold. The catch costs one moss."
         else if(OceanLine.beacon(flags))
             "Follow the green line. On a late bite, one moss buys a haul. Leave room for two copper ore and watch for a crab in deep water."
+        else if(OceanLine.shaded(p))
+            (if(OceanLine.lantern(flags))"Fish bite in half the time. " else "")+
+                "Your tree gives you 3 extra seconds to reel in a bite. Pay one moss on the catch."
         else if(OceanLine.lantern(flags))
             "Lantern Supper · Fish bite in half the time. Pay one moss only when you take the catch."
         else "Cast from the bank. Spend one moss only when you take the catch."

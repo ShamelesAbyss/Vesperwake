@@ -1,5 +1,27 @@
 # Magnum Opus · field journal
 
+## [Bower · 116](../release/v0.0.116.md) · a home for Ivy
+
+Tiny 541. At the earned cabin at 67, −18, fit two boards. Plant a banner poplar at 65 or 69 on the same ledge. Compare Ivy’s commission a tick before and after maturity. The full tree waives the copper. An axe strike ends its support. Open Pack → Shop, review the heart fruit and confirm the one-moss treatment. Return to see the grove and a full life bar. Earlier saves retain their own plantings.
+
+Desktop JNI passed both sides, a cold reopen, rejected old offers and the original paid route. Rust also covers a freeform shop, loss of the room and care with an empty purse. The host Android 34 card study covered cancellation and stale quotes. Verify the new BOWER_JNI_PASS receipt on Android, then check actual shop taps. The public Wayside APK is the direct upgrade baseline. Keep the Wingover migration and certificate checks as well.
+
+### Sprig · decide before spending
+
+At the Hollow Choir in Tiny 541, long press Interact. Look for the horned mask, then open All. Inspect both prices and leave without paying. Call the Choir and withdraw. The six stones stay in the pack. On an older undecided world, check that both permanent choices are in All and neither has a one-tap wheel slot. Recheck the paired legacy choices without a digging target.
+
+Android 34 host study, 322 and 440 pixel drawers and 372 pixel wheel. The seal regression reproduced with the earlier FieldRibbon. The updated routing passed the same check, including a 12-stone drill, plus the host drawing test. Still require ordinary device taps for the new artwork, scrolling and both blight choices. Combat keeps its own live controls.
+
+### Minnow · one bank, two histories
+
+Tiny 54, ordinary World Forge. Walk east to the inland bank at 46, 6. Make the field axe. Cut the trunk at 44 and take the logs. Keep the seed or replant it. Mine moss at 45. Return after the sapling matures. The shaded cast carries a leaf and a minnow. Lamp light brings the fish sooner. The tree lets it stay longer.
+
+Both Rust histories start with the same save after gathering timber. A late reel at tick 421 should take one moss for one Lumen only in the planted version. Reloading while a line is out cancels it. The same comparison passes on the older terrain profile at Tiny 13, bank −292, −4. The Android test uses the World Forge route. Desktop JNI passed and rejected the prior library at the shade check. Android verification is pending.
+
+The Market word uses bit 19 only outside the two seas and Glassfin. Marine casts keep their late-bite meaning. The active cast holds its own deadline. No serialized fields changed. The host tests cover 288 float projections, reduced motion, draw capacity, stale offers and the Trail rod.
+
+Local Bower checks passed for the 873 Rust tests, 22 FFI cases, 15 extended cases, Clippy, the ARM64 release build, Android test compilation, unit tests, lint, core checks and 110 tooling tests. Hosted Android gameplay, signing and the in-place upgrade remain separate checks.
+
 ## 29 December 2026 · Wayside
 
 [Wayside](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.115) shipped from [the verified merge](https://github.com/ShamelesAbyss/Vesperwake/commit/d760c9440a169d3f06a2eb9311c6eb6fa31c27d4). The [signed Android 14 test](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52490292043) installed Wingover and updated it directly to v0.0.115. The 37 upgrade captures include [Lark’s cold return](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.115/v115-reopened.png) and [Wren’s separate Permanent Death save](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.115/v115-oath-reopened.png).

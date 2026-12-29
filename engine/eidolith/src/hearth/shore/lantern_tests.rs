@@ -177,3 +177,22 @@ fn lit_bank_cannot_reel_through_a_blocked_float() {
     assert_eq!(w.inventory[TILE_LUMEN as usize], 0);
     assert_eq!(w.roots.timber, 1);
 }
+
+#[test]
+fn minnow_stacks_with_paid_lanterns_and_never_reprices_an_active_cast() {
+    for (seed, rain) in [(12, false), (142, true)] {
+        let (mut w, _) = restore(seed, rain);
+        let delay = if rain { 60 } else { 120 };
+        let mut exposed = w.clone();
+        let original = cast(&mut exposed, true);
+        exposed.shade_test_bank(original.bank);
+        assert_eq!(exposed.roots_frame(3)[27] & MINNOW, 0);
+        assert_eq!(original.end - original.cast, delay + BITE_WINDOW);
+        w.shade_test_bank(original.bank);
+        assert!(act(&mut w, CAST));
+        let line = w.roots.hearth.line.unwrap();
+        assert!(line.lit && line.shaded);
+        assert_eq!(line.bite - line.cast, delay / 2);
+        assert_eq!(line.end - line.cast, delay + BITE_WINDOW + 180);
+    }
+}

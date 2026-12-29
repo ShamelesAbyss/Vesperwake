@@ -35,7 +35,16 @@ impl VesperWorld {
         let shift = self.clock_ticks.div_euclid(SHIFT_TICKS);
         let duty = shift.rem_euclid(3) as i32 + 1;
         let wick = if duty == 1 { 69 } else { 72 };
-        let ivy = if duty == 2 { 8 } else { 12 };
+        // HSE1[21] points to the living canopy from this stall. The tree
+        // covers only the fee. Moss and the need for care still apply.
+        if stall.0 >= 2 {
+            p[21] = self.living_canopy((x, y));
+        }
+        let ivy = match (p[21], duty) {
+            (0, 2) => 8,
+            (0, _) => 12,
+            _ => 0,
+        };
         let bran = if duty == 3 { 280 } else { 260 };
         let earth = self.inventory[TILE_EARTH as usize];
         let moss = self.inventory[TILE_MOSS as usize];
@@ -90,7 +99,7 @@ impl VesperWorld {
         let mut rev = self.roots.serial.wrapping_mul(0x9373_1171) ^ self.terrain_epoch as u32;
         for word in [x, y, shift as i32, (shift >> 32) as i32]
             .into_iter()
-            .chain(p[..21].iter().copied())
+            .chain(p[..22].iter().copied())
         {
             rev = rev.rotate_left(7) ^ (word as u32).wrapping_mul(0x7f4a_7c15);
         }

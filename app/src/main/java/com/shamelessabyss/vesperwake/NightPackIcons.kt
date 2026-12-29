@@ -41,6 +41,61 @@ internal class NightPackIcons(private val resources:Resources) {
             setFilterBitmap(false)
             setBounds(0,0,size,size)
         }
+    // The heart fruit hangs on the side of the actual tree. Neither stamp
+    // occupies an item id or a gameplay atlas slot.
+    private val bowers=mutableMapOf<Boolean,Bitmap>()
+    fun bower(offset:Int,size:Int)=BitmapDrawable(resources,
+        bowers.getOrPut(offset<0) { paintBower(offset<0) }).apply {
+            setFilterBitmap(false)
+            setBounds(0,0,size,size)
+        }
+    private fun paintBower(west:Boolean):Bitmap {
+        val canopy=arrayOf(
+            "           oooo",
+            "         oogmmmoo",
+            "       oogmmtttmmo  o",
+            "      oggmtmmtttdo oo",
+            "   oooomttttddmddoo",
+            "  ommmtddmtdttdmmtmo",
+            " omtmmttdddbdtmmmttmo",
+            " omtttdttdowgtttdtdoo",
+            "otdttdddowobdtdddodbo",
+            "odddboobobwbdooobobgo",
+            " oo b  ogbbwo   ogbo",
+            "   oo   obbgo    go",
+            "  omto  owgo   oo oo",
+            "   oo   ogbo  ofrofrro",
+            "        ogbo  orrrrpro",
+            "  g     owgo  oprrrrpo",
+            " gsg   obwgo   oppppo",
+            "  g    ogbwo    oppo",
+            "   mt  ogbwo tm  oo",
+            "    dtobbwgodd    g",
+            "  otobbgwwgbboto gsg",
+            " ombbgwoobwgobmmo g",
+            "ottdoo   oobgoddto",
+            "ooo        ooo ooo"
+        )
+        val pixels=IntArray(24*24)
+        for((y,row) in canopy.withIndex())for((x,key) in row.withIndex()) {
+            pixels[y*24+(if(west)23-x else x)]=when(key) {
+                'o' -> 0xff20142e.toInt()
+                'd' -> 0xff236074.toInt()
+                't' -> 0xff379d91.toInt()
+                'm' -> mint
+                'g' -> gold
+                'b' -> 0xff7a4153.toInt()
+                'w' -> brass
+                's' -> silver
+                'f' -> 0xffffe5bf.toInt()
+                'r' -> 0xffff826a.toInt()
+                'p' -> 0xffc14062.toInt()
+                else -> 0
+            }
+        }
+        return Bitmap.createBitmap(pixels,24,24,Bitmap.Config.ARGB_8888)
+    }
+
     private fun paintTrader(who:NightStores.Trader):Bitmap {
         val px=IntArray(20*20)
         fun block(x:Int,y:Int,w:Int,h:Int,color:Int) {

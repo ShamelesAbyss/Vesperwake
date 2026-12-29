@@ -174,3 +174,119 @@ fn fresh_order_requires_exact_purse_capacity_even_with_no_oil_space() {
     assert_eq!(cold.inventory[TILE_MOSS as usize], 0);
     assert_eq!(cold.inventory[TILE_LUMEN as usize], SLOT);
 }
+
+#[test]
+fn minnow_extends_only_a_tended_cast_and_the_next_quote_tracks_the_tree() {
+    for (seed, east, x, y) in [(12, 105, -331, -2), (13, 66, -295, -4)] {
+        let mut w = bank(seed, east, x, y);
+        let shore = w.catch_site().unwrap().0;
+        let old = w.roots_frame(3);
+        assert_eq!(old[27] & MINNOW, 0);
+        let mut bare = w.clone();
+        assert!(act(&mut bare, CAST));
+        let ordinary = bare.roots.hearth.line.unwrap();
+
+        let tree = w.shade_test_bank(shore);
+        assert_eq!(w.roots_frame(3)[27] & MINNOW, MINNOW);
+        assert!(!w.roots_use(w.world_session_id, old[1] as u32, CAST));
+        assert!(act(&mut w, CAST));
+        let line = w.roots.hearth.line.unwrap();
+        assert!(line.shaded && !ordinary.shaded);
+        assert_eq!(line.bite, ordinary.bite);
+        assert_eq!(line.end, ordinary.end + 180);
+        w.nick_test_tree(tree);
+        let until = (ordinary.end - w.clock_ticks) as i32;
+        walk(&mut w, 0., until);
+        walk(&mut bare, 0., until);
+        assert!(!act(&mut bare, ORDER));
+        assert_eq!(w.roots_frame(3)[27] & MINNOW, MINNOW);
+        walk(&mut w, 0., 179);
+        let mut expired = w.clone();
+        assert!(act(&mut w, ORDER));
+        assert_eq!(w.roots.hearth.coins, 25);
+        assert_eq!(w.inventory[TILE_MOSS as usize], 0);
+        walk(&mut expired, 0., 1);
+        assert!(!act(&mut expired, ORDER));
+        assert_eq!(expired.inventory[TILE_MOSS as usize], 1);
+        assert_eq!(expired.roots_frame(3)[27] & MINNOW, 0);
+    }
+}
+
+#[test]
+fn minnow_two_histories_from_one_bank_without_a_cabin_or_a_chime() {
+    for (seed, steps, bank, tree_x, hits, moss) in [
+        (13, 75, (-292, -4), -292, 6, -294),
+        (54, 145, (46, 6), 44, 3, 45),
+    ] {
+        let key = WorldKey {
+            id: [9; 16],
+            seed,
+            size: Size::Tiny,
+        };
+        let mut w = if seed == 13 {
+            VesperWorld::begin_continental_versioned(key, COSMO_RIVER, 1).unwrap()
+        } else {
+            VesperWorld::begin_forged(key, 1, Default::default()).unwrap()
+        };
+        let grove = |w: &mut VesperWorld, verb| {
+            let quote = w.roots_frame(1);
+            assert!(quote[3..7].contains(&verb));
+            assert!(w.roots_use(w.world_session_id, quote[1] as u32, verb));
+        };
+        walk(&mut w, 0., 30);
+        assert_eq!(w.inventory, [0; 6]);
+        for i in 1..=steps {
+            w.step_tick(1., seed == 54 && i % 37 == 0);
+        }
+        walk(&mut w, 0., 12);
+
+        assert_eq!(w.catch_site().unwrap().0, bank);
+        for v in 120..=123 {
+            grove(&mut w, v);
+        }
+        let tree = w.roots_frame(1);
+        assert_eq!((tree[15], tree[16], tree[19]), (tree_x, bank.1, hits));
+        for _ in 0..tree[19] {
+            grove(&mut w, 124);
+            walk(&mut w, 0., 15);
+        }
+        walk(&mut w, 0., 25);
+        grove(&mut w, 125);
+        let mut spare = reopen(&w);
+        grove(&mut w, 126);
+        for branch in [&mut w, &mut spare] {
+            let sid = branch.world_session_id;
+            assert_eq!(branch.work_mine(sid, 1, moss, bank.1), MINE_MINED);
+            walk(branch, 0., 20);
+            assert_eq!(branch.roots_frame(3)[27] & MINNOW, 0);
+            walk(branch, 0., 3600);
+            *branch = reopen(branch);
+            assert_eq!(branch.catch_site().unwrap().0, bank);
+            assert!(act(branch, CAST));
+        }
+        let line = w.roots.hearth.line.unwrap();
+        let ordinary = spare.roots.hearth.line.unwrap();
+        assert!(line.shaded && !ordinary.shaded);
+        assert_eq!(line.bite, ordinary.bite);
+        assert_eq!(line.end - ordinary.end, 180);
+        let wait = (line.end - w.clock_ticks - 1) as i32;
+        walk(&mut w, 0., wait);
+        walk(&mut spare, 0., wait);
+        assert!(!act(&mut spare, OIL));
+        assert_eq!(spare.inventory[TILE_MOSS as usize], 1);
+        let mut cancelled = reopen(&w);
+        assert!(!act(&mut cancelled, OIL));
+        assert_eq!(cancelled.inventory, spare.inventory);
+        assert!(act(&mut w, OIL));
+        assert!(!act(&mut w, OIL));
+        let back = reopen(&w);
+        assert_eq!(back.inventory[TILE_LUMEN as usize], 1);
+        assert_eq!(back.inventory[TILE_MOSS as usize], 0);
+        assert_eq!(back.wild_frame()[12], 0);
+        assert_eq!(back.wild_frame()[22] & 1, 0);
+        eprintln!(
+            "MINNOW_ROUTE_PASS seed={seed} bank={bank:?} shade={} extra=180 moss=1,0 lamp=1",
+            back.living_canopy(bank)
+        );
+    }
+}

@@ -221,6 +221,10 @@ internal class RootsPanel(val page:Int,val p:IntArray,val forest:IntArray,val ge
 
     private fun fishingHint(q: IntArray): String {
         if (OceanLine.present(q[27])) return OceanLine.hint(q)
+        if (q[27] and 1024 == 0 && OceanLine.shaded(q)) {
+            return if (q[27] and 2048 == 0) "Bring 1 moss for bait"
+            else "Shade   /   +3s to reel   /   1 moss per catch"
+        }
         if (q[27] and 1024 == 0) return "Wait for the bite   /   Pay 1 moss on the catch"
         val reel = (3..6).any { q[it] == 170 }
         val cook = (3..6).any { q[it] == 171 }
@@ -289,6 +293,8 @@ internal class RootsPanel(val page:Int,val p:IntArray,val forest:IntArray,val ge
         page==3 && (3..6).any { p[it]==173 }->if(p[8]==0)"Sell fresh fish for 25C   /   1 moss" else "Sell cooked fish for 1 moss and 1 wood"
         page==3 && p[27] and 1024!=0->"Reel for lamp oil   /   Cooking also costs 1 wood"
         page==3 && p[27] and 256!=0 && p[27] and 2048==0->bankLine("Bring 1 moss for bait")
+        page==3 && OceanLine.shaded(p)->bankLine(if(OceanLine.lantern(p[27]))
+            "Half the wait · Shade +3s" else "Shade · +3s to reel")
         page==3 && OceanLine.lantern(p[27]) && (3..6).any { p[it]==169 }->bankLine("Lit bank · Half the wait")
         page==3 && p[27] and 256!=0 && (3..6).any { p[it]==169 }->bankLine("1 moss per catch, faster in rain")
         page==3 && (3..6).any { p[it]==169 }->"Catch with 1 moss   /   Rain brings quicker bites"
@@ -364,6 +370,10 @@ internal class RootsPanel(val page:Int,val p:IntArray,val forest:IntArray,val ge
         if(fitted==null)strand(handX,handY,tipX,tipY,0f,6,0xffbd8549.toInt())
         strand(tipX,tipY,endX,endY,if(bite)0f else .31f*u,samples,
             if(fitted==null)0xc4d3e2dc.toInt() else 0x9fe7f4df.toInt())
+        // Only the pose and wet cell from this frame can carry a minnow.
+        // A lamp changes its stripe instead of drawing a second fish.
+        val minnow=ids!=null && castX in 601..612 && castY==0 && castWord==0 &&
+            bite==(castX>=609) && OceanLine.drawMinnow(quote,b,endX,surface,u,tick)
         val accent=if(bite)0xffffb155.toInt() else 0xff87eec4.toInt()
         b.rect(endX-.08f*u,endY-.32f*u,endX+.08f*u,endY+.03f*u,0xff25213a.toInt())
         b.rect(endX-.05f*u,endY-.29f*u,endX+.05f*u,endY-.13f*u,accent)
@@ -373,6 +383,7 @@ internal class RootsPanel(val page:Int,val p:IntArray,val forest:IntArray,val ge
             val edge=endX+side*span
             b.rect(edge-.11f*u,endY,edge+.11f*u,endY+stroke,accent)
         }
+        if(minnow)return
         if(GlassfinCatch.active(quote)) {
             // The pan lies one whole row below the float cell. Its upper
             // waterline may move, but the two submerged cells must be full.

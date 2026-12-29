@@ -2,7 +2,7 @@
 use super::*;
 use eidolith::{
     runtime::EidolithRuntime,
-    vesper_world::{MINE_MINED, MINE_WORKING},
+    vesper_world::{MINE_MINED, MINE_WORKING, PLACE_READY, TILE_EARTH, TILE_LUMEN, TILE_MOSS},
 };
 
 fn walk(w: &mut VesperWorld, x: i32) {
@@ -309,4 +309,155 @@ fn exact_headroom_and_wallet_boundaries_fail_closed() {
     reopen(&mut w);
     assert_eq!(w.inventory[4], 8192);
     assert_eq!(w.roots.hearth.coins, MAX - 69);
+}
+
+fn bower_home() -> VesperWorld {
+    let mut w = unified_home();
+    use_verb(&mut w, 8, 132);
+    use_verb(&mut w, 8, 132);
+    let opening = quote(&w);
+    assert_eq!((opening[2], opening[14], opening[19]), (2, 12, 4));
+    use_verb(&mut w, 1, 126);
+    assert_eq!(w.roots_frame(1)[15..19], [65, -18, 1, 12]);
+    let young = quote(&w);
+    assert_eq!(young[14], 12);
+    wait(&mut w, 2340);
+    let grown = w.roots_frame(PAGE);
+    assert_eq!(grown[13..16], [69, 0, 260]);
+    assert_eq!(grown[19], 4);
+    assert_eq!(grown[21..], [-2, 0, 0, 0, 0, 0, 0]);
+    assert_ne!(grown[1], young[1]);
+    w
+}
+
+#[test]
+fn bower_care_from_the_first_two_trees() {
+    // No direct inventory, health, planting, timing or resident writes.
+    let w = bower_home();
+    let mut g = EidolithRuntime::new(Default::default()).unwrap();
+    let sid = g.vesper_decode(&w.encode_save()).unwrap();
+    for _ in 0..10 {
+        g.vesper_step_tick(0., false);
+    }
+    assert_eq!(&g.presentation_page(PAGE)[2..], &w.roots_frame(PAGE)[2..]);
+    let revision = g.vesper().wild_frame()[10] as u32;
+    assert!(g.road_use(sid, revision, 258, (-100i32) & 65535));
+    for _ in 0..160 {
+        g.vesper_step_tick(0., false);
+        if g.vesper().roots.hearth.hp < 100 {
+            break;
+        }
+    }
+    let offer = g.presentation_page(PAGE);
+    assert_eq!((offer[4], offer[14], offer[21]), (IVY, 0, -2), "{offer:?}");
+    let wallet = g.vesper().roots.hearth.coins;
+    let mut inventory = g.vesper().inventory;
+    let grove = g.vesper().roots.grove.clone();
+    let timber = g.vesper().roots.timber;
+    assert!(!g.road_use(sid, offer[1] as u32, IVY, -2));
+    assert!(g.road_use(sid, offer[1] as u32, IVY, 0));
+    inventory[TILE_MOSS as usize] -= 1;
+    let saved = g.vesper_encode();
+    assert!(!g.road_use(sid, offer[1] as u32, IVY, 0));
+    assert_eq!(g.vesper_encode(), saved);
+    assert_ne!(g.vesper_decode(&saved).unwrap(), sid);
+    assert_eq!(g.vesper_encode(), saved);
+    for _ in 0..10 {
+        g.vesper_step_tick(0., false);
+    }
+    let paid = g.presentation_page(PAGE);
+    assert_eq!((paid[7], paid[10], paid[19], paid[21]), (100, 0, 4, -2));
+    assert_eq!(g.vesper().roots.hearth.coins, wallet);
+    assert_eq!(g.vesper().inventory, inventory);
+    assert_eq!(g.vesper().roots.timber, timber);
+    assert_eq!(g.vesper().roots.grove, grove);
+}
+
+#[test]
+fn bower_care_needs_moss_a_living_tree_and_two_fittings() {
+    let mut w = bower_home();
+    w.hearth_damage(96);
+    let living = w.roots_frame(PAGE);
+    assert_eq!(living[4], IVY);
+    // This is the same billable appointment after one deliberate bite.
+    let mut cut = w.clone();
+    assert_eq!(cut.roots_frame(1)[15], 65);
+    use_verb(&mut cut, 1, 124);
+    let bill = quote(&cut);
+    assert_eq!((bill[14], bill[4]), (12, IVY));
+    denied(&mut cut, living[1], IVY);
+    reopen(&mut cut);
+    assert_eq!(quote(&cut)[14], 12);
+    use_verb(&mut cut, PAGE, IVY);
+    assert_eq!(cut.roots.hearth.coins, w.roots.hearth.coins - 12);
+    let mut empty = w.clone();
+    use_verb(&mut empty, 8, 133);
+    assert_eq!(quote(&empty)[19], 1);
+    denied(&mut empty, living[1], IVY);
+    use_verb(&mut empty, 8, 132);
+    assert_eq!(empty.roots_frame(PAGE)[21], -2);
+    use_verb(&mut empty, 6, 224);
+    assert_eq!(empty.roots_frame(PAGE), [0; 28]);
+    denied(&mut empty, living[1], IVY);
+
+    w.roots.hearth.coins = 0;
+    use_verb(&mut w, PAGE, IVY);
+    let short = w.roots_frame(PAGE);
+    assert_eq!((short[4], short[7], short[10], short[19]), (0, 94, 0, 2));
+    assert_eq!(w.roots.hearth.coins, 0);
+    denied(&mut w, short[1], IVY);
+}
+
+#[test]
+fn bower_a_nearer_tree_expires_even_an_identically_priced_order() {
+    let mut w = unified_home();
+    for _ in 0..2 {
+        use_verb(&mut w, 8, 132);
+    }
+    // A lamp lets the eastern seed take hold on the stony shelf.
+    use_verb(&mut w, 3, 164);
+    walk(&mut w, 69);
+    use_verb(&mut w, 1, 126);
+    assert_eq!(
+        w.place(
+            w.world_session_id,
+            w.clock_ticks as u64,
+            72,
+            -19,
+            TILE_LUMEN
+        ),
+        PLACE_READY
+    );
+    walk(&mut w, 67);
+    wait(&mut w, 5100);
+    use_verb(&mut w, 1, 126);
+    w.hearth_damage(20);
+    let east = w.roots_frame(PAGE);
+    assert_eq!((east[4], east[14], east[21]), (IVY, 0, 4), "{east:?}");
+    let serial = w.roots.serial;
+    let terrain = w.terrain_epoch;
+    wait(&mut w, 2340);
+    let west = w.roots_frame(PAGE);
+    assert_eq!(w.roots.serial, serial);
+    assert_eq!(w.terrain_epoch, terrain);
+    assert_eq!(west[2..21], east[2..21]);
+    assert_eq!(west[21], -2);
+    denied(&mut w, east[1], IVY);
+
+    // Blocking the west trunk returns the eastern discount, not the
+    // original order. Neither tree is consumed by the transaction.
+    assert_eq!(
+        w.place(
+            w.world_session_id,
+            w.clock_ticks as u64,
+            65,
+            -19,
+            TILE_EARTH
+        ),
+        PLACE_READY
+    );
+    assert_eq!(w.roots_frame(PAGE)[21], 4);
+    denied(&mut w, west[1], IVY);
+    denied(&mut w, east[1], IVY);
+    use_verb(&mut w, PAGE, IVY);
 }
