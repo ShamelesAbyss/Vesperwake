@@ -722,6 +722,9 @@ internal class NightPack(
                         compoundDrawablePadding=dp(10)
                         setCompoundDrawablesRelative(icons.portrait(who,dp(42)),null,null,null)
                     })
+                    if(who==NightStores.Trader.IVY)IvyNotes.read(road,snap,receipt,stock,guide)?.let {
+                        full(text("“$it”",white))
+                    }
                     if(receipt!=null)full(commissionCard(receipt,receipt.offers[who.ordinal]))
                     if(offers.isEmpty() && receipt==null)full(text("No current offer",lilac))
                     if(offers.isNotEmpty() && receipt!=null)full(text("At Market",lilac))
@@ -1055,6 +1058,26 @@ internal class NightPack(
         }
     }
 
+    private var villagePrint:Pair<ThimblewickInk,Bitmap>?=null
+    private fun village(bed:Understory):ImageView {
+        val drawing=ThimblewickInk.from(bed)
+        val print=villagePrint?.takeIf { it.first==drawing }?.second ?:
+            Bitmap.createBitmap(drawing.pixels(),ThimblewickInk.W,ThimblewickInk.H,Bitmap.Config.ARGB_8888)
+                .also { villagePrint=drawing to it }
+        return ImageView(owner).apply {
+            adjustViewBounds=true
+            maxHeight=dp(128)
+            scaleType=ImageView.ScaleType.FIT_CENTER
+            setImageDrawable(BitmapDrawable(resources,print).apply { isFilterBitmap=false })
+            contentDescription=when {
+                drawing.west==3 && drawing.east==3 -> "Two cradles under a living arch."
+                drawing.west<0 -> "Purl at the loom on the east wall."
+                drawing.east<0 -> "Mallow at the kiln on the west wall."
+                else -> "Mallow’s kiln in the west and Purl’s loom in the east."
+            }
+        }
+    }
+
     private fun drawJournal() {
         val entries=journal() ?: return
         val discoveries=journalPage==TrailJournal.Page.RECORD
@@ -1071,6 +1094,7 @@ internal class NightPack(
         val ink by lazy(LazyThreadSafetyMode.NONE) { LandmarkInk() }
         for((index,note) in entries.entries(journalPage).withIndex()) {
             if(discoveries && index==0)content.full(shore(entries.plate))
+            if(journalPage==TrailJournal.Page.NOW && index==0)road?.understory?.let { content.full(village(it)) }
             content.full(stack().apply {
                 setPadding(dp(6),dp(4),dp(6),dp(8))
                 background=VesperSurface(owner,VesperSurface.Kind.PAGE)

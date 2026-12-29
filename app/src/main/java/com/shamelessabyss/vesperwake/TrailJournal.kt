@@ -147,6 +147,17 @@ internal class TrailJournal private constructor(
                 practice+recipe+" Brew on Trail for one extra life in a hunt called within 30 seconds. Remove both lamps to fight here, or leave them for your return.",
                 lampIcon,listOf(Link.Work(0),Link.Build))
         } else null
+        road.understory?.let { bed ->
+            val voices=buildString {
+                fun voice(person:Understory,other:Understory?) {
+                    append(Thimblewick.name(person)).append("   “").append(Thimblewick.words(person,other)).append("”")
+                }
+                voice(bed,bed.sibling)
+                bed.sibling?.let { append('\n'); voice(it,bed) }
+                Thimblewick.custom(bed)?.let { append("\n\n").append(it) }
+            }
+            add(Note("Thimblewick   ·   The cup and spindle",voices,mossIcon,listOf(Link.Build,Link.Work(1))))
+        }
         if(!local && garden!=null)add(garden)
         if(!awakened && !local) {
             if(guide.optionalChime) {

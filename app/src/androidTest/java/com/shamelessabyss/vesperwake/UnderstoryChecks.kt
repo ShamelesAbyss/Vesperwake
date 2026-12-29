@@ -3,6 +3,7 @@ package com.shamelessabyss.vesperwake
 
 internal object UnderstoryChecks {
     fun verify() {
+        ThimblewickChecks.verify()
         fun sample()=IntArray(28).apply {
             intArrayOf(0x554e4431,42,17,1,3,1,36,0,0,0,0,0,0).copyInto(this,15)
         }

@@ -47,9 +47,14 @@ internal class Understory private constructor(
 
     // Keep the gameplay focus first under pressure. Each side has its
     // own bounds test, so crossing the screen edge cannot hide its mate.
-    fun drawPair(b:LumenQuadBatch,mx:Float,my:Float,cx:Double,cy:Double,u:Float,animate:Boolean):Boolean {
+    fun drawPair(b:LumenQuadBatch,mx:Float,my:Float,cx:Double,cy:Double,u:Float,animate:Boolean,
+                 heroX:Double=Double.NaN,heroY:Double=Double.NaN):Boolean {
         val focused=draw(b,mx,my,cx,cy,u,animate)
-        sibling?.draw(b,mx,my,cx,cy,u,animate)
+        val second=sibling?.draw(b,mx,my,cx,cy,u,animate)==true
+        if(heroX.isFinite() && heroY.isFinite()) {
+            if(focused)Thimblewick.draw(b,this,mx,my,cx,cy,u,animate,heroX,heroY)
+            if(second)Thimblewick.draw(b,sibling,mx,my,cx,cy,u,animate,heroX,heroY)
+        }
         return focused
     }
 

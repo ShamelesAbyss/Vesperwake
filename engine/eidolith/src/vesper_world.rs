@@ -1355,11 +1355,13 @@ impl VesperWorld {
         if !self.mine_material(x,y) {
             return false;
         }
-        // Reuse one existing earth edit, never mint a pickup. The player
-        // still has to mine the moss to bring it home.
-        if let Some((u, v)) = planted {
-            if self.edits.get(&(u, v)) == Some(&TILE_EARTH) {
-                self.change_tile(u, v, TILE_MOSS);
+        // The earth-to-moss edit is the receipt. Mining moss, replacing a
+        // lamp or reopening two finished beds cannot pay another seed.
+        if let Some((u, v, paired)) = planted {
+            let grew = self.edits.get(&(u, v)) == Some(&TILE_EARTH)
+                && self.change_tile(u, v, TILE_MOSS);
+            if grew && paired {
+                self.collect_goldroot_seed();
             }
         }
         true

@@ -13,6 +13,7 @@ internal object NightPackChecks {
     fun verify() {
         KilnChecks.verify()
         LanternOrderChecks.verify()
+        IvyChecks.verify()
         HomePlanChecks.verify()
         CraftingCodexChecks.verify()
         FieldStripChecks.verify()

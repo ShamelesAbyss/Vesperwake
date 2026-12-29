@@ -11,11 +11,12 @@ internal object TrailJournalChecks {
     private fun roots()=IntArray(28).apply { this[0]=RootsPanel.QUERY; this[7]=100 }
     private fun journal(p:IntArray,earth:Int=0,stone:Int=0,river:Boolean=true,upgraded:Boolean=false,
                         stores:NightStores?=null,sites:SiteSurvey?=null,session:Long=6,
-                        root:IntArray=roots(),expedition:Boolean=true,marks:List<HorizonMark> = emptyList()):TrailJournal? {
+                        root:IntArray=roots(),expedition:Boolean=true,marks:List<HorizonMark> = emptyList(),
+                        room:Understory?=null):TrailJournal? {
         val trail=IntArray(28).apply { if(expedition)this[27]=0x54524c31; this[10]=3 }
         val flow=IntArray(28).apply { if(river)this[9]=3 }
         val stock=BackpackCatalog.fromStock(earth,0,stone,0,upgraded)
-        val road=WaterRoad(trail,session,p,RootsPanel(0,root,IntArray(0),IntArray(0),flow),sites,landmarks=marks)
+        val road=WaterRoad(trail,session,p,RootsPanel(0,root,IntArray(0),IntArray(0),flow),sites,landmarks=marks,understory=room)
         return TrailJournal.read(road,stock,stores,HuntGuide(road,stock))
     }
 
@@ -326,7 +327,39 @@ internal object TrailJournalChecks {
         }
     }
 
+    private fun village() {
+        val designs=mutableSetOf<Int>()
+        for(west in -1..3)for(east in -1..3) {
+            if(east<0 && west<0)continue
+            var first:IntArray?=null
+            for(side in listOf(-1,1)) {
+                val stage=if(side<0)west else east
+                if(stage<0)continue
+                val other=if(side<0)east else west
+                val shape=if(side<0)1 else 3
+                val data=IntArray(28)
+                intArrayOf(0x554e4431,42,17,side,3,stage,36,shape).copyInto(data,15)
+                if(other>=0)intArrayOf(0x44495031,other,shape xor 2).copyInto(data,23)
+                val room=checkNotNull(Understory.read(data))
+                val notes=checkNotNull(journal(fresh(),room=room))
+                val card=notes.entries(Page.NOW).first()
+                check(card.title.startsWith("Thimblewick") && card.links==listOf(Link.Build,Link.Work(1)))
+                check(("Mallow   “" in card.text)==(west>=0) && ("Purl   “" in card.text)==(east>=0))
+                check(notes.entries(Page.GUIDE).any { it.title.startsWith(if(stage>=2)"Goldroot" else "Understory") })
+                val pixels=ThimblewickInk.from(room).pixels()
+                check(pixels.size==216*64 && pixels.all { it ushr 24==255 })
+                if(first==null) {
+                    first=pixels
+                    check(designs.add(pixels.contentHashCode()))
+                } else check(first.contentEquals(pixels))
+            }
+        }
+        check(designs.size==24)
+        check(journal(fresh())!!.entries(Page.NOW).none { it.title.startsWith("Thimblewick") })
+    }
+
     fun verify() {
+        village()
         grazerTrail()
         homeward()
         firstTrophy()

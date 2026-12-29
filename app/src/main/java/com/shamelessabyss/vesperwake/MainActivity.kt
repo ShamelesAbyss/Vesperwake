@@ -3844,6 +3844,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         val understory=if(cave) Understory.read(rootsScratch) else null
         val next=WaterRoad(roadBuffer.copyOf(),sid,wild?.copyOf(),panel,sites,ember,marks,house,bird,chandelier,comb,velvet,echo,choir,belfry,understory)
         world?.let { g ->
+            val greeting=if(previous?.session==sid)Thimblewick.changed(understory,previous.understory) else null
             nightSounds.observe(sid,g.clockTicks,g.x,g.y,previous?.wild,next.wild,bird,previous?.nightjar)
                 ?: if(previous?.session==sid && echo!=null && echo.callsAfter(previous.echo)) {
                     val dx=echo.plug+.5-g.x
@@ -3853,16 +3854,11 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 } else if(previous?.session==sid && belfry?.ready==true &&
                     previous.belfry?.let { it.x==belfry.x && it.floor==belfry.floor && !it.ready }==true) {
                     NightSound.Voice(EidolithNativeRuntime.SOUND_ECHO,3,.21f,0f,-1.5f)
-                } else if(previous?.session==sid && understory?.stage==3 &&
-                    previous.understory?.let { it.stage==2 && it.x==understory.x && it.floor==understory.floor &&
-                        it.dir==understory.dir && (understory.phase-it.phase+240)%240 in 0..12 }==true) {
-                    NightSound.Voice(EidolithNativeRuntime.SOUND_BELL,3,.24f,
-                        (understory.x+.5+understory.dir-g.x).toFloat(),(understory.floor-1.5-g.y).toFloat())
-                } else if(previous?.session==sid && understory?.lit==true &&
-                    previous.understory?.let { !it.lit && it.x==understory.x && it.floor==understory.floor &&
-                        (understory.phase-it.phase+240)%240 in 0..12 }==true) {
-                    NightSound.Voice(EidolithNativeRuntime.SOUND_ECHO,3,.18f,
-                        (understory.x+.5+understory.dir-g.x).toFloat(),(understory.floor-1.5-g.y).toFloat())
+                } else if(greeting!=null) {
+                    val bloom=greeting.stage==3
+                    NightSound.Voice(if(bloom)EidolithNativeRuntime.SOUND_BELL else EidolithNativeRuntime.SOUND_ECHO,
+                        3,if(bloom).24f else .18f,(greeting.x+.5+greeting.dir-g.x).toFloat(),
+                        (greeting.floor-1.5-g.y).toFloat())
                 } else if(previous?.session==sid && choir!=null && choir.ringsAfter(previous.choir)) {
                     val dx=choir.x+.5-g.x
                     val dy=choir.y-2.5-g.y
@@ -6477,7 +6473,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 if(sceneMatchesRaster)p.road?.comb?.draw(vkFgBatch,mx,my,cx,cy,u,canAnimateField && !weatherMotionReduced)
                 if(sceneMatchesRaster)p.road?.echo?.draw(vkFgBatch,mx,my,cx,cy,u,canAnimateField && !weatherMotionReduced)
                 if(sceneMatchesRaster)p.road?.understory?.let { bed ->
-                    if(bed.drawPair(vkFgBatch,mx,my,cx,cy,u,canAnimateField && !weatherMotionReduced) &&
+                    if(bed.drawPair(vkFgBatch,mx,my,cx,cy,u,canAnimateField && !weatherMotionReduced,playerX,playerY) &&
                         BuildConfig.DEBUG) {
                         understoryStage=bed.stage
                         understoryDir=bed.dir

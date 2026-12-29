@@ -43,7 +43,7 @@ struct Pocket {
 impl VesperWorld {
     // Cheap rejection first. An unbroken roof or a built chute never
     // requires the survey of the surrounding walls.
-    fn understory(&self, x: i32, floor: i32, draw_both: bool) -> Option<Pocket> {
+    fn understory(&self, x: i32, floor: i32, both_shelves: bool) -> Option<Pocket> {
         if !self.roots.active
             || self.terrain_version() < COSMO_RIVER
             || self.roots.hearth.hp <= 0
@@ -85,9 +85,9 @@ impl VesperWorld {
                 (Some(TILE_MOSS), false) => Growth::Bloom,
                 _ => continue,
             };
-            // Mining and lifting need only the winner. The picture must
-            // also validate an unlit neighbour before it can be painted.
-            if !draw_both && stage == Growth::Dim && best.is_some() {
+            // A cut needs only the winner. Painting and paired cultivation
+            // must also validate the opposite shelf against the same walls.
+            if !both_shelves && stage == Growth::Dim && best.is_some() {
                 continue;
             }
             let planted = matches!(stage, Growth::Planted | Growth::Bloom);
@@ -130,7 +130,7 @@ impl VesperWorld {
                 variant: if dir == home { variant } else { variant ^ 2 },
                 opposite: best.map(|old| old.stage),
             });
-            if !draw_both && stage == Growth::Planted {
+            if !both_shelves && stage == Growth::Planted {
                 break;
             }
         }
@@ -152,8 +152,9 @@ impl VesperWorld {
     }
 
     // The initiating edit must be a paid lamp lift from the landing.
-    // Do not spend another event, synthesize stock or advance a crop timer.
-    pub(crate) fn goldroot_bed(&self, x: i32, y: i32) -> Option<(i32, i32)> {
+    // Check the opposite moss while both beds are intact. It can be laid
+    // by hand, but the bed being tended must still be earth under a lamp.
+    pub(crate) fn goldroot_bed(&self, x: i32, y: i32) -> Option<(i32, i32, bool)> {
         let center = self.x.floor() as i32;
         let floor = (self.y + 0.72).round() as i32;
         if x.abs_diff(center) != 2 || y != floor - 1
@@ -165,9 +166,10 @@ impl VesperWorld {
         if self.edits.get(&(center + dir, floor)) != Some(&TILE_EARTH) {
             return None;
         }
-        self.understory(center, floor, false)
+        let moss = self.edits.get(&(center - dir, floor)) == Some(&TILE_MOSS);
+        self.understory(center, floor, moss)
             .filter(|p| p.stage == Growth::Planted && p.dir == dir)
-            .map(|_| (center + dir, floor))
+            .map(|p| (center + dir, floor, p.opposite == Some(Growth::Bloom)))
     }
 
     pub(in crate::roots) fn understory_frame(&self, page: &mut [i32; 28]) {

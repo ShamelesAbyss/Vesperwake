@@ -14,7 +14,8 @@ class GardenEvidence(unittest.TestCase):
             key = "123-nightfall-understory-" + state + ".png"
             self.files["files/journey/" + key] = state.encode()
             for event in ("image " + key, f"UND1_VISIBLE state={state} dir={side} cool=8 warm=16",
-                          f"DIP1_WEST state={state} ribs=31"):
+                          f"DIP1_WEST state={state} ribs=31",
+                          f"THIMBLEWICK_VISIBLE state={state} west=27 east={0 if state == 'cut' else 21}"):
                 self.lines.append(f"{index}\t{index+10}\t42.5\t16.25\tnightfall\t{event}")
         self.lines.append("4\t15\t42.5\t16.25\tnightfall\tUND1_DRAW_PASS seed=142 floor=42,17 "
                           "lamp=44,16 cut=43,17 stone=12,13 lumen=1,0")
@@ -29,6 +30,12 @@ class GardenEvidence(unittest.TestCase):
             for new in (b"", old[:-2] + b"7", old + b" replay", old.replace(b"WEST", b"EAST")):
                 with self.subTest(state=state, new=new), self.assertRaises(ValueError):
                     check_understory({**self.files, self.key: self.files[self.key].replace(old, new)})
+
+    def test_residents_follow_the_two_real_walls(self):
+        for old, new in [(b"west=27", b"west=5"), (b"east=21", b"east=0"),
+                         (b"east=0", b"east=21"), (b"THIMBLEWICK_VISIBLE", b"")]:
+            with self.subTest(old=old), self.assertRaises(ValueError):
+                check_understory({**self.files, self.key: self.files[self.key].replace(old, new)})
 
     def test_missing_or_foreign_receipt(self):
         for old, new in [(b"stone=12,13", b"stone=12,12"), (b"cut dir=-1", b"cut dir=1"),

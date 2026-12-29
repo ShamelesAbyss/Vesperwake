@@ -57,17 +57,24 @@ internal object GoldrootJourney {
             val ledger = page(3)
             check(ledger[7] == 100 && ledger[8] == 11 && ledger[11] == 50)
         }
-        fun stage(side: Int, n: Int) {
+        fun pouch(seeds: Int) {
+            val grove = page(1)
+            check(grove[9] == 1 && grove[25] == seeds) {
+                "Thimblewick expected Grove axe and $seeds seeds, got ${grove[9]} and ${grove[25]}"
+            }
+        }
+        fun stage(side: Int, n: Int, other: Int? = if (n == 0) null else 0) {
             val p = page(126)
             check(p.slice(15..21) == listOf(0x554e4431, 42, 17, side, 3, n, (meta[0] % 240).toInt())) {
                 "Goldroot expected stage $n side $side at ${meta[0]}, got ${p.contentToString()}"
             }
             val variant = if (side == 1) 3 else 1
             check(p[22] == variant)
-            if (n == 0) check((23..27).all { p[it] == 0 })
-            else check(p.slice(23..27) == listOf(0x44495031, 0, variant xor 2, 0, 0))
+            if (other == null) check((23..27).all { p[it] == 0 })
+            else check(p.slice(23..27) == listOf(0x44495031, other, variant xor 2, 0, 0))
             val grove = checkNotNull(Understory.read(p))
             check(grove.stage == n && grove.lit == (n in 1..2))
+            check(grove.sibling?.stage == other)
             batch.clear()
             check(grove.draw(batch, 256f, 192f, pose[0], pose[1], 32f, true))
             check(batch.count in 1..Understory.LIMIT && batch.dropped == 0)
@@ -116,7 +123,9 @@ internal object GoldrootJourney {
             }
             check(abs(pose[0] - 42.5) < .01 && (pose[1] + .72).roundToInt() == 17)
             inventory(2, 12, 1)
+            pouch(1) // Echohover crafted the axe and collected a surface tree.
             val shelf = save()
+            val blooms = mutableMapOf<Int, ByteArray>()
             for (side in listOf(-1, 1)) {
                 open(shelf)
                 val lamp = 42 + 2 * side
@@ -154,6 +163,8 @@ internal object GoldrootJourney {
                 stage(side, 3)
                 check(tile(bed, 17) == 1 && tile(lamp, 16) == 0)
                 inventory(1, 13, 1)
+                pouch(1)
+                blooms[side] = save()
                 cut(bed, 17, 1)
                 inventory(1, 13, 1, 1)
                 reopen()
@@ -164,8 +175,57 @@ internal object GoldrootJourney {
                 inventory(1, 13, 1, 1)
             }
             check(cold == 6)
-            return "GOLDROOT_JNI_PASS seed=142 coins=60,50 lamps=40,44 beds=41,43 " +
+            val goldroot = "GOLDROOT_JNI_PASS seed=142 coins=60,50 lamps=40,44 beds=41,43 " +
                 "stages=1,2,3 strokes=8,22,1 earth=2,1 moss=0,1 offcenter=2 cold=$cold"
+            val prior = cold
+            for (side in listOf(-1, 1)) {
+                // Spend the last earth and reuse the same lamp on the opposite seam.
+                open(blooms.getValue(-side))
+                val lamp = 42 + 2 * side
+                val bed = 42 + side
+                val neighbor = 42 - side
+                place(lamp, 16, 4)
+                stage(side, 1, 3)
+                cut(bed, 17, 8)
+                place(bed, 17, 2)
+                reopen()
+                stage(side, 2, 3)
+                inventory(0, 14, 0)
+                pouch(1)
+                check(tile(bed, 17) == 2 && tile(neighbor, 17) == 1)
+                cut(lamp, 16, 22)
+                inventory(0, 14, 1)
+                pouch(2)
+                reopen()
+                stage(1, 3, 3) // The eastern shelf wins a tie in this quarry.
+                check(tile(bed, 17) == 1 && tile(neighbor, 17) == 1 && tile(lamp, 16) == 0)
+                step()
+                check(rt.worldWorkMine(sid, meta[0], lamp, 16) == 0)
+                inventory(0, 14, 1)
+                pouch(2)
+
+                // Replacing harvested moss and lifting the lamp cannot pay a second seed.
+                cut(bed, 17, 1)
+                inventory(0, 14, 1, 1)
+                pouch(2)
+                place(bed, 17, 1)
+                place(lamp, 16, 4)
+                cut(lamp, 16, 22)
+                stage(1, 3, 3)
+                inventory(0, 14, 1)
+                pouch(2)
+                cut(bed, 17, 1)
+                reopen()
+                stage(-side, 3, null)
+                check(tile(bed, 17) == 0 && tile(neighbor, 17) == 1)
+                step()
+                check(rt.worldWorkMine(sid, meta[0], bed, 17) == 0)
+                inventory(0, 14, 1, 1)
+                pouch(2)
+            }
+            check(cold - prior == 6)
+            return goldroot + "\nTHIMBLEWICK_JNI_PASS seed=142 beds=41,43 axe=1 seeds=1,1,2 " +
+                "earth=2,0 lumen=1 moss=1 standing=43,41 replay=0 cold=${cold - prior}"
         } finally {
             runner.runOnMainSync { rt.close() }
         }

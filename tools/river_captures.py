@@ -104,22 +104,26 @@ def check_understory(picked):
         if int(clock) < prior or leg != "nightfall":
             raise ValueError("Understory event order")
         prior = int(clock)
-        if event.startswith(("UND1_VISIBLE ", "DIP1_WEST ", "image ", "UND1_DRAW_PASS ")):
+        if event.startswith(("UND1_VISIBLE ", "DIP1_WEST ", "THIMBLEWICK_VISIBLE ", "image ", "UND1_DRAW_PASS ")):
             events.append((int(tick), event))
-    if len(events) != 10 or events[-1][1] != receipt:
+    if len(events) != 13 or events[-1][1] != receipt:
         raise ValueError("Incomplete Understory sequence")
     digests = set()
     last_tick = -1
     for i, (state, side) in enumerate((("dim", 1), ("lit", 1), ("cut", -1))):
         key = f"{stem}-nightfall-understory-{state}.png"
-        group = events[3*i:3*i+3]
-        if group[0][0] <= last_tick or not group[0][0] <= group[1][0] <= group[2][0]:
+        group = events[4*i:4*i+4]
+        if group[0][0] <= last_tick or not group[0][0] <= group[1][0] <= group[2][0] <= group[3][0]:
             raise ValueError("Reused or reversed Understory frame")
-        last_tick = group[2][0]
+        last_tick = group[3][0]
         labels = [event for _, event in group]
         west = re.fullmatch(rf"DIP1_WEST state={state} ribs=([1-9][0-9]{{0,6}})", labels[2])
         if not west or int(west[1]) < 8:
             raise ValueError(f"Missing west bracket during {state}")
+        threads = re.fullmatch(
+            rf"THIMBLEWICK_VISIBLE state={state} west=([1-9][0-9]{{0,6}}) east=(0|[1-9][0-9]{{0,6}})", labels[3])
+        if not threads or int(threads[1]) < 6 or (int(threads[2]) != 0 if state == "cut" else int(threads[2]) < 6):
+            raise ValueError(f"Missing resident change during {state}")
         if (f"image {Path(key).name}" not in labels or key not in picked or
                 not any(label.startswith(f"UND1_VISIBLE state={state} dir={side} ") for label in labels)):
             raise ValueError(f"Missing Understory {state} witness")
