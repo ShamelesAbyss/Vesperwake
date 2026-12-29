@@ -1,5 +1,11 @@
 # Magnum Opus · field journal
 
+## 28 December · A garden on the far ledge
+
+[Understory](../release/v0.0.99.md) turns a dry stone overhang under a mined shaft into a [lantern bed](horizon/understory.png). Placing Lumen draws a strand to the one stone the roots can soften. The held pick accounts for each stroke through the existing Rust work record. A hoist cannot stack with the garden.
+
+The Tiny 142 replay walked and jumped on both sides. The caps stayed planted across the crossing, and six new cold reopens passed. An unlit seam and the opposite side both took fifteen ticks. The lit seam took eight. Four colors and forms, three heights and both directions fit inside the two clear columns.
+
 ## 28 December · The weight of the handle
 
 [Sounding](../release/v0.0.98.md) brings six low strokes to the same shaft as Zenith and Belfry. On the [fourth and fifth drawings](horizon/sounding.png), the off heel comes up and the pick turns on the glove. Reusing the upper arc upside down keeps both picks within one texture. A new direction interrupts the old stroke immediately.

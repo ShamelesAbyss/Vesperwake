@@ -1,5 +1,10 @@
 # Changelog
 
+## In development · [Understory 0.0.99](release/v0.0.99.md)
+
+- Grow a lantern bed below a narrow stone opening. Use the journal and the color of the gills to find and light the ledge.
+- Follow the gold roots to soften an adjacent block, then recover the lamp for the next descent.
+
 ## In development · [Sounding 0.0.98](release/v0.0.98.md)
 
 - Give steep and underfoot cuts a planted six-frame motion with both pick tiers and a steady facing down the center.
