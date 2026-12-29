@@ -1,5 +1,21 @@
 # Magnum Opus · field journal
 
+## 29 December 2026 · Windfall
+
+[Windfall](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.121) shipped from [the verified merge](https://github.com/ShamelesAbyss/Vesperwake/commit/bfeb1c3facb508e9a6f13796ebb6476787818ca9). The [signed Android 14 test](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52631846479) installed **Homeward v0.0.120 → Windfall v0.0.121** in place through the emulator’s ARM64 native bridge. Its 37 screenshots include [Lark’s return](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.121/v121-reopened.png) and [Wren’s separate Permanent Death world](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.121/v121-oath-reopened.png).
+
+The [19 River jobs](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52622117744) verified 88 distinct gameplay checks plus Lastwick. On Tiny −121, the Android 15 native test pruned the willow at 205, gained one seed and two moss, reopened the world and spent the seed at 207. The first tree remained alive. The seed count went from zero to one and back to zero. Both reopens used the native game interface.
+
+A separate touchscreen test opened the [journal](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.121/android15-camp-homeward.png) and [map](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.121/android15-camp-home-bearing.png) on seed **2047400137**. They agreed on **294, 6** before and after a save, process restart and roof repair. Both map captures were taken at the cabin. The orchard and grazer routes still need ordinary touchscreen coverage.
+
+Mica’s compact movement checks recorded 20 pose changes across 249 moving submissions with Android animators disabled and 39 across 233 with them enabled. The unfolded emulator recorded 45 across 270. We reviewed 76 separate gesture captures. These counters measure submissions to Vulkan. Sustained performance, heat and fold transitions on a physical Pixel 10 Pro Fold remain unmeasured.
+
+The release includes 30 stills and two silent clips from instrumented Android runs. All 75 hosted asset digests matched the staged manifest. We downloaded 24 files anonymously and compared each to its staged copy. The official ARM64 APK has SHA-256 **dd2c70bfc3a4c7a73958314f7b092915e997de4a9d5ad7cf02f29eba02109dc1**.
+
+### Earlier field notes
+
+The following notes preserve the original pre-release checks and earlier records in order.
+
 ## Windfall · an orchard on the millrace
 
 On Homeward’s Lodge emulator captures the Pack tab remained selected in Discoveries. Windfall keeps Journal selected and prioritizes its button when the header is narrow. Repeat both Lodge visits with the new accessibility assertion, including entry through More. Host layout checks passed across ten widths, five font scales and both footer states. The orchard hint now explains that the moss must be natural.
