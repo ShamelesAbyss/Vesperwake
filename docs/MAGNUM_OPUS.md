@@ -6,6 +6,28 @@ On Tiny 142, Fatebound, trade for Lumen and climb out of the worked pit at 42 wi
 
 Rust tests cover the first Quill, a paid claim, free lift after reopening, a broken perch, obstruction, a passing storm and expired taps. The desktop JNI replay verifies withdrawal without spending either item and a fresh offer on reopening. The JVM drawing checks cover reduced motion, cell anchoring, a crowded scene and the five ticks before the first attack. Verify the same journey in hosted Android before production. A full physical phone run remains unverified.
 
+Local Squall checks passed for 877 Rust tests, 22 FFI cases, 15 extended cases, Clippy, the ARM64 release build, Android test compilation, unit tests, lint, core checks and the upgrade tests against the public Sorrel hash. Hosted Android gameplay, signing and an in-place upgrade require separate verification.
+
+## 29 December 2026 · Sorrel
+
+[Sorrel](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.117) shipped from [the verified merge](https://github.com/ShamelesAbyss/Vesperwake/commit/a25482b611aaa2fab03528424f7e56c519fba100). The [signed Android 14 test](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52520737664) updated **Bower v0.0.116 → Sorrel v0.0.117** in place through the emulator’s ARM64 native bridge. Its 37 screenshots include [Lark’s return](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.117/v117-reopened.png) and [Wren’s separate Permanent Death world](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.117/v117-oath-reopened.png).
+
+The [19 River jobs](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52515657705) verified 85 distinct gameplay checks plus Lastwick. On Android 15, the touchscreen test opened the [Hunt site](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.117/android15-freehold-actions.png) on Tiny 541, called the Hollow Choir and withdrew with all six stone.
+
+The mining comparison used the Android 15 native game interface on Tiny 142. The same lamp at **45, 14** lit the same iron face at **46, 15** in three copies of one save.
+
+- With no moss and the Chime asleep, the cut gave one iron.
+- One moss at **37, 16** added one copper without awakening the Chime.
+- With all sockets empty, spending three stone on the Chime earned the same extra copper. Both bonus routes passed four cold loads each. Neither paid again after a stone refill.
+
+Mica’s compact movement checks recorded 29 pose changes across 292 moving submissions with Android animators disabled and 53 across 283 with them enabled. The unfolded emulator recorded 81 across 358. We reviewed 95 separate gesture captures. These counts measure Vulkan submissions. The physical Fold and direct touch through the Verdigris pit and quiet Garden crossing still need testing.
+
+The release includes 26 stills and two silent clips from instrumented Android runs. All 71 hosted asset digests matched the staged manifest. We downloaded 20 files anonymously and compared each to its staged copy. The official ARM64 APK has SHA-256 **e0ac410b693bfa51590d90b3f7a2064a276932f00dae164822f47f9d5d13e66a**.
+
+### Development archive
+
+The entries below preserve the checks and open questions from each branch before publication.
+
 ## Sorrel · the quiet garden
 
 Walk east from Mica on seed 142, the medium map, in a fresh Fatebound world. At 575, 6 the west and east sides of a step can say Center while the middle offers Cut down. All three positions now leave the seam visible. Tap Garden to see the paired lights and their brew. Choose Trail for the full set of live keys. A brewing offer, hunt, loose footing, pounce and active treatment keep their own signals.
@@ -17,6 +39,25 @@ Desktop JNI and the Android UI projection reproduced the change at ticks 205, 20
 Tiny 142. Buy a lamp and carry moss down the pit at 42. Cut all three copper faces and craft the pick. In the lower row tuck moss into 37, 16. Leave both sockets at 38 clear. Move the light to 45, 14, stand back at 42 and follow the sparks to the iron at 46, 15. Each iron face can pay out once. Compare the same unopened iron with an empty pit, with moss or with the Chime.
 
 Twenty Rust chandelier tests passed, including three older undecided worlds. The previous JNI library failed at the missing signal. The new desktop route passed the one-copper return, four cold loads, the refill attempt and the unchanged Chime branch. Android must emit both OVERTONES_JNI_PASS and VERDIGRIS_JNI_PASS before qualification. No new save words or shader bindings.
+
+Local Sorrel checks passed for 875 Rust tests, 22 FFI cases, 15 extended cases, Clippy, the ARM64 release build, Android test compilation, unit tests, lint, core checks and the upgrade tests against the public Bower hash. Hosted Android gameplay, signing and an in-place upgrade require separate verification.
+
+## 29 December 2026 · Bower
+
+[Bower](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.116) shipped from [the verified merge](https://github.com/ShamelesAbyss/Vesperwake/commit/d7b593a7bd71f77bb2e69bd37952abdf372bb32a). The [signed Android 14 test](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52505209037) updated **Wayside v0.0.115 → Bower v0.0.116** in place on an emulator with the ARM64 native bridge. Its 37 screenshots include [Lark’s return](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.116/v116-reopened.png) and [Wren’s separate Permanent Death world](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.116/v116-oath-reopened.png).
+
+The [19 River jobs](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52498806212) verified 84 distinct gameplay checks plus Lastwick. On Android 15, the touchscreen route opened the [Hunt site](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.116/android15-freehold-actions.png) at column 85 on Tiny 541, called the Hollow Choir and withdrew with all six stone. Two other checks exercised the native game interface.
+
+- At Ivy’s counter on Tiny 541, a tree on either side brought the price from 12 copper to zero at maturity. The first cut restored the charge. The old offers failed safely. Treatment under the intact tree spent one moss and left 70 copper after reopening.
+- On Tiny 54, a late reel at tick 421 paid one Lumen only on the replanted bank. On bare ground the same attempt kept the bait. Both outcomes survived a reload.
+
+Mica’s compact movement checks recorded 30 pose changes across 269 moving submissions with Android animators disabled and 56 across 291 with them enabled. The unfolded emulator recorded 80 across 322. We reviewed 89 separate gesture captures. The counters describe submissions to Vulkan. Physical Fold performance and touch checks for Ivy’s new offer and the shaded float remain open.
+
+The release includes 26 stills and two silent clips from instrumented Android runs. All 71 hosted asset digests matched the staged manifest. We downloaded 20 files anonymously and compared each to its staged copy. The official ARM64 APK has SHA-256 **9652127e7fbd0c0ff7b83b0e45a1119c10ebc818bf70cf00c19d8fbe190d5eb4**.
+
+### Development archive
+
+The entries below preserve the checks and open questions from each branch before publication.
 
 ## [Bower · 116](../release/v0.0.116.md) · a home for Ivy
 
