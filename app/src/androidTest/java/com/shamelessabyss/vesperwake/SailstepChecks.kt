@@ -17,7 +17,11 @@ internal object SailstepChecks {
             val leap=Sailstep.layer(base,hero,true)
             check(Sailstep.layer(base,hero,false)==base)
             for(blocked in prior)check(Sailstep.layer(base,blocked,true)==base)
-            if(!base.sailstep) {
+            if(base.rainruff) {
+                val i=base.rainStep
+                check(Sailstep.pickX(base)==base.handX+intArrayOf(2,2,2,2,0,0)[i])
+                check(Sailstep.pickY(base)==base.handY+intArrayOf(-2,-2,-2,-1,-2,1)[i])
+            } else if(!base.sailstep) {
                 check(Sailstep.pickX(base)==base.handX)
                 check(Sailstep.pickY(base)==if(base.alive)base.handY else base.chest)
             }

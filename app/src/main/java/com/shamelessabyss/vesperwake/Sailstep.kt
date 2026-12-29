@@ -49,9 +49,19 @@ internal class Sailstep {
     companion object {
         // Keep the pick head above the visor while the pitched haft
         // passes through the same painted glove in either direction.
-        fun pickX(p:TrailPose)=if(p.sailstep)p.handX+(p.handY-p.headY+5)/2 else p.handX
+        fun pickX(p:TrailPose)=when {
+            p.sailstep -> p.handX+(p.handY-p.headY+5)/2
+            // Slide the haft through the glove as the wet hood dips.
+            p.rainruff -> p.handX+if(p.rainStep>=4)0 else 2
+            else -> p.handX
+        }
         fun pickY(p:TrailPose)=when {
             p.sailstep -> p.headY-4
+            p.rainruff -> p.handY+when(p.rainStep) {
+                3 -> -1
+                5 -> 1
+                else -> -2
+            }
             p.alive -> p.handY
             else -> p.chest
         }

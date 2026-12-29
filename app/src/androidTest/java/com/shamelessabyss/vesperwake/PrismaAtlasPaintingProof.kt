@@ -15,6 +15,13 @@ import com.shamelessabyss.vesperwake.core.Tile
 
 /** Detached Android Canvas and packaged assets, not a frame-rate measurement. */
 internal fun verifyPrismaAtlasPainting(assets:AssetManager) = SpriteAtlas(assets).use { atlas ->
+    // AAPT can unpack .gz entries. Exercise the exact form in this APK.
+    val lantern=try {
+        assets.open("prisma/lanternfen.rgba")
+    } catch (_: java.io.FileNotFoundException) {
+        java.util.zip.GZIPInputStream(assets.open("prisma/lanternfen.rgba.gz"))
+    }
+    RainPickChecks.verify(lantern.use { it.readBytes() })
     val source=assets.open("prisma/surveyor_atlas.png").use {
         checkNotNull(BitmapFactory.decodeStream(it,null,BitmapFactory.Options().apply {
             inScaled=false; inPreferredConfig=Bitmap.Config.ARGB_8888
