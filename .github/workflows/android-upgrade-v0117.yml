@@ -1,10 +1,10 @@
 name: Official Android upgrade
-run-name: Bower | Signed production Android continuity
+run-name: Sorrel | Signed production Android continuity
 on:
   pull_request:
     branches: [main]
     paths:
-      - '.github/workflows/android-upgrade-v0116.yml'
+      - '.github/workflows/android-upgrade-v0117.yml'
       - 'tools/nightfall_upgrade.py'
       - 'tools/production_motion.py'
       - 'tools/review_production_motion.py'
@@ -16,7 +16,7 @@ on:
   workflow_dispatch:
     inputs:
       signing_run:
-        description: Successful main-only official v0.0.116 Actions run ID
+        description: Successful main-only official v0.0.117 Actions run ID
         required: true
         type: string
 permissions:
@@ -56,13 +56,13 @@ jobs:
           set -euo pipefail
           [[ "$SIGN_RUN" =~ ^[1-9][0-9]*$ ]]
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SIGN_RUN" > run.json
-          jq -e '.event=="workflow_dispatch" and .head_branch=="main" and .path==".github/workflows/android-official-v0116.yml" and .conclusion=="success"' run.json
+          jq -e '.event=="workflow_dispatch" and .head_branch=="main" and .path==".github/workflows/android-official-v0117.yml" and .conclusion=="success"' run.json
           test "$GITHUB_SHA" = "$(jq -r .head_sha run.json)"
-          gh run download "$SIGN_RUN" -n vesperwake-owner-signed-v0.0.116 -D signed
+          gh run download "$SIGN_RUN" -n vesperwake-owner-signed-v0.0.117 -D signed
           (cd signed; sha256sum --strict -c SHA256SUMS.txt)
           test "$(cat signed/SOURCE-COMMIT.txt)" = "$(jq -r .head_sha run.json)"
-          python3 tools/verify_nightfall_upgrade.py Vesperwake-v0.0.115-android.apk signed/Vesperwake-v0.0.116-android.apk --build-tools "$ANDROID_HOME/build-tools/35.0.0" --result upgrade-identity.json
-          python3 tools/verify_soundtrack.py signed/Vesperwake-v0.0.116-android.apk
+          python3 tools/verify_nightfall_upgrade.py Vesperwake-v0.0.115-android.apk signed/Vesperwake-v0.0.117-android.apk --build-tools "$ANDROID_HOME/build-tools/35.0.0" --result upgrade-identity.json
+          python3 tools/verify_soundtrack.py signed/Vesperwake-v0.0.117-android.apk
       - name: Run unmodified ARM64 packages on an isolated Android image with native bridge
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
         with:

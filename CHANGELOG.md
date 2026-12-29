@@ -1,5 +1,10 @@
 # Changelog
 
+## In development · [Sorrel 0.0.117](release/v0.0.117.md)
+
+- Walk across unlit seam flowers without the field strip flickering on each step. Inspect the illustrated lamp recipe through Garden or open Trail.
+- Plant moss in the low back socket of a worked copper pit to recover one copper with the marked iron. This works in older undecided worlds too.
+
 ## In development · [Bower 0.0.116](release/v0.0.116.md)
 
 - Raise a tree beside a two-board shop. Ivy can treat you for one moss even when you have no copper.
