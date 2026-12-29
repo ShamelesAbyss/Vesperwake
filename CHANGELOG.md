@@ -1,6 +1,8 @@
 # Changelog
 
-## In development · [Bower 0.0.116](release/v0.0.116.md)
+## [Bower 0.0.116](release/v0.0.116.md)
+
+[Download the signed ARM64 update](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.116). Install it directly over Wayside v0.0.115. The signed Android 14 emulator test preserved Lark’s inventory, position and discoveries across the upgrade and reopened Wren’s separate Permanent Death save.
 
 - Raise a tree beside a two-board shop. Ivy can treat you for one moss even when you have no copper.
 - Follow the heart fruit on Ivy’s shop card to the grove supporting her work. Chopping the tree or blocking its growth brings the ordinary prices back.

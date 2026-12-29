@@ -5,12 +5,12 @@
 <h1 align="center">Vesperwake</h1>
 <p align="center"><em>Follow the pennants. Build a home you can see from the ridge.</em></p>
 
-<p align="center"><strong>Wayside · v0.0.115</strong> &nbsp; ✦ &nbsp; Single-player survival sandbox &nbsp; ✦ &nbsp; Offline on Android</p>
+<p align="center"><strong>Bower · v0.0.116</strong> &nbsp; ✦ &nbsp; Single-player survival sandbox &nbsp; ✦ &nbsp; Offline on Android</p>
 
 <p align="center">
-  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.115/Vesperwake-v0.0.115-android.apk"><strong>Download the signed ARM64 APK</strong></a>
-  &nbsp; · &nbsp; <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.115">Release notes</a>
-  &nbsp; · &nbsp; <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.115/SHA256SUMS.txt">Checksums</a>
+  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.116/Vesperwake-v0.0.116-android.apk"><strong>Download the signed ARM64 APK</strong></a>
+  &nbsp; · &nbsp; <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.116">Release notes</a>
+  &nbsp; · &nbsp; <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.116/SHA256SUMS.txt">Checksums</a>
 </p>
 
 <p align="center">
@@ -28,6 +28,8 @@
 
 *Above, Wingover on an Android 15 test emulator. [See the signed Wayside build after reopening a world](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.115/v115-reopened.png).*
 
+**[Bower](release/v0.0.116.md)** gives you a reason to plant a tree on the walk home. Raise a healthy canopy beside Ivy’s two-board shop and she’ll heal you for a single moss. Grow one by an inland fishing spot and you’ll have three extra seconds to land a bite.
+
 **[Wayside](release/v0.0.115.md)** lets you follow the river for a living, grow a garden between lamps or choose a first hunt without a Chime. It includes [Waymark](release/v0.0.111.md) movement and **Pause → Game diagnostics**.
 
 Ride a Crown stag through Cloudpine. Go underground and watch a Pearl bat dip toward a thin patch of stone. The iron you carry out of the dark can become a halberd you can use to hook a hunter as you glide overhead.
@@ -38,9 +40,20 @@ Ride a Crown stag through Cloudpine. Go underground and watch a Pearl bat dip to
 
 **Android 8 or newer · ARM64 · Vulkan.** Download the APK above and play offline. No account required.
 
-> **Updating from Wingover?** Save on solid ground and export a copy of your worlds. Install Wayside directly over the official v0.0.93 APK and choose **Update**. Uninstalling can erase local worlds. River QA saves are separate. Builds before Bedrock cannot read VSPR v6 saves.
+> **Updating from Wayside?** Save on solid ground and export a copy of your worlds. Install Bower directly over the official v0.0.115 APK and choose **Update**. Uninstalling can erase local worlds. River QA saves are separate. Builds before Bedrock cannot read VSPR v6 saves.
 
 **Pick a starting point.** In World Forge, choose **Unified → Tiny** and enter a seed below. For a first trip, leave Permanent Death off.
+
+<details>
+<summary><strong>54  ·  Minnow  /  Grow a fishing spot</strong></summary>
+
+1. **Find the bank.** Walk east to **46, 6**. In **Grove**, gather Branch, Bark cord and Flake. Choose **Make axe**.
+2. **Leave a seed.** Chop the tree at **44**. Choose **Take logs**, then **Plant**. Mine one moss at **45** for bait. Leave the new trunk room to grow.
+3. **Return under the canopy.** When the tree matures, look for **Shaded bank**. Choose **Market → Services → Cast line**, close Market and stand still. Watch the fish beside your float. Reel when it turns amber to trade one moss for one Lumen. A missed bite leaves your bait in the pack.
+
+[Read about Ivy’s medicine garden and the hunter’s mask](release/v0.0.116.md)
+
+</details>
 
 <details>
 <summary><strong>541  ·  Wayside  /  Grow a garden or call the Choir</strong></summary>
@@ -91,6 +104,18 @@ Back at Moonfir, light **213, 2** and tend the fir beside it. Jump again in the 
 <img src="docs/brand/divider.svg" width="100%" alt="">
 
 ## Gallery
+
+### Bower · the river and the Choir
+
+<p align="center">
+  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.116/android15-cast.png"><img src="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.116/android15-cast.png" width="23%" alt="Fishing line cast from the bank"></a>
+  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.116/android15-float.png"><img src="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.116/android15-float.png" width="23%" alt="A bite on the Lantern Supper route"></a>
+  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.116/android15-freehold-actions.png"><img src="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.116/android15-freehold-actions.png" width="49%" alt="Quick actions at the Hollow Choir with prices for the hunt and the Chime"></a>
+</p>
+
+The Android 15 emulator followed the ordinary Lantern Supper fishing route and opened Quick actions at the Hollow Choir. The mask shows where to call the boss. You owe two stone when you claim the prize. The Chime costs three.
+
+[Understory](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.116/android15-understory.mp4) · [The archer’s run](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.116/android15-windrunner.mp4) · [Signed Android 14 reopening](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.116/v116-reopened.png) · [Full gallery and notes](release/v0.0.116.md)
 
 ### Wayside · a light beneath the ledge
 
@@ -357,11 +382,24 @@ The [Chimera Foundry](https://github.com/ShamelesAbyss/Chimera-Foundry) supplies
 
 ## Release qualification
 
+Bower passed [37 PR checks](https://github.com/ShamelesAbyss/Vesperwake/pull/274/checks), including [19 instrumented Android 15 and 17 jobs](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52498806212). Three earlier [Vulkan checks](https://github.com/ShamelesAbyss/Vesperwake/commit/0bf5dfc2acc65fb51152c7b670cb3903d36b1c0c) covered unchanged code. The [signed Android 14 upgrade](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52505209037) installed Wayside, updated it in place and reopened Lark’s expedition. Wren’s Permanent Death world stayed separate.
+
+Mica’s movement checks covered compact and unfolded emulator displays. The physical Pixel 10 Pro Fold’s performance, battery use and thermals remain unmeasured.
+
+[Source at release](https://github.com/ShamelesAbyss/Vesperwake/commit/d7b593a7bd71f77bb2e69bd37952abdf372bb32a) · [Production signing](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52503443190) · [Qualification record](release/v0.0.116.md) · [Development ledger](docs/apotheosis.md) · [Magnum Opus journal](docs/MAGNUM_OPUS.md)
+
+<details>
+<summary><strong>Wayside · v0.0.115 qualification</strong></summary>
+
 Wayside passed [37 PR checks](https://github.com/ShamelesAbyss/Vesperwake/pull/272/checks), including [19 instrumented Android 15 and 17 jobs](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52484351548). Three Vulkan checks covered unchanged code on the [main build](https://github.com/ShamelesAbyss/Vesperwake/commit/0bf5dfc2acc65fb51152c7b670cb3903d36b1c0c). The [signed Android 14 upgrade](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52490292043) used the ARM64 native bridge on an emulator. Lark kept the same position, inventory and discovery count. Wren’s separate Permanent Death save reopened before the return to Lark.
 
 Mica’s touchscreen checks covered compact and unfolded emulator displays, including a compact run with Android animators disabled. Physical Pixel 10 Pro Fold performance, battery use and thermals remain unmeasured.
 
 [Source at release](https://github.com/ShamelesAbyss/Vesperwake/commit/d760c9440a169d3f06a2eb9311c6eb6fa31c27d4) · [Production signing](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52489129867) · [Qualification record](release/v0.0.115.md) · [Development ledger](docs/apotheosis.md) · [Magnum Opus journal](docs/MAGNUM_OPUS.md)
+
+[Wayside APK](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.115/Vesperwake-v0.0.115-android.apk) · [Wayside checksums](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.115/SHA256SUMS.txt)
+
+</details>
 
 <details>
 <summary><strong>Wingover · v0.0.93 qualification</strong></summary>
@@ -376,13 +414,14 @@ Wingover passed [40 checks](https://github.com/ShamelesAbyss/Vesperwake/pull/268
 
 ## Release record
 
-[**v0.0.115 · Wayside**](release/v0.0.115.md) brings 22 chapters together, from Zenith to Wayside. [All public builds](https://github.com/ShamelesAbyss/Vesperwake/releases) · [Development journal](docs/MAGNUM_OPUS.md)
+[**v0.0.116 · Bower**](release/v0.0.116.md) includes Ivy’s medicine garden, Sprig and Minnow. [All public builds](https://github.com/ShamelesAbyss/Vesperwake/releases) · [Development journal](docs/MAGNUM_OPUS.md)
 
 <details>
-<summary><strong>From Lantern at the Threshold to Wingover</strong></summary>
+<summary><strong>From Lantern at the Threshold to Wayside</strong></summary>
 
 | Version | Milestone |
 | --- | --- |
+| [**0.0.115 · Wayside**](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.115) | Grow a garden between lamps, catch fish for a living or call the Choir before the Chime. Includes Zenith through Wayside. |
 | [**0.0.93 · Wingover**](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.93) | Call the Crown stag, light the stained rose and catch an airborne hunter with the Hook. Includes Bridle through Wingover. |
 | [**0.0.84 · Velvetdeep**](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.84) | Follow a moth to a living shelter, dive beneath the river and turn a patrol shot aside. Includes Plumbline through Velvetdeep. |
 | [**0.0.72 · Heelstrike**](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.72) | Break two attacks with a Maul, carry a light below the whale and turn a spell back on the Regent. Includes Crosscut through Heelstrike. |
