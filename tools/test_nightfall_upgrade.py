@@ -5,7 +5,7 @@ from unittest.mock import Mock, call, patch
 from nightfall_upgrade import installed_version, hud_style, require_hand, inspect_hearth, inspect_house_plan, mine_behind, read_field, survey_summary
 from smoke_official_apk import read_stock, select_setting, close_keyboard, enter_hero_name, verified_discovery_row
 
-from verify_nightfall_upgrade import compare, CONVERGENCE, OVERDRIVE, WAYFARER, RAINLINE, HEARTSTRIKE, AURELIA, PARALLAX, SPELLFLIGHT, AFTERCURRENT, RAINFORGE, MOONREACH, SKYSTEP, COUNTERLIGHT, WAYFIRE, KILNFALL, STARWEAVE, DRYSTONE, SEEDKIN, PATHLIGHT, RAINWARD, COUNTERMARK, WATERSIGN, STARDRIFT, TWINROOT, GLASSWAKE, HEARTH, KINROOT, HORIZON, WAYKEEPER, BEDROCK, CROSSROADS, VELLUM, RELIQUARY, NIGHTJAR, SWOOP, KILNWING, BRINEGLASS, ARCFALL, WHALEFALL, LACEWING, HEELSTRIKE, VELVETDEEP, WINGOVER, WAYSIDE, BOWER, SORREL, SQUALL, upgrade_target, PKG, OWNER_CERT, NATIVE_RELEASE_MEMBER
+from verify_nightfall_upgrade import compare, CONVERGENCE, OVERDRIVE, WAYFARER, RAINLINE, HEARTSTRIKE, AURELIA, PARALLAX, SPELLFLIGHT, AFTERCURRENT, RAINFORGE, MOONREACH, SKYSTEP, COUNTERLIGHT, WAYFIRE, KILNFALL, STARWEAVE, DRYSTONE, SEEDKIN, PATHLIGHT, RAINWARD, COUNTERMARK, WATERSIGN, STARDRIFT, TWINROOT, GLASSWAKE, HEARTH, KINROOT, HORIZON, WAYKEEPER, BEDROCK, CROSSROADS, VELLUM, RELIQUARY, NIGHTJAR, SWOOP, KILNWING, BRINEGLASS, ARCFALL, WHALEFALL, LACEWING, HEELSTRIKE, VELVETDEEP, WINGOVER, WAYSIDE, BOWER, SORREL, SQUALL, HEDGEROW, HOMEWARD, upgrade_target, PKG, OWNER_CERT, NATIVE_RELEASE_MEMBER
 
 
 class ViewportTests(unittest.TestCase):
@@ -392,19 +392,19 @@ class UpgradeGateTests(unittest.TestCase):
             self.assertEqual(checkpoint.call_args_list, [call(stage, profile=saved) for stage in
                                                         ("v117-hud", "v118-hud", "v118-hud-return")])
 
-    def test_windfall_accepts_only_the_signed_squall_download(self):
+    def test_hedgerow_accepts_only_the_signed_squall_download(self):
         old = dict(self.wayfarer, version_name="0.0.118", version_code=118,
                    sha256='48ed37e00b5d0d3ba4903efe5391b70e3024f98f4e337cf1d5ffa7668914e5a6')
-        current = dict(old, version_name="0.0.121", version_code=121, sha256="d"*64)
+        current = dict(old, version_name="0.0.119", version_code=119, sha256="d"*64)
         self.assertEqual(old["sha256"], SQUALL)
-        self.assertEqual(upgrade_target(SQUALL, 118), 121)
+        self.assertEqual(upgrade_target(SQUALL, 118), 119)
         pair = compare(old, current)
         self.assertTrue(pair["package_upgrade_identity_valid"])
         self.assertFalse(pair["installation_verified_by_this_check"])
         self.assertFalse(pair["save_preservation_verified_by_this_check"])
         for digest, code in ((SORREL, 118), (BOWER, 118), (WAYSIDE, 118), (WINGOVER, 118),
                              (SQUALL, 117), (SQUALL, 116), (SQUALL, 115), (SQUALL, 93),
-                             (SQUALL, 111), (SQUALL, 121), ("e"*64, 118), ("f"*64, 121)):
+                             (SQUALL, 111), (SQUALL, 119), ("e"*64, 118), ("f"*64, 119)):
             with self.subTest(digest=digest, code=code), self.assertRaises(ValueError):
                 upgrade_target(digest, code)
         for digest, code in ((WINGOVER, 93), (WAYSIDE, 115), (BOWER, 116), (SORREL, 117)):
@@ -413,12 +413,11 @@ class UpgradeGateTests(unittest.TestCase):
                 compare(historical, current)
         for change in (dict(version_name="0.0.118-qa"), dict(version_name="0.0.0118"),
                        dict(version_code=93), dict(version_code=111), dict(version_code=115),
-                       dict(version_code=116), dict(version_code=117), dict(version_code=121),
+                       dict(version_code=116), dict(version_code=117), dict(version_code=119),
                        dict(sha256=SORREL), dict(sha256=BOWER), dict(sha256=WAYSIDE), dict(sha256="a"*64)):
             with self.subTest(baseline=change), self.assertRaises(ValueError):
                 compare(dict(old, **change), current)
-        for change in (dict(version_code=118), dict(version_code=119), dict(version_code=120),
-                       dict(version_name="0.0.121-qa"), dict(version_name="0.0.0121"),
+        for change in (dict(version_code=118), dict(version_name="0.0.119-qa"), dict(version_name="0.0.0119"),
                        *(dict(sha256=h) for h in (SQUALL, SORREL, BOWER, WAYSIDE, WINGOVER, VELVETDEEP, CONVERGENCE, "wrong", "A"*64))):
             with self.subTest(candidate=change), self.assertRaises(ValueError):
                 compare(old, dict(current, **change))
@@ -430,21 +429,131 @@ class UpgradeGateTests(unittest.TestCase):
             with self.subTest(current=change), self.assertRaises(ValueError):
                 compare(old, dict(current, **change))
 
-    def test_windfall_keeps_the_squall_profile_without_reselecting(self):
+    def test_hedgerow_keeps_the_squall_profile_without_reselecting(self):
         from nightfall_upgrade import journal_button
         self.assertEqual(journal_button(118), "The open trail")
-        self.assertEqual(journal_button(121), "The open trail")
+        self.assertEqual(journal_button(119), "The open trail")
         for scope in ("Compact", "Unfolded"):
             start, saved = [name+" · "+scope+" layout" for name in ("Standard", "Expanded")]
             wait = Mock(side_effect=[{"text": title} for title in (start, saved, saved, saved)])
             tap, setting, checkpoint = Mock(), Mock(), Mock()
             profile = hud_style(wait, tap, setting, checkpoint, version=118)
+            hud_style(wait, tap, setting, checkpoint, profile, version=119, upgraded=True)
+            hud_style(wait, tap, setting, checkpoint, profile, version=119)
+            self.assertEqual(setting.call_args_list, [call("HUD style"), call("Expanded"),
+                                                       call("HUD style"), call("HUD style")])
+            self.assertEqual(checkpoint.call_args_list, [call(stage, profile=saved) for stage in
+                                                        ("v118-hud", "v119-hud", "v119-hud-return")])
+
+    def test_homeward_accepts_only_the_signed_hedgerow_download(self):
+        old = dict(self.wayfarer, version_name="0.0.119", version_code=119,
+                   sha256='a1692ac0eae59ae00e4335a7288fe857b229570f9621aa712836edb739e7c2a3')
+        current = dict(old, version_name="0.0.120", version_code=120, sha256="d"*64)
+        self.assertEqual(old["sha256"], HEDGEROW)
+        self.assertEqual(upgrade_target(HEDGEROW, 119), 120)
+        pair = compare(old, current)
+        self.assertTrue(pair["package_upgrade_identity_valid"])
+        self.assertFalse(pair["installation_verified_by_this_check"])
+        self.assertFalse(pair["save_preservation_verified_by_this_check"])
+        for digest, code in ((SQUALL, 119), (SORREL, 119), (BOWER, 119), (WAYSIDE, 119), (WINGOVER, 119),
+                             (HEDGEROW, 118), (HEDGEROW, 117), (HEDGEROW, 116), (HEDGEROW, 115), (HEDGEROW, 93),
+                             (HEDGEROW, 111), (HEDGEROW, 120), ("e"*64, 119), ("f"*64, 120)):
+            with self.subTest(digest=digest, code=code), self.assertRaises(ValueError):
+                upgrade_target(digest, code)
+        for digest, code in ((WINGOVER, 93), (WAYSIDE, 115), (BOWER, 116), (SORREL, 117), (SQUALL, 118)):
+            historical = dict(old, sha256=digest, version_code=code, version_name=f"0.0.{code}")
+            with self.subTest(baseline=code), self.assertRaises(ValueError):
+                compare(historical, current)
+        for change in (dict(version_name="0.0.119-qa"), dict(version_name="0.0.0119"),
+                       dict(version_code=93), dict(version_code=111), dict(version_code=115),
+                       dict(version_code=116), dict(version_code=117), dict(version_code=118), dict(version_code=120),
+                       dict(sha256=SQUALL), dict(sha256=SORREL), dict(sha256=BOWER), dict(sha256=WAYSIDE), dict(sha256="a"*64)):
+            with self.subTest(baseline=change), self.assertRaises(ValueError):
+                compare(dict(old, **change), current)
+        for change in (dict(version_code=119), dict(version_name="0.0.120-qa"), dict(version_name="0.0.0120"),
+                       *(dict(sha256=h) for h in (HEDGEROW, SQUALL, SORREL, BOWER, WAYSIDE, WINGOVER, VELVETDEEP, CONVERGENCE, "wrong", "A"*64))):
+            with self.subTest(candidate=change), self.assertRaises(ValueError):
+                compare(old, dict(current, **change))
+        for change in (dict(package=PKG+".qa"), dict(certificate_sha256="e"*64), dict(debuggable=True),
+                       dict(distribution="debug"), dict(native_abis=["x86_64"]), dict(native_library="other.so"),
+                       dict(native_load_alignment_min_bytes=4096), dict(requested_permissions=["android.permission.INTERNET"])):
+            with self.subTest(previous=change), self.assertRaises(ValueError):
+                compare(dict(old, **change), current)
+            with self.subTest(current=change), self.assertRaises(ValueError):
+                compare(old, dict(current, **change))
+
+    def test_homeward_keeps_the_hedgerow_profile_without_reselecting(self):
+        from nightfall_upgrade import journal_button
+        self.assertEqual(journal_button(119), "The open trail")
+        self.assertEqual(journal_button(120), "The open trail")
+        for scope in ("Compact", "Unfolded"):
+            start, saved = [name+" · "+scope+" layout" for name in ("Standard", "Expanded")]
+            wait = Mock(side_effect=[{"text": title} for title in (start, saved, saved, saved)])
+            tap, setting, checkpoint = Mock(), Mock(), Mock()
+            profile = hud_style(wait, tap, setting, checkpoint, version=119)
+            hud_style(wait, tap, setting, checkpoint, profile, version=120, upgraded=True)
+            hud_style(wait, tap, setting, checkpoint, profile, version=120)
+            self.assertEqual(setting.call_args_list, [call("HUD style"), call("Expanded"),
+                                                       call("HUD style"), call("HUD style")])
+            self.assertEqual(checkpoint.call_args_list, [call(stage, profile=saved) for stage in
+                                                        ("v119-hud", "v120-hud", "v120-hud-return")])
+
+    def test_windfall_accepts_only_the_signed_homeward_download(self):
+        old = dict(self.wayfarer, version_name="0.0.120", version_code=120,
+                   sha256="1631d41def4ee5c3115f32c35aa239db57c5e8d587620e378a44f5f032a4bdb3")
+        current = dict(old, version_name="0.0.121", version_code=121, sha256="d"*64)
+        self.assertEqual(old["sha256"], HOMEWARD)
+        self.assertEqual(upgrade_target(HOMEWARD, 120), 121)
+        pair = compare(old, current)
+        self.assertTrue(pair["package_upgrade_identity_valid"])
+        self.assertFalse(pair["installation_verified_by_this_check"])
+        self.assertFalse(pair["save_preservation_verified_by_this_check"])
+        prior = ((WINGOVER, 93), (WAYSIDE, 115), (BOWER, 116), (SORREL, 117),
+                 (SQUALL, 118), (HEDGEROW, 119))
+        for digest, code in prior:
+            for wrong in ((digest, 120), (HOMEWARD, code)):
+                with self.subTest(mispaired=wrong), self.assertRaises(ValueError):
+                    upgrade_target(*wrong)
+            historical = dict(old, sha256=digest, version_code=code, version_name=f"0.0.{code}")
+            with self.subTest(baseline=code), self.assertRaises(ValueError):
+                compare(historical, current)
+        for wrong in ((HOMEWARD, 111), (HOMEWARD, 121), ("e"*64, 120), ("f"*64, 121)):
+            with self.subTest(mispaired=wrong), self.assertRaises(ValueError):
+                upgrade_target(*wrong)
+        for change in (dict(version_name="0.0.120-qa"), dict(version_name="0.0.0120"),
+                       *(dict(version_code=v) for v in (93,111,115,116,117,118,119,121)),
+                       *(dict(sha256=h) for h in (HEDGEROW,SQUALL,SORREL,BOWER,WAYSIDE,WINGOVER,"a"*64))):
+            with self.subTest(baseline=change), self.assertRaises(ValueError):
+                compare(dict(old, **change), current)
+        for change in (dict(version_code=118), dict(version_code=119), dict(version_code=120),
+                       dict(version_name="0.0.121-qa"), dict(version_name="0.0.0121"),
+                       *(dict(sha256=h) for h in (HOMEWARD,HEDGEROW,SQUALL,SORREL,BOWER,WAYSIDE,WINGOVER,
+                                                  VELVETDEEP,CONVERGENCE,"wrong","A"*64))):
+            with self.subTest(candidate=change), self.assertRaises(ValueError):
+                compare(old, dict(current, **change))
+        for change in (dict(package=PKG+".qa"), dict(certificate_sha256="e"*64), dict(debuggable=True),
+                       dict(distribution="debug"), dict(native_abis=["x86_64"]), dict(native_library="other.so"),
+                       dict(native_load_alignment_min_bytes=4096), dict(requested_permissions=["android.permission.INTERNET"])):
+            with self.subTest(previous=change), self.assertRaises(ValueError):
+                compare(dict(old, **change), current)
+            with self.subTest(current=change), self.assertRaises(ValueError):
+                compare(old, dict(current, **change))
+
+    def test_windfall_keeps_the_homeward_profile_without_reselecting(self):
+        from nightfall_upgrade import journal_button
+        self.assertEqual(journal_button(120), "The open trail")
+        self.assertEqual(journal_button(121), "The open trail")
+        for scope in ("Compact", "Unfolded"):
+            start, saved = [name+" · "+scope+" layout" for name in ("Standard", "Expanded")]
+            wait = Mock(side_effect=[{"text": title} for title in (start, saved, saved, saved)])
+            tap, setting, checkpoint = Mock(), Mock(), Mock()
+            profile = hud_style(wait, tap, setting, checkpoint, version=120)
             hud_style(wait, tap, setting, checkpoint, profile, version=121, upgraded=True)
             hud_style(wait, tap, setting, checkpoint, profile, version=121)
             self.assertEqual(setting.call_args_list, [call("HUD style"), call("Expanded"),
                                                        call("HUD style"), call("HUD style")])
             self.assertEqual(checkpoint.call_args_list, [call(stage, profile=saved) for stage in
-                                                        ("v118-hud", "v121-hud", "v121-hud-return")])
+                                                        ("v120-hud", "v121-hud", "v121-hud-return")])
 
     def test_bower_installed_version_fields(self):
         for code in (93, 111, 115, 116, 117, 118, 119, 120, 121):
@@ -473,14 +582,17 @@ class UpgradeGateTests(unittest.TestCase):
         self.assertIn("test_production_motion.py", candidate)
         self.assertIn("test_nightfall_upgrade test_production_motion", upgrade)
         self.assertIn("tools/production_motion.py", upgrade)
-        old = "Vesperwake-v0.0.118-android.apk"
+        old = "Vesperwake-v0.0.120-android.apk"
         new = "signed/Vesperwake-v0.0.121-android.apk"
-        self.assertIn(f"{SQUALL}  {old}", upgrade)
-        self.assertIn("releases/download/v0.0.118/" + old, upgrade)
+        self.assertIn(f"{HOMEWARD}  {old}", upgrade)
+        self.assertIn("releases/download/v0.0.120/" + old, upgrade)
         self.assertNotIn("Vesperwake-v0.0.93-android.apk", upgrade + runner)
         self.assertNotIn("Vesperwake-v0.0.115-android.apk", upgrade + runner)
         self.assertNotIn("Vesperwake-v0.0.116-android.apk", upgrade + runner)
         self.assertNotIn("Vesperwake-v0.0.117-android.apk", upgrade + runner)
+        self.assertIn("timeout -k 5s 15s adb -s emulator-5554 logcat", runner)
+        self.assertNotIn("Vesperwake-v0.0.118-android.apk", upgrade + runner)
+        self.assertNotIn("Vesperwake-v0.0.119-android.apk", upgrade + runner)
         self.assertIn("timeout-minutes: 84", upgrade)
         self.assertIn(f"tools/verify_nightfall_upgrade.py {old} {new}", upgrade)
         self.assertIn("old=" + old, runner)
@@ -1129,7 +1241,7 @@ class InventoryProofTests(unittest.TestCase):
     def test_mining_must_increase_live_inventory_on_both_baselines(self, _sleep):
         world = {"bounds":"[0,0][1000,1000]"}
         dock = {"bounds":"[0,800][1000,1000]"}
-        for source, label in ((CONVERGENCE, "Vesperwake inventory hotbar"), (OVERDRIVE, "Jump"), (WAYFARER, "Jump"), (GLASSWAKE, "Jump"), (CROSSROADS, "Jump"), (VELLUM, "Jump"), (RELIQUARY, "Jump"), (NIGHTJAR, "Jump"), (SWOOP, "Jump"), (WINGOVER, "Jump"), (WAYSIDE, "Jump"), (BOWER, "Jump"), (SORREL, "Jump"), (SQUALL, "Jump")):
+        for source, label in ((CONVERGENCE, "Vesperwake inventory hotbar"), (OVERDRIVE, "Jump"), (WAYFARER, "Jump"), (GLASSWAKE, "Jump"), (CROSSROADS, "Jump"), (VELLUM, "Jump"), (RELIQUARY, "Jump"), (NIGHTJAR, "Jump"), (SWOOP, "Jump"), (WINGOVER, "Jump"), (WAYSIDE, "Jump"), (BOWER, "Jump"), (SORREL, "Jump"), (SQUALL, "Jump"), (HEDGEROW, "Jump"), (HOMEWARD, "Jump")):
             wait = Mock(side_effect=[world, dock])
             adb = Mock()
             stock = Mock(side_effect=[{"Stone":1},{"Stone":1},{"Stone":2}])
