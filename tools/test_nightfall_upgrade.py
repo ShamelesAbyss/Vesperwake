@@ -386,6 +386,7 @@ class UpgradeGateTests(unittest.TestCase):
         self.assertEqual(lines.count("  grep -Fq 'MINNOW_JNI_PASS seed=54 bank=46,6 plant=0,1 tick=421 moss=1,0 lumen=0,1 reopen=2' thumbs.log"), 1)
         self.assertEqual(lines.count("  grep -Fq 'VERDIGRIS_JNI_PASS seed=142 moss=37,16 lamp=45,14 iron=46,15 chime=0 offset=-8 yield=1,1 replay=0 cold=4' thumbs.log"), 1)
         self.assertEqual(lines.count("  grep -Fq 'SQUALL_JNI_PASS seed=142 perch=42,-1 rain=1800 boss=4 call=1 withdraw=1 chime=0 stone=1 lumen=1 cold=1' thumbs.log"), 1)
+        self.assertEqual(lines.count("  grep -Fq 'HEDGEROW_JNI_PASS seed=13 firs=56,63 foot=59,4 bear=29 ward=12 nick=8 lunge=9 hp=100 cold=2' thumbs.log"), 1)
         self.assertEqual(lines.count("  grep -Fq 'WAYSIDE_JNI_PASS seed=541 sites=84,89 lamps=2 remedies=97,98 reserve=2,1 chime=0 trophies=0' thumbs.log"), 1)
         self.assertEqual(lines.count("  grep -Fq 'FREEHOLD_TOUCH_PASS seed=541 x=85 boss=7 stone=6 drawer=1 call=1 withdraw=1 chime=0' thumbs.log"), 1)
         self.assertEqual(lines.count("  grep -Fq 'FREEHOLD_JNI_PASS seed=541 first=7,8 masks=64,128 retreat reopen' thumbs.log"), 1)

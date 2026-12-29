@@ -91,6 +91,14 @@ internal object AfflictionChecks {
         checkTiny541()
         checkSeams()
         checkPerch()
+        val trail=road(idle(1))
+        check(trail.pickLesson(899,false,true,false,false))
+        check(!trail.pickLesson(899,false,false,false,false))
+        check(!trail.pickLesson(899,false,true,true,false))
+        check(!trail.pickLesson(899,false,true,false,true))
+        check(!trail.pickLesson(900,false,true,false,false))
+        check(trail.pickLesson(24000,true,false,false,true))
+        check(!trail.pickLesson(24000,true,true,true,true))
         println("AFFLICTIONS_PASS Chime, directions, two local palettes, contested tips, eight seals, both relic gates")
     }
 

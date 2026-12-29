@@ -233,6 +233,9 @@ internal class TrailJournal private constructor(
                 "Load a Yew or Marrow bow. Parry a bolt, then find dry footing more than four tiles from the hunter, up to nine. Fire straight at it. Your arrow must reach that hunter before the mint ring fades. A clean hit shields you briefly from patrol bolts.",
                 2,listOf(Link.Defense,Link.Work(5))))
         add(Note("A naturalist’s sketchbook","When an animal appears on Trail, open Pack → Field report → Bestiary. Watch for feeding, shelter or a lunge. Opening the book records your observations. Find them again under Discoveries → Field album.",mossIcon))
+        add(Note("A path between trees",
+            "Replant both sides of a path. Once the trunks are grown, stand between them to turn back a land predator. Keep a healthy trunk within five steps on either side, its roots within two levels of the path. A cut or a blocked trunk breaks the shelter. Keep a lamp for the way out.",
+            mossIcon,listOf(Link.Work(1))))
         if(river)add(Note("Following a young grazer",
             "Make two quiet visits to a settled family. Carry a seed back to a stump on its moss bank in dry daylight. Let the herd settle after the axe. When the young one reaches the stump, check Field report and plant through Grove. A working wheel takes priority.",
             mossIcon,listOf(Link.Work(1))))

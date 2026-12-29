@@ -4,6 +4,24 @@
 use super::{Root, VesperWorld, ANCIENT, MATURE};
 
 impl VesperWorld {
+    // Two healthy trunks make a place to retreat. A trunk on the same
+    // column as the hero cannot serve both sides. Scan just the two
+    // five-column strips and stop at the first living stem on each side.
+    pub(crate) fn hedgerow(&self, (x, y): Root) -> bool {
+        let stems = &self.roots.grove.stems;
+        if stems.len() < 2 {
+            return false;
+        }
+        [(x - 5, x - 1), (x + 1, x + 5)].into_iter().all(|(lo, hi)| {
+            stems.range((lo, y - 2)..=(hi, y + 2)).any(|(&root, &tree)| {
+                root.1.abs_diff(y) <= 2
+                    && matches!(tree.stage, MATURE | ANCIENT)
+                    && tree.hp == tree.limit()
+                    && self.bare(root, tree.height())
+            })
+        })
+    }
+
     pub(crate) fn living_canopy(&self, (x, y): Root) -> i32 {
         // Only inspect nearby journal columns. Break horizontal ties by
         // the closest floor level, then west, independent of planting order.
@@ -42,6 +60,15 @@ impl VesperWorld {
             }
         }
         panic!("no nearby dry bank at {bank:?}")
+    }
+
+    pub(crate) fn hedge_test_pair(&mut self, (x, y): Root) {
+        for dx in [-3, 3] {
+            let root = (x + dx, y);
+            let tree = super::Stem::mature(13, false, 1);
+            assert!(self.bare(root, tree.height()));
+            self.roots.grove.stems.insert(root, tree);
+        }
     }
 
     pub(crate) fn nick_test_tree(&mut self, root: Root) {
@@ -95,6 +122,26 @@ mod tests {
         w.clock_ticks = shoot.due;
         w.grow_stem(root, shoot);
         assert_eq!(w.living_canopy(stall), -2);
+    }
+
+    #[test]
+    fn hedgerow_needs_two_different_sides_and_reads_live_tree_condition() {
+        let mut w = site();
+        let (x, y) = (67, -50);
+        for dx in [-6, -5, -3, 0, 5, 6] {
+            assert!(w.change_tile(x + dx, y, TILE_MOSS));
+            w.roots.grove.stems.insert((x + dx, y), Stem::mature(13, dx == 5, 1));
+        }
+        assert!(w.hedgerow((x, y)));
+        assert!(w.hedgerow((x, y + 2)));
+        assert!(!w.hedgerow((x, y + 3)));
+        assert!(!w.hedgerow((x + 6, y)));
+        assert!(w.change_tile(x + 5, y - 6, TILE_MOSS));
+        assert!(!w.hedgerow((x, y)));
+        assert!(w.change_tile(x + 5, y - 6, TILE_AIR));
+        assert!(w.hedgerow((x, y)));
+        w.nick_test_tree((x + 5, y));
+        assert!(!w.hedgerow((x, y)));
     }
 
     #[test]

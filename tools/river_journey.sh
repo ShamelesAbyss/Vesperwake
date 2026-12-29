@@ -292,6 +292,7 @@ if [[ $mode == classic ]]; then
   grep -Fq 'OVERTONES_JNI_PASS seed=142 lamp=45,14 iron=46,15 sockets=3 chime=3 offset=-8 ordinary=1,0 tuned=1,1 replay=0 cold=4 fresh=1' thumbs.log
   grep -Fq 'VERDIGRIS_JNI_PASS seed=142 moss=37,16 lamp=45,14 iron=46,15 chime=0 offset=-8 yield=1,1 replay=0 cold=4' thumbs.log
   grep -Fq 'SQUALL_JNI_PASS seed=142 perch=42,-1 rain=1800 boss=4 call=1 withdraw=1 chime=0 stone=1 lumen=1 cold=1' thumbs.log
+  grep -Fq 'HEDGEROW_JNI_PASS seed=13 firs=56,63 foot=59,4 bear=29 ward=12 nick=8 lunge=9 hp=100 cold=2' thumbs.log
   grep -Fq 'PIVOT_JNI_PASS seed=142' thumbs.log
   grep -Fq 'FOOTFALL_JNI_PASS seed=142 launch=10 turn=10 facing=held' thumbs.log
   grep -Fq 'DOWNSTEP_JNI_PASS seed=142 east=163,181 west=226 frames=2,4 support=172,190,235 jump=162,163 reverse=166 cold=165' thumbs.log

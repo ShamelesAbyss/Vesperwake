@@ -1,5 +1,10 @@
 # Changelog
 
+## In development · [Hedgerow 0.0.119](release/v0.0.119.md)
+
+- Grow shelter along a path by tending trees on both sides. Damaged or blocked trunks leave a gap for land predators.
+- Clear the opening mining hint while the pick is working. Open Trail for a reminder.
+
 ## In development · [Squall 0.0.118](release/v0.0.118.md)
 
 - Build a three-stone perch and invite the Tempest Scribe down in rain. Find the recipe in the field guide.

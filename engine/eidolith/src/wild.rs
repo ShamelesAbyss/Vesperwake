@@ -637,9 +637,9 @@ impl VesperWorld {
         }
         self.wild.visitor = Some(v);
     }
-    // A placed lamp, or carrying a real cutting, protects the approach.
-    // Never arm a visitor inside the starting reserve, over a fallen
-    // Surveyor, or before the player has chosen to craft the Chime.
+    // A placed lamp or a fresh cutting protects the approach from every
+    // predator. A hedgerow only shelters grounded travellers from land
+    // hunters. Keep the starting reserve and first-tool grace intact.
     fn range_ward(&self, px: i32, py: i32) -> bool {
         self.wild
             .remedy
@@ -674,7 +674,13 @@ impl VesperWorld {
         let creature = species(v.kind);
         let d = x.abs_diff(px).max(y.abs_diff(py));
         let predator = v.kind % 2 != 0;
-        let ward = predator && d <= 6 && self.range_ward(px, py);
+        let ward = predator
+            && d <= 6
+            && (self.range_ward(px, py)
+                || (focused
+                    && mode == Travel::Foot
+                    && self.hedgerow((px, py + 1))
+                    && self.is_grounded()));
         let engage = focused
             && predator
             && !ward
@@ -1391,6 +1397,52 @@ mod grove_visitors {
         assert_eq!(charge(blocked, 100), 95);
         assert_eq!(charge(w.clone(), 100), 97);
         assert_eq!(charge(w, 2), 1);
+    }
+
+    #[test]
+    fn hedgerow_turns_a_watching_predator_but_a_damaged_trunk_reopens_the_lane() {
+        let mut w = start(40101, Size::Tiny, 2);
+        let kind = 19;
+        assert!(travel(kind) == Travel::Foot);
+        let x = (65..320)
+            .find(|&x| {
+                let y = w.surface(x);
+                (-3..=3).all(|d| {
+                    w.visitor_cell(kind, x + d, y - 1)
+                        && (1..=4).all(|i| w.tile(x + d, y - i) == 0)
+                })
+            })
+            .unwrap();
+        let y = w.surface(x);
+        w.x = x as f64 + 0.5;
+        w.y = y as f64 - 0.721;
+        w.roots.active = true;
+        w.wild.tools = 1;
+        let v = Visitor {
+            kind,
+            root: (x + 2, y),
+            variant: -1,
+            climb: None,
+            grazing: Default::default(),
+            actor: Animal {
+                x: center(x + 2),
+                y: center(y - 1),
+                awake: true,
+                facing: -1,
+                ..Animal::default()
+            },
+        };
+        w.range_tick(v);
+        let aimed = w.wild.visitor.unwrap();
+        assert_eq!(aimed.actor.intent, WATCH);
+        w.hedge_test_pair((x, y));
+        assert!(!w.range_ward(x, y - 1));
+        w.range_tick(aimed);
+        assert_eq!(w.wild.visitor.unwrap().actor.intent, WARD);
+        assert_eq!(w.roots.hearth.hp, 100);
+        w.nick_test_tree((x - 3, y));
+        w.range_tick(aimed);
+        assert_eq!(w.wild.visitor.unwrap().actor.intent, WATCH);
     }
 
     #[test]

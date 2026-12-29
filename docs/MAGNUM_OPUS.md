@@ -1,5 +1,11 @@
 # Magnum Opus · field journal
 
+## Hedgerow · a path between trees
+
+In Tiny 13, Fatebound, head west from 90 past the starting reserve. The encounter test earns the axe and spends three mined stone on the optional early Chime to leave the starting grace period. Replant the Moon firs at 63 and 56, wait on the level crossing at 59 until both reach maturity, save and reopen. Visit the eastern fir, then the western one and return to 59. Compare with the same walk after a single blow to the eastern trunk. The healthy pair turns back the briar bear. A damaged pair allows its warning stance and lunge. The trees use ordinary growth, health and terrain checks. Bosses, airborne hunters and aquatic encounters keep their own rules.
+
+Two cold starts from the same earned save passed on the desktop JNI bridge. The earlier library reproduced the warning in both cases. Check for two full-health trees, no planted lamp, the bear’s posture, the first warning and the strike 28 ticks after the return. Also check that the introductory pick hint clears on use. Keep the manual Trail hint, ore receipts, obstruction feedback and warnings. Device verification is pending.
+
 ## Squall · feathers in the rain
 
 On Tiny 142, Fatebound, trade for Lumen and climb out of the worked pit at 42 with stone. Cap the post at 42, −1. Extend the top one tile in each direction, keeping the two spaces below each end free and six rows open overhead. With one stone and one Lumen left, stand in the middle. Compare the dry perch with the first rain at tick 1800. The two quills at the ends of a low perch mark the new call. See the field guide for shortcuts to Build and Hunts.

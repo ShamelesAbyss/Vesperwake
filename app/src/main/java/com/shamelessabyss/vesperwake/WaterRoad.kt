@@ -154,6 +154,12 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
     fun quietField(manual:Boolean)=!duel && roots?.dead==false &&
         !(roots.page==0 && (actionable || manual || fieldNotice && !passingGarden))
 
+    // A target can outlive the touch that selected it. Never let the
+    // generic mining tutorial cover a working pick or a parked cursor.
+    // Only the fallback line uses this. Receipts and warnings take priority.
+    fun pickLesson(tick:Long,manual:Boolean,aiming:Boolean,using:Boolean,upgraded:Boolean)=
+        !expedition || (!using && (manual || (aiming && !upgraded && tick in 0L until 900L)))
+
     fun fieldStatus(quiet:Boolean):String? =
         if(quiet && passingGarden)roots?.lineHint else status()
 
