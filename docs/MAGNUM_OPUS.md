@@ -1,5 +1,19 @@
 # Magnum Opus · field journal
 
+## 29 December 2026 · Wayside
+
+[Wayside](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.115) shipped from [the verified merge](https://github.com/ShamelesAbyss/Vesperwake/commit/d760c9440a169d3f06a2eb9311c6eb6fa31c27d4). The [signed Android 14 test](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52490292043) installed Wingover and updated it directly to v0.0.115. The 37 upgrade captures include [Lark’s cold return](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.115/v115-reopened.png) and [Wren’s separate Permanent Death save](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.115/v115-oath-reopened.png).
+
+In a third expedition Mica crossed level ground with Android animators disabled, then repeated the route with them enabled. The compact emulator recorded 28 pose changes across 275 moving submissions with animators off and 59 across 283 with them on. The unfolded emulator recorded 94 across 326. These counters describe renderer submissions. We reviewed 87 separately sampled touchscreen frames alongside the readings. Physical Fold testing remains open.
+
+The local build passed core checks, debug unit tests, instrumentation compilation, release lint and assembly. Across [19 River jobs](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52484351548), the instrumented build passed 82 gameplay checks plus Lastwick. On Tiny 541 the Android 15 test opened [Hunt site](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.115/android15-freehold-actions.png), called the Hollow Choir and withdrew with six stone. Separate native checks confirmed both garden recipes and the fresh fish trade. The gallery includes 26 instrumented emulator stills, two silent films and seven desktop studies.
+
+All 78 public asset digests matched the staged manifest. We downloaded 20 files anonymously and checked each against the staged copy. The ARM64 APK matched the signed build with SHA-256 **3a217b394cbb46107b8a7ac97dd566a4fb24962078e1c19ed8930746467cc73b**.
+
+### Development archive
+
+The entries below record what was known on each branch at the time.
+
 ## Production continuity · Wingover to Wayside
 
 The signed Waymark [upgrade](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52477736386) reached the 37 screenshots, then could not capture two distinct images entirely inside the first reduced-motion swipe. Waymark stayed private. Wayside targets the published Wingover APK directly. The new rehearsal checks six swipes on Wingover. Lossless encoding happens after each gesture on the host. The signed candidate must independently show travel, the visible Vulkan report and motion with Android animators off and on. Never infer a physical Fold result from the emulator.
