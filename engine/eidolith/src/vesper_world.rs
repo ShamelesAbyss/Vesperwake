@@ -1022,6 +1022,9 @@ impl VesperWorld {
         // Read the same wet bank as the HUD, before jump can release a
         // crouch or a line. Only an unoccupied launch can own this edge.
         let spring = edge && wading && self.lamp_count > 0 && self.wellrise_ready();
+        // A paired lamp vault is a grounded jump, not a second lift clock.
+        // Read the starting position before stance and rope cancellation.
+        let belfry = edge && !wading && self.lamp_count >= 2 && self.belfry_ready();
         let dive = self.gliding && !self.wild.action.down_held;
         let descending = self.lower_stance(jump);
         let axis = if self.wild.action.crouched { axis * 0.32 } else { axis };
@@ -1063,6 +1066,8 @@ impl VesperWorld {
                 -0.37
             } else if !wading && !winding_before && dodge.is_none() && self.take_bellvault() {
                 -0.40
+            } else if belfry && !winding_before && dodge.is_none() && self.belfry_ready() {
+                -0.42
             } else {
                 -0.30
             };
@@ -1280,12 +1285,12 @@ impl VesperWorld {
         self.mining_x = x;
         self.mining_y = y;
         self.mining_tile = t;
-        // Credit only the strokes made under the working pithead. Neither
+        // Credit only strokes made under a hoist or by a lit seam. Neither
         // completing it late nor moving inside discounts earlier work.
         let assisted = session_id == self.world_session_id
             && event_id > self.last_edit_event_id
             && !self.qa_force_reject_edits
-            && self.pithead_assists(x, y, mat);
+            && (self.pithead_assists(x, y, mat) || self.understory_assists(x, y, mat));
         self.mining_assisted = assisted;
         self.mining_progress += 1 + i32::from(assisted);
         if self.mining_progress < need {

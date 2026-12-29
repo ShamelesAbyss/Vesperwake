@@ -9,6 +9,11 @@ internal object BellvaultChecks {
         val b=LumenQuadBatch(Bellvault.LIMIT+1)
         val short=LumenQuadBatch(Bellvault.LIMIT)
         for(d in intArrayOf(-1,1)) {
+            for(edge in (1401..1409)+(1501..1506)) {
+                v[25]=d*edge
+                check(!Bellvault.reserved(v))
+                check(Bellvault.active(hand(13,d*edge))==0)
+            }
             val beats=mutableSetOf<Int>()
             for(time in 20 downTo 1) {
                 val mark=d*(1100+time)

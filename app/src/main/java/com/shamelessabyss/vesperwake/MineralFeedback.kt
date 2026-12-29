@@ -89,7 +89,11 @@ internal data class SeamGuide(val tool:MineralTool,val x:Int,val y:Int,val ready
 /** A confirmed event survives lifting the finger, never a control or mode change. */
 internal class SeamNote(val visual:String,val spoken:String,val result:MineResult,
                         val x:Int,val y:Int,private val tick:Long,private val generation:Long,private val mode:Long,
-                        val ore:MinedOre?=null,val guide:SeamGuide?=null) {
+                        val ore:MinedOre?=null,val guide:SeamGuide?=null,
+                        val amount:Int=1) {
+    fun pairedAge(now:Long,controls:Long,revision:Long):Int =
+        if(amount==2 && result==MineResult.MINED && (ore==MinedOre.FLINT || ore==MinedOre.IRON) &&
+            current(now,controls,revision) && now-tick<30)(now-tick).toInt() else -1
     fun current(now:Long,controls:Long,revision:Long)=generation==controls && mode==revision &&
         now>=tick && now-tick in 0L until 96L
     fun reuse(tx:Int,ty:Int,reason:MineResult,now:Long,controls:Long,revision:Long)=
@@ -143,7 +147,7 @@ internal class MineralFeedback(private val read:(IntArray)->Boolean) {
                             stock.stone==stone && stock.copper==prior.copper && stock.iron==prior.iron)
                             SeamNote("Siltbell · Flint +2",
                                 "The first wash carried two flint. You have ${stock.flint}.",
-                                result,x,y,time,generation,mode,MinedOre.FLINT)
+                                result,x,y,time,generation,mode,MinedOre.FLINT,amount=2)
                         else null
                     }
                     else -> reward(before,stock,stone,x,y,time,generation,mode,world.count(Tile.MOSS)==moss+1,
@@ -162,6 +166,12 @@ internal class MineralFeedback(private val read:(IntArray)->Boolean) {
         val f=stock.flint-old.flint
         val c=stock.copper-old.copper
         val i=stock.iron-old.iron
+        // The first ringing seam spends one stone host for two iron.
+        // Read both native stocks rather than trusting an earlier lamp preview.
+        if(i==2 && stock.tier==2 && f==0 && c==0 && !reef && !whale)
+            return SeamNote("Iron +2 · Stone +1 / ${stock.iron} iron held",
+                "The ringing seam yielded two iron and one stone. Carrying ${stock.iron} iron.",
+                MineResult.MINED,x,y,time,generation,mode,MinedOre.IRON,amount=2)
         if(f<0 || c<0 || i<0 || f+c+i!=1)return null
         val ore=when { f==1 -> MinedOre.FLINT; c==1 -> MinedOre.COPPER; else -> MinedOre.IRON }
         val name=ore.title

@@ -1,5 +1,53 @@
 # Magnum Opus · field journal
 
+## 28 December · Crossing the opening
+
+The [Reprise candidate](../release/v0.0.100.md) combines seven chapters on the Wingover source. A review caught the Wire sharing a signal with the Maul. A new range for the rising edge keeps auto-hop independent. The landing stroke now checks the support immediately before the cut and yields as soon as the Hero starts to fall.
+
+On the desktop the nine-column survey kept the lantern bed in place during both crossings. The ninth-slot Android journey will require a walk, an exact touch preview, a spent lamp, three distinct images and a native read of the saved cut. Its hosted result is still open.
+
+## 28 December · Return on the third beat
+
+[Reprise](../release/v0.0.100.md) offers a new choice after Crosscut. A level finishing blow earns a quick turn toward the second hunter. Rust checks the target, the time since the crossed hit and the result of the third attack. Three existing fitted knife poses carry the [gold finish](horizon/reprise.png). The effect takes at most 32 optional quads.
+
+Both sides passed through the native desktop route. A normal critical that happened to leave four health did not grant the opening. Early commands were rejected and the next real swing was available after three ticks. The Kit now carries eighteen lessons.
+
+## 28 December · A garden on the far ledge
+
+[Understory](../release/v0.0.99.md) turns a dry stone overhang under a mined shaft into a [lantern bed](horizon/understory.png). Placing Lumen draws a strand to the one stone the roots can soften. The held pick accounts for each stroke through the existing Rust work record. A hoist cannot stack with the garden.
+
+The Tiny 142 replay walked and jumped on both sides. The caps stayed planted across the crossing, and six new cold reopens passed. An unlit seam and the opposite side both took fifteen ticks. The lit seam took eight. Four colors and forms, three heights and both directions fit inside the two clear columns.
+
+## 28 December · The weight of the handle
+
+[Sounding](../release/v0.0.98.md) brings six low strokes to the same shaft as Zenith and Belfry. On the [fourth and fifth drawings](horizon/sounding.png), the off heel comes up and the pick turns on the glove. Reusing the upper arc upside down keeps both picks within one texture. A new direction interrupts the old stroke immediately.
+
+The native desktop route opens First Light Below at (42, 17), then descends one more step on each side in separate saves. Three cold reopens passed. Eight comparison sheets retained 28,998,144 original bytes, with the equipment test peaking at 63 of 64 quads.
+
+## 28 December · A second note
+
+[Knell](../release/v0.0.97.md) follows two real mining receipts. The old journal expected one mineral and a stone host. Twin flint comes out of earth, and the two-lamp iron seam pays two. Both now carry the measured amount, with a [short paired flight](horizon/knell.png) at the cut. No change to the award or save.
+
+Paid desktop JNI routes passed at (220, 52) on Tiny 142 and (−131, 1) on Tiny 38. The journal and inventory agreed after cold reopen. Both replacement attempts produced no bonus. Three hundred host draw cases covered age, reserve and bounds.
+
+## 28 December · A spark along the edge
+
+[Crowncut](../release/v0.0.96.md) uses the Wire sword earned from timber and Whalefall copper. A rising cut through a live bolt banks up to one spell in the existing focus pool. The six [blade poses and two return frames](horizon/crowncut.png) use the accepted attack and parry direction. No input delay, second hit or extra recovery timer.
+
+In separate desktop JNI runs, aim (±85, −52) turned the west bolt at 58 and the east at 50. At (±80, −60) the bolt got through. The comparison spent the same three spells first. Level, rising and missed swings left one, two and one further casts. The seventeen lessons fit eight tested sheets and the gear pass peaked at 63 of 64 quads.
+
+## 28 December · Two lights below ground
+
+[Belfry](../release/v0.0.95.md) turns the exit problem at the bottom of Echohover into a building choice. The player lights both sides before opening the plug. Two bats mark the jump, which needs a clear shaft, a natural crossing, a dry floor and two paid lamps. A single jump carries both [left and right returns](horizon/belfry.png). The same collision sweep stops the Hero at an obstruction.
+
+Tiny 142 passed both orders over desktop JNI. One lamp or a blocked bore restored ordinary speed. A cold midair save did not rearm the leap. Three Rust gameplay tests and 1,920 desktop motion and geometry cases passed. Android capture remains separate.
+
+## 28 December · The roof seam
+
+[Zenith](../release/v0.0.94.md) gives standing roof cuts a six-pose cycle with both [pick fittings](horizon/zenith.png). The tool changes direction around the glove. A stroke through the center keeps the last facing, and a confirmed cut goes directly to impact. We lifted the lamp over the stowed kit after checking the mirrored grip. No input queue or change to the tick that actually removes a block.
+
+All eight earlier costume sheets matched across the first 416 rows. Fitted art peaked at 63 of 64 quads in the host test. The 468-pixel sheet passed native water, software Vulkan material and skyline checks. The new cuts never read as flowers. Next verify the ceiling stroke in ordinary Android play.
+
 ## 29 December · The rose and the rider
 
 [Wingover](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.93) shipped from [the verified merge](https://github.com/ShamelesAbyss/Vesperwake/commit/b29ead32c13c1595edd878cfeda663d5e650d181). In the eighth Bells world the Hero stood just past the gold point, with the rose lit overhead and seven earlier saves intact. In [the return to Cloudpine](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.93/android15-bridle.png), a tap called the Crown stag beside the trading post. On Tiny 21 the movement trace caught lift and then ordinary glide. The screenshots show moments on the crossing. The [desktop study](horizon/kestrel.png) isolates the four rising poses.

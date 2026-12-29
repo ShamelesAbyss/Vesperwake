@@ -198,6 +198,17 @@ internal class TrailJournal private constructor(
         road.choir?.let { hall ->
             add(Note("Chorusglass   ·   The answering vein",hall.hint,stoneIcon))
         }
+        road.understory?.let { bed ->
+            val lamp="${bed.x+2*bed.dir}, ${bed.floor-1}"
+            val edge="${bed.x+bed.dir}, ${bed.floor}"
+            val here="${bed.x}, ${bed.floor}"
+            val hint=if(bed.lit) "Stand under the shaft at $here. Cut the gold seam at $edge for twice the work per strike. Take your lamp back afterward."
+                else "The pale caps lean toward an empty shelf. Place Lumen at $lamp and watch the roots reach for the stone at $edge."
+            add(Note("Understory   ·   The lantern bed",hint,mossIcon))
+        }
+        road.belfry?.let { chamber ->
+            add(Note("Belfry   ·   A way out",chamber.hint,stoneIcon))
+        }
         road.echo?.let { bat ->
             add(Note("Echohover   ·   The singing stone",bat.hint,stoneIcon))
         }

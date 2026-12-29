@@ -1,5 +1,40 @@
 # Changelog
 
+## In development · [Reprise 0.0.100](release/v0.0.100.md)
+
+- Finish a Crosscut with a level Twin Knives strike to recover in three ticks. Find Reprise on the second page of the knife lesson.
+- Show a gold line between the blades on a successful finish. Preserve normal timing on a late or diagonal strike.
+
+## In development · [Understory 0.0.99](release/v0.0.99.md)
+
+- Grow a lantern bed below a narrow stone opening. Use the journal and the color of the gills to find and light the ledge.
+- Follow the gold roots to soften an adjacent block, then recover the lamp for the next descent.
+
+## In development · [Sounding 0.0.98](release/v0.0.98.md)
+
+- Give steep and underfoot cuts a planted six-frame motion with both pick tiers and a steady facing down the center.
+- Verify both quarry steps after reopening. Correct the offline water report check to expect the current AION revision.
+
+## In development · [Knell 0.0.97](release/v0.0.97.md)
+
+- Count both pieces from Chorusglass and Siltbell in field notices, including earth from a river wash.
+- Show paired mineral fragments at the break when motion and render space allow.
+
+## In development · [Crowncut 0.0.96](release/v0.0.96.md)
+
+- Catch a bolt with a rising Wire sword stroke to recover up to 40 focus. The second Wire page in the Kit shows the angle and timing.
+- Six high-cut poses and two return poses keep the weapon, armor and lamp fitted. A successful catch flashes gold and frees the next strike.
+
+## In development · [Belfry 0.0.95](release/v0.0.95.md)
+
+- A pair of paid Lumen lamps can make the return from a narrow Echohover crossing possible without a grapple. Pearl bats point out the takeoff and the two ledges.
+- Tested both exits, changes to the chamber and opening an airborne save. No additional save data.
+
+## In development · [Zenith 0.0.94](release/v0.0.94.md)
+
+- Aim overhead while mining to raise the iron or Mossbound pick through six new poses. Straight-up cuts remember the last facing. The belt lamp remains visible over stowed gear.
+- Kept the original timing and geometry of the dig, extended the costume sheet and tested the new row against reflected-light sampling.
+
 ## [Wingover 0.0.93](release/v0.0.93.md)
 
 [One signed update](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.93) brings Bridle through Wingover to Velvetdeep worlds. Android 14 testing covered a direct update from v0.0.84, mining after the update, a cold reopen and a separate Permanent Death save. Existing worlds need no intermediate install.

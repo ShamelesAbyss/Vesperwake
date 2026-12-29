@@ -9,12 +9,13 @@ import java.util.concurrent.TimeUnit
 import java.io.File
 
 /** Open only the next unused slot on a disposable River guest. */
-internal class AfterBells(private val test:Instrumentation,private val bow:Boolean,private val whale:Boolean=false,private val pan:Boolean=false,private val wing:Boolean=false,private val undertow:Boolean=false,private val choir:Boolean=false) {
+internal class AfterBells(private val test:Instrumentation,private val bow:Boolean,private val whale:Boolean=false,private val pan:Boolean=false,private val wing:Boolean=false,private val undertow:Boolean=false,private val choir:Boolean=false,private val garden:Boolean=false) {
     private val context=test.targetContext
     private val directory=SlotDirectory(context.filesDir.toPath())
     private val previous=linkedMapOf<WorldSlot,ByteArray>()
     private val prefs=expeditionPreferences(context)
     private val slot=when {
+        garden -> WorldSlot.numbered(9)
         choir -> WorldSlot.numbered(8)
         undertow -> WorldSlot.numbered(7)
         wing -> WorldSlot.SIX
@@ -37,6 +38,7 @@ internal class AfterBells(private val test:Instrumentation,private val bow:Boole
         val branch=File(context.filesDir,"river-lacewing.bin")
         val pool=File(context.noBackupFilesDir,"river-undertow.bin")
         val native=when {
+            garden -> EchohoverJourney.understory(test) { earned=it }
             choir -> ChorusglassJourney.verify(test,readyHall={earned=it})
             undertow -> {
                 check(pool.isFile && pool.length()>0)

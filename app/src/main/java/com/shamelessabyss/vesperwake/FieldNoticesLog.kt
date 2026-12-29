@@ -129,14 +129,17 @@ internal class FieldNoticesLog {
         if(seam==null)return
         val guide=seam.guide
         when(seam.result) {
-            MineResult.MINED -> if(stone>last.stone) {
+            // Siltbell is an earth seal, so the wash has no stone delta.
+            MineResult.MINED -> if(stone>last.stone ||
+                (seam.ore==MinedOre.FLINT && seam.amount==2 && earth>last.earth)) {
                 val item=when(seam.ore) {
                     MinedOre.FLINT -> FieldItem.FLINT
                     MinedOre.COPPER -> FieldItem.COPPER
                     MinedOre.IRON -> FieldItem.IRON
                     null -> return
                 }
-                add(item,1,now)
+                if(seam.amount !in 1..2 || (seam.amount==2 && item==FieldItem.COPPER))return
+                add(item,seam.amount.toLong(),now)
                 if(guide?.ready==true)add(FieldItem.RECIPE,0,now,guide)
             }
             MineResult.INSUFFICIENT_TOOL ->

@@ -46,7 +46,9 @@ internal object SilkcutJourney {
             val live = LeviathanScene.decode(words, rt.readLeviathanFrame(words), wild)
             val base = TrailPose.choose(kit, meta[2] and 1L != 0L, false, false, meta[0], true, live, wild)
             val selected = Silkcut.stance(base, kit, live, true)
-            val slot = when (kotlin.math.abs(expected)) {
+            val edge = kotlin.math.abs(expected)
+            if (edge >= 1400) check(!Bellvault.reserved(action))
+            val slot = when (edge) {
                 0 -> base
                 109 -> TrailPose.SILK_0
                 108, 107 -> TrailPose.SILK_1
@@ -56,11 +58,19 @@ internal object SilkcutJourney {
                 101 -> TrailPose.SILK_5
                 in 204..206 -> TrailPose.SILK_6
                 in 201..203 -> TrailPose.SILK_7
+                1409 -> TrailPose.CROWN_0
+                1408, 1407 -> TrailPose.CROWN_1
+                1406, 1405 -> TrailPose.CROWN_2
+                1404, 1403 -> TrailPose.CROWN_3
+                1402 -> TrailPose.CROWN_4
+                1401 -> TrailPose.CROWN_5
+                in 1504..1506 -> TrailPose.CROWN_6
+                in 1501..1503 -> TrailPose.CROWN_7
                 else -> error("Unexpected Silkcut receipt $expected")
             }
-            check(selected == slot && selected.silk == (expected != 0))
+            check(selected == slot && selected.silk == (edge in 1..999) && selected.crown == (edge >= 1000))
             check(Silkcut.stance(base, kit, live, false) == base)
-            check(ring.hear(sid,kit,live,true) == (kotlin.math.abs(expected)==206))
+            check(ring.hear(sid,kit,live,true) == (edge == 206 || edge == 1506))
             check(!ring.hear(sid,kit,live,true))
             check(!muted.hear(sid,kit,live,false) && !muted.hear(sid,kit,live,true))
         }
@@ -196,7 +206,75 @@ internal object SilkcutJourney {
         trial(0) // after the bolt lands
         trial(5, oblique = true)
         trial(5, guard = true)
+
+        // Spend the full focus pool with real upward casts. Use the same
+        // incoming bolt and recharge interval for all three blade angles.
+        fun crown(side: Int, dx: Int, dy: Int, high: Boolean, returned: Boolean) {
+            open(if (side < 0) west else east)
+            gear(if (side < 0) 0 else 1)
+            val start = meta[0]
+            val impact = if (side < 0) 58 else 50
+            val target = if (side < 0) 1 else 0
+            repeat(3) {
+                check(act(263, UP) == 1)
+                step()
+            }
+            check(act(263, UP) == 0)
+            repeat(27) { step() }
+            repeat(10) { step(side.toDouble()) }
+            repeat(impact - 45) { step() }
+            val before = frame()
+            check(before.contacts == 0 && before.blocks == 0 && before.patrol(target)?.hp == 40)
+            // The three player projectiles remain live. Locate the incoming
+            // hunter shot by faction and velocity, independent of its slot.
+            val hostile = (1 shl 16) + 7
+            fun shots() = (0 until words[1]).map { 8 + 6 * it }
+            val bolt = shots().single { words[it] == hostile && words[it + 3] * side < 0 }
+            check((words[bolt + 1] / 64.0 - pose[0]) * side in .5..1.3)
+            val aim = (side * dx shl 16) or (dy and 65535)
+            val stale = field()[10]
+            check(act(258, aim) == 1 && act(258, aim, stale) == 0)
+            val offset = if (high) 1300 else 0
+            repeat(5) { age ->
+                val live = frame()
+                check(live.contacts == 1 && live.patrol(target)?.hp == 22)
+                check(live.recovery == 9 - age && live.blocks == 0 && live.riposte == 0)
+                witness(side * (offset + 109 - age))
+                step()
+            }
+            val result = frame()
+            check(meta[0] == start + impact && result.contacts == 1)
+            check(page()[7] == if (returned) 100 else 98)
+            check(result.blocks == if (returned) 1 else 0)
+            check(result.riposte == if (returned) 90 else 0)
+            check(result.recovery == if (returned) 0 else 4)
+            check(shots().count { words[it] == hostile } == if (side > 0) 1 else 0)
+            check(shots().count { words[it] == 7 && words[it + 3] * side > 384 } == result.blocks)
+            for (age in 0..6) {
+                if (age > 0) step()
+                val cue = when {
+                    returned && age < 6 -> offset + 206 - age
+                    !returned && age < 4 -> offset + 104 - age
+                    else -> 0
+                }
+                witness(side * cue)
+            }
+            // A rising return affords exactly one extra cast. Reading the
+            // return animation repeatedly cannot award another one.
+            val casts = if (high && returned) 2 else 1
+            repeat(casts) {
+                check(act(263, UP) == 1)
+                step()
+            }
+            check(act(263, UP) == 0)
+        }
+        for (side in listOf(-1, 1)) {
+            crown(side, 90, -45, high = false, returned = true)
+            crown(side, 85, -52, high = true, returned = true)
+            crown(side, 80, -60, high = true, returned = false)
+        }
         open(earned)
-        return "SILKCUT_JNI_PASS seed=142 sword=13 reflect=58 window=5 riposte=90 recovery=9 hurt=2 stale=0 cold=1"
+        return "SILKCUT_JNI_PASS seed=142 sword=13 reflect=58 window=5 riposte=90 recovery=9 hurt=2 stale=0 cold=1\n" +
+            "CROWNCUT_JNI_PASS seed=142 sword=13 sides=2 aim=85,-52 reflect=58,50 miss=80,-60 casts=1,2,1 riposte=90"
     }
 }

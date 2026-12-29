@@ -1,10 +1,11 @@
 import unittest
+from pathlib import Path
 from unittest.mock import Mock, call, patch
 
-from nightfall_upgrade import hud_style, require_hand, inspect_hearth, inspect_house_plan, mine_behind, read_field, survey_summary
+from nightfall_upgrade import installed_version, hud_style, require_hand, inspect_hearth, inspect_house_plan, mine_behind, read_field, survey_summary
 from smoke_official_apk import read_stock, select_setting, close_keyboard, enter_hero_name, verified_discovery_row
 
-from verify_nightfall_upgrade import compare, CONVERGENCE, OVERDRIVE, WAYFARER, RAINLINE, HEARTSTRIKE, AURELIA, PARALLAX, SPELLFLIGHT, AFTERCURRENT, RAINFORGE, MOONREACH, SKYSTEP, COUNTERLIGHT, WAYFIRE, KILNFALL, STARWEAVE, DRYSTONE, SEEDKIN, PATHLIGHT, RAINWARD, COUNTERMARK, WATERSIGN, STARDRIFT, TWINROOT, GLASSWAKE, HEARTH, KINROOT, HORIZON, WAYKEEPER, BEDROCK, CROSSROADS, VELLUM, RELIQUARY, NIGHTJAR, SWOOP, KILNWING, BRINEGLASS, ARCFALL, WHALEFALL, LACEWING, HEELSTRIKE, VELVETDEEP, upgrade_target, PKG, OWNER_CERT, NATIVE_RELEASE_MEMBER
+from verify_nightfall_upgrade import compare, CONVERGENCE, OVERDRIVE, WAYFARER, RAINLINE, HEARTSTRIKE, AURELIA, PARALLAX, SPELLFLIGHT, AFTERCURRENT, RAINFORGE, MOONREACH, SKYSTEP, COUNTERLIGHT, WAYFIRE, KILNFALL, STARWEAVE, DRYSTONE, SEEDKIN, PATHLIGHT, RAINWARD, COUNTERMARK, WATERSIGN, STARDRIFT, TWINROOT, GLASSWAKE, HEARTH, KINROOT, HORIZON, WAYKEEPER, BEDROCK, CROSSROADS, VELLUM, RELIQUARY, NIGHTJAR, SWOOP, KILNWING, BRINEGLASS, ARCFALL, WHALEFALL, LACEWING, HEELSTRIKE, VELVETDEEP, WINGOVER, upgrade_target, PKG, OWNER_CERT, NATIVE_RELEASE_MEMBER
 
 
 class ViewportTests(unittest.TestCase):
@@ -199,6 +200,61 @@ class UpgradeGateTests(unittest.TestCase):
                         native_library=NATIVE_RELEASE_MEMBER, native_load_alignment_min_bytes=16384)
         self.new = dict(self.old, version_code=4, version_name="0.0.4", sha256=OVERDRIVE)
         self.wayfarer = dict(self.new, version_code=5, version_name="0.0.5", sha256=WAYFARER)
+
+    def test_reprise_uses_only_the_signed_wingover_download(self):
+        old = dict(self.wayfarer, version_name="0.0.93", version_code=93,
+                   sha256="64d54e2f02a8f8f5fdcee84372b082016690b62676a5893f4153888ca396a391")
+        current = dict(old, version_name="0.0.100", version_code=100, sha256="d"*64)
+        self.assertEqual(upgrade_target(old["sha256"], 93), 100)
+        for digest, code in ((WINGOVER, 84), (WINGOVER, 100), ("e"*64, 93)):
+            with self.subTest(code=code), self.assertRaises(ValueError):
+                upgrade_target(digest, code)
+        result = compare(old, current)
+        self.assertTrue(result["package_upgrade_identity_valid"])
+        self.assertFalse(result["installation_verified_by_this_check"])
+        self.assertFalse(result["save_preservation_verified_by_this_check"])
+        for change in (dict(version_code=93), dict(version_name="0.0.100-qa"),
+                       dict(version_name="0.0.0100"), dict(sha256="invalid"),
+                       *(dict(version_name=f"0.0.{i}", version_code=i) for i in range(93, 100)),
+                       *(dict(sha256=h) for h in (WINGOVER, VELVETDEEP, HEELSTRIKE, LACEWING, WHALEFALL,
+                                                  ARCFALL, BRINEGLASS, KILNWING, SWOOP, NIGHTJAR, RELIQUARY,
+                                                  VELLUM, CROSSROADS, BEDROCK, CONVERGENCE)),
+                       dict(native_abis=["x86_64"]), dict(native_library="lib/arm64-v8a/other.so"),
+                       dict(native_load_alignment_min_bytes=4096), dict(requested_permissions=["android.permission.INTERNET"]),
+                       dict(debuggable=True), dict(distribution="debug"), dict(certificate_sha256="e"*64),
+                       dict(package=PKG+".qa")):
+            with self.subTest(candidate=change), self.assertRaises(ValueError):
+                compare(old, dict(current, **change))
+        for change in (dict(sha256="c"*64), dict(version_code=84), dict(version_name="0.0.93-qa"),
+                       dict(certificate_sha256="b"*64), dict(package=PKG+".qa"), dict(debuggable=True),
+                       dict(sha256=VELVETDEEP, version_name="0.0.84", version_code=84)):
+            with self.subTest(baseline=change), self.assertRaises(ValueError):
+                compare(dict(old, **change), current)
+
+    def test_reprise_installed_version_fields(self):
+        for code in (93, 100):
+            package = f"    versionCode={code} minSdk=26 targetSdk=35\r\n    versionName=0.0.{code}\r\n"
+            self.assertTrue(installed_version(package, code))
+            for bad in (package.replace(" minSdk", "0 minSdk"), package.replace("\r\n", "-qa\r\n"),
+                        package.replace("0.0.", "0.0.0"), package + f"versionName=0.0.{code}"):
+                self.assertFalse(installed_version(bad, code))
+
+    def test_reprise_workflow_pair(self):
+        root = Path(__file__).resolve().parents[1]
+        workflows = root / ".github/workflows"
+        candidate = (workflows / "android-official-v0100.yml").read_text(encoding="utf8")
+        upgrade = (workflows / "android-upgrade-v0100.yml").read_text(encoding="utf8")
+        runner = (root / "tools/check_production_continuity.sh").read_text(encoding="utf8")
+        self.assertIn("bash tools/sign_official_apk.sh unsigned/Vesperwake-unsigned.apk signed 0.0.100", candidate)
+        self.assertIn("name: vesperwake-owner-signed-v0.0.100", candidate)
+        self.assertIn('.path==".github/workflows/android-official-v0100.yml"', upgrade)
+        self.assertIn("-n vesperwake-owner-signed-v0.0.100", upgrade)
+        old = "Vesperwake-v0.0.93-android.apk"
+        new = "signed/Vesperwake-v0.0.100-android.apk"
+        self.assertIn(f"{WINGOVER}  {old}", upgrade)
+        self.assertIn(f"tools/verify_nightfall_upgrade.py {old} {new}", upgrade)
+        self.assertIn("old=" + old, runner)
+        self.assertIn(f'args=({new} --previous "$old")', runner)
 
     def test_wingover_uses_only_the_signed_velvetdeep_download(self):
         old = dict(self.wayfarer, version_name="0.0.84", version_code=84,
@@ -827,7 +883,7 @@ class InventoryProofTests(unittest.TestCase):
     def test_mining_must_increase_live_inventory_on_both_baselines(self, _sleep):
         world = {"bounds":"[0,0][1000,1000]"}
         dock = {"bounds":"[0,800][1000,1000]"}
-        for source, label in ((CONVERGENCE, "Vesperwake inventory hotbar"), (OVERDRIVE, "Jump"), (WAYFARER, "Jump"), (GLASSWAKE, "Jump"), (CROSSROADS, "Jump"), (VELLUM, "Jump"), (RELIQUARY, "Jump"), (NIGHTJAR, "Jump"), (SWOOP, "Jump")):
+        for source, label in ((CONVERGENCE, "Vesperwake inventory hotbar"), (OVERDRIVE, "Jump"), (WAYFARER, "Jump"), (GLASSWAKE, "Jump"), (CROSSROADS, "Jump"), (VELLUM, "Jump"), (RELIQUARY, "Jump"), (NIGHTJAR, "Jump"), (SWOOP, "Jump"), (WINGOVER, "Jump")):
             wait = Mock(side_effect=[world, dock])
             adb = Mock()
             stock = Mock(side_effect=[{"Stone":1},{"Stone":1},{"Stone":2}])

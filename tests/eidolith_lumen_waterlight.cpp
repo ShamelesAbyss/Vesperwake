@@ -148,7 +148,7 @@ static void weather() {
 
 static void flowers() {
     std::set<int> slots;
-    constexpr int heights[]={156,208,260,312,364,416};
+    constexpr int heights[]={156,208,260,312,364,416,468};
     for (int height : heights) for (int width : {396,468,900,972,1116,1332,1476,1620,1956})
     for (int row=0;row<2;++row) for(int frame=0;frame<4;++frame) {
         Quad blossom{};
@@ -181,6 +181,13 @@ static void flowers() {
         for(unsigned t=0;t<=1440;++t) {
             Quad q{};
             assert(water::backlight(q,blossom,{0,0,t%1440},width,height));
+            if (height==468) {
+                // Appending the mining row changes only the input normalization.
+                Quad old=blossom,prior{};
+                old.v0=y*(1.f/416); old.v1=(y+22)*(1.f/416);
+                assert(water::backlight(prior,old,{0,0,t%1440},width,416));
+                assert(same(prior,q));
+            }
             const int slot=source(q);
             assert(slot==24+row*2+frame/2);
             slots.insert(slot);
@@ -195,8 +202,9 @@ static void flowers() {
     assert(slots.size()==4);
     // Normalize the cut to each rejected sheet. A wrong denominator alone
     // must not be the reason an unsupported dimension fails.
-    for (int width : {324,1955,1956,1957}) for (int height : {311,313,363,364,365,415,416,417,468}) {
-        if (width==1956 && (height==364 || height==416)) continue;
+    for (int width : {324,1955,1956,1957})
+    for (int height : {311,313,363,364,365,415,416,417,467,468,469,520}) {
+        if (width==1956 && (height==364 || height==416 || height==468)) continue;
         Quad sprite{},mark{};
         sprite.flags=2;
         sprite.ta=sprite.ba=1;
@@ -206,19 +214,26 @@ static void flowers() {
         assert(!water::backlight(mark,sprite,{0,0,0},width,height));
         assert(same(mark,{}));
     }
-    // Swimming shares the Surveyor texture. No stroke should be mistaken
-    // for a flower even if the critical bit is absent from the sprite.
-    for (int i=0;i<12;++i) {
-        Quad sprite{},mark{};
-        sprite.flags=2;
-        sprite.ta=sprite.ba=1;
-        sprite.x1=32; sprite.y1=48;
-        sprite.u0=(2+i*36)/1956.f; sprite.u1=(34+i*36)/1956.f;
-        sprite.v0=366.f/416; sprite.v1=414.f/416;
-        assert(!water::backlight(mark,sprite,{0,0,0},1956,416));
-        assert(same(mark,{}));
-    }
-    std::puts("NIMBUS_PASS 8 CRB1 regions on 14 sheets, 4 accents, 1440-tick wraps and alternate sheets");
+    // Both facings of Hero and tool art must leave the reflection slot
+    // untouched even when the critical bit is absent.
+    const auto reject=[](int height,int x,int y,int w) {
+        for (bool left : {false,true}) for (unsigned flags : {2u,258u}) {
+            Quad sprite{},mark{};
+            sprite.flags=flags;
+            sprite.ta=sprite.ba=1;
+            sprite.x1=float(w); sprite.y1=48;
+            sprite.u0=(left ? x+w : x)*(1.f/1956);
+            sprite.u1=(left ? x : x+w)*(1.f/1956);
+            sprite.v0=y*(1.f/height); sprite.v1=(y+48)*(1.f/height);
+            assert(!water::backlight(mark,sprite,{0,0,0},1956,height));
+            assert(same(mark,{}));
+        }
+    };
+    for (int height : {416,468}) for (int i=0;i<54;++i)
+        reject(height,2+i*36,366,32); // Swimming through Kestrel
+    for (int i=0;i<6;++i) reject(468,2+i*36,418,32);
+    for (int i=0;i<12;++i) reject(468,222+i*52,418,48);
+    std::puts("NIMBUS_PASS 8 CRB1 regions on 15 sheets, 4 accents, 1440-tick wraps and alternate sheets");
 }
 int main() {
     pool();

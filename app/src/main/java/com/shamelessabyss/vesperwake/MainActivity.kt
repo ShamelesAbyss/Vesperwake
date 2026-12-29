@@ -23,7 +23,8 @@ data class DrawnPrisma(val tick:Long,val x:Double,val y:Double,val moss:Int,val 
     val mineMode:Boolean,val contextual:Boolean,val profile:Int=-1,val nativeSeed:Long=0,
     val wildlife:IntArray?=null,val geology:ByteArray?=null,val fieldLeft:Int=0,val fieldTop:Int=0,val fieldWidth:Int=0,val reflected:ByteArray?=null, val heroSlot:Int=-2,
     val chandelierStage:Int=-1,val solarStage:Int=-1,val weaponDrawn:Boolean=false,val fossilStage:Int=-1,val washStage:Int=-1,
-    val velvetDrawn:Boolean=false,val choirStage:Int=-1)
+    val velvetDrawn:Boolean=false,val choirStage:Int=-1,
+    val understoryStage:Int=-1,val understoryDir:Int=0)
 
 private data class TrailSurveyView(
     val pins:List<Trailmark>,val focused:Int?,val route:TrailRoute?,val bearing:TrailmarkBearing?=null, val arrival:Trailmark?=null,
@@ -3810,7 +3811,9 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         val velvet=if(cave) Velvetdeep.read(rootsScratch) else null
         val echo=if(cave) Echohover.read(rootsScratch) else null
         val choir=if(cave) Chorusglass.read(rootsScratch) else null
-        val next=WaterRoad(roadBuffer.copyOf(),sid,wild?.copyOf(),panel,sites,ember,marks,house,bird,chandelier,comb,velvet,echo,choir)
+        val belfry=if(cave) Belfry.read(rootsScratch) else null
+        val understory=if(cave) Understory.read(rootsScratch) else null
+        val next=WaterRoad(roadBuffer.copyOf(),sid,wild?.copyOf(),panel,sites,ember,marks,house,bird,chandelier,comb,velvet,echo,choir,belfry,understory)
         world?.let { g ->
             nightSounds.observe(sid,g.clockTicks,g.x,g.y,previous?.wild,next.wild,bird,previous?.nightjar)
                 ?: if(previous?.session==sid && echo!=null && echo.callsAfter(previous.echo)) {
@@ -3818,6 +3821,14 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     val dy=echo.floor-1.6-g.y
                     if(dx*dx+dy*dy<=64.0)NightSound.Voice(EidolithNativeRuntime.SOUND_ECHO,3,.26f,
                         dx.toFloat(),dy.toFloat()) else null
+                } else if(previous?.session==sid && belfry?.ready==true &&
+                    previous.belfry?.let { it.x==belfry.x && it.floor==belfry.floor && !it.ready }==true) {
+                    NightSound.Voice(EidolithNativeRuntime.SOUND_ECHO,3,.21f,0f,-1.5f)
+                } else if(previous?.session==sid && understory?.lit==true &&
+                    previous.understory?.let { !it.lit && it.x==understory.x && it.floor==understory.floor &&
+                        (understory.phase-it.phase+240)%240 in 0..12 }==true) {
+                    NightSound.Voice(EidolithNativeRuntime.SOUND_ECHO,3,.18f,
+                        (understory.x+.5+understory.dir-g.x).toFloat(),(understory.floor-1.5-g.y).toFloat())
                 } else if(previous?.session==sid && choir!=null && choir.ringsAfter(previous.choir)) {
                     val dx=choir.x+.5-g.x
                     val dy=choir.y-2.5-g.y
@@ -5221,10 +5232,11 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             else {
                 val was=g.tile(aim.x,aim.y)
                 val pan=was==Tile.EARTH && latest?.road?.chandelier?.sealAt(aim.x,aim.y)==true
+                val supported=g.isGrounded
                 val outcome=mineralFeedback.work(g,was,aim.x,aim.y,mineInputGeneration,mineModeRevision,pan)
                 if(outcome==MineResult.MINED || outcome==MineResult.WORKING)
                     lastWork=WorkStroke.pick(lastWork,nativeWorldSessionId,mineInputGeneration,mineModeRevision,
-                        g.clockTicks,g.x,aim.x,aim.y,outcome==MineResult.MINED,g.ownsMossboundPick)
+                        g.clockTicks,g.x,aim.x,aim.y,outcome==MineResult.MINED,g.ownsMossboundPick,g.y,supported)
                 mineNotice=when(outcome) {
                     MineResult.EDIT_LIMIT -> "Terrain journal full. Remove a placed block or restore a mined tile."
                     MineResult.VEIN_LIMIT -> MineralFeedback.VEIN_LIMIT_HINT
@@ -5999,6 +6011,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         var chandelierStage=-1
         var velvetDrawn=false
         var choirStage= -1
+        var understoryStage= -1
+        var understoryDir=0
         var shownCommit:BuildCommitNotice?=null
         var heroSlot=-2
         var mountedDrawn=false
@@ -6153,7 +6167,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 canAnimateField && sceneMatchesRaster && !fieldArmed && p.road?.duel==false &&
                     it.live(p.road.session,controlsGeneration,buildModeRevision,p.clockTicks) &&
                     it.matchesTarget(p.target?.x,p.target?.y,p.progress) &&
-                    it.placing==(p.guideMode!=Tile.AIR) && p.grounded && p.x==p.x0 && !p.exhausted &&
+                    it.placing==(p.guideMode!=Tile.AIR) && it.footing(p.grounded,p.clockTicks,p.x,p.y) &&
+                    p.x==p.x0 && !p.exhausted &&
                     kit!=null && !kit.dead && !kit.riding && !kit.hooked && !kit.crouched && kit.guarding==0 &&
                     (p.leviathan?.evadeDirection ?: 0)==0 && (p.leviathan?.recovery ?: 0)==0
             }
@@ -6372,6 +6387,14 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     canAnimateField && !weatherMotionReduced)
                 if(sceneMatchesRaster)p.road?.comb?.draw(vkFgBatch,mx,my,cx,cy,u,canAnimateField && !weatherMotionReduced)
                 if(sceneMatchesRaster)p.road?.echo?.draw(vkFgBatch,mx,my,cx,cy,u,canAnimateField && !weatherMotionReduced)
+                if(sceneMatchesRaster)p.road?.understory?.let { bed ->
+                    if(bed.draw(vkFgBatch,mx,my,cx,cy,u,canAnimateField && !weatherMotionReduced) &&
+                        BuildConfig.DEBUG) {
+                        understoryStage=if(bed.lit)1 else 0
+                        understoryDir=bed.dir
+                    }
+                }
+                if(sceneMatchesRaster)p.road?.belfry?.draw(vkFgBatch,mx,my,cx,cy,u,canAnimateField && !weatherMotionReduced)
                 if(sceneMatchesRaster)p.road?.choir?.let { hall ->
                     if(ChorusglassArt.draw(vkFgBatch,mx,my,cx,cy,u,hall,canAnimateField && !weatherMotionReduced)
                         && BuildConfig.DEBUG)choirStage=hall.stage
@@ -6380,7 +6403,9 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 vkFgBatch.holdForLater(LumenQuadBatch.CURSOR_RESERVE)
                 // Binding 1 keeps the same 32 × 48 character and feet anchor.
                 val kit=p.road?.scenery
-                val fieldPose=TrailPose.choose(kit,p.grounded,p.progress>0,p.x!=p.x0,p.clockTicks,canAnimateField,
+                val guarded=GuardMotion.takesHands(kit)
+                val editing=p.progress>0 && !guarded
+                val fieldPose=TrailPose.choose(kit,p.grounded,editing,p.x!=p.x0,p.clockTicks,canAnimateField,
                     p.leviathan,p.road?.wild)
                 val actionPose=Highline.stance(fieldPose,kit,p.x,p.y,p.x-p.x0,p.y-p.y0,p.grounded,p.clockTicks,
                     canAnimateField && sceneMatchesRaster && p.progress<=0 && !p.exhausted && !groveHand &&
@@ -6443,7 +6468,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     (p.leviathan?.evadeDirection ?: 0)==0)
                 val defended=GuardMotion.layer(jumpBody,kit,p.leviathan?.riposte ?: 0,p.hurtAge,
                     canAnimateField && sceneMatchesRaster && p.grounded && p.x==p.x0 &&
-                    p.road?.expedition==true && p.progress<=0 && p.guideMode==Tile.AIR &&
+                    p.road?.expedition==true && !editing && p.guideMode==Tile.AIR &&
                     !p.exhausted && !groveHand)
                 val wade=if(canAnimateField && sceneMatchesRaster && kit?.ford!=null &&
                     release==null && work==null && !groveHand && !p.exhausted && p.progress<=0 &&
@@ -6511,7 +6536,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     pose.slip -> p.leviathan?.evadeDirection== -1
                     pose.lastwick -> playerFacesLeft
                     pose.shear && harvest!=null -> harvest.left
-                    work!=null -> work.left
+                    work!=null -> work.facesLeft(playerFacesLeft)
                     bow!=null -> p.fletching?.left ?: playerFacesLeft
                     pose.spell -> SpellSpindle.facing(kit?.castWord ?: 0,p.spindle,playerFacesLeft)
                     pose.bellvault -> vault<0
@@ -6525,13 +6550,13 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     pose.pivot -> p.pivotLeft
                     pose.lowstep && p.x!=p.x0 -> p.x<p.x0
                     pose.highline -> Highline.left(kit,p.x,playerFacesLeft)
-                    pose.shorthaft || pose.silk || pose.crosscut -> (kit?.castX ?: 0)<0
+                    pose.shorthaft || pose.silk || pose.crown || pose.crosscut -> (kit?.castX ?: 0)<0
                     pose.spear && wakeHit -> (kit?.castX ?: 0)<0
                     pose.spear && sceneMatchesRaster && p.spearHit!=null -> p.spearHit.facing(p.x,playerFacesLeft)
                     else -> pose.facesLeft(playerFacesLeft,p.leviathan)
                 }
                 val sFrame=SurveyorAnimation.frame(
-                    p.clockTicks,p.x!=p.x0,!p.grounded,p.progress>0 && mode==Tile.AIR,
+                    p.clockTicks,p.x!=p.x0,!p.grounded,editing && mode==Tile.AIR,
                     canAnimateField,flight,p.landingAge)
                 // The body clears the lip before it moves across it. Keep
                 // camera interpolation, never interpolate boots through rock.
@@ -6564,7 +6589,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 if(BuildConfig.DEBUG && vkFgBatch.count>beforeHero)heroSlot=pose.slot
                 val holding=kit!=null && (kit.worn!=0 || pose.tidehand) && (!kit.dead || pose.lastwick) &&
                     kit.outfit(vkFgBatch,sx,sy,u,faceLeft,sFrame,
-                        p.progress>0 || groveHand || (p.guideMode!=Tile.AIR && !pose.tidehand),
+                        editing || (!guarded && (groveHand || (p.guideMode!=Tile.AIR && !pose.tidehand))),
                         p.road?.wild,canAnimateField,pose,
                         p.leviathan?.takeIf {
                             (p.grounded || pose.airborne) && !kit.riding && !kit.hooked && kit.guarding==0 && it.evadeDirection==0
@@ -6578,8 +6603,12 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     ShearlightArt.draw(vkFgBatch,harvest,pose,p.clockTicks,sx,sy,u,p.x,p.y)
                 if(pose.recurve && kit!=null && !weatherMotionReduced)
                     Recurve.ring(vkFgBatch,pose,kit,sx,sy,u,faceLeft)
-                if(holding && pose.crosscut && !weatherMotionReduced)
-                    CrosscutGlint.draw(vkFgBatch,pose,kit?.castX ?: 0,sx,sy,u,faceLeft)
+                if(holding && pose.crosscut && !weatherMotionReduced) {
+                    val word=kit?.castX ?: 0
+                    if(kotlin.math.abs(word) in 1301..1303)
+                        RepriseGlint.draw(vkFgBatch,pose,word,sx,sy,u,faceLeft)
+                    else CrosscutGlint.draw(vkFgBatch,pose,word,sx,sy,u,faceLeft)
+                }
                 if(holding && pose.snare && snared!=null && !weatherMotionReduced)
                     Snare.line(vkFgBatch,pose,snared,p.leviathan?.recovery ?: 0,faceLeft,
                         sx,sy,mx,my,cx,cy,u)
@@ -6596,14 +6625,19 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 }
                 if(pose.buckler && !weatherMotionReduced && kit?.worn?.hasKit(6)==true)
                     GuardMotion.glint(vkFgBatch,pose,p.leviathan?.riposte ?: 0,sx,sy,u,faceLeft)
-                val drawnTool=work!=null && pose.toolStep>=0 && WorkToolArt.draw(vkFgBatch,
-                    sx+(if(faceLeft)-1f else 1f)*(11.5f+pose.handX)*u/32f,
-                    sy+(.5f+pose.handY)*u/32f,u,faceLeft,pose.toolStep,work.axe,work.upgraded)
-                val groveAxe=work==null && groveHand && (p.road?.roots?.p?.get(9) ?: 0)>0
+                val drawnTool=when {
+                    work==null -> false
+                    pose.sounding -> SoundingArt.draw(vkFgBatch,pose,sx,sy,u,faceLeft,work.upgraded)
+                    pose.zenith -> ZenithArt.draw(vkFgBatch,pose,sx,sy,u,faceLeft,work.upgraded)
+                    else -> pose.toolStep>=0 && WorkToolArt.draw(vkFgBatch,
+                        sx+(if(faceLeft)-1f else 1f)*(11.5f+pose.handX)*u/32f,
+                        sy+(.5f+pose.handY)*u/32f,u,faceLeft,pose.toolStep,work.axe,work.upgraded)
+                }
+                val groveAxe=!guarded && work==null && groveHand && (p.road?.roots?.p?.get(9) ?: 0)>0
                 if(!pose.lastwick && !drawnTool && work?.axe==true) {
                     WorkToolArt.hatchet(vkFgBatch,sx+(if(faceLeft)-1f else 1f)*(11.5f+pose.handX)*u/32f,
                         sy+(.5f+pose.handY)*u/32f,u,faceLeft,work.upgraded)
-                } else if(!pose.lastwick && !pose.shear && !pose.slip && !pose.swimming && !pose.bridle && !drawnTool && !groveAxe && !holding && !pose.rope && !pose.combat && !pose.lowstep && !pose.tidehand &&
+                } else if(!guarded && !pose.lastwick && !pose.shear && !pose.slip && !pose.swimming && !pose.bridle && !drawnTool && !groveAxe && !holding && !pose.rope && !pose.combat && !pose.lowstep && !pose.tidehand &&
                     p.guideMode==Tile.AIR && vkFgBatch.canFitScene(1)) Lanternfen.pick(vkFgBatch,
                     sx+u*(if(faceLeft)-pose.handX else pose.handX)/32f,
                     sy+u*(if(pose.alive)pose.handY else pose.chest)/32f,u,faceLeft,
@@ -6641,6 +6675,14 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     ?: cosmeticTier.rainStreaks(weatherMotionReduced)
                 Lanternfen.rain(vkFgBatch,p.rainWindow,p.index,rainStreaks,width,height,scale,
                     p.clockTicks,cx,cy,u,p.left,p.top,detail?.rainInk ?: 2)
+                // The real mining receipt owns both halves of the fall.
+                if(canAnimateField && !weatherMotionReduced && sceneMatchesRaster && atPlayerCamera()) {
+                    val reward=p.seamNote
+                    val age=reward?.pairedAge(p.clockTicks,controlsGeneration,buildModeRevision) ?: -1
+                    if(reward!=null && age>=0)KnellArt.draw(vkFgBatch,
+                        mx+(reward.x+.5-cx).toFloat()*u,my+(reward.y+.5-cy).toFloat()*u,
+                        u,age,reward.ore==MinedOre.IRON)
+                }
                 // Mining chips
                 if(canAnimateField && atPlayerCamera()) p.miningChips?.let { burst ->
                     val age=burst.ageAt(p.clockTicks,controlsGeneration,buildModeRevision)
@@ -7059,7 +7101,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     p.rasterEpoch,p.progress,p.guideMode==Tile.AIR,armedCamp!=null || stepLease.isEngaged(),p.road?.wild?.get(27) ?: -1,p.seed,p.road?.wild?.copyOf(),proofRock,p.left,p.top,p.area.cols,proofLight,heroSlot,chandelierStage,
                     if(p.road?.chandelier?.sun==true)chandelierStage else -1,fieldArmed,
                     if(p.road?.chandelier?.fossil==true)chandelierStage else -1,
-                    if(p.road?.chandelier?.pan==true)chandelierStage else -1,velvetDrawn,choirStage))
+                    if(p.road?.chandelier?.pan==true)chandelierStage else -1,velvetDrawn,choirStage,understoryStage,understoryDir))
                 p.bell?.let { trial ->
                     trial.site?.takeIf { trial.state in BELL_VISIBLE }?.let { site ->
                         val bx=mx+(site.x+.5-cx).toFloat()*u

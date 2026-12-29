@@ -6,6 +6,11 @@ package com.shamelessabyss.vesperwake
 internal object GuardMotion {
     const val QUIET=12
 
+    // Only the Hero layer yields to a live guard. Rust still owns the
+    // stroke, the held tool and the actual progress shown on the ground.
+    fun takesHands(kit:RootsPanel?)=kit!=null && kit.guarding in 1..24 &&
+        !kit.dead && !kit.riding && !kit.hooked && !kit.crouched && kit.castWord==0
+
     fun age(previous:Int,elapsed:Long,oldHp:Int,hp:Int):Int {
         if(elapsed !in 0L..8L || hp<=0 || oldHp<=0 || hp>oldHp)return QUIET
         if(hp<oldHp)return 0

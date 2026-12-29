@@ -181,3 +181,130 @@ fn echohover_never_dives_into_floodwater_or_a_constructed_cave() {
     build(&mut w, 42, 13, TILE_LUMEN);
     assert_eq!(w.roots_frame(126)[15..], [0; 13]);
 }
+
+fn twins(side: i32) -> VesperWorld {
+    let mut w = paid(side);
+    for i in 1..=2 {
+        for row in (10..=12).rev() {
+            pick(&mut w, 42 + side * i, row);
+        }
+    }
+    w.step_tick(0., false);
+    build(&mut w, 42 + 2 * side, 12, TILE_LUMEN);
+    pick(&mut w, 42, 13);
+    settle(&mut w);
+    assert_eq!(floor(&w), 17);
+    w
+}
+
+#[test]
+fn belfry_escapes_through_a_paid_opening_in_either_direction() {
+    for d in [-1, 1] {
+        let w = twins(d);
+        let p = w.roots_frame(126);
+        assert!(w.belfry_ready(), "{p:?}");
+        assert_eq!(&p[15..22], &[0x42464c31, 42, 13, 17, 40, 44, 12]);
+        assert_eq!(p[23], 1);
+        let old = w.encode_save();
+        let mut w = reopen(&w);
+        assert_eq!(old, w.encode_save());
+        let stock = w.inventory;
+        w.step_tick(0., true);
+        assert!((w.vy + 0.402).abs() < 0.0001);
+        for _ in 0..48 {
+            let steer = if w.y < 12.28 && (w.x - 42.5).abs() < 0.9 {
+                f64::from(d)
+            } else {
+                0.
+            };
+            w.step_tick(steer, false);
+            if w.is_grounded() {
+                break;
+            }
+        }
+        assert_eq!(floor(&w), 13);
+        assert_eq!(w.x.floor() as i32, 42 + d);
+        assert_eq!(w.inventory, stock);
+        assert_eq!(reopen(&w).encode_save(), w.encode_save());
+    }
+}
+
+#[test]
+fn belfry_requires_payment_a_centered_jump_and_two_live_ledges() {
+    let lit = twins(1);
+    let mut single = paid(1);
+    pick(&mut single, 42, 13);
+    settle(&mut single);
+    assert!(!single.belfry_ready());
+    single.step_tick(0., true);
+    assert!((single.vy + 0.282).abs() < 1e-6);
+    for (x, y) in [
+        (40, 12),
+        (44, 12),
+        (41, 12),
+        (43, 11),
+        (42, 13),
+        (42, 14),
+        (41, 15),
+        (44, 16),
+    ] {
+        let mut altered = reopen(&lit);
+        let tile = if altered.tile(x, y) == TILE_LUMEN {
+            TILE_AIR
+        } else {
+            TILE_STONE
+        };
+        assert!(altered.change_tile(x, y, tile));
+        assert!(!altered.belfry_ready());
+        assert_ne!(altered.roots_frame(126)[15], 0x42464c31);
+        let mut cold = reopen(&altered);
+        assert!(!cold.belfry_ready());
+        cold.step_tick(0., true);
+        assert!((cold.vy + 0.282).abs() < 1e-6);
+    }
+    let mut off = reopen(&lit);
+    walk(&mut off, 43);
+    assert_eq!(off.roots_frame(126)[15], 0x42464c31);
+    assert_eq!(off.roots_frame(126)[23], 0);
+    off.step_tick(0., true);
+    assert!((off.vy + 0.282).abs() < 1e-6);
+    let mut drifting = reopen(&lit);
+    drifting.step_tick(1., false);
+    assert!(drifting.belfry_ready());
+    drifting.step_tick(1., true);
+    assert!((drifting.vy + 0.282).abs() < 1e-6);
+    let mut occupied = [9; 28];
+    lit.belfry_frame(&mut occupied);
+    assert_eq!(occupied, [9; 28]);
+}
+
+#[test]
+fn belfry_keeps_the_sweep_and_never_stores_a_second_jump() {
+    let mut w = twins(-1);
+    let before = w.encode_save();
+    for _ in 0..120 {
+        assert!(w.belfry_ready());
+        assert_eq!(w.roots_frame(126)[23], 1);
+    }
+    assert_eq!(before, w.encode_save());
+    w.step_tick(0., true);
+    let mut restored = reopen(&w);
+    assert!(!restored.belfry_ready());
+    restored.step_tick(0., true);
+    assert!(restored.vy > -0.30);
+    let mut peak = w.y;
+    for _ in 0..80 {
+        w.step_tick(0., true);
+        peak = peak.min(w.y);
+    }
+    assert!((11.3..12.25).contains(&peak), "{peak}");
+    assert!(w.is_grounded() && floor(&w) == 17);
+    assert!(!w.belfry_ready());
+    w.step_tick(0., false);
+    assert!(w.belfry_ready());
+    w.wild.action.down_held = true;
+    assert!(!w.belfry_ready());
+    w.wild.action.down_held = false;
+    w.wild.action.guard = 1;
+    assert!(!w.belfry_ready());
+}

@@ -40,7 +40,7 @@ finish() {
   local -a pack=(run-as "$app" tar -cf - files)
   if [[ $mode == bells ]]; then
     # Expand only capture names inside the guest, including on failure.
-    # Neither the eight slots nor their branch checkpoints leave Android.
+    # Neither the nine slots nor their branch checkpoints leave Android.
     capture='set --; for f in files/create-*.png files/journey/*.png files/journey/*.json files/journey/*.tsv; do
       if [ -f "$f" ]; then set -- "$@" "$f"; fi
     done; [ "$#" -gt 0 ] && exec tar -cf - "$@"'
@@ -210,7 +210,9 @@ if [[ $mode == bells ]]; then
   grep -Fq 'LOWSTEP_DRAW_PASS seed=142 floor=44' fossil.log
   grep -Fq 'LOWSTEP_JNI_PASS seed=142 floor=44 crouch=2 spans=2 drop=40,42,44 held=1 timber=8 stale=0 cold=1' fossil.log
   grep -Fq 'CROSSCUT_JNI_PASS seed=142 knives=14 copper=2 sides=2 hits=2 hp=4 ordinary=16 recovery=6 stale=0 cold=1' fossil.log
+  grep -Fq 'REPRISE_JNI_PASS seed=142 knives=14 sides=2 hp=4,0 window=6,12 late=13 aim=0,9,10 recovery=3,6 next=3' fossil.log
   grep -Fq 'SILKCUT_JNI_PASS seed=142 sword=13 reflect=58 window=5 riposte=90 recovery=9 hurt=2 stale=0 cold=1' fossil.log
+  grep -Fq 'CROWNCUT_JNI_PASS seed=142 sword=13 sides=2 aim=85,-52 reflect=58,50 miss=80,-60 casts=1,2,1 riposte=90' fossil.log
   grep -Fq 'LACEWING_JNI_PASS seed=142 donor=-19,44 receiver=-22,44 lanes=2 lamps=2 blocked=2 moss=2 lumen=1 replay=0 restore=1' fossil.log
   grep -Fq 'WHALEFALL_JNI_PASS seed=142 skull=-10,44 lamp=-8,43' fossil.log
   step pan nightSiltbell 'SIL1_DRAW_PASS seed=38 bank=-131,1 stage=5 siblings=unchanged'
@@ -234,6 +236,17 @@ if [[ $mode == bells ]]; then
   step undertow nightUndertow 'UNDERTOW_DRAW_PASS seed=38 floor=5'
   grep -Eq 'UNDERTOW_DRAW_PASS seed=38 floor=5 jump=[123] rise=(26[6-9]|27[01]) fall=27[2-7] settled=1 siblings=unchanged' undertow.log
   step choir nightChorusglass 'CHR1_DRAW_PASS seed=142 iron=220,52 lamps=218,222 stage=3 siblings=unchanged'
+  # Film the real control sequence on the same guest. The three frames,
+  # native stock, HUD and draw records remain independently mandatory.
+  timeout 73s adb shell screenrecord --size 736x768 --bit-rate 2700000 --time-limit 65 /sdcard/understory.mp4 >garden-record.log 2>&1 &
+  recorder=$!
+  step garden nightUnderstory 'UND1_DRAW_PASS seed=142 floor=42,17 lamp=44,16 cut=43,17 stone=12,13 lumen=1,0 siblings=unchanged'
+  if wait "$recorder" && adb pull /sdcard/understory.mp4 garden.tmp &&
+     grep -aq moov garden.tmp && grep -aq mdat garden.tmp; then
+    mv garden.tmp understory.mp4
+  else
+    echo "Garden capture unavailable. Check the three original frames." >>garden-record.log
+  fi
   restore_motion
   exit 0
 fi
@@ -287,6 +300,10 @@ if [[ $mode == classic ]]; then
   grep -Fq 'STORMGLASS_JNI_PASS seed=142 iron=3,2 arrows=6,4 bank=104,6 impact=105,107 hunter=106,5 age=9 flash=12 hp=40 contacts=0 sides=2 quads=14 cue=1 negatives=6 cold=2' thumbs.log
   grep -Fq 'CINDERCOMB_JNI_PASS seed=142 lamp=47,16 apron=45 stages=1,2,3,4 quads=24 iron=3,0 arrows=12,24,30 normal=6 stale=3 cap=spent cold=6' thumbs.log
   grep -Fq 'ECHOHOVER_JNI_PASS seed=142 lamps=40,44 plug=42,13 landing=17 ledges=44,40 cold=4' thumbs.log
+  grep -Fq 'ZENITH_JNI_PASS seed=142 roof=40,10,41,10 ticks=22,15 slots=320..325 stone=15,16 lumen=1,2,1 lamp=40,12 cold=3' thumbs.log
+  grep -Fq 'BELFRY_JNI_PASS seed=142 lamps=40,44 lip=13 floor=17 lift=402 jump=282 exits=41,43 stone=22 lumen=1 cold=8' thumbs.log
+  grep -Fq 'SOUNDING_JNI_PASS seed=142 plug=42,13 quarry=42,17 diagonal=41,43 ticks=15 poses=6 stone=11,12,13 cold=3' thumbs.log
+  grep -Fq 'UNDERSTORY_JNI_PASS seed=142 floor=42,17 lamps=40,44 cuts=41,43 lit=8 dark=15 opposite=15 reclaim=22 cold=6' thumbs.log
   grep -Fq 'CHORUSGLASS_JNI_PASS seed=142 echo=42,13 iron=220,52 lamps=218,222 stages=1,2,3,4 first=2 refill=0 neighbor=1 polearm=15 exit=214 cold=4' thumbs.log
   grep -Fq 'WINGOVER_JNI_PASS seed=142 moonfir=211,6 hook=15 east=1215 west=-1247 hp=22 ticks=15 neutral=1 spent=1 cold=2' thumbs.log
   grep -Fq 'SNARE_JNI_PASS seed=142 hook=15 iron=2,0 strike=20 side=915,-947 pull64=105,26 hit=40,24 recovery=15 break=4 poses=5 links=21,18,0 flank_bolt=1 late_bolts=2 negatives=6 reopen=2' thumbs.log

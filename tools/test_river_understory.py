@@ -1,0 +1,42 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Check the capture association in isolation. No emulator evidence is created."""
+import unittest
+
+from river_captures import check_understory
+
+
+class GardenEvidence(unittest.TestCase):
+    def setUp(self):
+        self.key = "files/journey/123.tsv"
+        self.files = {}
+        self.lines = ["uptime_ms\ttick\tx\ty\tleg\tevent"]
+        for index, (state, side) in enumerate((("dim", 1), ("lit", 1), ("cut", -1))):
+            key = "123-nightfall-understory-" + state + ".png"
+            self.files["files/journey/" + key] = state.encode()
+            for event in ("image " + key, f"UND1_VISIBLE state={state} dir={side} cool=8 warm=16"):
+                self.lines.append(f"{index}\t{index+10}\t42.5\t16.25\tnightfall\t{event}")
+        self.lines.append("4\t15\t42.5\t16.25\tnightfall\tUND1_DRAW_PASS seed=142 floor=42,17 "
+                          "lamp=44,16 cut=43,17 stone=12,13 lumen=1,0")
+        self.files[self.key] = "\n".join(self.lines).encode()
+
+    def test_complete_visit(self):
+        check_understory(self.files)
+
+    def test_missing_or_foreign_receipt(self):
+        for old, new in [(b"stone=12,13", b"stone=12,12"), (b"cut dir=-1", b"cut dir=1"),
+                         (b"image 123-", b"image 124-"), (b"\t11\t", b"\t10\t")]:
+            with self.subTest(old=old), self.assertRaises(ValueError):
+                check_understory({**self.files, self.key: self.files[self.key].replace(old, new)})
+
+    def test_mixed_expeditions_and_replayed_pixels(self):
+        with self.assertRaises(ValueError):
+            check_understory({**self.files, "files/journey/999.tsv": self.files[self.key]})
+        for index in range(3):
+            remaining = self.files.copy()
+            key = list(remaining)[index]
+            del remaining[key]
+            with self.assertRaises(ValueError):
+                check_understory(remaining)
+            remaining[key] = self.files[list(self.files)[(index + 1) % 3]]
+            with self.assertRaises(ValueError):
+                check_understory(remaining)

@@ -83,6 +83,48 @@ def check_kestrel(data):
         raise ValueError("Mismatched Kestrel or ordinary sail evidence")
 
 
+def check_understory(picked):
+    """Bind the three ordered screenshots to one live, paid journey."""
+    receipt = "UND1_DRAW_PASS seed=142 floor=42,17 lamp=44,16 cut=43,17 stone=12,13 lumen=1,0"
+    traces = [(name, data) for name, data in picked.items() if name.endswith(".tsv")
+              and receipt.encode() in data]
+    if len(traces) != 1:
+        raise ValueError("Missing unique Understory mining record")
+    filename, data = traces[0]
+    stem = filename.removesuffix(".tsv")
+    if not re.fullmatch(r"files/journey/[0-9]+", stem):
+        raise ValueError("Unexpected Understory trace name")
+    lines = data.decode("utf-8").splitlines()
+    if lines[0].split() != "uptime_ms tick x y leg event".split():
+        raise ValueError("Unexpected Understory trace header")
+    events = []
+    prior = -1
+    for row in lines[1:]:
+        clock, tick, _, _, leg, event = row.split("\t", 5)
+        if int(clock) < prior or leg != "nightfall":
+            raise ValueError("Understory event order")
+        prior = int(clock)
+        if event.startswith(("UND1_VISIBLE ", "image ", "UND1_DRAW_PASS ")):
+            events.append((int(tick), event))
+    if len(events) != 7 or events[-1][1] != receipt:
+        raise ValueError("Incomplete Understory sequence")
+    digests = set()
+    last_tick = -1
+    for i, (state, side) in enumerate((("dim", 1), ("lit", 1), ("cut", -1))):
+        key = f"{stem}-nightfall-understory-{state}.png"
+        pair = events[2*i:2*i+2]
+        if pair[0][0] <= last_tick or pair[0][0] > pair[1][0]:
+            raise ValueError("Reused or reversed Understory frame")
+        last_tick = pair[1][0]
+        labels = [event for _, event in pair]
+        if (f"image {Path(key).name}" not in labels or key not in picked or
+                not any(label.startswith(f"UND1_VISIBLE state={state} dir={side} ") for label in labels)):
+            raise ValueError(f"Missing Understory {state} witness")
+        digests.add(sha256(picked[key]).digest())
+    if len(digests) != 3:
+        raise ValueError("Reused Understory screenshot")
+
+
 def collect(archive, root, mode):
     # Android tar includes the private slot files. Never extract arbitrary
     # members, follow links or put that tar under the upload directory.
@@ -190,7 +232,9 @@ def collect(archive, root, mode):
             if not any(name.endswith(".tsv") and b"CHR1_READY seed=142 " in data and
                        b"CHR1_VISIBLE rect=" in data for name, data in picked.items()):
                 raise ValueError("Missing the live light and the stained rose in Chorusglass")
-            for label, stage in (("nightLacewing","lacewing"), ("nightLacewing","lacewing-next"),
+            check_understory(picked)
+            for label, stage in (("nightUnderstory","understory-dim"), ("nightUnderstory","understory-lit"),
+                                 ("nightUnderstory","understory-cut"), ("nightLacewing","lacewing"), ("nightLacewing","lacewing-next"),
                                  ("nightSiltbell","siltbell"), ("nightHollowSun","hollow-sun"), ("nightBow","bow-return"),
                                  ("nightWhalefall","whalefall"), ("nightWhalefall","lowstep"),
                                  ("nightWhalefall","tallow"), ("nightChorusglass","chorusglass")):

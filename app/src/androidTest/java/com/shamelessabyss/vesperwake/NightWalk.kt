@@ -693,18 +693,20 @@ internal class NightWalk(
         log("COROLLA_VISIBLE tick=${p.tick} heroSlot=${p.heroSlot} $counts")
     }
 
-    private fun shot(name: String, bolt: Bolt? = null, briar: Briar? = null) {
+    private fun shot(name: String, bolt: Bolt? = null, briar: Briar? = null,
+                     inspect: ((Bitmap) -> Unit)? = null) {
         SystemClock.sleep(200)
         val bitmap = checkNotNull(ui.takeScreenshot())
         try {
             val file = File(folder, "$stamp-nightfall-$name.png")
             file.outputStream().use { check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) }
             log("image ${file.name}")
-            if (bolt != null || name=="hollow-sun" || name=="whalefall" || name=="siltbell" || name=="briar-return" || name=="chorusglass") {
+            if (inspect != null || bolt != null || name=="hollow-sun" || name=="whalefall" || name=="siltbell" || name=="briar-return" || name=="chorusglass") {
                 val pixels = if (bitmap.config == Bitmap.Config.HARDWARE)
                     checkNotNull(bitmap.copy(Bitmap.Config.ARGB_8888, false)) else bitmap
                 try {
                     when {
+                        inspect != null -> inspect(pixels)
                         name == "briar-return" -> verifyCorolla(pixels, checkNotNull(briar))
                         bolt != null -> verifyBolt(pixels, bolt)
                         name == "siltbell" -> verifyPan(pixels)
@@ -830,6 +832,28 @@ internal class NightWalk(
             failure?.let { throw it }
         } finally {
             test.runOnMainSync { activity.driveForDebug(null) }
+        }
+    }
+
+    fun observeUnderstory(view: (String) -> View): String {
+        startTrace()
+        try {
+            val garden = UnderstoryField(test, activity, field, drawn, ::log)
+            garden.visit(view) { name, inspect -> shot(name, inspect = inspect) }
+            tap("Pause")
+            tap("Save")
+            until("Understory save receipt", 15000) { find { it.text?.toString() == "Saved and verified." } != null }
+            val receipt = garden.verifySaved()
+            val savedTick = checkNotNull(drawn.get()).tick
+            tap("Resume expedition")
+            until("saved west shelf", 15000) {
+                drawn.get()?.let { it.tick > savedTick && it.understoryDir == -1 && it.understoryStage == 0 &&
+                    it.lumen == 0 && it.stone == 13 } == true
+            }
+            log(receipt)
+            return receipt
+        } finally {
+            test.runOnMainSync { field.setTag(R.id.vesper_prisma_proof, null) }
         }
     }
 
