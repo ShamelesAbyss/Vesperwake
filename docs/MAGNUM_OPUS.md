@@ -12,6 +12,14 @@ At the Hollow Choir in Tiny 541, long press Interact. Look for the horned mask, 
 
 Android 34 host study, 322 and 440 pixel drawers and 372 pixel wheel. The seal regression reproduced with the earlier FieldRibbon. The updated routing passed the same check, including a 12-stone drill, plus the host drawing test. Still require ordinary device taps for the new artwork, scrolling and both blight choices. Combat keeps its own live controls.
 
+### Minnow · one bank, two histories
+
+Tiny 54, ordinary World Forge. Walk east to the inland bank at 46, 6. Make the field axe. Cut the trunk at 44 and take the logs. Keep the seed or replant it. Mine moss at 45. Return after the sapling matures. The shaded cast carries a leaf and a minnow. Lamp light brings the fish sooner. The tree lets it stay longer.
+
+Both Rust histories start with the same save after gathering timber. A late reel at tick 421 should take one moss for one Lumen only in the planted version. Reloading while a line is out cancels it. The same comparison passes on the older terrain profile at Tiny 13, bank −292, −4. The Android test uses the World Forge route. Desktop JNI passed and rejected the prior library at the shade check. Android verification is pending.
+
+The Market word uses bit 19 only outside the two seas and Glassfin. Marine casts keep their late-bite meaning. The active cast holds its own deadline. No serialized fields changed. The host tests cover 288 float projections, reduced motion, draw capacity, stale offers and the Trail rod.
+
 ## Production continuity · Wingover to Wayside
 
 The signed Waymark [upgrade](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52477736386) reached the 37 screenshots, then could not capture two distinct images entirely inside the first reduced-motion swipe. Waymark stayed private. Wayside targets the published Wingover APK directly. The new rehearsal checks six swipes on Wingover. Lossless encoding happens after each gesture on the host. The signed candidate must independently show travel, the visible Vulkan report and motion with Android animators off and on. Never infer a physical Fold result from the emulator.

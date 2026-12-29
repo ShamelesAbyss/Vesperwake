@@ -6,6 +6,7 @@
 - Follow the heart fruit on Ivy’s shop card to the grove supporting her work. Chopping the tree or blocking its growth brings the ordinary prices back.
 - Inspect local prices in Quick actions. Hunt, lamp, brew and Chime choices each have their own artwork.
 - Keep both legacy blight choices together in All. A generic Interact tap opens the menu before spending Lumen on a seal or forging a drill.
+- Grow a tree beside an inland fishing spot for three extra seconds to reel in a bite. Look for the leaf and minnow at your float. A lamp can still shorten the wait.
 
 ## In development · [Wayside 0.0.115](release/v0.0.115.md)
 

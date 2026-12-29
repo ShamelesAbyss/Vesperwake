@@ -281,6 +281,7 @@ class UpgradeGateTests(unittest.TestCase):
         classic = script.split("if [[ $mode == classic ]]; then", 1)[1].split("  exit 0\nfi", 1)[0]
         lines = classic.split("step thumbs nightThumbs NIGHT_THUMBS_PASS", 1)[1].splitlines()
         self.assertEqual(lines.count("  grep -Fq 'BOWER_JNI_PASS seed=541 boards=2 dx=-2,2 ivy=12,0,12 moss=1,0 copper=70 stale=2 reopen=1' thumbs.log"), 1)
+        self.assertEqual(lines.count("  grep -Fq 'MINNOW_JNI_PASS seed=54 bank=46,6 plant=0,1 tick=421 moss=1,0 lumen=0,1 reopen=2' thumbs.log"), 1)
         self.assertEqual(lines.count("  grep -Fq 'WAYSIDE_JNI_PASS seed=541 sites=84,89 lamps=2 remedies=97,98 reserve=2,1 chime=0 trophies=0' thumbs.log"), 1)
         self.assertEqual(lines.count("  grep -Fq 'FREEHOLD_TOUCH_PASS seed=541 x=85 boss=7 stone=6 drawer=1 call=1 withdraw=1 chime=0' thumbs.log"), 1)
         self.assertEqual(lines.count("  grep -Fq 'FREEHOLD_JNI_PASS seed=541 first=7,8 masks=64,128 retreat reopen' thumbs.log"), 1)

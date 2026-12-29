@@ -45,6 +45,20 @@ internal object OceanLine {
     // Market bit 25 comes from Rust. Bits 22..24 still describe the loft.
     fun lantern(f:Int)=f and BANK!=0 && f and (1 shl 25)!=0 && f and SEA==0
 
+    // Market bit 19 is LATE at sea. Only inland, outside the Siltbell
+    // pan, does it describe shade locked to this offered or active cast.
+    private const val SHADE=1 shl 19
+    private const val OTHER_CATCH=SEA or DARK or FULL or (1 shl 26) or CRAB or PEARL or (1 shl 29) or (1 shl 30)
+    fun shaded(p:IntArray):Boolean {
+        if(p.size!=28 || p[0]!=RootsPanel.QUERY || p[7] !in 1..100)return false
+        val f=p[27]
+        if(f<0 || f and (BANK or SHADE or OTHER_CATCH)!=(BANK or SHADE))return false
+        if(f and CAST==0)return f and BAIT!=0 && f and (BITE or (31 shl 12))==0 &&
+            (3..6).any { p[it]==169 }
+        val dx=(f ushr 12 and 7)-2
+        return dx in -2..2 && dx!=0 && (f ushr 15 and 3)<3 && (3..6).none { p[it]==169 }
+    }
+
     // Bit 26 is quoted by the exact surveyed bank when its two piers
     // and the lamp are intact. No drawing state can grant the saving.
     fun beacon(f:Int)=f and BANK!=0 && f and SEA==DREAD && f and DARK==0 && f and (1 shl 26)!=0
@@ -100,6 +114,43 @@ internal object OceanLine {
             beacon(f) -> "Beacon lit   /   Wait for late bite"
             else -> "Wait for late bite   /   1 moss + 1 Lumen"
         }
+    }
+
+    // One split-tail minnow noses toward the float opposite a fallen leaf.
+    // Stay within the top quarter of the tile even at the minimum 4/15 fill.
+    // Draw behind the float and leave its five remaining quads untouched.
+    fun drawMinnow(p:IntArray,b:LumenQuadBatch,x:Float,y:Float,u:Float,tick:Long):Boolean {
+        if(!shaded(p) || p[27] and CAST==0 || tick<0L || !b.canFitScene(13+5) ||
+            !x.isFinite() || !y.isFinite() || u !in 1f..2048f)return false
+        val f=p[27]
+        val bite=f and BITE!=0
+        val step=u/32f
+        val dir=if((f ushr 12 and 7)<2)-1f else 1f
+        val sway=if(tick==0L)0f else sin((tick%120L)*.05235988f)
+        val ink=0xff192445.toInt()
+        val glint=if(lantern(f))0xffffd575.toInt() else 0xffc1ffcf.toInt()
+        fun pixel(l:Float,t:Float,w:Float,h:Float,c:Int) {
+            val left=if(dir<0f)-l-w else l
+            b.rect(x+left*step,y+t*step,x+(left+w)*step,y+(t+h)*step,c)
+        }
+        val leaf=-14f+.65f*sway
+        pixel(leaf,1f,6f,3f,0xff1b635b.toInt())
+        pixel(leaf-1f,0f,4f,2f,glint)
+        pixel(leaf+2f,1f,4f,2f,0xff6fdf96.toInt())
+        pixel(leaf+5f,3f,2f,1f,glint)
+        val l=if(bite)2f else 3f+sway
+        val t=if(bite).5f else 2f
+        val fin=if(bite)0xffff9a58.toInt() else 0xff55cab8.toInt()
+        pixel(l+9f,t+.5f+.5f*sway,3f,2f,fin)
+        pixel(l+9f,t+3.5f+.5f*sway,3f,2f,fin)
+        pixel(l+8f,t+2f,2f,2f,ink)
+        pixel(l,t+1f,9f,4f,ink)
+        pixel(l+2f,t,5f,6f,ink)
+        pixel(l+1f,t+1f,7f,3f,fin)
+        pixel(l+2f,t+4f,5f,1f,0xffffefd1.toInt())
+        pixel(l+4f,t+2f,5f,1f,glint)
+        pixel(l+1f,t+2f,1.5f,1.5f,ink)
+        return true
     }
 
     fun drawCast(p:IntArray,b:LumenQuadBatch,x:Float,y:Float,u:Float,tick:Long,fill:Int) {

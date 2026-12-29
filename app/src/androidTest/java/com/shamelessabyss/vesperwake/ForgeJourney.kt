@@ -85,7 +85,7 @@ internal object ForgeJourney {
             }
             terrainAndPasture(rt)
             val firstHunts=ConvergenceJourney.verify(runner,rt,arrived)
-            return firstHunts+"\n"+LanternHouseJourney.verify(rt)
+            return firstHunts+"\n"+LanternHouseJourney.verify(rt)+"\n"+MinnowJourney.verify(rt)
         } finally {
             runner.runOnMainSync { rt.close() }
         }

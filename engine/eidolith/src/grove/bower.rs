@@ -27,6 +27,29 @@ impl VesperWorld {
 }
 
 #[cfg(test)]
+impl VesperWorld {
+    // A mature journal entry on real, dry bank terrain. Shore tests
+    // freeze tree age while exercising the live cast and Market clocks.
+    pub(crate) fn shade_test_bank(&mut self, bank: Root) -> Root {
+        let tree = super::Stem::mature(13, false, 1);
+        for d in [3, -3, 4, -4, 5, -5, 6, -6] {
+            for dy in [0, 1, -1, 2, -2, 3, -3] {
+                let root = (bank.0 + d, bank.1 + dy);
+                if self.bare(root, tree.height()) && !self.ruin_reserved(root) {
+                    self.roots.grove.stems.insert(root, tree);
+                    return root;
+                }
+            }
+        }
+        panic!("no nearby dry bank at {bank:?}")
+    }
+
+    pub(crate) fn nick_test_tree(&mut self, root: Root) {
+        self.roots.grove.stems.get_mut(&root).unwrap().hp -= 1;
+    }
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use crate::{

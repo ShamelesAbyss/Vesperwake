@@ -141,6 +141,21 @@ internal object FieldRibbonChecks {
         val wild=IntArray(28)
         fun field(word:Int)=WaterRoad(a,999,wild,line(word)).status()
         check(field(601)?.startsWith("Wait for the bite")==true && line(609).lineHint==null)
+        val initial=quote[27]
+        quote[27]=initial or (1 shl 19)
+        check(field(605)?.contains("+3s to reel")==true && field(605)==line(605,true).status)
+        check(line(609).lineHint==null)
+        wild[20]=-1
+        check(field(605)?.startsWith("Loose footing")==true)
+        wild[20]=0
+        quote[27]=quote[27] xor 2048
+        check(OceanLine.shaded(quote) && field(605)=="Bring 1 moss for bait")
+        quote[27]=initial or (1 shl 19) or 1024
+        check(field(609)=="Make room for Lumen")
+        quote[3]=170
+        check(field(609)=="Bite!   /   Fish for 1 Lumen")
+        quote[3]=0
+        quote[27]=initial
         quote[27]=quote[27] or 1024
         quote[3]=170
         quote[4]=173
