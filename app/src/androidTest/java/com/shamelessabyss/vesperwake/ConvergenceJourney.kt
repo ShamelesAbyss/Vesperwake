@@ -118,6 +118,7 @@ internal object ConvergenceJourney {
                 root.toFile().deleteRecursively()
             }
         }
+        val birth=checkNotNull(rt.worldEncode())
         repeat(30) {step()}
         val start=checkNotNull(rt.worldEncode())
         fun trail(boss:Int,dx:Int) {
@@ -257,9 +258,17 @@ internal object ConvergenceJourney {
             check(stock.slice(1..4)==paid+2 && page[11]==boss && page[26]==85)
             check(page[22] and 1==0 && page[12]==0 && page[23]==0)
         }
+        val pollen=PollenveilJourney.verify(rt) {
+            // Every trial starts before the first footstep. Reopening on
+            // top of the vine would discard its live growth and patrol.
+            saved(birth)
+            repeat(30) { step() }
+            walk(89)
+            sid
+        }
         saved(completed)
         val wayside="WAYSIDE_JNI_PASS seed=$seed sites=84,89 lamps=2 remedies=${brews.joinToString(",")} reserve=2,1 chime=0 trophies=0"
         android.util.Log.i("WorldForge",wayside)
-        return report+"\n"+wayside+"\n"+traces
+        return report+"\n"+wayside+"\n"+traces+"\n"+pollen
     }
 }

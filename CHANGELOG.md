@@ -4,6 +4,7 @@
 
 - Meet a potter and a weaver on living cave shelves. Around you shows their workshops, stories and cradles.
 - Tend both beds to carry a seed back to the surface. A paid lamp lift still returns the lamp.
+- Crouching on a glinting gold vine before a pack hunter aims buys 12 ticks to evade the shot.
 - Ivy recognises either order of the Choir and Saint victories and a healthy tree beside her counter.
 
 ## In development · [Diptych 0.0.122](release/v0.0.122.md)

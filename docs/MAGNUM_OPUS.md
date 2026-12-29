@@ -8,6 +8,8 @@ The scene can spend up to 72 extra quads per visible wall, after both fans and b
 
 Visit Ivy in the Lantern House on Convergence before, between and after the two regional victories. Keep trading independent of dialogue. Never use a live duel health value as a victory mask. Android evidence and production qualification remain separate gates.
 
+On Tiny 541 with Convergence, walk directly to 89, −20 without cutting the bank. Let the gold vine mature. Miss high with a field swing. Compare a standing Hero with one crouched before the warning and one who crouches late. The pack hunter warns at +17 and fires at +35, +47 and +35. Pollen and a stride cannot delay the same shot twice. The visible vine is transient. A paid Lumen keeps it contained after a cold reopen. Reclaim the light to permit regrowth.
+
 ## Diptych · two faces of the quarry
 
 Tiny 142, shaft 42, floor 17. Look for both blue fans before placing a Lumen at 44. The eastern cap warms. Mine 43 and look back at the west fan. It must stay in the same place through the cut and a cold reopen. Mirror the visit across the shaft. Plant earth where the seam was, then recover the lamp from the landing to make a moss bed. A wall or obstruction still removes the corresponding garden.

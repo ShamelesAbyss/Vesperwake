@@ -17,6 +17,13 @@ internal object BlightFlora {
         return true
     }
 
+    // A local field entry, never a prediction that the next shot will miss.
+    fun ripeVine(p:IntArray?):Boolean {
+        if(p==null || !valid(p) || p[1]!=2)return false
+        for(i in 0 until p[3])if(p[6+i*3]>=8)return true
+        return false
+    }
+
     fun occupied(p:IntArray?,mask:Int,x:Int,y:Int):Boolean {
         if(p==null || mask==0) return false
         for(i in 0 until p[3]) if(mask and (1 shl i)!=0 && p[4+i*3]==x && p[5+i*3]==y) return true

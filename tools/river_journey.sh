@@ -332,6 +332,7 @@ if [[ $mode == classic ]]; then
   grep -Fq 'FREEHOLD_TOUCH_PASS seed=541 x=85 boss=7 stone=6 drawer=1 call=1 withdraw=1 chime=0' thumbs.log
   grep -Eq 'TRACES_TOUCH_PASS seed=541 chime=0 boss=7 stone=6 dx=([4-9]|[1-9][0-9]+)' thumbs.log
   grep -Fq 'TRACES_JNI_PASS seed=541 bearings=0,20,16 calls=7,8 retreat=2 chime=0' thumbs.log
+  grep -Fq 'POLLENVEIL_JNI_PASS seed=541 vine=89,-20 actor=27 open=18 low=30 late=18 shots=3 chime=0' thumbs.log
   grep -Fq 'FREEHOLD_JNI_PASS seed=541 first=7,8 masks=64,128 retreat reopen' thumbs.log
   grep -Fq 'SALTWIND_JNI_PASS seed=29 bank=-288,6 moss=2,1,0 timber=0 axe=0 copper=0,25,50,10 lamp=1 cold=2' thumbs.log
   grep -Fq 'TIDEHAND_JNI_PASS seed=29 bank=-288,6 float=-287,6 bite=60 moss=1 lumen=1 walk=2 stale=0 cold=2' thumbs.log

@@ -158,6 +158,9 @@ internal class TrailJournal private constructor(
             }
             add(Note("Thimblewick   ·   The cup and spindle",voices,mossIcon,listOf(Link.Build,Link.Work(1))))
         }
+        if(BlightFlora.ripeVine(road.scenery?.blight))add(Note("Pollenveil   ·   A hunter loses the scent",
+            "See the gold glint? Crouch on that vine before a pack hunter takes aim. The pollen buys a longer warning. Move when you see the amber ring. The shot still comes. Cut the vine for health instead, or contain it with Lumen.",
+            mossIcon,listOf(Link.Defense)))
         if(!local && garden!=null)add(garden)
         if(!awakened && !local) {
             if(guide.optionalChime) {
