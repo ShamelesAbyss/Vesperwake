@@ -5,6 +5,7 @@ import android.app.Instrumentation
 import android.graphics.Bitmap
 import android.graphics.PointF
 import android.graphics.Rect
+import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
 import android.view.View
@@ -14,6 +15,8 @@ import com.shamelessabyss.vesperwake.core.SlotDirectory
 import com.shamelessabyss.vesperwake.core.Tile
 import com.shamelessabyss.vesperwake.core.WorldSlot
 import com.shamelessabyss.vesperwake.core.WorldSlots
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -201,16 +204,39 @@ internal class UnderstoryField(
                 "dim" -> select(view(HotbarGlyph.LUMEN.label + ","), Tile.LUMEN)
                 "lit" -> select(view(HotbarGlyph.PICK.label + ","), Tile.AIR)
             }
-            until("$state field notice") {
-                val line = notice.get()?.label
-                when (state) {
-                    "dim" -> line is ToolLabel && line.text == "Build · Lumen"
-                    "lit" -> line is ToolLabel && line.text == "Mine"
-                    else -> line is FieldNoticesLog.Line && line.item in setOf(FieldItem.STONE,
-                        FieldItem.FLINT, FieldItem.COPPER, FieldItem.IRON, FieldItem.RECIPE)
-                }
+            fun expected(line: FieldLabel?) = when (state) {
+                "dim" -> line is ToolLabel && line.text == "Build · Lumen"
+                "lit" -> line is ToolLabel && line.text == "Mine"
+                else -> line is FieldNoticesLog.Line && line.item in setOf(FieldItem.STONE,
+                    FieldItem.FLINT, FieldItem.COPPER, FieldItem.IRON, FieldItem.RECIPE)
             }
-            val painted = checkNotNull(notice.get())
+            val deadline = SystemClock.uptimeMillis() + 15000
+            until("$state field notice") { expected(notice.get()?.label) }
+            // dispatchDraw publishes its witness before HWUI submits the deck.
+            // Fence one fresh draw of this caption, never a second screenshot.
+            val fence = CountDownLatch(1)
+            val committed = AtomicReference<DrawnFieldNotice>()
+            test.runOnMainSync {
+                val deck = tray.parent as NightDeck
+                check(deck.isAttachedToWindow && deck.hasWindowFocus() && deck.notices === notices)
+                notice.set(null)
+                val finish = Runnable {
+                    committed.set(notice.get())
+                    fence.countDown()
+                }
+                if (Build.VERSION.SDK_INT >= 29 && deck.isHardwareAccelerated) {
+                    deck.viewTreeObserver.registerFrameCommitCallback(finish)
+                } else {
+                    // A software canvas has no HWUI callback. Run after traversal.
+                    deck.postOnAnimation { deck.post(finish) }
+                }
+                deck.invalidate()
+            }
+            check(fence.await(deadline - SystemClock.uptimeMillis(), TimeUnit.MILLISECONDS)) {
+                "No $state deck commit at tick=${frame().tick}"
+            }
+            val painted = checkNotNull(committed.get()) { "No fresh $state notice draw" }
+            check(expected(painted.label)) { "$state notice changed to ${painted.label.text}" }
             shot("understory-$state") { pixels ->
                 check(matches(frame()))
                 visible(pixels, state, direction)

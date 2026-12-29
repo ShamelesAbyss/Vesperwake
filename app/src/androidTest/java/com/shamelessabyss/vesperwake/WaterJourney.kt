@@ -833,6 +833,39 @@ internal class WaterJourney(
         }
     }
 
+    /** Walk the ordinary Pack UI on both sides of the Lodge process restart.
+     * The active map must speak the very same home shown in Discoveries. */
+    private fun followCabin() {
+        button("Pack")
+        until(9000,"Journal tab or More") {
+            search { it.isClickable && it.text?.toString() in listOf("Journal","More") }!=null
+        }
+        if(search { it.isClickable && it.text?.toString()=="Journal" }==null) {
+            button("More")
+            until(6000,"Pack destinations") { visibleText("Pack & journal") }
+        }
+        tap(sheetRow("Journal"))
+        tap(sheetRow("Discoveries"))
+        val follow=sheetRow("Guide me home")
+        val target=checkNotNull(search { it.isClickable && it.text?.toString()=="Guide me home" })
+            .contentDescription.toString().substringAfter(" · ")
+        val xy=target.split(", ")
+        check(xy.size==2 && NightHeading.inBounds(xy[0].toInt(),xy[1].toInt()))
+        check(search { it.text?.toString()?.contains("Home   ·   $target")==true }!=null)
+        shot("homeward")
+        tap(follow)
+        until(9000,"active Home bearing") {
+            search {
+                val description=it.contentDescription?.toString().orEmpty()
+                description.startsWith("Guide. Home,") && "At $target." in description && it.isEnabled
+            }!=null
+        }
+        shot("home-bearing")
+        log("HOMEWARD_TOUCH_PASS $target")
+        button("Close")
+        resumeField()
+    }
+
     private fun homestead(route:String) {
         fun waitTicks(n:Int){
             val t=frame().tick
@@ -968,6 +1001,7 @@ internal class WaterJourney(
                     }
                     NightLoft.replay(route,frame(),::hit,{labels().map { it.label }},::photo,
                         if(oldStrip)null else ::enterLoft)
+                    followCabin()
                 }
             }
             "shaft","brace"->{

@@ -1,5 +1,10 @@
 # Changelog
 
+## In development · [Homeward 0.0.120](release/v0.0.120.md)
+
+- Discoveries draws a star for every place found, a shore light for each relic and a cabin that changes with its roof.
+- Set a bearing to your own home from the journal, including when it needs repair, without spending a map pin.
+
 ## [Hedgerow 0.0.119](release/v0.0.119.md)
 
 [Download the signed ARM64 update](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.119). Install it directly over Squall v0.0.118. The signed Android 14 emulator test preserved Lark’s inventory, position and discoveries and reopened Wren’s separate Permanent Death save.

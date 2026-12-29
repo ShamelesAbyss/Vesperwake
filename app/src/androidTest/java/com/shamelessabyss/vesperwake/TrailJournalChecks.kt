@@ -227,7 +227,53 @@ internal object TrailJournalChecks {
         check(classic.single { Link.Build in it.links }.links.none { it==Link.Work(3) })
     }
 
+    private fun homeward() {
+        fun store(state:Int,session:Long=6)=NightStores.from(null,roots().apply {
+            this[17]=state; this[18]=-31; this[19]=10
+        },null,null,session=session)
+        fun note(book:TrailJournal)=book.entries(Page.RECORD).first()
+        val blank=journal(fresh())!!
+        val shore=blank.plate
+        check(shore==HomewardInk(0,0,HomewardInk.Hearth.CLEARING))
+        check("Chime" !in note(blank).text && "Chime" !in blank.recordLine)
+        check(journal(fresh(),stores=store(0))!!.plate==shore)
+        for(stale in listOf(0L,5L,7L)) {
+            val page=journal(fresh(),stores=store(1,stale))!!
+            check(page.plate==shore && note(page).links.isEmpty())
+        }
+        val print=shore.pixels()
+        check(print.size==HomewardInk.WIDTH*HomewardInk.HEIGHT && print.all { it ushr 24==255 })
+        val states=mutableSetOf(print.contentHashCode())
+        for(state in 1..3) {
+            val snapshot=store(state)
+            val page=journal(fresh(),stores=snapshot)!!
+            val home=note(page)
+            check((home.links.single() as Link.Home).point===snapshot.home)
+            check("-31, 9" in home.text && ("repair" in home.text)==(state==3))
+            val ink=page.plate
+            check(ink.hearth==if(state==3)HomewardInk.Hearth.DAMAGED else HomewardInk.Hearth.CABIN)
+            check(ink.pixels().contentEquals(ink.pixels()))
+            states.add(ink.pixels().contentHashCode())
+        }
+        check(states.size==3)
+        val relic=fresh().apply { this[22]=1;this[12]=8;this[23]=1 }
+        val hidden=NightHeading("Unknown",'8',649,80,0)
+        val visible=NightHeading("Harbour",'2',-22,-7,0)
+        val book=journal(relic,stores=store(2),sites=SiteSurvey(2,visible,listOf(visible,hidden)))!!
+        check(book.plate==HomewardInk(2,8,HomewardInk.Hearth.CABIN))
+        check("1 place" in note(book).text && "1 relic" in note(book).text && "Chime" !in note(book).text)
+        // Every marker needs its own visible change, including the two at the treeline.
+        for(hearth in HomewardInk.Hearth.entries) {
+            val full=HomewardInk(511,1023,hearth)
+            val colors=full.pixels()
+            for(i in 0..8)check(!full.copy(places=511 xor (1 shl i)).pixels().contentEquals(colors))
+            for(i in 0..9)check(!full.copy(relics=1023 xor (1 shl i)).pixels().contentEquals(colors))
+        }
+        println("HOMEWARD_INK_PASS 9 stars, 10 lights, cabin, damage, spawn, fog and session changes")
+    }
+
     fun verify() {
+        homeward()
         firstTrophy()
         claimedVaults()
         horizonReports()

@@ -125,6 +125,31 @@ def check_understory(picked):
         raise ValueError("Reused Understory screenshot")
 
 
+def check_homeward(picked):
+    """Two touch returns to the same home, each with its own journal and map."""
+    destinations = []
+    for leg in ("camp", "homecheck"):
+        images = [n for n in picked if n.endswith(f"-{leg}-homeward.png")]
+        if len(images) != 1:
+            raise ValueError(f"Missing or duplicate {leg} journal")
+        journal = images[0]
+        chart = journal.removesuffix("homeward.png") + "home-bearing.png"
+        trace = journal.removesuffix(f"-{leg}-homeward.png") + ".tsv"
+        if chart not in picked or picked[journal] == picked[chart] or trace not in picked:
+            raise ValueError(f"Missing or repeated {leg} home bearing")
+        lines = [line.split("\t", 5)[-1] for line in picked[trace].decode().splitlines()
+                 if f"\t{leg}\t" in line]
+        first = "image " + Path(journal).name
+        second = "image " + Path(chart).name
+        targets = [(i, row.split(" ", 1)[1]) for i, row in enumerate(lines)
+                   if re.fullmatch(r"HOMEWARD_TOUCH_PASS -?\d+, -?\d+", row)]
+        if len(targets) != 1 or not lines.index(first) < lines.index(second) < targets[0][0]:
+            raise ValueError(f"Missing or unordered home guidance for {leg}")
+        destinations.append(targets[0][1])
+    if destinations[0] != destinations[1]:
+        raise ValueError("Home bearing changed on reopen")
+
+
 def collect(archive, root, mode):
     # Android tar includes the private slot files. Never extract arbitrary
     # members, follow links or put that tar under the upload directory.
@@ -171,6 +196,7 @@ def collect(archive, root, mode):
         if saves != expected or (mode not in ("watershed","reeds") and frames < expected):
             raise ValueError(f"Expected {expected} saves. Found {saves} saves and {frames} images")
         if mode=="lodge":
+            check_homeward(picked)
             for stage in ("empty","one","full","restored","three","returned"):
                 if not any(name.endswith("-loft-"+stage+".png") for name in picked):
                     raise ValueError(f"Missing timber loft witness {stage}")

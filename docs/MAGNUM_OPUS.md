@@ -1,5 +1,11 @@
 # Magnum Opus · field journal
 
+## Homeward · the lights across the water
+
+Open Pack → Journal → Discoveries. Compare a clearing, a new home and a broken roof. A landmark lights one star. An earned relic lights one fire along the shore. The relief is symbolic and uses only disclosed places. Choose Guide me home to frame both endpoints without spending a map pin. Confirm unchanged pins and fog, even with a repair bearing or a stale page.
+
+The Lodge touch route on 2047400137 now requires the same home at the end of the camp and homecheck legs. The second visit follows a cold reopen, a damaged roof and a repair. Both views need separate images on both visits. The host checks verify the art, live home identity, hidden sites and old save pages. This route still needs hosted Android verification.
+
 ## 29 December 2026 · Hedgerow
 
 [Hedgerow](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.119) shipped from [the verified merge](https://github.com/ShamelesAbyss/Vesperwake/commit/c3b655c7bfe7ce4a77ff9ee36fe485d581b1457c). The [signed Android 14 test](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52568586535) updated **Squall v0.0.118 → Hedgerow v0.0.119** in place through the emulator’s ARM64 native bridge. Its 37 screenshots include [Lark’s return](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.119/v119-reopened.png) and [Wren’s separate Permanent Death world](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.119/v119-oath-reopened.png).

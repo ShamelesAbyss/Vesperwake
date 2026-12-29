@@ -194,6 +194,19 @@ internal class NightChart(private val announce:(String)->Unit={}) {
         updateLabel()
         return true
     }
+    /** The paused journal and chart share one Camp publication. Spawn is
+     * still a map target, but never a built home. NightMap needs the exact
+     * heading selected here to frame the destination without adding a pin. */
+    fun followHome(session:Long,live:WaterRoad?,point:NightStores.Location):NightHeading? {
+        if(session<=0L || session!=this.session || live==null || live.session!=session || !live.expedition ||
+            point!==home || (point.label!="Home" && point.label!="Repair home"))return null
+        val roots=live.roots?.p ?: return null
+        val wild=live.wild ?: return null
+        // A call can own the arena before the first attack warning.
+        if(roots.size!=28 || roots[0]!=RootsPanel.QUERY || roots[7] !in 1..100 ||
+            wild.size!=28 || wild[0]!=0x574c4431 || wild[14]!=0 || wild[26]==90)return null
+        return if(guideTo(point))guidance else null
+    }
     /** Accept only the exact address from this session's public survey. */
     fun guideToSite(point:NightHeading):Boolean {
         if(!ready || sites.none { it===point } && fires?.bearings?.any { it===point }!=true &&
