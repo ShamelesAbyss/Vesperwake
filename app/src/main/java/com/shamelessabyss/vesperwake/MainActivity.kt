@@ -7024,7 +7024,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     val status=(p.saveNotice ?: pounce ?: fire?.receipt ?: stance ?: note?.visual ?: watchHint ?: bearing ?: wetHint ?: road?.takeIf {
                         it.roots?.open==true || it.duel || it.fighting || it.fieldNotice || it.skyNotice || it.roots?.lineHint!=null
                     }?.let { activeRoad ->
-                        val line=activeRoad.status()
+                        val line=activeRoad.fieldStatus(quiet)
                         if(activeRoad.duel) line
                         else p.coastReceipt ?: line?.takeUnless {
                             (activeRoad.roots?.open==true && it==activeRoad.roots.detail) ||

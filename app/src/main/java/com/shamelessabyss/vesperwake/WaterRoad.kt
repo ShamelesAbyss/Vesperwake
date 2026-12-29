@@ -139,8 +139,22 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
     val duel get()=(wild?.get(14) ?: 0)>0
     // A fight always owns the action row. Only exploration can collapse
     // into the small contextual ribbon after the manual Trail timer.
+    // An empty seam already has a visible flower and an Interact badge.
+    // Keep its full description in Trail and the drawer. Never quiet a
+    // useful offer, a loose floor, a pounce or an active hunt this way.
+    val passingGarden get()=wild?.let { p ->
+        expedition && a[2]==0 && !actionable && roots?.page==0 && !roots.dead &&
+            SeamGarden.present(p) && !SeamGarden.sheltered(p) &&
+            p[22] and 1==0 && p[11]==0 && p[16]==0 && p[20]>=0 && p[25] in 0..60 &&
+            p[5] !in 8..9 && p[26]==0 && (p[8]==0 || p[8]==80 || p[8]==95) &&
+            (p[9]==0 || p[9]==99)
+    }==true
+
     fun quietField(manual:Boolean)=!duel && roots?.dead==false &&
-        !(roots.page==0 && (actionable || fieldNotice || manual))
+        !(roots.page==0 && (actionable || manual || fieldNotice && !passingGarden))
+
+    fun fieldStatus(quiet:Boolean):String? =
+        if(quiet && passingGarden)roots?.lineHint else status()
 
     val extra get()=wild!=null
     fun slot(side:Int):Int {

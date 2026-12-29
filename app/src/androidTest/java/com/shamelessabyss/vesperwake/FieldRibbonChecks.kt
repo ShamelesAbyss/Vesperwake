@@ -88,6 +88,26 @@ internal object FieldRibbonChecks {
             val open=WaterRoad(a,999,plot.copyOf().apply { this[19]=0x42570405;this[26]=0 },page(0))
             check(FieldChoice.best(open,Tile.AIR,false,false,0)==FieldChoice.GARDEN)
             check(FieldChoice.inspection(open)==FieldChoice.GARDEN && "One lamp" in open.status().orEmpty())
+            check(open.passingGarden && open.quietField(false) && open.fieldStatus(true)==null)
+            check(!open.quietField(true) && open.fieldStatus(false)==open.status())
+            check("One lamp on each side" in ActionRose.localTerms(open).orEmpty())
+            // Mica, seed 142 at (575,6). An ordinary stride crosses the
+            // dig alignment threshold twice without leaving this flower.
+            for(dig in intArrayOf(95,80,95)) {
+                val crossing=WaterRoad(a,999,open.wild!!.copyOf().apply {
+                    this[19]=0x42571e65;this[8]=dig
+                },page(0))
+                check(crossing.quietField(false) && crossing.fieldStatus(true)==null)
+                check(!crossing.quietField(true) && crossing.slot(3)==dig)
+                check(FieldChoice.inspection(crossing)==FieldChoice.GARDEN)
+                check(ActionRose.localTerms(crossing)==ActionRose.localTerms(open))
+            }
+            check(!garden.passingGarden && !garden.quietField(false))
+            for((word,value) in listOf(5 to 8,5 to 9,8 to 96,9 to 92,11 to 7,16 to 97,20 to -1,22 to 1,25 to 61,26 to 94,26 to 97,26 to 112)) {
+                val interrupted=WaterRoad(a,999,open.wild!!.copyOf().apply { this[word]=value },page(0))
+                check(!interrupted.passingGarden && !interrupted.quietField(false))
+                check(interrupted.fieldStatus(true)==interrupted.status())
+            }
             val bare=WaterRoad(a,999,plot.copyOf().apply { this[19]=0;this[26]=0 },page(0))
             check(FieldChoice.best(bare,Tile.AIR,false,false,0)==3)
         }
