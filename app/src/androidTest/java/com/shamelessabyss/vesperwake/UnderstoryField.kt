@@ -5,6 +5,7 @@ import android.app.Instrumentation
 import android.graphics.Bitmap
 import android.graphics.PointF
 import android.graphics.Rect
+import android.os.Bundle
 import android.os.SystemClock
 import android.view.View
 import com.shamelessabyss.vesperwake.core.HotbarGlyph
@@ -134,14 +135,49 @@ internal class UnderstoryField(
             vk.getLong("frames_presented_this_gen"))
     }
 
+    // Confirm the actual screen contains the gilt rim and the lettering,
+    // excluding the icon, glint and right-hand diamond from the text sample.
+    private fun seal(image: Bitmap, notice: DrawnFieldNotice, origin: IntArray) {
+        val box = notice.box
+        val left = origin[0] + box.x
+        val top = origin[1] + box.y
+        val d = field.resources.displayMetrics.density
+        val ink = if (notice.label.count > 0) 0xb1f7de else 0xffe1aa
+        fun near(c: Int, rgb: Int) = abs((c shr 16 and 255) - (rgb shr 16)) <= 22 &&
+            abs((c shr 8 and 255) - (rgb shr 8 and 255)) <= 22 && abs((c and 255) - (rgb and 255)) <= 22
+        var gold = 0
+        var letters = 0
+        for (y in 0 until box.h) for (x in 0 until box.w) {
+            val c = image.getPixel(left + x, top + y)
+            if (near(c, 0xeeb261)) gold++
+            if (x >= 38*d && x < box.w - 18*d && y >= 5*d && y < box.h - 5*d && near(c, ink)) letters++
+        }
+        log("ENAMEL_VISIBLE label=${notice.label.text} box=$box gold=$gold ink=$letters")
+        check(gold >= 12 && letters >= 8) { "Missing ${notice.label.text} on screen at $box" }
+    }
+
     fun visit(view: (String) -> View, shot: (String, (Bitmap) -> Unit) -> Unit) {
         check(expeditionPreferences(test.targetContext).getString("active", null) == slot.name)
+        val tray = view("Vesperwake inventory hotbar")
+        val notice = AtomicReference<DrawnFieldNotice>()
+        val origin = IntArray(2)
+        lateinit var notices: FieldNotices
+        fun history(): List<String> {
+            lateinit var entries: List<String>
+            test.runOnMainSync { entries = notices.history() }
+            return entries
+        }
         test.runOnMainSync {
+            val deck = tray.parent as NightDeck
+            deck.getLocationOnScreen(origin)
+            notices = deck.notices
+            notices.drawWitness = notice
             val pos = IntArray(2)
             field.getLocationOnScreen(pos)
             pane.set(pos[0], pos[1], pos[0] + field.width, pos[1] + field.height)
             field.setTag(R.id.vesper_build_target_proof, build)
         }
+        val before = history()
         fun capture(state: String, direction: Int, stone: Int, lumen: Int) {
             val stage = if (state == "lit") 1 else 0
             fun matches(p: DrawnPrisma) = floor(p) && p.x in 42.34..42.84 &&
@@ -159,9 +195,34 @@ internal class UnderstoryField(
                 }
             }
             log("UND1_PRESENT state=$state first=$first stone=$stone lumen=$lumen presents=${guard.start}..${presents()[3]}")
+            // Start transient tool captions only once the slower Vulkan
+            // presentation barrier has cleared. Keep all three original shots.
+            when (state) {
+                "dim" -> select(view(HotbarGlyph.LUMEN.label + ","), Tile.LUMEN)
+                "lit" -> select(view(HotbarGlyph.PICK.label + ","), Tile.AIR)
+            }
+            until("$state field notice") {
+                val line = notice.get()?.label
+                when (state) {
+                    "dim" -> line is ToolLabel && line.text == "Build · Lumen"
+                    "lit" -> line is ToolLabel && line.text == "Mine"
+                    else -> line is FieldNoticesLog.Line && line.item in setOf(FieldItem.STONE,
+                        FieldItem.FLINT, FieldItem.COPPER, FieldItem.IRON, FieldItem.RECIPE)
+                }
+            }
+            val painted = checkNotNull(notice.get())
             shot("understory-$state") { pixels ->
                 check(matches(frame()))
                 visible(pixels, state, direction)
+                seal(pixels, painted, origin)
+            }
+            if (state != "cut") check(history() == before) else {
+                // Ore or a newly earned recipe can take the foreground.
+                // The cut must still have added one stone to this journal.
+                val reward = painted.label as FieldNoticesLog.Line
+                val entries = history()
+                check(entries.first() == reward.entry() && entries.count { it == "+1 Stone" } ==
+                    before.count { it == "+1 Stone" } + 1) { "Unexpected cut journal $entries" }
             }
         }
         try {
@@ -169,7 +230,6 @@ internal class UnderstoryField(
                 it.understoryStage == 0 && it.understoryDir == 1 }
             walk()
             capture("dim", 1, 12, 1)
-            select(view(HotbarGlyph.LUMEN.label + ","), Tile.LUMEN)
             val lamp = project(44.5, 16.5)
             touch().use { finger ->
                 finger.down(4, lamp.x, lamp.y)
@@ -180,7 +240,6 @@ internal class UnderstoryField(
                 finger.up(4)
             }
             until("paid light") { it.lumen == 0 && it.stone == 12 && it.understoryStage == 1 }
-            select(view(HotbarGlyph.PICK.label + ","), Tile.AIR)
             capture("lit", 1, 12, 0)
 
             // Hold exactly this cell. A direct touch cannot retarget the
@@ -192,8 +251,14 @@ internal class UnderstoryField(
                 finger.up(5)
             }
             capture("cut", -1, 13, 0)
+            val receipt = "ENAMEL_DRAW_PASS seed=142 build=Lumen pick=Mine stone=12,13 choicesInJournal=0"
+            log(receipt)
+            test.sendStatus(1, Bundle().apply { putString("stage", receipt) })
         } finally {
-            test.runOnMainSync { field.setTag(R.id.vesper_build_target_proof, null) }
+            test.runOnMainSync {
+                notices.drawWitness = null
+                field.setTag(R.id.vesper_build_target_proof, null)
+            }
         }
     }
 
