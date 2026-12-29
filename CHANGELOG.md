@@ -4,6 +4,7 @@
 
 - A shaft can reveal gardens on both walls. Light or cut one side and the other keeps its outline.
 - Short galleries grow folded wall fans with a clear socket for a Lumen. Deeper caves keep the high canopies.
+- Track the Hollow Choir or Saint of Wax with an offering before the first relic. The optional clue lives in Hunts and the journal.
 
 ## In development · [Windfall 0.0.121](release/v0.0.121.md)
 

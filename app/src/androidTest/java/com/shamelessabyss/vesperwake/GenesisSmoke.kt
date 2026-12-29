@@ -1264,8 +1264,8 @@ class GenesisSmoke : Instrumentation() {
             check(dir.createContinentalWithReceipt(slot,earned,5).status==WorldCreationStatus.CREATED)
             check(earned.contentEquals(dir.files(slot).primary.bytes))
         }.get(10,java.util.concurrent.TimeUnit.SECONDS)
-        fun tapRow(label:String,world:Boolean=false) {
-            val node=target(label)
+        fun tapRow(label:String,world:Boolean=false,exact:Boolean=false) {
+            val node=if(exact)scrollDialogTo(label,true) else target(label)
             val text=node.text.toString()
             check(node.isVisibleToUser && node.isEnabled)
             if(world)check(text.startsWith(slot.displayName+" ·") && "Nightfall" in text && "seed 541" in text)
@@ -1314,7 +1314,60 @@ class GenesisSmoke : Instrumentation() {
             tapRow("Withdraw")
             val back=awaitSite(false)
             check(back.tick>called.tick)
-            return "FREEHOLD_TOUCH_PASS seed=${back.nativeSeed} x=${back.x.toInt()} boss=7 stone=${back.stone} drawer=1 call=1 withdraw=1 chime=0"
+            val visit="FREEHOLD_TOUCH_PASS seed=${back.nativeSeed} x=${back.x.toInt()} boss=7 stone=${back.stone} drawer=1 call=1 withdraw=1 chime=0"
+            // Leave the real site, cross the ledge, then read the clue
+            // in the ordinary Pack. Never install a second checkpoint.
+            waitForVulkanInputWitness()
+            waitForStableDock()
+            val box=fieldRect()
+            val mx=box.left+box.width()*.16f
+            val my=box.top+(button("Ward").y-24*field.resources.displayMetrics.density-box.top)*.67f
+            val span=minOf(box.width(),box.height())*.115f
+            TouchSession { uiAutomation.injectInputEvent(it,true) }.use { fingers ->
+                fingers.down(2,mx,my)
+                fingers.move(2 to (mx-span to my))
+                val until=SystemClock.uptimeMillis()+12000
+                while((pose.get()?.x ?: 86.0)>81.5 && SystemClock.uptimeMillis()<until)SystemClock.sleep(12)
+                fingers.up(2)
+            }
+            val stopped=checkNotNull(pose.get())
+            check(stopped.x<=81.5)
+            val until=SystemClock.uptimeMillis()+8000
+            var dx=0
+            while(SystemClock.uptimeMillis()<until) {
+                val frame=pose.get()
+                val p=frame?.wildlife
+                if(frame!=null && p!=null && frame.grounded && frame.tick>stopped.tick+16 &&
+                    SeamGarden.bearingTarget(p)==7) {
+                    check(p[11]==0 && p[12]==0 && p[22]==0 && frame.stone==6)
+                    dx=p[13]
+                    check(dx==85-kotlin.math.floor(frame.x).toInt())
+                    break
+                }
+                SystemClock.sleep(20)
+            }
+            check(dx>=4) { "No live trail after withdrawal at ${pose.get()?.x}" }
+            touch("Pack")
+            scrollDialogTo("Favorites",true)
+            if(find("Hunts",true)==null) {
+                tapRow("More",exact=true)
+                target("Destinations")
+            }
+            tapRow("Hunts",exact=true)
+            scrollDialogTo("Hunter’s field guide",true)
+            val distance="$dx tiles east"
+            val clue=scrollDialogTo("Your stones ring hollow")
+            check(distance in clue.text.toString())
+            val link="Tracks · Hollow Choir"
+            scrollDialogTo(link,true)
+            uiAutomation.waitForIdle(150,2000)
+            capture("create-traces.png")
+            tapRow(link,exact=true)
+            scrollDialogTo("Nullbloom seam",true)
+            check(distance in scrollDialogTo("Follow violet spires").text.toString())
+            dialogAction("Close")
+            waitForVulkanInputWitness()
+            return visit+"\nTRACES_TOUCH_PASS seed=541 chime=0 boss=7 stone=6 dx=$dx"
         } finally {
             runOnMainSync { field.setTag(R.id.vesper_prisma_proof,null) }
         }

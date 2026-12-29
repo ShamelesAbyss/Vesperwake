@@ -5,6 +5,7 @@ import android.app.Instrumentation
 import com.shamelessabyss.vesperwake.core.SlotDirectory
 import com.shamelessabyss.vesperwake.core.WorldCreationStatus
 import com.shamelessabyss.vesperwake.core.WorldSlot
+import com.shamelessabyss.vesperwake.core.BackpackCatalog
 import java.nio.file.Files
 import java.util.UUID
 import kotlin.math.abs
@@ -118,6 +119,50 @@ internal object ConvergenceJourney {
             }
         }
         repeat(30) {step()}
+        val start=checkNotNull(rt.worldEncode())
+        fun trail(boss:Int,dx:Int) {
+            val bytes=checkNotNull(rt.worldEncode())
+            saved(bytes)
+            check(page[11]==0 && page[12]==0 && page[22]==0 && page[23]==0 && page[13]==dx)
+            check(SeamGarden.bearingTarget(page)==boss) { "Bearing $boss in ${page.contentToString()}" }
+            val raw=IntArray(28).apply { this[27]=0x54524c31 }
+            val panel=RootsPanel(0,IntArray(28).apply { this[0]=RootsPanel.QUERY; this[7]=100 },
+                IntArray(0),IntArray(0),IntArray(28).apply { this[9]=3 })
+            val road=WaterRoad(raw,sid,page,panel)
+            val bag=BackpackCatalog.fromStock(stock[2],stock[1],stock[3],stock[4],false)
+            val guide=HuntGuide(road,bag)
+            val entries=checkNotNull(TrailJournal.read(road,bag,null,guide)).entries(TrailJournal.Page.NOW)
+            if(boss==0)check(guide.sign==null)
+            else {
+                check(guide.sign?.id==boss && guide.next==guide.sign && !guide.canCall(boss))
+                val note=entries.single { TrailJournal.Link.Hunt(boss) in it.links }
+                check("$dx tiles east" in note.text && note.text==guide.objective())
+                check(entries.first().title=="Make your own trail")
+            }
+            check(bytes.contentEquals(rt.worldEncode()))
+        }
+        for(y in -18..-17)dig(68,y)
+        trail(0,0)
+        dig(68,-16)
+        trail(8,20)
+        val honey=checkNotNull(rt.worldEncode())
+        dig(68,-15)
+        trail(7,16)
+        for((x,boss) in listOf(85 to 7,89 to 8)) {
+            if(boss==8)saved(honey)
+            val bag=stock.copyOf()
+            walk(x)
+            check(page[11]==boss && page[26]==85 && SeamGarden.bearingTarget(page)==0)
+            command(85)
+            step()
+            read()
+            check(SeamGarden.bearingTarget(page)==0)
+            command(90)
+            reopen()
+            check(stock.contentEquals(bag) && page[22]==0 && page[12]==0)
+        }
+        val traces="TRACES_JNI_PASS seed=$seed bearings=0,20,16 calls=7,8 retreat=2 chime=0"
+        saved(start)
         for(x in 68 downTo 66)for(y in -18..(if(x==66)-16 else -15))dig(x,y)
         val unpressed=checkNotNull(rt.worldEncode())
         check(rt.worldCraft(0,1))
@@ -215,6 +260,6 @@ internal object ConvergenceJourney {
         saved(completed)
         val wayside="WAYSIDE_JNI_PASS seed=$seed sites=84,89 lamps=2 remedies=${brews.joinToString(",")} reserve=2,1 chime=0 trophies=0"
         android.util.Log.i("WorldForge",wayside)
-        return report+"\n"+wayside
+        return report+"\n"+wayside+"\n"+traces
     }
 }

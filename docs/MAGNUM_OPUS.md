@@ -6,6 +6,8 @@ Tiny 142, shaft 42, floor 17. Look for both blue fans before placing a Lumen at 
 
 Rust surveys the two pockets independently. The original focused shelf still owns the journal, work bonus and planting. The second shelf uses three optional words at the end of page 126. No new saved state. Each visible shelf can spend at most 110 quads and leaves the HUD reserve untouched.
 
+On Tiny 541 in Convergence, cut column 68 from −18 down to −16. One moss, one earth and one stone point to the Saint 20 tiles east. One more cut makes the nearer Choir affordable at 16 east. The native test takes both paths from that fork and withdraws with the full offering. In the touch route, withdraw from the Choir at 85, walk west down the ledge, then open Pack → Hunts. The direction on the detail page must match the view from the landing. No discovery, summon or spending occurs when reading the clue.
+
 ## Windfall · an orchard on the millrace
 
 On Tiny −121, make a field axe, fell the Wickwillow at 205 and take the logs. Open the root bank at 201. Plant at 205 from 206 while Field report shows irrigation. Come back when the willow has grown. Compare the Grove offer with a stopped wheel or full seed pouch. Pruning the tended willow over a working bed pays one seed and two moss, leaves a shoot and wears the axe once. Reopen to check that the seed is still there and the harvest cannot be replayed. Stand at 206 and plant the new seed at 207. The strip should show both shoots at 205 and 207.

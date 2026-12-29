@@ -1203,7 +1203,7 @@ internal class NightPack(
                 content.full(text(guide.heading(),teal,15f,true))
                 content.full(text(guide.objective(),white))
                 guide.next?.let { next ->
-                    content.full(button("Next hunt · "+next.title) { showHuntPage(id=next.id) })
+                    content.full(button((if(guide.sign==next)"Tracks · " else "Next hunt · ")+next.title) { showHuntPage(id=next.id) })
                 }
                 content.full(text("Stay by an open seam and watch for a glint. Mine a ripe stone orchid for a ward or a vine on soil for health. Both grow faster after the sixth seal. A placed Lumen contains the seam within two tiles.",teal))
                 guide.harvest()?.let { content.full(text(it,golden)) }

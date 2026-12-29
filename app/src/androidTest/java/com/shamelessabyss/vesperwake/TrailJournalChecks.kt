@@ -178,6 +178,16 @@ internal object TrailJournalChecks {
 
     private fun firstTrophy() {
         firstGarden()
+        val signs=fresh().apply { this[15]=1;this[13]=16;this[26]=94 }
+        val before=signs.copyOf()
+        val early=checkNotNull(journal(signs,stone=2)).entries(Page.NOW)
+        check(early.first().title=="Make your own trail")
+        check(early[1].title=="Hollow Choir" && "16 tiles east" in early[1].text)
+        check(early[1].links.first()==Link.Hunt(7) && early[1].badge==22)
+        check(early[2].title.startsWith("Broken Name") && early[3].title.startsWith("Optional Chime"))
+        check(early.none { "ready here" in it.text } && signs.contentEquals(before))
+        signs[15]=0
+        check(journal(signs,stone=2)!!.entries(Page.NOW)[1].title.startsWith("Optional Chime"))
         for(kind in 1..3) {
             val p=fresh(kind).apply { this[11]=1; this[8]=80 }
             val missing=checkNotNull(journal(p)).entries(Page.NOW)
