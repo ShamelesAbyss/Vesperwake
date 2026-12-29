@@ -100,9 +100,70 @@ internal object LanternHouseJourney {
         build(218)
         check(page(6)[17]==1 && receipt().offers.none {it.ready})
         profile(0)
+        // Fork the earned cabin twice. Restore the unplanted save verbatim
+        // before continuing the original four-board, full-price orders.
+        fun bower() {
+            val cabin=checkNotNull(rt.worldEncode())
+            fun restore(bytes:ByteArray) {
+                val prior=sid
+                sid=rt.worldDecode(bytes)
+                check(sid>0 && sid!=prior && bytes.contentEquals(rt.worldEncode()))
+            }
+            fun stale(revision:Int) {
+                val prior=checkNotNull(rt.worldEncode())
+                check(rt.waterRoad(sid,revision,276,0,result)==0)
+                check(prior.contentEquals(rt.worldEncode()))
+            }
+            for(dx in listOf(-2,2)) {
+                restore(cabin)
+                waitTicks(20)
+                if(dx>0)walk(68)
+                val seed=page(PlantingWindow.PAGE)
+                check(PlantingWindow.read(seed)!=null && seed.slice(2..4)==listOf(67+dx,-18,12))
+                // GRV1 examines the quoted deadline every thirty ticks.
+                val matureAt=(meta[0]+seed[6]+29)/30*30
+                act(1,126)
+                if(dx>0)walk(67)
+                reload()
+                profile(2)
+                waitTicks((matureAt-meta[0]-95).toInt())
+                val wild=page(0,0x574c4431)
+                check(rt.waterRoad(sid,wild[10],258,-100 and 65535,result)==1)
+                waitTicks((matureAt-meta[0]-1).toInt())
+                val shoot=page(1)
+                check(shoot[25]==1 && shoot.slice(15..18)==listOf(67+dx,-18,1,12))
+                val paid=page(LanternOrders.PAGE)
+                check(paid[4]==276 && paid[14]==12 && paid[21]==0 && receipt().copper==70L)
+                step()
+                check(page(1).slice(15..19)==listOf(67+dx,-18,2,12,3))
+                val shaded=page(LanternOrders.PAGE)
+                check(shaded[4]==276 && shaded[14]==0 && shaded[21]==dx)
+                stale(paid[1])
+                reload()
+                val grown=checkNotNull(rt.worldEncode())
+                val offer=receipt()
+                val care=offer.offers.single {it.person==NightStores.Trader.IVY}
+                check(offer.treeOffset==dx && offer.copper==70L && offer.accepts(care))
+                check(care.advice.contains(if(dx<0)"west" else "east"))
+                act(1,124)
+                val exposed=page(LanternOrders.PAGE)
+                check(exposed[4]==276 && exposed[14]==12 && exposed[21]==0)
+                stale(offer.revision)
+                restore(grown)
+                check(page(LanternOrders.PAGE)[10]==1 && receipt().treeOffset==dx)
+                trade(NightStores.Trader.IVY)
+                reload()
+                val healed=page(LanternOrders.PAGE)
+                check(healed[7]==100 && healed[10]==0 && healed[19]==4 && healed[4]==0)
+                check(receipt().copper==70L && receipt().treeOffset==dx)
+            }
+            restore(cabin)
+            profile(2)
+        }
         for(boards in 1..4) {
             build(132)
             profile(boards)
+            if(boards==2)bower()
         }
         reload()
         profile(4)
@@ -170,6 +231,8 @@ internal object LanternHouseJourney {
         val shop="HOUSE_JNI_PASS seed=541 copper=249 health=100 lamps=29"
         android.util.Log.i("WorldForge",roof)
         android.util.Log.i("WorldForge",shop)
-        return roof+"\n"+shop
+        val grove="BOWER_JNI_PASS seed=541 boards=2 dx=-2,2 ivy=12,0,12 moss=1,0 copper=70 stale=2 reopen=1"
+        android.util.Log.i("WorldForge",grove)
+        return roof+"\n"+shop+"\n"+grove
     }
 }

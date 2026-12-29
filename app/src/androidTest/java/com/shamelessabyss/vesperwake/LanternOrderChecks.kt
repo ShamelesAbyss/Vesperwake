@@ -7,7 +7,32 @@ internal object LanternOrderChecks {
         if(shift==1)69 else 72,if(shift==2)8 else 12,if(shift==3)280 else 260,83,0
     ).copyOf(28)
 
+    private fun bowerCare() {
+        // The only zero-copper commission. Wick and Bran keep their prices.
+        for(dx in (-12..12).filter { it!=0 })for(shift in 1..3) {
+            val page=sample(shift).apply {
+                this[3]=0;this[18]=3;this[16]=0
+                this[14]=0;this[21]=dx
+            }
+            val quote=checkNotNull(LanternOrders.read(page))
+            val care=quote.offers[1]
+            check(care.deal=="Restore 34 life for 1 moss" && quote.accepts(care))
+            check((if(dx>0)"east" else "west") in care.advice && "copper" in care.advice)
+            check(!quote.accepts(checkNotNull(LanternOrders.read(page)).offers[1]))
+            for((i,bad) in listOf(21 to 0,21 to 13,21 to -13,21 to Int.MIN_VALUE,
+                14 to 12,13 to 0,15 to 0,10 to 0,7 to 100,2 to 1,22 to 1))
+                check(LanternOrders.read(page.copyOf().apply {this[i]=bad})==null)
+            page[4]=0;page[10]=0;page[19]=2
+            val missing=checkNotNull(LanternOrders.read(page)).offers[1]
+            check(!missing.ready && "moss" in missing.advice.lowercase())
+            page[7]=100;page[19]=4
+            check("full life" in checkNotNull(LanternOrders.read(page)).offers[1].advice)
+        }
+        println("BOWER_CARE_PASS 72 shifts and offsets, no copper, stale or invalid terms, full health, missing moss")
+    }
+
     fun verify() {
+        bowerCare()
         for(shift in 1..3) {
             val p=sample(shift)
             val book=checkNotNull(LanternOrders.read(p))

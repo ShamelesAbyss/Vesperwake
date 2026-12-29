@@ -206,15 +206,15 @@ class UpgradeGateTests(unittest.TestCase):
         self.new = dict(self.old, version_code=4, version_name="0.0.4", sha256=OVERDRIVE)
         self.wayfarer = dict(self.new, version_code=5, version_name="0.0.5", sha256=WAYFARER)
 
-    def test_wayside_uses_only_the_signed_wingover_download(self):
+    def test_bower_uses_only_the_signed_wingover_download(self):
         old = dict(self.wayfarer, version_name="0.0.93", version_code=93,
                    sha256="64d54e2f02a8f8f5fdcee84372b082016690b62676a5893f4153888ca396a391")
-        current = dict(old, version_name="0.0.115", version_code=115, sha256="d"*64)
-        self.assertEqual(upgrade_target(old["sha256"], 93), 115)
-        for digest, code in ((WINGOVER, 84), (WINGOVER, 115), ("e"*64, 93)):
+        current = dict(old, version_name="0.0.116", version_code=116, sha256="d"*64)
+        self.assertEqual(upgrade_target(old["sha256"], 93), 116)
+        for digest, code in ((WINGOVER, 84), (WINGOVER, 116), ("e"*64, 93)):
             with self.subTest(code=code), self.assertRaises(ValueError):
                 upgrade_target(digest, code)
-        for code in range(94, 115):
+        for code in range(94, 116):
             with self.subTest(internal=code), self.assertRaises(ValueError):
                 upgrade_target("a"*64, code)
             with self.subTest(previous=code), self.assertRaises(ValueError):
@@ -223,9 +223,9 @@ class UpgradeGateTests(unittest.TestCase):
         self.assertTrue(result["package_upgrade_identity_valid"])
         self.assertFalse(result["installation_verified_by_this_check"])
         self.assertFalse(result["save_preservation_verified_by_this_check"])
-        for change in (dict(version_code=93), dict(version_name="0.0.115-qa"),
-                       dict(version_name="0.0.0115"), dict(sha256="invalid"),
-                       *(dict(version_name=f"0.0.{i}", version_code=i) for i in range(93, 115)),
+        for change in (dict(version_code=93), dict(version_name="0.0.116-qa"),
+                       dict(version_name="0.0.0116"), dict(sha256="invalid"),
+                       *(dict(version_name=f"0.0.{i}", version_code=i) for i in range(93, 116)),
                        *(dict(sha256=h) for h in (WINGOVER, VELVETDEEP, HEELSTRIKE, LACEWING, WHALEFALL,
                                                   ARCFALL, BRINEGLASS, KILNWING, SWOOP, NIGHTJAR, RELIQUARY,
                                                   VELLUM, CROSSROADS, BEDROCK, CONVERGENCE)),
@@ -241,24 +241,24 @@ class UpgradeGateTests(unittest.TestCase):
             with self.subTest(baseline=change), self.assertRaises(ValueError):
                 compare(dict(old, **change), current)
 
-    def test_wayside_installed_version_fields(self):
-        for code in (93, 111, 115):
+    def test_bower_installed_version_fields(self):
+        for code in (93, 111, 115, 116):
             package = f"    versionCode={code} minSdk=26 targetSdk=35\r\n    versionName=0.0.{code}\r\n"
             self.assertTrue(installed_version(package, code))
             for bad in (package.replace(" minSdk", "0 minSdk"), package.replace("\r\n", "-qa\r\n"),
                         package.replace("0.0.", "0.0.0"), package + f"versionName=0.0.{code}"):
                 self.assertFalse(installed_version(bad, code))
 
-    def test_wayside_workflow_pair(self):
+    def test_bower_workflow_pair(self):
         root = Path(__file__).resolve().parents[1]
         workflows = root / ".github/workflows"
-        candidate = (workflows / "android-official-v0115.yml").read_text(encoding="utf8")
-        upgrade = (workflows / "android-upgrade-v0115.yml").read_text(encoding="utf8")
+        candidate = (workflows / "android-official-v0116.yml").read_text(encoding="utf8")
+        upgrade = (workflows / "android-upgrade-v0116.yml").read_text(encoding="utf8")
         runner = (root / "tools/check_production_continuity.sh").read_text(encoding="utf8")
-        self.assertIn("bash tools/sign_official_apk.sh unsigned/Vesperwake-unsigned.apk signed 0.0.115", candidate)
-        self.assertIn("name: vesperwake-owner-signed-v0.0.115", candidate)
-        self.assertIn('.path==".github/workflows/android-official-v0115.yml"', upgrade)
-        self.assertIn("-n vesperwake-owner-signed-v0.0.115", upgrade)
+        self.assertIn("bash tools/sign_official_apk.sh unsigned/Vesperwake-unsigned.apk signed 0.0.116", candidate)
+        self.assertIn("name: vesperwake-owner-signed-v0.0.116", candidate)
+        self.assertIn('.path==".github/workflows/android-official-v0116.yml"', upgrade)
+        self.assertIn("-n vesperwake-owner-signed-v0.0.116", upgrade)
         self.assertIn("environment: release", candidate)
         self.assertIn("needs: unsigned", candidate)
         self.assertIn("github.event_name == 'workflow_dispatch' && github.repository == 'ShamelesAbyss/Vesperwake' && github.ref == 'refs/heads/main'", candidate)
@@ -269,7 +269,7 @@ class UpgradeGateTests(unittest.TestCase):
         self.assertIn("test_nightfall_upgrade test_production_motion", upgrade)
         self.assertIn("tools/production_motion.py", upgrade)
         old = "Vesperwake-v0.0.93-android.apk"
-        new = "signed/Vesperwake-v0.0.115-android.apk"
+        new = "signed/Vesperwake-v0.0.116-android.apk"
         self.assertIn(f"{WINGOVER}  {old}", upgrade)
         self.assertIn(f"tools/verify_nightfall_upgrade.py {old} {new}", upgrade)
         self.assertIn("old=" + old, runner)
@@ -280,6 +280,7 @@ class UpgradeGateTests(unittest.TestCase):
         script = Path(__file__).with_name("river_journey.sh").read_text(encoding="utf8")
         classic = script.split("if [[ $mode == classic ]]; then", 1)[1].split("  exit 0\nfi", 1)[0]
         lines = classic.split("step thumbs nightThumbs NIGHT_THUMBS_PASS", 1)[1].splitlines()
+        self.assertEqual(lines.count("  grep -Fq 'BOWER_JNI_PASS seed=541 boards=2 dx=-2,2 ivy=12,0,12 moss=1,0 copper=70 stale=2 reopen=1' thumbs.log"), 1)
         self.assertEqual(lines.count("  grep -Fq 'WAYSIDE_JNI_PASS seed=541 sites=84,89 lamps=2 remedies=97,98 reserve=2,1 chime=0 trophies=0' thumbs.log"), 1)
         self.assertEqual(lines.count("  grep -Fq 'FREEHOLD_TOUCH_PASS seed=541 x=85 boss=7 stone=6 drawer=1 call=1 withdraw=1 chime=0' thumbs.log"), 1)
         self.assertEqual(lines.count("  grep -Fq 'FREEHOLD_JNI_PASS seed=541 first=7,8 masks=64,128 retreat reopen' thumbs.log"), 1)

@@ -9,6 +9,7 @@ use crate::{
 use std::collections::BTreeMap;
 
 pub(crate) mod arbor;
+mod bower;
 mod owl;
 mod sporelight;
 

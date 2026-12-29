@@ -1,5 +1,10 @@
 # Changelog
 
+## In development · [Bower 0.0.116](release/v0.0.116.md)
+
+- Raise a tree beside a two-board shop. Ivy can treat you for one moss even when you have no copper.
+- Follow the heart fruit on Ivy’s shop card to the grove supporting her work. Chopping the tree or blocking its growth brings the ordinary prices back.
+
 ## In development · [Wayside 0.0.115](release/v0.0.115.md)
 
 - Inspect a young garden without accidentally cutting its floor. Read the first clue on bare ground. Wildlife warnings take priority over the weapon reminder.

@@ -308,7 +308,7 @@ internal class TrailJournal private constructor(
             val boards=stores?.stall?.boards
             val inn=if(boards==null)"Set home in a cabin, then open Market inside and enter Loft." else
                 "At home   ·   $boards of 6 boards. "+LanternHouse.next(boards)+"."
-            add(Note("Lantern House","$inn Stow timber to welcome Wick, Ivy and Bran. Wick sells lamps. Ivy heals. Bran buys logs. At home, open Pack → Shop for their commissions. Each takes a turn offering a better price.",lampIcon,listOf(Link.Work(3),Link.Work(6))))
+            add(Note("Lantern House","$inn Stow timber to welcome Wick, Ivy and Bran. Wick sells lamps. Ivy heals. Bran buys logs. At home, open Pack → Shop for their commissions. Each takes a turn offering a better price. Grow a tree within 12 tiles of the counter, at most three tiles above or below. Keep the trunk clear and healthy. Ivy will take just 1 moss.",lampIcon,listOf(Link.Work(3),Link.Work(6))))
             add(Note("A line in the water","Cast at an inland bank. When the line bites, reel for Lumen or open Market → Sell. "+
                 "Without timber, a fresh catch earns 25 copper. With a log, cook to heal or sell for 125 copper at full life. Each catch costs one moss.",
                 mossIcon,listOf(Link.Work(3))))

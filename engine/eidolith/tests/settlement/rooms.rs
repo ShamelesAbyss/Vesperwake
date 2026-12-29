@@ -161,3 +161,24 @@ fn custom_rooms_share_paid_services_but_not_inventory_or_respawn_anchors() {
     assert_eq!(w.roots_frame(111)[2], 4);
     assert_eq!(w.roots_frame(3)[26], market[26]);
 }
+
+#[test]
+fn bower_care_at_a_freeform_stall() {
+    let mut w = annex();
+    walk(&mut w, 238);
+    use_verb(&mut w, 1, 126);
+    walk(&mut w, 234);
+    assert_eq!(w.roots_frame(110)[14], 12);
+    wait(&mut w, 5450);
+    reopen(&mut w);
+    let offer = w.roots_frame(110);
+    assert_eq!((offer[2], offer[14], offer[21]), (4, 0, 6));
+    walk(&mut w, 232);
+    assert_eq!(w.roots_frame(110)[21], 8);
+    lift(&mut w, 233, -24);
+    assert_eq!(w.roots_frame(110), [0; 28]);
+    walk(&mut w, 238);
+    assert_eq!(w.roots_frame(110)[21], 0);
+    use_verb(&mut w, 8, 134);
+    assert_eq!(w.roots_frame(110)[21], 2);
+}

@@ -74,10 +74,10 @@ def verified(apk, tools):
 def upgrade_target(previous_sha256, first):
     """Keep the APK gate and installed-version check on the same release path."""
     # Only exact published baselines can skip internal development builds.
-    enforce(first not in range(94, 115), "Development builds are not published baselines")
+    enforce(first not in range(94, 116), "Development builds are not published baselines")
     if previous_sha256 == WINGOVER or first == 93:
         enforce(first == 93 and previous_sha256 == WINGOVER, "Expected the published Wingover baseline")
-        return 115
+        return 116
     if previous_sha256 == VELVETDEEP:
         enforce(first == 84, "Expected the published Velvetdeep baseline")
         return 93
