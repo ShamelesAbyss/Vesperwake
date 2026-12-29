@@ -166,6 +166,13 @@ internal object TrailJournalChecks {
             check("30 seconds" in plant.text && "both lamps" in plant.text)
             check(("heals" in plant.text)==(kind==2))
             check(journal.entries(Page.NOW).none { "Dawnwell" in it.title })
+            val open=fresh(kind).apply { this[19]=0x42571f05;this[8]=80 }
+            val clue=checkNotNull(journal(open)).entries(Page.NOW).first()
+            check("natural floor" in clue.text && Link.Build in clue.links && clue.title==plant.title)
+            check(checkNotNull(journal(open,river=false)).entries(Page.NOW).none { it.title==plant.title })
+            open[11]=6+kind;open[26]=85
+            val prepared=checkNotNull(journal(open,stone=4)).entries(Page.NOW)
+            check(Link.Hunt(6+kind) in prepared.first().links && prepared.any { it.title==plant.title })
         }
     }
 

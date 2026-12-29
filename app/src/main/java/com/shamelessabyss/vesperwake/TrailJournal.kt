@@ -117,19 +117,20 @@ internal class TrailJournal private constructor(
 
     private fun now()=buildList {
         val local=guide.optionalChime && guide.canCall(guide.station)
-        if(river && !awakened && SeamGarden.sheltered(p)) {
+        val garden=if(river && !awakened && SeamGarden.present(p)) {
             val echo=SeamGarden.echo(p)
             val recipe=if(echo)"One stone makes an Echo. Keep two more for the Choir."
                 else "One moss makes Wax. Keep one more for the Saint. Wax also heals up to 20 life."
             val practice=when {
                 p[16] in 97..98 -> "Your brew is active. "
                 SeamGarden.wayside(p) -> "The buds have answered both lights. "
-                else -> "Place a lamp on either side at foot level, one or two tiles away. Leave a clear path to both. "
+                else -> "Keep the natural floor. In Build, place one Lumen on each side at foot height, one or two tiles away. Keep both paths clear. "
             }
-            add(Note(if(echo)"The silver garden" else "The honey garden",
+            Note(if(echo)"The silver garden" else "The honey garden",
                 practice+recipe+" Brew on Trail for one extra life in a hunt called within 30 seconds. Remove both lamps to fight here, or leave them for your return.",
-                lampIcon,listOf(Link.Work(0),Link.Build)))
-        }
+                lampIcon,listOf(Link.Work(0),Link.Build))
+        } else null
+        if(!local && garden!=null)add(garden)
         if(!awakened && !local) {
             if(guide.optionalChime) {
                 add(paths())
@@ -158,6 +159,7 @@ internal class TrailJournal private constructor(
             if(hunt.id==1)add(Note("Against the Regent","Deflect the Snare and ground the Thorns. Aim at the gold mark, then strike the open core. The Marsh Seal unlocks riding.",6,listOf(Link.Defense)))
         }
         if(local) {
+            if(garden!=null)add(garden)
             add(paths())
             add(chime())
         }

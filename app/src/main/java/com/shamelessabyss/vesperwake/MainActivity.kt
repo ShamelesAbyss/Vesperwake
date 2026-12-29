@@ -3033,7 +3033,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         if(shown!=null && promptGeneration==controlsGeneration && shown.session==nativeWorldSessionId){
             val choice=promptChoice
             when(choice){
-                FieldChoice.ROSE,FieldChoice.HUNT_SITE->openActions?.invoke(0)
+                FieldChoice.ROSE,FieldChoice.HUNT_SITE,FieldChoice.GARDEN->openActions?.invoke(0)
                 FieldChoice.BUILD,FieldChoice.TRADE->openActions?.invoke(choice)
                 FieldChoice.FISH->navigatePackTab(shown.session,3)
                 FieldChoice.GROVE->navigatePackTab(shown.session,1)
@@ -3058,7 +3058,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             val id=when {
                 s.duel && s.slot(3) in 89..91 -> 3
                 s.duel -> -1
-                s.firstHunt -> { openActions?.invoke(0);return }
+                FieldChoice.inspection(s)!=FieldChoice.ROSE -> { openActions?.invoke(0);return }
                 s.slot(3)!=0 -> 3
                 s.actionable -> 1
                 s.slot(4) in 81..82 || s.slot(4)==99 -> { openActions?.invoke(0);return }
@@ -7016,11 +7016,15 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                         } else null
                     // A live hunt can begin in the drawer without ever opening Trail.
                     val quiet=road?.quietField(android.os.SystemClock.uptimeMillis()<trailOpenUntil)==true
-                    val status=(p.saveNotice ?: fire?.receipt ?: stance ?: note?.visual ?: watchHint ?: bearing ?: wetHint ?: road?.takeIf {
+                    // A pounce must survive both a quiet Trail and a drawn weapon.
+                    val pounce=road?.takeIf { it.roots?.dead==false && !it.fighting &&
+                        !p.exhausted && p.bell?.site==null && motionContextCurrent &&
+                        atPlayerCamera() && !lumenOverlay.isOpen }?.wildlifeWarning
+                    val status=(p.saveNotice ?: pounce ?: fire?.receipt ?: stance ?: note?.visual ?: watchHint ?: bearing ?: wetHint ?: road?.takeIf {
                         it.roots?.open==true || it.duel || it.fighting || it.fieldNotice || it.skyNotice || it.roots?.lineHint!=null
                     }?.let { activeRoad ->
                         val line=activeRoad.status()
-                        if(activeRoad.duel || (activeRoad.wild?.get(5) ?: 0) in 8..9) line
+                        if(activeRoad.duel) line
                         else p.coastReceipt ?: line?.takeUnless {
                             (activeRoad.roots?.open==true && it==activeRoad.roots.detail) ||
                                 (activeRoad.displaysSkyGuide(it,!quiet) && !p.exhausted && p.bell?.site==null &&
@@ -7044,7 +7048,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                             mx+(tx+.5-cx).toFloat()*u to my+(ty-cy).toFloat()*u-26f*scale
                         } else null
                         val priority=p.saveNotice!=null || p.warning!=null || p.exhausted ||
-                            road?.fighting==true || (road?.wild?.get(5) ?: 0) in 8..9 ||
+                            road?.fighting==true || pounce!=null ||
                             cursor.patrol!=null || committed!=null || p.mineNotice!=null
                         // Use the empty strip beneath the deck for passive tips. Aiming,
                         // open actions, arrivals and critical feedback retain their own lanes.

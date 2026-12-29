@@ -430,8 +430,11 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
         a[2]==0->"Dig for 3 stone"
         else->hint()
     }
+    val wildlifeWarning get()=wild?.takeIf {
+        it[0]==0x574c4431 && it[26]!=90 && it[5] in 8..9
+    }?.let(::fieldCue)
     fun status():String? {
-        wild?.let { if(it[5] in 8..9)fieldCue(it)?.let { warning->return warning } }
+        wildlifeWarning?.let { return it }
         if(roots?.open==true)return roots.status
         if(!duel && !fighting && (wild?.get(20) ?: 0)>=0)roots?.lineHint?.let { return it }
         val p=wild ?: return null
@@ -468,6 +471,7 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
             firstHunt->"Pay on claim   /   "+offering(p[11])+"   /   Relic grants lift"
             p[26]==94 && p[22] and 1==0->"Lamp   /   One earth and one stone"
             p[26]==84 && p[22] and 1==0->"Hollow slate   /   Widen the chamber"
+            SeamGarden.present(p) && p[22] and 1==0->"Garden   /   One lamp on each side"
             slot(4)==99->"Optional lift   /   Chime for 3 stone or claim a relic"
             SeamGarden.sheltered(p)->SeamGarden.hint(p)
             skyNotice && (p[11]==0 || a[9]<0)->windGuide()

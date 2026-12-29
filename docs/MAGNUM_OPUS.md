@@ -4,6 +4,8 @@
 
 Tiny 541, original quarry without pressing stone. Set a lamp at 69, reclaim it and kindle another. Build around 84 or 89. Revisit the level seam between the lights. Silver takes one stone and leaves two for the Choir. Honey takes a moss and leaves one for the Saint. Clear both lights to call a hunt, or leave the garden and return to it later. A wall in the beam disables brewing immediately. The existing save stores the lamps. No planted clock or new unlock bit.
 
+On a fresh uncovered seam the journal now offers a Build link. A prepared local hunt still comes first. Interact opens the drawer at a young garden, even when the same tile offers Cut down. The new Kotlin regression caught a destructive default on the earlier build. Wildlife warnings also take precedence over the weapon reminder.
+
 Rust tests compare 4 vs 3 life on a warm vs reopened first hunt. Kotlin desktop JNI passes both prices, lamp recovery, stale requests, reopening and the earlier two first hunts. The idle garden reuses seven Vulkan quads. Journal tests require exact versioned labels and preserve all 160 opening inventories. Check real Android lab traces and device visuals independently before publication.
 
 ## [Saltwind · 114](../release/v0.0.114.md) · an angler’s first lamp

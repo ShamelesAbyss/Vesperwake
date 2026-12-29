@@ -49,6 +49,36 @@ internal object FieldRibbonChecks {
         val quiet=WaterRoad(a,999,offer.copyOf().apply { this[8]=0;this[11]=0;this[26]=94 },page(0))
         check(!quiet.firstHunt && FieldChoice.best(quiet,Tile.AIR,false,false,0)==FieldChoice.ROSE)
         check(quiet.command(5)=="Set lamp" && quiet.permits(5))
+        // Even the one-post and resting states can carry Cut down in slot 3.
+        // Interact must inspect instead of excavating the floor or spending.
+        for ((verb,reserved) in listOf(0 to false, 97 to false, 98 to false, 0 to true)) {
+            val plot=offer.copyOf().apply {
+                this[11]=0;this[26]=verb
+                this[19]=0x42570401 or (if(verb==98)32768 else 0) or (if(reserved)16384 else 0)
+            }
+            val garden=WaterRoad(a,999,plot,page(0))
+            val choice=FieldChoice.best(garden,Tile.AIR,false,false,0)
+            check(garden.slot(3)==80 && FieldChoice.label(garden,choice)=="Garden")
+            check(garden.slot(5)==verb)
+            check(FieldChoice.best(garden,Tile.EARTH,false,true,0,validBuild=true)==FieldChoice.BUILD)
+            check(FieldChoice.best(garden,Tile.AIR,false,false,0,vault=true)==FieldChoice.VAULT)
+            check(FieldChoice.best(garden,Tile.AIR,false,false,FieldChoice.TRADE)==FieldChoice.TRADE)
+            val open=WaterRoad(a,999,plot.copyOf().apply { this[19]=0x42570405;this[26]=0 },page(0))
+            check(FieldChoice.best(open,Tile.AIR,false,false,0)==FieldChoice.GARDEN)
+            check(FieldChoice.inspection(open)==FieldChoice.GARDEN && "One lamp" in open.status().orEmpty())
+            val bare=WaterRoad(a,999,plot.copyOf().apply { this[19]=0;this[26]=0 },page(0))
+            check(FieldChoice.best(bare,Tile.AIR,false,false,0)==3)
+        }
+        for(step in 8..9) {
+            fun predator(species:Int=19,phase:Int=0,command:Int=0)=WaterRoad(a,999,IntArray(28).apply {
+                this[0]=0x574c4431;this[1]=species;this[5]=step;this[14]=phase;this[26]=command
+            },page(0))
+            val beast=predator()
+            check(beast.quietField(false) && beast.wildlifeWarning==beast.status())
+            check(beast.wildlifeWarning.orEmpty().endsWith(if(step==8)"Move now or set a lamp" else "Dodge"))
+            check(predator(3).wildlifeWarning==null && predator(phase=1).wildlifeWarning==null)
+            check(predator(command=90).wildlifeWarning==null)
+        }
         p[27]=256
         val bank=FieldChoice.nearby(p)
         check(bank==FieldChoice.FISH)
