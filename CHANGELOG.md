@@ -1,5 +1,10 @@
 # Changelog
 
+## In development · [Loomwood 0.0.106](release/v0.0.106.md)
+
+- Jump again when the threads of a lit Velvetdeep crown turn amber. Both jump controls work and holding through the ascent cannot spend the kick.
+- Look for hanging moth cases and silk bridges in Rootlands and Sporewood at Medium and above. The smaller scene budget retains the old background.
+
 ## In development · [Hushbell 0.0.105](release/v0.0.105.md)
 
 - Point the Bell Staff straight up to catch incoming patrol shots. The Kit teaches timing, and glass bells mark each successful interception.

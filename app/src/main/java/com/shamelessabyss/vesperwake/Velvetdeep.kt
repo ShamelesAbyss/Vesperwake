@@ -3,12 +3,13 @@ package com.shamelessabyss.vesperwake
 
 /** One native reading, never a prediction of the next focus tick. */
 internal class Velvetdeep private constructor(val host:Int,val floor:Int,val side:Int,
-    val roof:Int,val zone:Int,val species:Int,val phase:Int,val active:Boolean) {
+    val roof:Int,val zone:Int,val species:Int,val phase:Int,val active:Boolean,val silk:Boolean) {
     val hint:String get() {
         val bank=if(side<0)"left" else "right"
         val first=if(active)"The gills are open. Focus returns twice as fast underfoot."
             else "Stand beneath the gills, $bank of the lamp at "+(host-side)+", "+(floor-1)+", to double focus recovery."
-        return first+" Jumping breaks contact. Pruning gives two moss and a Lumen, but spends this crown."
+        if(silk)return "Jump again now to catch a strand. Steer through the canopy. Pruning spends this crown."
+        return first+" Jump, release and jump again on the rising silk. Pruning gives two moss and a Lumen, but spends this crown."
     }
 
     fun paint(b:LumenQuadBatch,back:LumenQuadBatch,start:Int,end:Int,
@@ -18,6 +19,7 @@ internal class Velvetdeep private constructor(val host:Int,val floor:Int,val sid
         // Preserve the old tree if the camera clips the crown or the
         // foreground is full. Its neighbours keep their own silhouettes.
         if(b.count==before)return false
+        LoomThread.draw(b,this,mx,my,cx,cy,u,animate)
         val x=mx+(host+.5-cx).toFloat()*u
         val y=my+(floor-cy).toFloat()*u
         for(i in start until end) {
@@ -33,6 +35,7 @@ internal class Velvetdeep private constructor(val host:Int,val floor:Int,val sid
     }
 
     companion object {
+        private const val LOOM=0x4c4f4f4d
         fun read(p:IntArray):Velvetdeep? {
             if(p.size!=28 || p[15]!=0x56454c31)return null
             val x=p[16]
@@ -42,8 +45,8 @@ internal class Velvetdeep private constructor(val host:Int,val floor:Int,val sid
                 p[19]!=x+5*side || p[19] !in -65536..65535 || p[20] !in -4096..4095 ||
                 y-p[20] !in 8..10 || p[21]!=p[20]+2 || p[22]!=x-side ||
                 p[22] !in -65536..65535 || p[23]!=y-1 || p[24] !in 1..3 ||
-                p[25] !in 1..20 || p[26] !in 0..239 || p[27] !in 0..1)return null
-            return Velvetdeep(x,y,side,p[20],p[24],p[25],p[26],p[27]==1)
+                p[25] !in 1..20 || p[26] !in 0..239 || (p[27] !in 0..1 && p[27]!=LOOM))return null
+            return Velvetdeep(x,y,side,p[20],p[24],p[25],p[26],p[27]==1,p[27]==LOOM)
         }
     }
 }

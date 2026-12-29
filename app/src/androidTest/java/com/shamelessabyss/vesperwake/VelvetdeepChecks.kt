@@ -50,6 +50,39 @@ internal object VelvetdeepChecks {
         p[22]= -20
         p[27]=0
         val east=checkNotNull(Velvetdeep.read(p))
+        val cap=VelvetdeepArt.LIMIT+LoomThread.LIMIT
+        val silk=LumenQuadBatch(cap+1)
+        val tight=LumenQuadBatch(cap)
+        for(side in intArrayOf(-1,1)) for(zone in 1..3) {
+            p[18]=side
+            p[19]=p[16]+side*5
+            p[22]=p[16]-side
+            p[24]=zone
+            p[27]=0x4c4f4f4d
+            for(phase in 0..239) {
+                p[26]=phase
+                val cue=checkNotNull(Velvetdeep.read(p))
+                check(cue.silk && !cue.active && "Jump again" in cue.hint)
+                silk.clear()
+                check(show(cue,silk,true) && silk.count==cap && silk.dropped==0)
+                for(i in VelvetdeepArt.LIMIT until cap) {
+                    val off=i*16
+                    check(silk.floats[off]<silk.floats[off+2] && silk.floats[off+1]<silk.floats[off+3])
+                }
+                silk.clear()
+                check(show(cue,silk))
+                if(phase==0) {
+                    val frozen=silk.floats.copyOf()
+                    p[26]=177
+                    silk.clear()
+                    check(show(checkNotNull(Velvetdeep.read(p)),silk) && frozen.contentEquals(silk.floats))
+                    tight.clear()
+                    check(show(cue,tight) && tight.count==VelvetdeepArt.LIMIT && tight.dropped==0)
+                }
+            }
+        }
+        silk.clear()
+        check(show(east,silk) && silk.count==cap-10 && silk.dropped==0)
         room.clear()
         check(show(east,room) && east.hint.contains("right") && room.dropped==0)
     }

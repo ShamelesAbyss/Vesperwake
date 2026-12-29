@@ -4845,7 +4845,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             }
             val directJump=jump.getAndSet(0)!=0
             val manual=gamepadJump.take() || directJump
-            val upward=verticalGrip.take(g.isGrounded,controlProfile.stickJump)
+            val silkGrip=latest?.road?.takeIf { it.session==nativeWorldSessionId }?.velvet?.silk==true
+            val upward=verticalGrip.take(g.isGrounded,controlProfile.stickJump,silkGrip)
             val padLower=BuildConfig.NIGHTFALL &&
                 externalDown.sample(hardware,controlProfile,manual || upward || mobile.moveHeld)
             val lower=BuildConfig.NIGHTFALL && !manual && !upward &&
@@ -4921,6 +4922,15 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 }
             }
             when {
+                !groundedBefore && silkGrip && (manual || upward) && incomingVelocity<0.0 &&
+                    g.verticalVelocity< -.33 && g.y<oldY -> post {
+                    if(active && hasWindowFocus() && viewportPlaying && !menuGate.open &&
+                        wildlifeLifecycle==motionLifecycle) {
+                        tactile()
+                        if(isNativeAudioActive()) onNativeSound(EidolithNativeRuntime.SOUND_ECHO,5,.48f,0f,-1.5f)
+                        else chime(GlassCue.ECHO)
+                    }
+                }
                 groundedBefore && !g.isGrounded && g.y<oldY -> post {
                     if(manual || upward)tactile()
                     if(isNativeAudioActive()) onNativeSound(EidolithNativeRuntime.SOUND_JUMP,6,0.65f,0f,0f)
@@ -7343,7 +7353,10 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         val used=hud.handle(event)
         mobile=hud.intent
         if(event.actionMasked==MotionEvent.ACTION_CANCEL || !gameplayAllowed)verticalGrip.reset()
-        else verticalGrip.sample(mobile,latest?.grounded==true,controlProfile)
+        else {
+            val shown=latest
+            verticalGrip.sample(mobile,shown?.grounded==true,controlProfile,shown?.road?.velvet?.silk==true)
+        }
         if(directUse!=null)requestUse(directUse)
         if(event.actionMasked==MotionEvent.ACTION_CANCEL) {
             clearSwitchback()

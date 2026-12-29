@@ -3,6 +3,7 @@
 
 #include "eidolith_summits.hpp"
 #include "eidolith_underways.hpp"
+#include "eidolith_loomwood.hpp"
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -1063,6 +1064,7 @@ template<class S> void grotto(S& s,float cameraY) noexcept {
         });
     }
     particles(s,s.h*.25f,s.h*.6f,a.spark,s.region==11);
+    if(s.region==9 || s.region==10)loomwood::draw(s,d,dy);
 }
 
 template<class S> void nearby(S& s,float cameraY) noexcept {

@@ -1025,6 +1025,7 @@ impl VesperWorld {
         // A paired lamp vault is a grounded jump, not a second lift clock.
         // Read the starting position before stance and rope cancellation.
         let belfry = edge && !wading && self.lamp_count >= 2 && self.belfry_ready();
+        let silk = edge && !wading && self.lamp_count > 0 && self.loomwood_ready();
         let dive = self.gliding && !self.wild.action.down_held;
         let descending = self.lower_stance(jump);
         let axis = if self.wild.action.crouched { axis * 0.32 } else { axis };
@@ -1071,6 +1072,10 @@ impl VesperWorld {
             } else {
                 -0.30
             };
+        } else if silk && !winch && !winding_before && !descending && dodge.is_none()
+            && !self.gliding && self.loomwood_ready()
+        {
+            self.vy = -0.36;
         }
         self.jump_held = jump;
         // Transient wind assistance uses the ordinary four swept collision steps.

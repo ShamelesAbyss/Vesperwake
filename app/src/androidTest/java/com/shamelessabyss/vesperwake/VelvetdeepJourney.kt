@@ -180,7 +180,8 @@ internal object VelvetdeepJourney {
             canopy(-1, true)
             check(cold == 3 && original.contentEquals(litBytes) && save().contentEquals(original))
             return "VELVETDEEP_JNI_PASS seed=142 host=-19,44 lamps=-18,-20 span=6 sides=2 " +
-                "focus=20,30,40 jump=1 prune=1 regrow=1 cold=$cold restore=1"
+                "focus=20,30,40 jump=1 prune=1 regrow=1 cold=$cold restore=1\n" +
+                LoomwoodJourney.verify(runner, litBytes, reflected, dark, pruned)
         } finally {
             runner.runOnMainSync { rt.close() }
         }

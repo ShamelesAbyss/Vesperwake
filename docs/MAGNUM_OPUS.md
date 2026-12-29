@@ -1,5 +1,15 @@
 # Magnum Opus · field journal
 
+## [Loomwood · 106](../release/v0.0.106.md) · a ceiling you can jump to
+
+On `astra/magnum-opus-loomwood`, an unpruned Velvetdeep canopy trades a quick harvest for a route overhead. Five silk threads line up as the boots enter reach on the ascent. Release then jump again. A held button cannot bank a boost. Rust checks before and after lateral movement. Stick and button share a single edge, with no change to saved controls.
+
+Desktop JNI · Tiny 142, host −19,44, lamps on either side. Twice through the paid route. Ticks 7–16 show the cue, tick 10 reaches 5.310 tiles versus 2.352. Four cold resets plus both peak save caps, no third kick, no effect when early, late, held, dark or pruned. The previous library failed the new test. Android execution remains pending.
+
+[Five threads](horizon/loomwood-threads.png) · 6,480 mirrored pose pairs, three zones, three heights, all 240 phases and frozen checks. The new layer costs at most 45 quads and leaves the grove handoff intact. [The hanging forest](horizon/loomwood.png) is a native background study. The actual seed 142 tree is in Flooded Clay, so its sky stays intact. Regions 9 and 10 alone get the new distance layer. Linux host C++ checked 3,200 fixtures across five quality limits, High peak 1,781 of 2,048. No handset timing claim.
+
+Reprise #270 is still in qualification. Android 15 lost ADB while transferring its world-switch frames. No incomplete archive counts. Next focus is the Hero's stride in flight.
+
 ## 28 December · The quiet between two shots
 
 [Hushbell](../release/v0.0.105.md) · 0.0.105 in development. The Bell Staff can trade a horizontal volley for one upward cast that breaks approaching shots. The glass only opens on a flank where the spell caught a live bolt.
