@@ -1,146 +1,98 @@
 <p align="center">
-  <img src="docs/gallery/vesperwake-nightwatch.svg" width="100%" alt="Vesperwake — The moon left memories in the stone. A forked pennant above a moonlit lake and the lights of two distant watches.">
+  <img src="docs/brand/wingover.svg" width="100%" alt="Vesperwake — a Crown stag carries a lantern above the moonlit falls">
 </p>
 
 <h1 align="center">Vesperwake</h1>
-<p align="center"><strong>v0.0.84 Velvetdeep &nbsp; · &nbsp; Offline survival sandbox for Android &nbsp; · &nbsp; EIDOLITH 0.6.0 AION</strong></p>
+<p align="center"><em>Follow the pennants. Build a home you can see from the ridge.</em></p>
+
+<p align="center"><strong>Wingover · v0.0.93</strong> &nbsp; ✦ &nbsp; Single-player survival sandbox &nbsp; ✦ &nbsp; Offline on Android</p>
+
 <p align="center">
-  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.84/Vesperwake-v0.0.84-android.apk"><strong>Download the signed ARM64 APK</strong></a>
-  &nbsp; · &nbsp; <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.84">Release notes</a>
-  &nbsp; · &nbsp; <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.84/SHA256SUMS.txt">Checksums</a>
+  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.93/Vesperwake-v0.0.93-android.apk"><strong>Download the signed ARM64 APK</strong></a>
+  &nbsp; · &nbsp; <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.93">Release notes</a>
+  &nbsp; · &nbsp; <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.93/SHA256SUMS.txt">Checksums</a>
 </p>
 
-A little coral flag flies over a roof on the horizon. Walk toward it and you might find a ruined watch. Clear the patrol, put the roof back on and ask the keeper where the old mine lies. By the time you climb out, you can pick out **your own roof** against the evening sky.
-
-Vesperwake is a single-player world you can reshape, from the fishing banks of Lantern Supper to the wind bells above the clouds. Dig your own routes, build a home one board at a time and hunt the creatures that wake when the land changes.
-
 <p align="center">
-  <a href="#first-expedition">Start playing</a> &nbsp; ✦ &nbsp;
-  <a href="#the-world-remembers">Atlas</a> &nbsp; ✦ &nbsp;
-  <a href="#gallery">Gallery</a> &nbsp; ✦ &nbsp;
-  <a href="#the-aurelia-deck">Controls</a> &nbsp; ✦ &nbsp;
-  <a href="#soundtrack">Music</a> &nbsp; ✦ &nbsp;
-  <a href="#eidolith">Engine</a> &nbsp; ✦ &nbsp;
+  <a href="#first-expedition">Start here</a> &nbsp; · &nbsp;
+  <a href="#gallery">Films</a> &nbsp; · &nbsp;
+  <a href="#the-world-remembers">Atlas</a> &nbsp; · &nbsp;
+  <a href="#the-parallax-chronicle">Combat</a> &nbsp; · &nbsp;
+  <a href="#the-aurelia-deck">Controls</a> &nbsp; · &nbsp;
+  <a href="#soundtrack">Music</a> &nbsp; · &nbsp;
+  <a href="#eidolith">Engine</a> &nbsp; · &nbsp;
   <a href="#build">Build</a>
 </p>
 
-<p align="center">
-  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.84/android15-velvetdeep.png"><img src="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.84/android15-velvetdeep.png" width="49%" alt="A living bell cap shelters the Hero on Android 15"></a>
-  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.84/android15-briar-return.png"><img src="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.84/android15-briar-return.png" width="49%" alt="A spell turned back against the Reed Regent on Android 15"></a>
-</p>
+[![A rider on the Crown stag at a Cloudpine trading post in the moonlight](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.93/android15-bridle.png)](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.93/android15-bridle.png)
+
+Ride a Crown stag through Cloudpine. Go underground and watch a Pearl bat dip toward a thin patch of stone. The iron you carry out of the dark can become a halberd you can use to hook a hunter as you glide overhead.
+
+**Vesperwake** gives you a whole landscape to reshape. Follow a blueprint or lay every board yourself. A roof you repair can shelter a keeper who knows the way to the next mine.
 
 ## First expedition
 
 **Android 8 or newer · ARM64 · Vulkan.** Download the APK above and play offline. No account required.
 
-> **Updating from Heelstrike?** Save on solid ground and export a copy of your worlds. Install Velvetdeep directly over the official v0.0.72 APK and choose **Update**. Uninstalling can erase local worlds. River QA saves are separate. Builds before Bedrock cannot read VSPR v6 saves.
+> **Updating from Velvetdeep?** Save on solid ground and export a copy of your worlds. Install Wingover directly over the official v0.0.84 APK and choose **Update**. Uninstalling can erase local worlds. River QA saves are separate. Builds before Bedrock cannot read VSPR v6 saves.
 
-### The shelter you can spend
+**Pick a starting point.** In World Forge, choose **Unified → Tiny** and enter a seed below. For a first trip, leave Permanent Death off.
 
-Follow a moth underground. Set a Lumen beside an old wild bell cap with a high ceiling and six dry steps on the far side. Watch for gold at the roots. Rest beneath the crown to recover focus twice as fast, or cut it for two moss and a Lumen. A new shoot can grow back. The light only comes once.
-
-[Watch the canopy](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.84/android15-velvetdeep.mp4) · [Watch the battle route](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.84/android15-bloom.mp4) · [Try three expeditions](release/v0.0.84.md)
-
-### Two hunters, one blow
-
-Bring a **Maul** onto dry ground. Parry a bolt, move between two warning hunters and aim down at your boots. Strike while both are still preparing to fire. A wave runs out along each side and the hunters recoil. Their health stays the same. Make your escape while they recover.
-
-[Learn Heelstrike](release/v0.0.72.md) · [See the Hero crouch](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.72/android15-lowstep.png) · [Watch the Android battle route](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.72/android15-bloom.mp4)
-
-### The moth knows a second tree
-
-Start on **Unified → Tiny**, seed **142**. [Find the whale](release/v0.0.53.md), then carry a light west to **−18, 43**. Leave both cave trees standing. The moth crosses two rows of open air. If it turns back, look for a block in the passage.
-
-Prune the far crown first for two moss and a Lumen. Back at the lamp, take a second harvest or cut timber for the workbench. [Follow the route](release/v0.0.62.md) · [Learn the Wire Sword](release/v0.0.61.md) · [Watch the Reed Regent exchange on Android](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.62/android15-bloom.mp4)
-
-### A bird at the lamp
-
-Choose **Unified → Tiny** and seed **21**. Make an axe, take timber to market and buy one Lumen. Follow the twin firs west to Moonfir at **−22**. Set the lamp two steps east. Harvest the fir beside it and plant a seed in the stump.
-
-Jump, let go and tap **Glide**. Watch the copper mask turn as you steer. Rising gold seeds west at **−64** mark a current that can carry you four tiles up the cliff. Tap **Fold** to land. [Find the lamp and both updraft routes](release/v0.0.44.md).
-
-### Where the sea once reached
-
-Look for a high dry cave with a stone shelf below it. Place a light under the whale’s eye and watch where the drop falls. Cut the tooth from the tile between it and the lamp. You’ll bring a second light up from the seam.
-
-On your way home, catch a bolt on your buckler. The gold rim marks a chance to counter. Plant your boots on dry ground and swing the Maul at one hunter while its partner prepares a shot. A gap in the floor can spoil the trick.
-
-[Follow the tooth on Tiny 142](release/v0.0.53.md) · [Watch the guard in play on Android](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.53/android15-buckler.mp4)
-
-### A second jump in the dark
-
-A buried sun offers a choice. Cut its lens and carry the Lumen away, or fit a light beside it. With a bow in hand, jump above the lit crystal and shoot straight down as you fall. The first arrow can kick you up to a higher ledge. The next one is just an arrow until you land.
-
-[Follow the Tiny 142 route](release/v0.0.50.md) · [Watch the jump and bow on Android](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.50/android15-arcfall.mp4) · [Watch a pick strike stone](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.50/android15-flint.mp4)
-
-### A light on the line
-
-Below a Dreadtide wreck, a crab can follow your float. Give it time to bring up a second piece of copper. On dry land, set a Lumen under a cluster of cave bells. A moth sends sparks toward an exposed mineral face your tool can work. If a hunter follows you home, guard its bolt and answer with a Reed spear.
-
-[Try all three routes](release/v0.0.47.md) · [Longpoint](docs/horizon.md#longpoint--answer-the-bolt) · [Chandelier](docs/horizon.md#chandelier--three-sparks-in-the-dark)
-
-### A kiln for the wind
-
-Take a second Lumen east from Moonfir. On Tiny **21**, set it at **37, −3** on firm ground. Raise a stack of four stones immediately to the right. Leave the sky open above the lamp. When the copper bird appears, jump, release and tap **Glide** again. The bell shows which way to lean at the top. Take the lamp back when you want to move your lift.
-
-[Gather the stone and build the hearth](docs/horizon.md#kilnwing--build-a-hearth-on-the-wind) · [See the route on Android](release/v0.0.46.md)
-
-### A hunter below
-
-Carry a spear west from Moonfir. Glide over a hunter and wait for its warning. Press **Down** as you fall. The copper quill on **Attack** points to an opening. Aim along the quill and strike before the blue rim runs out. When the shot breaks, gold feathers scatter. Land to ready the next dive.
-
-[Find the patrol on Tiny 21](docs/horizon.md#swoop--steal-the-hunters-shot) · [Read the cliff signal](docs/horizon.md#reading-the-lip)
-
-### A first night on the river
-
-Choose **New expedition → Unified → Tiny**, enter seed **29** and leave Permanent Death off. Leave the seed blank instead for a surprise.
+<details>
+<summary><strong>29  ·  Lantern Supper  /  Catch a fish and build a sheltered crossing</strong></summary>
 
 1. **Catch supper.** Take two moss west to Lantern Supper at column **−288**. Choose **Market → Cast line**. Reel when the float dips.
 2. **Light the bank.** Place the Lumen from your catch in the gold ring two steps west and four above the bank. Watch for the gold fish. The next bite takes half as long.
 3. **Build the crossing.** Find the second mark at **−278** on Vitrial Road. Light it, keep the beam clear and lay timber platforms at the original waterline. Leave two dry rows overhead.
 4. **Test your work.** Walk across and look for the teal shield beside your life. Drop through a board. The beam stays lit, but the shield disappears. Only the traveler standing on the crossing gets its protection.
 
+</details>
+
+<details>
+<summary><strong>21  ·  Moonfir  /  Grow a roost and learn to glide</strong></summary>
+
+Choose **Unified → Tiny** and seed **21**. Make an axe, take timber to market and buy one Lumen. Follow the twin firs west to Moonfir at **−22**. Set the lamp two steps east. Harvest the fir beside it and plant a seed in the stump.
+
+Jump, let go and tap **Glide**. Watch the copper mask turn as you steer. Rising gold seeds west at **−64** mark a current that can carry you four tiles up the cliff. Tap **Fold** to land. [Find the lamp and both updraft routes](release/v0.0.44.md).
+
+</details>
+
+<details>
+<summary><strong>142  ·  Wingover  /  Follow the bat, forge a Hook and catch a hunter</strong></summary>
+
+Try **Unified → Tiny**, seed **142**. Hang a Lumen at **40, 12**. The Pearl bat dips toward one stone. Check the field journal for the drop, then cut **42, 13**. Bring a copper pick back to the surface and head east.
+
+Dig down at **213**. Beneath the stained rose, light **218, 49** and **222, 49**. Stand just to the right of the iron and follow the gold point. Cut **220, 52** first to earn two iron. Add one timber at a field bench to make a **Hook halberd**.
+
+Back at Moonfir, light **213, 2** and tend the fir beside it. Jump again in the air to open the sail. When a hunter draws, aim diagonally down and catch the warning at the tip of the Hook. Steer through the opening. The second hunter can still fire.
+
+[Read the full route](release/v0.0.93.md) · [Study the five cuts](docs/horizon/wingover.png) · [See the Kit lessons](docs/horizon/marginalia.png)
+
+</details>
+
 **Lost the trail?** Open **Pack → Journal → Discoveries → Follow on map**. The map frames you and a visited landmark together without uncovering the ground between you.
 
-## The world remembers
-
-<p align="center">
-  <a href="docs/horizon/journal.png"><img src="docs/horizon/journal.png" width="100%" alt="Nine illustrated Atlas entries shown as silhouettes, discoveries and working restorations"></a><br>
-  <em>Nine Atlas sites, shown before discovery, after a visit and after restoration. Journal artwork study.</em>
-</p>
-
-A **forked coral and sea-glass pennant** marks a destination you can reach. Other towers, sails and roofs tell you about the region. Start a fresh Unified world to explore the nine sites together. Older expeditions keep their original geography.
-
-| Follow the trail to… | What you can change |
-| --- | --- |
-| **Moonfir Grove** | Light the refuge to lower a hammock. Harvest the last logs from an original orchard tree for an extra seed. |
-| **Spring Hollow** | Follow the reservoir to its sluice and restore the waterwheel. |
-| **Lantern Supper** | Fish for Lumen and shorten the wait between bites. |
-| **Vitrial Road** | Join two lamps with a clear beam and build a defended crossing beneath it. |
-| **Auroral Net** | Restore the observatory and stand beneath the pilot’s star to recover field focus twice as fast. |
-| **Dreadtide Salvage** | Dive past the broken mast, bind the pearl and ride the winch back toward daylight. |
-| **First Light Below** | Fit the pit hoist with four timber and two stone. Listen for the counterweight as you mine. |
-| **Honey Saint** | Light both chapel lamps to make a quiet healing refuge beneath the quarry. |
-| **Wind Bells** | Brace five launches, steer between shelves and ride the final gust to the star seal. |
-
-### A home worth coming back to
-
-Build freely with individual blocks, platforms, spans and stairs, or follow a recovered plan. A blueprint remembers the design. You still supply the materials and choose where to place them.
-
-To claim a watch, clear its patrol and enclose a dry room with **six timber back panels and a three-stone roof**. Stand in the middle and choose **Camp → Set home**. A guild banner rises. Rest inside to recover life up to 80. Take out a panel and the room loses its shelter until you repair it.
-
-<p align="center">
-  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.47/android17-home-breach.png"><img src="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.47/android17-home-breach.png" width="49%" alt="Android 17 capture of a damaged shelter"></a>
-  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.47/android17-home-restored.png"><img src="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.47/android17-home-restored.png" width="49%" alt="The same shelter after repairs on Android 17"></a>
-</p>
-
-<p align="center"><em>One room, before and after repairs · Android 17</em></p>
-
-Ask a keeper for directions under **Pack → Kiln**. Nera knows the mines, Orrin follows the water and Siv watches the high roads. At a registered cabin, **Pack → Shop** opens the household market.
-
-[Reliquary](docs/horizon.md#the-winding-house) connects two underground chambers. Fit the stone counterweights on your way down and light the chapel to ride the open shaft back.
+<img src="docs/brand/divider.svg" width="100%" alt="">
 
 ## Gallery
+
+### From the crystal hall to open sky
+
+<p align="center">
+  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.93/android15-chorusglass.png"><img src="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.93/android15-chorusglass.png" width="49%" alt="Two lamps light the stained rose above the Chorusglass seam on Android 15"></a>
+  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.93/android15-kestrel.png"><img src="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.93/android15-kestrel.png" width="49%" alt="The nightjar and the Hero rise beside a pennant at Kilnwing on Android 15"></a>
+</p>
+
+<p align="center"><em>Chorusglass and the Kilnwing updraft · Android 15</em></p>
+
+[**Watch the sprint ➜**](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.93/android15-windrunner.mp4) &nbsp; 14 seconds &nbsp; · &nbsp; [**Watch the expedition ➜**](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.93/android15-bloom.mp4) &nbsp; 48 seconds
+
+The two silent films preserve the timing of automated emulator play. For a closer look at the poses, see the illustrated desktop studies of [Bridle](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.93/study-bridle.png), [Bellvault](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.93/study-bellvault.png) and [Wingover](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.93/study-wingover.png).
+
+<details>
+<summary><strong>Field album  /  Android captures, earlier expeditions and animation studies</strong></summary>
+
+*Wingover on Android 15.* [Watch the archer’s run](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.93/android15-windrunner.mp4) · [Watch the Bloom expedition](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.93/android15-bloom.mp4) · [The crystal hall](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.93/android15-chorusglass.png) · [Above Kilnwing](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.93/android15-kilnwing-flight.png)
 
 [![The fossil chamber on Android 15](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.53/android15-whalefall.png)](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.53/android15-whalefall.png)
 
@@ -179,6 +131,8 @@ Ask a keeper for directions under **Pack → Kiln**. Nera knows the mines, Orrin
 
 [Field album](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.47/v47-album.png) · [Timber market](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.47/android15-timber-sale.png) · [Cloudpine cabin](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.47/android15-bloom-reopened.png) · [Restored HUD](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.47/v47-hud-return.png) · [World afflictions](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.47/v47-afflictions.png)
 
+</details>
+
 <details>
 <summary><strong>Inside the art studio • landscapes, buildings and lighting</strong></summary>
 
@@ -190,9 +144,99 @@ These are controlled renderer comparisons. The Android captures above show the p
 
 </details>
 
+## The world remembers
+
+A **forked coral and sea-glass pennant** marks a destination you can reach. Other towers, sails and roofs tell you about the region. Start a fresh Unified world to explore the nine sites together. Older expeditions keep their original geography.
+
+### A home worth coming back to
+
+Build freely with individual blocks, platforms, spans and stairs, or follow a recovered plan. A blueprint remembers the design. You still supply the materials and choose where to place them.
+
+To claim a watch, clear its patrol and enclose a dry room with **six timber back panels and a three-stone roof**. Stand in the middle and choose **Camp → Set home**. A guild banner rises. Rest inside to recover life up to 80. Take out a panel and the room loses its shelter until you repair it.
+
+<p align="center">
+  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.47/android17-home-breach.png"><img src="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.47/android17-home-breach.png" width="49%" alt="Android 17 capture of a damaged shelter"></a>
+  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.47/android17-home-restored.png"><img src="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.47/android17-home-restored.png" width="49%" alt="The same shelter after repairs on Android 17"></a>
+</p>
+
+<p align="center"><em>One room, before and after repairs · Android 17</em></p>
+
+Ask a keeper for directions under **Pack → Kiln**. Nera knows the mines, Orrin follows the water and Siv watches the high roads. At a registered cabin, **Pack → Shop** opens the household market.
+
+[Reliquary](docs/horizon.md#the-winding-house) connects two underground chambers. Fit the stone counterweights on your way down and light the chapel to ride the open shaft back.
+
+<details>
+<summary><strong>Open the Atlas  /  Nine landmarks and what you can change</strong></summary>
+
+<p align="center">
+  <a href="docs/horizon/journal.png"><img src="docs/horizon/journal.png" width="100%" alt="Nine illustrated Atlas entries shown as silhouettes, discoveries and working restorations"></a><br>
+  <em>Nine Atlas sites, shown before discovery, after a visit and after restoration. Journal artwork study.</em>
+</p>
+
+| Follow the trail to… | What you can change |
+| --- | --- |
+| **Moonfir Grove** | Light the refuge to lower a hammock. Harvest the last logs from an original orchard tree for an extra seed. |
+| **Spring Hollow** | Follow the reservoir to its sluice and restore the waterwheel. |
+| **Lantern Supper** | Fish for Lumen and shorten the wait between bites. |
+| **Vitrial Road** | Join two lamps with a clear beam and build a defended crossing beneath it. |
+| **Auroral Net** | Restore the observatory and stand beneath the pilot’s star to recover field focus twice as fast. |
+| **Dreadtide Salvage** | Dive past the broken mast, bind the pearl and ride the winch back toward daylight. |
+| **First Light Below** | Fit the pit hoist with four timber and two stone. Listen for the counterweight as you mine. |
+| **Honey Saint** | Light both chapel lamps to make a quiet healing refuge beneath the quarry. |
+| **Wind Bells** | Brace five launches, steer between shelves and ride the final gust to the star seal. |
+
+</details>
+
+### Below the roots
+
+Follow a moth underground. Set a Lumen beside an old wild bell cap with a high ceiling and six dry steps on the far side. Watch for gold at the roots. Rest beneath the crown to recover focus twice as fast, or cut it for two moss and a Lumen. A new shoot can grow back. The light only comes once.
+
+[Watch the canopy](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.84/android15-velvetdeep.mp4) · [Watch the battle route](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.84/android15-bloom.mp4) · [Try three expeditions](release/v0.0.84.md)
+
+<details>
+<summary><strong>Underground routes  /  Follow the moth, find the fossil and wake the Hollow Sun</strong></summary>
+
+### The moth knows a second tree
+
+Start on **Unified → Tiny**, seed **142**. [Find the whale](release/v0.0.53.md), then carry a light west to **−18, 43**. Leave both cave trees standing. The moth crosses two rows of open air. If it turns back, look for a block in the passage.
+
+Prune the far crown first for two moss and a Lumen. Back at the lamp, take a second harvest or cut timber for the workbench. [Follow the route](release/v0.0.62.md) · [Learn the Wire Sword](release/v0.0.61.md) · [Watch the Reed Regent exchange on Android](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.62/android15-bloom.mp4)
+
+### Where the sea once reached
+
+Look for a high dry cave with a stone shelf below it. Place a light under the whale’s eye and watch where the drop falls. Cut the tooth from the tile between it and the lamp. You’ll bring a second light up from the seam.
+
+On your way home, catch a bolt on your buckler. The gold rim marks a chance to counter. Plant your boots on dry ground and swing the Maul at one hunter while its partner prepares a shot. A gap in the floor can spoil the trick.
+
+[Follow the tooth on Tiny 142](release/v0.0.53.md) · [Watch the guard in play on Android](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.53/android15-buckler.mp4)
+
+### A second jump in the dark
+
+A buried sun offers a choice. Cut its lens and carry the Lumen away, or fit a light beside it. With a bow in hand, jump above the lit crystal and shoot straight down as you fall. The first arrow can kick you up to a higher ledge. The next one is just an arrow until you land.
+
+[Follow the Tiny 142 route](release/v0.0.50.md) · [Watch the jump and bow on Android](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.50/android15-arcfall.mp4) · [Watch a pick strike stone](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.50/android15-flint.mp4)
+
+### A light on the line
+
+Below a Dreadtide wreck, a crab can follow your float. Give it time to bring up a second piece of copper. On dry land, set a Lumen under a cluster of cave bells. A moth sends sparks toward an exposed mineral face your tool can work. If a hunter follows you home, guard its bolt and answer with a Reed spear.
+
+[Try all three routes](release/v0.0.47.md) · [Longpoint](docs/horizon.md#longpoint--answer-the-bolt) · [Chandelier](docs/horizon.md#chandelier--three-sparks-in-the-dark)
+
+### A kiln for the wind
+
+Take a second Lumen east from Moonfir. On Tiny **21**, set it at **37, −3** on firm ground. Raise a stack of four stones immediately to the right. Leave the sky open above the lamp. When the copper bird appears, jump, release and tap **Glide** again. The bell shows which way to lean at the top. Take the lamp back when you want to move your lift.
+
+[Gather the stone and build the hearth](docs/horizon.md#kilnwing--build-a-hearth-on-the-wind) · [See the route on Android](release/v0.0.46.md)
+
+</details>
+
+<img src="docs/brand/divider.svg" width="100%" alt="">
+
 ## The Parallax Chronicle
 
 **Ten hunts** take you from the wetlands to the Oracle of Ash. Watch an enemy’s windup and decide whether to interrupt it, guard, dodge or send the shot back.
+
+**Try a mounted interruption.** Ride the Crown stag on dry ground. Keep the Reed spear level and strike while a hunter prepares to fire. On foot, a running Maul finisher can give you the height to vault over the pack.
 
 | In your hand | What to try |
 | --- | --- |
@@ -201,6 +245,23 @@ These are controlled renderer comparisons. The Android captures above show the p
 | Maul or hook halberd | Break the rhythm of an attack with a stagger. |
 | Bow or Windlass | Find a clear line through the terrain before spending ammunition. |
 | Bell Staff | Read the two arcs inside Attack. Each full charge fires a three-bolt volley. |
+
+<details>
+<summary><strong>Field tactics  /  Fighting on the ground and from the air</strong></summary>
+
+### Two hunters, one blow
+
+Bring a **Maul** onto dry ground. Parry a bolt, move between two warning hunters and aim down at your boots. Strike while both are still preparing to fire. A wave runs out along each side and the hunters recoil. Their health stays the same. Make your escape while they recover.
+
+[Learn Heelstrike](release/v0.0.72.md) · [See the Hero crouch](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.72/android15-lowstep.png) · [Watch the Android battle route](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.72/android15-bloom.mp4)
+
+### A hunter below
+
+Carry a spear west from Moonfir. Glide over a hunter and wait for its warning. Press **Down** as you fall. The copper quill on **Attack** points to an opening. Aim along the quill and strike before the blue rim runs out. When the shot breaks, gold feathers scatter. Land to ready the next dive.
+
+[Find the patrol on Tiny 21](docs/horizon.md#swoop--steal-the-hunters-shot) · [Read the cliff signal](docs/horizon.md#reading-the-lip)
+
+</details>
 
 Choose **Fatebound** to let the seed decide the world’s affliction. Choose **Nullbloom** or **Gilded Rot** for a particular path, or **Convergence** to face both regional opponents.
 
@@ -226,6 +287,8 @@ Nullbloom leads to the Hollow Choir. Gilded Rot brings the Saint of Wax. After A
 | Adjust your reach | Open **Pause → Edit HUD layout** to move, resize or hide buttons. Compact and wide displays keep separate settings. |
 
 [Touch guide](docs/MOBILE_CONTROLS.md) · [Controllers and keyboards](docs/EXTERNAL_CONTROLS.md) · [Trail camps](docs/TRAIL_CAMP.md)
+
+<img src="docs/brand/divider.svg" width="100%" alt="">
 
 ## Soundtrack
 
@@ -266,17 +329,20 @@ The [Chimera Foundry](https://github.com/ShamelesAbyss/Chimera-Foundry) supplies
 
 ## Release qualification
 
-Velvetdeep passed [40 checks](https://github.com/ShamelesAbyss/Vesperwake/pull/266/checks). The [Android 15 and 17 journeys](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52394315881) covered compact and expanded play, the canopy harvest and the Hero’s rising and diving strokes. A [signed upgrade from Heelstrike](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52399824685) on Android 14 with an ARM64 native bridge preserved separate Standard and Permanent Death expeditions. The two silent clips show automated Android 15 gameplay. Physical Fold pacing, battery use and thermals remain unmeasured.
+Wingover passed [40 checks](https://github.com/ShamelesAbyss/Vesperwake/pull/268/checks), including [19 Android 15 and 17 journeys](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52406641963). The [signed upgrade from Velvetdeep](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52413602413) used the ARM64 native bridge on an Android 14 emulator. Lark kept the same position, inventory and discovery count. Wren’s separate Permanent Death expedition reopened, then the test returned to Lark. Physical Fold frame pacing, battery use and thermals remain unmeasured.
 
-[Source at release](https://github.com/ShamelesAbyss/Vesperwake/commit/c2218b91482c0bbd612d489e15289dc116fb9407) · [Production signing](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52398537788) · [Qualification record](release/v0.0.84.md) · [Development ledger](docs/apotheosis.md) · [Magnum Opus journal](docs/MAGNUM_OPUS.md)
+[Source at release](https://github.com/ShamelesAbyss/Vesperwake/commit/b29ead32c13c1595edd878cfeda663d5e650d181) · [Production signing](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52411525992) · [Qualification record](release/v0.0.93.md) · [Development ledger](docs/apotheosis.md) · [Magnum Opus journal](docs/MAGNUM_OPUS.md)
 
 ## Release record
 
+[**v0.0.93 · Wingover**](release/v0.0.93.md) brings nine chapters together, from Bridle to Wingover. [All public builds](https://github.com/ShamelesAbyss/Vesperwake/releases) · [Development journal](docs/MAGNUM_OPUS.md)
+
 <details>
-<summary><strong>From Lantern at the Threshold to Heelstrike</strong></summary>
+<summary><strong>From Lantern at the Threshold to Velvetdeep</strong></summary>
 
 | Version | Milestone |
 | --- | --- |
+| [**0.0.84 · Velvetdeep**](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.84) | Follow a moth to a living shelter, dive beneath the river and turn a patrol shot aside. Includes Plumbline through Velvetdeep. |
 | [**0.0.72 · Heelstrike**](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.72) | Break two attacks with a Maul, carry a light below the whale and turn a spell back on the Regent. Includes Crosscut through Heelstrike. |
 | [**0.0.62 · Lacewing**](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.62) | Share a lamp between two trees, wade for flint, turn a bolt with a Wire Sword and read a grapple by its tension. Includes Spindle through Silkcut. |
 | [**0.0.53 · Whalefall**](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.53) | Find a whale above a buried seam, read a parry and break a flanking shot with the Maul. Includes Buckler and Anvil. |
@@ -362,7 +428,12 @@ gradle :core:check :app:lintDebug
 
 [Changelog](CHANGELOG.md) · [Asset credits](docs/ASSET_PROVENANCE.md) · [Gallery provenance](docs/gallery/afterglow/README.md) · [Security](SECURITY.md) · [License](LICENSE)
 
-<img src="docs/gallery/afterglow/tide.svg" width="100%" alt="">
+<p align="center">
+  <a href="docs/brand/wordmark.svg"><img src="docs/brand/wordmark.svg" width="320" alt="Vesperwake"></a><br>
+  <a href="docs/brand/crest.svg">Winged lantern crest</a> &nbsp; · &nbsp; <a href="docs/brand/wingover.svg">Animated cover</a> &nbsp; · &nbsp; <a href="docs/gallery/vesperwake-nightwatch.svg">Nightwatch cover</a>
+</p>
+
+<img src="docs/brand/divider.svg" width="100%" alt="">
 
 ## In memory
 
