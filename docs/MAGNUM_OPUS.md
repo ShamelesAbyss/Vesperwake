@@ -1,5 +1,17 @@
 # Magnum Opus · field journal
 
+## Sorrel · the quiet garden
+
+Walk east from Mica on seed 142, the medium map, in a fresh Fatebound world. At 575, 6 the west and east sides of a step can say Center while the middle offers Cut down. All three positions now leave the seam visible. Tap Garden to see the paired lights and their brew. Choose Trail for the full set of live keys. A brewing offer, hunt, loose footing, pounce and active treatment keep their own signals.
+
+Desktop JNI and the Android UI projection reproduced the change at ticks 205, 207 and 212. The same walk with earned lamps at 574 and 576 opened Echo, or Wax with the Gilded choice, and both saves reopened. The drawer drawing and action tests passed on the Android 14 host. Check a real touch crossing, an upward jump, the Garden badge, both drawers and the move away on a compact screen.
+
+### Verdigris · the last copper
+
+Tiny 142. Buy a lamp and carry moss down the pit at 42. Cut all three copper faces and craft the pick. In the lower row tuck moss into 37, 16. Leave both sockets at 38 clear. Move the light to 45, 14, stand back at 42 and follow the sparks to the iron at 46, 15. Each iron face can pay out once. Compare the same unopened iron with an empty pit, with moss or with the Chime.
+
+Twenty Rust chandelier tests passed, including three older undecided worlds. The previous JNI library failed at the missing signal. The new desktop route passed the one-copper return, four cold loads, the refill attempt and the unchanged Chime branch. Android must emit both OVERTONES_JNI_PASS and VERDIGRIS_JNI_PASS before qualification. No new save words or shader bindings.
+
 ## [Bower · 116](../release/v0.0.116.md) · a home for Ivy
 
 Tiny 541. At the earned cabin at 67, −18, fit two boards. Plant a banner poplar at 65 or 69 on the same ledge. Compare Ivy’s commission a tick before and after maturity. The full tree waives the copper. An axe strike ends its support. Open Pack → Shop, review the heart fruit and confirm the one-moss treatment. Return to see the grove and a full life bar. Earlier saves retain their own plantings.

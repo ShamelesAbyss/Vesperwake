@@ -705,10 +705,19 @@ impl VesperWorld {
     }
 
     // A hollow in ordinary stone cannot stand in for an extracted vein.
-    pub(crate) fn spent_copper_socket(&self, x: i32, y: i32) -> bool {
+    fn worked_copper(&self, x: i32, y: i32) -> bool {
         self.depleted_veins.contains(&(x, y))
-            && self.open_dry((x, y))
             && self.virgin_mineral(x, y) == crate::materials::CanonicalMaterial::CopperOre
+    }
+
+    pub(crate) fn spent_copper_socket(&self, x: i32, y: i32) -> bool {
+        self.open_dry((x, y)) && self.worked_copper(x, y)
+    }
+
+    pub(crate) fn mossed_copper_socket(&self, x: i32, y: i32) -> bool {
+        self.edits.get(&(x, y)) == Some(&TILE_MOSS)
+            && self.worked_copper(x, y)
+            && !self.wet((x, y))
     }
 
     // The rear of a worked iron pocket can hold either air or a paid lamp.

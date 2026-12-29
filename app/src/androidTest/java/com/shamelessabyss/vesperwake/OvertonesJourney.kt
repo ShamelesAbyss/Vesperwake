@@ -7,7 +7,7 @@ import kotlin.math.abs
 import kotlin.math.floor
 import kotlin.math.roundToInt
 
-/** Compare the same earned iron face with and without the Chime.
+/** Compare the same earned iron face bare, with moss, and with the Chime.
  * All rewinds and cold loads use ordinary in-memory expedition saves. */
 internal object OvertonesJourney {
     fun verify(runner: Instrumentation): String {
@@ -68,14 +68,15 @@ internal object OvertonesJourney {
             }
             fun save() = checkNotNull(rt.worldEncode())
             var cold = 0
-            fun reopen(bytes: ByteArray) {
+            var mossCold = 0
+            fun reopen(bytes: ByteArray, verdigris: Boolean = false) {
                 runner.runOnMainSync { rt.close() }
                 rt = EidolithNativeRuntime()
                 check(rt.start())
                 sid = rt.worldDecode(bytes)
                 check(sid > 0 && bytes.contentEquals(save()))
                 check(rt.worldReadSnapshot(pose, stock, meta) == 0)
-                cold++
+                if (verdigris) mossCold++ else cold++
             }
 
             // Work the grove and buy one lamp. Follow the indicated pit
@@ -132,6 +133,48 @@ internal object OvertonesJourney {
             check(guide.slice(0..6) == listOf(0x43484e31, 43, 14, 2, 3, 46, 15))
             check(guide[8] in 0..2 && guide[9] == 0)
             val before = save()
+
+            // Leave both mouths open. Only the back socket gets a living plug.
+            // Keep this fork's cold loads separate from the paid Chime route.
+            val moss = stock[1]
+            check(moss > 0 && rt.worldTile(37, 16) == 0)
+            fun mossBed() {
+                check(rt.worldTile(37, 16) == 1 && rt.worldTile(38, 15) == 0 && rt.worldTile(38, 16) == 0)
+                check(rt.worldTile(39, 14) == 0 && rt.worldTile(45, 14) == 4)
+                check(stock[1] == moss - 1 && stock[4] == 0 && page(0)[22] and 1 == 0)
+            }
+            walk(40)
+            place(37, 16, 1)
+            step()
+            walk(pit)
+            inventory(2, 0, 0)
+            mossBed()
+            val green = page(Chandelier.PAGE)
+            check(green.slice(0..6) == guide.slice(0..6) && green[8] == guide[8] && green[9] == -8) {
+                "Verdigris missing on the unchimed iron face ${green.contentToString()}"
+            }
+            check(stock[3] == stone)
+            reopen(save(), verdigris = true)
+            mossBed()
+            check(page(Chandelier.PAGE).contentEquals(green))
+            cut(46, 15)
+            inventory(2, 1, 1)
+            mossBed()
+            check(stock[3] == stone + 1 && page(Chandelier.PAGE)[9] == 0)
+            place(46, 15, 3)
+            reopen(save(), verdigris = true)
+            mossBed()
+            check(stock[3] == stone && page(Chandelier.PAGE)[9] == 0)
+            cut(46, 15)
+            reopen(save(), verdigris = true)
+            inventory(2, 1, 1)
+            mossBed()
+            check(stock[3] == stone + 1 && page(Chandelier.PAGE)[9] == 0)
+            reopen(before, verdigris = true)
+            inventory(2, 0, 0)
+            check(mossCold == 4 && stock[1] == moss && stock[3] == stone && rt.worldTile(37, 16) == 0)
+            check(page(Chandelier.PAGE).contentEquals(guide) && page(0)[22] and 1 == 0)
+
             cut(46, 15)
             inventory(2, 0, 1)
             check(stock[3] == stone + 1)
@@ -165,8 +208,11 @@ internal object OvertonesJourney {
             check(sid > 0 && sibling.contentEquals(save()))
             inventory(0, 0, 0)
             check(meta[0] == 0L && stock.all { it == 0 } && page(0)[22] and 1 == 0)
-            return "OVERTONES_JNI_PASS seed=142 lamp=45,14 iron=46,15 sockets=3 chime=3 " +
+            val overtones = "OVERTONES_JNI_PASS seed=142 lamp=45,14 iron=46,15 sockets=3 chime=3 " +
                 "offset=${tuned[9]} ordinary=1,0 tuned=1,1 replay=0 cold=$cold fresh=1"
+            val verdigris = "VERDIGRIS_JNI_PASS seed=142 moss=37,16 lamp=45,14 iron=46,15 chime=0 " +
+                "offset=${green[9]} yield=1,1 replay=0 cold=$mossCold"
+            return overtones + "\n" + verdigris
         } finally {
             runner.runOnMainSync { rt.close() }
         }
