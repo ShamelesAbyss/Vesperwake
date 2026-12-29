@@ -1,5 +1,13 @@
 # Magnum Opus · field journal
 
+## [Sailstep · 107](../release/v0.0.107.md) · the leading foot
+
+A running jump used to keep the vertical ascent drawing even at full speed. [Sailstep](horizon/sailstep.png) keeps the shoulder ahead of the hips, gathers both boots, then reaches for the opposite ledge. On `astra/magnum-opus-sailstep`, the timing follows the last completed Rust step. No buffer or new physics.
+
+Two-way Tiny 142 desktop JNI replay · takeoff tick 21, height 2.352, touchdown 53. All seven poses. No run pose on slow or vertical launches, reversals, stops, walking off the edge or cold airborne reload. The starter pick used to cross the eye slit. Both pick heads now clear it and remain gripped in 28 raster checks. The long Reed shaft slides in the glove to keep the point within the same limits.
+
+The new row adds 406,848 RGBA bytes. The previous 29,293,056 bytes across eight test bodies matched. Desktop gear sweep · 322,560 combinations, peak 63 of 64 commands. Android build in progress. Reprise #270 · 18 Android paths green, disconnected Android 15 path rerunning against the same tree.
+
 ## [Loomwood · 106](../release/v0.0.106.md) · a ceiling you can jump to
 
 On `astra/magnum-opus-loomwood`, an unpruned Velvetdeep canopy trades a quick harvest for a route overhead. Five silk threads line up as the boots enter reach on the ascent. Release then jump again. A held button cannot bank a boost. Rust checks before and after lateral movement. Stick and button share a single edge, with no change to saved controls.

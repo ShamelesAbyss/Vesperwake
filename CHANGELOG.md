@@ -1,5 +1,10 @@
 # Changelog
 
+## In development · [Sailstep 0.0.107](release/v0.0.107.md)
+
+- Seven new running-jump poses track the Hero from takeoff through the crest to the landing reach. The pick clears the visor and the carried lamp swings with the shoulder.
+- Slow jumps, stops, reversals, combat and reduced motion retain priority. No change to movement physics or save data.
+
 ## In development · [Loomwood 0.0.106](release/v0.0.106.md)
 
 - Jump again when the threads of a lit Velvetdeep crown turn amber. Both jump controls work and holding through the ascent cannot spend the kick.
