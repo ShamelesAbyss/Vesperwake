@@ -3,11 +3,11 @@
 </p>
 
 <h1 align="center">Vesperwake</h1>
-<p align="center"><strong>v0.0.84 Velvetdeep &nbsp; · &nbsp; Offline survival sandbox for Android &nbsp; · &nbsp; EIDOLITH 0.6.0 AION</strong></p>
+<p align="center"><strong>v0.0.93 Wingover &nbsp; · &nbsp; Offline survival sandbox for Android &nbsp; · &nbsp; EIDOLITH 0.6.0 AION</strong></p>
 <p align="center">
-  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.84/Vesperwake-v0.0.84-android.apk"><strong>Download the signed ARM64 APK</strong></a>
-  &nbsp; · &nbsp; <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.84">Release notes</a>
-  &nbsp; · &nbsp; <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.84/SHA256SUMS.txt">Checksums</a>
+  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.93/Vesperwake-v0.0.93-android.apk"><strong>Download the signed ARM64 APK</strong></a>
+  &nbsp; · &nbsp; <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.93">Release notes</a>
+  &nbsp; · &nbsp; <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.93/SHA256SUMS.txt">Checksums</a>
 </p>
 
 A little coral flag flies over a roof on the horizon. Walk toward it and you might find a ruined watch. Clear the patrol, put the roof back on and ask the keeper where the old mine lies. By the time you climb out, you can pick out **your own roof** against the evening sky.
@@ -25,15 +25,25 @@ Vesperwake is a single-player world you can reshape, from the fishing banks of L
 </p>
 
 <p align="center">
-  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.84/android15-velvetdeep.png"><img src="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.84/android15-velvetdeep.png" width="49%" alt="A living bell cap shelters the Hero on Android 15"></a>
-  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.84/android15-briar-return.png"><img src="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.84/android15-briar-return.png" width="49%" alt="A spell turned back against the Reed Regent on Android 15"></a>
+  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.93/android15-chorusglass.png"><img src="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.93/android15-chorusglass.png" width="49%" alt="Two lamps light the stained rose above the Chorusglass seam on Android 15"></a>
+  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.93/android15-kestrel.png"><img src="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.93/android15-kestrel.png" width="49%" alt="The nightjar and the Hero rise beside a pennant at Kilnwing on Android 15"></a>
 </p>
 
 ## First expedition
 
 **Android 8 or newer · ARM64 · Vulkan.** Download the APK above and play offline. No account required.
 
-> **Updating from Heelstrike?** Save on solid ground and export a copy of your worlds. Install Velvetdeep directly over the official v0.0.72 APK and choose **Update**. Uninstalling can erase local worlds. River QA saves are separate. Builds before Bedrock cannot read VSPR v6 saves.
+> **Updating from Velvetdeep?** Save on solid ground and export a copy of your worlds. Install Wingover directly over the official v0.0.84 APK and choose **Update**. Uninstalling can erase local worlds. River QA saves are separate. Builds before Bedrock cannot read VSPR v6 saves.
+
+### From a bat’s echo to a nightjar’s wing
+
+Try **Unified → Tiny**, seed **142**. Hang a Lumen at **40, 12**. The Pearl bat dips toward one stone. Check the field journal for the drop, then cut **42, 13**. Bring a copper pick back to the surface and head east.
+
+Dig down at **213**. Beneath the stained rose, light **218, 49** and **222, 49**. Stand just to the right of the iron and follow the gold point. Cut **220, 52** first to earn two iron. Add one timber at a field bench to make a **Hook halberd**.
+
+Back at Moonfir, light **213, 2** and tend the fir beside it. Jump again in the air to open the sail. When a hunter draws, aim diagonally down and catch the warning at the tip of the Hook. Steer through the opening. The second hunter can still fire.
+
+[Read the full route](release/v0.0.93.md) · [Study the five cuts](docs/horizon/wingover.png) · [See the Kit lessons](docs/horizon/marginalia.png)
 
 ### The shelter you can spend
 
@@ -141,6 +151,12 @@ Ask a keeper for directions under **Pack → Kiln**. Nera knows the mines, Orrin
 [Reliquary](docs/horizon.md#the-winding-house) connects two underground chambers. Fit the stone counterweights on your way down and light the chapel to ride the open shaft back.
 
 ## Gallery
+
+[![A rider on the Crown stag at a Cloudpine trading post in the moonlight](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.93/android15-bridle.png)](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.93/android15-bridle.png)
+
+*Wingover on Android 15.* [Watch the archer’s run](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.93/android15-windrunner.mp4) · [Watch the Bloom expedition](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.93/android15-bloom.mp4) · [The crystal hall](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.93/android15-chorusglass.png) · [Above Kilnwing](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.93/android15-kilnwing-flight.png)
+
+The two silent films preserve the timing of automated emulator play. For a closer look at the poses, see the illustrated desktop studies of [Bridle](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.93/study-bridle.png), [Bellvault](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.93/study-bellvault.png) and [Wingover](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.93/study-wingover.png).
 
 [![The fossil chamber on Android 15](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.53/android15-whalefall.png)](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.53/android15-whalefall.png)
 
@@ -266,17 +282,18 @@ The [Chimera Foundry](https://github.com/ShamelesAbyss/Chimera-Foundry) supplies
 
 ## Release qualification
 
-Velvetdeep passed [40 checks](https://github.com/ShamelesAbyss/Vesperwake/pull/266/checks). The [Android 15 and 17 journeys](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52394315881) covered compact and expanded play, the canopy harvest and the Hero’s rising and diving strokes. A [signed upgrade from Heelstrike](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52399824685) on Android 14 with an ARM64 native bridge preserved separate Standard and Permanent Death expeditions. The two silent clips show automated Android 15 gameplay. Physical Fold pacing, battery use and thermals remain unmeasured.
+Wingover passed [40 checks](https://github.com/ShamelesAbyss/Vesperwake/pull/268/checks), including [19 Android 15 and 17 journeys](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52406641963). The [signed upgrade from Velvetdeep](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52413602413) used the ARM64 native bridge on an Android 14 emulator. Lark kept the same position, inventory and discovery count. Wren’s separate Permanent Death expedition reopened, then the test returned to Lark. Physical Fold frame pacing, battery use and thermals remain unmeasured.
 
-[Source at release](https://github.com/ShamelesAbyss/Vesperwake/commit/c2218b91482c0bbd612d489e15289dc116fb9407) · [Production signing](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52398537788) · [Qualification record](release/v0.0.84.md) · [Development ledger](docs/apotheosis.md) · [Magnum Opus journal](docs/MAGNUM_OPUS.md)
+[Source at release](https://github.com/ShamelesAbyss/Vesperwake/commit/b29ead32c13c1595edd878cfeda663d5e650d181) · [Production signing](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52411525992) · [Qualification record](release/v0.0.93.md) · [Development ledger](docs/apotheosis.md) · [Magnum Opus journal](docs/MAGNUM_OPUS.md)
 
 ## Release record
 
 <details>
-<summary><strong>From Lantern at the Threshold to Heelstrike</strong></summary>
+<summary><strong>From Lantern at the Threshold to Velvetdeep</strong></summary>
 
 | Version | Milestone |
 | --- | --- |
+| [**0.0.84 · Velvetdeep**](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.84) | Follow a moth to a living shelter, dive beneath the river and turn a patrol shot aside. Includes Plumbline through Velvetdeep. |
 | [**0.0.72 · Heelstrike**](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.72) | Break two attacks with a Maul, carry a light below the whale and turn a spell back on the Regent. Includes Crosscut through Heelstrike. |
 | [**0.0.62 · Lacewing**](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.62) | Share a lamp between two trees, wade for flint, turn a bolt with a Wire Sword and read a grapple by its tension. Includes Spindle through Silkcut. |
 | [**0.0.53 · Whalefall**](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.53) | Find a whale above a buried seam, read a parry and break a flanking shot with the Maul. Includes Buckler and Anvil. |
