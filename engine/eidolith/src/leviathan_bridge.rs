@@ -11,6 +11,8 @@ mod courser;
 mod bellvault;
 mod crosscut;
 mod hushbell;
+mod rainpin;
+use rainpin::Volley;
 mod slipwake;
 mod snare;
 mod stormglass;
@@ -342,7 +344,7 @@ impl LeviathanSession {
         dy: f32,
         kind_code: i32,
     ) -> bool {
-        self.launch((x, y), (dx, dy), kind_code, None, None, false)
+        self.launch((x, y), (dx, dy), kind_code, None, None, Volley::Regular)
     }
 
     fn launch(
@@ -352,7 +354,7 @@ impl LeviathanSession {
         kind_code: i32,
         draw: Option<BowDraw>,
         hunter: Option<u32>,
-        skirl: bool,
+        volley: Volley,
     ) -> bool {
         let len = (dx * dx + dy * dy).sqrt();
         if !len.is_finite() || len < 1e-4 {
@@ -381,7 +383,10 @@ impl LeviathanSession {
         // The hunter proves the sightline at release. No homing, extra
         // bolt, direct damage or immunity follows the cast.
         let needle = kind_code == 6 && hunter.is_some();
-        let speed = if skirl {
+        let tight = windlass && count == 2 && volley == Volley::Rainpin;
+        let speed = if tight {
+            31.
+        } else if volley == Volley::Skirl {
             30.4
         } else if windlass {
             25.6
@@ -404,7 +409,9 @@ impl LeviathanSession {
                 ProjectileFormation::AimedFan {
                     count: u16::from(count),
                     // At ten tiles the two bolts bracket the aim by half a tile.
-                    spread_rad: if windlass {
+                    spread_rad: if tight {
+                        0.02
+                    } else if windlass {
                         0.10
                     } else if needle {
                         0.04
@@ -1000,6 +1007,13 @@ impl VesperWorld {
         let draw = if cast { None } else { kit.bow_draw() };
         let skirl = kit.quick_bow().filter(|_| draw.is_some() &&
             s.skirl(&WorldTerrainQuery(self), dx, dy));
+        let volley = if skirl.is_some() {
+            Volley::Skirl
+        } else if draw.is_some_and(|d| d.windlass && d.shafts == 2) && self.rainpin(dx, dy) {
+            Volley::Rainpin
+        } else {
+            Volley::Regular
+        };
         let ok = if ranged {
             let counter =
                 draw.is_some_and(|d| !d.windlass) || (!cast && kind == 6 && kit.channeling());
@@ -1012,7 +1026,7 @@ impl VesperWorld {
                 kind,
                 draw,
                 hunter,
-                skirl.is_some(),
+                volley,
             )
         } else {
             true
@@ -1027,6 +1041,8 @@ impl VesperWorld {
             s.ground_strike = if !cast && kind == 6 && kit.channeling() {
                 // Only an accepted, fully paid primary can ring the bell.
                 s.hushbell(&WorldTerrainQuery(self), dx, dy)
+            } else if volley == Volley::Rainpin {
+                patrol::GroundStrike::Rainpin(dx.signum() as i8)
             } else if let Some(bow) = skirl {
                 patrol::GroundStrike::Skirl { side: dx.signum() as i8, bow }
             } else {

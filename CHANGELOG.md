@@ -1,5 +1,10 @@
 # Changelog
 
+## In development · [Rainpin 0.0.108](release/v0.0.108.md)
+
+- Fire a Rainpin pair at the top of a jump with the Windlass. Aim down across open air. Two loaded arrows fly in a tight spread, with separate impacts and normal recovery.
+- Added an illustrated Kit lesson and a two-color cue at the muzzle.
+
 ## In development · [Sailstep 0.0.107](release/v0.0.107.md)
 
 - Seven new running-jump poses track the Hero from takeoff through the crest to the landing reach. The pick clears the visor and the carried lamp swings with the shoulder.

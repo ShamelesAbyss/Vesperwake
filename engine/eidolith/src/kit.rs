@@ -437,6 +437,10 @@ impl Kit {
             _ => 5,
         }
     }
+    pub(crate) fn carries_windlass(&self) -> bool {
+        self.active(HAND) == WINDLASS
+    }
+
     pub(crate) fn carries_bow(&self, bow: u8) -> bool {
         matches!(bow, 2 | 23) && self.active(HAND) == bow
     }

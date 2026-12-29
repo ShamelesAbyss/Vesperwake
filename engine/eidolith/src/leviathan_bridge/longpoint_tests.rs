@@ -360,7 +360,7 @@ fn needle_is_atomic_under_load_and_does_not_change_unassisted_spells() {
     s.player_combat.guard.counter_ready_ticks = 37;
     let start = (100.5, 12.5);
     let mut frame = [0; 640];
-    assert!(!s.launch(start, (0., 0.), 6, None, Some(504), false));
+    assert!(!s.launch(start, (0., 0.), 6, None, Some(504), super::Volley::Regular));
     assert!(s.spawn_player_projectile(start.0, start.1, 1., 0., 6));
     s.pack_frame(&mut frame);
     assert_eq!(frame[1], 3);
@@ -374,7 +374,7 @@ fn needle_is_atomic_under_load_and_does_not_change_unassisted_spells() {
     assert_eq!(frame[1] as usize, limit - 2);
     let before = frame;
     // Space for only two bolts. Keep both the opening and the entire pool.
-    assert!(!s.launch(start, (-1., 0.), 6, None, Some(504), false));
+    assert!(!s.launch(start, (-1., 0.), 6, None, Some(504), super::Volley::Regular));
     assert_eq!(s.player_combat.guard.counter_ready_ticks, 37);
     s.pack_frame(&mut frame);
     assert_eq!(frame, before);

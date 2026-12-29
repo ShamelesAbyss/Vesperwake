@@ -6657,6 +6657,11 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     Recurve.ring(vkFgBatch,pose,kit,sx,sy,u,faceLeft)
                 if(holding && bow!=null && skirl!=0 && !weatherMotionReduced)
                     Skirl.fan(vkFgBatch,pose,bow.tilt,p.leviathan?.recovery ?: 0,skirl,sx,sy,u,faceLeft)
+                if(holding && bow!=null && p.fletching?.weapon==26) {
+                    val pin=Rainpin.side(kit,p.leviathan)
+                    if(pin!=0)RainpinArt.draw(vkFgBatch,pose,bow.tilt,p.leviathan?.recovery ?: 0,
+                        pin,sx,sy,u,faceLeft,weatherMotionReduced)
+                }
                 if(holding && pose.crosscut && !weatherMotionReduced) {
                     val word=kit?.castX ?: 0
                     if(kotlin.math.abs(word) in 1301..1303)

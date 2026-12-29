@@ -414,6 +414,7 @@ internal object NightEquipmentChecks {
         UnderstoryChecks.verify()
         RepriseChecks.verify()
         SkirlChecks.verify()
+        RainpinChecks.verify()
         LastwickChecks.verify()
         ShearlightChecks.verify()
         SlipwakeChecks.verify()

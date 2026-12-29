@@ -1,5 +1,13 @@
 # Magnum Opus · field journal
 
+## [Rainpin · 108](../release/v0.0.108.md) · a window over the quarry
+
+On `astra/magnum-opus-rainpin`, the quarry’s last copper buys another way to fight on the way home. A Windlass pair released down and across near the apex travels at 31 instead of 25.6, with a 0.02 radian spread instead of 0.10. The reserve check, elemental payload, line of fire and impact still belong to the original projectile engine. [Release and recoil](horizon/rainpin.png) draw only for the signed direction and live recovery of a confirmed shot.
+
+Tiny 142 desktop JNI · earned bench and Windlass, six Ember arrows. Both directions, window ticks 12–21, aim thresholds and two cold reopens passed twice. A hunter dropped from 40 to 4 health before the second bolt landed. Five paid skills left a single arrow for the control shot. The older DLL failed at tick 1064. All 21 Kit lessons rendered on the desktop harness. Android build in progress.
+
+Reprise #270 now includes the Wingover identity and guide from `bee6bfc0`. The first qualified Android set predates that documentation change. A fresh run on `c34e175a` is collecting the matching source evidence. Neither that release nor these later branches has been signed yet.
+
 ## [Sailstep · 107](../release/v0.0.107.md) · the leading foot
 
 A running jump used to keep the vertical ascent drawing even at full speed. [Sailstep](horizon/sailstep.png) keeps the shoulder ahead of the hips, gathers both boots, then reaches for the opposite ledge. On `astra/magnum-opus-sailstep`, the timing follows the last completed Rust step. No buffer or new physics.
