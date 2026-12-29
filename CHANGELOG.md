@@ -1,5 +1,57 @@
 # Changelog
 
+## In development · [Waymark 0.0.111](release/v0.0.111.md)
+
+- Restored readable Hero motion with Android animators disabled. Added a player-facing build, rendering and motion report.
+- Aligned regional landmarks, retained Convergence silhouettes, restyled field information and added distant spillways under Flooded Clay.
+
+## In development · [Rainruff 0.0.110](release/v0.0.110.md)
+
+- Exposed rain brings a new six-frame shoulder, hood and scarf gesture. Cover, tools and movement interrupt it.
+- Kept the previous Hero texture dimensions and added paired pick, lamp, wardrobe and visor checks.
+
+## In development · [Enamel 0.0.109](release/v0.0.109.md)
+
+- Tool choices share the movable HUD's notice space. A fresh pickup wins and repeated choices replace each other without touching history.
+- Added live pixel checks to the lamp, pick and stone route.
+
+## In development · [Rainpin 0.0.108](release/v0.0.108.md)
+
+- Fire a Rainpin pair at the top of a jump with the Windlass. Aim down across open air. Two loaded arrows fly in a tight spread, with separate impacts and normal recovery.
+- Added an illustrated Kit lesson and a two-color cue at the muzzle.
+
+## In development · [Sailstep 0.0.107](release/v0.0.107.md)
+
+- Seven new running-jump poses track the Hero from takeoff through the crest to the landing reach. The pick clears the visor and the carried lamp swings with the shoulder.
+- Slow jumps, stops, reversals, combat and reduced motion retain priority. No change to movement physics or save data.
+
+## In development · [Loomwood 0.0.106](release/v0.0.106.md)
+
+- Jump again when the threads of a lit Velvetdeep crown turn amber. Both jump controls work and holding through the ascent cannot spend the kick.
+- Look for hanging moth cases and silk bridges in Rootlands and Sporewood at Medium and above. The smaller scene budget retains the old background.
+
+## In development · [Hushbell 0.0.105](release/v0.0.105.md)
+
+- Point the Bell Staff straight up to catch incoming patrol shots. The Kit teaches timing, and glass bells mark each successful interception.
+
+## In development · [Downstep 0.0.104](release/v0.0.104.md)
+
+- Step off a ledge with a reaching boot, a folding rear leg and a lifted coat. Fitted gear follows the new poses.
+
+## In development · [Goldroot 0.0.103](release/v0.0.103.md)
+
+- Grow Moss in a worked underground bed with Earth and a recoverable lamp. Follow the changing journal clue, the amber bud and the open mint bell.
+
+## In development · [Skirl 0.0.102](release/v0.0.102.md)
+
+- Fire a quick return at the owner of a bolt crossed during a dodge. Keep the paid ammunition, normal recovery and original damage.
+- Add the illustrated Skirl lesson and a mirrored feather effect at the bowstring.
+
+## In development · [Footfall 0.0.101](release/v0.0.101.md)
+
+- Carry the Hero’s weight through the opening step, reversal and sprint. Keep facing across short drags that finish before a frame is drawn.
+- Carry the off-hand knife point down, independent of the forward wrist.
+
 ## In development · [Reprise 0.0.100](release/v0.0.100.md)
 
 - Finish a Crosscut with a level Twin Knives strike to recover in three ticks. Find Reprise on the second page of the knife lesson.

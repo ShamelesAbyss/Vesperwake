@@ -433,12 +433,15 @@ internal class NightChart(private val announce:(String)->Unit={}) {
              room:Float,height:Float,noticeSpace:FieldNoticeSpace?=null) {
         if(!miniEnabled || !ready || room<110*scale || height<top+235*scale ||
             batch.maxQuads-batch.count<400 || scale<=0f) return
-        val left=right-103f*scale
-        val s=3.25f*scale
+        // Compress the margin and sample pitch, never the surveyed range.
+        val compact=room<180*scale || height<550*scale
+        val left=right-(if(compact)94f else 100f)*scale
+        val bottom=top+(if(compact)56f else 59f)*scale
+        val s=(if(compact)2.75f else 3f)*scale
         val midX=(left+right)*.5f
-        val midY=top+25f*scale
-        noticeSpace?.reserve(left,top,right,top+61f*scale)
-        batch.panel(left,top,right,top+61f*scale,0xbf141126.toInt(),0xaa68567c.toInt(),scale)
+        val midY=top+(if(compact)22f else 23f)*scale
+        noticeSpace?.reserve(left,top,right,bottom)
+        FieldCaption.enamel(batch,left,top,right,bottom,scale,FieldCaption.GOLD,0,226)
         for(n in profile.indices) {
             val xx=midX+(n-RADIUS)*s
             val v=profile[n]
@@ -471,8 +474,9 @@ internal class NightChart(private val announce:(String)->Unit={}) {
         batch.rect(midX-s,midY-scale,midX+s,midY+scale,-1)
         batch.rect(midX-scale,midY-s,midX+scale,midY+s,-1)
         if(atlas!=null) {
-            val size=min(11f,93f/atlas.measureWidth(label,1f).coerceAtLeast(1f))
-            batch.text(atlas,label,left+5*scale,top+47*scale,size*scale,point?.color ?: 0xffffdda8.toInt())
+            val size=min(11f,(right-left-8*scale)/scale/atlas.measureWidth(label,1f).coerceAtLeast(1f))
+            batch.text(atlas,label,midX-atlas.measureWidth(label,size*scale)*.5f,bottom-13*scale,
+                size*scale,point?.color ?: FieldCaption.PEARL)
         }
     }
 

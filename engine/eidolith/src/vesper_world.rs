@@ -1025,6 +1025,7 @@ impl VesperWorld {
         // A paired lamp vault is a grounded jump, not a second lift clock.
         // Read the starting position before stance and rope cancellation.
         let belfry = edge && !wading && self.lamp_count >= 2 && self.belfry_ready();
+        let silk = edge && !wading && self.lamp_count > 0 && self.loomwood_ready();
         let dive = self.gliding && !self.wild.action.down_held;
         let descending = self.lower_stance(jump);
         let axis = if self.wild.action.crouched { axis * 0.32 } else { axis };
@@ -1071,6 +1072,10 @@ impl VesperWorld {
             } else {
                 -0.30
             };
+        } else if silk && !winch && !winding_before && !descending && dodge.is_none()
+            && !self.gliding && self.loomwood_ready()
+        {
+            self.vy = -0.36;
         }
         self.jump_held = jump;
         // Transient wind assistance uses the ordinary four swept collision steps.
@@ -1311,7 +1316,18 @@ impl VesperWorld {
         if !self.mineable_material(x,y) || !self.check_edit_gate(session_id,event_id) {
             return false;
         }
-        self.mine_material(x,y)
+        let planted = self.goldroot_bed(x, y);
+        if !self.mine_material(x,y) {
+            return false;
+        }
+        // Reuse one existing earth edit, never mint a pickup. The player
+        // still has to mine the moss to bring it home.
+        if let Some((u, v)) = planted {
+            if self.edits.get(&(u, v)) == Some(&TILE_EARTH) {
+                self.change_tile(u, v, TILE_MOSS);
+            }
+        }
+        true
     }
 
     pub(crate) fn mineable_material(&self,x:i32,y:i32)->bool {

@@ -14,7 +14,7 @@ internal object SnareJourney {
         OBLIQUE(EAST or (-26 and 65535)), JUMP, LATE, GAP, WALL, MISS(UP)
     }
 
-    fun verify(rt: EidolithNativeRuntime, quarry: ByteArray): String {
+    fun verify(rt: EidolithNativeRuntime, quarry: ByteArray, runner: android.app.Instrumentation): String {
         val pose = DoubleArray(3)
         val meta = LongArray(4)
         val stock = IntArray(6)
@@ -91,6 +91,13 @@ internal object SnareJourney {
             error("No room for step $y")
         }
 
+        fun surface() {
+            walk(42)
+            for (y in intArrayOf(15, 13, 11, 9, 7, 5, 3, 2)) climb(y)
+            walk(52)
+            check(row() == 2 && pose[0] == 52.5)
+        }
+
         open(quarry)
         check(row() == 17)
         inventory(0, 2, 0, 0, 12, 12)
@@ -105,16 +112,26 @@ internal object SnareJourney {
         cut(46, 15)
         cut(46, 16)
         inventory(2, 0, 0, 2, 14, 12)
+        // A separate earned branch. Mine the last copper, then spend the
+        // same iron on a Windlass instead of the hook. Neither build gets
+        // the other's materials or starts from an edited fixture.
+        val iron = checkNotNull(rt.worldEncode())
+        walk(39)
+        cut(37, 15)
+        inventory(2, 0, 1, 2, 15, 12)
+        surface()
+        inventory(2, 0, 1, 2, 7, 12)
+        val rainpin = RainpinJourney.verify(runner, checkNotNull(rt.worldEncode()))
+
+        open(iron)
+        inventory(2, 0, 0, 2, 14, 12)
         craft(7, 241)
         craft(5, 212)
         craft(7, 244)
         craft(5, 212)
         craft(5, 213)
         inventory(2, 0, 0, 0, 13, 9)
-        walk(42)
-        for (y in intArrayOf(15, 13, 11, 9, 7, 5, 3, 2)) climb(y)
-        walk(52)
-        check(row() == 2 && pose[0] == 52.5)
+        surface()
         armed()
         val earned = checkNotNull(rt.worldEncode())
         fun strike(aim: Int) = rt.waterRoad(sid, page(0)[10], 258, aim, reply)
@@ -232,7 +249,7 @@ internal object SnareJourney {
                 check(rt.readLeviathanFrame(words) == 8 && words[1] == 0 && words[3] == 0 && words[5] ushr 8 == 0)
             }
         }
-        return "SNARE_JNI_PASS seed=142 hook=15 iron=2,0 strike=20 side=915,-947 pull64=105,26 " +
+        return rainpin + "\nSNARE_JNI_PASS seed=142 hook=15 iron=2,0 strike=20 side=915,-947 pull64=105,26 " +
             "hit=40,24 recovery=15 break=4 poses=5 links=21,18,0 flank_bolt=1 late_bolts=2 negatives=6 reopen=2"
     }
 }

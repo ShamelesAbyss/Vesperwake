@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Understory. Natural pockets below a one-block breach. A lamp on the
 //! outside shelf feeds the gills and softens the adjoining stone only.
+use crate::vesper_world::{TILE_EARTH, TILE_MOSS};
 use super::{CanonicalMaterial, VesperWorld, COSMO_RIVER, TILE_AIR, TILE_LUMEN};
 
 #[cfg(test)]
@@ -8,10 +9,19 @@ mod tests;
 
 const UND1: i32 = 0x554e_4431;
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+#[repr(i32)]
+enum Growth {
+    Dim = 0,
+    Rooted = 1,
+    Planted = 2,
+    Bloom = 3,
+}
+
 struct Pocket {
     dir: i32,
     depth: i32,
-    lit: bool,
+    stage: Growth,
     variant: i32,
 }
 
@@ -48,16 +58,33 @@ impl VesperWorld {
         }
         let variant = ((self.seed as u64 ^ (x as u64).rotate_left(1) ^ floor as u64) & 3) as i32;
         let home = if variant & 1 == 0 { -1 } else { 1 };
-        let mut dim = None;
+        let mut best: Option<Pocket> = None;
         for dir in [home, -home] {
             let lamp = x + 2 * dir;
             let lit = self.is_placed_lumen(lamp, floor - 1);
-            if !lit && dim.is_some() {
+            let seam = x + dir;
+            let stage = match (self.edits.get(&(seam, floor)).copied(), lit) {
+                (None, true) => Growth::Rooted,
+                (None, false) => Growth::Dim,
+                (Some(TILE_EARTH), true) => Growth::Planted,
+                (Some(TILE_MOSS), false) => Growth::Bloom,
+                _ => continue,
+            };
+            // A seed bed wins over the opposite empty shelf. Otherwise
+            // give the visible lamp priority, then the open mint flower.
+            if stage == Growth::Dim && best.is_some() {
                 continue;
             }
-            if self.virgin_mineral(x + dir, floor) != CanonicalMaterial::Stone
-                || ![x + dir, lamp].into_iter().all(|u| {
-                    self.echo_rock(u, floor)
+            let planted = matches!(stage, Growth::Planted | Growth::Bloom);
+            if self.virgin_mineral(seam, floor) != CanonicalMaterial::Stone
+                || ![seam, lamp].into_iter().all(|u| {
+                    (if planted && u == seam {
+                        self.load_bearing(u, floor) && !self.has_platform(u, floor)
+                            && !self.panel(u, floor) && !self.flowing(u, floor)
+                            && !self.generated_water(u, floor)
+                    } else {
+                        self.echo_rock(u, floor)
+                    })
                         && self.echo_rock(u, roof)
                         && (roof + 1..floor).all(|row| {
                             if lit && u == lamp && row == floor - 1 {
@@ -77,15 +104,19 @@ impl VesperWorld {
             let pocket = Pocket {
                 dir,
                 depth: floor - roof - 1,
-                lit,
+                stage,
                 variant,
             };
-            if lit {
+            if stage == Growth::Planted {
                 return Some(pocket);
             }
-            dim = Some(pocket);
+            if best.as_ref().map_or(true, |old| old.stage == Growth::Dim
+                || (old.stage == Growth::Bloom && lit))
+            {
+                best = Some(pocket);
+            }
         }
-        dim
+        best
     }
 
     pub(crate) fn understory_assists(&self, x: i32, y: i32, mat: CanonicalMaterial) -> bool {
@@ -99,7 +130,26 @@ impl VesperWorld {
             && self.edits.get(&(center + 2 * (x - center), y - 1)) == Some(&TILE_LUMEN)
             && self
                 .understory(center, y)
-                .is_some_and(|p| p.lit && x == center + p.dir)
+                .is_some_and(|p| p.stage == Growth::Rooted && x == center + p.dir)
+    }
+
+    // The initiating edit must be a paid lamp lift from the landing.
+    // Do not spend another event, synthesize stock or advance a crop timer.
+    pub(crate) fn goldroot_bed(&self, x: i32, y: i32) -> Option<(i32, i32)> {
+        let center = self.x.floor() as i32;
+        let floor = (self.y + 0.72).round() as i32;
+        if x.abs_diff(center) != 2 || y != floor - 1
+            || !self.is_placed_lumen(x, y) || !self.is_grounded() || self.wading_at_feet()
+        {
+            return None;
+        }
+        let dir = (x - center).signum();
+        if self.edits.get(&(center + dir, floor)) != Some(&TILE_EARTH) {
+            return None;
+        }
+        self.understory(center, floor)
+            .filter(|p| p.stage == Growth::Planted && p.dir == dir)
+            .map(|_| (center + dir, floor))
     }
 
     pub(in crate::roots) fn understory_frame(&self, page: &mut [i32; 28]) {
@@ -147,7 +197,7 @@ impl VesperWorld {
                 floor,
                 p.dir,
                 p.depth,
-                i32::from(p.lit),
+                p.stage as i32,
                 self.clock_ticks.rem_euclid(240) as i32,
                 p.variant,
                 0,

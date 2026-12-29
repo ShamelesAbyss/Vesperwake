@@ -108,6 +108,7 @@ internal object EchohoverJourney {
             use(3, 163)
             use(3, 164)
             inventory(0, 1)
+            val market = save()
             check(page(4)[21] == 42)
             walk(42)
             for (y in 2..12) {
@@ -331,7 +332,8 @@ internal object EchohoverJourney {
             return echo + zenith + "\nBELFRY_JNI_PASS seed=142 lamps=40,44 lip=13 floor=17 " +
                 "lift=402 jump=282 exits=41,43 stone=22 lumen=1 cold=${cold - beforeBelfry}" +
                 "\n" + SoundingJourney.verify(runner, shaft) +
-                "\n" + UnderstoryJourney.verify(runner, shaft)
+                "\n" + UnderstoryJourney.verify(runner, shaft) +
+                "\n" + GoldrootJourney.verify(runner, market)
         } finally {
             runner.runOnMainSync { rt.close() }
         }

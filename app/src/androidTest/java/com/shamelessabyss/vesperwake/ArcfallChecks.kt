@@ -37,6 +37,7 @@ internal object ArcfallChecks {
         val land=listOf(TrailPose.LAND_TOUCH,TrailPose.LAND_SINK,TrailPose.LAND_SINK,
             TrailPose.LAND_RISE,TrailPose.LAND_RISE,TrailPose.LAND_RISE)
         land.forEachIndexed { i,p -> check(sample(Pose.LAND,if(i==0).07 else 0.0,i)==p) }
+        DownstepChecks.verify()
         sunshot()
         archery()
         for(age in listOf(-1,6,20))check(sample(Pose.LAND,0.0,age)==TrailPose.NORMAL)

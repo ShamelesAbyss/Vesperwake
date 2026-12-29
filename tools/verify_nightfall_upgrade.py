@@ -74,9 +74,10 @@ def verified(apk, tools):
 def upgrade_target(previous_sha256, first):
     """Keep the APK gate and installed-version check on the same release path."""
     # Only exact published baselines can skip internal development builds.
+    enforce(first not in range(94, 111), "Development builds are not published baselines")
     if previous_sha256 == WINGOVER or first == 93:
         enforce(first == 93 and previous_sha256 == WINGOVER, "Expected the published Wingover baseline")
-        return 100
+        return 111
     if previous_sha256 == VELVETDEEP:
         enforce(first == 84, "Expected the published Velvetdeep baseline")
         return 93
@@ -124,9 +125,9 @@ def compare(previous, current):
     elif previous["sha256"] == WINGOVER:
         first = 93
         enforce(len(current["sha256"]) == 64 and set(current["sha256"]) <= set("0123456789abcdef"),
-                "Expected a canonical SHA-256 for Reprise")
+                "Expected a canonical SHA-256 for Waymark")
         enforce(current["sha256"] not in (CONVERGENCE, OVERDRIVE, WAYFARER, RAINLINE, HEARTSTRIKE, AURELIA, PARALLAX, SPELLFLIGHT, AFTERCURRENT, RAINFORGE, MOONREACH, SKYSTEP, COUNTERLIGHT, WAYFIRE, KILNFALL, STARWEAVE, DRYSTONE, SEEDKIN, PATHLIGHT, RAINWARD, COUNTERMARK, WATERSIGN, STARDRIFT, TWINROOT, GLASSWAKE, HEARTH, KINROOT, HORIZON, WAYKEEPER, BEDROCK, CROSSROADS, VELLUM, RELIQUARY, NIGHTJAR, SWOOP, KILNWING, BRINEGLASS, ARCFALL, WHALEFALL, LACEWING, HEELSTRIKE, VELVETDEEP, WINGOVER),
-                "Expected a new Reprise candidate")
+                "Expected a new Waymark candidate")
     elif previous["sha256"] == VELVETDEEP:
         first = 84
         enforce(current["sha256"] not in (CONVERGENCE, OVERDRIVE, WAYFARER, RAINLINE, HEARTSTRIKE, AURELIA, PARALLAX, SPELLFLIGHT, AFTERCURRENT, RAINFORGE, MOONREACH, SKYSTEP, COUNTERLIGHT, WAYFIRE, KILNFALL, STARWEAVE, DRYSTONE, SEEDKIN, PATHLIGHT, RAINWARD, COUNTERMARK, WATERSIGN, STARDRIFT, TWINROOT, GLASSWAKE, HEARTH, KINROOT, HORIZON, WAYKEEPER, BEDROCK, CROSSROADS, VELLUM, RELIQUARY, NIGHTJAR, SWOOP, KILNWING, BRINEGLASS, ARCFALL, WHALEFALL, LACEWING, HEELSTRIKE, VELVETDEEP),

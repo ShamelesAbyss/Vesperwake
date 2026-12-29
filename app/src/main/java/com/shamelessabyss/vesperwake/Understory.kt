@@ -5,8 +5,10 @@ package com.shamelessabyss.vesperwake
  * Every cut stays in two surveyed columns. Even the halo stops short of
  * the paid Lumen and the landing tile, whichever side the garden grew on. */
 internal class Understory private constructor(
-    val x:Int,val floor:Int,val dir:Int,val depth:Int,val lit:Boolean,val phase:Int,val variant:Int
+    val x:Int,val floor:Int,val dir:Int,val depth:Int,val stage:Int,val phase:Int,val variant:Int
 ) {
+    val lit get()=stage==1 || stage==2
+
     companion object {
         const val LIMIT=110
         private const val INK=0xff211836.toInt()
@@ -28,9 +30,9 @@ internal class Understory private constructor(
             val depth=p[19]
             if(x !in -65536..65535 || dir!=1 && dir!= -1 || x+dir*2 !in -65536..65535 ||
                 depth !in 3..5 || floor !in -4096..4095 || floor-depth-1< -4096 ||
-                p[20] !in 0..1 || p[21] !in 0..239 || p[22] !in 0..3)return null
+                p[20] !in 0..3 || p[21] !in 0..239 || p[22] !in 0..3)return null
             for(i in 23..27)if(p[i]!=0)return null
-            return Understory(x,floor,dir,depth,p[20]==1,p[21],p[22])
+            return Understory(x,floor,dir,depth,p[20],p[21],p[22])
         }
     }
 
@@ -56,6 +58,159 @@ internal class Understory private constructor(
         val ceiling=depth*32
         val rim=ceiling*2/3+2*variant-3
         val c=29+2*variant
+        if(stage>=2) {
+            // The root binds the earth with the lamp still present. Only
+            // the confirmed moss bed can unfurl the two outer leaves.
+            val bloom=stage==3
+            val jade=0xff269888.toInt()
+            val pine=0xff14485b.toInt()
+            val lime=0xffc0f69c.toInt()
+            val plum=0xff632845.toInt()
+            val ember=0xffbc4935.toInt()
+            val butter=0xffffdd70.toInt()
+            val shell=if(bloom)DEW else butter
+            val tint=if(bloom)0x653de4ab else 0x62f4885b
+            val z=rim-(if(bloom)3 else 9)
+            val pulse=kotlin.math.abs(t%60-30)
+            cut(1,33,62,z-33,tint,0x0017364a)
+            cut(4,z,56,ceiling-z,0x0017364a,tint)
+            cut(5,0,26,34,0x00172c4e,tint)
+            if(bloom)cut(32,0,31,33,0x00172c4e,0x403ddd9a)
+            for(i in 0..1) {
+                val x=if(i==0)6+variant else 56-variant
+                val y=ceiling-12-(variant*7+i*11)%12
+                cut(x,y,2,ceiling-y,INK,jade)
+                cut(x-2,ceiling-4,6,4,pine,SEA)
+                cut(x-1,y-3,4,4,jade,shell)
+            }
+
+            // Plaited stipe and a gold vein running all the way down
+            // to the planted tile. The elbow clears the lamp by a pixel.
+            val joint=maxOf(39,z/2+8)
+            cut(9,0,21,4,jade,pine)
+            cut(14,2,13,8,lime,pine)
+            cut(16,5,9,joint-6,jade,pine)
+            cut(18,5,4,joint-7,PEARL,jade)
+            cut(19,joint-6,c-18,9,jade,pine)
+            cut(c-7,joint,11,z-joint,DEW,pine)
+            cut(c-6,joint,3,z-joint,PEARL,jade)
+            cut(c-12,z-12,22,9,jade,pine)
+            cut(c-8,z-15,14,5,lime,jade)
+            cut(c-2,joint-1,2,z-joint-10,GOLD,HONEY)
+            cut(22,joint-2,c-22,3,butter,HONEY)
+            cut(22,11,2,joint-13,GOLD,HONEY)
+            cut(16,9,8,3,butter,HONEY)
+            cut(15,0,3,10,GOLD,PEARL)
+            cut(12,0,9,2,PEARL)
+            // Paired fronds. The first opens toward the shaft, the
+            // second wraps the far side of the lamp like a curled wick.
+            for(i in 0..1) {
+                val x=if(i==0)2 else 21
+                val y=if(i==0)17+variant else 40
+                val w=if(i==0)17 else 25
+                cut(x+3,y-7,w-6,6,jade,pine)
+                cut(x,y-2,w,5,DEW,jade)
+                cut(x+1,y+3,w-6,4,jade,pine)
+                cut(x+4,y+7,w-12,3,lime,jade)
+                cut(x,y+2,w-7,2,shell)
+                cut(x+3,y+4,4,2,PEARL)
+            }
+
+            // Hanging seed bells. Their filaments grow out of the
+            // underside and carry a moving pinprick of reflected light.
+            // Only the far bell can descend into a vacated light well.
+            for(d in -1..1 step 2) {
+                val x=if(d<0)8+variant else c+(if(bloom)19 else 15)
+                val y=if(d<0)z-24-variant else if(bloom)z-43+variant else maxOf(35,z-19-variant)
+                val hook=!bloom && d<0
+                val top=if(hook)z-4 else z+2
+                cut(x-1,y+6,3,top-y-6,HONEY,plum)
+                cut(x,y+6,1,top-y-7,butter,GOLD)
+                if(hook) {
+                    cut(x-1,z-5,c-x-10,3,ember,plum)
+                    cut(x,z-3,c-x-11,1,GOLD)
+                    cut(x+4,z-3,6,6,GOLD,ember)
+                }
+                cut(x-3,y+6,7,4,ember,plum)
+                cut(x-5,y+3,11,5,GOLD,ember)
+                cut(x-7,y,15,4,butter,HONEY)
+                cut(x-6,y,12,1,PEARL)
+                cut(x-2,y+4,3,4,PEARL,GOLD)
+                cut(x-2,y-2,4,3,if((pulse<15)==(d<0))PEARL else GOLD)
+            }
+            if(bloom) {
+                // An unfurled mint fan with a fluted amber underside.
+                cut(c-25,z-5,50,9,plum,INK)
+                cut(c-18,z-8,36,6,ember,plum)
+                cut(c-12,z-10,24,4,HONEY,plum)
+                for(d in -1..1 step 2)for(i in 0..4) {
+                    val x=c+d*(3+5*i)
+                    val y=z-10+i*2
+                    cut(x-2,y,3,z-y,PEARL,if(i%2==0)GOLD else HONEY)
+                }
+                cut(c-28,z-2,56,4,PEARL,GOLD)
+                cut(c-26,z+2,52,5,SEA,pine)
+                cut(c-22,z+7,44,5,jade,pine)
+                cut(c-16,z+12,32,4,lime,jade)
+                cut(c-10,z+16,20,4,DEW,jade)
+                cut(c-6,z+20,12,2,PEARL,DEW)
+                for(d in -1..1 step 2) {
+                    cut(c+d*23-4,z+4,8,6,DEW,jade)
+                    cut(c+d*26-2,z+10,4,4,PEARL,DEW)
+                    cut(c+d*15-4,z+5,8,4,lime,jade)
+                    cut(c+d*11-3,z+9,6,5,DEW,jade)
+                    cut(c+d*7-1,z+14,3,3,PEARL)
+                }
+                cut(c-4,z+4,9,6,lime,jade)
+                cut(c-2,z+9,5,5,PEARL,lime)
+                cut(c-1,z+15,2,4,PEARL)
+                for(i in 0..1) {
+                    val x=3+i*22
+                    val y=5+i*4
+                    cut(x+2,0,2,y,jade,pine)
+                    cut(x,y-2,6,4,lime,jade)
+                    cut(x+1,y+2,4,2,PEARL,lime)
+                }
+                cut(38,1,24,12,0x00266765,0x4a34d0a0)
+                cut(43+variant,2,12,1,jade)
+                cut(47+variant,3,4,1,DEW)
+            } else {
+                // Still folded. Three lit petals overlap a deep
+                // garnet throat, leaving a bright seam on the bud.
+                cut(c-16,z-5,32,8,ember,plum)
+                cut(c-19,z,38,12,HONEY,plum)
+                cut(c-15,z+12,30,8,HONEY,ember)
+                cut(c-11,z+20,22,6,GOLD,HONEY)
+                cut(c-6,z+26,12,4,butter,HONEY)
+                cut(c-3,z+30,6,3,PEARL,GOLD)
+                for(d in -1..1 step 2) {
+                    cut(c+12*d-6,z,12,7,GOLD,ember)
+                    cut(c+14*d-4,z+6,8,7,butter,HONEY)
+                    cut(c+12*d-2,z+13,4,5,PEARL,GOLD)
+                    cut(c+9*d-1,z+18,3,4,PEARL,GOLD)
+                    cut(c+14*d-4,z-4,8,5,jade,pine)
+                    cut(c+17*d-3,z,6,6,lime,jade)
+                    cut(c+19*d-2,z+5,4,5,DEW,jade)
+                }
+                cut(c-7,z-5,14,9,ember,plum)
+                cut(c-7,z+4,14,9,GOLD,ember)
+                cut(c-5,z+13,10,8,butter,HONEY)
+                cut(c-3,z+21,6,5,PEARL,butter)
+                cut(c-2,z+6,4,9,PEARL,GOLD)
+                cut(c-1,z,2,5,butter,HONEY)
+            }
+            for(i in 0..9) {
+                val beat=(t+i*43+variant*19)%120
+                val x=(if(i%2==0)4 else 37)+(i*17+variant*7)%20+
+                    kotlin.math.abs(beat%40-20)/5
+                val low=if(i%2==0 || bloom)6 else 35
+                val y=low+(ceiling-low-5)*beat/120
+                val flare=beat in 54..65
+                cut(x-1,y,if(flare)5 else 2,2,if(flare)PEARL else if(i%3==0)DEW else GOLD)
+                if(flare)cut(x+1,y-1,1,5,PEARL)
+            }
+            return true
+        }
         val gleam=if(lit)PEARL else DEW
         val edge=if(lit)GOLD else BLUE
         val glow=if(lit)0x67ff9376 else 0x3841a2c4

@@ -2,6 +2,7 @@
 package com.shamelessabyss.vesperwake
 
 import com.shamelessabyss.vesperwake.core.MobileIntent
+import com.shamelessabyss.vesperwake.core.RainShelterStatus
 
 /** A quiet cave gesture. Time belongs to the current world frame. The
  * wick lights the face only, never the map, veins or a lamp puzzle. */
@@ -14,6 +15,24 @@ internal object Tallow {
         !ready -> -1
         !sameSpot || prior !in 0..359 || elapsed !in 0L..12L -> 0
         else -> (prior+elapsed.toInt())%360
+    }
+
+    // A real reading from the Hero's own column. The same idle clock
+    // serves both gestures, resetting on the first tick under a new roof.
+    fun exposed(status:RainShelterStatus)=status==RainShelterStatus.WET_EXPOSED
+
+    fun rain(pose:TrailPose,age:Int,kit:RootsPanel?,enabled:Boolean):TrailPose {
+        if(!enabled || age !in 72..109 || pose.slot !in 12..17 || kit==null ||
+            kit.dead || kit.riding || kit.hooked || kit.crouched || kit.guarding!=0 ||
+            kit.castWord!=0 || kit.castX!=0 || kit.castY!=0 || kit.ford!=null)return pose
+        return when(age) {
+            in 72..77 -> TrailPose.RAINRUFF_0
+            in 78..83 -> TrailPose.RAINRUFF_1
+            in 84..90 -> TrailPose.RAINRUFF_2
+            in 91..94 -> TrailPose.RAINRUFF_3
+            in 95..101 -> TrailPose.RAINRUFF_4
+            else -> TrailPose.RAINRUFF_5
+        }
     }
 
     fun layer(pose:TrailPose,age:Int,kit:RootsPanel?,enabled:Boolean):TrailPose {

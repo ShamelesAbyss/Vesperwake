@@ -511,8 +511,9 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
             val label=command(i+3)
             if(label.isEmpty())continue
             val l=x+w*i/3
-            val tint=if(duel && i!=2)0xffffcd84.toInt() else 0xffa8e4dd.toInt()
-            b.panel(l+1,y+2,l+w/3-1,y+h,0xf21d2034.toInt(),tint,1f,crit)
+            val tint=if(duel && i!=2)FieldCaption.GOLD else FieldCaption.JADE
+            val inset=h/24
+            FieldCaption.enamel(b,l+inset,y+inset,l+w/3-inset,y+h-inset,h/32,tint,crit)
             b.actionLabel(font,label,l+w/6,y+h*.5f,w/3-8,h,tint,crit)
         }
         if(duel && p[4]>0 && p[12]>0){
@@ -1392,9 +1393,9 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
 
     fun hud(b:LumenQuadBatch,font:LumenUiAtlas,left:Float,top:Float,w:Float,h:Float) {
         val crit=LumenQuadBatch.FLAG_CRITICAL
-        val gold=0xffffda84.toInt()
+        val gold=FieldCaption.GOLD
         val mid=left+w*.5f
-        b.panel(left,top,left+w,top+h,0xf0211938.toInt(),if(actionable) gold else 0xff866891.toInt(),1.5f,crit)
+        FieldCaption.enamel(b,left,top,left+w,top+h,h/32,if(actionable)gold else FieldCaption.JADE,crit)
         fun line(text:String,center:Float,y:Float,size:Float,room:Float,color:Int){
             val height=min(size,room/font.measureWidth(text,1f).coerceAtLeast(1f))
             b.text(font,text,center-font.measureWidth(text,height)*.5f,y,height,color,crit)

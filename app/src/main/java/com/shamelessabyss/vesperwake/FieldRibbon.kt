@@ -14,11 +14,8 @@ internal class FieldRibbon private constructor(val items:List<Item>) {
         val unit=w/items.size
         for((i,key) in items.withIndex()) {
             val l=x+i*unit;val r=l+unit; val d=h/20f
-            val tone=if(key.side==10)0xfff9cb84.toInt() else 0xffa8e6d8.toInt()
-            b.rect(l+d,y+3*d,r-d,y+h-3*d,0xe21a152f.toInt(),tag)
-            b.rect(l+3*d,y+d,r-3*d,y+3*d,0xe21a152f.toInt(),tag)
-            b.rect(l+3*d,y+h-3*d,r-3*d,y+h-d,0xe21a152f.toInt(),tag)
-            b.rect(l+3*d,y+d,r-3*d,y+d*1.5f,tone,tag)
+            val tone=if(key.side==10)FieldCaption.GOLD else FieldCaption.JADE
+            FieldCaption.enamel(b,l+d,y+2*d,r-d,y+h-2*d,d*.65f,tone,tag,tab=true)
             b.actionLabel(font,key.label,l+unit*.5f,y+h*.5f,unit-4*d,h,tone,tag)
         }
     }

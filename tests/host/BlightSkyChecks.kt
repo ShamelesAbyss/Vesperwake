@@ -15,15 +15,16 @@ fun main() {
     var session=901L
     var tick=224L
     var animate=true
-    fun word(region:Int=3,tier:Int=4096,ready:Boolean=true,stamp:Boolean=true):Int {
+    fun word(region:Int=3,tier:Int=4096,ready:Boolean=true,stamp:Boolean=true,
+             x:Double=87.0,world:Long=541L,missing:Boolean=false):Int {
         b.clear()
         b.artReady=ready
         trail[10]=region
         trail[25]=region-20
         trail[26]=region-20
-        val road=WaterRoad(trail,session,w)
+        val road=WaterRoad(trail,session,if(missing)null else w)
         if(stamp)b.rect(0f,0f,0f,tier.toFloat(),0,12)
-        sky.draw(b,1040,850,20f,87.0,if(region in 21..23)26.0 else 20.0,55,-4,64,tiles,road,541L,20,
+        sky.draw(b,1040,850,20f,x,if(region in 21..23)26.0 else 20.0,55,-4,64,tiles,road,world,20,
             Biome.VITRIAL_STEPPE,true,.68f,tick++,0.0,animate,false)
         val stops=(0 until b.count).filter { b.flags[it]==11 }
         check(stops.size<=2 && b.dropped==0)
@@ -72,5 +73,38 @@ fun main() {
     check(word(19)==1)
     ++session
     check(word(22)==-1)
+    // Crossing a confirmed seam changes the immediate Rust identity but
+    // the new tower must not replace the old one at full brightness.
+    animate=true
+    ++session
+    w[19]=0x42570405; w[15]=0
+    check(word()==0x425730)
+    repeat(4) { word() }
+    check(word()==0x4257f0)
+    w[19]=0x42578405
+    check(word()==0x425731)
+    repeat(4) { word() }
+    check(word()==0x4257f1)
+    w[15]=3
+    check(word()==0x425733)
+    repeat(4) { word() }
+    check(word()==0x4257f3)
+    w[19]=0x42570405
+    check(word()==0x4257f2)
+    w[19]=0x42570401
+    check(word()==0x4257f6)
+    ++session
+    check(word()==0x425736)
+    w[19]=0
+    check(word()==1)
+    w[19]=0x42570401
+    check(word()==0x425736)
+    repeat(5) { word() }
+    check(word(x=87.125)==0x4257f6)
+    check(word(x=123.0)==0x425736)
+    repeat(5) { word(x=123.0) }
+    check(word(x=123.0,world=542L)==0x425736)
+    check(word(x=123.0,world=542L,missing=true)==1)
+    check(word(x=123.0,world=542L)==0x425736)
     println("BW_SKY_PASS local and contested, sheltered and restored, dormant and low")
 }

@@ -176,3 +176,45 @@ fn a_warm_view_never_hides_a_blocked_aisle_a_cut_floor_or_a_wet_crown() {
     w.roots.drift.pools = Catchments::default();
     canopy(&w, -1, true);
 }
+
+#[test]
+fn loomwood_requires_a_second_edge_on_the_rise_and_keeps_the_swept_motion() {
+    const LOOM: i32 = 0x4c4f_4f4d;
+    let dark = host();
+    for side in [-1, 1] {
+        let mut lit = reopen(&dark);
+        light(&mut lit, side);
+        walk(&mut lit, -19 + side * 2);
+        let mut w = reopen(&lit);
+        let stock = w.inventory;
+        for tick in 1..=17 {
+            w.step_tick(0., tick == 1);
+            let ready = (7..=16).contains(&tick);
+            assert_eq!(w.loomwood_ready(), ready, "tick {tick} vy {}", w.vy);
+            assert_eq!(w.roots_frame(126)[27], if ready { LOOM } else { 0 });
+            let mut fork = reopen(&w);
+            assert_eq!(fork.loomwood_ready(), ready);
+            let vy = fork.vy;
+            fork.step_tick(0., true);
+            let expected = if ready { -0.342 } else { vy + 0.018 };
+            assert!((fork.vy - expected).abs() < 1e-7, "tick {tick}");
+            if ready {
+                for age in 0..24 {
+                    assert!(!fork.loomwood_ready(), "second kick at age {age}");
+                    fork.step_tick(0., age % 2 == 1);
+                }
+                assert_eq!(stock, fork.inventory);
+            }
+        }
+        for blocked in [false, true] {
+            let mut test = reopen(&lit);
+            if blocked {
+                test.edits.insert((-19 + side * 4, 40), TILE_STONE);
+            }
+            for i in 0..12 {
+                test.step_tick(0., i == 0 || !blocked);
+                assert!(!test.loomwood_ready());
+            }
+        }
+    }
+}

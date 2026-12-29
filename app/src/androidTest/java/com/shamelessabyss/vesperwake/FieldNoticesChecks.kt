@@ -3,6 +3,7 @@ package com.shamelessabyss.vesperwake
 
 import com.shamelessabyss.vesperwake.core.NightBox
 import com.shamelessabyss.vesperwake.core.MineResult
+import com.shamelessabyss.vesperwake.core.Tile
 import com.shamelessabyss.vesperwake.core.adjusted
 import com.shamelessabyss.vesperwake.core.nightLayout
 import com.shamelessabyss.vesperwake.core.overlaps
@@ -15,7 +16,49 @@ internal object FieldNoticesChecks {
         println("FIELD_NOTICES_OK grouped gains, history, reopens, invalid frames and movable HUD")
     }
 
+    private fun toolChanges() {
+        val log=FieldNoticesLog()
+        val id=UUID(7,8)
+        log.bind(id,541,23,1,null)
+        log.select(Tile.AIR,1)
+        check(log.label==null)
+        fun frame(t:Long,earth:Int=1,quiet:Boolean=false,hp:Int=70) =
+            log.read(t,t*100,hp,earth,2,3,4,5,6L,quiet)
+        frame(1)
+        for((tile,caption) in listOf(Tile.EARTH to "Build · Earth",Tile.MOSS to "Build · Moss",
+            Tile.STONE to "Build · Stone",Tile.LUMEN to "Build · Lumen",Tile.AIR to "Mine")) {
+            log.select(tile,120)
+            check(log.label is ToolLabel && log.label?.text==caption && log.label?.count==0L)
+            check(log.visible==null && log.history().isEmpty() && !log.dirty)
+        }
+        log.select(Tile.BEDROCK,130)
+        check(log.label?.text=="Mine" && log.encode().isEmpty())
+        frame(2,2)
+        val found=checkNotNull(log.visible)
+        check(found===log.label && found.text=="+1 Earth")
+        log.select(Tile.AIR,1199)
+        check(log.label===found)
+        log.select(Tile.LUMEN,1200)
+        check(log.label?.text=="Build · Lumen" && log.history()==listOf("+1 Earth"))
+        frame(13,2,quiet=true)
+        log.select(Tile.AIR,1301)
+        check(log.label==null)
+        frame(14,2)
+        log.select(Tile.LUMEN,1401)
+        log.clearChoice()
+        check(log.label==null)
+        log.select(Tile.MOSS,1410)
+        frame(15,hp=0)
+        check(log.label==null)
+        frame(16)
+        log.select(Tile.STONE,1601)
+        val saved=log.encode()
+        log.bind(id,541,24,16,saved)
+        check(log.label==null && log.history()==listOf("+1 Earth") && log.encode()==saved)
+    }
+
     fun verify() {
+        toolChanges()
         val world=UUID(7,8)
         val header=ByteBuffer.allocate(34).putInt(0x56504331).putShort(5).putShort(5)
             .putLong(7).putLong(8).putLong(541).put(2).put('F'.code.toByte()).array()

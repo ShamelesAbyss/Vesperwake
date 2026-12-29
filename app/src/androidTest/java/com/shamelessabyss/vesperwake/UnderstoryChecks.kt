@@ -19,8 +19,11 @@ internal object UnderstoryChecks {
         reject(18,0)
         reject(19,2)
         reject(19,6)
-        reject(20,2)
+        reject(20,-1)
+        reject(20,4)
+        reject(21,-1)
         reject(21,240)
+        reject(22,-1)
         reject(22,4)
         check(Understory.read(sample().apply { this[16]=65533;this[17]=4095 })!=null)
         check(Understory.read(sample().apply { this[16]=-65534;this[17]=-4092;this[18]=-1 })!=null)
@@ -53,14 +56,15 @@ internal object UnderstoryChecks {
         deny(cy=100.0)
 
         val mirrored=LumenQuadBatch(n)
-        for(depth in 3..5)for(lit in 0..1) {
+        val stages=mutableSetOf<Int>()
+        for(depth in 3..5)for(stage in 0..3) {
             val variants=mutableSetOf<Int>()
             for(variant in 0..3) {
                 val p=sample().apply {
                     this[16]=-21
                     this[17]=-11
                     this[19]=depth
-                    this[20]=lit
+                    this[20]=stage
                     this[22]=variant
                 }
                 var still:FloatArray?=null
@@ -71,7 +75,8 @@ internal object UnderstoryChecks {
                     val east=checkNotNull(Understory.read(p))
                     p[18]=-1
                     val west=checkNotNull(Understory.read(p))
-                    check(east.phase==t && east.variant==variant && east.lit==(lit==1))
+                    check(east.phase==t && east.variant==variant && east.stage==stage &&
+                        west.stage==stage && east.lit==(stage in 1..2) && east.lit==west.lit)
                     fun paint(scene:Understory,batch:LumenQuadBatch,motion:Boolean) {
                         batch.clear()
                         check(scene.draw(batch,256f,192f,-20.5,-11.0,32f,motion))
@@ -89,14 +94,20 @@ internal object UnderstoryChecks {
                         for(a in 1..15)if(a!=2)check(f[j+a]==m[j+a])
                         check(f[j]>=272 && f[j+2]<=336 && f[j]<f[j+2])
                         check(f[j+1]>=192-depth*32 && f[j+3]<=192 && f[j+1]<f[j+3])
-                        if(lit==1)check(f[j+2]<=304 || f[j+3]<=160) { "Lumen covered at $depth / $variant / $t / $i" }
+                        if(east.lit)check(f[j+2]<=304 || f[j+3]<=160) { "Lumen covered at $stage / $depth / $variant / $t / $i" }
                     }
-                    live.add(f.contentHashCode())
+                    var key=1
+                    for(j in 0 until b.count*16)key=31*key+f[j].toRawBits()
+                    live.add(key)
                     paint(east,b,false)
                     if(still==null) {
-                        still=f.copyOf()
+                        still=f.copyOf(b.count*16)
                         check(variants.add(still.contentHashCode()))
-                    } else check(still.contentEquals(f))
+                        check(stages.add(still.contentHashCode()))
+                    } else {
+                        check(still.size==b.count*16)
+                        for(j in still.indices)check(still[j]==f[j])
+                    }
                 }
                 check(live.size>=80)
             }

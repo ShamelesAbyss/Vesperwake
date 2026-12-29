@@ -25,24 +25,26 @@ internal object FieldnotesChecks {
         check(kitListings(kit,"sNaRe",4).single().id==15)
         check(kitListings(kit,"Snare",5).isEmpty())
         check(kitListings(kit,"Heelstrike Snare",0).isEmpty())
-        val second=mapOf(1 to "Shorthaft",2 to "Sunshot",13 to "Crowncut",14 to "Reprise",15 to "Wingover",16 to "Bellvault")
+        val second=mapOf(1 to "Shorthaft",2 to "Sunshot",13 to "Crowncut",14 to "Reprise",15 to "Wingover",16 to "Bellvault",26 to "Rainpin",28 to "Hushbell")
         val names=mutableSetOf<String>()
         for(id in -1..29) {
             val lessons=Fieldnotes.lessons(id)
-            check(lessons.map { it.name }==listOfNotNull(expected[id],second[id]))
+            check(lessons.map { it.name }==listOfNotNull(expected[id],second[id],if(id==2)"Skirl" else null))
             for(page in lessons) {
                 check(page.frames.toSet().size==3 && page.steps.size==3 && names.add(page.name))
                 check(page.steps.all { it.isNotBlank() })
                 check(Fieldnotes.matches(id,page.name.lowercase()))
                 check(kitListings(kit,page.name.lowercase(),0).single().id==id)
             }
-            if(lessons.size==2) {
-                val extra=lessons.last()
-                check(extra.frames!=lessons.first().frames)
+            check(lessons.map { it.frames }.toSet().size==lessons.size)
+            for(extra in lessons.drop(1)) {
                 check(extra.steps.all { captions.add(it) })
             }
         }
-        check(names.size==18 && captions.size==54)
+        check(names.size==21 && captions.size==63)
+        check(kitListings(kit,"Rainpin",0).single().id==26)
+        check(kitListings(kit,"Hushbell",0).single().id==28)
+        check(kitListings(kit,"Yew Skirl",0).single().id==2)
         check(kitListings(kit,"Wire Crowncut",0).single().id==13)
         check(kitListings(kit,"Maul Bellvault",0).single().id==16)
         check(kitListings(kit,"Yew Shorthaft",0).isEmpty())

@@ -15,7 +15,7 @@ internal fun TrailPose.bowHandX(tilt:Int):Int=when {
 // clear the visor. The fitted blades use their painted grips instead.
 // Long upright grips must follow the forward shoulder during a pivot.
 // A level Reed thrust is already clear of the visor at the glove.
-private fun TrailPose.readyX(worn:Int)=if(silk || crown || crosscut || snare || ((pivot || highstep) && !worn.hasKit(1)))
+private fun TrailPose.readyX(worn:Int)=if(silk || crown || crosscut || snare || ((rainruff || pivot || highstep || downstep || sailstep) && !worn.hasKit(1)))
     maxOf(handX,headX+3) else handX
 
 /** The same 32 by 48 pose coordinates as HeroPixels. Read the native worn
@@ -151,7 +151,7 @@ internal fun RootsPanel.outfit(b:LumenQuadBatch,x:Float,y:Float,u:Float,left:Boo
         b.textured(a,d,a+7*scale,d+7*scale,if(left)r else l,t,if(left)l else r,t+7*TrailSheet.V,
             -1,LumenQuadBatch.TEX_SURVEYOR or LumenQuadBatch.FLAG_CRITICAL)
     }
-    if((pose.tallow || pose.shear || pose.slip || pose.swimming || pose.bridle || pose.highstep || pose.snare || pose.zenith || pose.sounding) && worn!=0)beltLamp(b,pose,x,y,scale,left)
+    if((pose.rainruff || pose.tallow || pose.shear || pose.slip || pose.swimming || pose.bridle || pose.highstep || pose.downstep || pose.sailstep || pose.snare || pose.zenith || pose.sounding) && worn!=0)beltLamp(b,pose,x,y,scale,left)
     return holding
 }
 
@@ -351,13 +351,33 @@ internal fun kitBlocks(worn:Int,busy:Boolean,foundry:Boolean=false,
     }
     // Keep the pack, armor and shield on their own anchors. Shift the
     // forward wrist and the entire grip together, before mirroring.
-    return kitHand(worn,foundry,ink,brass,ash,dusk,silver,jewel,pose.wading || pose.snare || ((pose.pivot || pose.highstep) && !worn.hasKit(1))) { l,t,w,h,c ->
+    // Carry the rear knife point down outside the lantern. Its glove
+    // follows the far wrist, even as the front arm swings past the visor.
+    val reverse=worn.hasKit(14) && (pose.gait || pose.rainruff || pose.pivot || pose.highstep || pose.downstep || pose.sailstep ||
+        pose.arcfall || pose.slot in 12..17)
+    if(reverse) {
+        val rear=if(worn.hasKit(6)) -20 else pose.lampX-19
+        val wrist=minOf(1,pose.lampY-27)-grip
+        block(rear+1,wrist-2,pose.lampX-12-rear,4,ink)
+        block(rear+2,wrist-1,6,2,brass)
+        block(rear,wrist-5,3,11,ash)
+        block(rear-1,wrist-1,5,3,brass)
+        block(rear,wrist-6,3,2,jewel)
+        block(rear-4,wrist+4,11,3,brass)
+        block(rear-1,wrist+6,5,12,silver)
+        block(rear+2,wrist+6,2,12,jewel)
+        block(rear,wrist+18,3,2,silver)
+    }
+    // A travelling tuck raises the glove three pixels. Slide the long
+    // haft down through that glove to keep its point inside the top margin.
+    val tuck=pose.wading || pose.rainruff || pose.snare || pose.sailstep || ((pose.pivot || pose.highstep || pose.downstep) && !worn.hasKit(1))
+    return kitHand(worn,foundry,ink,brass,ash,dusk,silver,jewel,tuck,reverse) { l,t,w,h,c ->
         block(l+pose.readyX(worn),t,w,h,c)
     }
 }
 
 private inline fun kitHand(worn:Int,foundry:Boolean,ink:Int,brass:Int,ash:Int,dusk:Int,
-    silver:Int,jewel:Int,wading:Boolean,block:(Int,Int,Int,Int,Int)->Unit):Boolean {
+    silver:Int,jewel:Int,wading:Boolean,reverse:Boolean,block:(Int,Int,Int,Int,Int)->Unit):Boolean {
     val bow=worn.hasKit(2) || worn.hasKit(23)
     if(bow || worn.hasKit(1) || worn.hasKit(13) || worn.hasKit(14) || worn.hasKit(15) ||
         worn.hasKit(16) || worn.hasKit(26) || worn.hasKit(27) || worn.hasKit(28)) {
@@ -366,7 +386,7 @@ private inline fun kitHand(worn:Int,foundry:Boolean,ink:Int,brass:Int,ash:Int,du
         block(5,-3,grip-3,6,ink)
         block(6,-2,grip-6,3,dusk)
         block(grip-5,-2,2,4,brass)
-        if(worn.hasKit(14)) {block(-13,-2,7,4,ink);block(-12,-1,6,2,brass)}
+        if(worn.hasKit(14) && !reverse) {block(-13,-2,7,4,ink);block(-12,-1,6,2,brass)}
     }
     if(foundry && ArsenalArt.hand(worn)!=null) return true
     if(worn.hasKit(26)) {
@@ -448,7 +468,7 @@ private inline fun kitHand(worn:Int,foundry:Boolean,ink:Int,brass:Int,ash:Int,du
     }
     if(worn.hasKit(13)||worn.hasKit(14)){
         for(d in -1..1 step 2){
-            if(d<0 && !worn.hasKit(14))continue
+            if(d<0 && (!worn.hasKit(14) || reverse))continue
             block(14*d,-6,3,11,ash)
             block(14*d-1,-2,5,3,brass)
             block(14*d,4,3,2,jewel)
@@ -498,7 +518,7 @@ internal inline fun kitWear(worn:Int,pose:TrailPose,block:(Int,Int,Int,Int,Int)-
     val dusk=0xff534369.toInt()
     val jewel=0xff59cfbf.toInt()
     if(worn.hasKit(21)){
-        val tail=if(pose.highline || pose.lowstep || pose.tidehand || pose.recurve || pose.lastwick || pose.shear || pose.slip || pose.swimming || pose.bridle || pose.highstep || pose.snare)-27 else -23
+        val tail=if(pose.highline || pose.lowstep || pose.tidehand || pose.recurve || pose.lastwick || pose.shear || pose.slip || pose.swimming || pose.bridle || pose.highstep || pose.downstep || pose.sailstep || pose.snare)-27 else -23
         val lift=if(pose.lowstep || pose.lastwick)maxOf(0,pose.chest-8) else 0
         for(i in 0..3){
             block(tail+i*3,-18+i*6-lift,5,10,if(i%2==0)silver else jewel)

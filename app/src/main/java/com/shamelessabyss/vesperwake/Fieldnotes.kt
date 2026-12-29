@@ -89,9 +89,23 @@ internal object Fieldnotes {
         16 to page("Bellvault",
             WINDRUN_3, "Run at full stride on dry, level ground.",
             BELLVAULT_0, "Finish one aiming hunter just over two tiles ahead.",
-            BELLVAULT_2, "Jump while the paired arrows rise. Steer in flight.")
+            BELLVAULT_2, "Jump while the paired arrows rise. Steer in flight."),
+        26 to page("Rainpin",
+            AIR_RISE, "Load two arrows in the Windlass. Jump over open air.",
+            LOOSE_LOW_1, "At the top, aim down and across.",
+            LOOSE_LOW_5, "Fire both shafts in a tight, fast pair."),
+        28 to page("Hushbell",
+            CHANNEL_1, "Stand on dry ground with 60 focus. Lower Guard.",
+            CHANNEL_3, "Let the hunters’ bolts come within three tiles.",
+            CHANNEL_5, "Aim straight up. Attack to break shots on both sides.")
     )
-    private val book=pages.mapValues { (item,first) -> listOfNotNull(first,reverse[item]) }
+    private val skirl=page("Skirl",
+        SLIP_1, "Load a Yew or Marrow bow on dry ground.",
+        SLIP_6, "Flick Mount through an incoming bolt.",
+        LOOSE_LEVEL_1, "As cover ends, shoot back for a faster arrow.")
+    private val book=pages.mapValues { (item,first) ->
+        listOfNotNull(first,reverse[item],if(item==2)skirl else null)
+    }
 
     fun lessons(item:Int):List<Technique> = book[item].orEmpty()
     fun forItem(item:Int):Technique? = pages[item]

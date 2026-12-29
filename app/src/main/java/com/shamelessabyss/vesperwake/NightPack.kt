@@ -2079,7 +2079,7 @@ internal class NightPack(
                 }
                 labelNext()
                 // Keep the same plate and focused button through a page turn.
-                // The image worker draws both lessons in one pass.
+                // The image worker draws all lessons in one pass.
                 next.setOnClickListener {
                     if(live() && studyId==row.id && next.isAttachedToWindow) {
                         studyLeaf=(studyLeaf+1)%lessons.size

@@ -80,3 +80,73 @@ fn understory_needs_an_intact_cave_and_cannot_displace_another_reading() {
     assert_ne!(w.roots_frame(126)[20], 1);
     pick(&mut w, 43, 17);
 }
+
+fn seed_bed(side: i32) -> VesperWorld {
+    let (mut w, _, x) = trade_for_light(142);
+    let market = w.roots_frame(3);
+    assert!(w.roots_use(w.world_session_id, market[1] as u32, 165));
+    assert_eq!(w.inventory[2], 2);
+    walk(&mut w, x);
+    for row in 2..=13 {
+        pick(&mut w, x, row);
+        settle(&mut w);
+    }
+    let seam = x + side;
+    w.step_tick(0., false);
+    build(&mut w, x + 2 * side, 16, TILE_LUMEN);
+    for tick in 1..=8 {
+        w.step_tick(0., false);
+        let cut = w.work_mine(w.world_session_id, w.clock_ticks as u64, seam, 17);
+        assert_eq!(cut, if tick == 8 { MINE_MINED } else { MINE_WORKING });
+    }
+    w.step_tick(0., false);
+    build(&mut w, seam, 17, TILE_EARTH);
+    assert_eq!(w.inventory[1..5], [0, 1, 13, 0]);
+    assert_eq!(w.roots_frame(126)[15..21], [UND1, x, 17, side, 3, 2]);
+    reopen(&w)
+}
+
+#[test]
+fn goldroot_turns_one_paid_soil_to_moss_on_a_centered_lantern_lift() {
+    for side in [-1, 1] {
+        let mut w = seed_bed(side);
+        let (bed, lamp) = (42 + side, 42 + 2 * side);
+        assert_eq!(w.goldroot_bed(lamp, 16), Some((bed, 17)));
+        let before = w.encode_save();
+        for _ in 0..8 {
+            assert_eq!(w.roots_frame(126)[20], 2);
+        }
+        assert_eq!(w.encode_save(), before);
+        assert!(!w.mine(w.world_session_id + 1, w.clock_ticks as u64 + 1, lamp, 16));
+        assert_eq!(w.tile(bed, 17), TILE_EARTH);
+        pick(&mut w, lamp, 16);
+        assert_eq!(w.tile(bed, 17), TILE_MOSS);
+        assert_eq!(w.inventory[1..5], [0, 1, 13, 1]);
+        assert!(!w.mine(w.world_session_id, w.clock_ticks as u64, lamp, 16));
+        let mut cold = reopen(&w);
+        assert_eq!(cold.roots_frame(126)[15..21], [UND1, 42, 17, side, 3, 3]);
+        pick(&mut cold, bed, 17);
+        let saved = reopen(&cold);
+        assert_eq!(saved.inventory[1..5], [1, 1, 13, 1]);
+        assert_eq!(saved.tile(bed, 17), TILE_AIR);
+        assert!(saved.roots_frame(126)[20] < 2);
+    }
+}
+
+#[test]
+fn an_obstructed_bed_or_a_side_lift_leaves_the_soil_alone() {
+    let start = seed_bed(1);
+    let mut wall = reopen(&start);
+    wall.step_tick(0., false);
+    build(&mut wall, 43, 15, TILE_STONE);
+    assert_eq!(wall.goldroot_bed(44, 16), None);
+    pick(&mut wall, 44, 16);
+    assert_eq!(wall.tile(43, 17), TILE_EARTH);
+    let mut elsewhere = reopen(&start);
+    walk(&mut elsewhere, 43);
+    assert_eq!(elsewhere.goldroot_bed(44, 16), None);
+    pick(&mut elsewhere, 44, 16);
+    assert_eq!(elsewhere.tile(43, 17), TILE_EARTH);
+    pick(&mut elsewhere, 43, 17);
+    assert_eq!(elsewhere.inventory[1..5], [0, 2, 13, 1]);
+}

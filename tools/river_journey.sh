@@ -122,6 +122,7 @@ if [[ $mode == bloom || $mode == rot ]]; then
   step ascend "nightAscend-$mode" NIGHT_ROUTE_PASS
   step reopen "nightReopen-$mode" NIGHT_ROUTE_PASS
   if [[ $mode == bloom ]]; then
+    grep -Fq 'HUSHBELL_JNI_PASS seed=1963716225 staff=28 entry=41 release=58 mask=1,2,3 focus=118,58 fan=3 rec=14 hp=100,99 reopen=1' ascend.log
     [[ $(grep -Fc 'FIELDNOTES_PASS worn=15 lesson=Snare steps=1,2,3 captions=3 closed=1 paused=1 gear=unchanged stock=unchanged' reopen.log) == 1 ]]
     [[ $(grep -Fc 'INK_FIELDNOTES_PASS worn=15 pattern=16 lessons=Heelstrike,Bellvault,Heelstrike steps=1,2,3 reset=1 snare=restored paused=1 gear=unchanged stock=unchanged' reopen.log) == 1 ]]
     grep -Eq 'BRIDLE_DRAW_PASS tick=[0-9]+ slot=(278|279|280|281) dismount=1 stock=unchanged' reopen.log
@@ -206,6 +207,7 @@ if [[ $mode == bells ]]; then
   step fossil nightWhalefall 'WHL1_DRAW_PASS seed=142 skull=-10,44 lamp=-8,43 stage=2 siblings=unchanged'
   grep -Fq 'SPORELIGHT_JNI_PASS seed=142 bellcap=-19,44 lamp=-18,43 moss=2 lumen=1 chop=8 replay=0 restore=1' fossil.log
   grep -Fq 'VELVETDEEP_JNI_PASS seed=142 host=-19,44 lamps=-18,-20 span=6 sides=2 focus=20,30,40 jump=1 prune=1 regrow=1 cold=3 restore=1' fossil.log
+  grep -Fq 'LOOMWOOD_JNI_PASS seed=142 host=-19,44 sides=2 window=7,16 kick=10 rise=5.310,2.352 held=0 early=0 late=0 third=0 dark=0 pruned=0 cold=4' fossil.log
   grep -Fq 'TALLOW_DRAW_PASS seed=142 floor=44' fossil.log
   grep -Fq 'LOWSTEP_DRAW_PASS seed=142 floor=44' fossil.log
   grep -Fq 'LOWSTEP_JNI_PASS seed=142 floor=44 crouch=2 spans=2 drop=40,42,44 held=1 timber=8 stale=0 cold=1' fossil.log
@@ -241,6 +243,7 @@ if [[ $mode == bells ]]; then
   timeout 73s adb shell screenrecord --size 736x768 --bit-rate 2700000 --time-limit 65 /sdcard/understory.mp4 >garden-record.log 2>&1 &
   recorder=$!
   step garden nightUnderstory 'UND1_DRAW_PASS seed=142 floor=42,17 lamp=44,16 cut=43,17 stone=12,13 lumen=1,0 siblings=unchanged'
+  grep -Fq 'ENAMEL_DRAW_PASS seed=142 build=Lumen pick=Mine stone=12,13 choicesInJournal=0' garden.log
   if wait "$recorder" && adb pull /sdcard/understory.mp4 garden.tmp &&
      grep -aq moov garden.tmp && grep -aq mdat garden.tmp; then
     mv garden.tmp understory.mp4
@@ -288,7 +291,11 @@ if [[ $mode == classic ]]; then
   grep -Fq 'RECURVE_JNI_PASS seed=142' thumbs.log
   grep -Fq 'OVERTONES_JNI_PASS seed=142 lamp=45,14 iron=46,15 sockets=3 chime=3 offset=-8 ordinary=1,0 tuned=1,1 replay=0 cold=4 fresh=1' thumbs.log
   grep -Fq 'PIVOT_JNI_PASS seed=142' thumbs.log
+  grep -Fq 'FOOTFALL_JNI_PASS seed=142 launch=10 turn=10 facing=held' thumbs.log
+  grep -Fq 'DOWNSTEP_JNI_PASS seed=142 east=163,181 west=226 frames=2,4 support=172,190,235 jump=162,163 reverse=166 cold=165' thumbs.log
+  grep -Fq 'SAILSTEP_JNI_PASS seed=142 sides=2 frames=7 peak=2.352 slow=0 vertical=0 reverse=0 stop=0 ledge=163 reopen=1' thumbs.log
   grep -Fq 'HIGHSTEP_JNI_PASS seed=142 east=203 west=113,122 frames=8,8 jump=125 cold=124 wall=38' thumbs.log
+  grep -Fq 'SKIRL_JNI_PASS seed=142 arrow=6,5,4 dodge=64 crossing=2 window=7,8,9,10 vx64=1946,-1946 impact=2 recovery=11 flank=40 negatives=6 cold=2' thumbs.log
   grep -Fq 'FLETCHING_JNI_PASS seed=142 left=1 high=1 arrow=6,5 recovery=11,0 poses=6 replay=0 cold=1' thumbs.log
   grep -Fq 'HOLLOW_SUN_JNI_PASS seed=142 floor=28,53 lamp=30,52 cut=27,53 stone=7 lumen=1 refill=0 cold=3' thumbs.log
   grep -Fq 'SUNSHOT_JNI_PASS seed=142 crystal=28,53 arrows=6,5,4 locked=0 rebound=1 repeat=0 cold=2' thumbs.log
@@ -301,12 +308,14 @@ if [[ $mode == classic ]]; then
   grep -Fq 'CINDERCOMB_JNI_PASS seed=142 lamp=47,16 apron=45 stages=1,2,3,4 quads=24 iron=3,0 arrows=12,24,30 normal=6 stale=3 cap=spent cold=6' thumbs.log
   grep -Fq 'ECHOHOVER_JNI_PASS seed=142 lamps=40,44 plug=42,13 landing=17 ledges=44,40 cold=4' thumbs.log
   grep -Fq 'ZENITH_JNI_PASS seed=142 roof=40,10,41,10 ticks=22,15 slots=320..325 stone=15,16 lumen=1,2,1 lamp=40,12 cold=3' thumbs.log
+  grep -Fq 'GOLDROOT_JNI_PASS seed=142 coins=60,50 lamps=40,44 beds=41,43 stages=1,2,3 strokes=8,22,1 earth=2,1 moss=0,1 offcenter=2 cold=6' thumbs.log
   grep -Fq 'BELFRY_JNI_PASS seed=142 lamps=40,44 lip=13 floor=17 lift=402 jump=282 exits=41,43 stone=22 lumen=1 cold=8' thumbs.log
   grep -Fq 'SOUNDING_JNI_PASS seed=142 plug=42,13 quarry=42,17 diagonal=41,43 ticks=15 poses=6 stone=11,12,13 cold=3' thumbs.log
   grep -Fq 'UNDERSTORY_JNI_PASS seed=142 floor=42,17 lamps=40,44 cuts=41,43 lit=8 dark=15 opposite=15 reclaim=22 cold=6' thumbs.log
   grep -Fq 'CHORUSGLASS_JNI_PASS seed=142 echo=42,13 iron=220,52 lamps=218,222 stages=1,2,3,4 first=2 refill=0 neighbor=1 polearm=15 exit=214 cold=4' thumbs.log
   grep -Fq 'WINGOVER_JNI_PASS seed=142 moonfir=211,6 hook=15 east=1215 west=-1247 hp=22 ticks=15 neutral=1 spent=1 cold=2' thumbs.log
   grep -Fq 'SNARE_JNI_PASS seed=142 hook=15 iron=2,0 strike=20 side=915,-947 pull64=105,26 hit=40,24 recovery=15 break=4 poses=5 links=21,18,0 flank_bolt=1 late_bolts=2 negatives=6 reopen=2' thumbs.log
+  grep -Fq 'RAINPIN_JNI_PASS seed=142 windlass=26 sides=2 ammo=6,4,1,0 window=12,21 angle=15,85 speed=31,25.6 spread=0.02,0.10 recovery=18 cold=2' thumbs.log
   grep -Fq 'BUCKLER_JNI_PASS seed=142 worn=33 guard=24 rest=48,36 hit=65 hp=98,100,100 riposte=90,1,0 hurt=138' thumbs.log
   grep -Fq 'HIGHLINE_JNI_PASS seed=142 anchors=50,54 row=-3 paid=2 reel=2 payout=10 release=2 reopen=2 stale=0' thumbs.log
   grep -Fq 'SHORTHAFT_JNI_PASS seed=142 side=10,-10 hit=40,20 recovery=10 bolts=0,30,42 hp=100,98 reopen=1' thumbs.log

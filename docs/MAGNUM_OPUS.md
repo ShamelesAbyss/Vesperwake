@@ -1,5 +1,83 @@
 # Magnum Opus · field journal
 
+## [Waymark · 111](../release/v0.0.111.md) · what reaches the player
+
+The owner reproduced sliding on a physical Pixel 10 Pro Fold with GrapheneOS using public Wingover. Changing Android animation settings immediately restored Hero movement. This confirms the Wingover symptom on hardware. It does not test Waymark. The publicly downloaded APK and the private Reprise candidate both contain the calls that feed Android's animator preference into stride tracking. The private candidate must not be promoted. Keep Wingover as the public baseline for a direct upgrade to Waymark.
+
+On `astra/magnum-opus-weirglass`, the Hero reads displacement independently of cosmetic motion. The live report counts submitted poses alongside Vulkan presents, without equating the two. The normal pause menu exposes it without developer tools. The native affliction skyline now shares registration across adjacent skies. The compact HUD moves ordinary instruction text out of the Hero's path.
+
+The branch review compared 400 heads and 270 PR records with main and Rainruff. The held gear and weather art are already integrated. The historic compressed Hero atlas decodes to the same pixels. Earlier framing experiments and an alternate terrain cache do not replace the current Vulkan presentation path. The change belongs in the live field and stride selection. The production check opens a third expedition after the upgrade, moves by touch in both directions and reads the player-facing report on compact and unfolded emulated displays. Review the consecutive screen captures separately from the counters.
+
+Desktop verification · both animator paths, 12 and four gait positions, both directions, rise, fall and landing. Prior versions of the native paired-sky and Kotlin silhouette tests failed. Current tests passed 9,984 camera pairs, 5,400 budget cases and 336 caption layouts. These are host results. The remaining gate is ordinary signed touch play, including the direct upgrade.
+
+## [Rainruff · 110](../release/v0.0.110.md) · the last raindrop
+
+On `astra/magnum-opus-rainruff`, the shelter observation already used for sound now directs a six-frame gesture in ordinary play. A wet sleeve drops first. Four ticks of recoil throw two beads past the pick. Step under a roof, open the pack or start to move and the gesture yields. [Both facings](horizon/rainruff.png) show the grip and swinging light.
+
+The first cut put the pick over the visor. A fixed adjustment hid the spray, and the longest Reed crossed the top margin by a pixel. The new grip follows the three release frames. Every previous atlas byte outside the six cells matched across eight bodies. Both picks, the moving light and 276,480 kit combinations passed the desktop harness. Sailstep's Android build passed 116 tasks. Enamel and Rainruff have no hosted gameplay result yet.
+
+## [Enamel · 109](../release/v0.0.109.md) · space for a little badge
+
+In the Android 15 recording for Reprise, a white Android tool popup sat below the lit bed even after the player had changed tools. On `astra/magnum-opus-enamel`, the field artist borrows the existing notice space. The caption has no journal entry or inventory count. An ochre cutaway marks Earth.
+
+Desktop notice and placement checks passed. The three Understory captures now require real label ink alongside the paid lamp and first stone. Android execution pending. Rainpin passed 852 engine, 22 bridge and 15 extended tests.
+
+## [Rainpin · 108](../release/v0.0.108.md) · a window over the quarry
+
+On `astra/magnum-opus-rainpin`, the quarry’s last copper buys another way to fight on the way home. A Windlass pair released down and across near the apex travels at 31 instead of 25.6, with a 0.02 radian spread instead of 0.10. The reserve check, elemental payload, line of fire and impact still belong to the original projectile engine. [Release and recoil](horizon/rainpin.png) draw only for the signed direction and live recovery of a confirmed shot.
+
+Tiny 142 desktop JNI · earned bench and Windlass, six Ember arrows. Both directions, window ticks 12–21, aim thresholds and two cold reopens passed twice. A hunter dropped from 40 to 4 health before the second bolt landed. Five paid skills left a single arrow for the control shot. The older DLL failed at tick 1064. All 21 Kit lessons rendered on the desktop harness. Android build in progress.
+
+Reprise #270 now includes the Wingover identity and guide from `bee6bfc0`. The first qualified Android set predates that documentation change. A fresh run on `c34e175a` is collecting the matching source evidence. Neither that release nor these later branches has been signed yet.
+
+## [Sailstep · 107](../release/v0.0.107.md) · the leading foot
+
+A running jump used to keep the vertical ascent drawing even at full speed. [Sailstep](horizon/sailstep.png) keeps the shoulder ahead of the hips, gathers both boots, then reaches for the opposite ledge. On `astra/magnum-opus-sailstep`, the timing follows the last completed Rust step. No buffer or new physics.
+
+Two-way Tiny 142 desktop JNI replay · takeoff tick 21, height 2.352, touchdown 53. All seven poses. No run pose on slow or vertical launches, reversals, stops, walking off the edge or cold airborne reload. The starter pick used to cross the eye slit. Both pick heads now clear it and remain gripped in 28 raster checks. The long Reed shaft slides in the glove to keep the point within the same limits.
+
+The new row adds 406,848 RGBA bytes. The previous 29,293,056 bytes across eight test bodies matched. Desktop gear sweep · 322,560 combinations, peak 63 of 64 commands. Android build in progress. Reprise #270 · 18 Android paths green, disconnected Android 15 path rerunning against the same tree.
+
+## [Loomwood · 106](../release/v0.0.106.md) · a ceiling you can jump to
+
+On `astra/magnum-opus-loomwood`, an unpruned Velvetdeep canopy trades a quick harvest for a route overhead. Five silk threads line up as the boots enter reach on the ascent. Release then jump again. A held button cannot bank a boost. Rust checks before and after lateral movement. Stick and button share a single edge, with no change to saved controls.
+
+Desktop JNI · Tiny 142, host −19,44, lamps on either side. Twice through the paid route. Ticks 7–16 show the cue, tick 10 reaches 5.310 tiles versus 2.352. Four cold resets plus both peak save caps, no third kick, no effect when early, late, held, dark or pruned. The previous library failed the new test. Android execution remains pending.
+
+[Five threads](horizon/loomwood-threads.png) · 6,480 mirrored pose pairs, three zones, three heights, all 240 phases and frozen checks. The new layer costs at most 45 quads and leaves the grove handoff intact. [The hanging forest](horizon/loomwood.png) is a native background study. The actual seed 142 tree is in Flooded Clay, so its sky stays intact. Regions 9 and 10 alone get the new distance layer. Linux host C++ checked 3,200 fixtures across five quality limits, High peak 1,781 of 2,048. No handset timing claim.
+
+Reprise #270 is still in qualification. Android 15 lost ADB while transferring its world-switch frames. No incomplete archive counts. Next focus is the Hero's stride in flight.
+
+## 28 December · The quiet between two shots
+
+[Hushbell](../release/v0.0.105.md) · 0.0.105 in development. The Bell Staff can trade a horizontal volley for one upward cast that breaks approaching shots. The glass only opens on a flank where the spell caught a live bolt.
+
+The paid cabin route passed twelve cases with four different starting delays on desktop JNI. The first close tick broke both bolts. A sidestep left the farther shot dangerous. The prior DLL failed that comparison. The [study](horizon/hushbell.png) shows both flanks, decay and reduced motion. Android execution pending.
+
+## 28 December · A foot over the edge
+
+[Downstep](../release/v0.0.104.md) · 0.0.104 in development. The Hero used to tuck both heels like a jump at the start of an ordinary descent. Two hand-drawn steps now fill the first six ticks only when a planted boot leaves a ledge. The next jump, shot, guard or reversal stays immediate.
+
+Tiny 142 desktop JNI verified three ledges, the separate support and collision ticks and a cold reopen during flight. Eight sheets passed prior pixel comparisons. The [desktop study](horizon/downstep.png) pairs two Heroes facing opposite ways. Android qualification remains open.
+
+## 0.0.103 · Goldroot · in development
+
+A garden for miners who stay after the ore is gone. Plant Earth in a worked Understory seam. Stand in the shaft and lift the Lumen to open a mint bell, then harvest the Moss or leave it where it grew. [Illustrated route](../release/v0.0.103.md).
+
+Tiny 142 desktop JNI passed both sides, paid soil, six reopens and the off-center control. Each garden uses the same terrain edits that save a lamp and a cut stone. The chime follows the opening, with no repeated flourish on reopening the world. The desktop study stayed inside 110 quads. Android evidence pending.
+
+## 28 December · Through the volley
+
+[Skirl](../release/v0.0.102.md) uses the crossing already tracked for Slipwake. On the test shelf the opening failed on the right until we put back a block dug out to craft the bow. The missing floor interrupted the dodge. We kept that case in the route.
+
+The [paired archers](horizon/skirl.png) use the live release poses. The counter spends one of the six earned fire arrows after the initial miss. The far hunter keeps its 40 health. The shooter can still be missed. A protected shot, the wrong side or a wall keeps ordinary arrow speed. Desktop JNI verified the return, the six negative cases and both saves on `astra/magnum-opus-skirl`. The nineteen Kit leaves passed the fitted sheet tests.
+
+## 28 December · A heel on the ground
+
+[Footfall](../release/v0.0.101.md) grew out of a mismatch on the first step. At full speed the Hero covers 3.52 sprite pixels per tick. Holding each planted drawing for two ticks pulled the boot along the ground. The new path uses the measured displacement from the plant. On the first three full-speed contact drawings, the heel stayed within 1.1 sprite pixels of its first position on the [desktop replay](horizon/footfall.png). This measures the animation anchor, not GPU frame pacing.
+
+The movement study also exposed the second knife following the wrong arm. Its guard now follows the rear wrist outside the lamp. The direct check lives in the bow journey alongside the interruption and cold reopen tests. Work is isolated on `astra/magnum-opus-footfall` while Wingover qualifies and Reprise integrates.
+
 ## 28 December · Crossing the opening
 
 The [Reprise candidate](../release/v0.0.100.md) combines seven chapters on the Wingover source. A review caught the Wire sharing a signal with the Maul. A new range for the rising edge keeps auto-hop independent. The landing stroke now checks the support immediately before the cut and yields as soon as the Hero starts to fall.

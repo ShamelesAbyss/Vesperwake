@@ -20,6 +20,9 @@ pub(super) enum GroundStrike {
     None,
     Shorthaft(i8),
     Slipwake(i8),
+    Skirl { side: i8, bow: u8 },
+    Hushbell(u8),
+    Rainpin(i8),
     Heelstrike,
     Snare(super::snare::Catch),
     Courser { side: i8, broken: bool },
@@ -39,7 +42,7 @@ pub(super) enum Windup {
     },
     Ordinary { shooter: u32 },
     Released { bolt: ProjectileHandle, shooter: u32 },
-    Slipped { shooter: u32 },
+    Slipped { shooter: u32, bow: Option<u8> },
     Committed {
         x: f32,
         y: f32,
@@ -261,6 +264,23 @@ impl VesperWorld {
             (GroundStrike::Shorthaft(side), WeaponClass::Spear) => i32::from(side) * left.min(10) as i32,
             (GroundStrike::Slipwake(side), WeaponClass::Spear) if (1..=10).contains(&left) => {
                 i32::from(side) * (800 + left as i32)
+            }
+            // A last arrow can empty the quiver during release. Bind the
+            // glint to the bow itself and to the existing recovery clock.
+            (GroundStrike::Skirl { side, bow }, _)
+                if (1..=11).contains(&left) && self.roots.kit.carries_bow(bow) =>
+            {
+                i32::from(side) * (1600 + left as i32)
+            }
+            (GroundStrike::Rainpin(side), _)
+                if (1..=18).contains(&left) && self.roots.kit.carries_windlass() =>
+            {
+                i32::from(side) * (1800 + left as i32)
+            }
+            (GroundStrike::Hushbell(mask), _)
+                if (1..=14).contains(&left) && self.roots.kit.channeling() =>
+            {
+                1700 + i32::from(mask) * 20 + left as i32
             }
             (GroundStrike::Heelstrike, WeaponClass::Hammer) if (1..=20).contains(&left) => {
                 700 + left as i32

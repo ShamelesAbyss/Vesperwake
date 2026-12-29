@@ -43,16 +43,16 @@ internal class FieldNoticesArt {
     private val brush=Paint().apply { isFilterBitmap=false }
     private val face=Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface=Typeface.create("serif",Typeface.BOLD) }
     private var prior:NightLayout?=null
-    private var last:FieldNoticesLog.Line?=null
+    private var last:FieldLabel?=null
     private var scale=0f
     private var room:NightBox?=null
     private var revision=-1L
     private val icons=mutableMapOf<FieldItem,Bitmap>()
     private val target=Rect()
 
-    fun draw(c:Canvas,deck:NightLayout,line:FieldNoticesLog.Line,d:Float,font:Float,opacity:Float,lift:Float,
-             scene:FieldNoticeSpace) {
-        if(!scene.matches(deck))return
+    fun draw(c:Canvas,deck:NightLayout,line:FieldLabel,d:Float,font:Float,opacity:Float,lift:Float,
+             scene:FieldNoticeSpace):NightBox? {
+        if(!scene.matches(deck))return null
         val side=(22*d).roundToInt()
         val gap=(8*d).roundToInt()
         // A moving aim caption should only dislodge a seal when they intersect.
@@ -72,7 +72,7 @@ internal class FieldNoticesArt {
                 if(room!=null)break
             }
         }
-        val area=room ?: return
+        val area=room ?: return null
         val w=area.w.toFloat()
         val h=area.h.toFloat()
         val u=d.coerceAtLeast(1f)
@@ -107,6 +107,7 @@ internal class FieldNoticesArt {
         face.alpha=alpha
         c.drawText(line.text,(gap*2+side).toFloat(),(h-face.ascent()-face.descent())*.5f+2*d*lift*lift,face)
         c.restore()
+        return area
     }
 
     /** Twelve-pixel miniatures. A starlit coin has a square hole to distinguish
@@ -135,6 +136,14 @@ internal class FieldNoticesArt {
                 }
                 box(1,6,6,4,amber);box(2,5,4,6,amber)
                 box(3,7,2,2,0xff824049.toInt());box(2,5,3,1,end)
+            }
+            FieldItem.EARTH -> {
+                // An ochre cutaway with two strata and a glint of flint.
+                box(1,3,10,6,dark);box(2,2,8,8,dark)
+                box(2,3,8,5,0xff99524a.toInt());box(3,7,5,2,0xff713f44.toInt())
+                box(1,3,9,2,0xffd68654.toInt());box(3,2,5,1,amber)
+                box(2,3,2,1,end);box(6,5,3,1,0xffbb6851.toInt())
+                box(3,6,2,1,glint);box(7,7,2,1,0xffd68654.toInt())
             }
             FieldItem.MOSS -> {
                 box(2,7,8,3,0xff48866b.toInt());box(5,4,2,6,sea)
@@ -165,11 +174,6 @@ internal class FieldNoticesArt {
             }
             FieldItem.FULL -> {
                 box(2,4,8,7,amber);box(4,2,4,2,amber);box(5,4,2,4,dark);box(5,9,2,1,dark)
-            }
-            FieldItem.EARTH -> {
-                box(1,4,10,4,0xff894c4a.toInt());box(3,7,6,3,0xff723d44.toInt())
-                box(2,3,8,4,0xffbd7652.toInt());box(3,2,6,3,0xffe39366.toInt())
-                box(3,3,3,1,end);box(7,6,1,1,amber);box(4,7,2,1,0xff523454.toInt())
             }
             FieldItem.FLINT -> {
                 for(i in 0..3)box(7-i,1+i*2,3+i,3,0xff8671a9.toInt())

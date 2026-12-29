@@ -56,6 +56,8 @@ jobs:
           "$RUNNER_TEMP/sporelight" "$RUNNER_TEMP/grove.rgba"
           g++ -std=c++17 -O2 -Wall -Wextra -Werror -pedantic -Iapp/src/main/cpp tests/eidolith_velvetdeep.cpp -o "$RUNNER_TEMP/velvetdeep"
           "$RUNNER_TEMP/velvetdeep"
+          g++ -std=c++17 -O2 -Wall -Wextra -Werror -pedantic -Iapp/src/main/cpp tests/eidolith_lumen_loomwood.cpp -o "$RUNNER_TEMP/loomwood"
+          "$RUNNER_TEMP/loomwood"
           g++ -std=c++17 -O2 -Wall -Wextra -Werror -pedantic -Iapp/src/main/cpp tests/eidolith_bridle.cpp -o "$RUNNER_TEMP/bridle"
           "$RUNNER_TEMP/bridle"
           g++ -std=c++17 -O2 -Wall -Wextra -Werror -pedantic -Iapp/src/main/cpp tests/eidolith_echohover.cpp -o "$RUNNER_TEMP/echohover"

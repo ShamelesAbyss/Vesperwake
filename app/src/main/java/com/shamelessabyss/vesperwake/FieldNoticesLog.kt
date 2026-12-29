@@ -2,6 +2,7 @@
 package com.shamelessabyss.vesperwake
 
 import com.shamelessabyss.vesperwake.core.MineResult
+import com.shamelessabyss.vesperwake.core.Tile
 import java.util.UUID
 
 internal enum class FieldItem(val title:String,val cue:Boolean=false) {
@@ -10,12 +11,40 @@ internal enum class FieldItem(val title:String,val cue:Boolean=false) {
     PICK("Stronger pick needed",true), FULL("Stack full",true), SHELTER("Shelter complete",true), RECIPE("New recipe",true)
 }
 
+/** Tool choices share the painted slot, never the journal or its save codec. */
+internal interface FieldLabel {
+    val item:FieldItem
+    val text:String
+    val time:Long
+    val count:Long
+}
+
+internal class ToolLabel private constructor(override val item:FieldItem,override val time:Long):FieldLabel {
+    override val count=0L
+    override val text=if(item==FieldItem.PICK)"Mine" else "Build · ${item.title}"
+
+    companion object {
+        fun pick(tile:Tile,at:Long):ToolLabel? {
+            val item=when(tile) {
+                Tile.AIR -> FieldItem.PICK
+                Tile.EARTH -> FieldItem.EARTH
+                Tile.MOSS -> FieldItem.MOSS
+                Tile.LUMEN -> FieldItem.LUMEN
+                Tile.STONE -> FieldItem.STONE
+                Tile.BEDROCK -> return null
+            }
+            return ToolLabel(item,at)
+        }
+    }
+}
+
 /** A short local account of what the player saw, never a second inventory.
  * Only the immutable counts of a presented snapshot are compared. No starting
  * balance, active timer, event identifier or command survives a session. */
 internal class FieldNoticesLog {
-    class Line(val item:FieldItem,val count:Long,val tick:Long,val time:Long,val guide:SeamGuide?=null) {
-        val text=when {
+    class Line(override val item:FieldItem,override val count:Long,val tick:Long,
+               override val time:Long,val guide:SeamGuide?=null):FieldLabel {
+        override val text=when {
             guide!=null -> (if(guide.ready)"Craft " else "Next · ")+guide.tool.title
             count==0L -> item.title
             else -> "+$count ${item.title}"
@@ -45,6 +74,20 @@ internal class FieldNoticesLog {
     val key get()=world
     var visible:Line?=null
         private set
+    private var choice:ToolLabel?=null
+    val label:FieldLabel? get()=choice ?: visible
+
+    fun select(tile:Tile,now:Long) {
+        if(!ready || quiet || now<0)return
+        val next=ToolLabel.pick(tile,now) ?: return
+        // Never obscure a fresh discovery, failed tool check or recipe.
+        // There is no delayed queue of obsolete taps.
+        if(visible?.let { now-it.time<1000L }==true)return
+        choice=next
+    }
+
+    fun clearChoice() { choice=null }
+
     var dirty=false
         private set
     fun markSaved() { dirty=false }
@@ -92,6 +135,7 @@ internal class FieldNoticesLog {
     }
 
     fun suspendReading() {
+        choice=null
         ready=false
         balance=null
         visible=null
@@ -108,7 +152,7 @@ internal class FieldNoticesLog {
         }
         tick=at
         this.quiet=quiet
-        if(quiet)visible=null
+        if(quiet) { visible=null; choice=null }
         val last=balance
         val changed=last==null || earth!=last.earth || moss!=last.moss || lumen!=last.lumen ||
             stone!=last.stone || wood!=last.wood || coins!=last.coins
@@ -168,7 +212,7 @@ internal class FieldNoticesLog {
         if(lines.size==LIMIT)lines.removeAt(lines.lastIndex)
         val line=Line(item,count,tick,now,guide)
         lines.add(0,line)
-        if(!quiet)visible=line
+        if(!quiet) { choice=null; visible=line }
         dirty=true
     }
 

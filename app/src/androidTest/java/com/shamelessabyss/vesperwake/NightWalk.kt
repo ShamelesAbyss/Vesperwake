@@ -822,7 +822,9 @@ internal class NightWalk(
                     log(frame.receipt)
                     shot(frame.name, frame.bolt, frame.briar)
                     if(!rot && frame.name=="seal-2") {
-                        log(SpindleJourney.verify(test,checkNotNull(spindle)))
+                        val receipt=SpindleJourney.verify(test,checkNotNull(spindle))
+                        log(receipt)
+                        test.sendStatus(1,android.os.Bundle().apply { putString("stage",receipt) })
                         spindle=null
                     }
                     pending = null

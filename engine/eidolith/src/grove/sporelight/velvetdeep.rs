@@ -6,6 +6,7 @@ use super::{VesperWorld, ANCIENT, COSMO_RIVER, LACEWING, LEFT, LIT, MATURE};
 use crate::{genesis::Matter, vesper_world::TILE_LUMEN};
 
 const VEL1: i32 = 0x5645_4c31;
+const LOOM: i32 = 0x4c4f_4f4d;
 const WIDTH: i32 = 6;
 const HEIGHT: i32 = 10;
 
@@ -149,6 +150,38 @@ impl VesperWorld {
         None
     }
 
+    // A thread is reachable only as the boots rise through the low
+    // gills. A second kick naturally clears that layer before the next
+    // apex. No stored charge, alternate gravity or fall reset.
+    fn touches_silk(&self, c: &Canopy) -> bool {
+        let offset = (self.x.floor() as i32 - c.host) * c.side;
+        let height = f64::from(c.floor) - (self.y + 0.72);
+        (0..WIDTH).contains(&offset) && (1.50..=2.50).contains(&height)
+    }
+
+    fn silk_ascent(&self) -> bool {
+        let a = &self.wild.action;
+        (-0.18..0.).contains(&self.vy)
+            && !self.jump_held
+            && !self.grounded_last_tick
+            && !self.winding
+            && self.lift_ticks == 0
+            && !self.gliding
+            && !a.riding
+            && !a.crouched
+            && !a.down_held
+            && a.guard == 0
+            && a.anchor.is_none()
+            && !a.dodge.evading()
+            && !self.is_grounded()
+    }
+
+    pub(crate) fn loomwood_ready(&self) -> bool {
+        self.velvetdeep_field()
+            && self.silk_ascent()
+            && self.velvetdeep_nearby().is_some_and(|c| self.touches_silk(&c))
+    }
+
     pub(crate) fn velvetdeep_frame(&self, page: &mut [i32; 28]) {
         if !self.velvetdeep_field() {
             return;
@@ -171,7 +204,11 @@ impl VesperWorld {
             c.zone,
             i32::from(c.species),
             self.clock_ticks.rem_euclid(240) as i32,
-            i32::from(active),
+            if !active && self.silk_ascent() && self.touches_silk(&c) {
+                LOOM
+            } else {
+                i32::from(active)
+            },
         ]);
     }
 }
