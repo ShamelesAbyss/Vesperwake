@@ -289,6 +289,7 @@ if [[ $mode == classic ]]; then
   grep -Fq 'OVERTONES_JNI_PASS seed=142 lamp=45,14 iron=46,15 sockets=3 chime=3 offset=-8 ordinary=1,0 tuned=1,1 replay=0 cold=4 fresh=1' thumbs.log
   grep -Fq 'PIVOT_JNI_PASS seed=142' thumbs.log
   grep -Fq 'FOOTFALL_JNI_PASS seed=142 launch=10 turn=10 facing=held' thumbs.log
+  grep -Fq 'DOWNSTEP_JNI_PASS seed=142 east=163,181 west=226 frames=2,4 support=172,190,235 jump=162,163 reverse=166 cold=165' thumbs.log
   grep -Fq 'HIGHSTEP_JNI_PASS seed=142 east=203 west=113,122 frames=8,8 jump=125 cold=124 wall=38' thumbs.log
   grep -Fq 'SKIRL_JNI_PASS seed=142 arrow=6,5,4 dodge=64 crossing=2 window=7,8,9,10 vx64=1946,-1946 impact=2 recovery=11 flank=40 negatives=6 cold=2' thumbs.log
   grep -Fq 'FLETCHING_JNI_PASS seed=142 left=1 high=1 arrow=6,5 recovery=11,0 poses=6 replay=0 cold=1' thumbs.log

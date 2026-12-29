@@ -131,7 +131,7 @@ internal object PivotJourney {
             drag(0)
             repeat(3){ tick(); check(!pivot.facingLeft) }
             return "PIVOT_JNI_PASS seed=142 frames=12 dx=$launch,$full,$reverse,0 jump=$interrupt cold=$at\n" +
-                HighstepJourney.verify(rt) + "\nFOOTFALL_JNI_PASS seed=142 launch=10 turn=10 facing=held"
+                DownstepJourney.verify(rt) + "\n" + HighstepJourney.verify(rt) + "\nFOOTFALL_JNI_PASS seed=142 launch=10 turn=10 facing=held"
         } finally {
             runner.runOnMainSync { rt.close() }
         }

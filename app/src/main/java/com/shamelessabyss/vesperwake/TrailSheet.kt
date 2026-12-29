@@ -500,7 +500,14 @@ internal enum class TrailPose(
     SOUND_2(336, 0, 1, 1, 9,23,42,44, 1,28, ArcCut(14,35,23,36, 1,-2,20,17,22)),
     SOUND_3(337, 2, 5, 4,10,23,40,44, 1,26, ArcCut(16,36,25,37, 1, 4,25,15,23)),
     SOUND_4(338, 2, 4, 3, 9,23,42,44, 2,29, ArcCut(14,37,24,36, 0, 3,29,17,20)),
-    SOUND_5(339, 0, 2, 2, 8,23,44,44, 3,32, ArcCut(12,36,22,35,-1, 0,27,21,21));
+    SOUND_5(339, 0, 2, 2, 8,23,44,44, 3,32, ArcCut(12,36,22,35,-1, 0,27,21,21)),
+
+    // Leave the lip heel first. The forward boot feels for the lower
+    // shelf while the lamp, sleeve and scarf lift behind the shoulder.
+    DOWNSTEP_0(340,2,2,1, 5,24,41,44, 2,28, ArcCut(12,36,24,34,-1,-1,27,19,21)),
+    DOWNSTEP_1(341,3,3,2, 4,23,36,43, 0,23, ArcCut(13,34,25,35, 0,-2,25,13,23));
+
+    val downstep get()=slot in 340..341
 
     val sounding get()=slot in 334..339
     val soundingStep get()=if(sounding)slot-334 else -1
@@ -592,7 +599,7 @@ internal enum class TrailPose(
     val recurve get()=slot in 208..215
     val recurveStep get()=if(recurve)slot-208 else -1
     val landing get()=slot in 91..93
-    val airborne get()=kestrel || swimming || slot in 42..47 || slot in 84..90 || this==WATER_RISE || this==WATER_FALL || lineStep in 0..9
+    val airborne get()=downstep || kestrel || swimming || slot in 42..47 || slot in 84..90 || this==WATER_RISE || this==WATER_FALL || lineStep in 0..9
     // Oppose the near knee with a backswing. The two suspension frames
     // raise both soles without changing the simulated floor or collider.
     val suspension get()=this==RUN_5 || this==RUN_11 || windStep in 4..5 || windStep in 10..11
@@ -612,7 +619,7 @@ internal enum class TrailPose(
         STEP_3,STEP_9,RUN_4,RUN_8,INHALE,RELEASE,PLUNGE -> -1
         else -> 0
     }
-    val alive get()=kestrel || windrun || slot in 12..47 || arcfall || wading || pivot || tallow || highstep
+    val alive get()=downstep || kestrel || windrun || slot in 12..47 || arcfall || wading || pivot || tallow || highstep
     val dodge get()=slot in 6..8
     fun facesLeft(facing:Boolean,field:LeviathanScene?)=if(!dodge) facing else when(field?.evadeDirection) {
         -1 -> true
@@ -735,6 +742,7 @@ internal object TrailSheet {
     // on a fresh row so that every old row prefix stays byte identical.
     private fun cell(pose:TrailPose)=if(pose.slot<94)pose.slot else pose.slot+2
     fun left(pose:TrailPose)=when {
+        pose.downstep -> 1862+(pose.slot-340)*36
         pose.sounding -> 1646+pose.soundingStep*36
         pose.crown -> 846+pose.crownStep*36
         pose.zenith -> 2+pose.zenithStep*36
@@ -765,7 +773,7 @@ internal object TrailSheet {
         else -> PrismaAtlas.SURVEYOR_WIDTH+2+(cell(pose)/6)*72+(pose.slot%2)*36
     }
     fun top(pose:TrailPose)=2+when {
-        pose.zenith || pose.crown || pose.sounding -> 416
+        pose.zenith || pose.crown || pose.sounding || pose.downstep -> 416
         pose.swimming || pose.bridle || pose.courser || pose.windrun || pose.bellvault || pose.kestrel -> 364
         pose.lastwick || pose.shear || pose.slip || pose.highstep || pose.snare -> 312
         pose.slot in 216..219 -> 104
@@ -958,7 +966,7 @@ internal object TrailSheet {
                     patch(3,29,6,9,p.lampX,p.lampY)
                     return
                 }
-                if(p.windrun) {
+                if(p.windrun || p.downstep) {
                     // Paint the far leg through the coat. Turn the brush
                     // across a folded calf so the hock keeps its volume.
                     fun leg(near:Boolean) {
@@ -975,15 +983,21 @@ internal object TrailSheet {
                         else limb(kx,ky,foot,sole-1,if(near)"#ddbbd#" else "#ddbd#")
                         stamp(kx-3,ky-2,if(near)leadKnee else rearKnee)
                         when {
+                            p.downstep && near -> stamp(foot-3,sole-4,searchingToe)
                             sole==44 -> stamp(foot-3,sole-2,boot)
                             foot<kx -> stamp(foot-3,sole-4,kick)
                             else -> stamp(foot-3,sole-4,raisedToe)
                         }
                     }
                     leg(false)
-                    val swing=p.windStep
+                    val swing=when(p) {
+                        TrailPose.DOWNSTEP_0 -> 2
+                        TrailPose.DOWNSTEP_1 -> 5
+                        else -> p.windStep
+                    }
                     // A narrow skirt pleat catches up a beat after push-off.
-                    stamp(1,22+y-(if(swing%6 in 0..2)2 else 0),windVent)
+                    if(p==TrailPose.DOWNSTEP_1)stamp(0,18,liftCape)
+                    else stamp(1,22+y-(if(swing%6 in 0..2)2 else 0),windVent)
                     sleeve(14,19+y,9,minOf(22+y,p.lampY-3))
                     sleeve(9,minOf(22+y,p.lampY-3),p.lampX+3,p.lampY-1)
                     stamp(6,23+y,skirt)
@@ -1009,7 +1023,12 @@ internal object TrailSheet {
                     sleeve(arc.elbowX,arc.elbowY,27+p.handX,24+p.handY)
                     stamp(arc.elbowX-3,arc.elbowY-2,stepCuff)
                     stamp(24+p.handX,22+p.handY,gauntlet)
-                    patch(8,3,18,14,8+p.headX,3+p.headY)
+                    if(p.downstep) {
+                        val sway=if(p==TrailPose.DOWNSTEP_0)1 else 2
+                        patch(8,3,18,3,8+p.headX-sway,3+p.headY)
+                        patch(8,6,18,11,8+p.headX,6+p.headY)
+                        patch(8,17,4,3,8+p.headX-sway,17+p.headY-sway)
+                    } else patch(8,3,18,14,8+p.headX,3+p.headY)
                     stamp(p.lampX,p.lampY-3,wrist)
                     patch(3,29,6,9,p.lampX,p.lampY)
                     return
@@ -2124,6 +2143,14 @@ internal object TrailSheet {
         "#cchhhh###",
         ".#hch##",
         "..###"
+    )
+    private val searchingToe=arrayOf(
+        ".#dbbd#...",
+        "#dbggd#...",
+        "#rdbbbb##.",
+        ".#rgbbbbd#",
+        "..##rgggr#",
+        "...#######"
     )
     private val raisedToe=arrayOf(
         "......###",

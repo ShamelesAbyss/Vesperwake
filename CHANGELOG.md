@@ -1,5 +1,9 @@
 # Changelog
 
+## In development · [Downstep 0.0.104](release/v0.0.104.md)
+
+- Step off a ledge with a reaching boot, a folding rear leg and a lifted coat. Fitted gear follows the new poses.
+
 ## In development · [Goldroot 0.0.103](release/v0.0.103.md)
 
 - Grow Moss in a worked underground bed with Earth and a recoverable lamp. Follow the changing journal clue, the amber bud and the open mint bell.

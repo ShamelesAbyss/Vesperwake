@@ -2412,7 +2412,7 @@ private data class Frame(val seed:Long,val flumeDatum:Int,val area: Area, val le
                          val x0: Double, val y0: Double, val x: Double, val y: Double,
                          val strideBefore:SurveyorStride.Pose,val strideAfter:SurveyorStride.Pose,val gaitPhase:Double,val pivotFrame:Int,val pivotLeft:Boolean,val sprinting:Boolean,
                          val pivotTravel:Double,val turning:Boolean,val facingLeft:Boolean,
-                         val stepFrame:Int,val stepLeft:Boolean,val floorContact:Boolean,val tallowAge:Int,
+                         val stepFrame:Int,val stepLeft:Boolean,val descent:Int,val floorContact:Boolean,val tallowAge:Int,
                          val flight:SurveyorFlight.Pose,val landingAge:Int,
                          val time: Long, val earth: Int, val lumen: Int, val moss: Int, val stone: Int, val saveNotice: String?,
                          val clockTicks: Long, val day: Double, val weather: Weather,val rainWindow:RainWindow,val shelter:RainShelterStatus,
@@ -3183,6 +3183,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private val surveyorStride=SurveyorStride()
     private val heroPivot=HeroPivot()
     private val highstep=HeroHighstep()
+    private val downstep=Downstep()
     private var floorContact=false
     private var strideBefore=SurveyorStride.Pose.NEUTRAL
     private var strideAfter=SurveyorStride.Pose.NEUTRAL
@@ -3193,6 +3194,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         strideAfter=surveyorStride.clear()
         heroPivot.clear()
         highstep.clear()
+        downstep.clear()
         floorContact=false
         strideBefore=strideAfter
         miningChips=null
@@ -4948,6 +4950,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 (shown?.leviathan?.evadeDirection ?: 0)==0 && !lower && !wantJump
             heroPivot.face(g.x-oldX)
             highstep.observe(g.clockTicks,g.x,g.y,floorContact,walking)
+            downstep.observe(g.clockTicks,g.x,g.y,floorContact,g.isGrounded,walking && na!=null)
             heroPivot.observe(g.clockTicks,g.x,g.y,g.isGrounded,walking && highstep.frame<0)
             surveyorFlight.observe(g)
             if(lastWildlife==Long.MIN_VALUE || g.clockTicks-lastWildlife>=wildlifeSampleTicks || changed) {
@@ -5572,7 +5575,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 (leviathan?.recovery ?: 0)==0 && (leviathan?.evadeDirection ?: 0)==0 &&
                 road.scenery?.let { s -> !s.hooked && !s.riding && !s.dead && !s.crouched &&
                     s.castWord==0 && s.guarding==0 && s.ford==null }==true)
-        latest = Frame(g.seed,g.groundElevation(Lanternfen.spill(g.seed)),a,left,top,rasterEpoch,terrainRaster,layers,raster,classicOverride,geology,rasterIndex,oreAppearance,wetLampTiles,x0,y0,g.x,g.y,strideBefore,strideAfter,surveyorStride.phase,heroPivot.frame,heroPivot.left,heroPivot.sprinting,heroPivot.travel,heroPivot.turn,heroPivot.facingLeft,highstep.frame,highstep.left,floorContact,lanternAge,surveyorFlight.pose,surveyorFlight.landingAge,time,stock.earth,stock.lumen,stock.moss,stock.stone,saveNotice,g.clockTicks,phase,weather,rainWindow,shelterSurvey.statusAt(g,sx,sy),animals,animalMotion,gate.revision,viewport.revision,motionLifecycle,previewGeneration,reach,g.ownsMossboundPick,dig,building,buildCommitNotice,
+        latest = Frame(g.seed,g.groundElevation(Lanternfen.spill(g.seed)),a,left,top,rasterEpoch,terrainRaster,layers,raster,classicOverride,geology,rasterIndex,oreAppearance,wetLampTiles,x0,y0,g.x,g.y,strideBefore,strideAfter,surveyorStride.phase,heroPivot.frame,heroPivot.left,heroPivot.sprinting,heroPivot.travel,heroPivot.turn,heroPivot.facingLeft,highstep.frame,highstep.left,downstep.frame,floorContact,lanternAge,surveyorFlight.pose,surveyorFlight.landingAge,time,stock.earth,stock.lumen,stock.moss,stock.stone,saveNotice,g.clockTicks,phase,weather,rainWindow,shelterSurvey.statusAt(g,sx,sy),animals,animalMotion,gate.revision,viewport.revision,motionLifecycle,previewGeneration,reach,g.ownsMossboundPick,dig,building,buildCommitNotice,
             miningFraction,lit,RegionClimate.at(floor(g.x).toInt()),encounter.warning,encounter.resolve,encounter.isExhausted,reaction,g.currentSurveyStep(),selected,trailSnapshot,refreshTrailSurvey(g).route,surveyLine,camps,echoMark,camera,landmark,moths,strata,twoLights.page,mineNotice,mineReceipt,miningChips,mineFocus,seamFace,activeBellView,wisps.list(),holdPreview,stepPreview,lastStepCommit,campFootprint,g.isGrounded,visibility,road,wildScene,
             coastReceipt?.takeIf { g.clockTicks<coastUntil && road?.roots?.page==receiptPage && !road.roots.dead },grapple,leviathan,fires,vault,mineralFeedback.note,
             if(miningFraction>0f && dig!=null)hoistStroke.current(road,g.clockTicks,dig.x,dig.y) else 0,
@@ -6475,7 +6478,11 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     canAnimateField && p.road?.expedition==true && !p.road.duel &&
                     p.progress<=0 && !p.exhausted && (release!=null || (p.leviathan?.recovery ?: 0)==0) &&
                     (p.leviathan?.evadeDirection ?: 0)==0)
-                val defended=GuardMotion.layer(jumpBody,kit,p.leviathan?.riposte ?: 0,p.hurtAge,
+                val descent=Downstep.layer(jumpBody,kit,p.descent,
+                    flight==SurveyorFlight.Pose.FALL && sceneMatchesRaster && !weatherMotionReduced &&
+                    !p.grounded && !p.floorContact && !groveHand && work==null && release==null &&
+                    p.guideMode==Tile.AIR && !editing)
+                val defended=GuardMotion.layer(descent,kit,p.leviathan?.riposte ?: 0,p.hurtAge,
                     canAnimateField && sceneMatchesRaster && p.grounded && p.x==p.x0 &&
                     p.road?.expedition==true && !editing && p.guideMode==Tile.AIR &&
                     !p.exhausted && !groveHand)

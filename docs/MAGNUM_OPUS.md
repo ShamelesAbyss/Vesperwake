@@ -1,5 +1,11 @@
 # Magnum Opus · field journal
 
+## 28 December · A foot over the edge
+
+[Downstep](../release/v0.0.104.md) · 0.0.104 in development. The Hero used to tuck both heels like a jump at the start of an ordinary descent. Two hand-drawn steps now fill the first six ticks only when a planted boot leaves a ledge. The next jump, shot, guard or reversal stays immediate.
+
+Tiny 142 desktop JNI verified three ledges, the separate support and collision ticks and a cold reopen during flight. Eight sheets passed prior pixel comparisons. The [desktop study](horizon/downstep.png) pairs two Heroes facing opposite ways. Android qualification remains open.
+
 ## 0.0.103 · Goldroot · in development
 
 A garden for miners who stay after the ore is gone. Plant Earth in a worked Understory seam. Stand in the shaft and lift the Lumen to open a mint bell, then harvest the Moss or leave it where it grew. [Illustrated route](../release/v0.0.103.md).
