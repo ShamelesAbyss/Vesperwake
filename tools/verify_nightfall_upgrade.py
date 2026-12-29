@@ -18,6 +18,7 @@ SWOOP = "8f88cb89fcf37f40f1c4ca49552fae31889ee9d6ea36767915f0fa0fa8c01660"
 KILNWING = "7dad7f0b113adb3805d84c5b637eb718c99a2440d50208e63a670ab33503409c"
 WINGOVER = "64d54e2f02a8f8f5fdcee84372b082016690b62676a5893f4153888ca396a391"
 WAYSIDE = "3a217b394cbb46107b8a7ac97dd566a4fb24962078e1c19ed8930746467cc73b"
+BOWER = "9652127e7fbd0c0ff7b83b0e45a1119c10ebc818bf70cf00c19d8fbe190d5eb4"
 VELVETDEEP = "13fba2cd15a75eab4be1f96ea43e9763b0b95ea1877766ad72dc2c3335fff4af"
 HEELSTRIKE = "a78d1d815c15200bb78f96af97a579f28341cc603bfa490a2b5eca885a479523"
 LACEWING = "693f83c155537f8ed28fa5619b5a75611d61c92042dea716b4b25c85a07f3c08"
@@ -75,6 +76,10 @@ def verified(apk, tools):
 def upgrade_target(previous_sha256, first):
     """Keep the APK gate and installed-version check on the same release path."""
     # Only exact published baselines can skip internal development builds.
+    if previous_sha256 == BOWER or first == 116:
+        enforce(first == 116 and previous_sha256 == BOWER, "Expected the published Bower baseline")
+        return 117
+    enforce(first < 117, "No qualified release path from this version")
     if previous_sha256 == WAYSIDE or first == 115:
         enforce(first == 115 and previous_sha256 == WAYSIDE, "Expected the published Wayside baseline")
         return 116
@@ -126,6 +131,12 @@ def compare(previous, current):
         first = 46
         enforce(current["sha256"] not in (CONVERGENCE, OVERDRIVE, WAYFARER, RAINLINE, HEARTSTRIKE, AURELIA, PARALLAX, SPELLFLIGHT, AFTERCURRENT, RAINFORGE, MOONREACH, SKYSTEP, COUNTERLIGHT, WAYFIRE, KILNFALL, STARWEAVE, DRYSTONE, SEEDKIN, PATHLIGHT, RAINWARD, COUNTERMARK, WATERSIGN, STARDRIFT, TWINROOT, GLASSWAKE, HEARTH, KINROOT, HORIZON, WAYKEEPER, BEDROCK, CROSSROADS, VELLUM, RELIQUARY, NIGHTJAR, SWOOP, KILNWING),
                 "Expected a new Brineglass candidate")
+    elif previous["sha256"] == BOWER:
+        first = 116
+        enforce(len(current["sha256"]) == 64 and set(current["sha256"]) <= set("0123456789abcdef"),
+                "Expected a canonical SHA-256 for Sorrel")
+        enforce(current["sha256"] not in (CONVERGENCE, OVERDRIVE, WAYFARER, RAINLINE, HEARTSTRIKE, AURELIA, PARALLAX, SPELLFLIGHT, AFTERCURRENT, RAINFORGE, MOONREACH, SKYSTEP, COUNTERLIGHT, WAYFIRE, KILNFALL, STARWEAVE, DRYSTONE, SEEDKIN, PATHLIGHT, RAINWARD, COUNTERMARK, WATERSIGN, STARDRIFT, TWINROOT, GLASSWAKE, HEARTH, KINROOT, HORIZON, WAYKEEPER, BEDROCK, CROSSROADS, VELLUM, RELIQUARY, NIGHTJAR, SWOOP, KILNWING, BRINEGLASS, ARCFALL, WHALEFALL, LACEWING, HEELSTRIKE, VELVETDEEP, WINGOVER, WAYSIDE, BOWER),
+                "Expected a new Sorrel candidate")
     elif previous["sha256"] in (WINGOVER, WAYSIDE):
         first = 115 if previous["sha256"] == WAYSIDE else 93
         enforce(len(current["sha256"]) == 64 and set(current["sha256"]) <= set("0123456789abcdef"),
