@@ -29,7 +29,7 @@ internal object Thimblewick {
                 else "A knot for each of us. Lift your lamp from the middle and watch them come undone."
             3 -> when {
                 other?.stage == 3 -> if (potter) "Two cradles! I’ve made a cup no bigger than a raindrop."
-                    else "I’ve sewn pockets in their coats. One day they’ll bring us seeds from above."
+                    else "A seed for an axe carrier with room in the pouch. Count yours in Grove."
                 potter -> "Shh. Look under the eaves. My smallest pot is somebody’s bed."
                 else -> "I was saving that shawl for winter. It makes a very fine nest."
             }
@@ -45,7 +45,8 @@ internal object Thimblewick {
     }
 
     fun custom(bed: Understory): String? = when {
-        bed.sibling == null || bed.stage == 3 && bed.sibling.stage == 3 -> null
+        bed.sibling == null -> "If a lamp still burns over a cut, tuck earth in the gap. Lift the lamp from the middle."
+        bed.stage == 3 && bed.sibling.stage == 3 -> null
         else -> "Their custom is a seed for the surface. Bring a Grove axe and room in your seed pouch. Grow one bed from earth while the other holds moss."
     }
 

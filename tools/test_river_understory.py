@@ -19,7 +19,7 @@ class GardenEvidence(unittest.TestCase):
                 self.lines.append(f"{index}\t{index+10}\t42.5\t16.25\tnightfall\t{event}")
         self.files["files/journey/123-nightfall-thimblewick.png"] = b"saved west workshop"
         self.lines.extend(["3\t14\t42.5\t16.25\tnightfall\timage 123-nightfall-thimblewick.png",
-                           "3\t14\t42.5\t16.25\tnightfall\tTHIMBLEWICK_JOURNAL west=Mallow east=absent mint=67 brick=81"])
+                           "3\t14\t42.5\t16.25\tnightfall\tTHIMBLEWICK_JOURNAL west=Mallow east=absent mint=67 brick=81 eastBrick=0 rubble=45"])
         self.lines.append("4\t15\t42.5\t16.25\tnightfall\tUND1_DRAW_PASS seed=142 floor=42,17 "
                           "lamp=44,16 cut=43,17 stone=12,13 lumen=1,0")
         self.files[self.key] = "\n".join(self.lines).encode()
@@ -42,6 +42,7 @@ class GardenEvidence(unittest.TestCase):
 
     def test_journal_is_bound_to_the_remaining_room_and_return(self):
         for a, b in [(b"west=Mallow", b"west=Purl"), (b"mint=67", b"mint=5"),
+                     (b"eastBrick=0", b"eastBrick=18"), (b"rubble=45", b"rubble=5"),
                      (b"brick=81", b"brick=0"), (b"123-nightfall-thimblewick", b"125-nightfall-thimblewick"),
                      (b"4\t15", b"4\t14")]:
             with self.subTest(mutation=a), self.assertRaises(ValueError):

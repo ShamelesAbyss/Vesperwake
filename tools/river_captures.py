@@ -129,11 +129,11 @@ def check_understory(picked):
             raise ValueError(f"Missing Understory {state} witness")
         digests.add(sha256(picked[key]).digest())
     plate = f"{stem}-nightfall-thimblewick.png"
-    marks = re.fullmatch(r"THIMBLEWICK_JOURNAL west=Mallow east=absent mint=([1-9][0-9]{0,6}) brick=([1-9][0-9]{0,6})",
+    marks = re.fullmatch(r"THIMBLEWICK_JOURNAL west=Mallow east=absent mint=([1-9][0-9]{0,6}) brick=([1-9][0-9]{0,6}) eastBrick=0 rubble=([1-9][0-9]{0,6})",
                          events[13][1])
     if (not last_tick < events[12][0] <= events[13][0] < events[14][0]
             or events[12][1] != f"image {Path(plate).name}" or plate not in picked
-            or not marks or min(int(marks[1]), int(marks[2])) < 6):
+            or not marks or min(int(marks[1]), int(marks[2]), int(marks[3])) < 6):
         raise ValueError("Missing the post-save Thimblewick journal")
     digests.add(sha256(picked[plate]).digest())
     if len(digests) != 4:

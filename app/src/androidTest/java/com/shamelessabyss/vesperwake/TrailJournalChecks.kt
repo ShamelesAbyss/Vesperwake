@@ -346,7 +346,12 @@ internal object TrailJournalChecks {
                 check(card.title.startsWith("Thimblewick") && card.links==listOf(Link.Build,Link.Work(1)))
                 check(("Mallow   “" in card.text)==(west>=0) && ("Purl   “" in card.text)==(east>=0))
                 check(notes.entries(Page.GUIDE).any { it.title.startsWith(if(stage>=2)"Goldroot" else "Understory") })
+                check(("earth in the gap" in card.text && "tuck" in card.text)==(west<0 || east<0))
+                if(west==3 && east==3)check("Count yours in Grove" in card.text)
                 val pixels=ThimblewickInk.from(room).pixels()
+                val eastHalf=pixels.indices.filter { it%ThimblewickInk.W>=ThimblewickInk.W/2 }
+                check((eastHalf.count { pixels[it]==0xffdb6647.toInt() }>=6)==(east>=0))
+                check((eastHalf.count { pixels[it]==0xffb67772.toInt() }>=6)==(east<0))
                 check(pixels.size==216*64 && pixels.all { it ushr 24==255 })
                 if(first==null) {
                     first=pixels

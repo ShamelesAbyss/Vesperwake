@@ -856,17 +856,26 @@ internal class NightWalk(
             check(plate.intersect(0, 0, pixels.width, pixels.height))
             var mint = 0
             var brick = 0
+            var eastBrick = 0
+            var rubble = 0
             val middle = plate.centerX()
-            for (y in plate.top until plate.bottom) for (x in plate.left until middle) {
+            for (y in plate.top until plate.bottom) for (x in plate.left until plate.right) {
                 val c = pixels.getPixel(x, y)
                 val r = c ushr 16 and 255
                 val g = c ushr 8 and 255
                 val b = c and 255
-                if (r in 133..169 && g >= 237 && b in 206..242) mint++
-                if (r in 201..237 && g in 84..120 && b in 53..89) brick++
+                val clay = r in 201..237 && g in 84..120 && b in 53..89
+                if (x < middle) {
+                    if (r in 133..169 && g >= 237 && b in 206..242) mint++
+                    if (clay) brick++
+                } else {
+                    if (clay) eastBrick++
+                    if (r in 164..200 && g in 101..137 && b in 96..132) rubble++
+                }
             }
             check(mint >= 6 && brick >= 6) { "Missing west workshop $plate mint=$mint brick=$brick" }
-            log("THIMBLEWICK_JOURNAL west=Mallow east=absent mint=$mint brick=$brick")
+            check(eastBrick == 0 && rubble >= 6) { "Stale east workshop $plate eastBrick=$eastBrick rubble=$rubble" }
+            log("THIMBLEWICK_JOURNAL west=Mallow east=absent mint=$mint brick=$brick eastBrick=$eastBrick rubble=$rubble")
         }
         val paused = checkNotNull(drawn.get()).tick
         tap("Close")
