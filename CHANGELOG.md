@@ -80,56 +80,58 @@
 - The Crown stag and its rider now share a measured canter, jump and landing. The earned mount keeps its last facing at rest.
 - The Hero rises in the stirrups. Equipment, lamp and reins stay attached as the rider moves.
 
-## In development · [Velvetdeep 0.0.84](release/v0.0.84.md)
+## [Velvetdeep 0.0.84](release/v0.0.84.md)
+
+One signed update brings Plumbline through Velvetdeep to existing Heelstrike worlds. The Android 14 test upgraded both expedition modes directly from version 72.
 
 - A lit old crown can shelter a six-step natural cave floor. Stand under it for faster spell recovery or prune for moss and light.
 - Animated gills, a location-specific journal hint and the original moth flight share the same cave. The existing atlas and save format remain in use.
 
-## In development · [Stormglass 0.0.83](release/v0.0.83.md)
+### Included work · [Stormglass 0.0.83](release/v0.0.83.md)
 
 - Shoot the flooded bed to interrupt one winding hunter. The light follows actual wet cells and the arrow is spent.
 - Find the twelfth illustrated technique on the iron-arrow card. The guide now contains 36 distinct steps.
 
-## In development · [Undertow 0.0.82](release/v0.0.82.md)
+### Included work · [Undertow 0.0.82](release/v0.0.82.md)
 
 - Swim through a flooded shaft with six rising and six diving poses. The Hero stows weapons during the stroke and returns to the shallow-water poses at the surface.
 - Extend the Vulkan backlight and keep the original Hero artwork byte-identical.
 
-## In development · [Cindercomb 0.0.81](release/v0.0.81.md)
+### Included work · [Cindercomb 0.0.81](release/v0.0.81.md)
 
 - Carve a lantern forge under the miner’s bells. A properly supported pocket doubles iron-arrow output while the Hero works beside it.
 - Follow the four live field-guide hints. A changed lamp or position cancels an outdated offer without taking materials.
 
-## In development · [Fieldnotes 0.0.80](release/v0.0.80.md)
+### Included work · [Fieldnotes 0.0.80](release/v0.0.80.md)
 
 - Study eleven techniques on the equipment card with your own Hero. Tap through 33 poses or find a move by its name in recipe search.
 - Wait for an actual opening frame during Android qualification within the original launch timeout.
 
-## In development · [Snare 0.0.79](release/v0.0.79.md)
+### Included work · [Snare 0.0.79](release/v0.0.79.md)
 
 - The Hook halberd can pull a winding hunter out of formation. A live tether and five Hero poses follow the catch. The other hunter and shots already in flight remain dangerous.
 
-## In development · [Wellrise 0.0.78](release/v0.0.78.md)
+### Included work · [Wellrise 0.0.78](release/v0.0.78.md)
 
 - Ride the light from a full stone pan to daylight. Use a lamp recovered from fishing or traded at Market. The field journal shows where to hang it. No new controls or save fields.
 
-## In development · [Highstep 0.0.77](release/v0.0.77.md)
+### Included work · [Highstep 0.0.77](release/v0.0.77.md)
 
 - Eight equipped climbing poses, grounded boot placement and cleaner dodge recovery. Keep the fishing cue visible after closing Market and prioritize a fresh bite.
 
-## In development · [Slipwake 0.0.76](release/v0.0.76.md)
+### Included work · [Slipwake 0.0.76](release/v0.0.76.md)
 
 - Cross a real shot and counter its shooter with a well-timed spear thrust. Eleven equipped dodge poses carry the Hero through the step and into a responsive landing. No new input or save fields.
 
-## In development · [Shearlight 0.0.75](release/v0.0.75.md)
+### Included work · [Shearlight 0.0.75](release/v0.0.75.md)
 
 Follow a paid Lumen harvest from the shelf to the Hero’s glove and lamp. Relayed harvests keep the moth visible through its turn. The Grove confirms the resources even when ambient motion is reduced.
 
-## In development · [Lastwick 0.0.74](release/v0.0.74.md)
+### Included work · [Lastwick 0.0.74](release/v0.0.74.md)
 
 The Hero falls at zero health and can rise after an accepted Standard respawn. The successor in Permanent Death arrives separately. The equipped pack follows the fall and a stopped world no longer leaves a pick suspended in the air.
 
-## In development · [Plumbline 0.0.73](release/v0.0.73.md)
+### Included work · [Plumbline 0.0.73](release/v0.0.73.md)
 
 - Follow three guild inscriptions through a shaft you excavate. The marks count the open, dry descent and respond to construction.
 - Keep both vault seals concealed until physically reached and retain the existing two-unit supply reward.

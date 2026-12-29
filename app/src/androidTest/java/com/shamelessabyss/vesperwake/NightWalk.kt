@@ -1098,8 +1098,7 @@ internal class NightWalk(
         until("return from Fieldnotes") {
             button("Pause") != null && (drawn.get()?.tick ?: 0) > paused
         }
-        log(receipt)
-        test.sendStatus(1, android.os.Bundle().apply { putString("stage", receipt) })
+        reportStage(receipt)
         val area=drawWeapon()
         val before = checkNotNull(drawn.get())
         log("drag Use $area from home tick=${before.tick}")
@@ -1142,6 +1141,16 @@ internal class NightWalk(
         test.runOnMainSync { field.setTag(R.id.vesper_prisma_proof, drawn) }
     }
 
+    // Keep one six-column row and one instrumentation status per result.
+    // The on-device TSV and the host reopen log are both release evidence.
+    private fun reportStage(message:String) {
+        for(line in message.lines()) {
+            check(line.isNotBlank() && '\t' !in line)
+            log(line)
+            test.sendStatus(1, android.os.Bundle().apply { putString("stage", line) })
+        }
+    }
+
     private fun rideAfterReturn() {
         val before=checkNotNull(drawn.get())
         check(before.heroSlot !in 278..293)
@@ -1160,7 +1169,7 @@ internal class NightWalk(
         val after=checkNotNull(drawn.get())
         check(after.moss==before.moss && after.earth==before.earth &&
             after.stone==before.stone && after.lumen==before.lumen)
-        log("BRIDLE_DRAW_PASS tick="+mounted.tick+" slot="+mounted.heroSlot+" dismount=1 stock=unchanged")
+        reportStage("BRIDLE_DRAW_PASS tick="+mounted.tick+" slot="+mounted.heroSlot+" dismount=1 stock=unchanged")
         validateSlot()
     }
 
@@ -1178,7 +1187,7 @@ internal class NightWalk(
             if (reopened && !rot) {
                 fieldCombat()
                 rideAfterReturn()
-                log(BridleJourney.verify(test))
+                reportStage(BridleJourney.verify(test))
             }
             log("complete ending=$ending reopened=$reopened")
         } catch (t: Throwable) {
