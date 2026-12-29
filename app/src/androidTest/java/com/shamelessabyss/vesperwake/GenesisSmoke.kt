@@ -4369,20 +4369,22 @@ class GenesisSmoke : Instrumentation() {
                 result.putString("stream","\n$native\n$receipt\n")
                 finish(Activity.RESULT_OK,result); return
             }
-            if(scenario=="nightHollowSun" || scenario=="nightBow" || scenario=="nightWhalefall" || scenario=="nightSiltbell" || scenario=="nightLacewing" || scenario=="nightUndertow" || scenario=="nightChorusglass") {
+            if(scenario=="nightHollowSun" || scenario=="nightBow" || scenario=="nightWhalefall" || scenario=="nightSiltbell" || scenario=="nightLacewing" || scenario=="nightUndertow" || scenario=="nightChorusglass" || scenario=="nightUnderstory") {
                 val bow=scenario=="nightBow"
                 val whale=scenario=="nightWhalefall"
                 val pan=scenario=="nightSiltbell"
                 val wing=scenario=="nightLacewing"
                 val undertow=scenario=="nightUndertow"
                 val choir=scenario=="nightChorusglass"
-                val stage=AfterBells(this,bow,whale,pan,wing,undertow,choir)
+                val garden=scenario=="nightUnderstory"
+                val stage=AfterBells(this,bow,whale,pan,wing,undertow,choir,garden)
                 val native=stage.prepare()
                 launchFieldFixture()
                 waitForStableDock()
                 val activity=resumed as MainActivity
                 val field=descriptiveView("Vesperwake world")
                 val proof=if(undertow) UndertowField(this,activity,field).observe(button("Jump"))
+                    else if(garden) NightWalk(this,activity,field,false).observeUnderstory(::descriptiveView)
                     else NightWalk(this,activity,field,false).observeField(bow,whale,pan,wing,choir)
                 var report=""
                 runOnMainSync { report=activity.buildEidolithDiagnosticsJson() }

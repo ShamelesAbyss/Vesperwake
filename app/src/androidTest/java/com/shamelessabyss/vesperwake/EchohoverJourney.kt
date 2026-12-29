@@ -9,7 +9,13 @@ import kotlin.math.roundToInt
 /** Light the real Tiny 142 shaft before breaking through to the quarry.
  * Exercise each bank from the same earned checkpoint, never a player save. */
 internal object EchohoverJourney {
-    fun verify(runner: Instrumentation): String {
+    fun verify(runner: Instrumentation): String = route(runner, null)
+
+    // The separate River visit starts west of the untouched landing.
+    // Leave the lamp in the pack for an actual touch on the active slot.
+    fun understory(runner: Instrumentation, ready: (ByteArray) -> Unit): String = route(runner, ready)
+
+    private fun route(runner: Instrumentation, ready: ((ByteArray) -> Unit)?): String {
         var rt = EidolithNativeRuntime()
         try {
             check(rt.start())
@@ -110,6 +116,17 @@ internal object EchohoverJourney {
                 land(y + 1)
             }
             inventory(11, 1)
+            if (ready != null) {
+                cut(42, 13)
+                land(17)
+                walk(40)
+                inventory(12, 1)
+                val grove = checkNotNull(Understory.read(page(126)))
+                check(row() == 17 && grove.x == 42 && grove.floor == 17 && grove.dir == 1 && !grove.lit)
+                check(tile(42, 13) == 0 && tile(44, 16) == 0 && tile(43, 17) == 3)
+                ready(save())
+                return "UND1_APPROACH seed=142 shaft=42,13 start=40,17 stone=12 lumen=1"
+            }
             val shaft = save()
             val entrances = mutableMapOf<Int, ByteArray>()
             for (side in listOf(1, -1)) {

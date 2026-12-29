@@ -40,7 +40,7 @@ finish() {
   local -a pack=(run-as "$app" tar -cf - files)
   if [[ $mode == bells ]]; then
     # Expand only capture names inside the guest, including on failure.
-    # Neither the eight slots nor their branch checkpoints leave Android.
+    # Neither the nine slots nor their branch checkpoints leave Android.
     capture='set --; for f in files/create-*.png files/journey/*.png files/journey/*.json files/journey/*.tsv; do
       if [ -f "$f" ]; then set -- "$@" "$f"; fi
     done; [ "$#" -gt 0 ] && exec tar -cf - "$@"'
@@ -236,6 +236,17 @@ if [[ $mode == bells ]]; then
   step undertow nightUndertow 'UNDERTOW_DRAW_PASS seed=38 floor=5'
   grep -Eq 'UNDERTOW_DRAW_PASS seed=38 floor=5 jump=[123] rise=(26[6-9]|27[01]) fall=27[2-7] settled=1 siblings=unchanged' undertow.log
   step choir nightChorusglass 'CHR1_DRAW_PASS seed=142 iron=220,52 lamps=218,222 stage=3 siblings=unchanged'
+  # Film the real control sequence on the same guest. The three frames,
+  # native stock, HUD and draw records remain independently mandatory.
+  timeout 73s adb shell screenrecord --size 736x768 --bit-rate 2700000 --time-limit 65 /sdcard/understory.mp4 >garden-record.log 2>&1 &
+  recorder=$!
+  step garden nightUnderstory 'UND1_DRAW_PASS seed=142 floor=42,17 lamp=44,16 cut=43,17 stone=12,13 lumen=1,0 siblings=unchanged'
+  if wait "$recorder" && adb pull /sdcard/understory.mp4 garden.tmp &&
+     grep -aq moov garden.tmp && grep -aq mdat garden.tmp; then
+    mv garden.tmp understory.mp4
+  else
+    echo "Garden capture unavailable. Check the three original frames." >>garden-record.log
+  fi
   restore_motion
   exit 0
 fi
