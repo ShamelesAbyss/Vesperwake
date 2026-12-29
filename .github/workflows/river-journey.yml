@@ -4,6 +4,7 @@ on:
     paths:
       - '.github/workflows/river-journey.yml'
       - 'tools/river_journey.sh'
+      - 'tests/eidolith_renderer_retirement.cpp'
       - 'tools/river_display37.sh'
       - 'tools/river_captures.py'
       - 'app/**'
@@ -39,6 +40,8 @@ jobs:
       - name: Exercise the Nightjar command stream on the host
         if: matrix.api == 'flight'
         run: |
+          g++ -std=c++17 -O2 -Wall -Wextra -Werror -pedantic -pthread -Iapp/src/main/cpp tests/eidolith_renderer_retirement.cpp -o "$RUNNER_TEMP/retirement"
+          "$RUNNER_TEMP/retirement"
           g++ -std=c++17 -O2 -Wall -Wextra -Werror -pedantic -Iapp/src/main/cpp tests/eidolith_nightjar.cpp -o "$RUNNER_TEMP/nightjar"
           "$RUNNER_TEMP/nightjar"
           g++ -std=c++17 -O2 -Wall -Wextra -Werror -pedantic -Iapp/src/main/cpp tests/eidolith_brineglass.cpp -o "$RUNNER_TEMP/brineglass"

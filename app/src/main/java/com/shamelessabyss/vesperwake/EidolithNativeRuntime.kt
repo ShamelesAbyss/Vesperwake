@@ -13,6 +13,7 @@ import android.view.Surface
 internal class EidolithNativeRuntime : AutoCloseable {
     @Volatile private var handle: Long = 0L
     private var closing = false // main looper only
+    private var hadSurface = false
     val isActive: Boolean get() = handle != 0L
     val isAudioActive: Boolean
         get() {
@@ -66,6 +67,7 @@ internal class EidolithNativeRuntime : AutoCloseable {
         val h = handle
         if (h == 0L || width <= 0 || height <= 0) return false
         val ok = runCatching { nativeAttachSurface(h, surface, width, height) }.getOrDefault(false)
+        if (ok) hadSurface = true
         isVulkanActive = ok
         return ok
     }
@@ -405,6 +407,9 @@ internal class EidolithNativeRuntime : AutoCloseable {
         if (closing) return
         closing = true
         isVulkanActive = false
+        // Revoke the renderer before the replacement Activity can attach.
+        // The outgoing world still owns its runtime for the ordered save.
+        if (hadSurface && handle != 0L) nativeRetireGraphics(handle)
         // Field.close has cancelled the periodic task. Drain its running tick
         // and onPause save before revoking access on the only world worker.
         // Main may still be using a borrowed handle, so destroy on the next
@@ -457,6 +462,7 @@ internal class EidolithNativeRuntime : AutoCloseable {
         @JvmStatic private external fun nativeSetLifecycleState(handle: Long, state: Int)
         @JvmStatic private external fun nativeAttachSurface(handle: Long, surface: Surface, width: Int, height: Int): Boolean
         @JvmStatic private external fun nativeResizeSurface(handle: Long, width: Int, height: Int): Boolean
+        @JvmStatic private external fun nativeRetireGraphics(handle: Long)
         @JvmStatic private external fun nativeDetachSurface(handle: Long)
         @JvmStatic private external fun nativeUploadTerrainAtlas(handle: Long, width: Int, height: Int, rgba: ByteArray): Boolean
         @JvmStatic private external fun nativeUploadSurveyorAtlas(handle: Long, width: Int, height: Int, rgba: ByteArray): Boolean
