@@ -1,6 +1,8 @@
 # Changelog
 
-## In development · [Squall 0.0.118](release/v0.0.118.md)
+## [Squall 0.0.118](release/v0.0.118.md)
+
+[Download the signed ARM64 update](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.118). Install it directly over Sorrel v0.0.117. The signed Android 14 emulator test preserved Lark’s inventory, position and discoveries and reopened Wren’s separate Permanent Death save.
 
 - Build a three-stone perch and invite the Tempest Scribe down in rain. Find the recipe in the field guide.
 - Keep the arena clear of stray equipment and supply requests between a boss call and the first warning.
