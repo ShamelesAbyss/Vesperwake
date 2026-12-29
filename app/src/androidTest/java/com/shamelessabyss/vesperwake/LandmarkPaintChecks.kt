@@ -44,10 +44,10 @@ internal object LandmarkPaintChecks {
         frame[20]=2
         check(watch.bankStage==1 && read(114)===watch && read(115)?.bankStage==2)
         frame[20]=0
-        win.lineChanged()
+        win.accepted(170)
         check(read(115)?.bankStage==0)
         frame[20]=1
-        win.lineChanged()
+        win.accepted(169)
         val before=polls
         repeat(3){check(read(115)?.bankStage==1)}
         check(polls==before+1)
@@ -63,6 +63,39 @@ internal object LandmarkPaintChecks {
         }
         frame.fill(0,18)
         check(read(120,rev=5)?.bankOffset==0)
+        frame[12]=3
+        frame[4]=3
+        frame[21]=HomesteadWindow.ROOST
+        val nest=checkNotNull(read(121,rev=6))
+        check(nest.roost==1)
+        frame[4]=2;frame[21]=0
+        win.accepted(124)
+        check(read(121,rev=6)===nest)
+        for((outgoing,incoming) in listOf(133 to 132,135 to 134,219 to 218)) {
+            win.accepted(outgoing)
+            val quietRoof=checkNotNull(read(121,rev=6))
+            check(quietRoof.roost==0 && quietRoof.boards==2)
+            frame[4]=3;frame[21]=HomesteadWindow.ROOST
+            win.accepted(incoming)
+            check(read(121,rev=6)?.roost==1)
+            frame[4]=2;frame[21]=0
+        }
+        frame[4]=3;frame[21]=HomesteadWindow.ROOST
+        val returned=checkNotNull(read(121,rev=6))
+        frame[22]=1
+        check(read(123,rev=6)===returned && read(124,rev=6)?.roost==2)
+        frame[18]=HomesteadWindow.BANK;frame[19]=4;frame[20]=2
+        val both=checkNotNull(read(125,rev=7))
+        check(both.roost==2 && both.bankStage==2 && both.bankOffset==4)
+        for((i,v) in listOf(4 to 2,21 to 0,21 to -1,22 to 2,22 to -1,23 to 1,27 to 1)) {
+            val keep=frame[i];frame[i]=v
+            check(read(125,rev=8)==null)
+            frame[i]=keep
+            check(read(125,rev=7)?.roost==2)
+        }
+        frame.fill(0,21)
+        val bare=checkNotNull(read(0,session=82,rev=9))
+        check(bare.roost==0 && bare.bankStage==2 && nest.roost==1)
     }
 
     // At contact the camera centres the site at (480,288), six pixels
@@ -126,6 +159,7 @@ internal object LandmarkPaintChecks {
     fun verify() {
         homestead()
         BankwatchChecks.verify()
+        RuskChecks.verify()
         val b = LumenQuadBatch(512)
         val spring = HorizonMark(2,0,0,2,false,false,0)
 

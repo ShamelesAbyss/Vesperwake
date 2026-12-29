@@ -1109,7 +1109,9 @@ internal class NightPack(
                 background=VesperSurface(owner,VesperSurface.Kind.PAGE)
                 full(heading(note.title).apply {
                     if(android.os.Build.VERSION.SDK_INT>=28)isAccessibilityHeading=true
-                    val badge=note.illustration?.let { ink.badge(resources,it,dp(42)) }
+                    val badge=note.portrait?.let { ink.portrait(it,road?.house) }
+                        ?.let { ink.badge(resources,it,dp(42)) }
+                        ?: note.illustration?.let { ink.badge(resources,it,dp(42)) }
                         ?: icons.badge(note.badge,dp(26))
                     setCompoundDrawablesRelative(badge,null,null,null)
                     compoundDrawablePadding=dp(8)

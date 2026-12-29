@@ -365,6 +365,25 @@ internal object TrailJournalChecks {
 
     fun verify() {
         village()
+        for(state in 0..2)for(offset in listOf(0,4))for(bite in 0..2) {
+            if(offset==0 && bite!=0)continue
+            val house=Homestead(42,6,3,3,IntArray(13){3},IntArray(13),offset,bite,state)
+            val guide=journal(fresh(),house=house)!!
+            val notes=guide.entries(Page.NOW)
+            val bird=notes.singleOrNull { it.title.startsWith("Rusk") }
+            check((bird==null)==(state==0))
+            check(notes.any { it.title.startsWith("Sedge") }==(offset!=0))
+            check(notes.count { it.portrait==TrailJournal.Portrait.SEDGE }==if(offset==0)0 else 1)
+            check(notes.count { it.portrait==TrailJournal.Portrait.RUSK }==if(state==0)0 else 1)
+            check(guide.entries(Page.GUIDE).single { it.title=="A fork in the sky" }.links==listOf(Link.Work(3),Link.Build))
+            if(bird!=null)check(when {
+                state==2 -> "diving hunters"
+                bite==2 -> "amber flag"
+                offset!=0 -> "twine"
+                else -> "forked tail"
+            } in bird.text)
+            check(journal(fresh(),house=house,river=false)!!.entries(Page.NOW).none { it.title.startsWith("Rusk") })
+        }
         for(offset in listOf(-6,0,2))for(phase in 0..2) {
             val house=Homestead(-74,13,1,3,IntArray(13){3},IntArray(13),offset,phase)
             fun post(river:Boolean)=journal(fresh(),river=river,house=house)!!.entries(Page.NOW)

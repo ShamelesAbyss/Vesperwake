@@ -24,7 +24,7 @@ data class DrawnPrisma(val tick:Long,val x:Double,val y:Double,val moss:Int,val 
     val wildlife:IntArray?=null,val geology:ByteArray?=null,val fieldLeft:Int=0,val fieldTop:Int=0,val fieldWidth:Int=0,val reflected:ByteArray?=null, val heroSlot:Int=-2,
     val chandelierStage:Int=-1,val solarStage:Int=-1,val weaponDrawn:Boolean=false,val fossilStage:Int=-1,val washStage:Int=-1,
     val velvetDrawn:Boolean=false,val choirStage:Int=-1,
-    val understoryStage:Int=-1,val understoryDir:Int=0)
+    val understoryStage:Int=-1,val understoryDir:Int=0,val roostQuads:Int=0)
 
 private data class TrailSurveyView(
     val pins:List<Trailmark>,val focused:Int?,val route:TrailRoute?,val bearing:TrailmarkBearing?=null, val arrival:Trailmark?=null,
@@ -3389,7 +3389,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 page=read(3) ?: IntArray(28)
                 quote=read(113)
                 if(ok) {
-                    if(order.verb in 169..175)homesteadWindow.lineChanged()
+                    homesteadWindow.accepted(order.verb)
                     world?.syncFromNativeSnapshot()
                     when {
                         !save() -> "Confirmed · save unverified, stay here and retry"
@@ -4719,7 +4719,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     // Only a confirmed Respawn can raise the fallen Hero.
                     // A Permanent Death successor (168) arrives independently.
                     if(verb==160 && action.roots?.dead==true)returnedHome=true
-                    if(verb in 169..175)homesteadWindow.lineChanged()
+                    homesteadWindow.accepted(verb)
                     if(verb==124 && action.roots?.page==1)
                         lastWork=WorkStroke.chop(action.session,tap.generation,buildModeRevision,g.clockTicks,g.x,action.roots.p)
                     if(action.verb==33 || action.verb==46 || action.verb==48 || action.expedition) g.syncFromNativeSnapshot()
@@ -6103,6 +6103,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         var choirStage= -1
         var understoryStage= -1
         var understoryDir=0
+        var roostQuads=0
         var shownCommit:BuildCommitNotice?=null
         var heroSlot=-2
         var heroBase=-1
@@ -6494,8 +6495,14 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                         && BuildConfig.DEBUG)choirStage=hall.stage
                 }
                 p.vault?.art?.draw(vkFgBatch,cx,cy,mx,my,u,p.clockTicks,canAnimateField && !weatherMotionReduced)
-                if(sceneMatchesRaster)Bankwatch.draw(vkFgBatch,p.road?.house,mx,my,cx,cy,u,
-                    canAnimateField && !weatherMotionReduced,playerX,playerY,p.clockTicks)
+                if(sceneMatchesRaster) {
+                    val house=p.road?.house
+                    val animate=canAnimateField && !weatherMotionReduced
+                    Bankwatch.draw(vkFgBatch,house,mx,my,cx,cy,u,animate,playerX,playerY,p.clockTicks)
+                    val beforeKite=if(BuildConfig.DEBUG) vkFgBatch.count else 0
+                    Rusk.draw(vkFgBatch,house,mx,my,cx,cy,u,animate,playerX,playerY,p.clockTicks)
+                    if(BuildConfig.DEBUG)roostQuads=vkFgBatch.count-beforeKite
+                }
                 vkFgBatch.holdForLater(LumenQuadBatch.CURSOR_RESERVE)
                 // Binding 1 keeps the same 32 × 48 character and feet anchor.
                 val kit=p.road?.scenery
@@ -7245,7 +7252,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     p.rasterEpoch,p.progress,p.guideMode==Tile.AIR,armedCamp!=null || stepLease.isEngaged(),p.road?.wild?.get(27) ?: -1,p.seed,p.road?.wild?.copyOf(),proofRock,p.left,p.top,p.area.cols,proofLight,heroSlot,chandelierStage,
                     if(p.road?.chandelier?.sun==true)chandelierStage else -1,fieldArmed,
                     if(p.road?.chandelier?.fossil==true)chandelierStage else -1,
-                    if(p.road?.chandelier?.pan==true)chandelierStage else -1,velvetDrawn,choirStage,understoryStage,understoryDir))
+                    if(p.road?.chandelier?.pan==true)chandelierStage else -1,velvetDrawn,choirStage,understoryStage,understoryDir,roostQuads))
                 p.bell?.let { trial ->
                     trial.site?.takeIf { trial.state in BELL_VISIBLE }?.let { site ->
                         val bx=mx+(site.x+.5-cx).toFloat()*u
