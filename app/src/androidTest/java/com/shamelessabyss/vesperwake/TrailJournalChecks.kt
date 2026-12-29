@@ -12,11 +12,11 @@ internal object TrailJournalChecks {
     private fun journal(p:IntArray,earth:Int=0,stone:Int=0,river:Boolean=true,upgraded:Boolean=false,
                         stores:NightStores?=null,sites:SiteSurvey?=null,session:Long=6,
                         root:IntArray=roots(),expedition:Boolean=true,marks:List<HorizonMark> = emptyList(),
-                        room:Understory?=null):TrailJournal? {
+                        room:Understory?=null,house:Homestead?=null):TrailJournal? {
         val trail=IntArray(28).apply { if(expedition)this[27]=0x54524c31; this[10]=3 }
         val flow=IntArray(28).apply { if(river)this[9]=3 }
         val stock=BackpackCatalog.fromStock(earth,0,stone,0,upgraded)
-        val road=WaterRoad(trail,session,p,RootsPanel(0,root,IntArray(0),IntArray(0),flow),sites,landmarks=marks,understory=room)
+        val road=WaterRoad(trail,session,p,RootsPanel(0,root,IntArray(0),IntArray(0),flow),sites,landmarks=marks,understory=room,house=house)
         return TrailJournal.read(road,stock,stores,HuntGuide(road,stock))
     }
 
@@ -365,6 +365,20 @@ internal object TrailJournalChecks {
 
     fun verify() {
         village()
+        for(offset in listOf(-6,0,2))for(phase in 0..2) {
+            val house=Homestead(-74,13,1,3,IntArray(13){3},IntArray(13),offset,phase)
+            fun post(river:Boolean)=journal(fresh(),river=river,house=house)!!.entries(Page.NOW)
+                .singleOrNull { it.title.startsWith("Sedge") }
+            val entry=post(true)
+            check(journal(fresh(),house=house)!!.entries(Page.GUIDE).any { it.title=="The fish-tail flag" })
+            check(journal(fresh(),house=house,river=false)!!.entries(Page.GUIDE).none { it.title=="The fish-tail flag" })
+            check(post(false)==null && (entry==null)==(offset==0))
+            if(entry!=null) {
+                check(entry.links==listOf(Link.Work(3)))
+                check((if(offset<0)"6 tiles west" else "2 tiles east") in entry.text)
+                check(listOf("moving ferry","amber flag","reel in Market")[phase] in entry.text)
+            }
+        }
         grazerTrail()
         homeward()
         firstTrophy()

@@ -2,6 +2,10 @@
 
 ## Thimblewick · the cup and spindle
 
+Tiny 54, home 42,6 and bank 46,6. From spawn, make the field axe. Fell 31 and 34, sell a log and buy two pairs of earth. Mine moss at 29,6. Build, set home, stow a board, then cast at Sedge’s post. Walk back inside without jumping. Wait for the forked amber flag, return and reel for one Lumen. The neighbouring stand at 45 cannot take the fish. Repeat after removing the board and after blocking the path. Save with a bite, then check the cabin, resident and empty line on reopening.
+
+BAN1 is an optional three-word suffix to HOM1. Old pages keep zeros. An active watch rechecks the signal every three simulation ticks, ordinary skyline reads keep their twelve-tick cadence. Each actor reserves up to 80 quads and shows the pennant with animation disabled. Kotlin only reads the watch. Rust owns the bank, deadlines, one-shot action and inventory. BankwatchJourney uses native actions through JNI. Actual Android touch evidence is still needed.
+
 Tiny 142, x42, floor 17. Both scarves should appear before and after paying for the east light. Cut 43. Only Mallow should remain. Plant earth, lift the lamp from 42 and repeat on 41. With an axe and space, the second growth banks a seed. Preserve the lamp and both beds. Reload, try the reverse order, replace harvested moss and check there is no second payment. Tiny 29 at x44, floor 14 offers another landing. Shelf geometry follows the cave survey, never a seed list.
 
 The scene can spend up to 72 extra quads per visible wall, after both fans and before the reserved controls. Check the two voices and all 24 occupied combinations in Around you. A clipped or absent wall cannot spend its draw budget. Lighting and bloom cues compare the same wall across a focus change. No new save fields.

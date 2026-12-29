@@ -3822,7 +3822,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 rt.waterRoad(sid,HorizonWindow.PAGE,0,RootsPanel.QUERY,out)==0
             }
         }.orEmpty()
-        val house=if(sites==null || roadBuffer[10] !in 1..8)null else world?.let { g ->
+        val house=if(!BuildConfig.NIGHTFALL || wild==null || roadBuffer[10] !in 1..8)null else world?.let { g ->
             homesteadWindow.sample(sid,g.clockTicks,g.terrainEpoch) { out ->
                 rt.waterRoad(sid,HomesteadWindow.PAGE,0,RootsPanel.QUERY,out)==0
             }
@@ -6485,6 +6485,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                         && BuildConfig.DEBUG)choirStage=hall.stage
                 }
                 p.vault?.art?.draw(vkFgBatch,cx,cy,mx,my,u,p.clockTicks,canAnimateField && !weatherMotionReduced)
+                if(sceneMatchesRaster)Bankwatch.draw(vkFgBatch,p.road?.house,mx,my,cx,cy,u,
+                    canAnimateField && !weatherMotionReduced,playerX,playerY,p.clockTicks)
                 vkFgBatch.holdForLater(LumenQuadBatch.CURSOR_RESERVE)
                 // Binding 1 keeps the same 32 × 48 character and feet anchor.
                 val kit=p.road?.scenery

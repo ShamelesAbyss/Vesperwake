@@ -18,6 +18,10 @@ fn bays((x, y): Pos) -> [Pos; 6] {
 }
 
 impl VesperWorld {
+    pub(crate) fn stocked_loft(&self, home: Pos) -> bool {
+        bays(home).into_iter().any(|(x, y)| self.panel(x, y))
+    }
+
     pub(crate) fn loft_frame(&self, p: &mut [i32; 28]) {
         let home = self.home();
         if home == self.original_bank() {

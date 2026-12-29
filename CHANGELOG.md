@@ -2,6 +2,7 @@
 
 ## In development · [Thimblewick 0.0.123](release/v0.0.123.md)
 
+- House a net-mender near an inland bank. Sedge minds your line while you visit the cabin and raises an amber flag at a bite.
 - Meet a potter and a weaver on living cave shelves. Around you shows their workshops, stories and cradles.
 - Tend both beds to carry a seed back to the surface. A paid lamp lift still returns the lamp.
 - Crouching on a glinting gold vine before a pack hunter aims buys 12 ticks to evade the shot.
