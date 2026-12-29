@@ -123,6 +123,27 @@ internal object ConvergenceJourney {
         read()
         check(page[9]==99 && page[24]==3)
         for(verb in listOf(81,82))check(rt.waterRoad(sid,page[10],verb,4,result)==0)
+        // Fork the same paid quarry, never a pre-awakened fixture. On
+        // each branch the first trophy must survive a real decode. Restore
+        // the quarry to exercise the original Chime route in full as well.
+        val fork=checkNotNull(rt.worldEncode())
+        for((column,boss) in listOf(85 to 7,89 to 8)) {
+            saved(fork)
+            walk(column)
+            check(page[22] and 1==0 && page[26]==85 && page[11]==boss && page[9]==99)
+            command(85)
+            step()
+            read()
+            command(90)
+            reopen()
+            check(page[22] and 1==0 && page[12]==0 && stock[3]==6)
+            defeat(boss)
+            check(page[9]==83 && page[22] and 1==1 && page[23]==1)
+            check(stock[3]==if(boss==7)4 else 5)
+            check(rt.waterRoad(sid,page[10],99,4,result)==0)
+        }
+        android.util.Log.i("WorldForge","FREEHOLD_JNI_PASS seed=541 first=7,8 masks=64,128 retreat reopen")
+        saved(fork)
         command(99)
         reopen()
         check(page[24]==3 && page[22] and 1==1 && stock[3]==3)

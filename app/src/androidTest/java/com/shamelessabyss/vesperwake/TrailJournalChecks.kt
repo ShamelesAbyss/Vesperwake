@@ -156,7 +156,51 @@ internal object TrailJournalChecks {
         println("CAIRN_JOURNAL_PASS three regions, world count, original depth, historical yield, invalid and stale reports")
     }
 
+    private fun firstTrophy() {
+        for(kind in 1..3) {
+            val p=fresh(kind).apply { this[11]=1; this[8]=80 }
+            val missing=checkNotNull(journal(p)).entries(Page.NOW)
+            check(missing.first().title.startsWith("Optional Chime"))
+            check(missing.none { "ready here" in it.text })
+            val crown=missing.single { it.title=="Wick Crown" }
+            check(crown.text=="1 stone · carrying 0 · short 1")
+            check(crown.links==listOf(Link.Recipe(Plan.PRESS_STONE)))
+            val paths=missing.single { Link.Build in it.links }
+            check(paths.links.containsAll(listOf(Link.Work(1),Link.Work(3),Link.Map)))
+            // Stock alone cannot manufacture a Call, even on a matching site.
+            check(journal(p,stone=1)!!.entries(Page.NOW).none { "ready here" in it.text })
+            p[26]=85
+            val snapshot=p.copyOf()
+            val call=journal(p,stone=1)!!.entries(Page.NOW)
+            check("ready here" in call.first().text && "deeper cuts" in call.first().text)
+            check(Link.Hunt(1) in call.first().links && Link.Work(0) in call.first().links)
+            val bill=call.single { it.title=="Wick Crown" }
+            check(bill.text=="1 stone · carrying 1" && bill.links.isEmpty())
+            check(p.contentEquals(snapshot))
+            p[11]=7
+            if(kind!=2) {
+                val choir=journal(p,stone=2)!!.entries(Page.NOW)
+                check(choir.first().title=="Hollow Choir")
+                check(choir.single { it.title=="Broken Name" }.text=="2 stone · carrying 2")
+            } else check(journal(p,stone=2)!!.entries(Page.NOW).none { "ready here" in it.text })
+            for(locked in 9..10) {
+                p[11]=locked
+                val late=journal(p,stone=3)!!.entries(Page.NOW)
+                check(late.first().title=="Optional Chime" && late.none { "ready here" in it.text })
+            }
+            val won=fresh(kind).apply { this[12]=1; this[23]=1; this[22]=1 }
+            val book=checkNotNull(journal(won))
+            check(!book.introduction && book.entries(Page.NOW).none { "Optional Chime" in it.title })
+            check(book.entries(Page.GUIDE).any { Link.Build in it.links })
+        }
+        val old=fresh(0).apply { this[9]=81; this[26]=82 }
+        val classic=journal(old,stone=3,river=false)!!.entries(Page.NOW)
+        check("permanent" in classic.first().text && classic.none { "Optional Chime" in it.title })
+        check(classic.single { Link.Build in it.links }.links.none { it==Link.Work(3) })
+    }
+
     fun verify() {
+        firstTrophy()
         claimedVaults()
         horizonReports()
         val pile=IntArray(28).apply {

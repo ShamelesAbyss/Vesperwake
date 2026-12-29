@@ -21,6 +21,20 @@ internal object FieldRibbonChecks {
         check(FieldChoice.nearby(p)==FieldChoice.FISH)
         check(FieldRibbon.forPage(page(3))!!.items.map{it.side}==listOf(10,8))
         p.fill(0,3,7)
+        val offer=IntArray(28).apply {
+            this[0]=0x574c4431;this[8]=80;this[9]=99;this[11]=7;this[24]=3;this[26]=85
+        }
+        val free=WaterRoad(a,999,offer,page(0))
+        val inspect=FieldChoice.best(free,Tile.AIR,false,false,0)
+        check(free.firstHunt && inspect==FieldChoice.HUNT_SITE)
+        check(FieldChoice.label(free,inspect)=="Hunt site" && free.command(5)=="Call Hollow Choir")
+        check(free.permits(5) && free.permits(4) && free.command(4)=="Awaken Chime")
+        check("Pay on claim" in free.status().orEmpty())
+        check(FieldChoice.best(free,Tile.AIR,false,false,FieldChoice.FISH)==FieldChoice.FISH)
+        check(FieldChoice.best(free,Tile.EARTH,false,true,0,validBuild=true)==FieldChoice.BUILD)
+        val quiet=WaterRoad(a,999,offer.copyOf().apply { this[8]=0;this[11]=0;this[26]=94 },page(0))
+        check(!quiet.firstHunt && FieldChoice.best(quiet,Tile.AIR,false,false,0)==FieldChoice.ROSE)
+        check(quiet.command(5)=="Set lamp" && quiet.permits(5))
         p[27]=256
         val bank=FieldChoice.nearby(p)
         check(bank==FieldChoice.FISH)

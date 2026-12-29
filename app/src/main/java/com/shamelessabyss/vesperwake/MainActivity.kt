@@ -3033,7 +3033,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         if(shown!=null && promptGeneration==controlsGeneration && shown.session==nativeWorldSessionId){
             val choice=promptChoice
             when(choice){
-                FieldChoice.ROSE->openActions?.invoke(0)
+                FieldChoice.ROSE,FieldChoice.HUNT_SITE->openActions?.invoke(0)
                 FieldChoice.BUILD,FieldChoice.TRADE->openActions?.invoke(choice)
                 FieldChoice.FISH->navigatePackTab(shown.session,3)
                 FieldChoice.GROVE->navigatePackTab(shown.session,1)
@@ -3058,8 +3058,10 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             val id=when {
                 s.duel && s.slot(3) in 89..91 -> 3
                 s.duel -> -1
+                s.firstHunt -> { openActions?.invoke(0);return }
                 s.slot(3)!=0 -> 3
                 s.actionable -> 1
+                s.slot(4) in 81..82 || s.slot(4)==99 -> { openActions?.invoke(0);return }
                 s.slot(4)!=0 -> 4
                 target.compact -> 17
                 else -> -1

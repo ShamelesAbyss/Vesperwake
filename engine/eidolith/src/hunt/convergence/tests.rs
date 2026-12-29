@@ -594,3 +594,59 @@ fn paired_gardens_need_local_victory_and_open_light_on_both_sides() {
         assert_eq!(end.wild.action.ward, 600);
     }
 }
+
+#[test]
+fn freehold_two_first_relics_from_one_uncommitted_world() {
+    let mut original = world(541, Size::Tiny, Blight::Convergence);
+    quarry(&mut original);
+    reopen(&mut original);
+    let prior = original.encode_save();
+    let mut histories = Vec::new();
+    for (x, id, stone) in [(85, 7, 2), (89, 8, 1)] {
+        let mut w = original.clone();
+        walk(&mut w, x);
+        let offered = w.wild_frame();
+        assert_eq!((offered[11], offered[22], offered[26]), (id, 0, 85));
+        assert_eq!(offered[9], 99);
+        let stock = w.inventory;
+        command(&mut w, 85);
+        wait(&mut w, 1);
+        command(&mut w, 90);
+        assert_eq!(w.inventory, stock);
+        assert_eq!(w.wild.tools, 0);
+        assert_eq!(w.wild.history.as_ref().unwrap().count(), 0);
+        reopen(&mut w);
+        assert_eq!(w.wild_frame()[9], 99);
+        duel(&mut w, id);
+        assert_eq!(w.inventory[3], stock[3] - stone);
+        reopen(&mut w);
+        let now = w.wild_frame();
+        assert_eq!(
+            (now[9], now[12], now[22] & 3, now[23]),
+            (83, 1 << (id - 1), 1, 1)
+        );
+        assert!(!w.wild_use(w.world_session_id, now[10] as u32, 99));
+        histories.push(w.encode_save());
+    }
+    assert_ne!(histories[0], histories[1]);
+    assert_eq!(original.encode_save(), prior);
+}
+
+#[test]
+fn freehold_light_without_a_pact_or_a_relic() {
+    let mut w = world(541, Size::Tiny, Blight::Convergence);
+    quarry(&mut w);
+    let offered = w.wild_frame();
+    assert_eq!(offered[26], 94, "{offered:?}");
+    let (x, y) = w.foot();
+    let stock = w.inventory;
+    command(&mut w, 94);
+    assert_eq!(w.inventory[2], stock[2] - 1);
+    assert_eq!(w.inventory[3], stock[3] - 1);
+    assert!(!w.wild_use(w.world_session_id, offered[10] as u32, 94));
+    reopen(&mut w);
+    assert_eq!(w.tile(x + 1, y - 1), crate::vesper_world::TILE_LUMEN);
+    assert_eq!(w.wild.tools, 0);
+    assert_eq!(w.wild.history.as_ref().unwrap().count(), 0);
+    assert_eq!(w.wild_frame()[9], 99);
+}

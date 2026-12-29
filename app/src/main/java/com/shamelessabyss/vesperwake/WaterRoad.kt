@@ -148,6 +148,13 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
         }
         return verb
     }
+    // Only a prepared, birthbound encounter can offer this path. Rust
+    // revalidates the local arena and stock when the player chooses Call.
+    val firstHunt get() = wild?.let { p ->
+        p[0]==0x574c4431 && p[14]==0 && p[24] in 1..3 && p[22] and 1==0 &&
+            p[11] in 1..8 && p[26]==85
+    } == true
+
     // UI navigation only. Never submit this value as a world verb.
     val quietTrail get()=expedition && a[2]==0 && !actionable && !duel &&
         roots?.page==0 && !roots.dead && wild?.get(11)==0 && wild[19] ushr 16 != 0x4257
@@ -273,7 +280,7 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
             else->"Recovering"
         }
         4->if(p[8]==89)"Quiet   /   Claim relic" else "Return to core"
-        5->"Fallen   /   Chime kept"
+        5->"Fallen   /   Pack safe"
         else->when {
             SeamGarden.restored(p)->if(SeamGarden.contested(p))"Twinroot Dawnwell" else "Dawnwell"
             SeamGarden.contested(p)->if(SeamGarden.echo(p))"Contested Nullbloom" else "Contested Rot"
@@ -387,7 +394,9 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
         duel->boss()+" "+p[12]+(if(p[13]==3 && p[12]>0)"  /  Rage" else "  /  Life "+p[16])
         p[25]>60 && p[23]==6->"Sundering   /   Ascension"
         p[20]<0->"Sand shifting / wait"
-        slot(4)==99->SeamGarden.name(p[24])+"   /   Chime ready"
+        firstHunt->boss()+"   /   "+offering(p[11])
+        p[26]==94 && p[22] and 1==0->"Lamp   /   Earth + stone"
+        p[26]==84 && p[22] and 1==0->"Hollow slate   /   Cut alcove"
         SeamGarden.restored(p)->if(SeamGarden.echo(p))"Dawnwell   /   Silver echo" else "Dawnwell   /   Golden wax"
         SeamGarden.sheltered(p)->if(SeamGarden.echo(p))"Quiet Choir   /   Resonator" else "Golden sanctuary   /   Living wax"
         skyNotice && p[11]==0->windGuide()
@@ -398,7 +407,11 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
         p[26] in 100..119->"Cut the sprig / +1 life"
         p[16] in 100..119->herb(p[16])+" / +1 life"
         p[9]==81->"3 stone / choose blight"
-        p[24] in 1..3 && p[22] and 1==0->SeamGarden.name(p[24])+"   /   Dig for 3 stone"
+        p[24] in 1..3 && p[22] and 1==0->when {
+            p[1] in 4..43->fauna[p[1]-4].name+"   /   "+region
+            p[21]>4->"Depth "+p[21]+"   /   "+region
+            else->SeamGarden.name(p[24])+"   /   "+region
+        }
         p[26]==84->"Echo slate / widen sides"
         p[26]==93->"12 stone / 1 Lumen"
         p[25]>0->if(p[20]>0)"Hollow / "+p[20]+" away" else "Solid / muted"
@@ -440,16 +453,19 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
             p[14]!=0->if(p[7]!=0)"Avoid both marks   /   The gap is safe" else "Hold your stance"
             p[25]>60 && p[23]==6->"Six seals   /   Ascended to Hard   /   Act to skip"
             p[20]<0->"Loose footing   /   Move to stone or wait"
-            slot(4)==99->"Awaken Chime   /   3 stone opens hunts and lift"
+            firstHunt->"Pay on claim   /   "+offering(p[11])+"   /   Relic grants lift"
+            p[26]==94 && p[22] and 1==0->"Lamp   /   One earth and one stone"
+            p[26]==84 && p[22] and 1==0->"Hollow slate   /   Widen the chamber"
+            slot(4)==99->"Optional lift   /   Chime for 3 stone or claim a relic"
             SeamGarden.sheltered(p) && p[22] and 1==0 && p[26] !in 97..98 && p[19] and 16384==0->
-                "Gather 3 stone   /   Awaken the Chime before brewing"
+                "Claim a relic or make a Chime before brewing"
             SeamGarden.sheltered(p)->SeamGarden.hint(p)
             skyNotice && (p[11]==0 || a[9]<0)->windGuide()
             p[16]==97 && p[11]==0->"Echo   /   Higher lift and one extra boss life"
             p[16]==98 && p[11]==0->"Wax   /   One extra boss life"
             p[9]==81->"Echo Chime   /   3 stone   /   permanent choice"
             p[24] in 1..3 && p[22] and 1==0 && p[11]==0 && p[26]!=90->
-                "Gather 3 stone   /   Trail opens the Chime"
+                "Lift   /   First relic or a Chime for 3 stone"
             SeamGarden.contested(p) && p[11] in 7..8 && p[12] and (1 shl (p[11]-1))==0 && p[26]!=85->
                 (if(SeamGarden.echo(p))"Dry   /   Choir" else "Wet   /   Saint")+"   /   "+offering(p[11])
             oracleGate(p)->oracleHint(p)

@@ -1,5 +1,11 @@
 # Magnum Opus · field journal
 
+## [Freehold · 113](../release/v0.0.113.md) · two histories
+
+Start at a Tiny Convergence quarry on seed 541. Without a Chime, walk to column 85 or 89. Calling reserves the fight. Withdrawing keeps the materials. Claiming the relic consumes the offering and persists mask 64 or 128 respectively, with the existing lift and deep-cut bit. Opening the context action only inspects the offer. Old undecided worlds retain the explicit choice. The original paid route and six-seal threshold remain.
+
+The engine and Kotlin desktop JNI replay pass both branches from one save and the original paid route. The earlier Compass library fails the new call, as expected. Host checks cover 44 offering states and 160 opening inventories. Check the public Android journey separately. Continue with noncombat choices, settlement consequences and habitat recovery.
+
 ## [Compass · 112](../release/v0.0.112.md) · waterline
 
 After the Wingover hardware report, the second pass found a frozen mounted frame and a wet-state filter in ordinary play. The player and stag now use the same four reduced-motion footfalls. The wet layer reads the existing Rust projection in either mode. Water effects and cosmetic horse movement still honor reduced motion. The belt distinguishes the pick from its neighboring cycle button, visible together in the Wingover and Waymark emulator captures.

@@ -1,5 +1,11 @@
 # Changelog
 
+## In development · [Freehold 0.0.113](release/v0.0.113.md)
+
+- Bring a local offering straight to a hunt site in a world with a native blight. Claiming your first relic earns lift and deeper cuts. The Chime is an optional shortcut.
+- Set a lamp or widen a hollow before your first hunt. The Journal opens paths to building, growing, fishing and exploration.
+- Release the Bell Below field lock when the trial ends so trading and dodging work immediately.
+
 ## In development · [Compass 0.0.112](release/v0.0.112.md)
 
 - Keep riding, wading, sprint and aerial action cues when system animations are disabled. Show effective weather motion in diagnostics.
