@@ -12,7 +12,7 @@ import kotlin.math.abs
 /** Production JNI, default equipment, no grants or teleportation. The four
  * temporary directories never share files or preferences with a player's slots. */
 internal object ConvergenceJourney {
-    fun verify(runner:Instrumentation, rt:EidolithNativeRuntime) {
+    fun verify(runner:Instrumentation, rt:EidolithNativeRuntime, arrived:((ByteArray)->Unit)?=null):String {
         val id=UUID(0x1a1a1a1a1a1a1a1aL,0x1a1a1a1a1a1a1a1aL)
         val settings=IntArray(24)
         val seed=541L
@@ -127,10 +127,14 @@ internal object ConvergenceJourney {
         // each branch the first trophy must survive a real decode. Restore
         // the quarry to exercise the original Chime route in full as well.
         val fork=checkNotNull(rt.worldEncode())
+        val claims=mutableListOf<Int>()
         for((column,boss) in listOf(85 to 7,89 to 8)) {
             saved(fork)
             walk(column)
             check(page[22] and 1==0 && page[26]==85 && page[11]==boss && page[9]==99)
+            // Before any summons. Keep the earned position, inventory and
+            // original RNG so the River guest can play this branch by hand.
+            if(boss==7)arrived?.invoke(checkNotNull(rt.worldEncode()))
             command(85)
             step()
             read()
@@ -140,9 +144,12 @@ internal object ConvergenceJourney {
             defeat(boss)
             check(page[9]==83 && page[22] and 1==1 && page[23]==1)
             check(stock[3]==if(boss==7)4 else 5)
+            claims.add(page[12])
             check(rt.waterRoad(sid,page[10],99,4,result)==0)
         }
-        android.util.Log.i("WorldForge","FREEHOLD_JNI_PASS seed=541 first=7,8 masks=64,128 retreat reopen")
+        check(claims==listOf(64,128))
+        val report="FREEHOLD_JNI_PASS seed=$seed first=7,8 masks=${claims.joinToString(",")} retreat reopen"
+        android.util.Log.i("WorldForge",report)
         saved(fork)
         command(99)
         reopen()
@@ -155,5 +162,6 @@ internal object ConvergenceJourney {
         defeat(8)
         check(page[12]==192 && page[23]==2 && stock.slice(1..4)==listOf(6,0,0,2))
         android.util.Log.i("WorldForge","CONVERGENCE_JNI_PASS seed=541 masks=64,192 paid=3")
+        return report
     }
 }

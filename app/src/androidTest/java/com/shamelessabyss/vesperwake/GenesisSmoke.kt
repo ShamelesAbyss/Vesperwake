@@ -19,6 +19,9 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
 import com.shamelessabyss.vesperwake.core.Sandbox
+import com.shamelessabyss.vesperwake.core.SlotDirectory
+import com.shamelessabyss.vesperwake.core.WorldCreationStatus
+import com.shamelessabyss.vesperwake.core.WorldSlot
 import java.io.File
 import java.util.ArrayDeque
 import java.util.concurrent.atomic.AtomicBoolean
@@ -1242,6 +1245,79 @@ class GenesisSmoke : Instrumentation() {
         capture("create-settings.png")
         dialogAction("Cancel")
         waitForVulkanInputWitness()
+    }
+
+    /** Only after the Classic hand, map, pack and settings checks. The
+     * unopened branch is earned by ConvergenceJourney. From here every
+     * command, including opening that expedition, is a screen touch. */
+    private fun freeholdTouch(earned:ByteArray):String {
+        check(BuildConfig.DEBUG && BuildConfig.NIGHTFALL && BuildConfig.RIVER_REPORT &&
+            targetContext.packageName=="com.shamelessabyss.vesperwake.qa.river")
+        val slot=WorldSlot.ONE
+        val classic=checkNotNull(resumed)
+        touch("Pause")
+        target("Resume expedition")
+        WorldLane.worker.submit {
+            val dir=SlotDirectory(targetContext.filesDir.toPath())
+            val current=expeditionPreferences(targetContext).getString("active",null)
+            check((current==null || current==WorldSlot.LEGACY.name) && dir.files(slot).vacant)
+            check(dir.createContinentalWithReceipt(slot,earned,5).status==WorldCreationStatus.CREATED)
+            check(earned.contentEquals(dir.files(slot).primary.bytes))
+        }.get(10,java.util.concurrent.TimeUnit.SECONDS)
+        fun tapRow(label:String,world:Boolean=false) {
+            val node=target(label)
+            val text=node.text.toString()
+            check(node.isVisibleToUser && node.isEnabled)
+            if(world)check(text.startsWith(slot.displayName+" ·") && "Nightfall" in text && "seed 541" in text)
+            else check(text==label && node.isClickable) { "No live $label button: $text" }
+            val rect=Rect()
+            node.getBoundsInScreen(rect)
+            check(!rect.isEmpty)
+            pointTap(PointF(rect.exactCenterX(),rect.exactCenterY()))
+        }
+        tapRow("Worlds")
+        target("seed 541")
+        SystemClock.sleep(250) // Resolve the row again after the picker sizes its footer.
+        tapRow("seed 541",world=true)
+        switchObserved(classic,slot.name)
+        waitForVulkanInputWitness()
+        waitForStableDock()
+        val field=descriptiveView("Vesperwake world")
+        val pose=java.util.concurrent.atomic.AtomicReference<DrawnPrisma>()
+        fun awaitSite(duel:Boolean):DrawnPrisma {
+            repeat(400) {
+                val f=pose.get()
+                val w=f?.wildlife
+                if(f!=null && w!=null && w[0]==0x574c4431 && w[11]==7 && w[24]==3 &&
+                    (if(duel) w[14] in 1..3 && w[26]==90
+                    else w[14]==0 && w[26]==85 && w[9]==99 && w[22] and 1==0 && w[12]==0)) {
+                    check(f.nativeSeed==541L && f.profile==0 && f.x in 85.0..<86.0)
+                    check(f.moss==3 && f.earth==1 && f.stone==6 && f.lumen==0)
+                    return f
+                }
+                SystemClock.sleep(15)
+            }
+            error("Missing rendered Freehold duel=$duel, WLD1=${pose.get()?.wildlife?.contentToString()}")
+        }
+        runOnMainSync { field.setTag(R.id.vesper_prisma_proof,pose) }
+        try {
+            val start=awaitSite(false)
+            touch("Interact · Hunt site")
+            target("Quick actions")
+            check(target("Awaken Chime").isClickable)
+            target("Call Hollow Choir")
+            uiAutomation.waitForIdle(150,2000)
+            capture("create-freehold-actions.png")
+            tapRow("Call Hollow Choir")
+            val called=awaitSite(true)
+            check(called.tick>start.tick)
+            tapRow("Withdraw")
+            val back=awaitSite(false)
+            check(back.tick>called.tick)
+            return "FREEHOLD_TOUCH_PASS seed=${back.nativeSeed} x=${back.x.toInt()} boss=7 stone=${back.stone} drawer=1 call=1 withdraw=1 chime=0"
+        } finally {
+            runOnMainSync { field.setTag(R.id.vesper_prisma_proof,null) }
+        }
     }
 
     private fun openFixturePlanner(number:Int) {
@@ -4459,7 +4535,8 @@ class GenesisSmoke : Instrumentation() {
                 runOnMainSync { HotbarViewChecks.verify(targetContext) }
                 ArchitectJourney.verify(this)
                 runOnMainSync { BuildCanvasChecks.verify(targetContext) }
-                val houseReport=ForgeJourney.verify(this)
+                var arrived:ByteArray?=null
+                val houseReport=ForgeJourney.verify(this) { check(arrived==null);arrived=it }
                 OwlJourney.verify(this)
                 IrrigationJourney.verify(this)
                 SeedkinJourney.verify(this)
@@ -4469,7 +4546,8 @@ class GenesisSmoke : Instrumentation() {
                 verifyKilnJourney()
                 verifyDrystoneJourney()
                 nightThumbs()
-                result.putString("stream","\n$houseReport\n$siteReport\nRAINWARD_FLIGHT_JNI_PASS seeds=50,-58\nROOT_BANK_JNI_PASS seed=541\nKINROOT_JNI_PASS seed=50 guide=170,7 cycle=2280,1520 cold=1\nAION_GROVE_JNI_PASS seed=541 boards=11\nCONVERGENCE_JNI_PASS seed=541 masks=64,192 paid=3\nNIGHT_THUMBS_PASS\n")
+                val touchReport=freeholdTouch(checkNotNull(arrived))
+                result.putString("stream","\n$houseReport\n$siteReport\n$touchReport\nRAINWARD_FLIGHT_JNI_PASS seeds=50,-58\nROOT_BANK_JNI_PASS seed=541\nKINROOT_JNI_PASS seed=50 guide=170,7 cycle=2280,1520 cold=1\nAION_GROVE_JNI_PASS seed=541 boards=11\nCONVERGENCE_JNI_PASS seed=541 masks=64,192 paid=3\nNIGHT_THUMBS_PASS\n")
                 finish(Activity.RESULT_OK,result); return
             }
             if(scenario=="riverLodge") {
