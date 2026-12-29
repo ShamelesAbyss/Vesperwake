@@ -122,6 +122,7 @@ if [[ $mode == bloom || $mode == rot ]]; then
   step ascend "nightAscend-$mode" NIGHT_ROUTE_PASS
   step reopen "nightReopen-$mode" NIGHT_ROUTE_PASS
   if [[ $mode == bloom ]]; then
+    grep -Fq 'HUSHBELL_JNI_PASS seed=1963716225 staff=28 entry=41 release=58 mask=1,2,3 focus=118,58 fan=3 rec=14 hp=100,99 reopen=1' ascend.log
     [[ $(grep -Fc 'FIELDNOTES_PASS worn=15 lesson=Snare steps=1,2,3 captions=3 closed=1 paused=1 gear=unchanged stock=unchanged' reopen.log) == 1 ]]
     [[ $(grep -Fc 'INK_FIELDNOTES_PASS worn=15 pattern=16 lessons=Heelstrike,Bellvault,Heelstrike steps=1,2,3 reset=1 snare=restored paused=1 gear=unchanged stock=unchanged' reopen.log) == 1 ]]
     grep -Eq 'BRIDLE_DRAW_PASS tick=[0-9]+ slot=(278|279|280|281) dismount=1 stock=unchanged' reopen.log

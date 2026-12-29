@@ -1491,7 +1491,7 @@ internal object TrailPoseChecks {
                     n%TechniqueInk.STRIP/TechniqueInk.W==i && strip[n]!=0
                 })
             }
-            check(strips.size==19)
+            check(strips.size==20)
         }
         if(checkLegacy) {
             val before=rgba.copyOf()

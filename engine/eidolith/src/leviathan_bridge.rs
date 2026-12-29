@@ -10,6 +10,7 @@ mod silkcut;
 mod courser;
 mod bellvault;
 mod crosscut;
+mod hushbell;
 mod slipwake;
 mod snare;
 mod stormglass;
@@ -1023,7 +1024,10 @@ impl VesperWorld {
             // Capture the accepted swing direction. Moving the cursor later
             // cannot redirect an old swipe, and a skill cannot renew it.
             s.blade = None;
-            s.ground_strike = if let Some(bow) = skirl {
+            s.ground_strike = if !cast && kind == 6 && kit.channeling() {
+                // Only an accepted, fully paid primary can ring the bell.
+                s.hushbell(&WorldTerrainQuery(self), dx, dy)
+            } else if let Some(bow) = skirl {
                 patrol::GroundStrike::Skirl { side: dx.signum() as i8, bow }
             } else {
                 patrol::GroundStrike::None

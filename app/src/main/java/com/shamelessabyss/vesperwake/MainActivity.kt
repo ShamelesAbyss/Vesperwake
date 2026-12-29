@@ -5588,6 +5588,21 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 (!it.heelstrike || road?.scenery?.castX==700+(leviathan?.recovery ?: 0)) },
             lastChannel?.takeIf { it.current(nativeWorldSessionId,g.clockTicks,g.terrainEpoch,leviathan,
                 road?.scenery) },wick,lastHarvest)
+        // Ring once when the staff really broke an incoming shot, even if
+        // the first presented frame is a few beats into recovery.
+        val strike=latest?.spindle
+        if(strike!=null && strike!==previous?.spindle && road?.session==nativeWorldSessionId) {
+            val mask=Hushbell.mask(road.scenery,leviathan?.recovery ?: 0)
+            if(mask!=0) {
+                val sid=road.session
+                val offset=when(mask){1->-1.5f;2->1.5f;else->0f}
+                post { if(active && gameplayAllowed && sid==nativeWorldSessionId && hasWindowFocus() &&
+                    viewportPlaying && latest?.spindle===strike) {
+                    if(isNativeAudioActive()) onNativeSound(EidolithNativeRuntime.SOUND_BELL,4,.36f,offset,-.4f)
+                    else spatialChime(GlassCue.ECHO,offset.toDouble(),-.4)
+                } }
+            }
+        }
         cursor.patrol?.let { prior -> cursor.follow(prior,latest?.trackPatrol(prior)) }
         // Publish the requested pose before doing any speculative work.
         // On a spare simulation pulse, warm a bounded part of the leading
@@ -6637,7 +6652,10 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     Shorthaft.sparks(vkFgBatch,pose,sx,sy,u,faceLeft)
                 if((pose.wading || pose.slip) && !weatherMotionReduced)
                     kit?.ford?.wake(vkFgBatch,pose,sx,sy,mx,my,cx,cy,u,faceLeft,p.clockTicks)
-                if(pose.spell && !weatherMotionReduced) {
+                val rang=sceneMatchesRaster && p.road?.expedition==true && !p.road.duel &&
+                    p.grounded && !p.exhausted && (p.leviathan?.evadeDirection ?: 0)==0 &&
+                    Hushbell.draw(vkFgBatch,kit,p.leviathan?.recovery ?: 0,sx,sy,u,weatherMotionReduced)
+                if(pose.spell && !weatherMotionReduced && !rang) {
                     if(p.spindle?.needle==true && p.road?.duel==false)
                         NeedleArt.draw(vkFgBatch,pose,sx,sy,u,faceLeft)
                     else SpellSpindle.thread(vkFgBatch,pose,kit?.castWord ?: 0,sx,sy,u,faceLeft)

@@ -1,5 +1,11 @@
 # Magnum Opus · field journal
 
+## 28 December · The quiet between two shots
+
+[Hushbell](../release/v0.0.105.md) · 0.0.105 in development. The Bell Staff can trade a horizontal volley for one upward cast that breaks approaching shots. The glass only opens on a flank where the spell caught a live bolt.
+
+The paid cabin route passed twelve cases with four different starting delays on desktop JNI. The first close tick broke both bolts. A sidestep left the farther shot dangerous. The prior DLL failed that comparison. The [study](horizon/hushbell.png) shows both flanks, decay and reduced motion. Android execution pending.
+
 ## 28 December · A foot over the edge
 
 [Downstep](../release/v0.0.104.md) · 0.0.104 in development. The Hero used to tuck both heels like a jump at the start of an ordinary descent. Two hand-drawn steps now fill the first six ticks only when a planted boot leaves a ledge. The next jump, shot, guard or reversal stays immediate.

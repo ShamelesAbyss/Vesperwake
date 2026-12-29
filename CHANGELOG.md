@@ -1,5 +1,9 @@
 # Changelog
 
+## In development · [Hushbell 0.0.105](release/v0.0.105.md)
+
+- Point the Bell Staff straight up to catch incoming patrol shots. The Kit teaches timing, and glass bells mark each successful interception.
+
 ## In development · [Downstep 0.0.104](release/v0.0.104.md)
 
 - Step off a ledge with a reaching boot, a folding rear leg and a lifted coat. Fitted gear follows the new poses.

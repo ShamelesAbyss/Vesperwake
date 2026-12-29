@@ -168,7 +168,8 @@ internal object SpindleJourney {
             }
             return "SPINDLE_JNI_PASS seed=1963716225 seal=2 staff=28 cost=1,1,1 " +
                 "focus=120,60,74,14 recovery=14,0 fan=3 reopen=1 poses=${slots.size} " +
-                "NEEDLE_JNI_PASS guard=3 riposte=76,0 focus=120,60 slot=122 hit=11 miss=76"
+                "NEEDLE_JNI_PASS guard=3 riposte=76,0 focus=120,60 slot=122 hit=11 miss=76 " +
+                HushbellJourney.verify(rt, home)
         } finally {
             test.runOnMainSync { rt.close() }
         }

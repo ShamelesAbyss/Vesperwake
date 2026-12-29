@@ -25,7 +25,7 @@ internal object FieldnotesChecks {
         check(kitListings(kit,"sNaRe",4).single().id==15)
         check(kitListings(kit,"Snare",5).isEmpty())
         check(kitListings(kit,"Heelstrike Snare",0).isEmpty())
-        val second=mapOf(1 to "Shorthaft",2 to "Sunshot",13 to "Crowncut",14 to "Reprise",15 to "Wingover",16 to "Bellvault")
+        val second=mapOf(1 to "Shorthaft",2 to "Sunshot",13 to "Crowncut",14 to "Reprise",15 to "Wingover",16 to "Bellvault",28 to "Hushbell")
         val names=mutableSetOf<String>()
         for(id in -1..29) {
             val lessons=Fieldnotes.lessons(id)
@@ -41,7 +41,8 @@ internal object FieldnotesChecks {
                 check(extra.steps.all { captions.add(it) })
             }
         }
-        check(names.size==19 && captions.size==57)
+        check(names.size==20 && captions.size==60)
+        check(kitListings(kit,"Hushbell",0).single().id==28)
         check(kitListings(kit,"Yew Skirl",0).single().id==2)
         check(kitListings(kit,"Wire Crowncut",0).single().id==13)
         check(kitListings(kit,"Maul Bellvault",0).single().id==16)

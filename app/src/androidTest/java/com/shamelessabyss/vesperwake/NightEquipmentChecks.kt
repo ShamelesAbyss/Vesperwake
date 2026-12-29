@@ -425,6 +425,7 @@ internal object NightEquipmentChecks {
         GuardChecks.verify()
         SpindleChecks.verify()
         NeedleChecks.verify()
+        HushbellChecks.verify()
         FordChecks.verify()
         ShorthaftChecks.verify()
         SporelightChecks.verify()

@@ -21,6 +21,7 @@ pub(super) enum GroundStrike {
     Shorthaft(i8),
     Slipwake(i8),
     Skirl { side: i8, bow: u8 },
+    Hushbell(u8),
     Heelstrike,
     Snare(super::snare::Catch),
     Courser { side: i8, broken: bool },
@@ -269,6 +270,11 @@ impl VesperWorld {
                 if (1..=11).contains(&left) && self.roots.kit.carries_bow(bow) =>
             {
                 i32::from(side) * (1600 + left as i32)
+            }
+            (GroundStrike::Hushbell(mask), _)
+                if (1..=14).contains(&left) && self.roots.kit.channeling() =>
+            {
+                1700 + i32::from(mask) * 20 + left as i32
             }
             (GroundStrike::Heelstrike, WeaponClass::Hammer) if (1..=20).contains(&left) => {
                 700 + left as i32

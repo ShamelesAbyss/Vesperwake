@@ -89,7 +89,11 @@ internal object Fieldnotes {
         16 to page("Bellvault",
             WINDRUN_3, "Run at full stride on dry, level ground.",
             BELLVAULT_0, "Finish one aiming hunter just over two tiles ahead.",
-            BELLVAULT_2, "Jump while the paired arrows rise. Steer in flight.")
+            BELLVAULT_2, "Jump while the paired arrows rise. Steer in flight."),
+        28 to page("Hushbell",
+            CHANNEL_1, "Stand on dry ground with 60 focus. Lower Guard.",
+            CHANNEL_3, "Let the hunters’ bolts come within three tiles.",
+            CHANNEL_5, "Aim straight up. Attack to break shots on both sides.")
     )
     private val skirl=page("Skirl",
         SLIP_1, "Load a Yew or Marrow bow on dry ground.",
