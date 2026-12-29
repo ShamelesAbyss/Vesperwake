@@ -39,6 +39,7 @@ internal object PivotJourney {
                 check(flags>=0 && m[0]==before+1 && m[2]==flags.toLong())
                 val grounded=flags and 1!=0
                 val dx=p[0]-x
+                pivot.face(dx)
                 val frame=pivot.observe(m[0],p[0],p[1],grounded,true)
                 check(frame==expected) { "Pivot tick ${m[0]} dx=$dx grounded=$grounded frame=$frame expected=$expected" }
                 if(frame>=0) {
@@ -95,8 +96,42 @@ internal object PivotJourney {
             val after=IntArray(6)
             check(rt.worldReadSnapshot(p,after,m)==0 && m[0]==at && p.contentEquals(still) && stock.contentEquals(after))
             repeat(8) { check(tick()==0.0 && m[2] and 1L!=0L) }
+            // Drive a full throw each way on the same reopened shelf.
+            // Observe the fitted pose, not just the eight-tick event token.
+            val field=RootsPanel(0,IntArray(28).apply { this[7]=70 },IntArray(0),IntArray(0))
+            fun roll(side:Int,turn:Boolean) {
+                drag(100*side)
+                val start=p[0]
+                var planted=0.0
+                for(i in 0..9) {
+                    val dx=tick(if(i>=8) -1 else (if(turn)0 else 8)+i/2)
+                    check(abs(dx-side*.11)<1e-8 && pivot.facingLeft==(side<0))
+                    for(alpha in listOf(.0,.5,1.0)) {
+                        val base=PivotStep.roll(TrailPose.RUN_2,pivot.frame,dx,field,true,
+                            pivot.travel,pivot.turn,alpha)
+                        val pose=Windrunner.layer(base,field,pivot.sprinting)
+                        val phase=i-(if(turn)3 else 2)
+                        if(i<4)check(pose.pivotStep==(if(turn)0 else 8)+i)
+                        else if(i<8)check(pose.slot==TrailPose.RUN_0.slot+phase)
+                        else check(pose.windStep==phase)
+                        if(i<3 && alpha==.5) {
+                            val heel=(p[0]-start-dx*.5)*side*32+pose.heel
+                            if(i==0)planted=heel
+                            check(pose.heelY==44 && abs(heel-planted)<1.1)
+                        }
+                    }
+                }
+            }
+            roll(1,false)
+            roll(-1,true)
+            drag(0)
+            repeat(4){ tick(4+it/2); check(pivot.facingLeft) }
+            drag(100)
+            tick(8)
+            drag(0)
+            repeat(3){ tick(); check(!pivot.facingLeft) }
             return "PIVOT_JNI_PASS seed=142 frames=12 dx=$launch,$full,$reverse,0 jump=$interrupt cold=$at\n" +
-                HighstepJourney.verify(rt)
+                HighstepJourney.verify(rt) + "\nFOOTFALL_JNI_PASS seed=142 launch=10 turn=10 facing=held"
         } finally {
             runner.runOnMainSync { rt.close() }
         }

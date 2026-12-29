@@ -1,5 +1,10 @@
 # Changelog
 
+## In development · [Footfall 0.0.101](release/v0.0.101.md)
+
+- Carry the Hero’s weight through the opening step, reversal and sprint. Keep facing across short drags that finish before a frame is drawn.
+- Carry the off-hand knife point down, independent of the forward wrist.
+
 ## In development · [Reprise 0.0.100](release/v0.0.100.md)
 
 - Finish a Crosscut with a level Twin Knives strike to recover in three ticks. Find Reprise on the second page of the knife lesson.

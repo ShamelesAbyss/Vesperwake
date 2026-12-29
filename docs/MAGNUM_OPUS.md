@@ -1,5 +1,11 @@
 # Magnum Opus · field journal
 
+## 28 December · A heel on the ground
+
+[Footfall](../release/v0.0.101.md) grew out of a mismatch on the first step. At full speed the Hero covers 3.52 sprite pixels per tick. Holding each planted drawing for two ticks pulled the boot along the ground. The new path uses the measured displacement from the plant. On the first three full-speed contact drawings, the heel stayed within 1.1 sprite pixels of its first position on the [desktop replay](horizon/footfall.png). This measures the animation anchor, not GPU frame pacing.
+
+The movement study also exposed the second knife following the wrong arm. Its guard now follows the rear wrist outside the lamp. The direct check lives in the bow journey alongside the interruption and cold reopen tests. Work is isolated on `astra/magnum-opus-footfall` while Wingover qualifies and Reprise integrates.
+
 ## 28 December · Crossing the opening
 
 The [Reprise candidate](../release/v0.0.100.md) combines seven chapters on the Wingover source. A review caught the Wire sharing a signal with the Maul. A new range for the rising edge keeps auto-hop independent. The landing stroke now checks the support immediately before the cut and yields as soon as the Hero starts to fall.

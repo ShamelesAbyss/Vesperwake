@@ -591,6 +591,22 @@ internal object TrailPoseChecks {
             for(special in TrailPose.entries) if(!special.gait && special.slot !in 12..17)
                 check(PivotStep.layer(special,i,dx,field,true)==special)
         }
+        // The grip follows the rear glove. Even on a low pivot the tip
+        // clears the floor and the point stays below the visor.
+        for(p in TrailPose.entries.filter { it.gait || it.pivot || it.highstep ||
+            it.arcfall || it.slot in 12..17 }) for(shield in listOf(0,1 shl 5))
+        for(left in listOf(false,true)) {
+            val b=LumenQuadBatch(100,64)
+            val rear=if(shield!=0) -20 else p.lampX-19
+            val tip=24+minOf(1,p.lampY-27)+18
+            check(page(worn=(1 shl 13) or shield).outfit(b,16f,24f,32f,left,0,false,pose=p))
+            val x=if(left)16-rear-3 else 16+rear
+            check(tip+2<=46 && tip>14+p.headY && (0 until b.count).any {
+                val k=it*16
+                b.floats[k]==x.toFloat() && b.floats[k+2]==x+3f &&
+                    b.floats[k+1]==tip.toFloat() && b.floats[k+3]==tip+2f
+            }) { "rear knife $p $left $shield" }
+        }
         val feet=HeroPivot()
         for(side in listOf(-1,1)){
             feet.clear()

@@ -2411,6 +2411,7 @@ internal data class DrawnBuildPreview(val material:Tile,val x:Int?,val y:Int?,va
 private data class Frame(val seed:Long,val flumeDatum:Int,val area: Area, val left: Int, val top: Int, val rasterEpoch:Long, val terrainRaster:FrameTerrainRaster, val layers:TerrainLayers, val cells: IntArray, val classicOverride:IntArray?, val geology:ByteArray?, val index:RasterIndex, val oreAppearance:ByteArray, val wetLampTiles:IntArray,
                          val x0: Double, val y0: Double, val x: Double, val y: Double,
                          val strideBefore:SurveyorStride.Pose,val strideAfter:SurveyorStride.Pose,val gaitPhase:Double,val pivotFrame:Int,val pivotLeft:Boolean,val sprinting:Boolean,
+                         val pivotTravel:Double,val turning:Boolean,val facingLeft:Boolean,
                          val stepFrame:Int,val stepLeft:Boolean,val floorContact:Boolean,val tallowAge:Int,
                          val flight:SurveyorFlight.Pose,val landingAge:Int,
                          val time: Long, val earth: Int, val lumen: Int, val moss: Int, val stone: Int, val saveNotice: String?,
@@ -3311,7 +3312,6 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private var lastBuildGeneration=0L
     private var lastBuildModeRevision=0L
     private val steppeProbeOrigin=if(BuildConfig.DEBUG) IntArray(2) else null
-    private var playerFacesLeft = false
     private val caveLight=CaveLightWindow(placedOnly=true)
     private var skyBiome:Biome?=null
     private val scale = resources.displayMetrics.density
@@ -4941,6 +4941,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             strideAfter=surveyorStride.observe(g,reduceAmbientMotion)
             val walking=!reduceAmbientMotion && !launchedDodge &&
                 (shown?.leviathan?.evadeDirection ?: 0)==0 && !lower && !wantJump
+            heroPivot.face(g.x-oldX)
             highstep.observe(g.clockTicks,g.x,g.y,floorContact,walking)
             heroPivot.observe(g.clockTicks,g.x,g.y,g.isGrounded,walking && highstep.frame<0)
             surveyorFlight.observe(g)
@@ -5566,7 +5567,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 (leviathan?.recovery ?: 0)==0 && (leviathan?.evadeDirection ?: 0)==0 &&
                 road.scenery?.let { s -> !s.hooked && !s.riding && !s.dead && !s.crouched &&
                     s.castWord==0 && s.guarding==0 && s.ford==null }==true)
-        latest = Frame(g.seed,g.groundElevation(Lanternfen.spill(g.seed)),a,left,top,rasterEpoch,terrainRaster,layers,raster,classicOverride,geology,rasterIndex,oreAppearance,wetLampTiles,x0,y0,g.x,g.y,strideBefore,strideAfter,surveyorStride.phase,heroPivot.frame,heroPivot.left,heroPivot.sprinting,highstep.frame,highstep.left,floorContact,lanternAge,surveyorFlight.pose,surveyorFlight.landingAge,time,stock.earth,stock.lumen,stock.moss,stock.stone,saveNotice,g.clockTicks,phase,weather,rainWindow,shelterSurvey.statusAt(g,sx,sy),animals,animalMotion,gate.revision,viewport.revision,motionLifecycle,previewGeneration,reach,g.ownsMossboundPick,dig,building,buildCommitNotice,
+        latest = Frame(g.seed,g.groundElevation(Lanternfen.spill(g.seed)),a,left,top,rasterEpoch,terrainRaster,layers,raster,classicOverride,geology,rasterIndex,oreAppearance,wetLampTiles,x0,y0,g.x,g.y,strideBefore,strideAfter,surveyorStride.phase,heroPivot.frame,heroPivot.left,heroPivot.sprinting,heroPivot.travel,heroPivot.turn,heroPivot.facingLeft,highstep.frame,highstep.left,floorContact,lanternAge,surveyorFlight.pose,surveyorFlight.landingAge,time,stock.earth,stock.lumen,stock.moss,stock.stone,saveNotice,g.clockTicks,phase,weather,rainWindow,shelterSurvey.statusAt(g,sx,sy),animals,animalMotion,gate.revision,viewport.revision,motionLifecycle,previewGeneration,reach,g.ownsMossboundPick,dig,building,buildCommitNotice,
             miningFraction,lit,RegionClimate.at(floor(g.x).toInt()),encounter.warning,encounter.resolve,encounter.isExhausted,reaction,g.currentSurveyStep(),selected,trailSnapshot,refreshTrailSurvey(g).route,surveyLine,camps,echoMark,camera,landmark,moths,strata,twoLights.page,mineNotice,mineReceipt,miningChips,mineFocus,seamFace,activeBellView,wisps.list(),holdPreview,stepPreview,lastStepCommit,campFootprint,g.isGrounded,visibility,road,wildScene,
             coastReceipt?.takeIf { g.clockTicks<coastUntil && road?.roots?.page==receiptPage && !road.roots.dead },grapple,leviathan,fires,vault,mineralFeedback.note,
             if(miningFraction>0f && dig!=null)hoistStroke.current(road,g.clockTicks,dig.x,dig.y) else 0,
@@ -6051,7 +6052,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             if(BuildConfig.NIGHTFALL)
                 vkBgBatch.rect(p.left.toFloat(),p.top.toFloat(),
                     if(canAnimateField && !weatherMotionReduced)(p.clockTicks%1440L).toFloat() else 0f,(detail?.vista ?: 800).toFloat(),0,12)
-            if(p.x!=p.x0) playerFacesLeft=p.x<p.x0
+            val playerFacesLeft=p.facingLeft
 
             var wingLight=false
             var treeStart=0
@@ -6490,7 +6491,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     p.road?.expedition==true && !p.road.duel && p.guideMode==Tile.AIR &&
                     release==null && (p.leviathan?.evadeDirection ?: 0)==0 &&
                     (p.leviathan?.recovery ?: 0)==0
-                val pivot=PivotStep.layer(body,p.pivotFrame,p.x-p.x0,kit,walking)
+                val pivot=PivotStep.roll(body,p.pivotFrame,p.x-p.x0,kit,walking,
+                    p.pivotTravel,p.turning,t.toDouble())
                 val stepped=PivotStep.rise(pivot,p.stepFrame,kit,walking && p.floorContact)
                 val travel=Windrunner.layer(stepped,kit,walking && p.sprinting && p.floorContact)
                 val quiet=Tallow.layer(travel,p.tallowAge,kit,canAnimateField && sceneMatchesRaster &&

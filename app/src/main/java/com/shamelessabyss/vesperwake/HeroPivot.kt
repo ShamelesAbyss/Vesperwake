@@ -9,6 +9,14 @@ import kotlin.math.abs
  * joystick intent here. A wall, a step and a landing all change the outcome.
  */
 internal class HeroPivot {
+    // A short drag and release can both occur between two draws. Preserve
+    // the last successful step even in reduced motion and after a wall stop.
+    var facingLeft=false
+        private set
+    fun face(dx:Double) {
+        if(dx.isFinite() && abs(dx)>1e-9 && abs(dx)<=.35) facingLeft=dx<0
+    }
+
     private var last=-1L
     private var lastX=0.0
     private var lastY=0.0
@@ -18,6 +26,11 @@ internal class HeroPivot {
     val sprinting get()=fast==9 && frame<0
     private var start=-1L
     private var beat=-1
+    // World-space roll from the plant. Only use it while moving in one
+    // direction on the same floor. Never integrate a second gait clock.
+    private var plant=0.0
+    val turn get()=beat==0
+    val travel get()=if(turn || beat==8)abs(lastX-plant) else Double.NaN
     var left=false
         private set
     var frame=-1
@@ -40,7 +53,8 @@ internal class HeroPivot {
             return -1
         }
         if(tick==last && x==lastX && y==lastY)return frame
-        val dx=x-lastX
+        val previousX=lastX
+        val dx=x-previousX
         val distance=abs(dx)
         val contiguous=last>=0 && tick-last==1L && abs(y-lastY)<1e-6 && distance<=.18
         last=tick
@@ -76,6 +90,7 @@ internal class HeroPivot {
                 distance>=.055 -> 8
                 else -> -1
             }
+            plant=previousX
             if(next!=0)left=dx<0
             start=tick
             count=0
