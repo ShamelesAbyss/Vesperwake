@@ -1,5 +1,10 @@
 # Changelog
 
+## In development · [Rainruff 0.0.110](release/v0.0.110.md)
+
+- Exposed rain brings a new six-frame shoulder, hood and scarf gesture. Cover, tools and movement interrupt it.
+- Kept the previous Hero texture dimensions and added paired pick, lamp, wardrobe and visor checks.
+
 ## In development · [Enamel 0.0.109](release/v0.0.109.md)
 
 - Tool choices share the movable HUD's notice space. A fresh pickup wins and repeated choices replace each other without touching history.

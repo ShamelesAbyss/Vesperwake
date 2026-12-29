@@ -1,5 +1,11 @@
 # Magnum Opus · field journal
 
+## [Rainruff · 110](../release/v0.0.110.md) · the last raindrop
+
+On `astra/magnum-opus-rainruff`, the shelter observation already used for sound now directs a six-frame gesture in ordinary play. A wet sleeve drops first. Four ticks of recoil throw two beads past the pick. Step under a roof, open the pack or start to move and the gesture yields. [Both facings](horizon/rainruff.png) show the grip and swinging light.
+
+The first cut put the pick over the visor. A fixed adjustment hid the spray, and the longest Reed crossed the top margin by a pixel. The new grip follows the three release frames. Every previous atlas byte outside the six cells matched across eight bodies. Both picks, the moving light and 276,480 kit combinations passed the desktop harness. Sailstep's Android build passed 116 tasks. Enamel and Rainruff have no hosted gameplay result yet.
+
 ## [Enamel · 109](../release/v0.0.109.md) · space for a little badge
 
 In the Android 15 recording for Reprise, a white Android tool popup sat below the lit bed even after the player had changed tools. On `astra/magnum-opus-enamel`, the field artist borrows the existing notice space. The caption has no journal entry or inventory count. An ochre cutaway marks Earth.
