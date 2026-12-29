@@ -1,6 +1,8 @@
 # Changelog
 
-## In development · [Sorrel 0.0.117](release/v0.0.117.md)
+## [Sorrel 0.0.117](release/v0.0.117.md)
+
+[Download the signed ARM64 update](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.117). Install it directly over Bower v0.0.116. The signed Android 14 emulator test preserved Lark’s inventory, position and discoveries and reopened Wren’s separate Permanent Death save.
 
 - Walk across unlit seam flowers without the field strip flickering on each step. Inspect the illustrated lamp recipe through Garden or open Trail.
 - Plant moss in the low back socket of a worked copper pit to recover one copper with the marked iron. This works in older undecided worlds too.
