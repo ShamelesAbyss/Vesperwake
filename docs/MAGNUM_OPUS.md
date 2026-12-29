@@ -1,5 +1,13 @@
 # Magnum Opus · field journal
 
+## Thimblewick · the cup and spindle
+
+Tiny 142, x42, floor 17. Both scarves should appear before and after paying for the east light. Cut 43. Only Mallow should remain. Plant earth, lift the lamp from 42 and repeat on 41. With an axe and space, the second growth banks a seed. Preserve the lamp and both beds. Reload, try the reverse order, replace harvested moss and check there is no second payment. Tiny 29 at x44, floor 14 offers another landing. Shelf geometry follows the cave survey, never a seed list.
+
+The scene can spend up to 72 extra quads per visible wall, after both fans and before the reserved controls. Check the two voices and all 24 occupied combinations in Around you. A clipped or absent wall cannot spend its draw budget. Lighting and bloom cues compare the same wall across a focus change. No new save fields.
+
+Visit Ivy in the Lantern House on Convergence before, between and after the two regional victories. Keep trading independent of dialogue. Never use a live duel health value as a victory mask. Android evidence and production qualification remain separate gates.
+
 ## Diptych · two faces of the quarry
 
 Tiny 142, shaft 42, floor 17. Look for both blue fans before placing a Lumen at 44. The eastern cap warms. Mine 43 and look back at the west fan. It must stay in the same place through the cut and a cold reopen. Mirror the visit across the shaft. Plant earth where the seam was, then recover the lamp from the landing to make a moss bed. A wall or obstruction still removes the corresponding garden.

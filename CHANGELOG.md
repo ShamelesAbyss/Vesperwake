@@ -1,5 +1,11 @@
 # Changelog
 
+## In development · [Thimblewick 0.0.123](release/v0.0.123.md)
+
+- Meet a potter and a weaver on living cave shelves. Around you shows their workshops, stories and cradles.
+- Tend both beds to carry a seed back to the surface. A paid lamp lift still returns the lamp.
+- Ivy recognises either order of the Choir and Saint victories and a healthy tree beside her counter.
+
 ## In development · [Diptych 0.0.122](release/v0.0.122.md)
 
 - A shaft can reveal gardens on both walls. Light or cut one side and the other keeps its outline.
