@@ -371,11 +371,11 @@ impl VesperWorld {
         })
     }
 
+    pub(crate) fn designated_home(&self) -> Option<Point> {
+        self.roots.hearth.home
+    }
     pub(crate) fn home(&self) -> Point {
-        self.roots
-            .hearth
-            .home
-            .unwrap_or_else(|| (0, self.surface(0)))
+        self.designated_home().unwrap_or_else(|| (0, self.surface(0)))
     }
     // Only Deep Country has an immutable independent spawn in its world
     // plan. Keep old Continental anchors and all trader locations fixed.

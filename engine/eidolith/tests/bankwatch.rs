@@ -103,6 +103,36 @@ fn cast() -> VesperWorld {
 }
 
 #[test]
+fn sedge_and_rusk_share_a_home_but_only_sedge_needs_the_cast() {
+    const LFT1: i32 = 0x4c46_5431;
+    let mut w = cabin();
+    let timber = w.roots.timber;
+    let inventory = w.inventory;
+    act(&mut w, 8, 132);
+    act(&mut w, 8, 132);
+    let mut idle = w.roots_frame(120);
+    assert_eq!(&idle[18..], &[BAN1, 4, 0, LFT1, 0, 0, 0, 0, 0, 0]);
+    walk(&mut w, 46);
+    act(&mut w, 3, 169);
+    walk(&mut w, 42);
+    idle[20] = 1;
+    assert_eq!(w.roots_frame(120), idle);
+    act(&mut w, 8, 133);
+    wait(&mut w, 1);
+    assert_eq!(
+        &w.roots_frame(120)[18..],
+        &[BAN1, 4, 1, 0, 0, 0, 0, 0, 0, 0]
+    );
+    act(&mut w, 8, 132);
+    assert_eq!(w.roots_frame(120), idle);
+    reopen(&mut w);
+    idle[20] = 0;
+    assert_eq!(w.roots_frame(120), idle);
+    assert_eq!(w.roots.timber, timber - 2);
+    assert_eq!(w.inventory, inventory);
+}
+
+#[test]
 fn sedge_keeps_the_original_bite_and_only_the_original_bank_can_collect() {
     let mut w = cast();
     let mut at_bank = w.clone();
