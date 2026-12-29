@@ -4555,6 +4555,22 @@ class GenesisSmoke : Instrumentation() {
                 result.putString("stream","\nNIGHT_COAST_PASS\n")
                 finish(Activity.RESULT_OK,result); return
             }
+            if(scenario=="nightBankwatch") {
+                val stage=AfterBells(this,false,bankwatch=true)
+                val native=stage.prepare()
+                launchFieldFixture()
+                waitForStableDock()
+                val activity=resumed as MainActivity
+                NightFishing(this,descriptiveView("Vesperwake world"),inputFloor()).watchBank()
+                var report=""
+                runOnMainSync { report=activity.buildEidolithDiagnosticsJson() }
+                val backend=org.json.JSONObject(report).getJSONObject("renderer_backend").getJSONObject("lumen")
+                check(backend.getBoolean("proven_direct_vulkan") && backend.getLong("dropped_critical_quads")==0L)
+                File(targetContext.filesDir,"journey/$scenario.json").writeText(report)
+                stage.checkSiblings()
+                result.putString("stream","\n$native\nBANKWATCH_TOUCH_PASS seed=54 bank=46 home=42 flag=1 moss=1,0 lumen=0,1 siblings=unchanged\n")
+                finish(Activity.RESULT_OK,result); return
+            }
             if(scenario=="nightFishing" || scenario=="nightFishReopen") {
                 val cold=scenario=="nightFishReopen"
                 if(cold) { launch(); waitForVulkanInputWitness() }

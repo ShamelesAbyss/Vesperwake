@@ -7,7 +7,7 @@ import kotlin.math.abs
 /** Build a river home and leave Sedge to mind one ordinary Market cast.
  * A live bite is transient. The loft and the catch must survive reopening. */
 internal object BankwatchJourney {
-    fun verify(rt: EidolithNativeRuntime): String {
+    fun verify(rt: EidolithNativeRuntime, checkpoint: ((ByteArray) -> Unit)? = null): String {
         val id = 0x0b0b0b0b0b0b0b0bL
         val start = checkNotNull(rt.forgeBirth(54L, UUID(id, id), 0, 1, null, IntArray(24), 0))
         var sid = rt.worldDecode(start)
@@ -108,6 +108,14 @@ internal object BankwatchJourney {
         watch(0)
         build(132)
         watch(1)
+        // The live River walk starts at the cabin. Its first cast and
+        // every step to the post belong to the player-facing controls.
+        if (checkpoint != null) {
+            ledger(1, 0)
+            check(abs(pose[0] - 42.5) < .01 && abs(pose[1] + .72 - 6) < .08)
+            check(page(3)[27] and 512 == 0)
+            checkpoint(save())
+        }
         // Reclaiming the only board during a visit must end that watch.
         // Returning it should welcome Sedge back without restoring the line.
         walk(46)

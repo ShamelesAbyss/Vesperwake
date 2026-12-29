@@ -269,6 +269,7 @@ if [[ $mode == supper ]]; then
   restore_motion
   size 988x1024 216
   step reopen nightFishReopen NIGHT_FISH_PASS
+  step net nightBankwatch 'BANKWATCH_TOUCH_PASS seed=54 bank=46 home=42 flag=1 moss=1,0 lumen=0,1 siblings=unchanged'
   exit 0
 fi
 if [[ $mode == classic ]]; then

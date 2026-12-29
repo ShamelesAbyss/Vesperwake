@@ -140,6 +140,35 @@ def check_understory(picked):
         raise ValueError("Reused Understory screenshot")
 
 
+def check_bankwatch(picked):
+    """Bind the pennant at home to a round trip and a paid catch in the same guest."""
+    subset = {path: data for path, data in picked.items() if "-post-" in path and path.endswith(".png")}
+    root, = {name.rsplit("-post-", 1)[0] for name in subset}
+    pictures = [root + "-post-" + phase + ".png" for phase in ("idle", "flag", "catch")]
+    if (not re.fullmatch(r"files/journey/fish-\d+", root) or set(subset) != set(pictures)
+            or len({sha256(data).digest() for data in subset.values()}) != 3):
+        raise ValueError("Missing or reused fishing post images")
+    key = root + ".tsv"
+    events = []
+    if key not in picked:
+        raise ValueError("Missing fishing post touch trace")
+    for line in picked[key].decode().splitlines()[1:]:
+        _, tick, x, y, moss, lumen, stage, message = line.split("\t", 7)
+        if stage == "post" and message.startswith(("flag=", "image ", "cast at post", "caught at post")):
+            events.append((int(tick), float(x), float(y), int(moss), int(lumen), message.split(" rect=")[0]))
+    idle, flag, catch = ["image " + Path(name).name for name in pictures]
+    if [row[-1] for row in events] != ["flag=false", idle, "cast at post", "flag=true", "caught at post", flag, catch]:
+        raise ValueError("Missing or reordered fishing post actions")
+    for i, (tick, x, y, moss, lumen, _) in enumerate(events):
+        at = 42 if i in (0, 1, 3) else 46
+        if (not at <= x < at + 1 or not 5.19 < y < 5.37
+                or (moss, lumen) != ((1, 0) if i < 4 else (0, 1))
+                or tick < (events[i-1][0] if i else 0)):
+            raise ValueError("Unexpected bank position, tick or transaction")
+    if not events[1][0] < events[2][0] < events[3][0] < events[4][0]:
+        raise ValueError("Reused bank pose")
+
+
 def check_homeward(picked):
     """Two touch returns to the same home, each with its own journal and map."""
     destinations = []
@@ -297,6 +326,7 @@ def collect(archive, root, mode):
                 if not any(name.endswith(f"-{stage}.png") for name in picked):
                     raise ValueError(f"Missing coast witness {stage}")
         if mode=="supper":
+            check_bankwatch(picked)
             for stage in ("sapling","mature","pruned","bank","cast","bite-oil","caught-oil",
                           "bite-supper","caught-supper","receipt-coins","receipt-timber","saved",
                           "reopened-coins","reopened-timber"):
