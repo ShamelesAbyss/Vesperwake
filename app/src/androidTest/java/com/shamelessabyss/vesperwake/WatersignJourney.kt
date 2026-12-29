@@ -28,6 +28,7 @@ internal object WatersignJourney {
             EchohoverJourney.verify(runner),
             WingoverJourney.verify(runner),
             StormglassJourney.verify(runner),
+            SquallJourney.verify(runner),
             WhalefallJourney.verify(runner),
             HollowSunJourney.verify(runner),
             PivotJourney.verify(runner),

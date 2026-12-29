@@ -276,8 +276,29 @@ impl VesperWorld {
                 }
             });
         }
-        None
+        // Weather can call the Scribe to a player-built eyrie. An
+        // existing natural station always gets the first claim.
+        self.squall_perch(x, y).then_some(Boss::StormKite)
     }
+
+    fn squall_perch(&self, x: i32, y: i32) -> bool {
+        // Stay cheap on ordinary terrain. Only a built stone platform
+        // needs the bounded wind and headroom checks. No sky scan.
+        if self.world_plan().is_none()
+            || self.edits.get(&(x, y)) != Some(&TILE_STONE)
+            || self.surface(x) - y < 3
+            || !self.weather_is_rain(x)
+        {
+            return false;
+        }
+        (-1..=1).all(|dx| {
+            let col = x + dx;
+            self.edits.get(&(col, y)) == Some(&TILE_STONE)
+                && (dx == 0 || (1..=2).all(|d| self.open_dry((col, y + d))))
+                && (1..=6).all(|d| self.open_dry((col, y - d)))
+        })
+    }
+
     fn seam_band(&self, x: i32, y: i32) -> bool {
         // Small, bounded bands. An edited floor or a placed lamp insulates the seam.
         if self.wild.history.as_ref().is_some_and(History::is_native) {

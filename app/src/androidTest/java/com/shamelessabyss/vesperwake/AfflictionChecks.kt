@@ -90,6 +90,7 @@ internal object AfflictionChecks {
         TrailJournalChecks.verify()
         checkTiny541()
         checkSeams()
+        checkPerch()
         println("AFFLICTIONS_PASS Chime, directions, two local palettes, contested tips, eight seals, both relic gates")
     }
 
@@ -109,6 +110,38 @@ internal object AfflictionChecks {
         p[19]=0;p[15]=0;p[12]=0xc0;p[23]=2
         check(guide(p).claimed(7) && guide(p).claimed(8))
         check(guide(p).missingHunt(22)==null && guide(p).missingHunt(23)==null)
+    }
+
+    private fun checkPerch() {
+        val p=idle(0).apply { this[11]=4;this[21]=-3;this[26]=85 }
+        fun render(x:Double=42.5,tick:Long=0,spare:Int=18,expected:Int=18):FloatArray {
+            val b=LumenQuadBatch(21,21-spare)
+            road(p).manifestation(b,128f,96f,42.5,-1.0,24f,x,-1.72,tick)
+            check(b.count==expected && b.dropped==0)
+            return b.floats
+        }
+        val still=render()
+        check(still.contentEquals(render(42.83)))
+        check(!still.contentEquals(render(tick=30)))
+        render(spare=17,expected=0)
+        p[21]=-8
+        check(still.contentEquals(render()))
+        p[21]=-9
+        render(expected=0)
+        p[21]=-2
+        render(expected=0)
+        p[21]=-3
+        p[0]=0
+        render(expected=0)
+        p[0]=0x574c4431
+        p[26]=90
+        p[21]=42
+        p[22]=-1
+        check(road(p).prompt()=="Tempest Scribe" && road(p).status()=="Watch for the first mark")
+        val called=render()
+        p[21]=-42
+        p[22]=0
+        check(called.contentEquals(render()) && !called.contentEquals(still))
     }
 
     private fun checkSeams() {

@@ -7,6 +7,8 @@ const FORD: i32 = 0x464f_5231;
 
 #[cfg(test)]
 mod stormglass;
+#[cfg(test)]
+mod squall;
 
 impl VesperWorld {
     pub(super) fn ford_frame(&self) -> [i32; 28] {

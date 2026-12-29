@@ -1,5 +1,11 @@
 # Magnum Opus · field journal
 
+## Squall · feathers in the rain
+
+On Tiny 142, Fatebound, trade for Lumen and climb out of the worked pit at 42 with stone. Cap the post at 42, −1. Extend the top one tile in each direction, keeping the two spaces below each end free and six rows open overhead. With one stone and one Lumen left, stand in the middle. Compare the dry perch with the first rain at tick 1800. The two quills at the ends of a low perch mark the new call. See the field guide for shortcuts to Build and Hunts.
+
+Rust tests cover the first Quill, a paid claim, free lift after reopening, a broken perch, obstruction, a passing storm and expired taps. The desktop JNI replay verifies withdrawal without spending either item and a fresh offer on reopening. The JVM drawing checks cover reduced motion, cell anchoring, a crowded scene and the five ticks before the first attack. Verify the same journey in hosted Android before production. A full physical phone run remains unverified.
+
 ## Sorrel · the quiet garden
 
 Walk east from Mica on seed 142, the medium map, in a fresh Fatebound world. At 575, 6 the west and east sides of a step can say Center while the middle offers Cut down. All three positions now leave the seam visible. Tap Garden to see the paired lights and their brew. Choose Trail for the full set of live keys. A brewing offer, hunt, loose footing, pounce and active treatment keep their own signals.

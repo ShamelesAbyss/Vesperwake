@@ -1,5 +1,10 @@
 # Changelog
 
+## In development · [Squall 0.0.118](release/v0.0.118.md)
+
+- Build a three-stone perch and invite the Tempest Scribe down in rain. Find the recipe in the field guide.
+- Keep the arena clear of stray equipment and supply requests between a boss call and the first warning.
+
 ## In development · [Sorrel 0.0.117](release/v0.0.117.md)
 
 - Walk across unlit seam flowers without the field strip flickering on each step. Inspect the illustrated lamp recipe through Garden or open Trail.
