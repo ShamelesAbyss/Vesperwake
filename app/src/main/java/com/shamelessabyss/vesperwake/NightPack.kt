@@ -1205,7 +1205,7 @@ internal class NightPack(
                 guide.next?.let { next ->
                     content.full(button((if(guide.sign==next)"Tracks · " else "Next hunt · ")+next.title) { showHuntPage(id=next.id) })
                 }
-                content.full(text("Stay by an open seam and watch for a glint. Mine a ripe stone orchid for a ward or a vine on soil for health. Both grow faster after the sixth seal. A placed Lumen contains the seam within two tiles.",teal))
+                content.full(text("Stay by an open seam and watch for a glint. Mine a ripe stone orchid for a ward or a vine on soil for health. Crouch on a glinting gold vine before the amber ring appears to delay a pack hunter’s shot. Both plants grow faster after the sixth seal. A placed Lumen contains the seam within two tiles.",teal))
                 guide.harvest()?.let { content.full(text(it,golden)) }
                 val ordered=HuntNotes.routes.sortedByDescending { it.id==guide.station }
                 val choices=ordered.map { route ->

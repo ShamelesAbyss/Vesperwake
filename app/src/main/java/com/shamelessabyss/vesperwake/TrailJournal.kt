@@ -147,6 +147,9 @@ internal class TrailJournal private constructor(
                 practice+recipe+" Brew on Trail for one extra life in a hunt called within 30 seconds. Remove both lamps to fight here, or leave them for your return.",
                 lampIcon,listOf(Link.Work(0),Link.Build))
         } else null
+        if(BlightFlora.ripeVine(road.scenery?.blight))add(Note("Pollenveil   ·   A hunter loses the scent",
+            "See the gold glint? Crouch on that vine before a pack hunter takes aim. The pollen buys a longer warning. Move when you see the amber ring. The shot still comes. Cut the vine for health instead, or contain it with Lumen.",
+            mossIcon,listOf(Link.Defense)))
         if(!local && garden!=null)add(garden)
         if(!awakened && !local) {
             if(guide.optionalChime) {

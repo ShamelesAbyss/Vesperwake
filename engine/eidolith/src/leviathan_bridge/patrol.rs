@@ -164,8 +164,9 @@ impl LeviathanSession {
             && !action.riding
             && action.anchor.is_none()
             && !action.dodge.evading();
+        let mut cover = None;
         for i in 0..self.ecosystem.entity_count().min(self.windups.len()) {
-            let e = &mut self.ecosystem;
+            let e = &self.ecosystem;
             // A released shot may be crossed during recovery. The next
             // warning always begins with a fresh read, even on a miss.
             if matches!(self.windups[i], Windup::Released { .. } | Windup::Slipped { .. }) {
@@ -192,6 +193,20 @@ impl LeviathanSession {
             let seen = e.threats[i]
                 .iter()
                 .any(|t| t.active && t.target_id == 1 && t.age_ticks == 0);
+            // Pollenveil costs the hunter one extra beat to aim. An
+            // ordinary shot still fires, but it cannot also read strides.
+            // Survey the occupied vine at most once per pair on first aim.
+            if action.crouched
+                && seen
+                && matches!(self.windups[i], Windup::Idle)
+                && e.faction[i] == 1
+                && e.role[i] == SpeciesRole::PackHunter
+                && *cover.get_or_insert_with(|| self.patrol_footing(terrain) && world.pollenveil())
+            {
+                self.windups[i] = Windup::Ordinary { shooter: e.id[i] };
+                self.ecosystem.state_ticks[i] = e.state_ticks[i].saturating_add(EXTRA_TICKS);
+                continue;
+            }
             let px = world.x as f32;
             if self.windups[i].doubled_back(px)
                 || (!seen && matches!(self.windups[i], Windup::Committed { .. }))
@@ -200,7 +215,7 @@ impl LeviathanSession {
             } else if self.windups[i].track(px, world.y as f32, walking && seen, e.id[i]) {
                 // Hold the existing amber ring for 30 ticks instead of 18.
                 // The last 22 ticks are committed, with no further steering.
-                e.state_ticks[i] = e.state_ticks[i].saturating_add(EXTRA_TICKS);
+                self.ecosystem.state_ticks[i] = e.state_ticks[i].saturating_add(EXTRA_TICKS);
             }
         }
     }
