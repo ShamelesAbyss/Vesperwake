@@ -6590,8 +6590,12 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     ShearlightArt.draw(vkFgBatch,harvest,pose,p.clockTicks,sx,sy,u,p.x,p.y)
                 if(pose.recurve && kit!=null && !weatherMotionReduced)
                     Recurve.ring(vkFgBatch,pose,kit,sx,sy,u,faceLeft)
-                if(holding && pose.crosscut && !weatherMotionReduced)
-                    CrosscutGlint.draw(vkFgBatch,pose,kit?.castX ?: 0,sx,sy,u,faceLeft)
+                if(holding && pose.crosscut && !weatherMotionReduced) {
+                    val word=kit?.castX ?: 0
+                    if(kotlin.math.abs(word) in 1301..1303)
+                        RepriseGlint.draw(vkFgBatch,pose,word,sx,sy,u,faceLeft)
+                    else CrosscutGlint.draw(vkFgBatch,pose,word,sx,sy,u,faceLeft)
+                }
                 if(holding && pose.snare && snared!=null && !weatherMotionReduced)
                     Snare.line(vkFgBatch,pose,snared,p.leviathan?.recovery ?: 0,faceLeft,
                         sx,sy,mx,my,cx,cy,u)

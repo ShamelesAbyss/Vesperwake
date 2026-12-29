@@ -1,5 +1,11 @@
 # Magnum Opus · field journal
 
+## 28 December · Return on the third beat
+
+[Reprise](../release/v0.0.100.md) offers a new choice after Crosscut. A level finishing blow earns a quick turn toward the second hunter. Rust checks the target, the time since the crossed hit and the result of the third attack. Three existing fitted knife poses carry the [gold finish](horizon/reprise.png). The effect takes at most 32 optional quads.
+
+Both sides passed through the native desktop route. A normal critical that happened to leave four health did not grant the opening. Early commands were rejected and the next real swing was available after three ticks. The Kit now carries eighteen lessons.
+
 ## 28 December · A garden on the far ledge
 
 [Understory](../release/v0.0.99.md) turns a dry stone overhang under a mined shaft into a [lantern bed](horizon/understory.png). Placing Lumen draws a strand to the one stone the roots can soften. The held pick accounts for each stroke through the existing Rust work record. A hoist cannot stack with the garden.

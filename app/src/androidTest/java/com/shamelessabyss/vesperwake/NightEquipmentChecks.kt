@@ -412,6 +412,7 @@ internal object NightEquipmentChecks {
         ZenithChecks.verify()
         SoundingChecks.verify()
         UnderstoryChecks.verify()
+        RepriseChecks.verify()
         LastwickChecks.verify()
         ShearlightChecks.verify()
         SlipwakeChecks.verify()

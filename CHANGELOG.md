@@ -1,5 +1,10 @@
 # Changelog
 
+## In development · [Reprise 0.0.100](release/v0.0.100.md)
+
+- Finish a Crosscut with a level Twin Knives strike to recover in three ticks. Find Reprise on the second page of the knife lesson.
+- Show a gold line between the blades on a successful finish. Preserve normal timing on a late or diagonal strike.
+
 ## In development · [Understory 0.0.99](release/v0.0.99.md)
 
 - Grow a lantern bed below a narrow stone opening. Use the journal and the color of the gills to find and light the ledge.

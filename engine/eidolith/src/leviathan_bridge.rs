@@ -627,6 +627,9 @@ impl LeviathanSession {
                 tick,
             );
             let damage = self.ecosystem.hp[i] - foe.hp;
+            // Only a single, lethal third blade contact shortens recovery.
+            // No free hit, counter, damage modifier or buffer for the next input.
+            self.crosscut.finish(hits == 1 && damage > 0. && !foe.alive);
             if weapon == WeaponClass::Hammer && hits == 1 && damage > 0. && !foe.alive
                 && !counter && !swoop && (2.0..=2.8).contains(&best.1) && best.0.cos() >= 0.98
             {
@@ -1053,7 +1056,8 @@ impl VesperWorld {
                     self.swoop.spent = true;
                 }
             }
-            s.next_strike = tick + kit.handling().1 as u64;
+            let recovery = if s.crosscut.reprise() { 3 } else { kit.handling().1 as u64 };
+            s.next_strike = tick + recovery;
             // The first accepted attack spends the opening, even a miss.
             for read in &mut s.windups {
                 if matches!(read, patrol::Windup::Slipped { .. }) {

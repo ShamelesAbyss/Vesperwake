@@ -210,6 +210,7 @@ if [[ $mode == bells ]]; then
   grep -Fq 'LOWSTEP_DRAW_PASS seed=142 floor=44' fossil.log
   grep -Fq 'LOWSTEP_JNI_PASS seed=142 floor=44 crouch=2 spans=2 drop=40,42,44 held=1 timber=8 stale=0 cold=1' fossil.log
   grep -Fq 'CROSSCUT_JNI_PASS seed=142 knives=14 copper=2 sides=2 hits=2 hp=4 ordinary=16 recovery=6 stale=0 cold=1' fossil.log
+  grep -Fq 'REPRISE_JNI_PASS seed=142 knives=14 sides=2 hp=4,0 window=6,12 late=13 aim=0,9,10 recovery=3,6 next=3' fossil.log
   grep -Fq 'SILKCUT_JNI_PASS seed=142 sword=13 reflect=58 window=5 riposte=90 recovery=9 hurt=2 stale=0 cold=1' fossil.log
   grep -Fq 'CROWNCUT_JNI_PASS seed=142 sword=13 sides=2 aim=85,-52 reflect=58,50 miss=80,-60 casts=1,2,1 riposte=90' fossil.log
   grep -Fq 'LACEWING_JNI_PASS seed=142 donor=-19,44 receiver=-22,44 lanes=2 lamps=2 blocked=2 moss=2 lumen=1 replay=0 restore=1' fossil.log
