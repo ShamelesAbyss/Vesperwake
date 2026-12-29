@@ -8,11 +8,47 @@ On Tiny −121, make a field axe, fell the Wickwillow at 205 and take the logs. 
 
 On seed 11, look for the two grazers. Try Journal → Field report, return to the same entry, then confirm the nest with two moss. Find the same family after a cold restart. Keep this a separate save from the orchard. Test the ordinary sporelight and lacewing cuts and a legacy world without a family page as controls. The two routes passed through desktop JNI. The 880 Rust tests, 22 FFI tests, 15 extended cases, Clippy, 114 upgrade and package tool checks, and the unsigned ARM64 build passed. Android gameplay, production signing and a direct upgrade still require separate verification.
 
+## 29 December 2026 · Homeward
+
+[Homeward](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.120) shipped from [the verified merge](https://github.com/ShamelesAbyss/Vesperwake/commit/81b4df397fe74cab6eac62b63436a08cfa645988). The [signed Android 14 test](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52610191813) updated **Hedgerow v0.0.119 → Homeward v0.0.120** in place through the emulator’s ARM64 native bridge. Its 37 screenshots include [Lark’s return](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.120/v120-reopened.png) and [Wren’s separate Permanent Death world](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.120/v120-oath-reopened.png).
+
+The [19 River jobs](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52602560496) verified 87 distinct gameplay checks plus Lastwick. On an Android 15 emulator, the Lodge test set home on seed **2047400137** and used **Pack → Journal → Discoveries → Guide me home**. The [journal](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.120/android15-camp-homeward.png) and [map](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.120/android15-camp-home-bearing.png) pointed to **294, 6**.
+
+After a manual save and a process restart, the test opened a hole in the roof, repaired it and checked the bearing again from the cabin. Compare the [reopened journal](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.120/android15-homecheck-homeward.png) with the [second map](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.120/android15-homecheck-home-bearing.png). A second world on the same seed kept its original save checksum.
+
+These two touchscreen visits used an instrumented build. Separate host checks covered the nine stars, ten relic lights, bearings to a damaged home, old journal pages, personal pins and unexplored terrain. The Android tests opened the journal while the roof was intact and again after repair.
+
+Mica’s compact movement checks recorded 34 pose changes across 307 moving submissions with Android animators disabled and 64 across 300 with them enabled. The unfolded emulator recorded 97 across 342. We reviewed 102 separate gesture captures. The counters measure submissions to Vulkan. Guidance with an open roof still needs an Android touchscreen test. We haven’t measured sustained performance, heat or fold transitions on a physical Pixel 10 Pro Fold.
+
+The release includes 30 stills and two silent clips from instrumented Android runs. All 75 hosted asset digests matched the staged manifest. We downloaded 24 files anonymously and compared each to its staged copy. The official ARM64 APK has SHA-256 **1631d41def4ee5c3115f32c35aa239db57c5e8d587620e378a44f5f032a4bdb3**.
+
+### Earlier field notes
+
+The archive keeps earlier release records and development notes in their original order.
+
 ## Homeward · the lights across the water
 
 Open Pack → Journal → Discoveries. Compare a clearing, a new home and a broken roof. A landmark lights one star. An earned relic lights one fire along the shore. The relief is symbolic and uses only disclosed places. Choose Guide me home to frame both endpoints without spending a map pin. Confirm unchanged pins and fog, even with a repair bearing or a stale page.
 
 The Lodge touch route on 2047400137 now requires the same home at the end of the camp and homecheck legs. The second visit follows a cold reopen, a damaged roof and a repair. Both views need separate images on both visits. The host checks verify the art, live home identity, hidden sites and old save pages. This route still needs hosted Android verification.
+
+## 29 December 2026 · Hedgerow
+
+[Hedgerow](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.119) shipped from [the verified merge](https://github.com/ShamelesAbyss/Vesperwake/commit/c3b655c7bfe7ce4a77ff9ee36fe485d581b1457c). The [signed Android 14 test](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52568586535) updated **Squall v0.0.118 → Hedgerow v0.0.119** in place through the emulator’s ARM64 native bridge. Its 37 screenshots include [Lark’s return](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.119/v119-reopened.png) and [Wren’s separate Permanent Death world](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.119/v119-oath-reopened.png).
+
+The [19 River jobs](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52559202374) verified 87 distinct gameplay checks plus Lastwick. On Android 15, the touchscreen test opened the [Hunt site](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.119/android15-freehold-actions.png) on Tiny 541, called the Hollow Choir and withdrew with all six stone.
+
+On Tiny 13, the Android 15 native game interface reopened the same earned grove twice. The Hero stood at **59, 4** between the replanted Moon firs at **56** and **63**. With both healthy, the briar bear held back and the Hero kept all 100 health. A single cut to the eastern trunk on the other walk restored the warning. The bear lunged 28 ticks later. The check stopped there, before measuring damage.
+
+The desktop comparison reproduced the warning between healthy trees with the earlier library. The updated library passed both walks. Host checks covered the album and the opening pick lesson, including deliberate touch and controller aim, a remembered target during movement, mining and the manual Trail hint. The [cave captures](release/v0.0.119.md#watch-the-expeditions) show the lighting and stone route.
+
+Mica’s compact movement checks recorded 35 pose changes across 281 moving submissions with Android animators disabled and 83 across 312 with them enabled. The unfolded emulator recorded 134 across 397. We reviewed 109 separate gesture captures. The counters measure submissions to Vulkan. A touchscreen replay of both bear encounters, a visual check of the pick hint on both physical Fold screens and sustained device performance still need testing.
+
+The release includes 26 stills and two silent clips from instrumented Android runs. All 71 hosted asset digests matched the staged manifest. We downloaded 20 files anonymously and compared each to its staged copy. The official ARM64 APK has SHA-256 **a1692ac0eae59ae00e4335a7288fe857b229570f9621aa712836edb739e7c2a3**.
+
+### Earlier field notes
+
+The archive keeps earlier release records and development notes in their original order.
 
 ## Hedgerow · a path between trees
 
@@ -20,11 +56,53 @@ In Tiny 13, Fatebound, head west from 90 past the starting reserve. The encounte
 
 Two cold starts from the same earned save passed on the desktop JNI bridge. The earlier library reproduced the warning in both cases. Check for two full-health trees, no planted lamp, the bear’s posture, the first warning and the strike 28 ticks after the return. Also check that the introductory pick hint clears on use. Keep the manual Trail hint, ore receipts, obstruction feedback and warnings. Device verification is pending.
 
+Local Hedgerow checks passed for 879 Rust tests, 22 FFI cases, 15 extended cases, Clippy, the ARM64 build, Android test compilation, unit tests, lint, core checks and the upgrade checks against the public Squall hash. Hosted Android gameplay, signing and an in-place upgrade require separate verification.
+
+## 29 December 2026 · Squall
+
+[Squall](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.118) shipped from [the verified merge](https://github.com/ShamelesAbyss/Vesperwake/commit/872a0323ef1f4df6fbed40eec782b24a75fcf049). The [signed Android 14 test](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52546493297) updated **Sorrel v0.0.117 → Squall v0.0.118** in place through the emulator’s ARM64 native bridge. Its 37 screenshots include [Lark’s return](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.118/v118-reopened.png) and [Wren’s separate Permanent Death world](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.118/v118-oath-reopened.png).
+
+The [19 River jobs](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52536499421) verified 86 distinct gameplay checks plus Lastwick. On Android 15, the touchscreen test opened the [Hunt site](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.118/android15-freehold-actions.png) on Tiny 541, called the Hollow Choir and withdrew with all six stone.
+
+On Tiny 142, a separate Android 15 test used the native game interface. It built the three-stone perch at **42, −1** with the Chime asleep. The dry perch refused the call. Rain at tick 1,800 opened the encounter. The test called the Tempest Scribe, withdrew and reopened the saved expedition. The call was available again and the pack still held one stone and one Lumen. The run ended before a victory or a Quill claim.
+
+The same Android suite kept both of Sorrel’s bonus routes. Moss and the Chime each yielded one extra copper on the first iron cut. Refilling the opening with stone gave no repeat reward.
+
+Mica’s compact movement checks recorded 25 pose changes across 245 moving submissions with Android animators disabled and 43 across 243 with them enabled. The unfolded emulator recorded 48 across 282. We reviewed 78 separate gesture captures. The Android capture tool now requires at least three frames per jump tap, even when the first read takes longer than the tap. The counters track submissions to Vulkan. Physical Fold performance and a full touchscreen Scribe victory still need testing.
+
+The release includes 26 stills and two silent clips from instrumented Android runs. All 71 hosted asset digests matched the staged manifest. We downloaded 20 files anonymously and compared each to its staged copy. The official ARM64 APK has SHA-256 **48ed37e00b5d0d3ba4903efe5391b70e3024f98f4e337cf1d5ffa7668914e5a6**.
+
+### Earlier field notes
+
+The archive keeps earlier release records and development notes in their original order.
+
 ## Squall · feathers in the rain
 
 On Tiny 142, Fatebound, trade for Lumen and climb out of the worked pit at 42 with stone. Cap the post at 42, −1. Extend the top one tile in each direction, keeping the two spaces below each end free and six rows open overhead. With one stone and one Lumen left, stand in the middle. Compare the dry perch with the first rain at tick 1800. The two quills at the ends of a low perch mark the new call. See the field guide for shortcuts to Build and Hunts.
 
 Rust tests cover the first Quill, a paid claim, free lift after reopening, a broken perch, obstruction, a passing storm and expired taps. The desktop JNI replay verifies withdrawal without spending either item and a fresh offer on reopening. The JVM drawing checks cover reduced motion, cell anchoring, a crowded scene and the five ticks before the first attack. Verify the same journey in hosted Android before production. A full physical phone run remains unverified.
+
+Local Squall checks passed for 877 Rust tests, 22 FFI cases, 15 extended cases, Clippy, the ARM64 release build, Android test compilation, unit tests, lint, core checks and the upgrade tests against the public Sorrel hash. Hosted Android gameplay, signing and an in-place upgrade require separate verification.
+
+## 29 December 2026 · Sorrel
+
+[Sorrel](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.117) shipped from [the verified merge](https://github.com/ShamelesAbyss/Vesperwake/commit/a25482b611aaa2fab03528424f7e56c519fba100). The [signed Android 14 test](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52520737664) updated **Bower v0.0.116 → Sorrel v0.0.117** in place through the emulator’s ARM64 native bridge. Its 37 screenshots include [Lark’s return](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.117/v117-reopened.png) and [Wren’s separate Permanent Death world](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.117/v117-oath-reopened.png).
+
+The [19 River jobs](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52515657705) verified 85 distinct gameplay checks plus Lastwick. On Android 15, the touchscreen test opened the [Hunt site](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.117/android15-freehold-actions.png) on Tiny 541, called the Hollow Choir and withdrew with all six stone.
+
+The mining comparison used the Android 15 native game interface on Tiny 142. The same lamp at **45, 14** lit the same iron face at **46, 15** in three copies of one save.
+
+- With no moss and the Chime asleep, the cut gave one iron.
+- One moss at **37, 16** added one copper without awakening the Chime.
+- With all sockets empty, spending three stone on the Chime earned the same extra copper. Both bonus routes passed four cold loads each. Neither paid again after a stone refill.
+
+Mica’s compact movement checks recorded 29 pose changes across 292 moving submissions with Android animators disabled and 53 across 283 with them enabled. The unfolded emulator recorded 81 across 358. We reviewed 95 separate gesture captures. These counts measure Vulkan submissions. The physical Fold and direct touch through the Verdigris pit and quiet Garden crossing still need testing.
+
+The release includes 26 stills and two silent clips from instrumented Android runs. All 71 hosted asset digests matched the staged manifest. We downloaded 20 files anonymously and compared each to its staged copy. The official ARM64 APK has SHA-256 **e0ac410b693bfa51590d90b3f7a2064a276932f00dae164822f47f9d5d13e66a**.
+
+### Development archive
+
+The entries below preserve the checks and open questions from each branch before publication.
 
 ## Sorrel · the quiet garden
 
@@ -37,6 +115,25 @@ Desktop JNI and the Android UI projection reproduced the change at ticks 205, 20
 Tiny 142. Buy a lamp and carry moss down the pit at 42. Cut all three copper faces and craft the pick. In the lower row tuck moss into 37, 16. Leave both sockets at 38 clear. Move the light to 45, 14, stand back at 42 and follow the sparks to the iron at 46, 15. Each iron face can pay out once. Compare the same unopened iron with an empty pit, with moss or with the Chime.
 
 Twenty Rust chandelier tests passed, including three older undecided worlds. The previous JNI library failed at the missing signal. The new desktop route passed the one-copper return, four cold loads, the refill attempt and the unchanged Chime branch. Android must emit both OVERTONES_JNI_PASS and VERDIGRIS_JNI_PASS before qualification. No new save words or shader bindings.
+
+Local Sorrel checks passed for 875 Rust tests, 22 FFI cases, 15 extended cases, Clippy, the ARM64 release build, Android test compilation, unit tests, lint, core checks and the upgrade tests against the public Bower hash. Hosted Android gameplay, signing and an in-place upgrade require separate verification.
+
+## 29 December 2026 · Bower
+
+[Bower](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.116) shipped from [the verified merge](https://github.com/ShamelesAbyss/Vesperwake/commit/d7b593a7bd71f77bb2e69bd37952abdf372bb32a). The [signed Android 14 test](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52505209037) updated **Wayside v0.0.115 → Bower v0.0.116** in place on an emulator with the ARM64 native bridge. Its 37 screenshots include [Lark’s return](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.116/v116-reopened.png) and [Wren’s separate Permanent Death world](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.116/v116-oath-reopened.png).
+
+The [19 River jobs](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52498806212) verified 84 distinct gameplay checks plus Lastwick. On Android 15, the touchscreen route opened the [Hunt site](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.116/android15-freehold-actions.png) at column 85 on Tiny 541, called the Hollow Choir and withdrew with all six stone. Two other checks exercised the native game interface.
+
+- At Ivy’s counter on Tiny 541, a tree on either side brought the price from 12 copper to zero at maturity. The first cut restored the charge. The old offers failed safely. Treatment under the intact tree spent one moss and left 70 copper after reopening.
+- On Tiny 54, a late reel at tick 421 paid one Lumen only on the replanted bank. On bare ground the same attempt kept the bait. Both outcomes survived a reload.
+
+Mica’s compact movement checks recorded 30 pose changes across 269 moving submissions with Android animators disabled and 56 across 291 with them enabled. The unfolded emulator recorded 80 across 322. We reviewed 89 separate gesture captures. The counters describe submissions to Vulkan. Physical Fold performance and touch checks for Ivy’s new offer and the shaded float remain open.
+
+The release includes 26 stills and two silent clips from instrumented Android runs. All 71 hosted asset digests matched the staged manifest. We downloaded 20 files anonymously and compared each to its staged copy. The official ARM64 APK has SHA-256 **9652127e7fbd0c0ff7b83b0e45a1119c10ebc818bf70cf00c19d8fbe190d5eb4**.
+
+### Development archive
+
+The entries below preserve the checks and open questions from each branch before publication.
 
 ## [Bower · 116](../release/v0.0.116.md) · a home for Ivy
 
