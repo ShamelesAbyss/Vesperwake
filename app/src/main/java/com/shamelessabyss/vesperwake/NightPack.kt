@@ -957,8 +957,8 @@ internal class NightPack(
             return
         }
         if(tab==Tab.PACK && journal()?.introduction==true)
-            listColumn.full(badgeButton("First steps · The Chime",nightToolArt(Tile.STONE)){ showExpeditionJournal() }.apply {
-                if(guide.optionalChime)tooltipText="Hunt for your first relic or awaken the Chime for 3 stone."
+            listColumn.full(badgeButton("The open trail",nightToolArt(Tile.MOSS)){ showExpeditionJournal() }.apply {
+                tooltipText="Explore local finds, build a home or look for a hunt."
             })
         if(tab==Tab.PACK && !split && page!=null) listColumn.full(text(supplies(page),teal))
         val topFilters=tab==Tab.GEAR && hasBook && !split

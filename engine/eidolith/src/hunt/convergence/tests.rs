@@ -7,6 +7,8 @@ use crate::{
     worldforge::WorldKey,
 };
 
+mod wayside;
+
 fn world(seed: i64, size: Size, kind: Blight) -> VesperWorld {
     let key = WorldKey {
         seed,
@@ -214,7 +216,7 @@ fn the_two_strongholds_are_real_dry_stations_at_every_size() {
     }
 }
 
-fn quarry(w: &mut VesperWorld) {
+fn unpressed_quarry(w: &mut VesperWorld) {
     wait(w, 30);
     assert_eq!(w.foot(), (69, -18));
     assert_eq!(w.inventory, [0; 6]);
@@ -223,6 +225,11 @@ fn quarry(w: &mut VesperWorld) {
             dig(w, x, y);
         }
     }
+    assert_eq!(w.inventory, [0, 3, 3, 5, 0, 0]);
+}
+
+fn quarry(w: &mut VesperWorld) {
+    unpressed_quarry(w);
     assert!(w.craft(RECIPE_PRESS_STONE, 1));
     assert_eq!(&w.inventory[1..=3], &[3, 1, 6]);
 }

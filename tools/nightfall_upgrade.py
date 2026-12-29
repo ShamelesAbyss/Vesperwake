@@ -79,12 +79,17 @@ def read_field(nodes, adb, label, prefix=False):
     raise RuntimeError("Missing report row " + label)
 
 
-def inspect_hearth(adb, wait, tap, tap_setting, nodes, checkpoint):
+def journal_button(version):
+    # Match the exact installed layout. Never accept the other build's label.
+    return "The open trail" if version >= 115 else "First steps · The Chime"
+
+
+def inspect_hearth(adb, wait, tap, tap_setting, nodes, checkpoint, version=27):
     """Read the upgraded world's commission guide and unopened Market."""
     # Lark has mined, but has never built a house or spent/earned copper.
     # Check the guidance specific to that situation. Never buy or bind a
     # service to obtain evidence, even when a trade happens to be in reach.
-    tap_setting("First steps · The Chime")
+    tap_setting(journal_button(version))
     wait("Expedition Journal")
     tap_setting("Field guide")
     wait("Fell and replant", prefix=True)
@@ -98,7 +103,7 @@ def inspect_hearth(adb, wait, tap, tap_setting, nodes, checkpoint):
     # The Back button scrolls with the guide. The app's own Back handler
     # closes just this page and restores the Pack position.
     adb("shell", "input", "keyevent", "KEYCODE_BACK")
-    wait("First steps · The Chime")
+    wait(journal_button(version))
     tap_setting("Shop")
     wait("Market")
     coins = wait("0 copper", prefix=True)
@@ -110,7 +115,7 @@ def inspect_hearth(adb, wait, tap, tap_setting, nodes, checkpoint):
     xy(wait("Open Market"))
     checkpoint("v28-shop", hero="Lark", stall=stall)
     tap("Back")
-    wait("First steps · The Chime")
+    wait(journal_button(version))
 
 
 def require_hand(node):
@@ -156,7 +161,7 @@ def inspect_house_plan(adb, wait, tap, tap_setting, nodes, checkpoint, version=2
     read_field(nodes, adb, "Plan   ·   Three dry bays, six back panels and a solid roof.")
     checkpoint(f"v{version}-cabin-plan", hero="Lark", site=address)
     tap("Back")
-    wait("First steps · The Chime")
+    wait(journal_button(version))
 
 
 def exercise(args, adb, wait, tap, tap_id, nodes, position, stock, png, tap_setting):
@@ -527,9 +532,9 @@ def exercise(args, adb, wait, tap, tap_id, nodes, position, stock, png, tap_sett
             if first>=25:
                 # The Chime is still silent. Follow the saved world’s own guidance,
                 # then inspect the Codex without spending the preserved stock.
-                tap_setting("First steps · The Chime")
+                tap_setting(journal_button(target))
                 wait("Expedition Journal")
-                wait("Next step")
+                wait("Around you" if target >= 115 else "Next step")
                 wait("Field guide")
                 checkpoint(f"v{target}-journal",hero="Lark")
                 if first>=26:
@@ -543,9 +548,9 @@ def exercise(args, adb, wait, tap, tap_id, nodes, position, stock, png, tap_sett
                     tap("Close field album")
                     wait("Field album   ·   Wildlife")
                 tap("Back")
-                wait("First steps · The Chime")
+                wait(journal_button(target))
                 if first==27:
-                    inspect_hearth(adb,wait,tap,tap_setting,nodes,checkpoint)
+                    inspect_hearth(adb,wait,tap,tap_setting,nodes,checkpoint,target)
                 if first>=28:
                     inspect_house_plan(adb,wait,tap,tap_setting,nodes,checkpoint,target)
                 if find(nodes(),"Craft") is None:
@@ -560,7 +565,7 @@ def exercise(args, adb, wait, tap, tap_id, nodes, position, stock, png, tap_sett
                 if find(nodes(),"Pack") is None:
                     tap("More")
                 tap("Pack")
-                wait("First steps · The Chime")
+                wait(journal_button(target))
             tap_setting("Field report")
             if first>=25:
                 tap("Bestiary",prefix=True)

@@ -287,6 +287,7 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
         4->if(p[8]==89)"Quiet   /   Claim relic" else "Return to core"
         5->"Fallen   /   Pack safe"
         else->when {
+            SeamGarden.wayside(p)->if(SeamGarden.echo(p))"Wayside   /   Silver bud" else "Wayside   /   Honey bud"
             SeamGarden.restored(p)->if(SeamGarden.contested(p))"Twinroot Dawnwell" else "Dawnwell"
             SeamGarden.contested(p)->if(SeamGarden.echo(p))"Contested Nullbloom" else "Contested Rot"
             SeamGarden.sheltered(p)->if(SeamGarden.echo(p))"Quiet Choir" else "Wax garden"
@@ -399,6 +400,7 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
         duel->boss()+" "+p[12]+(if(p[13]==3 && p[12]>0)"  /  Rage" else "  /  Life "+p[16])
         p[25]>60 && p[23]==6->"Sundering   /   Ascension"
         p[20]<0->"Sand shifting / wait"
+        SeamGarden.wayside(p)->SeamGarden.hint(p)
         firstHunt->boss()+"   /   "+offering(p[11])
         p[26]==94 && p[22] and 1==0->"Lamp   /   Earth + stone"
         p[26]==84 && p[22] and 1==0->"Hollow slate   /   Cut alcove"
@@ -458,14 +460,18 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
             p[14]!=0->if(p[7]!=0)"Avoid both marks   /   The gap is safe" else "Hold your stance"
             p[25]>60 && p[23]==6->"Six seals   /   Ascended to Hard   /   Act to skip"
             p[20]<0->"Loose footing   /   Move to stone or wait"
+            SeamGarden.sheltered(p) && p[22] and 1==0->when {
+                p[16] in 97..98 || p[16] in 100..119 || p[26] in 97..98 || p[19] and 16384!=0 ->
+                    SeamGarden.hint(p)
+                else -> "Light both sides of the seam before brewing"
+            }
             firstHunt->"Pay on claim   /   "+offering(p[11])+"   /   Relic grants lift"
             p[26]==94 && p[22] and 1==0->"Lamp   /   One earth and one stone"
             p[26]==84 && p[22] and 1==0->"Hollow slate   /   Widen the chamber"
             slot(4)==99->"Optional lift   /   Chime for 3 stone or claim a relic"
-            SeamGarden.sheltered(p) && p[22] and 1==0 && p[26] !in 97..98 && p[19] and 16384==0->
-                "Claim a relic or make a Chime before brewing"
             SeamGarden.sheltered(p)->SeamGarden.hint(p)
             skyNotice && (p[11]==0 || a[9]<0)->windGuide()
+            p[16]==97 && p[11]==0 && p[22] and 1==0->"Echo   /   One extra boss life"
             p[16]==97 && p[11]==0->"Echo   /   Higher lift and one extra boss life"
             p[16]==98 && p[11]==0->"Wax   /   One extra boss life"
             p[9]==81->"Echo Chime   /   3 stone   /   permanent choice"

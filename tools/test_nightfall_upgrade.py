@@ -138,6 +138,11 @@ class ViewportTests(unittest.TestCase):
 
 
 class HearthViewTests(unittest.TestCase):
+    def test_paths_have_an_exact_version_boundary(self):
+        from nightfall_upgrade import journal_button
+        self.assertEqual(journal_button(114), "First steps · The Chime")
+        self.assertEqual(journal_button(115), "The open trail")
+
     guide = ("Set home in a cabin, then open Market inside and enter Loft. "
              "Stow timber to welcome Wick, Ivy and Bran. Wick sells lamps. Ivy heals. Bran buys logs. "
              "At home, open Pack → Shop for their commissions. Each takes a turn offering a better price.")

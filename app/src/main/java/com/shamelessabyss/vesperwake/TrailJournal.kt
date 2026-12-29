@@ -11,7 +11,7 @@ internal class TrailJournal private constructor(
     private val road:WaterRoad,private val p:IntArray,private val panel:RootsPanel,
     private val stock:BackpackCatalog.Snapshot,private val stores:NightStores?,private val guide:HuntGuide
 ) {
-    enum class Page(val title:String) { NOW("Next step"), GUIDE("Field guide"), RECORD("Discoveries") }
+    enum class Page(val title:String) { NOW("Around you"), GUIDE("Field guide"), RECORD("Discoveries") }
     sealed interface Link {
         data class Work(val tab:Int):Link
         data class Recipe(val plan:Plan):Link
@@ -107,15 +107,38 @@ internal class TrailJournal private constructor(
             if(river)add(Link.Work(3))
             add(Link.Map)
         }
-        return Note("Make your own trail","Use Grove to make an axe, chop a tree and take the logs. "+
-            "Lay a crossing in Build or follow a flag to a landmark."+fishing,mossIcon,actions)
+        val place=when {
+            panel.p[8]>0 -> "A stack of timber could be the start of a cabin. Try the house plan on a dry ledge."
+            earth>0 -> "An earth step can turn a steep bank into a crossing. Use Build to leave a way home."
+            else -> "A tree can become a cabin. Make an axe in Grove, collect the logs and plant a seed in the clearing."
+        }
+        return Note("Make your own trail",place+fishing+" Or follow a flag into the unknown.",mossIcon,actions)
     }
 
     private fun now()=buildList {
         val local=guide.optionalChime && guide.canCall(guide.station)
+        if(river && !awakened && SeamGarden.sheltered(p)) {
+            val echo=SeamGarden.echo(p)
+            val recipe=if(echo)"One stone makes an Echo. Keep two more for the Choir."
+                else "One moss makes Wax. Keep one more for the Saint. Wax also heals up to 20 life."
+            val practice=when {
+                p[16] in 97..98 -> "Your brew is active. "
+                SeamGarden.wayside(p) -> "The buds have answered both lights. "
+                else -> "Place a lamp on either side at foot level, one or two tiles away. Leave a clear path to both. "
+            }
+            add(Note(if(echo)"The silver garden" else "The honey garden",
+                practice+recipe+" Brew on Trail for one extra life in a hunt called within 30 seconds. Remove both lamps to fight here, or leave them for your return.",
+                lampIcon,listOf(Link.Work(0),Link.Build)))
+        }
         if(!awakened && !local) {
-            add(chime())
-            add(paths())
+            if(guide.optionalChime) {
+                add(paths())
+                add(chime())
+            } else {
+                // A permanent choice on an old unbound save must stay explicit.
+                add(chime())
+                add(paths())
+            }
         }
         if(!awakened && !guide.optionalChime) {
             add(Note("After the Chime","Keep one more stone for the Reed Regent. A call starts the fight. Taking the relic spends the stone.",1,listOf(Link.Hunt(1))))
@@ -135,8 +158,8 @@ internal class TrailJournal private constructor(
             if(hunt.id==1)add(Note("Against the Regent","Deflect the Snare and ground the Thorns. Aim at the gold mark, then strike the open core. The Marsh Seal unlocks riding.",6,listOf(Link.Defense)))
         }
         if(local) {
-            add(chime())
             add(paths())
+            add(chime())
         }
         if(!awakened) {
             add(Note("Leave a way back","Select the pick in the hotbar. Aim into the ground and hold Use. Cut steps down the side of the shaft. Select earth to place a foothold if you get stuck.",0))

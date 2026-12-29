@@ -156,11 +156,26 @@ internal object TrailJournalChecks {
         println("CAIRN_JOURNAL_PASS three regions, world count, original depth, historical yield, invalid and stale reports")
     }
 
+    private fun firstGarden() {
+        for(kind in 1..2) {
+            val p=fresh(kind).apply { this[19]=0x42571f01; this[9]=99; this[26]=96+kind }
+            val journal=checkNotNull(journal(p,stone=4))
+            val plant=journal.entries(Page.NOW).first()
+            check(plant.title==if(kind==1)"The silver garden" else "The honey garden")
+            check(plant.links==listOf(Link.Work(0),Link.Build))
+            check("30 seconds" in plant.text && "both lamps" in plant.text)
+            check(("heals" in plant.text)==(kind==2))
+            check(journal.entries(Page.NOW).none { "Dawnwell" in it.title })
+        }
+    }
+
     private fun firstTrophy() {
+        firstGarden()
         for(kind in 1..3) {
             val p=fresh(kind).apply { this[11]=1; this[8]=80 }
             val missing=checkNotNull(journal(p)).entries(Page.NOW)
-            check(missing.first().title.startsWith("Optional Chime"))
+            check(missing.first().title=="Make your own trail")
+            check(missing[1].title.startsWith("Optional Chime"))
             check(missing.none { "ready here" in it.text })
             val crown=missing.single { it.title=="Wick Crown" }
             check(crown.text=="1 stone · carrying 0 · short 1")
@@ -186,7 +201,7 @@ internal object TrailJournalChecks {
             for(locked in 9..10) {
                 p[11]=locked
                 val late=journal(p,stone=3)!!.entries(Page.NOW)
-                check(late.first().title=="Optional Chime" && late.none { "ready here" in it.text })
+                check(late.first().title=="Make your own trail" && late[1].title=="Optional Chime" && late.none { "ready here" in it.text })
             }
             val won=fresh(kind).apply { this[12]=1; this[23]=1; this[22]=1 }
             val book=checkNotNull(journal(won))
@@ -302,7 +317,13 @@ internal object TrailJournalChecks {
             }
             val copy=p.copyOf()
             val book=checkNotNull(journal(p,earth,stone))
-            val note=book.entries(Page.NOW).first()
+            val entries=book.entries(Page.NOW)
+            if(kind!=0){
+                check(entries.first().title=="Make your own trail")
+                check(Link.Build in entries.first().links && Link.Map in entries.first().links)
+                check("Chime" !in entries.first().text)
+            }
+            val note=entries[if(kind==0)0 else 1]
             check(book.introduction && Link.Work(0) in note.links)
             check((press in note.links)==(stone<3))
             if(stone<3) {
@@ -317,7 +338,7 @@ internal object TrailJournalChecks {
             } else check("Awaken Chime" in note.text && "permanent" !in note.text)
             check(p.contentEquals(copy))
         }
-        check("Awaken Chime" !in journal(fresh(),stone=3)!!.entries(Page.NOW).first().text)
+        check("Awaken Chime" !in journal(fresh(),stone=3)!!.entries(Page.NOW)[1].text)
         val awake=fresh().apply { this[22]=1;this[13]=16;this[15]=1 }
         val first=journal(awake)!!
         check(!first.introduction && first.entries(Page.NOW).first().title=="Reed Regent")

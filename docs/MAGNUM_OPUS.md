@@ -1,5 +1,11 @@
 # Magnum Opus · field journal
 
+## [Wayside · 115](../release/v0.0.115.md) · a garden before a fight
+
+Tiny 541, original quarry without pressing stone. Set a lamp at 69, reclaim it and kindle another. Build around 84 or 89. Revisit the level seam between the lights. Silver takes one stone and leaves two for the Choir. Honey takes a moss and leaves one for the Saint. Clear both lights to call a hunt, or leave the garden and return to it later. A wall in the beam disables brewing immediately. The existing save stores the lamps. No planted clock or new unlock bit.
+
+Rust tests compare 4 vs 3 life on a warm vs reopened first hunt. Kotlin desktop JNI passes both prices, lamp recovery, stale requests, reopening and the earlier two first hunts. The idle garden reuses seven Vulkan quads. Journal tests require exact versioned labels and preserve all 160 opening inventories. Check real Android lab traces and device visuals independently before publication.
+
 ## [Saltwind · 114](../release/v0.0.114.md) · an angler’s first lamp
 
 The Tiny 29 test follows the west sign at −160 to −288,6. Mine two moss. In the first fork, compare light and darkness and try a moving cast. In the second, land two fresh orders with no timber or axe. Reopen at 50 copper. Turn back across the narrow shaft and buy a lamp at 37,1. Reopen at 10 copper and one lamp. The Market desk confirms the same balance as the Rust receipt. Keep this separate from the live touch test and from signed evidence.
