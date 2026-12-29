@@ -70,6 +70,26 @@ class MotionTests(unittest.TestCase):
                     compositor_png(broken)
 
     @patch("production_motion.compositor_png", side_effect=lambda raw: raw)
+    def test_slow_jump_capture_cannot_end_on_the_first_read(self, encode):
+        # One observed compact read lasted 975 ms, outlasting a 115 ms tap
+        # plus the whole 850 ms tail. Advance the guest clock on reads only.
+        clock = 0
+        def device(*command, **kwargs):
+            nonlocal clock
+            if command[0] == "exec-out":
+                clock += 975_000_000
+                time.sleep(.005)
+                return str(clock).encode()
+            return b""
+        with tempfile.TemporaryDirectory() as tmp, patch("production_motion.time.monotonic_ns",
+                side_effect=lambda: clock), patch("production_motion.save_capture",
+                side_effect=lambda path, data: {"sha256": data.decode()}):
+            result = burst(device, Path(tmp), "compact-jump", ("tap", 4, 5))
+            self.assertGreaterEqual(len(result["frames"]), 3)
+            self.assertLessEqual(len(result["frames"]), 11)
+            self.assertEqual(result["frames"][0]["end"], 975)
+
+    @patch("production_motion.compositor_png", side_effect=lambda raw: raw)
     def test_frozen_sequence_fails(self, encode):
         with tempfile.TemporaryDirectory() as tmp, patch("production_motion.save_capture",
                 return_value={"sha256": "identical"}):
