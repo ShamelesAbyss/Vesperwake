@@ -5,12 +5,12 @@
 <h1 align="center">Vesperwake</h1>
 <p align="center"><em>Follow the pennants. Build a home you can see from the ridge.</em></p>
 
-<p align="center"><strong>Bower · v0.0.116</strong> &nbsp; ✦ &nbsp; Single-player survival sandbox &nbsp; ✦ &nbsp; Offline on Android</p>
+<p align="center"><strong>Sorrel · v0.0.117</strong> &nbsp; ✦ &nbsp; Single-player survival sandbox &nbsp; ✦ &nbsp; Offline on Android</p>
 
 <p align="center">
-  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.116/Vesperwake-v0.0.116-android.apk"><strong>Download the signed ARM64 APK</strong></a>
-  &nbsp; · &nbsp; <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.116">Release notes</a>
-  &nbsp; · &nbsp; <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.116/SHA256SUMS.txt">Checksums</a>
+  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.117/Vesperwake-v0.0.117-android.apk"><strong>Download the signed ARM64 APK</strong></a>
+  &nbsp; · &nbsp; <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.117">Release notes</a>
+  &nbsp; · &nbsp; <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.117/SHA256SUMS.txt">Checksums</a>
 </p>
 
 <p align="center">
@@ -28,6 +28,8 @@
 
 *Above, Wingover on an Android 15 test emulator. [See the signed Wayside build after reopening a world](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.115/v115-reopened.png).*
 
+**[Sorrel](release/v0.0.117.md)** hides one last fleck of copper in an empty mine. Plant moss where the ore used to be, move your lamp and watch the sparks cross the pit. Above ground, unlit flowers leave the trail clear until you tap **Garden** for a closer look.
+
 **[Bower](release/v0.0.116.md)** gives you a reason to plant a tree on the walk home. Raise a healthy canopy beside Ivy’s two-board shop and she’ll heal you for a single moss. Grow one by an inland fishing spot and you’ll have three extra seconds to land a bite.
 
 **[Wayside](release/v0.0.115.md)** lets you follow the river for a living, grow a garden between lamps or choose a first hunt without a Chime. It includes [Waymark](release/v0.0.111.md) movement and **Pause → Game diagnostics**.
@@ -40,9 +42,22 @@ Ride a Crown stag through Cloudpine. Go underground and watch a Pearl bat dip to
 
 **Android 8 or newer · ARM64 · Vulkan.** Download the APK above and play offline. No account required.
 
-> **Updating from Wayside?** Save on solid ground and export a copy of your worlds. Install Bower directly over the official v0.0.115 APK and choose **Update**. Uninstalling can erase local worlds. River QA saves are separate. Builds before Bedrock cannot read VSPR v6 saves.
+> **Updating from Bower?** Save on solid ground and export a copy of your worlds. Install Sorrel directly over the official v0.0.116 APK and choose **Update**. Uninstalling can erase local worlds. River QA saves are separate. Builds before Bedrock cannot read VSPR v6 saves.
 
 **Pick a starting point.** In World Forge, choose **Unified → Tiny** and enter a seed below. For a first trip, leave Permanent Death off.
+
+<details>
+<summary><strong>142  ·  Verdigris  /  Grow copper in a spent mine</strong></summary>
+
+1. **Pack a light.** Work the grove, sell a log at Market and buy one Lumen. Take one moss down the shaft at column **42**. Bring enough blocks to climb back out.
+2. **Cut the copper.** Craft a flint knife on the River tab. Place the lamp at **39, 14**. Mine **38, 15**, **38, 16** and **37, 16**. Use the three copper ore and two stone to make a copper pick.
+3. **Follow the sparks.** Move the lamp to **45, 14**. Plant moss at **37, 16** and leave both openings in column 38 clear. Keep the pit dry. Cut the iron at **46, 15** to take home one iron and one extra copper.
+
+You can leave the Chime asleep. If it’s already awake, leave all three sockets open instead. The bonus comes once per iron face.
+
+[Compare all three ways to work the pit](release/v0.0.117.md#three-ways-to-cut-the-same-iron)
+
+</details>
 
 <details>
 <summary><strong>54  ·  Minnow  /  Grow a fishing spot</strong></summary>
@@ -104,6 +119,18 @@ Back at Moonfir, light **213, 2** and tend the fir beside it. Jump again in the 
 <img src="docs/brand/divider.svg" width="100%" alt="">
 
 ## Gallery
+
+### Sorrel · below the ridge
+
+<p align="center">
+  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.117/android15-understory-lit.png"><img src="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.117/android15-understory-lit.png" width="32%" alt="Understory with the lamp lit"></a>
+  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.117/android15-chorusglass.png"><img src="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.117/android15-chorusglass.png" width="32%" alt="The stained rose in Chorusglass"></a>
+  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.117/android15-kilnwing-flight.png"><img src="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.117/android15-kilnwing-flight.png" width="32%" alt="Flight above Kilnwing"></a>
+</p>
+
+These Android 15 emulator captures follow Understory, Chorusglass and Kilnwing. The [Verdigris field notes](release/v0.0.117.md) cover a separate mining route.
+
+[Watch the lamp light the shelf](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.117/android15-understory.mp4) · [The archer’s run](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.117/android15-windrunner.mp4) · [Lark’s return after the signed update](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.117/v117-reopened.png)
 
 ### Bower · the river and the Choir
 
@@ -382,11 +409,24 @@ The [Chimera Foundry](https://github.com/ShamelesAbyss/Chimera-Foundry) supplies
 
 ## Release qualification
 
+Sorrel passed [37 PR checks](https://github.com/ShamelesAbyss/Vesperwake/pull/276/checks), including [19 Android 15 and 17 emulator jobs](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52515657705). Three [Vulkan checks](https://github.com/ShamelesAbyss/Vesperwake/commit/0bf5dfc2acc65fb51152c7b670cb3903d36b1c0c) covered unchanged code. The [signed Android 14 test](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52520737664) updated Bower in place, reopened Lark’s expedition and kept Wren’s Permanent Death world separate.
+
+Mica’s movement checks covered compact and unfolded emulator displays. We haven’t measured sustained performance, battery use or heat on a physical Pixel 10 Pro Fold.
+
+[Source at release](https://github.com/ShamelesAbyss/Vesperwake/commit/a25482b611aaa2fab03528424f7e56c519fba100) · [Production signing](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52519507366) · [Qualification record](release/v0.0.117.md) · [Development ledger](docs/apotheosis.md) · [Magnum Opus journal](docs/MAGNUM_OPUS.md)
+
+<details>
+<summary><strong>Bower · v0.0.116 qualification</strong></summary>
+
 Bower passed [37 PR checks](https://github.com/ShamelesAbyss/Vesperwake/pull/274/checks), including [19 instrumented Android 15 and 17 jobs](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52498806212). Three earlier [Vulkan checks](https://github.com/ShamelesAbyss/Vesperwake/commit/0bf5dfc2acc65fb51152c7b670cb3903d36b1c0c) covered unchanged code. The [signed Android 14 upgrade](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52505209037) installed Wayside, updated it in place and reopened Lark’s expedition. Wren’s Permanent Death world stayed separate.
 
 Mica’s movement checks covered compact and unfolded emulator displays. The physical Pixel 10 Pro Fold’s performance, battery use and thermals remain unmeasured.
 
 [Source at release](https://github.com/ShamelesAbyss/Vesperwake/commit/d7b593a7bd71f77bb2e69bd37952abdf372bb32a) · [Production signing](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52503443190) · [Qualification record](release/v0.0.116.md) · [Development ledger](docs/apotheosis.md) · [Magnum Opus journal](docs/MAGNUM_OPUS.md)
+
+[Bower APK](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.116/Vesperwake-v0.0.116-android.apk) · [Bower checksums](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.116/SHA256SUMS.txt)
+
+</details>
 
 <details>
 <summary><strong>Wayside · v0.0.115 qualification</strong></summary>
@@ -414,13 +454,14 @@ Wingover passed [40 checks](https://github.com/ShamelesAbyss/Vesperwake/pull/268
 
 ## Release record
 
-[**v0.0.116 · Bower**](release/v0.0.116.md) includes Ivy’s medicine garden, Sprig and Minnow. [All public builds](https://github.com/ShamelesAbyss/Vesperwake/releases) · [Development journal](docs/MAGNUM_OPUS.md)
+[**v0.0.117 · Sorrel**](release/v0.0.117.md) brings a quieter garden and a new way to recover copper. [All public builds](https://github.com/ShamelesAbyss/Vesperwake/releases) · [Development journal](docs/MAGNUM_OPUS.md)
 
 <details>
-<summary><strong>From Lantern at the Threshold to Wayside</strong></summary>
+<summary><strong>From Lantern at the Threshold to Bower</strong></summary>
 
 | Version | Milestone |
 | --- | --- |
+| [**0.0.116 · Bower**](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.116) | Grow a medicine garden for Ivy, call a hunt through Sprig or fish in the shade with Minnow. |
 | [**0.0.115 · Wayside**](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.115) | Grow a garden between lamps, catch fish for a living or call the Choir before the Chime. Includes Zenith through Wayside. |
 | [**0.0.93 · Wingover**](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.93) | Call the Crown stag, light the stained rose and catch an airborne hunter with the Hook. Includes Bridle through Wingover. |
 | [**0.0.84 · Velvetdeep**](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.84) | Follow a moth to a living shelter, dive beneath the river and turn a patrol shot aside. Includes Plumbline through Velvetdeep. |
