@@ -1,5 +1,23 @@
 # Magnum Opus · field journal
 
+## 29 December 2026 · Squall
+
+[Squall](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.118) shipped from [the verified merge](https://github.com/ShamelesAbyss/Vesperwake/commit/872a0323ef1f4df6fbed40eec782b24a75fcf049). The [signed Android 14 test](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52546493297) updated **Sorrel v0.0.117 → Squall v0.0.118** in place through the emulator’s ARM64 native bridge. Its 37 screenshots include [Lark’s return](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.118/v118-reopened.png) and [Wren’s separate Permanent Death world](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.118/v118-oath-reopened.png).
+
+The [19 River jobs](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52536499421) verified 86 distinct gameplay checks plus Lastwick. On Android 15, the touchscreen test opened the [Hunt site](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.118/android15-freehold-actions.png) on Tiny 541, called the Hollow Choir and withdrew with all six stone.
+
+On Tiny 142, a separate Android 15 test used the native game interface. It built the three-stone perch at **42, −1** with the Chime asleep. The dry perch refused the call. Rain at tick 1,800 opened the encounter. The test called the Tempest Scribe, withdrew and reopened the saved expedition. The call was available again and the pack still held one stone and one Lumen. The run ended before a victory or a Quill claim.
+
+The same Android suite kept both of Sorrel’s bonus routes. Moss and the Chime each yielded one extra copper on the first iron cut. Refilling the opening with stone gave no repeat reward.
+
+Mica’s compact movement checks recorded 25 pose changes across 245 moving submissions with Android animators disabled and 43 across 243 with them enabled. The unfolded emulator recorded 48 across 282. We reviewed 78 separate gesture captures. The Android capture tool now requires at least three frames per jump tap, even when the first read takes longer than the tap. The counters track submissions to Vulkan. Physical Fold performance and a full touchscreen Scribe victory still need testing.
+
+The release includes 26 stills and two silent clips from instrumented Android runs. All 71 hosted asset digests matched the staged manifest. We downloaded 20 files anonymously and compared each to its staged copy. The official ARM64 APK has SHA-256 **48ed37e00b5d0d3ba4903efe5391b70e3024f98f4e337cf1d5ffa7668914e5a6**.
+
+### Earlier field notes
+
+The archive keeps earlier release records and development notes in their original order.
+
 ## Squall · feathers in the rain
 
 On Tiny 142, Fatebound, trade for Lumen and climb out of the worked pit at 42 with stone. Cap the post at 42, −1. Extend the top one tile in each direction, keeping the two spaces below each end free and six rows open overhead. With one stone and one Lumen left, stand in the middle. Compare the dry perch with the first rain at tick 1800. The two quills at the ends of a low perch mark the new call. See the field guide for shortcuts to Build and Hunts.
