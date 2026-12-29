@@ -103,11 +103,14 @@ def burst(adb, folder, name, gesture):
         # Keep the 32-frame ceiling. Spread samples over the full stroke on
         # fast guests, and never charge host compression to an input interval.
         interval = (gesture[-1]+1100)//31 if gesture[0]=="swipe" else 45
+        # A single slow compositor read can span both the entire tap and
+        # its tail. Require a sequence even then, within the existing caps.
+        minimum = 3 if gesture[0] == "tap" else 2
         while len(frames) < 32 and ms() < 10000:
             begin = ms()
             data = adb("exec-out", "screencap", binary=True, limit=12)
             frames.append((begin, ms(), data))
-            if task.done() and ms() >= task.result()[1]+850:
+            if len(frames) >= minimum and task.done() and ms() >= task.result()[1]+850:
                 break
             time.sleep(max(0, interval - (ms()-begin))/1000)
         down, up = task.result()
@@ -117,6 +120,7 @@ def burst(adb, folder, name, gesture):
         records.append(dict(file=file, begin=begin, end=end, **save_capture(folder/file, compositor_png(data))))
     print(f"Motion {name} down {down} up {up} captures "+str([(f["begin"],f["end"]) for f in records]), flush=True)
     need(len({f["sha256"] for f in records}) >= 2, f"Frozen or missing {name} burst")
+    need(len(records) >= minimum, f"Too few compositor reads during {name}")
     live = [f for f in records if down <= f["begin"] and f["end"] <= up]
     if name.endswith(("-walk", "-run", "-west")):
         need(len(live) >= 2 and len({f["sha256"] for f in live}) >= 2,
@@ -125,8 +129,8 @@ def burst(adb, folder, name, gesture):
 
 
 def transport_marker(version):
-    need(version in (93, 115, 116), "Unrecognized PR transport baseline")
-    return {93: "WINGOVER", 115: "WAYSIDE", 116: "BOWER"}[version] + "_TRANSPORT_PASS screens=2 gestures=6"
+    need(version in (93, 115, 116, 117, 118, 119), "Unrecognized PR transport baseline")
+    return {93: "WINGOVER", 115: "WAYSIDE", 116: "BOWER", 117: "SORREL", 118: "SQUALL", 119: "HEDGEROW"}[version] + "_TRANSPORT_PASS screens=2 gestures=6"
 
 
 def capture_preflight(args, adb, close, open_title, tap_id, settle, wait, stock, inventory, *, version=None):
