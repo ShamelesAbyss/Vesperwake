@@ -221,6 +221,9 @@ internal class VesperSurface(context:Context, private val kind:Kind):Drawable() 
         }
         val radius=if(framed)11f else 5f
         cut(1.5f,radius)
+        // The last mark may be a translucent bevel on compact controls.
+        // Never carry its alpha into the next wash after a resize.
+        ink.alpha=255
         ink.shader=wash
         drawPath(outline,ink)
         ink.shader=null
