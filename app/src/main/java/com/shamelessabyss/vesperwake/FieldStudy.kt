@@ -47,7 +47,7 @@ internal data class FieldStudy(val kind:Int,val name:String,val evidence:List<St
                             9->"Lunging. Step off its line."
                             10->"Withdrawing"
                             11->"Feeding on a sprig"
-                            12->"Kept back by light"
+                            12->"Keeping its distance"
                             else->"Nearby"
                         }
                         note(p[1],"Trail   ·   $seen",place or StudyAlbum.pose(p[5],p[6]))

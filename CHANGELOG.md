@@ -1,5 +1,10 @@
 # Changelog
 
+## In development · [Hedgerow 0.0.119](release/v0.0.119.md)
+
+- Grow shelter along a path by tending trees on both sides. Damaged or blocked trunks leave a gap for land predators.
+- Clear the opening mining hint while the pick is working. Open Trail for a reminder.
+
 ## [Squall 0.0.118](release/v0.0.118.md)
 
 [Download the signed ARM64 update](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.118). Install it directly over Sorrel v0.0.117. The signed Android 14 emulator test preserved Lark’s inventory, position and discoveries and reopened Wren’s separate Permanent Death save.

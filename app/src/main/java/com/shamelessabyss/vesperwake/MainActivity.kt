@@ -6914,10 +6914,13 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     val face=if(examining && pickTarget!=null && pickTarget==p.target &&
                         (controls.mineRequested || controls.aimHeld || cursor.direct || cursor.dragging || cursor.held))
                         mineFace(p,pickTarget) else null
+                    val manualTrail=android.os.SystemClock.uptimeMillis()<trailOpenUntil
+                    val fallback=if(drawMode==Tile.AIR && p.road?.pickLesson(p.clockTicks,manualTrail,
+                        mobile,hardware,cursor.direct || cursor.dragging,controls,p.progress>0,p.upgraded)==false) "" else action
                     val statusLine=p.saveNotice ?: lastStepHint ?: shownCamp?.let { campPreviewText(it.placement.status) }
                         ?: (if(wispArmed) action
                         else (if(drawMode==Tile.AIR) p.mineNotice ?: miningReceiptCaption(p) ?: face else null)
-                            ?: committed?.label?.visual ?: holdHint ?: action)
+                            ?: committed?.label?.visual ?: holdHint ?: fallback)
                     val crit=LumenQuadBatch.FLAG_CRITICAL
                     val spec=nightLayout
                     val edge=spec?.unit?.toFloat() ?: 48f*scale
@@ -7016,7 +7019,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                             else -> "Weapon drawn   /   Hold lock to sheathe"
                         } else null
                     // A live hunt can begin in the drawer without ever opening Trail.
-                    val quiet=road?.quietField(android.os.SystemClock.uptimeMillis()<trailOpenUntil)==true
+                    val quiet=road?.quietField(manualTrail)==true
                     // A pounce must survive both a quiet Trail and a drawn weapon.
                     val pounce=road?.takeIf { it.roots?.dead==false && !it.fighting &&
                         !p.exhausted && p.bell?.site==null && motionContextCurrent &&
@@ -7033,6 +7036,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                         }
                     }
                         ?: statusLine.takeIf { p.target!=null || building!=null || p.mineNotice!=null ||
+                            (manualTrail && drawMode==Tile.AIR && road?.expedition==true) ||
                             p.exhausted || wispArmed || committed!=null || lastStepHint!=null || shownCamp!=null }).orEmpty().take(62)
                     val rt=if(spec?.upper==true) edge*2+gap*3 else edge+gap*2
                     if(BuildConfig.NIGHTFALL && age>=250 && !p.exhausted && p.warning==null &&

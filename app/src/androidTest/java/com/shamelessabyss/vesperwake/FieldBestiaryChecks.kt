@@ -69,10 +69,16 @@ internal object FieldBestiaryChecks {
         val after=StudyAlbum.open(first.added,listOf(lum.copy(marks=lum.marks or StudyAlbum.place(6)),
             fed.copy(marks=fed.marks or StudyAlbum.place(2))))
         val herb=after.pages.single {it.kind==26}.evidence.joinToString()
-        check("Light kept" in herb && "sprig" in herb && "quiet visits" in herb && "Vitrial" in herb && "Windgrass" in herb)
+        check("Keeping its distance" in lum.evidence.single())
+        check("It kept its distance" in herb && "Light kept" !in herb && "sprig" in herb && "quiet visits" in herb && "Vitrial" in herb && "Windgrass" in herb)
         check(after.added.keys==setOf("26"))
         val again=StudyAlbum.open(first.added+after.added,emptyList())
         check(again.pages==after.pages)
+        // A saved ward has no source bit. Reopen a solitary historical bear sighting.
+        val oldBear=StudyAlbum.open(mapOf("29" to (StudyAlbum.SEEN or (1L shl 35))),emptyList())
+        val ward=oldBear.pages.single()
+        check(ward.kind==29 && oldBear.added.isEmpty() && ward.marks==StudyAlbum.SEEN.or(StudyAlbum.pose(12)))
+        check(ward.evidence.any { "It kept its distance" in it } && ward.evidence.none { "Light kept" in it })
         check(StudyAlbum.open(mapOf("26" to -1L, "20" to true,"18" to 1L, "44" to StudyAlbum.SEEN),emptyList()).pages.isEmpty())
         val all=(4..43).flatMap { FieldStudy.sightings(empty,road(focus(it))) }
         check(StudyAlbum.open(first.added,all).pages.size==40)

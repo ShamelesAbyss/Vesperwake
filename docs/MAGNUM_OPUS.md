@@ -1,5 +1,13 @@
 # Magnum Opus · field journal
 
+## Hedgerow · a path between trees
+
+In Tiny 13, Fatebound, head west from 90 past the starting reserve. The encounter test earns the axe and spends three mined stone on the optional early Chime to leave the starting grace period. Replant the Moon firs at 63 and 56, wait on the level crossing at 59 until both reach maturity, save and reopen. Visit the eastern fir, then the western one and return to 59. Compare with the same walk after a single blow to the eastern trunk. The healthy pair turns back the briar bear. A damaged pair allows its warning stance and lunge. The trees use ordinary growth, health and terrain checks. Bosses, airborne hunters and aquatic encounters keep their own rules.
+
+Two cold starts from the same earned save passed on the desktop JNI bridge. The earlier library reproduced the warning in both cases. Check for two full-health trees, no planted lamp, the bear’s posture, the first warning and the strike 28 ticks after the return. Also check that the introductory pick hint clears on use. Keep the manual Trail hint, ore receipts, obstruction feedback and warnings. Device verification is pending.
+
+Local Hedgerow checks passed for 879 Rust tests, 22 FFI cases, 15 extended cases, Clippy, the ARM64 build, Android test compilation, unit tests, lint, core checks and the upgrade checks against the public Squall hash. Hosted Android gameplay, signing and an in-place upgrade require separate verification.
+
 ## 29 December 2026 · Squall
 
 [Squall](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.118) shipped from [the verified merge](https://github.com/ShamelesAbyss/Vesperwake/commit/872a0323ef1f4df6fbed40eec782b24a75fcf049). The [signed Android 14 test](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52546493297) updated **Sorrel v0.0.117 → Squall v0.0.118** in place through the emulator’s ARM64 native bridge. Its 37 screenshots include [Lark’s return](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.118/v118-reopened.png) and [Wren’s separate Permanent Death world](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.118/v118-oath-reopened.png).

@@ -2,6 +2,7 @@
 package com.shamelessabyss.vesperwake
 
 import kotlin.math.*
+import com.shamelessabyss.vesperwake.core.MobileIntent
 
 // WLD1 display ids 4..43 follow the two GENESIS species in each
 // treatment row. Dot is transparent, # coat, + markings, @ ink, * eye.
@@ -153,6 +154,18 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
 
     fun quietField(manual:Boolean)=!duel && roots?.dead==false &&
         !(roots.page==0 && (actionable || manual || fieldNotice && !passingGarden))
+
+    // A target can outlive the touch that selected it. Never let the
+    // generic mining tutorial cover a working pick or a parked cursor.
+    // Only the fallback line uses this. Receipts and warnings take priority.
+    fun pickLesson(tick:Long,manual:Boolean,touch:MobileIntent,pad:ExternalAxes,pointing:Boolean,
+                   resolved:MobileIntent,working:Boolean,upgraded:Boolean):Boolean {
+        if(!expedition)return true
+        if(working || resolved.mineRequested)return false
+        // A saved tap and automatic walk-follow both set resolved.aimActive.
+        val aiming=touch.aimActive || pad.aiming || pointing
+        return manual || (aiming && !upgraded && tick in 0L until 900L)
+    }
 
     fun fieldStatus(quiet:Boolean):String? =
         if(quiet && passingGarden)roots?.lineHint else status()
