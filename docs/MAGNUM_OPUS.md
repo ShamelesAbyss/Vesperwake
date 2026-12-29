@@ -1,5 +1,11 @@
 # Magnum Opus · field journal
 
+## Homeward · the lights across the water
+
+Open Pack → Journal → Discoveries. Compare a clearing, a new home and a broken roof. A landmark lights one star. An earned relic lights one fire along the shore. The relief is symbolic and uses only disclosed places. Choose Guide me home to frame both endpoints without spending a map pin. Confirm unchanged pins and fog, even with a repair bearing or a stale page.
+
+The Lodge touch route on 2047400137 now requires the same home at the end of the camp and homecheck legs. The second visit follows a cold reopen, a damaged roof and a repair. Both views need separate images on both visits. The host checks verify the art, live home identity, hidden sites and old save pages. This route still needs hosted Android verification.
+
 ## Hedgerow · a path between trees
 
 In Tiny 13, Fatebound, head west from 90 past the starting reserve. The encounter test earns the axe and spends three mined stone on the optional early Chime to leave the starting grace period. Replant the Moon firs at 63 and 56, wait on the level crossing at 59 until both reach maturity, save and reopen. Visit the eastern fir, then the western one and return to 59. Compare with the same walk after a single blow to the eastern trunk. The healthy pair turns back the briar bear. A damaged pair allows its warning stance and lunge. The trees use ordinary growth, health and terrain checks. Bosses, airborne hunters and aquatic encounters keep their own rules.

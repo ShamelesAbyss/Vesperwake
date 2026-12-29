@@ -17,6 +17,7 @@ internal class TrailJournal private constructor(
         data class Recipe(val plan:Plan):Link
         data class Hunt(val id:Int):Link
         data class Follow(val place:NightHeading):Link
+        data class Home(val point:NightStores.Location):Link
         data object Build:Link
         data object Map:Link
         data object Defense:Link
@@ -54,6 +55,17 @@ internal class TrailJournal private constructor(
     private val known=survey?.let { sheet ->
         sheet.places.filter { it.code in '1'..'9' && sheet.mask and (1 shl (it.code-'1'))!=0 }.distinctBy { it.code }
     }.orEmpty()
+    // A world slot can be replaced while the first store read is in flight.
+    private val home=stores?.takeIf { it.session==road.session }?.home?.takeIf {
+        (it.label=="Home" || it.label=="Repair home") && NightHeading.inBounds(it)
+    }
+    val plate get()=HomewardInk(known.fold(0) { bits,place -> bits or (1 shl (place.code-'1')) },
+        p[12],when(home?.label) {
+            "Home" -> HomewardInk.Hearth.CABIN
+            "Repair home" -> HomewardInk.Hearth.DAMAGED
+            else -> HomewardInk.Hearth.CLEARING
+        })
+    val recordLine get()=road.region+"   ·   "+if(p[24]==0)"Unbound" else SeamGarden.name(p[24])
     val introduction get()=!awakened
     val line get()=road.region+"   ·   "+if(awakened)guide.heading()
         else if(p[24]==0)"The first Chime" else SeamGarden.name(p[24])
@@ -342,12 +354,33 @@ internal class TrailJournal private constructor(
 
     private fun record()=buildList {
         val milestones=buildList {
-            if(awakened)add("Chime awakened   ·   "+SeamGarden.name(p[24]))
+            home?.let {
+                val state=if(it.label=="Home")"Home" else "Home needs repair"
+                add("$state   ·   ${it.x}, ${it.y}")
+            }
+            val relics=Integer.bitCount(p[12])
+            if(known.isNotEmpty() || relics>0) {
+                val stars=if(known.size==1)"1 place" else "${known.size} places"
+                val lights=if(relics==1)"1 relic" else "$relics relics"
+                add("$stars in the stars   ·   $lights on the shore")
+            }
+            // Lift can come from the first relic. WLD1 does not retain which path was taken.
+            if(awakened)add("Lift and deeper cuts   ·   "+SeamGarden.name(p[24]))
             if(stock.equippedPick==BackpackCatalog.Tool.MOSSBOUND_PICK)add("Mossbound pick")
             if(p[23]>=6)add("Ascension   ·   six seals")
             if(claim!=null)add(claim.title)
         }
-        add(Note("Your expedition",milestones.joinToString("\n").ifEmpty { "Your first Chime and relics will appear here." },lampIcon))
+        val title=when {
+            home?.label=="Repair home" -> "The dark window"
+            home!=null -> "A light across the water"
+            known.isNotEmpty() -> "Under familiar stars"
+            p[12]!=0 -> "Lights on the shore"
+            else -> "An open shore"
+        }
+        val memory=milestones.joinToString("\n").ifEmpty {
+            "Each landmark you discover lights a star. Each relic lights the shore. A home of your own will appear among the firs."
+        }
+        add(Note(title,memory,lampIcon,home?.let { listOf(Link.Home(it)) }.orEmpty()))
         stores?.claimed?.let { add(cairnNote(it)) }
         if(survey!=null) {
             val studies=MasonFolio.recover(survey,flags).associate { it.origin.code to it.drawing.name }

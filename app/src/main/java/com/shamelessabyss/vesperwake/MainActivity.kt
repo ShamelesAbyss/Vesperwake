@@ -2125,6 +2125,11 @@ class MainActivity : Activity(), MenuSaveOwner {
             NightPack.Action.JOURNAL -> showPanel(Panel.JOURNAL)
             NightPack.Action.CRAFT -> showPanel(Panel.WORKSHOP)
         } }
+        sheet.onHomeBearing={ session,point ->
+            val heading=if(live())owner.nightChart.followHome(session,owner.packRoad(),point) else null
+            if(heading!=null)showNightMap(heading)
+            heading!=null
+        }
         sheet.onFollow={ session,place ->
             val accepted=live() && owner.nightChart.followJournal(session,owner.packRoad(),place)
             if(accepted)showNightMap(place)

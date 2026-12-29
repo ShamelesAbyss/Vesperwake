@@ -43,6 +43,7 @@ internal class NightPack(
     var onFieldWeapon:()->Unit={}
     var onAction:(Action)->Unit={}
     var onFollow:(Long,NightHeading)->Boolean={_,_->false}
+    var onHomeBearing:(Long,NightStores.Location)->Boolean={_,_->false}
     var onEquip:(Tile)->Unit={}
     var onRecipe:(BackpackCatalog.Plan)->Unit={}
     var onMake:((BackpackCatalog.Plan,Int)->Unit)?=null
@@ -1012,9 +1013,27 @@ internal class NightPack(
         openLeaf(Leaf.JOURNAL)
     }
 
+    // One small, unfiltered plate per open Pack. Changes to a camp or a
+    // discovery invalidate the cached picture when the paused pages refresh.
+    private var frontispiece:Pair<HomewardInk,Bitmap>?=null
+    private fun shore(ink:HomewardInk):ImageView {
+        val print=frontispiece?.takeIf { it.first==ink }?.second ?:
+            Bitmap.createBitmap(ink.pixels(),HomewardInk.WIDTH,HomewardInk.HEIGHT,Bitmap.Config.ARGB_8888)
+                .also { frontispiece=ink to it }
+        return ImageView(owner).apply {
+            adjustViewBounds=true
+            maxHeight=dp(128)
+            scaleType=ImageView.ScaleType.FIT_CENTER
+            setImageDrawable(BitmapDrawable(resources,print).apply { isFilterBitmap=false })
+            // The adjacent text supplies the same counts and home state.
+            importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }
+    }
+
     private fun drawJournal() {
         val entries=journal() ?: return
-        content.full(text(entries.line,teal,15f,true))
+        val discoveries=journalPage==TrailJournal.Page.RECORD
+        content.full(text(if(discoveries)entries.recordLine else entries.line,teal,15f,true))
         content.full(wrapActions(line().apply {
             for(section in TrailJournal.Page.entries) addView(button(section.title,section==journalPage) {
                 journalPage=section
@@ -1024,54 +1043,67 @@ internal class NightPack(
                 contentDescription="Open the original field journal, echoes and workshop notes."
             })
         }))
-        if(journalPage==TrailJournal.Page.RECORD)
-            content.full(FieldBestiary(owner,null,null))
         val ink by lazy(LazyThreadSafetyMode.NONE) { LandmarkInk() }
-        for(note in entries.entries(journalPage)) content.full(stack().apply {
-            setPadding(dp(6),dp(4),dp(6),dp(8))
-            background=VesperSurface(owner,VesperSurface.Kind.PAGE)
-            full(heading(note.title).apply {
-                if(android.os.Build.VERSION.SDK_INT>=28)isAccessibilityHeading=true
-                val badge=note.illustration?.let { ink.badge(resources,it,dp(42)) }
-                    ?: icons.badge(note.badge,dp(26))
-                setCompoundDrawablesRelative(badge,null,null,null)
-                compoundDrawablePadding=dp(8)
-            })
-            full(text(note.text,white,15f))
-            val card=this
-            var followWarning:TextView?=null
-            if(note.links.isNotEmpty())full(wrapActions(line().apply {
-                for(link in note.links)when(link) {
-                    is TrailJournal.Link.Work->if(road!=null && canVisit && page!=null &&
-                        (link.tab in 0 until page.tabCount || link.tab==6)) {
-                        val label=if(link.tab==6)"Camp" else RootsPanel.tabs[link.tab]
-                        addView(button("Open $label"){ onRoad(road.session,link.tab) })
-                    }
-                    is TrailJournal.Link.Recipe->stock.formula(link.plan.key)?.let {
-                        val item=formula(it)
-                        addView(button("Recipe · "+item.name){ inspect(item) })
-                    }
-                    is TrailJournal.Link.Hunt->addView(button("Hunt · "+HuntNotes.routes[link.id-1].title) {
-                        showHuntPage(id=link.id)
-                    })
-                    TrailJournal.Link.Build->if(canVisit && road?.fighting==false && onBuild!=null)
-                        addView(button("Open Build"){ onBuild?.invoke() })
-                    TrailJournal.Link.Defense->addView(button("Defense"){ showHuntPage(1) })
-                    TrailJournal.Link.Map->addView(button("Map"){ onAction(Action.MAP) })
-                    is TrailJournal.Link.Follow->if(road!=null) addView(button("Follow on map") {
-                        if(leaf==Leaf.JOURNAL && journalPage==TrailJournal.Page.RECORD &&
-                            !onFollow(road.session,link.place)) {
-                            val warning=followWarning ?: text("Map changed. Reopen the Pack and check Discoveries.",golden,15f)
-                                .also { followWarning=it; card.full(it) }
-                            warning.announceForAccessibility(warning.text)
+        for((index,note) in entries.entries(journalPage).withIndex()) {
+            if(discoveries && index==0)content.full(shore(entries.plate))
+            content.full(stack().apply {
+                setPadding(dp(6),dp(4),dp(6),dp(8))
+                background=VesperSurface(owner,VesperSurface.Kind.PAGE)
+                full(heading(note.title).apply {
+                    if(android.os.Build.VERSION.SDK_INT>=28)isAccessibilityHeading=true
+                    val badge=note.illustration?.let { ink.badge(resources,it,dp(42)) }
+                        ?: icons.badge(note.badge,dp(26))
+                    setCompoundDrawablesRelative(badge,null,null,null)
+                    compoundDrawablePadding=dp(8)
+                })
+                full(text(note.text,white,15f))
+                val card=this
+                var followWarning:TextView?=null
+                if(note.links.isNotEmpty())full(wrapActions(line().apply {
+                    for(link in note.links)when(link) {
+                        is TrailJournal.Link.Work->if(road!=null && canVisit && page!=null &&
+                            (link.tab in 0 until page.tabCount || link.tab==6)) {
+                            val label=if(link.tab==6)"Camp" else RootsPanel.tabs[link.tab]
+                            addView(button("Open $label"){ onRoad(road.session,link.tab) })
                         }
-                    }.apply {
-                        contentDescription="Follow on map · "+link.place.title
-                        setTextColor(teal)
-                    })
-                }
-            }))
-        })
+                        is TrailJournal.Link.Recipe->stock.formula(link.plan.key)?.let {
+                            val item=formula(it)
+                            addView(button("Recipe · "+item.name){ inspect(item) })
+                        }
+                        is TrailJournal.Link.Hunt->addView(button("Hunt · "+HuntNotes.routes[link.id-1].title) {
+                            showHuntPage(id=link.id)
+                        })
+                        TrailJournal.Link.Build->if(canVisit && road?.fighting==false && onBuild!=null)
+                            addView(button("Open Build"){ onBuild?.invoke() })
+                        TrailJournal.Link.Defense->addView(button("Defense"){ showHuntPage(1) })
+                        TrailJournal.Link.Map->addView(button("Map"){ onAction(Action.MAP) })
+                        is TrailJournal.Link.Home->if(road!=null) addView(button("Guide me home") {
+                            if(leaf==Leaf.JOURNAL && journalPage==TrailJournal.Page.RECORD &&
+                                !onHomeBearing(road.session,link.point)) {
+                                val warning=followWarning ?: text("Home changed. Reopen Discoveries to check the map.",golden,15f)
+                                    .also { followWarning=it; card.full(it) }
+                                warning.announceForAccessibility(warning.text)
+                            }
+                        }.apply {
+                            contentDescription="Guide me home on the map · ${link.point.x}, ${link.point.y}"
+                            setTextColor(teal)
+                        })
+                        is TrailJournal.Link.Follow->if(road!=null) addView(button("Follow on map") {
+                            if(leaf==Leaf.JOURNAL && journalPage==TrailJournal.Page.RECORD &&
+                                !onFollow(road.session,link.place)) {
+                                val warning=followWarning ?: text("Map changed. Reopen the Pack and check Discoveries.",golden,15f)
+                                    .also { followWarning=it; card.full(it) }
+                                warning.announceForAccessibility(warning.text)
+                            }
+                        }.apply {
+                            contentDescription="Follow on map · "+link.place.title
+                            setTextColor(teal)
+                        })
+                    }
+                }))
+            })
+            if(discoveries && index==0)content.full(FieldBestiary(owner,null,null))
+        }
     }
 
     private fun showHuntPage(section:Int=0,id:Int=0) {

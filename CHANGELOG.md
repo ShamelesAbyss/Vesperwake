@@ -1,5 +1,10 @@
 # Changelog
 
+## In development · [Homeward 0.0.120](release/v0.0.120.md)
+
+- Discoveries draws a star for every place found, a shore light for each relic and a cabin that changes with its roof.
+- Set a bearing to your own home from the journal, including when it needs repair, without spending a map pin.
+
 ## In development · [Hedgerow 0.0.119](release/v0.0.119.md)
 
 - Grow shelter along a path by tending trees on both sides. Damaged or blocked trunks leave a gap for land predators.
