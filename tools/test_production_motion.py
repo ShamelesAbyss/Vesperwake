@@ -52,7 +52,7 @@ class MotionTests(unittest.TestCase):
         from production_motion import transport_marker
         for code, title in ((93, "WINGOVER"), (115, "WAYSIDE"), (116, "BOWER"), (117, "SORREL"), (118, "SQUALL")):
             self.assertEqual(transport_marker(code), title + "_TRANSPORT_PASS screens=2 gestures=6")
-        for code in (None, *range(94, 115), 119, 120, 121):
+        for code in (None, *range(94, 115), 119, 120, 121, 122):
             with self.subTest(code=code), self.assertRaises(RuntimeError):
                 transport_marker(code)
 

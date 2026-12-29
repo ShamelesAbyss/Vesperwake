@@ -392,12 +392,22 @@ class UpgradeGateTests(unittest.TestCase):
             self.assertEqual(checkpoint.call_args_list, [call(stage, profile=saved) for stage in
                                                         ("v117-hud", "v118-hud", "v118-hud-return")])
 
-    def test_windfall_accepts_only_the_signed_squall_download(self):
+    def test_diptych_accepts_only_the_signed_squall_download(self):
         old = dict(self.wayfarer, version_name="0.0.118", version_code=118,
                    sha256='48ed37e00b5d0d3ba4903efe5391b70e3024f98f4e337cf1d5ffa7668914e5a6')
-        current = dict(old, version_name="0.0.121", version_code=121, sha256="d"*64)
+        current = dict(old, version_name="0.0.122", version_code=122, sha256="d"*64)
         self.assertEqual(old["sha256"], SQUALL)
-        self.assertEqual(upgrade_target(SQUALL, 118), 121)
+        self.assertEqual(upgrade_target(SQUALL, 118), 122)
+        for code in (119, 120, 121, 122):
+            for digest in (SQUALL, "f"*64):
+                with self.subTest(digest=digest, code=code), self.assertRaises(ValueError):
+                    upgrade_target(digest, code)
+                impostor = dict(old, version_name=f"0.0.{code}", version_code=code, sha256=digest)
+                with self.subTest(previous=impostor), self.assertRaises(ValueError):
+                    compare(impostor, current)
+        for code in (119, 120, 121):
+            with self.subTest(skipped=code), self.assertRaises(ValueError):
+                compare(old, dict(current, version_name=f"0.0.{code}", version_code=code))
         pair = compare(old, current)
         self.assertTrue(pair["package_upgrade_identity_valid"])
         self.assertFalse(pair["installation_verified_by_this_check"])
@@ -413,12 +423,14 @@ class UpgradeGateTests(unittest.TestCase):
                 compare(historical, current)
         for change in (dict(version_name="0.0.118-qa"), dict(version_name="0.0.0118"),
                        dict(version_code=93), dict(version_code=111), dict(version_code=115),
-                       dict(version_code=116), dict(version_code=117), dict(version_code=121),
+                       dict(version_code=116), dict(version_code=117), dict(version_code=121), dict(version_code=122),
                        dict(sha256=SORREL), dict(sha256=BOWER), dict(sha256=WAYSIDE), dict(sha256="a"*64)):
             with self.subTest(baseline=change), self.assertRaises(ValueError):
                 compare(dict(old, **change), current)
         for change in (dict(version_code=118), dict(version_code=119), dict(version_code=120),
                        dict(version_name="0.0.121-qa"), dict(version_name="0.0.0121"),
+                       dict(version_code=121), dict(version_name="0.0.121"),
+                       dict(version_name="0.0.122-qa"), dict(version_name="0.0.0122"),
                        *(dict(sha256=h) for h in (SQUALL, SORREL, BOWER, WAYSIDE, WINGOVER, VELVETDEEP, CONVERGENCE, "wrong", "A"*64))):
             with self.subTest(candidate=change), self.assertRaises(ValueError):
                 compare(old, dict(current, **change))
@@ -430,40 +442,41 @@ class UpgradeGateTests(unittest.TestCase):
             with self.subTest(current=change), self.assertRaises(ValueError):
                 compare(old, dict(current, **change))
 
-    def test_windfall_keeps_the_squall_profile_without_reselecting(self):
+    def test_diptych_keeps_the_squall_profile_without_reselecting(self):
         from nightfall_upgrade import journal_button
         self.assertEqual(journal_button(118), "The open trail")
-        self.assertEqual(journal_button(121), "The open trail")
-        for scope in ("Compact", "Unfolded"):
-            start, saved = [name+" · "+scope+" layout" for name in ("Standard", "Expanded")]
-            wait = Mock(side_effect=[{"text": title} for title in (start, saved, saved, saved)])
-            tap, setting, checkpoint = Mock(), Mock(), Mock()
-            profile = hud_style(wait, tap, setting, checkpoint, version=118)
-            hud_style(wait, tap, setting, checkpoint, profile, version=121, upgraded=True)
-            hud_style(wait, tap, setting, checkpoint, profile, version=121)
-            self.assertEqual(setting.call_args_list, [call("HUD style"), call("Expanded"),
-                                                       call("HUD style"), call("HUD style")])
-            self.assertEqual(checkpoint.call_args_list, [call(stage, profile=saved) for stage in
-                                                        ("v118-hud", "v121-hud", "v121-hud-return")])
+        for version in (121, 122):
+            self.assertEqual(journal_button(version), "The open trail")
+            for scope in ("Compact", "Unfolded"):
+                start, saved = [name+" · "+scope+" layout" for name in ("Standard", "Expanded")]
+                wait = Mock(side_effect=[{"text": title} for title in (start, saved, saved, saved)])
+                tap, setting, checkpoint = Mock(), Mock(), Mock()
+                profile = hud_style(wait, tap, setting, checkpoint, version=118)
+                hud_style(wait, tap, setting, checkpoint, profile, version=version, upgraded=True)
+                hud_style(wait, tap, setting, checkpoint, profile, version=version)
+                self.assertEqual(setting.call_args_list, [call("HUD style"), call("Expanded"),
+                                                           call("HUD style"), call("HUD style")])
+                self.assertEqual(checkpoint.call_args_list, [call(stage, profile=saved) for stage in
+                                                            ("v118-hud", f"v{version}-hud", f"v{version}-hud-return")])
 
     def test_bower_installed_version_fields(self):
-        for code in (93, 111, 115, 116, 117, 118, 119, 120, 121):
+        for code in (93, 111, 115, 116, 117, 118, 119, 120, 121, 122):
             package = f"    versionCode={code} minSdk=26 targetSdk=35\r\n    versionName=0.0.{code}\r\n"
             self.assertTrue(installed_version(package, code))
             for bad in (package.replace(" minSdk", "0 minSdk"), package.replace("\r\n", "-qa\r\n"),
                         package.replace("0.0.", "0.0.0"), package + f"versionName=0.0.{code}"):
                 self.assertFalse(installed_version(bad, code))
 
-    def test_windfall_workflow_pair(self):
+    def test_diptych_workflow_pair(self):
         root = Path(__file__).resolve().parents[1]
         workflows = root / ".github/workflows"
-        candidate = (workflows / "android-official-v0121.yml").read_text(encoding="utf8")
-        upgrade = (workflows / "android-upgrade-v0121.yml").read_text(encoding="utf8")
+        candidate = (workflows / "android-official-v0122.yml").read_text(encoding="utf8")
+        upgrade = (workflows / "android-upgrade-v0122.yml").read_text(encoding="utf8")
         runner = (root / "tools/check_production_continuity.sh").read_text(encoding="utf8")
-        self.assertIn("bash tools/sign_official_apk.sh unsigned/Vesperwake-unsigned.apk signed 0.0.121", candidate)
-        self.assertIn("name: vesperwake-owner-signed-v0.0.121", candidate)
-        self.assertIn('.path==".github/workflows/android-official-v0121.yml"', upgrade)
-        self.assertIn("-n vesperwake-owner-signed-v0.0.121", upgrade)
+        self.assertIn("bash tools/sign_official_apk.sh unsigned/Vesperwake-unsigned.apk signed 0.0.122", candidate)
+        self.assertIn("name: vesperwake-owner-signed-v0.0.122", candidate)
+        self.assertIn('.path==".github/workflows/android-official-v0122.yml"', upgrade)
+        self.assertIn("-n vesperwake-owner-signed-v0.0.122", upgrade)
         self.assertIn("environment: release", candidate)
         self.assertIn("needs: unsigned", candidate)
         self.assertIn("github.event_name == 'workflow_dispatch' && github.repository == 'ShamelesAbyss/Vesperwake' && github.ref == 'refs/heads/main'", candidate)
@@ -474,13 +487,17 @@ class UpgradeGateTests(unittest.TestCase):
         self.assertIn("test_nightfall_upgrade test_production_motion", upgrade)
         self.assertIn("tools/production_motion.py", upgrade)
         old = "Vesperwake-v0.0.118-android.apk"
-        new = "signed/Vesperwake-v0.0.121-android.apk"
+        new = "signed/Vesperwake-v0.0.122-android.apk"
         self.assertIn(f"{SQUALL}  {old}", upgrade)
         self.assertIn("releases/download/v0.0.118/" + old, upgrade)
         self.assertNotIn("Vesperwake-v0.0.93-android.apk", upgrade + runner)
         self.assertNotIn("Vesperwake-v0.0.115-android.apk", upgrade + runner)
         self.assertNotIn("Vesperwake-v0.0.116-android.apk", upgrade + runner)
         self.assertNotIn("Vesperwake-v0.0.117-android.apk", upgrade + runner)
+        for code in (119, 120, 121):
+            self.assertNotIn(f"Vesperwake-v0.0.{code}-android.apk", upgrade + runner)
+        self.assertEqual(upgrade.count("releases/download/"), 1)
+        self.assertIn("versionCode='122' versionName='0.0.122'", candidate)
         self.assertIn("timeout-minutes: 84", upgrade)
         self.assertIn(f"tools/verify_nightfall_upgrade.py {old} {new}", upgrade)
         self.assertIn("old=" + old, runner)

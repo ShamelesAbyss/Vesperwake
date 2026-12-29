@@ -1,5 +1,11 @@
 # Magnum Opus · field journal
 
+## Diptych · two faces of the quarry
+
+Tiny 142, shaft 42, floor 17. Look for both blue fans before placing a Lumen at 44. The eastern cap warms. Mine 43 and look back at the west fan. It must stay in the same place through the cut and a cold reopen. Mirror the visit across the shaft. Plant earth where the seam was, then recover the lamp from the landing to make a moss bed. A wall or obstruction still removes the corresponding garden.
+
+Rust surveys the two pockets independently. The original focused shelf still owns the journal, work bonus and planting. The second shelf uses three optional words at the end of page 126. No new saved state. Each visible shelf can spend at most 110 quads and leaves the HUD reserve untouched.
+
 ## Windfall · an orchard on the millrace
 
 On Tiny −121, make a field axe, fell the Wickwillow at 205 and take the logs. Open the root bank at 201. Plant at 205 from 206 while Field report shows irrigation. Come back when the willow has grown. Compare the Grove offer with a stopped wheel or full seed pouch. Pruning the tended willow over a working bed pays one seed and two moss, leaves a shoot and wears the axe once. Reopen to check that the seed is still there and the harvest cannot be replayed. Stand at 206 and plant the new seed at 207. The strip should show both shoots at 205 and 207.
