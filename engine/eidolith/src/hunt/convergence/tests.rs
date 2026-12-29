@@ -488,11 +488,34 @@ fn a_birthbound_world_cannot_change_its_choice_but_an_older_one_can_still_ring()
             Difficulty::Hard
         );
         walk(&mut w, 89);
+        // The forged blight is immutable on both routes. Without a full
+        // offering the unawakened site stays hidden. With one, only the
+        // native boss and the original optional Chime may be offered.
+        let mut short = w.clone();
+        if boss == 7 {
+            short.inventory[3] = 1;
+        } else {
+            short.inventory[2] = 0;
+        }
+        let hidden = short.wild_frame();
+        assert_eq!((hidden[11], hidden[24]), (0, blight as i32));
+        assert_ne!(hidden[26], 85);
+        assert!(!short.wild_use(short.world_session_id, hidden[10] as u32, 85));
         let page = w.wild_frame();
         assert_eq!(
             (page[24], page[9], page[11], page[19] >> 16),
-            (blight as i32, 99, 0, 0x4257)
+            (blight as i32, 99, boss, 0x4257)
         );
+        assert_eq!((page[22] & 1, page[26]), (0, 85));
+        for forbidden in [81, 82] {
+            assert!(!w.wild_use(w.world_session_id, page[10] as u32, forbidden));
+            assert_eq!(w.wild_frame(), page);
+        }
+        let mut first = w.clone();
+        command(&mut first, 85);
+        assert_eq!(first.wild_frame()[11], boss);
+        assert_eq!(first.wild.history.as_ref().unwrap().blight(), blight);
+        assert_eq!(first.wild.tools, 0);
         command(&mut w, 99);
         assert_eq!(w.wild_frame()[11], boss);
         reopen(&mut w);
