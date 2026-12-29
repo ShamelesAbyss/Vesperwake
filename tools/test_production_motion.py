@@ -1,12 +1,14 @@
 """Local negative controls only. These tests never connect to Android."""
 from pathlib import Path
 import os
+import struct
+import zlib
 import tempfile
 import time
 import unittest
 from unittest.mock import Mock, patch, call
 
-from production_motion import burst, motion_guest, override, swipes, diagnostics, parse_diagnostics
+from production_motion import capture_preflight, compositor_png, burst, motion_guest, override, swipes, diagnostics, parse_diagnostics
 
 
 class MotionTests(unittest.TestCase):
@@ -36,13 +38,38 @@ class MotionTests(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             override(Mock(return_value="broken"), "density")
 
-    def test_frozen_sequence_fails(self):
+    def test_no_transport_rehearsal_on_upgrade_or_local_device(self):
+        adb=Mock()
+        args=Mock(previous=True)
+        with patch.dict(os.environ, {"GITHUB_EVENT_NAME": "pull_request"}), self.assertRaises(RuntimeError):
+            capture_preflight(args, adb, *([None]*7))
+        args.previous=None
+        with patch.dict(os.environ, {"GITHUB_EVENT_NAME": ""}), self.assertRaises(RuntimeError):
+            capture_preflight(args, adb, *([None]*7))
+        adb.assert_not_called()
+
+    def test_live_pixels_survive_transport(self):
+        for w,h in ((540,1200),(988,1024)):
+            row = bytes(range(4)) * (w-1) + b"\x01\x05\x0a\xff"
+            header = struct.pack("<4I",w,h,1,1)
+            raw = header + row*h
+            png = compositor_png(raw)
+            self.assertEqual(struct.unpack_from(">II",png,16), (w,h))
+            size = struct.unpack_from(">I",png,33)[0]
+            self.assertEqual(zlib.decompress(png[41:41+size]), (b"\x00"+row)*h)
+            for broken in (raw[:15],raw[:-1],raw+b"x",struct.pack("<4I",w,h,2,1)+row*h):
+                with self.assertRaises(RuntimeError):
+                    compositor_png(broken)
+
+    @patch("production_motion.compositor_png", side_effect=lambda raw: raw)
+    def test_frozen_sequence_fails(self, encode):
         with tempfile.TemporaryDirectory() as tmp, patch("production_motion.save_capture",
                 return_value={"sha256": "identical"}):
             with self.assertRaisesRegex(RuntimeError, "Frozen"):
                 burst(Mock(return_value=b""), Path(tmp), "compact-walk", ("tap", 4, 5))
 
-    def test_changed_late_frames_are_not_a_walk(self):
+    @patch("production_motion.compositor_png", side_effect=lambda raw: raw)
+    def test_changed_late_frames_are_not_a_walk(self, encode):
         def device(*command, **kwargs):
             if command[0] == "exec-out":
                 time.sleep(.09)

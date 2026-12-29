@@ -2,6 +2,7 @@
 
 ## In development · [Wayside 0.0.115](release/v0.0.115.md)
 
+- Inspect a young garden without accidentally cutting its floor. Read the first clue on bare ground. Wildlife warnings take priority over the weapon reminder.
 - Grow a working garden by setting lamps on opposite sides of a natural seam. Brew Echo or Wax before any hunt or Chime.
 - Read a silver or honey bud at the garden. Its petals open when you can spare the ingredients without losing a local offering.
 - Open **The open trail** from the Pack. Local choices and nearby finds come first in a new world. Older worlds retain the explicit choice of blight.

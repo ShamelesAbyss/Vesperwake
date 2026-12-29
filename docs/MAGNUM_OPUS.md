@@ -1,5 +1,9 @@
 # Magnum Opus · field journal
 
+## Production continuity · Wingover to Wayside
+
+The signed Waymark [upgrade](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52477736386) reached the 37 screenshots, then could not capture two distinct images entirely inside the first reduced-motion swipe. Waymark stayed private. Wayside targets the published Wingover APK directly. The new rehearsal checks six swipes on Wingover. Lossless encoding happens after each gesture on the host. The signed candidate must independently show travel, the visible Vulkan report and motion with Android animators off and on. Never infer a physical Fold result from the emulator.
+
 ## [Wayside · 115](../release/v0.0.115.md) · a garden before a fight
 
 Tiny 541, original quarry without pressing stone. Set a lamp at 69, reclaim it and kindle another. Build around 84 or 89. Revisit the level seam between the lights. Silver takes one stone and leaves two for the Choir. Honey takes a moss and leaves one for the Saint. Clear both lights to call a hunt, or leave the garden and return to it later. A wall in the beam disables brewing immediately. The existing save stores the lamps. No planted clock or new unlock bit.

@@ -9,7 +9,9 @@ from contextlib import contextmanager
 import json
 import os
 import re
+import struct
 import subprocess
+import zlib
 import time
 import xml.etree.ElementTree as ET
 
@@ -64,8 +66,25 @@ def swipes(box, density):
     x, y = l+round(.20*w), t+round(.76*h)
     # The linear swipe ramps the floating stick from zero through the
     # dead zone. The second stroke reaches full deflection halfway through.
-    for name, fraction, ms in (("walk", .50, 1550), ("run", 1.85, 1250), ("west", -1.35, 1400)):
+    for name, fraction, ms in (("walk", .50, 4900), ("run", 1.85, 4200), ("west", -1.35, 4500)):
         yield name, ("swipe", x, y, x+round(fraction*radius), y, ms)
+
+
+def compositor_png(raw):
+    """Android 14 screencap on the little-endian AVD, with no guest PNG encoder."""
+    need(len(raw) >= 16, "Truncated screenshot header")
+    width, height, fmt, _ = struct.unpack_from("<4I", raw)
+    need((width, height) in ((540, 1200), (988, 1024)) and fmt == 1,
+         f"Unexpected compositor buffer {width}x{height} format {fmt}")
+    stride = 4 * width
+    need(len(raw) == 16 + height * stride, "Invalid RGBA payload")
+    def chunk(kind, data):
+        return (struct.pack(">I", len(data)) + kind + data +
+                struct.pack(">I", zlib.crc32(kind + data)))
+    rows = b"".join(b"\0" + raw[start:start+stride] for start in range(16, len(raw), stride))
+    header = struct.pack(">IIBBBBB", width, height, 8, 6, 0, 0, 0)
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header) +
+            chunk(b"IDAT", zlib.compress(rows, 2)) + chunk(b"IEND", b""))
 
 
 def burst(adb, folder, name, gesture):
@@ -81,24 +100,55 @@ def burst(adb, folder, name, gesture):
     with ThreadPoolExecutor(max_workers=1) as worker:
         task = worker.submit(touch)
         frames = []
-        while len(frames) < 32 and ms() < 6000:
+        # Keep the 32-frame ceiling. Spread samples over the full stroke on
+        # fast guests, and never charge host compression to an input interval.
+        interval = (gesture[-1]+1100)//31 if gesture[0]=="swipe" else 45
+        while len(frames) < 32 and ms() < 10000:
             begin = ms()
-            data = adb("exec-out", "screencap", "-p", binary=True, limit=12)
+            data = adb("exec-out", "screencap", binary=True, limit=12)
             frames.append((begin, ms(), data))
             if task.done() and ms() >= task.result()[1]+850:
                 break
-            time.sleep(.045)
+            time.sleep(max(0, interval - (ms()-begin))/1000)
         down, up = task.result()
     records = []
     for index, (begin, end, data) in enumerate(frames):
         file = f"{name}-{index:02d}.png"
-        records.append(dict(file=file, begin=begin, end=end, **save_capture(folder/file, data)))
+        records.append(dict(file=file, begin=begin, end=end, **save_capture(folder/file, compositor_png(data))))
+    print(f"Motion {name} down {down} up {up} captures "+str([(f["begin"],f["end"]) for f in records]), flush=True)
     need(len({f["sha256"] for f in records}) >= 2, f"Frozen or missing {name} burst")
     live = [f for f in records if down <= f["begin"] and f["end"] <= up]
     if name.endswith(("-walk", "-run", "-west")):
         need(len(live) >= 2 and len({f["sha256"] for f in live}) >= 2,
              f"No distinct screenshots during {name}")
     return dict(name=name, gesture=gesture, request_ms=down, completed_ms=up, frames=records)
+
+
+def capture_preflight(args, adb, close, open_title, tap_id, settle, wait, stock, inventory):
+    """PR-only transport check on the public baseline. No gait or upgrade claim."""
+    need(not args.previous and os.getenv("GITHUB_EVENT_NAME") == "pull_request",
+         "Capture preflight requires the isolated baseline job")
+    folder = args.out / "baseline-transport"
+    folder.mkdir()
+    with motion_guest(adb, args.serial):
+        for name, size in (("compact", "540x1200"), ("unfolded", "988x1024")):
+            close()
+            adb("shell", "wm", "size", size)
+            adb("shell", "wm", "density", 216)
+            time.sleep(2)
+            open_title()
+            tap_id("awakening_enter")
+            settle()
+            wait("Equipment · Lark")
+            field = xy(wait("Vesperwake world", prefix=True))
+            for action, touch in swipes(field, 216):
+                shot = burst(adb, folder, f"{name}-{action}", touch)
+                (folder / (shot["name"]+".json")).write_text(json.dumps(shot, indent=2), encoding="utf-8")
+                need(all((str(f["width"])+"x"+str(f["height"]))==size for f in shot["frames"]),
+                     "Unexpected preflight display")
+            need(stock()==inventory, "Capture preflight changed inventory")
+            close()
+    stage("WINGOVER_TRANSPORT_PASS screens=2 gestures=6")
 
 
 def parse_diagnostics(lines, version, source, reduced):
