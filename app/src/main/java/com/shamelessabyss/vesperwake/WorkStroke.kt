@@ -8,6 +8,7 @@ internal class WorkStroke private constructor(
     private val start:Long,private val span:Int,val left:Boolean,
     val x:Int,val y:Int,private val kind:Int,val upgraded:Boolean,
     val overhead:Boolean=false,private val centered:Boolean=false,val sounding:Boolean=false,
+    private val supportY:Double=Double.NaN,
 ) {
     fun matchesTarget(tx:Int?,ty:Int?,progress:Float)=
         kind!=PICK || progress>0 && tx==x && ty==y
@@ -16,6 +17,12 @@ internal class WorkStroke private constructor(
     fun facesLeft(walkingLeft:Boolean)=if(centered)walkingLeft else left
     val axe get()=kind==CHOP
     val placing get()=kind==SET_LOW || kind==SET_HIGH
+
+    // Mining removes the support before the render snapshot reads footing.
+    // Only the impact cel can survive that edit, never a jump or a fall.
+    fun footing(grounded:Boolean,tick:Long,heroX:Double,heroY:Double)=grounded ||
+        (supportY==heroY && kotlin.math.abs(heroX-(x+.5))<.08 &&
+            start>=0 && tick>=start && tick-start<2)
 
     fun live(sid:Long,generation:Long,revision:Long,tick:Long)=session>0 &&
         session==sid && generation==input && revision==mode && start>=0 &&
@@ -50,7 +57,7 @@ internal class WorkStroke private constructor(
 
         fun pick(prior:WorkStroke?,sid:Long,input:Long,mode:Long,tick:Long,
                  heroX:Double,x:Int,y:Int,done:Boolean,upgraded:Boolean,
-                 heroY:Double=Double.NaN):WorkStroke {
+                 heroY:Double=Double.NaN,supported:Boolean=false):WorkStroke {
             val dx=x+.5-heroX
             val rise=heroY-(y+.5)
             val high=rise.isFinite() && rise>=.75 && kotlin.math.abs(dx)<=rise
@@ -60,8 +67,11 @@ internal class WorkStroke private constructor(
             if(!done && prior!=null && prior.kind==PICK && prior.live(sid,input,mode,tick) &&
                 prior.x==x && prior.y==y && prior.upgraded==upgraded && prior.overhead==high && prior.sounding==low &&
                 prior.centered==center && (center || prior.left==left))return prior
+            // Use the same swept-sole tolerance as TrailPose.plantedY.
+            val supportY=if(done && supported && center && low &&
+                kotlin.math.abs(heroY+.72-y)<=.0046)heroY else Double.NaN
             return WorkStroke(sid,input,mode,tick,if(done)6 else 12,left,
-                x,y,if(done)CUT else PICK,upgraded,high,center,low)
+                x,y,if(done)CUT else PICK,upgraded,high,center,low,supportY)
         }
 
         fun chop(sid:Long,input:Long,mode:Long,tick:Long,heroX:Double,p:IntArray):WorkStroke? {

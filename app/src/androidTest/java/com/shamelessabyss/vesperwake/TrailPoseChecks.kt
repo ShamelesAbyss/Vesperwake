@@ -1145,6 +1145,17 @@ internal object TrailPoseChecks {
     }
 
     fun verify() {
+        for(n in 1..24) {
+            val shield=page(worn=1 shl 5,guarding=n)
+            val raised=GuardMotion.takesHands(shield)
+            check(raised)
+            val base=TrailPose.choose(shield,true,!raised,false,7L,true)
+            check(GuardMotion.layer(base,shield,90,GuardMotion.QUIET,raised).buckler)
+        }
+        check(!GuardMotion.takesHands(null) && !GuardMotion.takesHands(page()))
+        check(!GuardMotion.takesHands(page(riding=true,guarding=21)))
+        check(!GuardMotion.takesHands(page(low=true,guarding=21)))
+        check(!GuardMotion.takesHands(page(alive=false,guarding=21)))
         sounding()
         crowncut()
         zenith()

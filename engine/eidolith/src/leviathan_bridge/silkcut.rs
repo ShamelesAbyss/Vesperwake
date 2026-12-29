@@ -48,11 +48,13 @@ impl Edge {
 
     fn word(self, recovery: u64, counter: u16) -> i32 {
         match self {
-            Self::Rising(d) if (1..=9).contains(&recovery) => d * (1100 + recovery as i32),
+            // 1101..1120 is read by auto-hop as a reserved Maul jump.
+            // Keep both Wire words disjoint from Bellvault and Wingover.
+            Self::Rising(d) if (1..=9).contains(&recovery) => d * (1400 + recovery as i32),
             Self::Crown(d)
                 if recovery == 0 && (RIPOSTE_TICKS - 5..=RIPOSTE_TICKS).contains(&counter) =>
             {
-                d * (1206 - i32::from(RIPOSTE_TICKS - counter))
+                d * (1506 - i32::from(RIPOSTE_TICKS - counter))
             }
             Self::Swing(d) if (1..=9).contains(&recovery) => d * (100 + recovery as i32),
             Self::Return(d)
@@ -125,7 +127,7 @@ fn crowncut_returns_one_spell_only_for_a_rising_intercept() {
             for spent in [0u8, 1, 39, 40, 80, 120] {
                 let mut edge = Edge::swing(side * 100, offset);
                 for n in 1..=9 {
-                    assert_eq!(edge.word(n, 0), side * (1100 + n as i32));
+                    assert_eq!(edge.word(n, 0), side * (1400 + n as i32));
                 }
                 assert_eq!(edge.word(0, 90), 0);
                 let mut focus = 120 - spent;
@@ -133,7 +135,7 @@ fn crowncut_returns_one_spell_only_for_a_rising_intercept() {
                 let paid = 120 - spent.saturating_sub(40);
                 assert_eq!(focus, paid);
                 for n in 85..=90 {
-                    assert_eq!(edge.word(0, n), side * (1116 + i32::from(n)));
+                    assert_eq!(edge.word(0, n), side * (1416 + i32::from(n)));
                 }
                 assert_eq!(edge.word(0, 84), 0);
                 assert_eq!(edge.word(1, 90), 0);

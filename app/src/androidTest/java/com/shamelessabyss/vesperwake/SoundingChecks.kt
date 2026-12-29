@@ -30,6 +30,25 @@ internal object SoundingChecks {
         check(!cut(low,24,hy=11.0).sounding && cut(low,24,hx=5.5)!==low)
         check(!cut(hy=Double.NEGATIVE_INFINITY).sounding && !cut(hx=Double.POSITIVE_INFINITY).sounding)
         check(!WorkStroke.pick(null,7,21,4,20,4.25,4,12,true,false).sounding)
+        // The edited cell can be air on the very snapshot that owns contact.
+        // Require the original supported sole and hand flight back immediately.
+        fun plug(done:Boolean=true,support:Boolean=true,tx:Int=4,ty:Int=11,hy:Double=10.28)=
+            WorkStroke.pick(null,7,21,4,20,4.5,tx,ty,done,false,hy,support)
+        val impact=plug()
+        check(!impact.footing(false,19,4.5,10.28))
+        for(tick in 20L..25) {
+            check(impact.footing(true,tick,4.5,10.28))
+            check(impact.footing(false,tick,4.5,10.28)==(impact.pose(tick)==TrailPose.SOUND_3))
+        }
+        check(!impact.footing(false,21,4.5,10.298) && !impact.footing(false,20,4.5,10.27))
+        check(!impact.footing(false,20,4.61,10.28) && !impact.footing(false,20,Double.NaN,10.28))
+        check(!plug(done=false).footing(false,20,4.5,10.28))
+        check(!plug(support=false).footing(false,20,4.5,10.28))
+        check(!plug(tx=5).footing(false,20,5.5,10.28))
+        check(!plug(ty=12).footing(false,20,4.5,10.28))
+        check(!plug(ty=9).footing(false,20,4.5,10.28))
+        check(plug(hy=10.2755).footing(false,20,4.5,10.2755))
+        check(!plug(hy=10.275).footing(false,20,4.5,10.275))
         val batch=LumenQuadBatch(5,4)
         val cuts=mutableSetOf<Int>()
         for(step in 0..5)for(fine in listOf(false,true)) {

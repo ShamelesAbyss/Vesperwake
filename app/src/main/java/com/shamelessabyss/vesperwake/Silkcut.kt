@@ -27,9 +27,9 @@ internal object Silkcut {
             (base!=TrailPose.NORMAL && base!=TrailPose.COIL && base!=TrailPose.LUNGE))return base
         val edge=kotlin.math.abs(kit.castX)
         val left=field.recovery
-        if(edge in 1101..1109 || edge in 1201..1206) {
+        if(edge in 1401..1409 || edge in 1501..1506) {
             val step=when {
-                left in 1..9 && edge==1100+left -> when(left) {
+                left in 1..9 && edge==1400+left -> when(left) {
                     9->0
                     8,7->1
                     6,5->2
@@ -37,7 +37,7 @@ internal object Silkcut {
                     2->4
                     else->5
                 }
-                left==0 && field.riposte in 85..90 && edge==1116+field.riposte ->
+                left==0 && field.riposte in 85..90 && edge==1416+field.riposte ->
                     if(field.riposte>=88)6 else 7
                 else->return base
             }

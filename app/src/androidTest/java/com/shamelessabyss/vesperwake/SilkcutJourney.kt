@@ -47,6 +47,7 @@ internal object SilkcutJourney {
             val base = TrailPose.choose(kit, meta[2] and 1L != 0L, false, false, meta[0], true, live, wild)
             val selected = Silkcut.stance(base, kit, live, true)
             val edge = kotlin.math.abs(expected)
+            if (edge >= 1400) check(!Bellvault.reserved(action))
             val slot = when (edge) {
                 0 -> base
                 109 -> TrailPose.SILK_0
@@ -57,19 +58,19 @@ internal object SilkcutJourney {
                 101 -> TrailPose.SILK_5
                 in 204..206 -> TrailPose.SILK_6
                 in 201..203 -> TrailPose.SILK_7
-                1109 -> TrailPose.CROWN_0
-                1108, 1107 -> TrailPose.CROWN_1
-                1106, 1105 -> TrailPose.CROWN_2
-                1104, 1103 -> TrailPose.CROWN_3
-                1102 -> TrailPose.CROWN_4
-                1101 -> TrailPose.CROWN_5
-                in 1204..1206 -> TrailPose.CROWN_6
-                in 1201..1203 -> TrailPose.CROWN_7
+                1409 -> TrailPose.CROWN_0
+                1408, 1407 -> TrailPose.CROWN_1
+                1406, 1405 -> TrailPose.CROWN_2
+                1404, 1403 -> TrailPose.CROWN_3
+                1402 -> TrailPose.CROWN_4
+                1401 -> TrailPose.CROWN_5
+                in 1504..1506 -> TrailPose.CROWN_6
+                in 1501..1503 -> TrailPose.CROWN_7
                 else -> error("Unexpected Silkcut receipt $expected")
             }
             check(selected == slot && selected.silk == (edge in 1..999) && selected.crown == (edge >= 1000))
             check(Silkcut.stance(base, kit, live, false) == base)
-            check(ring.hear(sid,kit,live,true) == (edge == 206 || edge == 1206))
+            check(ring.hear(sid,kit,live,true) == (edge == 206 || edge == 1506))
             check(!ring.hear(sid,kit,live,true))
             check(!muted.hear(sid,kit,live,false) && !muted.hear(sid,kit,live,true))
         }
@@ -233,7 +234,7 @@ internal object SilkcutJourney {
             val aim = (side * dx shl 16) or (dy and 65535)
             val stale = field()[10]
             check(act(258, aim) == 1 && act(258, aim, stale) == 0)
-            val offset = if (high) 1000 else 0
+            val offset = if (high) 1300 else 0
             repeat(5) { age ->
                 val live = frame()
                 check(live.contacts == 1 && live.patrol(target)?.hp == 22)
