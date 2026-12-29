@@ -5,12 +5,12 @@
 <h1 align="center">Vesperwake</h1>
 <p align="center"><em>Follow the pennants. Build a home you can see from the ridge.</em></p>
 
-<p align="center"><strong>Hedgerow · v0.0.119</strong> &nbsp; ✦ &nbsp; Single-player survival sandbox &nbsp; ✦ &nbsp; Offline on Android</p>
+<p align="center"><strong>Homeward · v0.0.120</strong> &nbsp; ✦ &nbsp; Single-player survival sandbox &nbsp; ✦ &nbsp; Offline on Android</p>
 
 <p align="center">
-  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.119/Vesperwake-v0.0.119-android.apk"><strong>Download the signed ARM64 APK</strong></a>
-  &nbsp; · &nbsp; <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.119">Release notes</a>
-  &nbsp; · &nbsp; <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.119/SHA256SUMS.txt">Checksums</a>
+  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.120/Vesperwake-v0.0.120-android.apk"><strong>Download the signed ARM64 APK</strong></a>
+  &nbsp; · &nbsp; <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.120">Release notes</a>
+  &nbsp; · &nbsp; <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.120/SHA256SUMS.txt">Checksums</a>
 </p>
 
 <p align="center">
@@ -27,6 +27,8 @@
 [![A rider on the Crown stag at a Cloudpine trading post in the moonlight](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.93/android15-bridle.png)](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.93/android15-bridle.png)
 
 *Above, Wingover on an Android 15 test emulator. [See the signed Wayside build after reopening a world](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.115/v115-reopened.png).*
+
+**[Homeward](release/v0.0.120.md)** puts a night sky in your journal. Each discovery adds a star. Each relic lights a fire across the water. Set a cabin as home and its windows glow. Tap **Guide me home** to find your way back.
 
 **[Hedgerow](release/v0.0.119.md)** lets you grow a safer path home. Keep one healthy tree on each side of a clearing and watch the briar bear turn back. The opening pick lesson now waits for you to aim and steps aside when you start mining.
 
@@ -46,9 +48,20 @@ Ride a Crown stag through Cloudpine. Go underground and watch a Pearl bat dip to
 
 **Android 8 or newer · ARM64 · Vulkan.** Download the APK above and play offline. No account required.
 
-> **Updating from Squall?** Save on solid ground and export a copy of your worlds. Install Hedgerow directly over the official v0.0.118 APK and choose **Update**. Uninstalling can erase local worlds. River QA saves are separate. Builds before Bedrock cannot read VSPR v6 saves.
+> **Updating from Hedgerow?** Save on solid ground and export a copy of your worlds. Install Homeward directly over the official v0.0.119 APK and choose **Update**. Uninstalling can erase local worlds. River QA saves are separate. Builds before Bedrock cannot read VSPR v6 saves.
 
 **Pick a starting point.** In World Forge, choose **Unified → Tiny** and enter a seed below. For a first trip, leave Permanent Death off.
+
+<details>
+<summary><strong>Homeward  /  A walk back to Moonfir Lodge</strong></summary>
+
+1. **Light the windows.** Build a cabin and choose **Set home** in Camp. In **Pack → Journal → Discoveries**, look for the cabin beside the water. On a narrow screen, look under **More**.
+2. **Take a bearing.** Tap **Guide me home** to see yourself and the cabin on the map. Your personal pins stay in place. You still need to explore the ground between you and home.
+3. **Check the roof.** A damaged cabin goes dark, but you can still follow its bearing. Repair it and open the journal again. Choose **Stop following** to clear the bearing.
+
+[Compare the two visits to Moonfir Lodge](release/v0.0.120.md#a-walk-back-to-moonfir-lodge)
+
+</details>
 
 <details>
 <summary><strong>13  ·  Hedgerow  /  The two Moon firs</strong></summary>
@@ -151,6 +164,17 @@ Back at Moonfir, light **213, 2** and tend the fir beside it. Jump again in the 
 <img src="docs/brand/divider.svg" width="100%" alt="">
 
 ## Gallery
+
+### Homeward · the lights across the water
+
+| At Moonfir Lodge | Discoveries | Guide me home |
+| --- | --- | --- |
+| First visit | [![Journal with the cabin lit](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.120/android15-camp-homeward.png)](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.120/android15-camp-homeward.png) | [![Map focused on the cabin and Hero](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.120/android15-camp-home-bearing.png)](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.120/android15-camp-home-bearing.png) |
+| After reopening and repairing the roof | [![Journal after repair](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.120/android15-homecheck-homeward.png)](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.120/android15-homecheck-homeward.png) | [![Map showing the same home](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.120/android15-homecheck-home-bearing.png)](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.120/android15-homecheck-home-bearing.png) |
+
+These [two touchscreen visits](release/v0.0.120.md#a-walk-back-to-moonfir-lodge) used an instrumented build on an Android 15 emulator. Both visits point to the same cabin.
+
+[Watch the lamp light the shelf](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.120/android15-understory.mp4) · [The archer’s run](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.120/android15-windrunner.mp4) · [Lark’s return after the signed update](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.120/v120-reopened.png)
 
 ### Hedgerow · a lamp and a pick
 
@@ -465,11 +489,24 @@ The [Chimera Foundry](https://github.com/ShamelesAbyss/Chimera-Foundry) supplies
 
 ## Release qualification
 
+Homeward passed [36 PR checks](https://github.com/ShamelesAbyss/Vesperwake/pull/282/checks), including [19 Android 15 and 17 emulator jobs](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52602560496). The [Rust and C ABI test](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52559202388) and three [Vulkan checks](https://github.com/ShamelesAbyss/Vesperwake/commit/0bf5dfc2acc65fb51152c7b670cb3903d36b1c0c) covered unchanged code. The [signed Android 14 test](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52610191813) updated Hedgerow in place, reopened Lark’s expedition and kept Wren’s Permanent Death world separate.
+
+Mica’s movement checks covered compact and unfolded emulator displays. We haven’t measured sustained performance, battery use or heat on a physical Pixel 10 Pro Fold.
+
+[Source at release](https://github.com/ShamelesAbyss/Vesperwake/commit/81b4df397fe74cab6eac62b63436a08cfa645988) · [Production signing](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52608706110) · [Qualification record](release/v0.0.120.md) · [Development ledger](docs/apotheosis.md) · [Magnum Opus journal](docs/MAGNUM_OPUS.md)
+
+<details>
+<summary><strong>Hedgerow · v0.0.119 qualification</strong></summary>
+
 Hedgerow passed [37 PR checks](https://github.com/ShamelesAbyss/Vesperwake/pull/280/checks), including [19 Android 15 and 17 emulator jobs](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52559202374). Three [Vulkan checks](https://github.com/ShamelesAbyss/Vesperwake/commit/0bf5dfc2acc65fb51152c7b670cb3903d36b1c0c) covered unchanged code. The [signed Android 14 test](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52568586535) updated Squall in place, reopened Lark’s expedition and kept Wren’s Permanent Death world separate.
 
 Mica’s movement checks covered compact and unfolded emulator displays. We haven’t measured sustained performance, battery use or heat on a physical Pixel 10 Pro Fold.
 
 [Source at release](https://github.com/ShamelesAbyss/Vesperwake/commit/c3b655c7bfe7ce4a77ff9ee36fe485d581b1457c) · [Production signing](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52567264555) · [Qualification record](release/v0.0.119.md) · [Development ledger](docs/apotheosis.md) · [Magnum Opus journal](docs/MAGNUM_OPUS.md)
+
+[Hedgerow APK](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.119/Vesperwake-v0.0.119-android.apk) · [Hedgerow checksums](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.119/SHA256SUMS.txt)
+
+</details>
 
 <details>
 <summary><strong>Squall · v0.0.118 qualification</strong></summary>
@@ -536,13 +573,14 @@ Wingover passed [40 checks](https://github.com/ShamelesAbyss/Vesperwake/pull/268
 
 ## Release record
 
-[**v0.0.119 · Hedgerow**](release/v0.0.119.md) lets you grow shelter between two trees and clears the opening pick hint while you mine. [All public builds](https://github.com/ShamelesAbyss/Vesperwake/releases) · [Development journal](docs/MAGNUM_OPUS.md)
+[**v0.0.120 · Homeward**](release/v0.0.120.md) adds an illustrated journal and a bearing to your cabin. [All public builds](https://github.com/ShamelesAbyss/Vesperwake/releases) · [Development journal](docs/MAGNUM_OPUS.md)
 
 <details>
-<summary><strong>From Lantern at the Threshold to Squall</strong></summary>
+<summary><strong>From Lantern at the Threshold to Hedgerow</strong></summary>
 
 | Version | Milestone |
 | --- | --- |
+| [**0.0.119 · Hedgerow**](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.119) | Grow shelter between trees and keep the mining hint out of the way. |
 | [**0.0.118 · Squall**](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.118) | Build a stone perch and call the Tempest Scribe in the rain. |
 | [**0.0.117 · Sorrel**](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.117) | Plant moss in a spent copper vein and check a garden without covering the trail. |
 | [**0.0.116 · Bower**](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.116) | Grow a medicine garden for Ivy, call a hunt through Sprig or fish in the shade with Minnow. |

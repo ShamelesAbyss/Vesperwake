@@ -1,5 +1,23 @@
 # Magnum Opus · field journal
 
+## 29 December 2026 · Homeward
+
+[Homeward](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.120) shipped from [the verified merge](https://github.com/ShamelesAbyss/Vesperwake/commit/81b4df397fe74cab6eac62b63436a08cfa645988). The [signed Android 14 test](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52610191813) updated **Hedgerow v0.0.119 → Homeward v0.0.120** in place through the emulator’s ARM64 native bridge. Its 37 screenshots include [Lark’s return](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.120/v120-reopened.png) and [Wren’s separate Permanent Death world](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.120/v120-oath-reopened.png).
+
+The [19 River jobs](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52602560496) verified 87 distinct gameplay checks plus Lastwick. On an Android 15 emulator, the Lodge test set home on seed **2047400137** and used **Pack → Journal → Discoveries → Guide me home**. The [journal](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.120/android15-camp-homeward.png) and [map](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.120/android15-camp-home-bearing.png) pointed to **294, 6**.
+
+After a manual save and a process restart, the test opened a hole in the roof, repaired it and checked the bearing again from the cabin. Compare the [reopened journal](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.120/android15-homecheck-homeward.png) with the [second map](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.120/android15-homecheck-home-bearing.png). A second world on the same seed kept its original save checksum.
+
+These two touchscreen visits used an instrumented build. Separate host checks covered the nine stars, ten relic lights, bearings to a damaged home, old journal pages, personal pins and unexplored terrain. The Android tests opened the journal while the roof was intact and again after repair.
+
+Mica’s compact movement checks recorded 34 pose changes across 307 moving submissions with Android animators disabled and 64 across 300 with them enabled. The unfolded emulator recorded 97 across 342. We reviewed 102 separate gesture captures. The counters measure submissions to Vulkan. Guidance with an open roof still needs an Android touchscreen test. We haven’t measured sustained performance, heat or fold transitions on a physical Pixel 10 Pro Fold.
+
+The release includes 30 stills and two silent clips from instrumented Android runs. All 75 hosted asset digests matched the staged manifest. We downloaded 24 files anonymously and compared each to its staged copy. The official ARM64 APK has SHA-256 **1631d41def4ee5c3115f32c35aa239db57c5e8d587620e378a44f5f032a4bdb3**.
+
+### Earlier field notes
+
+The archive keeps earlier release records and development notes in their original order.
+
 ## Homeward · the lights across the water
 
 Open Pack → Journal → Discoveries. Compare a clearing, a new home and a broken roof. A landmark lights one star. An earned relic lights one fire along the shore. The relief is symbolic and uses only disclosed places. Choose Guide me home to frame both endpoints without spending a map pin. Confirm unchanged pins and fog, even with a repair bearing or a stale page.
