@@ -437,6 +437,15 @@ impl Kit {
             _ => 5,
         }
     }
+    pub(crate) fn carries_bow(&self, bow: u8) -> bool {
+        matches!(bow, 2 | 23) && self.active(HAND) == bow
+    }
+
+    pub(crate) fn quick_bow(&self) -> Option<u8> {
+        let hand = self.active(HAND);
+        (matches!(hand, 2 | 23) && self.active(ARROWS) != 0).then_some(hand)
+    }
+
     pub(crate) fn bow_draw(&self) -> Option<BowDraw> {
         let bow = self.active(BOWS);
         let n = self.active(ARROWS);

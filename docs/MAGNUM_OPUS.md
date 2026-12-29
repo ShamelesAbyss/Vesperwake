@@ -1,5 +1,11 @@
 # Magnum Opus · field journal
 
+## 28 December · Through the volley
+
+[Skirl](../release/v0.0.102.md) uses the crossing already tracked for Slipwake. On the test shelf the opening failed on the right until we put back a block dug out to craft the bow. The missing floor interrupted the dodge. We kept that case in the route.
+
+The [paired archers](horizon/skirl.png) use the live release poses. The counter spends one of the six earned fire arrows after the initial miss. The far hunter keeps its 40 health. The shooter can still be missed. A protected shot, the wrong side or a wall keeps ordinary arrow speed. Desktop JNI verified the return, the six negative cases and both saves on `astra/magnum-opus-skirl`. The nineteen Kit leaves passed the fitted sheet tests.
+
 ## 28 December · A heel on the ground
 
 [Footfall](../release/v0.0.101.md) grew out of a mismatch on the first step. At full speed the Hero covers 3.52 sprite pixels per tick. Holding each planted drawing for two ticks pulled the boot along the ground. The new path uses the measured displacement from the plant. On the first three full-speed contact drawings, the heel stayed within 1.1 sprite pixels of its first position on the [desktop replay](horizon/footfall.png). This measures the animation anchor, not GPU frame pacing.

@@ -6439,12 +6439,15 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     ?: AnvilStroke.stance(hook,maul && p.grounded && p.x==p.x0,p.leviathan,p.maulHit)
                 // The firing vector is sealed by the actual command. Never
                 // steer a released bow with the next thumb sample.
+                val skirl=Skirl.side(kit,p.leviathan)
                 val release=if(fieldArmed && canAnimateField && sceneMatchesRaster &&
                     kit!=null && !kit.dead && !kit.riding && !kit.hooked && !kit.crouched &&
                     kit.guarding==0 && kit.castWord==0 && !p.exhausted && p.progress<=0 &&
-                    p.road?.duel==false && p.guideMode==Tile.AIR && p.leviathan?.evadeDirection==0)
+                    p.road?.duel==false && p.guideMode==Tile.AIR && p.leviathan!=null &&
+                    (p.leviathan.evadeDirection==0 || skirl!=0))
                     p.fletching?.pose(p.road.session,p.clockTicks,kit.worn,p.leviathan.recovery) else null
-                val loose=release?.takeIf { strike==TrailPose.LUNGE || strike==TrailPose.COIL }
+                val loose=release?.takeIf { strike==TrailPose.LUNGE || strike==TrailPose.COIL ||
+                    (strike==TrailPose.SKID && skirl!=0) }
                 val flight=SurveyorAnimation.flightForContext(p.flight,motionContextCurrent)
                 // A held direction carries straight out of the landing after
                 // contact. A stationary Hero can take the full six-tick breath.
@@ -6605,6 +6608,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     ShearlightArt.draw(vkFgBatch,harvest,pose,p.clockTicks,sx,sy,u,p.x,p.y)
                 if(pose.recurve && kit!=null && !weatherMotionReduced)
                     Recurve.ring(vkFgBatch,pose,kit,sx,sy,u,faceLeft)
+                if(holding && bow!=null && skirl!=0 && !weatherMotionReduced)
+                    Skirl.fan(vkFgBatch,pose,bow.tilt,p.leviathan?.recovery ?: 0,skirl,sx,sy,u,faceLeft)
                 if(holding && pose.crosscut && !weatherMotionReduced) {
                     val word=kit?.castX ?: 0
                     if(kotlin.math.abs(word) in 1301..1303)

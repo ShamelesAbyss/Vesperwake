@@ -1,5 +1,10 @@
 # Changelog
 
+## In development · [Skirl 0.0.102](release/v0.0.102.md)
+
+- Fire a quick return at the owner of a bolt crossed during a dodge. Keep the paid ammunition, normal recovery and original damage.
+- Add the illustrated Skirl lesson and a mirrored feather effect at the bowstring.
+
 ## In development · [Footfall 0.0.101](release/v0.0.101.md)
 
 - Carry the Hero’s weight through the opening step, reversal and sprint. Keep facing across short drags that finish before a frame is drawn.

@@ -91,7 +91,13 @@ internal object Fieldnotes {
             BELLVAULT_0, "Finish one aiming hunter just over two tiles ahead.",
             BELLVAULT_2, "Jump while the paired arrows rise. Steer in flight.")
     )
-    private val book=pages.mapValues { (item,first) -> listOfNotNull(first,reverse[item]) }
+    private val skirl=page("Skirl",
+        SLIP_1, "Load a Yew or Marrow bow on dry ground.",
+        SLIP_6, "Flick Mount through an incoming bolt.",
+        LOOSE_LEVEL_1, "As cover ends, shoot back for a faster arrow.")
+    private val book=pages.mapValues { (item,first) ->
+        listOfNotNull(first,reverse[item],if(item==2)skirl else null)
+    }
 
     fun lessons(item:Int):List<Technique> = book[item].orEmpty()
     fun forItem(item:Int):Technique? = pages[item]

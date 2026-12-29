@@ -341,7 +341,7 @@ impl LeviathanSession {
         dy: f32,
         kind_code: i32,
     ) -> bool {
-        self.launch((x, y), (dx, dy), kind_code, None, None)
+        self.launch((x, y), (dx, dy), kind_code, None, None, false)
     }
 
     fn launch(
@@ -351,6 +351,7 @@ impl LeviathanSession {
         kind_code: i32,
         draw: Option<BowDraw>,
         hunter: Option<u32>,
+        skirl: bool,
     ) -> bool {
         let len = (dx * dx + dy * dy).sqrt();
         if !len.is_finite() || len < 1e-4 {
@@ -379,7 +380,9 @@ impl LeviathanSession {
         // The hunter proves the sightline at release. No homing, extra
         // bolt, direct damage or immunity follows the cast.
         let needle = kind_code == 6 && hunter.is_some();
-        let speed = if windlass {
+        let speed = if skirl {
+            30.4
+        } else if windlass {
             25.6
         } else if needle {
             20.4
@@ -994,6 +997,8 @@ impl VesperWorld {
         // The precision skill remains a single shaft. Only a primary draw
         // commits the loaded weapon's volley, after checking pool capacity.
         let draw = if cast { None } else { kit.bow_draw() };
+        let skirl = kit.quick_bow().filter(|_| draw.is_some() &&
+            s.skirl(&WorldTerrainQuery(self), dx, dy));
         let ok = if ranged {
             let counter =
                 draw.is_some_and(|d| !d.windlass) || (!cast && kind == 6 && kit.channeling());
@@ -1006,6 +1011,7 @@ impl VesperWorld {
                 kind,
                 draw,
                 hunter,
+                skirl.is_some(),
             )
         } else {
             true
@@ -1017,7 +1023,11 @@ impl VesperWorld {
             // Capture the accepted swing direction. Moving the cursor later
             // cannot redirect an old swipe, and a skill cannot renew it.
             s.blade = None;
-            s.ground_strike = patrol::GroundStrike::None;
+            s.ground_strike = if let Some(bow) = skirl {
+                patrol::GroundStrike::Skirl { side: dx.signum() as i8, bow }
+            } else {
+                patrol::GroundStrike::None
+            };
             if !ranged && !swoop && kit.field_weapon() == WeaponClass::Spear {
                 s.start_courser(self, dx, dy);
             }

@@ -182,6 +182,7 @@ internal object FletchingJourney {
             runner.runOnMainSync { rt.close() }
         }
         // The second expedition inherits the earned equipment, never the patrol.
-        return receipt + " " + HollowSunJourney.verify(runner, atForge)
+        return receipt + " " + HollowSunJourney.verify(runner, atForge) + "\n" +
+            SkirlJourney.verify(runner, atForge)
     }
 }

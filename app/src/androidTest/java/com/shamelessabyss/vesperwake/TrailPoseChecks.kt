@@ -1472,7 +1472,7 @@ internal object TrailPoseChecks {
                     n%TechniqueInk.STRIP/TechniqueInk.W==i && strip[n]!=0
                 })
             }
-            check(strips.size==18)
+            check(strips.size==19)
         }
         if(checkLegacy) {
             // Remove only the six low-cut bodies. The pick uses the existing

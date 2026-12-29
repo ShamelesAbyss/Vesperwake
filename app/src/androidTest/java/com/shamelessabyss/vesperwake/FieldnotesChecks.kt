@@ -29,20 +29,20 @@ internal object FieldnotesChecks {
         val names=mutableSetOf<String>()
         for(id in -1..29) {
             val lessons=Fieldnotes.lessons(id)
-            check(lessons.map { it.name }==listOfNotNull(expected[id],second[id]))
+            check(lessons.map { it.name }==listOfNotNull(expected[id],second[id],if(id==2)"Skirl" else null))
             for(page in lessons) {
                 check(page.frames.toSet().size==3 && page.steps.size==3 && names.add(page.name))
                 check(page.steps.all { it.isNotBlank() })
                 check(Fieldnotes.matches(id,page.name.lowercase()))
                 check(kitListings(kit,page.name.lowercase(),0).single().id==id)
             }
-            if(lessons.size==2) {
-                val extra=lessons.last()
-                check(extra.frames!=lessons.first().frames)
+            check(lessons.map { it.frames }.toSet().size==lessons.size)
+            for(extra in lessons.drop(1)) {
                 check(extra.steps.all { captions.add(it) })
             }
         }
-        check(names.size==18 && captions.size==54)
+        check(names.size==19 && captions.size==57)
+        check(kitListings(kit,"Yew Skirl",0).single().id==2)
         check(kitListings(kit,"Wire Crowncut",0).single().id==13)
         check(kitListings(kit,"Maul Bellvault",0).single().id==16)
         check(kitListings(kit,"Yew Shorthaft",0).isEmpty())
