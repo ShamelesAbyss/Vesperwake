@@ -47,6 +47,8 @@ internal object SeedkinJourney {
                     "Seed 11 offer at tick 225 ${offer.toList()}"
                 }
                 check(moss(rt) == 2)
+                val pair = checkNotNull(NightStores.read(rt,sid,true,true).grazers)
+                check(pair.species == "Banner deer" && pair.nest == null)
                 verifyActors(rt, sid, offer)
                 val scratch = IntArray(28)
                 check(rt.waterRoad(sid, offer[1] xor 1, LEAVE_MOSS, 0, scratch) == 0)
@@ -89,6 +91,9 @@ internal object SeedkinJourney {
                 check(sid > 0 && bytes.contentEquals(rt.worldEncode()))
                 val away = family(rt, sid)
                 check(away[2] == 6 && away.slice(3..15) == born.slice(3..15) && moss(rt) == 0)
+                val settled = checkNotNull(NightStores.read(rt,sid,true,true).grazers)
+                check(settled.species == "Banner deer" && settled.nest == NightStores.Location("Nest",164,-15))
+                check(bytes.contentEquals(rt.worldEncode()))
                 verifyActors(rt, sid, away)
                 val pose = DoubleArray(3)
                 val meta = LongArray(3)

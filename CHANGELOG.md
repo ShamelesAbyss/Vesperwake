@@ -1,5 +1,10 @@
 # Changelog
 
+## In development · [Windfall 0.0.121](release/v0.0.121.md)
+
+- Grow a second tree by pruning a mature one beside a working waterwheel. The root remains alive.
+- Open Field report from the journal to inspect a planting site or a pair of grazing animals. Back returns to the entry.
+
 ## [Homeward 0.0.120](release/v0.0.120.md)
 
 [Download the signed ARM64 update](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.120). Install it directly over Hedgerow v0.0.119. The signed Android 14 emulator test preserved Lark’s inventory, position and discoveries and reopened Wren’s separate Permanent Death save.

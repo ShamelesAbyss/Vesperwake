@@ -3474,13 +3474,10 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 rt.waterRoad(sid,LanternOrders.PAGE,0,RootsPanel.QUERY,frame)==0)
                 LanternOrders.read(frame)?.takeIf { it.boards==stall.boards && it.copper==stall.coins }
                 else null
-            frame.fill(0)
-            val home=if(rt.waterRoad(sid,FieldFamily.PAGE,0,RootsPanel.QUERY,frame)==0)
-                FieldFamily.read(frame)?.nest else null
             post { if(live()) {
                 orders?.invoke(quote)
                 plans?.invoke(plan)
-                nightChart.nestLocation(sid,home)
+                nightChart.nestLocation(sid,stores.grazers?.nest)
                 deliver(stores)
             } }
         }
@@ -4701,9 +4698,11 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 }
                 val verb=if(tap.rune>=6)action.roots!!.verb(tap.rune) else if(tap.rune>=3) action.slot(tap.rune) else action.verb
                 val rev=if(tap.rune>=6)action.roots!!.p[1] else if(tap.rune>=3) action.wild!![10] else action.revision
-                val litCrown=action.roots?.takeIf { verb==131 && it.page==1 && Sporelight.lit(it.spore) }
-                val oldMoss=if(litCrown!=null)g.count(Tile.MOSS) else 0
-                val oldLumen=if(litCrown!=null)g.count(Tile.LUMEN) else 0
+                val canopy=action.roots?.takeIf {
+                    verb==131 && it.page==1 && (it.windfall || Sporelight.lit(it.spore))
+                }
+                val oldMoss=if(canopy!=null)g.count(Tile.MOSS) else 0
+                val oldLumen=if(canopy!=null)g.count(Tile.LUMEN) else 0
                 if(verb==168 && (action.session!=nativeWorldSessionId ||
                     tap.generation!=controlsGeneration || oath?.retired!=true && (!save() || oath?.retired!=true))) {
                     post { Toast.makeText(context,"Save failed. Retry before continuing.",Toast.LENGTH_LONG).show() }
@@ -4719,11 +4718,16 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     if(verb==124 && action.roots?.page==1)
                         lastWork=WorkStroke.chop(action.session,tap.generation,buildModeRevision,g.clockTicks,g.x,action.roots.p)
                     if(action.verb==33 || action.verb==46 || action.verb==48 || action.expedition) g.syncFromNativeSnapshot()
-                    lastHarvest=if(litCrown!=null &&
-                        nativeWorldRuntime?.waterRoad(action.session,1,0,RootsPanel.QUERY,rootsScratch)==0)
-                        Shearlight.paid(litCrown,rootsScratch,oldMoss,oldLumen,g.count(Tile.MOSS),g.count(Tile.LUMEN),
+                    var seedReceipt:String?=null
+                    lastHarvest=if(canopy!=null &&
+                        nativeWorldRuntime?.waterRoad(action.session,1,0,RootsPanel.QUERY,rootsScratch)==0) {
+                        if(canopy.windfall) {
+                            seedReceipt=RootsPanel.windfallReceipt(canopy.p,rootsScratch,oldMoss,g.count(Tile.MOSS))
+                            Shearlight.windfall(canopy,rootsScratch,oldMoss,oldLumen,g.count(Tile.MOSS),g.count(Tile.LUMEN),
+                                action.session,tap.generation,buildModeRevision,g.terrainEpoch,g.clockTicks,g.x,g.y)
+                        } else Shearlight.paid(canopy,rootsScratch,oldMoss,oldLumen,g.count(Tile.MOSS),g.count(Tile.LUMEN),
                             action.session,tap.generation,buildModeRevision,g.terrainEpoch,g.clockTicks,g.x,g.y)
-                        else null
+                    } else null
                     if(lastHarvest!=null)lastWork=null
                     if(verb==89 && nativeWorldRuntime?.waterRoad(action.session,0,0,0x574c4431,wildBuffer)==0) {
                         NightfallLoot.read(wildBuffer)?.let { receipt ->
@@ -4749,7 +4753,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     // expiry so pausing cannot consume the time to read it.
                     receiptPage=when(verb) { 125,131 -> 1; 155,156 -> 2; 265,266 -> 6; else -> 3 }
                     coastReceipt=when(verb) {
-                        131 -> lastHarvest?.let {
+                        131 -> if(canopy?.windfall==true)seedReceipt else lastHarvest?.let {
                             if(it.relay)"Lacewing   /   +2 moss   +1 Lumen" else "Sporelight   /   +2 moss   +1 Lumen"
                         }
                         125 -> action.roots?.takeIf { it.page==1 }?.let {

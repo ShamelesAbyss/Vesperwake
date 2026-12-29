@@ -9,15 +9,19 @@ import kotlin.math.sin
 internal object ShearlightArt {
     fun draw(b:LumenQuadBatch,cut:Shearlight,pose:TrailPose,tick:Long,
         sx:Float,sy:Float,u:Float,px:Double,py:Double) {
-        if(!pose.shear || cut.pose(tick)!=pose || !b.canFitScene(if(cut.relay)17 else 7))return
+        if(!pose.shear || cut.pose(tick)!=pose || !b.canFitScene(if(cut.relay || cut.windfall)17 else 7))return
         val age=(tick-cut.start).toInt()
         val s=u/32f
         val face=if(cut.left)-1 else 1
-        val color=when(cut.zone){1->0xff68fffd.toInt();2->0xffffd470.toInt();else->0xffcb91ff.toInt()}
         val root=sx+(cut.x+.5-px).toFloat()*u
         val floor=sy+(cut.y-py).toFloat()*u
         val glove=sx+face*(11.5f+pose.handX)*s
         val knuckle=sy+(.5f+pose.handY)*s
+        if(cut.windfall) {
+            cutting(b,age,root,floor,cut.side,glove,knuckle,s)
+            return
+        }
+        val color=when(cut.zone){1->0xff68fffd.toInt();2->0xffffd470.toInt();else->0xffcb91ff.toInt()}
         val t=(age/9f).coerceAtMost(1f)
         val cage=((age-22)/3f).coerceIn(0f,1f)
         val x=(root+cut.side*.7f*u)*(1f-t)+glove*(t-cage)+cage*(sx+face*(pose.lampX-13)*s)
@@ -56,5 +60,43 @@ internal object ShearlightArt {
         }
         b.rect(wx-s,wy-2*s,wx+s,wy+2*s,0xff352354.toInt())
         b.rect(wx-s,wy-2*s,wx+s,wy,0xfffff4bc.toInt())
+    }
+
+    // A copper kernel lifts from the new shoot. The two moss leaves
+    // unfurl on opposite sides and fold against the seed in the palm.
+    // Five quads per leaf and seven for the seed, within the moth budget.
+    private fun cutting(b:LumenQuadBatch,age:Int,root:Float,floor:Float,lean:Int,
+        hand:Float,palm:Float,s:Float) {
+        val t=(age/12f).coerceAtMost(1f)
+        val drift=4*t*(1-t)
+        val x=hand*t+(root+lean*5*s)*(1-t)+lean*drift*7*s
+        val y=palm*t+(floor-52*s)*(1-t)-drift*12*s
+        val size=s*(1f-((age-23)/9f).coerceIn(0f,1f))
+        val fold=((age-13)/11f).coerceIn(0f,1f)
+        val span=(6+drift*5-4*fold)*size
+        var d=-1
+        while(d<=1) {
+            val tip=x+d*span
+            val flutter=sin(age*.48f+d*lean*1.2f)
+            val top=y-(5+drift*2+flutter*2)*size
+            val w=size*(1f+.2f*flutter)
+            val shadow=0xff143335.toInt()
+            val green=if(d==lean)0xff56bc85.toInt() else 0xff86d45a.toInt()
+            b.rect(tip-3*w,top-2*size,tip+3*w,top+3*size,shadow)
+            val base=tip-d*2*w
+            b.rect(base-2*w,top+size,base+2*w,top+5*size,shadow)
+            b.rect(tip-2*w,top-size,tip+2*w,top+2*size,green)
+            b.rect(base-w,top+size,base+w,top+4*size,green)
+            b.rect(tip-w,top-size,tip+w,top+size,0xffecff9b.toInt())
+            d+=2
+        }
+        val rim=0xff492338.toInt()
+        b.rect(x-3*size,y-3*size,x+3*size,y+3*size,rim)
+        b.rect(x-2*size,y-4*size,x+2*size,y+4*size,rim)
+        b.rect(x-size,y+3*size,x+size,y+5*size,rim)
+        b.rect(x-2*size,y-2*size,x+2*size,y+2*size,0xffcd6637.toInt())
+        b.rect(x-size,y+size,x+size,y+3*size,0xffec9137.toInt())
+        b.rect(x-2*size,y-2*size,x+size,y+size,0xffffc755.toInt())
+        b.rect(x-size,y-3*size,x+size,y-size,0xfffff1b2.toInt())
     }
 }

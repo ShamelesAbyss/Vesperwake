@@ -1,5 +1,13 @@
 # Magnum Opus · field journal
 
+## Windfall · an orchard on the millrace
+
+On Homeward’s Lodge emulator captures the Pack tab remained selected in Discoveries. Windfall keeps Journal selected and prioritizes its button when the header is narrow. Repeat both Lodge visits with the new accessibility assertion, including entry through More. Host layout checks passed across ten widths, five font scales and both footer states. The orchard hint now explains that the moss must be natural.
+
+On Tiny −121, make a field axe, fell the Wickwillow at 205 and take the logs. Open the root bank at 201. Plant at 205 from 206 while Field report shows irrigation. Come back when the willow has grown. Compare the Grove offer with a stopped wheel or full seed pouch. Pruning the tended willow over a working bed pays one seed and two moss, leaves a shoot and wears the axe once. Reopen to check that the seed is still there and the harvest cannot be replayed. Stand at 206 and plant the new seed at 207. The strip should show both shoots at 205 and 207.
+
+On seed 11, look for the two grazers. Try Journal → Field report, return to the same entry, then confirm the nest with two moss. Find the same family after a cold restart. Keep this a separate save from the orchard. Test the ordinary sporelight and lacewing cuts and a legacy world without a family page as controls. The two routes passed through desktop JNI. The 880 Rust tests, 22 FFI tests, 15 extended cases, Clippy, 114 upgrade and package tool checks, and the unsigned ARM64 build passed. Android gameplay, production signing and a direct upgrade still require separate verification.
+
 ## 29 December 2026 · Homeward
 
 [Homeward](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.120) shipped from [the verified merge](https://github.com/ShamelesAbyss/Vesperwake/commit/81b4df397fe74cab6eac62b63436a08cfa645988). The [signed Android 14 test](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52610191813) updated **Hedgerow v0.0.119 → Homeward v0.0.120** in place through the emulator’s ARM64 native bridge. Its 37 screenshots include [Lark’s return](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.120/v120-reopened.png) and [Wren’s separate Permanent Death world](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.120/v120-oath-reopened.png).

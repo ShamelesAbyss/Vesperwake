@@ -18,8 +18,8 @@ internal object IrrigationJourney {
     private const val SAPLING = 1
     private const val MATURE = 2
 
-    fun verify(runner: Instrumentation) {
-        if (!BuildConfig.EIDOLITH_NATIVE) return
+    fun verify(runner: Instrumentation): String {
+        if (!BuildConfig.EIDOLITH_NATIVE) return ""
         var rt = EidolithNativeRuntime()
         try {
             check(rt.start())
@@ -76,6 +76,12 @@ internal object IrrigationJourney {
                 read(4)
                 check(page[15] == 201 && page[16] == 6 && (page[10] and 8) != 0)
                 check(page[14] > 0 && page[27] > 0)
+                // No Marsh Seal, knife or Chime is needed to tend this bank.
+                val panel = RootsPanel(4, page, IntArray(0), IntArray(0), page)
+                check(page[10] and 2 == 0 && page[23] == 0 && panel.bankCultivation)
+                check(panel.waterStatus().contains("Grove for seeds"))
+                val old = page.copyOf().apply { this[10] = this[10] and (1 shl 23).inv() }
+                check(!RootsPanel(4, old, IntArray(0), IntArray(0), old).bankCultivation)
                 return listOf(page[13], page[14], page[26], page[27])
             }
 
@@ -127,7 +133,50 @@ internal object IrrigationJourney {
             check(meta[0] == planted + 1349 && stage() == SAPLING)
             idle(30) // first growth survey at or after the stored deadline
             check(stage() == MATURE)
+            fun moss(): Int {
+                val stock = IntArray(6)
+                check(rt.worldReadSnapshot(DoubleArray(3), stock, LongArray(4)) == 0)
+                return stock[1]
+            }
+            val turning = wheel()
+            val mossBefore = moss()
+            read(1)
+            val quote = page.copyOf()
+            read(160) // The resident strip covering 204 through 207.
+            val grove = RootsPanel(1, quote, page.copyOf(), IntArray(0))
+            val prune = (6..9).single { grove.verb(it) == 131 }
+            check(grove.windfall && grove.label(prune) == "Prune +seed" && quote[25] == 0)
+            use(1, 131)
+            read(1)
+            check(page[10] == 0 && page[25] == 1 && page[24] == quote[24] - 1)
+            check(moss() == mossBefore + 2)
+            check(RootsPanel.windfallReceipt(quote, page, mossBefore, moss()) != null)
+            check(RootsPanel.windfallReceipt(quote, page, mossBefore, mossBefore) == null)
+            val cut = checkNotNull(Shearlight.windfall(grove, page, mossBefore, 0, moss(), 0,
+                sid, 9, 7, 1, meta[0], pose[0], pose[1]))
+            read(160)
+            check(cut.spent(page))
+            check(wheel() == turning && stage() == SAPLING)
+            val orchard = checkNotNull(rt.worldEncode())
+            runner.runOnMainSync { rt.close() }
+            rt = EidolithNativeRuntime()
+            check(rt.start())
+            sid = rt.worldDecode(orchard)
+            check(sid > 0 && orchard.contentEquals(rt.worldEncode()))
+            check(stage() == SAPLING && moss() == mossBefore + 2)
+            read(1)
+            check(page[25] == 1 && (3..6).none { page[it] == 131 })
+            idle(30)
+            read(IRRIGATION)
+            check(page.slice(0..6) == listOf(IRG1, 2, 207, 6, WICKWILLOW, 2700, 1350))
+            use(1, 126)
+            read(1)
+            check(page[25] == 0 && moss() == mossBefore + 2)
+            read(160)
+            check(cut.spent(page))
+            check(page.slice(21..24) == listOf(207, 6, SAPLING, WICKWILLOW))
             Log.i("WorldForge", "IRRIGATION_JNI_PASS seed=-121 root=205,6 ambient=2025 wheel=1350 cold=1")
+            return "WINDFALL_JNI_PASS seed=-121 roots=205,207 seeds=0,1,0 moss=+2 cold=2"
         } finally {
             runner.runOnMainSync { rt.close() }
         }

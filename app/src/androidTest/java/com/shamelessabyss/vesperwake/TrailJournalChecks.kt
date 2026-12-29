@@ -272,7 +272,52 @@ internal object TrailJournalChecks {
         println("HOMEWARD_INK_PASS 9 stars, 10 lights, cabin, damage, spawn, fog and session changes")
     }
 
+    private fun grazerTrail() {
+        fun ledger(frame:IntArray?,sid:Long=6)=NightStores.from(null,null,null,null,session=sid,brood=frame)
+        fun pages(snapshot:NightStores,river:Boolean=true,kind:Int=3)=
+            checkNotNull(journal(fresh(kind),stores=snapshot,river=river))
+        fun guide(book:TrailJournal)=book.entries(Page.GUIDE).single { it.title=="Following a young grazer" }
+        fun pair(book:TrailJournal)=book.entries(Page.NOW).singleOrNull { Link.FieldReport in it.links }
+        val offer=intArrayOf(0x42524431,7,4,273,2,2,26,1,5,0,164,-14,155,-14,167,-14).copyOf(28)
+        // Four- and six-tab legacy worlds, missing or corrupt replies, and a
+        // delayed read from a different world never advertise the offer.
+        for(snapshot in listOf(ledger(null),ledger(IntArray(28)),ledger(offer,0),ledger(offer,7),
+            ledger(offer.copyOf(27)),ledger(offer.clone().apply { this[3]=274 }))) {
+            for(river in listOf(false,true)) {
+                val book=pages(snapshot,river,0)
+                check(book.entries(Page.GUIDE).none { Link.FieldReport in it.links || "young grazer" in it.title })
+                check(pair(book)==null && Link.Work(0) in book.entries(Page.NOW).first().links)
+            }
+        }
+        for(stage in 1..2) {
+            val land=pages(ledger(intArrayOf(0x42524431,8,stage,0,2,2).copyOf(28)))
+            val entry=guide(land)
+            check("Leave 2 moss" in entry.text && "permanent nest" in entry.text)
+            check(entry.links==listOf(Link.FieldReport,Link.Work(1)) && pair(land)==null)
+        }
+        val missing=offer.clone().apply { this[2]=3;this[3]=0;this[4]=1 }
+        for(frame in listOf(missing,offer)) {
+            val snapshot=ledger(frame)
+            check(snapshot.grazers?.nest==null)
+            val note=checkNotNull(pair(pages(snapshot)))
+            check("Banner deer" in note.title && "2 moss" in note.text && "permanent" in note.text)
+            check(note.links==listOf(Link.FieldReport) && "164" !in note.text)
+        }
+        for(stage in 5..6) {
+            val frame=offer.clone().apply { this[2]=stage;this[3]=0;this[4]=0;this[9]=3 }
+            val snapshot=ledger(frame)
+            frame.fill(0)
+            check(snapshot.grazers?.nest==NightStores.Location("Nest",164,-15))
+            val settled=pages(snapshot)
+            val note=guide(settled)
+            check(pair(settled)==null && "Banner deer" in note.text && "Leave 2 moss" !in note.text)
+            check("two quiet visits" in note.text && "Map → Guide → Nest" in note.text)
+            check(note.links==listOf(Link.FieldReport,Link.Work(1)))
+        }
+    }
+
     fun verify() {
+        grazerTrail()
         homeward()
         firstTrophy()
         claimedVaults()

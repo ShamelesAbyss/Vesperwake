@@ -221,6 +221,11 @@ impl VesperWorld {
             let lit = u32::from(self.moonfir_lit((p[15], p[16])));
             hash ^= (lit << 23) | ((p[25] as u32) << 8) | p[27] as u32;
         }
+        // A recent soil reading can expire before a tap arrives, even
+        // without an edit. Don't downgrade a quoted seed to moss alone.
+        if page == 1 && p[10] == 1 && p[3..7].contains(&131) {
+            hash ^= 0x5746_0000 | p[25] as u32;
+        }
         // Leaving the ledge or losing the companion's help must not
         // silently spend the seed on a different growth window.
         if page == 1 && p[3..7].contains(&126) {
