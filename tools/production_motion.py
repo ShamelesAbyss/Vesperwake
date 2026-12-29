@@ -124,10 +124,16 @@ def burst(adb, folder, name, gesture):
     return dict(name=name, gesture=gesture, request_ms=down, completed_ms=up, frames=records)
 
 
-def capture_preflight(args, adb, close, open_title, tap_id, settle, wait, stock, inventory):
+def transport_marker(version):
+    need(version in (93, 115), "Unrecognized PR transport baseline")
+    return ("WAYSIDE" if version == 115 else "WINGOVER") + "_TRANSPORT_PASS screens=2 gestures=6"
+
+
+def capture_preflight(args, adb, close, open_title, tap_id, settle, wait, stock, inventory, *, version=None):
     """PR-only transport check on the public baseline. No gait or upgrade claim."""
     need(not args.previous and os.getenv("GITHUB_EVENT_NAME") == "pull_request",
          "Capture preflight requires the isolated baseline job")
+    marker = transport_marker(version)
     folder = args.out / "baseline-transport"
     folder.mkdir()
     with motion_guest(adb, args.serial):
@@ -148,7 +154,7 @@ def capture_preflight(args, adb, close, open_title, tap_id, settle, wait, stock,
                      "Unexpected preflight display")
             need(stock()==inventory, "Capture preflight changed inventory")
             close()
-    stage("WINGOVER_TRANSPORT_PASS screens=2 gestures=6")
+    stage(marker)
 
 
 def parse_diagnostics(lines, version, source, reduced):

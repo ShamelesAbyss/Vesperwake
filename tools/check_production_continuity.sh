@@ -14,7 +14,7 @@ if [[ "$home" == com.google.android.apps.nexuslauncher/* ]]; then
     "${guest[@]}" am force-stop com.google.android.apps.nexuslauncher
 fi
 mkdir -p continuity
-old=Vesperwake-v0.0.93-android.apk
+old=Vesperwake-v0.0.115-android.apk
 args=("$old")
 source_sha="$GITHUB_SHA"
 if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
