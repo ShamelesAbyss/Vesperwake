@@ -1440,9 +1440,29 @@ mod grove_visitors {
         w.range_tick(aimed);
         assert_eq!(w.wild.visitor.unwrap().actor.intent, WARD);
         assert_eq!(w.roots.hearth.hp, 100);
+        let mut damaged = w.clone();
+        damaged.nick_test_tree((x - 3, y));
+        damaged.range_tick(aimed);
+        assert_eq!(damaged.wild.visitor.unwrap().actor.intent, WATCH);
+        // The same night lunge will cross into the player's cell this tick.
+        // Walking into shelter should stop even a committed attack.
+        w.clock_ticks = 10_800;
+        let mut strike = aimed;
+        strike.actor.intent = LUNGE;
+        strike.actor.x = (x + 1) * 16 + 1;
+        strike.actor.next = w.clock_ticks + 4;
+        let mut airborne = w.clone();
+        airborne.y -= 0.16;
+        assert!(!airborne.is_grounded());
+        airborne.range_tick(strike);
+        assert!(airborne.roots.hearth.hp < 100);
+        w.range_tick(strike);
+        assert_eq!(w.wild.visitor.unwrap().actor.intent, WARD);
+        assert_eq!(w.roots.hearth.hp, 100);
         w.nick_test_tree((x - 3, y));
-        w.range_tick(aimed);
-        assert_eq!(w.wild.visitor.unwrap().actor.intent, WATCH);
+        w.range_tick(strike);
+        assert_eq!(w.wild.visitor.unwrap().actor.intent, RETREAT);
+        assert_eq!(w.roots.hearth.hp, airborne.roots.hearth.hp);
     }
 
     #[test]

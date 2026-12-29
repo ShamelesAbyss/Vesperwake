@@ -6916,8 +6916,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                         mineFace(p,pickTarget) else null
                     val manualTrail=android.os.SystemClock.uptimeMillis()<trailOpenUntil
                     val fallback=if(drawMode==Tile.AIR && p.road?.pickLesson(p.clockTicks,manualTrail,
-                        controls.aimActive || cursor.direct || cursor.dragging,
-                        controls.mineRequested || p.progress>0,p.upgraded)==false) "" else action
+                        mobile,hardware,cursor.direct || cursor.dragging,controls,p.progress>0,p.upgraded)==false) "" else action
                     val statusLine=p.saveNotice ?: lastStepHint ?: shownCamp?.let { campPreviewText(it.placement.status) }
                         ?: (if(wispArmed) action
                         else (if(drawMode==Tile.AIR) p.mineNotice ?: miningReceiptCaption(p) ?: face else null)
@@ -7037,6 +7036,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                         }
                     }
                         ?: statusLine.takeIf { p.target!=null || building!=null || p.mineNotice!=null ||
+                            (manualTrail && drawMode==Tile.AIR && road?.expedition==true) ||
                             p.exhausted || wispArmed || committed!=null || lastStepHint!=null || shownCamp!=null }).orEmpty().take(62)
                     val rt=if(spec?.upper==true) edge*2+gap*3 else edge+gap*2
                     if(BuildConfig.NIGHTFALL && age>=250 && !p.exhausted && p.warning==null &&

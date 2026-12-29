@@ -63,7 +63,8 @@ internal object StudyAlbum {
         else if(has(FORAGE))add("Foraging   ·   Weighed nearby sprigs.")
         if(has(SHELTERED))add("Found shelter under cover.")
         else if(has(pose(7)))add("Went looking for shelter.")
-        if(has(pose(12)))add("Light kept it back. Try a lamp on the next crossing.")
+        // WLD1 records the retreat, not which ward was present.
+        if(has(pose(12)))add("It kept its distance. A lamp nearby can turn a hunter away.")
         if(has(pose(8)) || has(pose(9))) {
             val attack=when {
                 has(pose(8)) && has(pose(9)) -> "Seen warning and lunging."

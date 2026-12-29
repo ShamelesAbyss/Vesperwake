@@ -2,6 +2,8 @@
 package com.shamelessabyss.vesperwake
 
 import com.shamelessabyss.vesperwake.core.BackpackCatalog
+import com.shamelessabyss.vesperwake.core.MobileIntent
+import com.shamelessabyss.vesperwake.core.WorldPoint
 
 /** The same idle, pre-warning and duel word layout read by the live HUD. */
 internal object AfflictionChecks {
@@ -92,13 +94,18 @@ internal object AfflictionChecks {
         checkSeams()
         checkPerch()
         val trail=road(idle(1))
-        check(trail.pickLesson(899,false,true,false,false))
-        check(!trail.pickLesson(899,false,false,false,false))
-        check(!trail.pickLesson(899,false,true,true,false))
-        check(!trail.pickLesson(899,false,true,false,true))
-        check(!trail.pickLesson(900,false,true,false,false))
-        check(trail.pickLesson(24000,true,false,false,true))
-        check(!trail.pickLesson(24000,true,true,true,true))
+        val parked=MobileIntent(aimActive=true,point=WorldPoint(3.5,2.5))
+        fun lesson(tick:Long=899L,manual:Boolean=false,touch:MobileIntent=MobileIntent(),
+                   pad:ExternalAxes=ExternalAxes(),pointing:Boolean=false,resolved:MobileIntent=parked,
+                   working:Boolean=false,upgraded:Boolean=false)=
+            trail.pickLesson(tick,manual,touch,pad,pointing,resolved,working,upgraded)
+        val aiming=MobileIntent(aimActive=true)
+        check(lesson(touch=aiming) && lesson(pad=ExternalAxes(aimY=0.5)) && lesson(pointing=true))
+        check(!lesson() && !lesson(touch=MobileIntent(moveAxis=1.0),resolved=aiming))
+        check(!lesson(touch=aiming,working=true) && !lesson(touch=aiming,upgraded=true))
+        check(!lesson(tick=900,touch=aiming))
+        check(lesson(tick=24000,manual=true,resolved=MobileIntent(),upgraded=true))
+        check(!lesson(tick=24000,manual=true,touch=aiming,upgraded=true,resolved=parked.copy(mineRequested=true)))
         println("AFFLICTIONS_PASS Chime, directions, two local palettes, contested tips, eight seals, both relic gates")
     }
 
