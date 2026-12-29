@@ -322,6 +322,8 @@ internal object MarketDeskChecks {
             p[27]=cast or extra
             check("stay on this bank" in checkNotNull(MarketBook.read(p,q)).location)
             check("Sedge" in checkNotNull(MarketBook.read(p,q,1)).location)
+            check("Sedge" in NightStores.from(p,null,null,null,bankStage=1).market.first())
+            check("stand still" in NightStores.from(p,null,null,null).market.first())
             check("Sedge" in panel(1).title && "amber flag" in panel(1).status)
             check("Sedge" !in panel(0).title && "Sedge" !in panel(2).title)
             val trail=RootsPanel(0,p,IntArray(0),IntArray(0),castX=601,tide=p,bankStage=1)

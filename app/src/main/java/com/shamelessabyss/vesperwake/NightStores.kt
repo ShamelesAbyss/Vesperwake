@@ -59,8 +59,15 @@ internal class NightStores private constructor(
                 val dig=if(camp[22]<0 && camp[27]==0)frame(2) else null
                 home(camp,loft,dig)
             }
-            return from(frame(3),camp,if(kit)frame(5) else null,ore,if(kit)frame(4) else null,
-                sid,if(sid>0)frame(ClaimedCairn.PAGE) else null,if(sid>0)frame(FieldFamily.PAGE) else null)
+            val market=frame(3)
+            // The paused Pack owns a separate receipt. Never borrow a watcher
+            // from the last rendered frame or infer one from a stocked loft.
+            val stage=if(market!=null && market[27] and 1792==768)
+                HomesteadWindow().sample(sid,0L,0L) { out ->
+                    rt.waterRoad(sid,HomesteadWindow.PAGE,0,RootsPanel.QUERY,out)==0
+                }?.bankStage ?: 0 else 0
+            return from(market,camp,if(kit)frame(5) else null,ore,if(kit)frame(4) else null,
+                sid,if(sid>0)frame(ClaimedCairn.PAGE) else null,if(sid>0)frame(FieldFamily.PAGE) else null,stage)
         }
 
         private fun validate(p:IntArray?)=p?.takeIf {
@@ -68,7 +75,7 @@ internal class NightStores private constructor(
         }
 
         fun from(hearth:IntArray?,camp:IntArray?,kit:IntArray?,ore:IntArray?,river:IntArray?=null,
-                 session:Long=0L,claim:IntArray?=null,brood:IntArray?=null):NightStores {
+                 session:Long=0L,claim:IntArray?=null,brood:IntArray?=null,bankStage:Int=0):NightStores {
             val carried=mutableListOf<String>()
             val market=mutableListOf<String>()
             val recovery=mutableListOf<String>()
@@ -83,6 +90,7 @@ internal class NightStores private constructor(
                 val trade=flags and 1!=0
                 val labels=RootsPanel(3,p,IntArray(0),IntArray(0))
                 market+=when {
+                    OceanLine.watched(p,bankStage) -> "Sedge has your line. Walk home and return at the amber flag."
                     p[7]>0 && flags and 1792==768 -> "Line out  ·  Return to the bank and stand still for the bite."
                     p[7]>0 && p[8]==0 && (3..6).any { p[it]==173 } -> "Fresh catch  ·  Open Market and choose Sell."
                     flags and 8!=0 -> "Stall unavailable"

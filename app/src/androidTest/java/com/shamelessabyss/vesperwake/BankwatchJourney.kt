@@ -121,6 +121,8 @@ internal object BankwatchJourney {
             val market = page(3)
             val desk = checkNotNull(MarketBook.read(market, page(113), stage))
             val field = RootsPanel(3, market, IntArray(0), IntArray(0), bankStage = stage)
+            val stores = NightStores.read(rt, sid, true, false)
+            check(("Sedge" in stores.market.first()) == (stage == 1))
             check(("Sedge" in desk.location) == (stage == 1))
             check(("amber flag" in field.status) == (stage == 1))
             if (stage == 2) check("bite" in field.title)
