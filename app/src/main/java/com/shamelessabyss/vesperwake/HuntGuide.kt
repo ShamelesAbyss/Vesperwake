@@ -107,8 +107,19 @@ internal class HuntGuide(road:WaterRoad?,private val stock:BackpackCatalog.Snaps
     fun absent(id:Int)=id==7 && blight==2 || id==8 && blight==1
     fun canCall(id:Int)=id in 1..10 && id==station && blight in 1..3 && !absent(id) &&
         (if(chime) field?.firstHunt==true else idle?.get(26)==85)
+    val sign:HuntRoute? get() {
+        if(!optionalChime || idle==null)return null
+        val target=SeamGarden.bearingTarget(idle)
+        return if(target in 7..8)HuntNotes.routes[target-1] else null
+    }
+
     fun objective():String {
         if(ending!=null)return "Open Pause to read your ending. All your rematches carry its gift."
+        sign?.let { route ->
+            val clue=if(route.id==7)"Your stones ring hollow near violet spires."
+                else "Your moss smells of honey near the amber buds."
+            return "$clue "+checkNotNull(band(route))+" Leave the ground intact. Only taking the relic spends the offering."
+        }
         val opening=when {
             idle==null -> return "Back on Trail, open Hunts to check this world’s seals and the nearest call site."
             needsChoice -> "The first Chime choice in this older world is permanent. Null leads to the Choir. Rot leads to the Saint."
@@ -133,8 +144,10 @@ internal class HuntGuide(road:WaterRoad?,private val stock:BackpackCatalog.Snaps
         val p=idle ?: return null
         if(ending!=null || blight !in 0..3) return null
         fun eligible(id:Int)=!absent(id) && !claimed(id) && (id<9 || count>=6) && (id!=10 || claimed(5))
+        val trace=sign
         val suggested=when {
             station!=0 && eligible(station)->station
+            trace!=null->trace.id
             !claimed(1)->1
             !claimed(2)->2
             SeamGarden.bearingTarget(p)!=0->SeamGarden.bearingTarget(p)
@@ -148,6 +161,8 @@ internal class HuntGuide(road:WaterRoad?,private val stock:BackpackCatalog.Snaps
         val dx=idle[13]
         return when {
             dx==0->"You are in the band."
+            dx== -1->"The band is one tile west."
+            dx==1->"The band is one tile east."
             dx<0->"The band is ${-dx} tiles west."
             else->"The band is $dx tiles east."
         }

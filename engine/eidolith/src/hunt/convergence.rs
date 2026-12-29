@@ -72,6 +72,15 @@ impl VesperWorld {
     // Bearings indicate bands only. Do not scan hidden blocks or claim
     // that the arrival floor is intact, dry or free of lamps.
     pub(super) fn publish_front(&self, x: i32, h: &History, p: &mut [i32; 28]) {
+        // Price each offering just once, before comparing neighbouring bands.
+        // An awakened Chime or earned relic still surveys with empty pockets.
+        let survey = self.wild.tools & 1 != 0;
+        let visible = |boss| !h.has(boss) && (survey || self.ready_offering(boss).is_some());
+        let choir = visible(Boss::HollowChoir);
+        let saint = visible(Boss::HoneySaint);
+        if !choir && !saint {
+            return;
+        }
         let start = x - self.vein(x).rem_euclid(49);
         let Some(key) = self.continental_key() else {
             return;
@@ -79,12 +88,11 @@ impl VesperWorld {
         let half = key.size.dimensions().0 / 2;
         let mut best = i32::MAX;
         for shift in [-49, 0, 49] {
-            for (dx, boss, kind) in [
-                (1, Boss::HollowChoir, Blight::Nullbloom),
-                (5, Boss::HoneySaint, Blight::GildedRot),
-            ] {
+            for (dx, available, kind) in
+                [(1, choir, Blight::Nullbloom), (5, saint, Blight::GildedRot)]
+            {
                 let tx = start + shift + dx;
-                if h.has(boss) || !(-half..half).contains(&tx) || self.landing(tx) {
+                if !available || !(-half..half).contains(&tx) || self.landing(tx) {
                     continue;
                 }
                 let distance = (tx - x).abs();

@@ -566,6 +566,27 @@ impl VesperWorld {
         {
             p[8] = 96;
         }
+        // Before the first relic, a complete offering can point toward its
+        // own band. Leave sites, gardens, ledge cuts and the Sundering alone.
+        // The bearing is a hint only. It never puts Call on the slate.
+        if p[22] == 0
+            && p[24] == Blight::Convergence as i32
+            && p[12] == 0
+            && p[23] == 0
+            && self.inventory[TILE_STONE as usize] > 0
+            && grounded
+            && p[20] >= 0
+            && p[25] <= 60
+            && p[11] == 0
+            && p[19] == 0
+            && matches!(p[26], 0 | 94)
+            && self.bell.view.site.is_none()
+            && self.world_plan().is_some()
+        {
+            if let Some(h) = self.wild.history.as_ref() {
+                self.publish_front(x, h, p);
+            }
+        }
         // A touch spans several air cells. Keep the address valid inside one
         // climate band, but recheck the current station before every summon.
         let band = if matches!(p[11], 4 | 9) { -p[11] } else { y };
