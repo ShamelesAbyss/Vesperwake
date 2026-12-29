@@ -214,6 +214,8 @@ internal object TrailJournalChecks {
             val book=checkNotNull(journal(won))
             check(!book.introduction && book.entries(Page.NOW).none { "Optional Chime" in it.title })
             check(book.entries(Page.GUIDE).any { Link.Build in it.links })
+            val perch=book.entries(Page.GUIDE).single { it.title=="Feathers in the rain" }
+            check(perch.links==listOf(Link.Hunt(4),Link.Build) && "1 stone and 1 Lumen" in perch.text)
             val bank=book.entries(Page.GUIDE).single { it.title=="A line in the water" }
             check("25 copper" in bank.text && "125 copper" in bank.text && bank.links==listOf(Link.Work(3)))
         }

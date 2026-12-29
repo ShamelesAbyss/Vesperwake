@@ -1,5 +1,13 @@
 # Magnum Opus · field journal
 
+## Squall · feathers in the rain
+
+On Tiny 142, Fatebound, trade for Lumen and climb out of the worked pit at 42 with stone. Cap the post at 42, −1. Extend the top one tile in each direction, keeping the two spaces below each end free and six rows open overhead. With one stone and one Lumen left, stand in the middle. Compare the dry perch with the first rain at tick 1800. The two quills at the ends of a low perch mark the new call. See the field guide for shortcuts to Build and Hunts.
+
+Rust tests cover the first Quill, a paid claim, free lift after reopening, a broken perch, obstruction, a passing storm and expired taps. The desktop JNI replay verifies withdrawal without spending either item and a fresh offer on reopening. The JVM drawing checks cover reduced motion, cell anchoring, a crowded scene and the five ticks before the first attack. Verify the same journey in hosted Android before production. A full physical phone run remains unverified.
+
+Local Squall checks passed for 877 Rust tests, 22 FFI cases, 15 extended cases, Clippy, the ARM64 release build, Android test compilation, unit tests, lint, core checks and the upgrade tests against the public Sorrel hash. Hosted Android gameplay, signing and an in-place upgrade require separate verification.
+
 ## 29 December 2026 · Sorrel
 
 [Sorrel](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.117) shipped from [the verified merge](https://github.com/ShamelesAbyss/Vesperwake/commit/a25482b611aaa2fab03528424f7e56c519fba100). The [signed Android 14 test](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52520737664) updated **Bower v0.0.116 → Sorrel v0.0.117** in place through the emulator’s ARM64 native bridge. Its 37 screenshots include [Lark’s return](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.117/v117-reopened.png) and [Wren’s separate Permanent Death world](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.117/v117-oath-reopened.png).

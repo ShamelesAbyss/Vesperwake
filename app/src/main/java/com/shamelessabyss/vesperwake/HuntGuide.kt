@@ -34,7 +34,7 @@ internal object HuntNotes {
             "Tide Silk","Protects against Undertow.","1 moss and 2 Lumen",
             listOf(5,1,2),"Coral Lance","Step onto dry land for Undertow. Her snare favors the seaward edge. Watch for the second inland mark.",'5'),
         HuntRoute(4,"Tempest Scribe","Thunderwreath","Storm Glass",listOf(stone,light),
-            "Use Chime lift in open air. Climb high into Thunderwreath, more than eight tiles above the surface. Call while airborne.",
+            "Call in open air over Thunderwreath, more than eight tiles up. Or build a perch of three stone across, at least three tiles above ground. Leave six tiles clear above and two below each wing. Stand in the middle in rain.",
             "Quill","Extends high lifts. Correct storm defenses keep the core open longer.","4 Lumen",
             listOf(6,7,11),"Star Squall","Lightning can revisit the previous mark. Leave it clear, then deflect the gust. Aim as the Scribe dives."+CROSS_STEP,'7'),
         HuntRoute(5,"Walking Furnace","Infernum","Cinder Key",listOf(stone,earth,earth),

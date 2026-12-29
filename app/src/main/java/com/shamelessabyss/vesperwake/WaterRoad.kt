@@ -137,6 +137,7 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
     }
     fun occupies(x:Int,y:Int)=!expedition && x in spring-5..spring+1 && a[17+x-spring+5]==y
     val duel get()=(wild?.get(14) ?: 0)>0
+    private fun calling(p:IntArray)=p[14]==0 && p[26]==90
     // A fight always owns the action row. Only exploration can collapse
     // into the small contextual ribbon after the manual Trail timer.
     // An empty seam already has a visible flower and an Interact badge.
@@ -301,6 +302,7 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
         4->if(p[8]==89)"Quiet   /   Claim relic" else "Return to core"
         5->"Fallen   /   Pack safe"
         else->when {
+            calling(p) || (lowPerch(p) && p[26]==85)->boss()
             SeamGarden.wayside(p)->if(SeamGarden.echo(p))"Wayside   /   Silver bud" else "Wayside   /   Honey bud"
             SeamGarden.restored(p)->if(SeamGarden.contested(p))"Twinroot Dawnwell" else "Dawnwell"
             SeamGarden.contested(p)->if(SeamGarden.echo(p))"Contested Nullbloom" else "Contested Rot"
@@ -409,7 +411,7 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
     internal fun displaysSkyGuide(line:String,fullStrip:Boolean):Boolean =
         fullStrip && skyNotice && (verb!=0 || extra) &&
             wild!=null && roots?.open!=true && line==wildInfo(wild)
-    private fun wildInfo(p:IntArray)=fieldCue(p) ?: when{
+    private fun wildInfo(p:IntArray)=if(calling(p))boss() else fieldCue(p) ?: when{
         duel && p[11]==2 && p[13]==2 -> "Chain strikes or set Lumen"
         duel->boss()+" "+p[12]+(if(p[13]==3 && p[12]>0)"  /  Rage" else "  /  Life "+p[16])
         p[25]>60 && p[23]==6->"Sundering   /   Ascension"
@@ -448,6 +450,7 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
         it[0]==0x574c4431 && it[26]!=90 && it[5] in 8..9
     }?.let(::fieldCue)
     fun status():String? {
+        if(wild!=null && calling(wild))return "Watch for the first mark"
         wildlifeWarning?.let { return it }
         if(roots?.open==true)return roots.status
         if(!duel && !fighting && (wild?.get(20) ?: 0)>=0)roots?.lineHint?.let { return it }
@@ -534,7 +537,7 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
                     p[24]==1->"Nullbloom band   /   "+bearing(p[13])+"   /   Unlit stone"
                     else->"Gilded band   /   "+bearing(p[13])+"   /   Seek moss"
                 }
-                p[12] and 8==0->"Lift into Thunderwreath to find the Scribe"
+                p[12] and 8==0->"Scribe   /   Thunderwreath or a perch in rain"
                 p[12] and 32==0->"Last Sounding   /   wet footing in Dreadtide"
                 p[23]>=6 && p[12] and 256==0->"Ascension   /   climb above the storm"
                 p[12] and 16==0->"Dig down to the Walking Furnace"
@@ -864,7 +867,7 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
                 b.rect(xx-.37f*u,y-.08f*u,xx+.37f*u,y,cyan)
             }
         }
-        if(a[10] in 16..20 || p[11]==4 || p[11]==9){
+        if(!lowPerch(p) && (a[10] in 16..20 || p[11]==4 || p[11]==9)){
             // Slow parallax keeps this sextet distinct from the near sky.
             for(i in 0..5){
                 val angle=i*1.047198f
@@ -888,6 +891,30 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
             }
         }
     }
+    // A low eyrie uses the same 18 quads as the high constellation. WLD1
+    // supplies the station and the depth. A natural sky call is above -8.
+    private fun lowPerch(p:IntArray)=p[0]==0x574c4431 && p[11]==4 &&
+        p[14]==0 && p[21] in -8..-3 && p[26]!=90
+
+    private fun quills(b:LumenQuadBatch,x:Float,y:Float,u:Float,tick:Long) {
+        if(!b.canFitScene(18))return
+        val glint=if(tick==0L)0f else .08f*sin((tick%120)*.05235988f)
+        for(side in -1..1 step 2) {
+            val foot=x+side*1.04f*u
+            b.gradient(foot-.4f*u,y-1.1f*u,foot+.4f*u,y,0x0014c2ec,0x8048bde7.toInt())
+            for(i in 0..2) {
+                val rib=foot+side*i*.14f*u
+                val tip=y-(.39f+.24f*i)*u
+                val base=y-i*.19f*u
+                b.rect(rib-.13f*u,tip-.05f*u,rib+.13f*u,base,0xff212a55.toInt())
+                b.gradient(rib-.075f*u,tip,rib+.075f*u,base,0xfff6fff7.toInt(),0xff41afdc.toInt())
+            }
+            val end=foot+side*.28f*u
+            val star=y-(1.17f+glint)*u
+            b.rect(end-.15f*u,star-.036f*u,end+.15f*u,star+.036f*u,0xffffc177.toInt())
+            b.rect(end-.04f*u,star-.14f*u,end+.04f*u,star+.14f*u,0xfffff3cc.toInt())
+        }
+    }
     fun manifestation(b:LumenQuadBatch,mx:Float,my:Float,cx:Double,cy:Double,u:Float,
                       px:Double,py:Double,tick:Long,ids:ShortArray?=null,left:Int=0,terrainTop:Int=0,cols:Int=0,
                       deferRod:Boolean=false){
@@ -896,7 +923,10 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
         val playerX=mx+(px-cx).toFloat()*u
         val playerY=my+(py+.72-cy).toFloat()*u
         val t=(tick%360)*.017453293f
-        if(p[21]>8 || duel){
+        // Call publishes the arena coordinates before the first telegraph.
+        // During these few ticks Y is not a relic mask and X is not depth.
+        val calling=calling(p)
+        if(calling || p[21]>8 || duel){
             val warm=a[10]==15
             val sheen=if(warm)0x52ff7d33 else 0x4663c3ce
             b.fen(FenArt.HALO,0,playerX-9*u,playerY-10*u,18*u,16*u,sheen)
@@ -908,6 +938,7 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
                 b.rect(xx,yy,xx+u*.08f,yy+u*.09f,if(warm)0xffffa755.toInt() else 0xb39cd7dc.toInt())
             }
         }
+        if(calling)return
         if(!duel){
             roots?.drawCast(b,mx,my,cx,cy,u,px,py,tick,ids,left,terrainTop,cols,deferRod=deferRod)
             if(p[23]>=6 && scenery?.tabCount==6) ascended(b,mx,my,cx,cy,u,px,py,p,tick)
@@ -961,7 +992,9 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
                     b.rect(x-.45f*u,playerY,x+.45f*u,playerY+u*.09f,c,crit)
                 }
             }
-            if(SeamGarden.present(p))SeamGarden.draw(p,b,mx,my,cx,cy,u,px,py,tick)
+            if(lowPerch(p))quills(b,mx+(floor(px)+.5-cx).toFloat()*u,
+                my+(round(py+.72)-cy).toFloat()*u,u,tick)
+            else if(SeamGarden.present(p))SeamGarden.draw(p,b,mx,my,cx,cy,u,px,py,tick)
             else if(p[11]==7||p[11]==8)b.fen(FenArt.FRACTURE,p[11]-7,playerX-2*u,playerY-1.7f*u,2*u,1.7f*u)
             // Five moving sparks form a violet chevron on the actual face.
             // Keep the same silhouette with motion off and skip under pressure.
