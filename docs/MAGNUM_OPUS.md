@@ -4,7 +4,7 @@
 
 Tiny 541. At the earned cabin at 67, −18, fit two boards. Plant a banner poplar at 65 or 69 on the same ledge. Compare Ivy’s commission a tick before and after maturity. The full tree waives the copper. An axe strike ends its support. Open Pack → Shop, review the heart fruit and confirm the one-moss treatment. Return to see the grove and a full life bar. Earlier saves retain their own plantings.
 
-Desktop JNI passed both sides, a cold reopen, rejected old offers and the original paid route. Rust also covers a freeform shop, loss of the room and care with an empty purse. The host Android 34 card study covered cancellation and stale quotes. Verify the new BOWER_JNI_PASS receipt on Android, then check actual shop taps. Recheck the latest public baseline before qualifying a successor to Wayside.
+Desktop JNI passed both sides, a cold reopen, rejected old offers and the original paid route. Rust also covers a freeform shop, loss of the room and care with an empty purse. The host Android 34 card study covered cancellation and stale quotes. Verify the new BOWER_JNI_PASS receipt on Android, then check actual shop taps. The public Wayside APK is the direct upgrade baseline. Keep the Wingover migration and certificate checks as well.
 
 ### Sprig · decide before spending
 
@@ -19,6 +19,22 @@ Tiny 54, ordinary World Forge. Walk east to the inland bank at 46, 6. Make the f
 Both Rust histories start with the same save after gathering timber. A late reel at tick 421 should take one moss for one Lumen only in the planted version. Reloading while a line is out cancels it. The same comparison passes on the older terrain profile at Tiny 13, bank −292, −4. The Android test uses the World Forge route. Desktop JNI passed and rejected the prior library at the shade check. Android verification is pending.
 
 The Market word uses bit 19 only outside the two seas and Glassfin. Marine casts keep their late-bite meaning. The active cast holds its own deadline. No serialized fields changed. The host tests cover 288 float projections, reduced motion, draw capacity, stale offers and the Trail rod.
+
+Local Bower checks passed for the 873 Rust tests, 22 FFI cases, 15 extended cases, Clippy, the ARM64 release build, Android test compilation, unit tests, lint, core checks and 110 tooling tests. Hosted Android gameplay, signing and the in-place upgrade remain separate checks.
+
+## 29 December 2026 · Wayside
+
+[Wayside](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.115) shipped from [the verified merge](https://github.com/ShamelesAbyss/Vesperwake/commit/d760c9440a169d3f06a2eb9311c6eb6fa31c27d4). The [signed Android 14 test](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52490292043) installed Wingover and updated it directly to v0.0.115. The 37 upgrade captures include [Lark’s cold return](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.115/v115-reopened.png) and [Wren’s separate Permanent Death save](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.115/v115-oath-reopened.png).
+
+In a third expedition Mica crossed level ground with Android animators disabled, then repeated the route with them enabled. The compact emulator recorded 28 pose changes across 275 moving submissions with animators off and 59 across 283 with them on. The unfolded emulator recorded 94 across 326. These counters describe renderer submissions. We reviewed 87 separately sampled touchscreen frames alongside the readings. Physical Fold testing remains open.
+
+The local build passed core checks, debug unit tests, instrumentation compilation, release lint and assembly. Across [19 River jobs](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52484351548), the instrumented build passed 82 gameplay checks plus Lastwick. On Tiny 541 the Android 15 test opened [Hunt site](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.115/android15-freehold-actions.png), called the Hollow Choir and withdrew with six stone. Separate native checks confirmed both garden recipes and the fresh fish trade. The gallery includes 26 instrumented emulator stills, two silent films and seven desktop studies.
+
+All 78 public asset digests matched the staged manifest. We downloaded 20 files anonymously and checked each against the staged copy. The ARM64 APK matched the signed build with SHA-256 **3a217b394cbb46107b8a7ac97dd566a4fb24962078e1c19ed8930746467cc73b**.
+
+### Development archive
+
+The entries below record what was known on each branch at the time.
 
 ## Production continuity · Wingover to Wayside
 

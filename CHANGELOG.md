@@ -8,113 +8,115 @@
 - Keep both legacy blight choices together in All. A generic Interact tap opens the menu before spending Lumen on a seal or forging a drill.
 - Grow a tree beside an inland fishing spot for three extra seconds to reel in a bite. Look for the leaf and minnow at your float. A lamp can still shorten the wait.
 
-## In development · [Wayside 0.0.115](release/v0.0.115.md)
+## [Wayside 0.0.115](release/v0.0.115.md)
+
+[One signed update](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.115) brings 22 chapters from Zenith through Wayside to Wingover worlds. Install it directly over the official v0.0.93 APK. The signed Android 14 emulator test verified that Lark could mine and reopen the upgraded world, then return after visiting Wren’s separate Permanent Death save. Mica’s movement checks covered both Android animator settings.
 
 - Inspect a young garden without accidentally cutting its floor. Read the first clue on bare ground. Wildlife warnings take priority over the weapon reminder.
 - Grow a working garden by setting lamps on opposite sides of a natural seam. Brew Echo or Wax before any hunt or Chime.
 - Read a silver or honey bud at the garden. Its petals open when you can spare the ingredients without losing a local offering.
 - Open **The open trail** from the Pack. Local choices and nearby finds come first in a new world. Older worlds retain the explicit choice of blight.
 
-## In development · [Saltwind 0.0.114](release/v0.0.114.md)
+### Included work · [Saltwind 0.0.114](release/v0.0.114.md)
 
 - Fish for a living before chopping a tree. An inland catch can earn 25 copper with one moss and an empty timber stack.
 - See the exact alternative to reeling, the live price and the resulting balance. Keep the cast in the water by closing the paused Market.
 - Give each boss health bar and warning one place on screen. Restore missing readouts when moved controls crowd out the main HUD.
 
-## In development · [Freehold 0.0.113](release/v0.0.113.md)
+### Included work · [Freehold 0.0.113](release/v0.0.113.md)
 
 - Bring a local offering straight to a hunt site in a world with a native blight. Claiming your first relic earns lift and deeper cuts. The Chime is an optional shortcut.
 - Set a lamp or widen a hollow before your first hunt. The Journal opens paths to building, growing, fishing and exploration.
 - Release the Bell Below field lock when the trial ends so trading and dodging work immediately.
 
-## In development · [Compass 0.0.112](release/v0.0.112.md)
+### Included work · [Compass 0.0.112](release/v0.0.112.md)
 
 - Keep riding, wading, sprint and aerial action cues when system animations are disabled. Show effective weather motion in diagnostics.
 - Distinguish the cycle button from the pick and carry the journal trim onto the top deck and interaction hint.
 
-## In development · [Waymark 0.0.111](release/v0.0.111.md)
+### Included work · [Waymark 0.0.111](release/v0.0.111.md)
 
 - Restored readable Hero motion with Android animators disabled. Added a player-facing build, rendering and motion report.
 - Aligned regional landmarks, retained Convergence silhouettes, restyled field information and added distant spillways under Flooded Clay.
 
-## In development · [Rainruff 0.0.110](release/v0.0.110.md)
+### Included work · [Rainruff 0.0.110](release/v0.0.110.md)
 
 - Exposed rain brings a new six-frame shoulder, hood and scarf gesture. Cover, tools and movement interrupt it.
 - Kept the previous Hero texture dimensions and added paired pick, lamp, wardrobe and visor checks.
 
-## In development · [Enamel 0.0.109](release/v0.0.109.md)
+### Included work · [Enamel 0.0.109](release/v0.0.109.md)
 
 - Tool choices share the movable HUD's notice space. A fresh pickup wins and repeated choices replace each other without touching history.
 - Added live pixel checks to the lamp, pick and stone route.
 
-## In development · [Rainpin 0.0.108](release/v0.0.108.md)
+### Included work · [Rainpin 0.0.108](release/v0.0.108.md)
 
 - Fire a Rainpin pair at the top of a jump with the Windlass. Aim down across open air. Two loaded arrows fly in a tight spread, with separate impacts and normal recovery.
 - Added an illustrated Kit lesson and a two-color cue at the muzzle.
 
-## In development · [Sailstep 0.0.107](release/v0.0.107.md)
+### Included work · [Sailstep 0.0.107](release/v0.0.107.md)
 
 - Seven new running-jump poses track the Hero from takeoff through the crest to the landing reach. The pick clears the visor and the carried lamp swings with the shoulder.
 - Slow jumps, stops, reversals, combat and reduced motion retain priority. No change to movement physics or save data.
 
-## In development · [Loomwood 0.0.106](release/v0.0.106.md)
+### Included work · [Loomwood 0.0.106](release/v0.0.106.md)
 
 - Jump again when the threads of a lit Velvetdeep crown turn amber. Both jump controls work and holding through the ascent cannot spend the kick.
 - Look for hanging moth cases and silk bridges in Rootlands and Sporewood at Medium and above. The smaller scene budget retains the old background.
 
-## In development · [Hushbell 0.0.105](release/v0.0.105.md)
+### Included work · [Hushbell 0.0.105](release/v0.0.105.md)
 
 - Point the Bell Staff straight up to catch incoming patrol shots. The Kit teaches timing, and glass bells mark each successful interception.
 
-## In development · [Downstep 0.0.104](release/v0.0.104.md)
+### Included work · [Downstep 0.0.104](release/v0.0.104.md)
 
 - Step off a ledge with a reaching boot, a folding rear leg and a lifted coat. Fitted gear follows the new poses.
 
-## In development · [Goldroot 0.0.103](release/v0.0.103.md)
+### Included work · [Goldroot 0.0.103](release/v0.0.103.md)
 
 - Grow Moss in a worked underground bed with Earth and a recoverable lamp. Follow the changing journal clue, the amber bud and the open mint bell.
 
-## In development · [Skirl 0.0.102](release/v0.0.102.md)
+### Included work · [Skirl 0.0.102](release/v0.0.102.md)
 
 - Fire a quick return at the owner of a bolt crossed during a dodge. Keep the paid ammunition, normal recovery and original damage.
 - Add the illustrated Skirl lesson and a mirrored feather effect at the bowstring.
 
-## In development · [Footfall 0.0.101](release/v0.0.101.md)
+### Included work · [Footfall 0.0.101](release/v0.0.101.md)
 
 - Carry the Hero’s weight through the opening step, reversal and sprint. Keep facing across short drags that finish before a frame is drawn.
 - Carry the off-hand knife point down, independent of the forward wrist.
 
-## In development · [Reprise 0.0.100](release/v0.0.100.md)
+### Included work · [Reprise 0.0.100](release/v0.0.100.md)
 
 - Finish a Crosscut with a level Twin Knives strike to recover in three ticks. Find Reprise on the second page of the knife lesson.
 - Show a gold line between the blades on a successful finish. Preserve normal timing on a late or diagonal strike.
 
-## In development · [Understory 0.0.99](release/v0.0.99.md)
+### Included work · [Understory 0.0.99](release/v0.0.99.md)
 
 - Grow a lantern bed below a narrow stone opening. Use the journal and the color of the gills to find and light the ledge.
 - Follow the gold roots to soften an adjacent block, then recover the lamp for the next descent.
 
-## In development · [Sounding 0.0.98](release/v0.0.98.md)
+### Included work · [Sounding 0.0.98](release/v0.0.98.md)
 
 - Give steep and underfoot cuts a planted six-frame motion with both pick tiers and a steady facing down the center.
 - Verify both quarry steps after reopening. Correct the offline water report check to expect the current AION revision.
 
-## In development · [Knell 0.0.97](release/v0.0.97.md)
+### Included work · [Knell 0.0.97](release/v0.0.97.md)
 
 - Count both pieces from Chorusglass and Siltbell in field notices, including earth from a river wash.
 - Show paired mineral fragments at the break when motion and render space allow.
 
-## In development · [Crowncut 0.0.96](release/v0.0.96.md)
+### Included work · [Crowncut 0.0.96](release/v0.0.96.md)
 
 - Catch a bolt with a rising Wire sword stroke to recover up to 40 focus. The second Wire page in the Kit shows the angle and timing.
 - Six high-cut poses and two return poses keep the weapon, armor and lamp fitted. A successful catch flashes gold and frees the next strike.
 
-## In development · [Belfry 0.0.95](release/v0.0.95.md)
+### Included work · [Belfry 0.0.95](release/v0.0.95.md)
 
 - A pair of paid Lumen lamps can make the return from a narrow Echohover crossing possible without a grapple. Pearl bats point out the takeoff and the two ledges.
 - Tested both exits, changes to the chamber and opening an airborne save. No additional save data.
 
-## In development · [Zenith 0.0.94](release/v0.0.94.md)
+### Included work · [Zenith 0.0.94](release/v0.0.94.md)
 
 - Aim overhead while mining to raise the iron or Mossbound pick through six new poses. Straight-up cuts remember the last facing. The belt lamp remains visible over stowed gear.
 - Kept the original timing and geometry of the dig, extended the costume sheet and tested the new row against reflected-light sampling.

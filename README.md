@@ -5,12 +5,12 @@
 <h1 align="center">Vesperwake</h1>
 <p align="center"><em>Follow the pennants. Build a home you can see from the ridge.</em></p>
 
-<p align="center"><strong>Wingover · v0.0.93</strong> &nbsp; ✦ &nbsp; Single-player survival sandbox &nbsp; ✦ &nbsp; Offline on Android</p>
+<p align="center"><strong>Wayside · v0.0.115</strong> &nbsp; ✦ &nbsp; Single-player survival sandbox &nbsp; ✦ &nbsp; Offline on Android</p>
 
 <p align="center">
-  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.93/Vesperwake-v0.0.93-android.apk"><strong>Download the signed ARM64 APK</strong></a>
-  &nbsp; · &nbsp; <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.93">Release notes</a>
-  &nbsp; · &nbsp; <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.93/SHA256SUMS.txt">Checksums</a>
+  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.115/Vesperwake-v0.0.115-android.apk"><strong>Download the signed ARM64 APK</strong></a>
+  &nbsp; · &nbsp; <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.115">Release notes</a>
+  &nbsp; · &nbsp; <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.115/SHA256SUMS.txt">Checksums</a>
 </p>
 
 <p align="center">
@@ -26,7 +26,9 @@
 
 [![A rider on the Crown stag at a Cloudpine trading post in the moonlight](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.93/android15-bridle.png)](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.93/android15-bridle.png)
 
-**In development · [Wayside](release/v0.0.115.md)** lets you follow the river for a living, grow a garden between lamps or choose a first hunt without a Chime. It includes [Waymark](release/v0.0.111.md) movement and **Pause → Game diagnostics**. The public download above is still Wingover.
+*Above, Wingover on an Android 15 test emulator. [See the signed Wayside build after reopening a world](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.115/v115-reopened.png).*
+
+**[Wayside](release/v0.0.115.md)** lets you follow the river for a living, grow a garden between lamps or choose a first hunt without a Chime. It includes [Waymark](release/v0.0.111.md) movement and **Pause → Game diagnostics**.
 
 Ride a Crown stag through Cloudpine. Go underground and watch a Pearl bat dip toward a thin patch of stone. The iron you carry out of the dark can become a halberd you can use to hook a hunter as you glide overhead.
 
@@ -36,9 +38,21 @@ Ride a Crown stag through Cloudpine. Go underground and watch a Pearl bat dip to
 
 **Android 8 or newer · ARM64 · Vulkan.** Download the APK above and play offline. No account required.
 
-> **Updating from Velvetdeep?** Save on solid ground and export a copy of your worlds. Install Wingover directly over the official v0.0.84 APK and choose **Update**. Uninstalling can erase local worlds. River QA saves are separate. Builds before Bedrock cannot read VSPR v6 saves.
+> **Updating from Wingover?** Save on solid ground and export a copy of your worlds. Install Wayside directly over the official v0.0.93 APK and choose **Update**. Uninstalling can erase local worlds. River QA saves are separate. Builds before Bedrock cannot read VSPR v6 saves.
 
 **Pick a starting point.** In World Forge, choose **Unified → Tiny** and enter a seed below. For a first trip, leave Permanent Death off.
+
+<details>
+<summary><strong>541  ·  Wayside  /  Grow a garden or call the Choir</strong></summary>
+
+Try **Tiny Convergence**. Carry two lamps and three stone to the seam near column **84**. Open **Pack → The open trail** and check **Around you**. Put one lamp on each side at foot height and leave a clear line to both.
+
+- Brew Echo when the silver bud opens. The garden takes one stone and leaves two for the Hollow Choir.
+- Reclaim the lamps to hunt. Inspect **Hunt site** before you decide. Withdrawing keeps the offering.
+
+[See the choices](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.115/android15-freehold-actions.png) · [Read the field notes](release/v0.0.115.md)
+
+</details>
 
 <details>
 <summary><strong>29  ·  Lantern Supper  /  Catch a fish and build a sheltered crossing</strong></summary>
@@ -77,6 +91,18 @@ Back at Moonfir, light **213, 2** and tend the fir beside it. Jump again in the 
 <img src="docs/brand/divider.svg" width="100%" alt="">
 
 ## Gallery
+
+### Wayside · a light beneath the ledge
+
+<p align="center">
+  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.115/android15-understory-dim.png"><img src="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.115/android15-understory-dim.png" width="32%" alt="The blue mushroom shelf before the lamp is placed"></a>
+  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.115/android15-understory-lit.png"><img src="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.115/android15-understory-lit.png" width="32%" alt="A Lumen lights the rose caps and the gold root"></a>
+  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.115/android15-understory-cut.png"><img src="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.115/android15-understory-cut.png" width="32%" alt="The stone beneath the root after the cut"></a>
+</p>
+
+[Understory](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.115/android15-understory.mp4) · [The archer’s run](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.115/android15-windrunner.mp4) · [Full gallery and notes](release/v0.0.115.md)
+
+These stills and silent films come from the instrumented Android 15 emulator run. The [signed upgrade capture](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.115/v115-reopened.png) shows Lark’s return on Android 14. [Footfall](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.115/study-footfall.png) and [Rainruff](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.115/study-rainruff.png) are desktop pose studies.
 
 ### From the crystal hall to open sky
 
@@ -331,19 +357,33 @@ The [Chimera Foundry](https://github.com/ShamelesAbyss/Chimera-Foundry) supplies
 
 ## Release qualification
 
+Wayside passed [37 PR checks](https://github.com/ShamelesAbyss/Vesperwake/pull/272/checks), including [19 instrumented Android 15 and 17 jobs](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52484351548). Three Vulkan checks covered unchanged code on the [main build](https://github.com/ShamelesAbyss/Vesperwake/commit/0bf5dfc2acc65fb51152c7b670cb3903d36b1c0c). The [signed Android 14 upgrade](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52490292043) used the ARM64 native bridge on an emulator. Lark kept the same position, inventory and discovery count. Wren’s separate Permanent Death save reopened before the return to Lark.
+
+Mica’s touchscreen checks covered compact and unfolded emulator displays, including a compact run with Android animators disabled. Physical Pixel 10 Pro Fold performance, battery use and thermals remain unmeasured.
+
+[Source at release](https://github.com/ShamelesAbyss/Vesperwake/commit/d760c9440a169d3f06a2eb9311c6eb6fa31c27d4) · [Production signing](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52489129867) · [Qualification record](release/v0.0.115.md) · [Development ledger](docs/apotheosis.md) · [Magnum Opus journal](docs/MAGNUM_OPUS.md)
+
+<details>
+<summary><strong>Wingover · v0.0.93 qualification</strong></summary>
+
 Wingover passed [40 checks](https://github.com/ShamelesAbyss/Vesperwake/pull/268/checks), including [19 Android 15 and 17 journeys](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52406641963). The [signed upgrade from Velvetdeep](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52413602413) used the ARM64 native bridge on an Android 14 emulator. Lark kept the same position, inventory and discovery count. Wren’s separate Permanent Death expedition reopened, then the test returned to Lark. Physical Fold frame pacing, battery use and thermals remain unmeasured.
 
 [Source at release](https://github.com/ShamelesAbyss/Vesperwake/commit/b29ead32c13c1595edd878cfeda663d5e650d181) · [Production signing](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52411525992) · [Qualification record](release/v0.0.93.md) · [Development ledger](docs/apotheosis.md) · [Magnum Opus journal](docs/MAGNUM_OPUS.md)
 
+[Wingover APK](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.93/Vesperwake-v0.0.93-android.apk) · [Wingover checksums](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.93/SHA256SUMS.txt)
+
+</details>
+
 ## Release record
 
-[**v0.0.93 · Wingover**](release/v0.0.93.md) brings nine chapters together, from Bridle to Wingover. [All public builds](https://github.com/ShamelesAbyss/Vesperwake/releases) · [Development journal](docs/MAGNUM_OPUS.md)
+[**v0.0.115 · Wayside**](release/v0.0.115.md) brings 22 chapters together, from Zenith to Wayside. [All public builds](https://github.com/ShamelesAbyss/Vesperwake/releases) · [Development journal](docs/MAGNUM_OPUS.md)
 
 <details>
-<summary><strong>From Lantern at the Threshold to Velvetdeep</strong></summary>
+<summary><strong>From Lantern at the Threshold to Wingover</strong></summary>
 
 | Version | Milestone |
 | --- | --- |
+| [**0.0.93 · Wingover**](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.93) | Call the Crown stag, light the stained rose and catch an airborne hunter with the Hook. Includes Bridle through Wingover. |
 | [**0.0.84 · Velvetdeep**](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.84) | Follow a moth to a living shelter, dive beneath the river and turn a patrol shot aside. Includes Plumbline through Velvetdeep. |
 | [**0.0.72 · Heelstrike**](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.72) | Break two attacks with a Maul, carry a light below the whale and turn a spell back on the Regent. Includes Crosscut through Heelstrike. |
 | [**0.0.62 · Lacewing**](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.62) | Share a lamp between two trees, wade for flint, turn a bolt with a Wire Sword and read a grapple by its tension. Includes Spindle through Silkcut. |
