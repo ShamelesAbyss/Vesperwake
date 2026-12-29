@@ -12,7 +12,7 @@ internal class RootsPanel(val page:Int,val p:IntArray,val forest:IntArray,val ge
     val hooked:Boolean=false,val hookX:Int=0,val hookY:Int=0,val hasStag:Boolean=false,
     val focusWord:Int=0,val castX:Int=0,val castY:Int=0,val castWord:Int=0,val cord:IntArray?=null,
     val blight:IntArray?=null,val crouched:Boolean=false,val siteHint:Int=0,val deckRows:LongArray?=null,val ford:Fordlight?=null,val tide:IntArray?=null,
-    val storm:Stormglass?=null){
+    val storm:Stormglass?=null,private val bankStage:Int=0){
     internal val spore=Sporelight.host(page,p,forest)
     internal val windfall get()=page==1 && !Sporelight.lit(spore) && seedOffer(p)
     val skillKind get()=(focusWord ushr 8) and 15
@@ -180,6 +180,7 @@ internal class RootsPanel(val page:Int,val p:IntArray,val forest:IntArray,val ge
         page==3 && GlassfinCatch.offered(p)->"Glassfin   /   Siltbell pan"
         page==3 && OceanLine.present(p[27])->OceanLine.title(p)
         page==3 && p[27] and 1024!=0->"A bite!   /   Life "+p[7]
+        page==3 && OceanLine.watched(p,bankStage)->"Sedge   /   Watching your line"
         page==3 && OceanLine.lantern(p[27]) && p[27] and 512!=0->"Fish in the lamplight"
         page==3 && p[27] and 512!=0->"Line in water   /   Stay on the bank"
         page==3 && p[27] and 128!=0->"Home stall   /   Life "+p[7]+"   /   "+copper+"C"
@@ -240,6 +241,7 @@ internal class RootsPanel(val page:Int,val p:IntArray,val forest:IntArray,val ge
 
     private fun fishingHint(q: IntArray): String {
         if (OceanLine.present(q[27])) return OceanLine.hint(q)
+        if (OceanLine.watched(q,bankStage)) return "Walk home   /   Return at the amber flag"
         if (q[27] and 1024 == 0 && OceanLine.shaded(q)) {
             return if (q[27] and 2048 == 0) "Bring 1 moss for bait"
             else "Shade   /   +3s to reel   /   1 moss per catch"

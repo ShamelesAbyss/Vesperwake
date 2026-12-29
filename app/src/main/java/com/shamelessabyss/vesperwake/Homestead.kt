@@ -19,6 +19,9 @@ internal class HomesteadWindow {
     private var tick=-1L
     private var epoch=0L
     private var house:Homestead?=null
+    // A paid cast or haul can change BAN1 while clock and terrain stand still.
+    fun lineChanged() { tick=-1L }
+
     // World lane only. Never key residency to camera pans. Re-read paid edits
     // immediately. Recheck loft / designation changes at most 12 ticks later.
     inline fun sample(sid:Long,time:Long,revision:Long,read:(IntArray)->Boolean):Homestead? {

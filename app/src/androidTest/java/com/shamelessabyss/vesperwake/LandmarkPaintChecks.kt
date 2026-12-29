@@ -43,6 +43,15 @@ internal object LandmarkPaintChecks {
         val watch=checkNotNull(read(112))
         frame[20]=2
         check(watch.bankStage==1 && read(114)===watch && read(115)?.bankStage==2)
+        frame[20]=0
+        win.lineChanged()
+        check(read(115)?.bankStage==0)
+        frame[20]=1
+        win.lineChanged()
+        val before=polls
+        repeat(3){check(read(115)?.bankStage==1)}
+        check(polls==before+1)
+        frame[20]=2
         frame[19]=2
         check(read(115,rev=4)?.bankOffset==2)
         for((i,v) in listOf(4 to 0,18 to 0,19 to 1,19 to -7,19 to Int.MIN_VALUE,

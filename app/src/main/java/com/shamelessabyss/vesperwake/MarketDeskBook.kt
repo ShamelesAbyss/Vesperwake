@@ -17,7 +17,7 @@ internal enum class MarketKeeper(val label:String,val trade:String) {
 
 /** The catalogue explains missing capacity and resources. Only an actual
  * verb in words 3..6 authorizes the review button, never a computed price. */
-internal class MarketBook private constructor(private val p:IntArray,private val q:IntArray) {
+internal class MarketBook private constructor(private val p:IntArray,private val q:IntArray,stage:Int) {
     val revision=p[1]
     val balance=(p[12].toLong() shl 32) or (p[11].toLong() and 0xffffffffL)
     val life=p[7]
@@ -29,6 +29,8 @@ internal class MarketBook private constructor(private val p:IntArray,private val
     val keeper=if(home)MarketKeeper.HOME else MarketKeeper.BANK
     val location=when {
         life==0 -> "The expedition has fallen."
+        OceanLine.watched(p,stage) ->
+            "Sedge has the line. Close Market and walk home. Come back for the amber flag."
         flags and 1792==768 && OceanLine.shaded(p) && flags and 2048!=0 ->
             "Shade adds 3s to reel. Close Market and stay on this bank."
         flags and 768==768 && flags and 1024==0 ->
@@ -177,7 +179,7 @@ internal class MarketBook private constructor(private val p:IntArray,private val
     companion object {
         // p3 is the offered action receipt. p113 is read-only detail from
         // the very same native revision, including the resident's live tariff.
-        fun read(page:IntArray,quote:IntArray?):MarketBook? {
+        fun read(page:IntArray,quote:IntArray?,stage:Int=0):MarketBook? {
             if(page.size!=28 || quote==null || quote.size!=28)return null
             val p=page.copyOf()
             val q=quote.copyOf()
@@ -187,7 +189,7 @@ internal class MarketBook private constructor(private val p:IntArray,private val
                 p[14]!=q[3]-q[5] || p[10]!=q[3]-q[6] || (9..10).any { q[it] !in 0..100-p[7] } ||
                 p[15]<0 || (16..18).any { p[it] !in 0..99 })return null
             if(OceanLine.tagged(p[27]) && (!OceanLine.crab(p) || q[7]==0 || q[3]-q[8]<2))return null
-            val book=MarketBook(p,q)
+            val book=MarketBook(p,q,stage)
             if((15..18).fold(0L){ n,i -> n*100+p[i] }!=book.balance)return null
             // Inactive catalogues keep the original cooked tariff. Never
             // infer a sale from it or let a stale wood quote change the cost.
