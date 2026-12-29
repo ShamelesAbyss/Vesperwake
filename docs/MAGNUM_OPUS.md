@@ -12,6 +12,25 @@ Tiny 142. Buy a lamp and carry moss down the pit at 42. Cut all three copper fac
 
 Twenty Rust chandelier tests passed, including three older undecided worlds. The previous JNI library failed at the missing signal. The new desktop route passed the one-copper return, four cold loads, the refill attempt and the unchanged Chime branch. Android must emit both OVERTONES_JNI_PASS and VERDIGRIS_JNI_PASS before qualification. No new save words or shader bindings.
 
+Local Sorrel checks passed for 875 Rust tests, 22 FFI cases, 15 extended cases, Clippy, the ARM64 release build, Android test compilation, unit tests, lint, core checks and the upgrade tests against the public Bower hash. Hosted Android gameplay, signing and an in-place upgrade require separate verification.
+
+## 29 December 2026 · Bower
+
+[Bower](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.116) shipped from [the verified merge](https://github.com/ShamelesAbyss/Vesperwake/commit/d7b593a7bd71f77bb2e69bd37952abdf372bb32a). The [signed Android 14 test](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52505209037) updated **Wayside v0.0.115 → Bower v0.0.116** in place on an emulator with the ARM64 native bridge. Its 37 screenshots include [Lark’s return](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.116/v116-reopened.png) and [Wren’s separate Permanent Death world](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.116/v116-oath-reopened.png).
+
+The [19 River jobs](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52498806212) verified 84 distinct gameplay checks plus Lastwick. On Android 15, the touchscreen route opened the [Hunt site](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.116/android15-freehold-actions.png) at column 85 on Tiny 541, called the Hollow Choir and withdrew with all six stone. Two other checks exercised the native game interface.
+
+- At Ivy’s counter on Tiny 541, a tree on either side brought the price from 12 copper to zero at maturity. The first cut restored the charge. The old offers failed safely. Treatment under the intact tree spent one moss and left 70 copper after reopening.
+- On Tiny 54, a late reel at tick 421 paid one Lumen only on the replanted bank. On bare ground the same attempt kept the bait. Both outcomes survived a reload.
+
+Mica’s compact movement checks recorded 30 pose changes across 269 moving submissions with Android animators disabled and 56 across 291 with them enabled. The unfolded emulator recorded 80 across 322. We reviewed 89 separate gesture captures. The counters describe submissions to Vulkan. Physical Fold performance and touch checks for Ivy’s new offer and the shaded float remain open.
+
+The release includes 26 stills and two silent clips from instrumented Android runs. All 71 hosted asset digests matched the staged manifest. We downloaded 20 files anonymously and compared each to its staged copy. The official ARM64 APK has SHA-256 **9652127e7fbd0c0ff7b83b0e45a1119c10ebc818bf70cf00c19d8fbe190d5eb4**.
+
+### Development archive
+
+The entries below preserve the checks and open questions from each branch before publication.
+
 ## [Bower · 116](../release/v0.0.116.md) · a home for Ivy
 
 Tiny 541. At the earned cabin at 67, −18, fit two boards. Plant a banner poplar at 65 or 69 on the same ledge. Compare Ivy’s commission a tick before and after maturity. The full tree waives the copper. An axe strike ends its support. Open Pack → Shop, review the heart fruit and confirm the one-moss treatment. Return to see the grove and a full life bar. Earlier saves retain their own plantings.
