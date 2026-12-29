@@ -20,18 +20,73 @@ internal object ActionRose {
     internal fun name(id:Int)=names[id]
     private fun fixed(id:Int)=id in names.indices && names[id].isNotEmpty()
 
+    // Slots 23..25 are positions, never stable identities. Snapshot the
+    // verb that supplied the label. A favorite still stores only its route.
+    internal fun glyph(id:Int,road:WaterRoad?):Int {
+        if(id==22)return ActionRoseArt.FISH
+        if(id !in 23..25 || road==null)return id
+        return when(road.slot(id-20)) {
+            80 -> if((road.wild?.get(22) ?: 0) and 2!=0)ActionRoseArt.DRILL else ActionRoseArt.CUT
+            81,82,99 -> ActionRoseArt.CHIME
+            83,92 -> ActionRoseArt.LIFT
+            84 -> ActionRoseArt.CUT
+            85 -> ActionRoseArt.HUNT
+            86,87,88 -> ActionRoseArt.STRIKE
+            89 -> ActionRoseArt.RELIC
+            90 -> ActionRoseArt.ESCAPE
+            91 -> ActionRoseArt.HERB
+            93 -> ActionRoseArt.DRILL
+            94 -> ActionRoseArt.LAMP
+            95 -> ActionRoseArt.CENTER
+            96 -> 9
+            97 -> ActionRoseArt.ECHO
+            98 -> ActionRoseArt.WAX
+            in 100..119 -> ActionRoseArt.HERB
+            else -> id
+        }
+    }
+
+    internal fun localTerms(road:WaterRoad?):String? {
+        val p=road?.wild ?: return null
+        if(road.roots?.open!=false || p[0]!=0x574c4431 || p[14]!=0 || p[26]==90)return null
+        if(road.slot(4)==81 && road.slot(5)==82)return "Chime · 3 stone · Null or Rot is permanent"
+        val terms=mutableListOf<String>()
+        if(road.slot(3)==96)terms.add("Seal · 1 Lumen")
+        when(road.slot(5)) {
+            85 -> if(p[11] in 1..10)terms.add("Hunt · ${road.offering(p[11])} on claim")
+            93 -> terms.add("Forge drill · 12 stone + 1 Lumen")
+            94 -> terms.add("Lamp · 1 earth + 1 stone")
+            97,98 -> if(p[22] and 1==0 && SeamGarden.wayside(p))
+                terms.add("Brew · One extra life in a hunt within 30 seconds")
+        }
+        if(road.slot(4)==99)terms.add("Chime · 3 stone")
+        return terms.takeIf { it.isNotEmpty() }?.joinToString("     ")
+    }
+
+    // Keep both irreversible choices together in All, alongside the price.
+    internal fun wheelEligible(id:Int,road:WaterRoad?)=
+        id !in 23..25 || road==null || when(road.slot(id-20)) {
+            81,82,93,96,99 -> false
+            else -> true
+        }
+
     fun dialog(context:Context,selected:Int,enabled:IntArray,drawer:Boolean=false,animate:Boolean=true,
-               haptics:Boolean=false,extra:Map<Int,String> = emptyMap(),onChoose:(Int)->Unit):AlertDialog {
+               haptics:Boolean=false,extra:Map<Int,String> = emptyMap(),road:WaterRoad?=null,onChoose:(Int)->Unit):AlertDialog {
         val routes=enabled.filter(::fixed).distinct()
-        val current=(21..25).mapNotNull { id->
+        // Keep local discoveries on the wheel even with five favorites.
+        // An active movement or fishing command still has priority.
+        val local=road!=null && road.slot(5) in listOf(85,97,98)
+        val order:Iterable<Int> = if(local)listOf(21,22,25,23,24) else (21..25)
+        val current=order.mapNotNull { id->
             extra[id]?.trim()?.takeIf { it.isNotEmpty() }?.let { id to it }
         }.toMap()
         val choices=current.keys+routes
         val prefs=context.getSharedPreferences(STORE,Context.MODE_PRIVATE)
         val stars=prefs.getString(ORDER,"").orEmpty().split(',').mapNotNull(String::toIntOrNull)
             .filter(::fixed).distinct().toMutableList()
-        fun wheel():List<Int> = (current.keys.take(1)+stars.filter { it in routes }+routes+
-            current.keys).distinct().take(6)
+        val quick=current.keys.filter { wheelEligible(it,road) }
+        fun wheel():List<Int> = (quick.take(1)+stars.filter { it in routes }+routes+
+            quick).distinct().take(6)
         val root=RosePanel(context,drawer,animate,haptics)
         val window=AlertDialog.Builder(context,android.R.style.Theme_Material_Dialog_Alert)
             .setView(root).create()
@@ -43,16 +98,18 @@ internal object ActionRose {
             onChoose(id)
         }
         fun loadWheel() {
-            root.populate(wheel(),current,selected,::pick)
+            root.populate(wheel(),current,selected,road,::pick)
         }
         loadWheel()
         root.onWheel={ loadWheel(); root.open(false) }
         root.close={ window.cancel() }
-        root.guide(if(choices.isEmpty())"No actions available here." else
-            "Star favorites for the wheel. The newest appear first.")
+        val terms=localTerms(road)
+        if(choices.isEmpty())root.guide("No actions available here.")
+        else if(terms!=null)root.guide(terms)
+        else if(current.isEmpty())root.guide("Star a favorite to keep it on the wheel.")
         for(id in choices) {
             val label=current[id] ?: names[id]
-            root.entry(id,label,id==selected,id in stars,{pick(id)}) { pinned->
+            root.entry(id,glyph(id,road),label,id==selected,id in stars,{pick(id)}) { pinned->
                 stars.remove(id)
                 if(pinned)stars.add(0,id)
                 prefs.edit().putString(ORDER,stars.joinToString(",")).apply()
@@ -96,7 +153,7 @@ private fun Canvas.stamp(ink:Paint,rect:RectF,id:Int,cx:Float,cy:Float,side:Floa
  * and label share the same physical target, including at large densities. */
 @Suppress("ViewConstructor")
 private class RoseKey(context:Context,val icon:Int,val caption:String,private val petal:Boolean,
-                      private val haptics:Boolean,private val tap:(RoseKey)->Unit):Button(context,null,0) {
+                      private val haptics:Boolean,private val art:Int=icon,private val tap:(RoseKey)->Unit):Button(context,null,0) {
     private val ink=Paint(Paint.ANTI_ALIAS_FLAG)
     private val letters=Paint(Paint.ANTI_ALIAS_FLAG).apply {
         textAlign=Paint.Align.CENTER
@@ -191,7 +248,7 @@ private class RoseKey(context:Context,val icon:Int,val caption:String,private va
                 c.drawRect(x-dp*3,cy-dp,x+dp*3,cy+dp,ink)
             }
         }
-        val stamp=if(pinned && !isSelected)ActionRoseArt.UNPIN else icon
+        val stamp=if(pinned && !isSelected)ActionRoseArt.UNPIN else art
         c.stamp(ink,target,stamp,cx,cy,radius*(if(petal)1.64f else 1.25f))
         if(petal) {
             val top=h-stripe
@@ -224,8 +281,8 @@ private class RosePanel(context:Context,drawer:Boolean,private val motion:Boolea
     private val scroll=ScrollView(context).apply { addView(list) }
     private val drawerPanel=LinearLayout(context).apply {
         orientation=LinearLayout.VERTICAL
-        setBackgroundColor(0xfc19162e.toInt())
-        setPadding(context.dp(5),context.dp(5),context.dp(5),context.dp(5))
+        background=VesperSurface(context,VesperSurface.Kind.FRAME)
+        setPadding(context.dp(10),context.dp(16),context.dp(10),context.dp(10))
     }
     private val wheelKey=RoseKey(context,ActionRoseArt.WHEEL,"Show action wheel",false,haptics) { onWheel() }
     private var all=drawer
@@ -261,39 +318,50 @@ private class RosePanel(context:Context,drawer:Boolean,private val motion:Boolea
             gravity=Gravity.CENTER
         },-1,-2)
     }
-    fun entry(id:Int,label:String,current:Boolean,pinned:Boolean,pick:()->Unit,pin:(Boolean)->Unit) {
+    fun entry(id:Int,art:Int,label:String,current:Boolean,pinned:Boolean,pick:()->Unit,pin:(Boolean)->Unit) {
         val row=LinearLayout(context).apply { gravity=Gravity.CENTER_VERTICAL }
         val action=object:TextView(context) {
             val ink=Paint(0).apply {isFilterBitmap=false}
             val tile=RectF()
             override fun onDraw(c:Canvas) {
                 val glow=isPressed || isFocused
-                c.drawColor(when {
-                    glow->0xff23515a.toInt()
-                    current->0xff4d304a.toInt()
-                    id>=21->0xff213949.toInt()
-                    else->0xff28233f.toInt()
-                })
+                val rim=when {
+                    glow -> paper
+                    current || art==ActionRoseArt.CHIME -> honey
+                    art==ActionRoseArt.HUNT -> 0xffff9789.toInt()
+                    id>=21 -> mint
+                    else -> 0xff87729e.toInt()
+                }
                 val size=context.dp(36).toFloat()
                 val x=context.dp(27).toFloat()
                 val y=height*.5f
-                ink.color=if(current)honey else if(id>=21)mint else 0xff63537d.toInt()
-                c.drawCircle(x,y,size*.60f,ink)
+                ink.color=rim
+                c.drawCircle(x,y,size*.57f,ink)
                 ink.color=night
-                c.drawCircle(x,y,size*.56f,ink)
-                c.stamp(ink,tile,id,x,y,size)
-                ink.color=if(glow)mint else if(current)honey else 0xff655384.toInt()
-                c.drawRect(0f,0f,context.dp(2).toFloat(),height.toFloat(),ink)
+                c.drawCircle(x,y,size*.53f,ink)
+                c.stamp(ink,tile,art,x,y,size*.91f)
                 super.onDraw(c)
             }
             override fun getAccessibilityClassName():CharSequence=Button::class.java.name
         }.apply {
+            background=VesperSurface(context,when {
+                current -> VesperSurface.Kind.CURRENT
+                art==ActionRoseArt.HUNT -> VesperSurface.Kind.MENU
+                id>=21 -> VesperSurface.Kind.ACTION
+                else -> VesperSurface.Kind.PAGE
+            })
             isSelected=current
             text=label
             gravity=Gravity.CENTER_VERTICAL
             minimumHeight=context.dp(54)
-            setPadding(context.dp(54),context.dp(6),context.dp(4),context.dp(6))
-            setTextColor(if(current)honey else if(id>=21)mint else paper)
+            setPadding(context.dp(54),context.dp(6),context.dp(20),context.dp(6))
+            setTextColor(when {
+                current || art==ActionRoseArt.CHIME -> honey
+                art==ActionRoseArt.HUNT -> 0xffffb9a5.toInt()
+                id>=21 -> mint
+                else -> paper
+            })
+            if(id>=21)typeface=Typeface.create("serif",Typeface.BOLD)
             textSize=16f
             isFocusable=true
             setOnClickListener {
@@ -313,11 +381,11 @@ private class RosePanel(context:Context,drawer:Boolean,private val motion:Boolea
         list.addView(row,-1,-2)
         list.addView(View(context),-1,context.dp(3))
     }
-    fun populate(ids:List<Int>,extra:Map<Int,String>,selected:Int,pick:(Int)->Unit) {
+    fun populate(ids:List<Int>,extra:Map<Int,String>,selected:Int,road:WaterRoad?,pick:(Int)->Unit) {
         wheel.removeAllViews()
         for(id in ids) {
             val label=extra[id] ?: ActionRose.name(id)
-            val key=RoseKey(context,id,label,true,haptics){ pick(id) }
+            val key=RoseKey(context,id,label,true,haptics,ActionRose.glyph(id,road)){ pick(id) }
             key.isSelected=id==selected
             wheel.addView(key)
         }

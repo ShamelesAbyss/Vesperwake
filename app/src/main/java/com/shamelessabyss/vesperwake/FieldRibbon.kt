@@ -73,7 +73,7 @@ internal object FieldChoice {
         if(road.actionable)return 1
         for(side in 3..5)if(road.slot(side)!=0) {
             return when(road.slot(side)) {
-                81,82,85,94,97,98,99 -> ROSE
+                81,82,85,93,94,96,97,98,99 -> ROSE
                 else -> side
             }
         }

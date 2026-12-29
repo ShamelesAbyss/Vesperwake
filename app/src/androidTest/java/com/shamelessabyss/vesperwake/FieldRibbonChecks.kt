@@ -39,6 +39,25 @@ internal object FieldRibbonChecks {
             check(fight.permits(4)==(phase==1))
             check(fight.permits(3)==(phase!=2))
         }
+        val river=IntArray(28).apply { this[9]=1 }
+        val c4=WaterRoad(a,999,offer,RootsPanel(0,p,IntArray(0),IntArray(0),river))
+        check(ActionRose.glyph(23,c4)==ActionRoseArt.CUT && ActionRose.glyph(24,c4)==ActionRoseArt.CHIME)
+        check(ActionRose.glyph(25,c4)==ActionRoseArt.HUNT)
+        check(ActionRose.localTerms(c4)=="Hunt · 2 stone on claim     Chime · 3 stone")
+        check(!ActionRose.wheelEligible(24,c4) && ActionRose.wheelEligible(25,c4))
+        check(ActionRose.localTerms(WaterRoad(a,999,offer,page(1)))==null)
+        val legacy=WaterRoad(a,999,offer.copyOf().apply {
+            this[9]=81;this[24]=0;this[26]=82
+        },page(0))
+        check(ActionRose.localTerms(legacy)?.contains("permanent")==true)
+        check(!ActionRose.wheelEligible(24,legacy) && !ActionRose.wheelEligible(25,legacy))
+        for((index,verb) in listOf(8 to 96,26 to 93)) {
+            val cost=WaterRoad(a,999,IntArray(28).apply { this[0]=0x574c4431;this[index]=verb },page(0))
+            check(!ActionRose.wheelEligible(if(verb==96)23 else 25,cost))
+            check("1 Lumen" in ActionRose.localTerms(cost).orEmpty())
+            val chosen=FieldChoice.best(cost,Tile.AIR,false,false,0)
+            check(chosen==FieldChoice.ROSE) { "verb=$verb result=$chosen inspect=${FieldChoice.inspection(cost)}" }
+        }
         val inspect=FieldChoice.best(free,Tile.AIR,false,false,0)
         check(free.firstHunt && inspect==FieldChoice.HUNT_SITE)
         check(FieldChoice.label(free,inspect)=="Hunt site" && free.command(5)=="Call Hollow Choir")
@@ -48,6 +67,7 @@ internal object FieldRibbonChecks {
         check(FieldChoice.best(free,Tile.EARTH,false,true,0,validBuild=true)==FieldChoice.BUILD)
         val quiet=WaterRoad(a,999,offer.copyOf().apply { this[8]=0;this[11]=0;this[26]=94 },page(0))
         check(!quiet.firstHunt && FieldChoice.best(quiet,Tile.AIR,false,false,0)==FieldChoice.ROSE)
+        check(ActionRose.localTerms(quiet)=="Lamp · 1 earth + 1 stone     Chime · 3 stone")
         check(quiet.command(5)=="Set lamp" && quiet.permits(5))
         // Even the one-post and resting states can carry Cut down in slot 3.
         // Interact must inspect instead of excavating the floor or spending.
@@ -60,6 +80,8 @@ internal object FieldRibbonChecks {
             val choice=FieldChoice.best(garden,Tile.AIR,false,false,0)
             check(garden.slot(3)==80 && FieldChoice.label(garden,choice)=="Garden")
             check(garden.slot(5)==verb)
+            if(verb!=0)check(ActionRose.glyph(25,garden)==
+                if(verb==97)ActionRoseArt.ECHO else ActionRoseArt.WAX)
             check(FieldChoice.best(garden,Tile.EARTH,false,true,0,validBuild=true)==FieldChoice.BUILD)
             check(FieldChoice.best(garden,Tile.AIR,false,false,0,vault=true)==FieldChoice.VAULT)
             check(FieldChoice.best(garden,Tile.AIR,false,false,FieldChoice.TRADE)==FieldChoice.TRADE)

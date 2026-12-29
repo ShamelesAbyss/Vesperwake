@@ -2005,7 +2005,7 @@ class MainActivity : Activity(), MenuSaveOwner {
         }
         val prefs=controls.read()
         hardware.reset()
-        val wheel=ActionRose.dialog(this,page.page,routes.toIntArray(),drawer,!prefs.reduceWeatherMotion,prefs.haptics,extras){id->
+        val wheel=ActionRose.dialog(this,page.page,routes.toIntArray(),drawer,!prefs.reduceWeatherMotion,prefs.haptics,extras,road){id->
             owner.post {
                 if(owner!==field || owner.packRoad()?.session!=road.session || dialog!=null || !owner.gameplayAllowed)return@post
                 when(id){
@@ -3059,6 +3059,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 s.duel && s.slot(3) in 89..91 -> 3
                 s.duel -> -1
                 FieldChoice.inspection(s)!=FieldChoice.ROSE -> { openActions?.invoke(0);return }
+                s.slot(3)==96 -> { openActions?.invoke(0);return }
                 s.slot(3)!=0 -> 3
                 s.actionable -> 1
                 s.slot(4) in 81..82 || s.slot(4)==99 -> { openActions?.invoke(0);return }

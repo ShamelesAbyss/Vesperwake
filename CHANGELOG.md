@@ -4,6 +4,8 @@
 
 - Raise a tree beside a two-board shop. Ivy can treat you for one moss even when you have no copper.
 - Follow the heart fruit on Ivy’s shop card to the grove supporting her work. Chopping the tree or blocking its growth brings the ordinary prices back.
+- Inspect local prices in Quick actions. Hunt, lamp, brew and Chime choices each have their own artwork.
+- Keep both legacy blight choices together in All. A generic Interact tap opens the menu before spending Lumen on a seal or forging a drill.
 
 ## In development · [Wayside 0.0.115](release/v0.0.115.md)
 

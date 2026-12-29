@@ -55,6 +55,12 @@ internal object ActionRoseChecks {
             check(hits.size==8)
         }
         try {
+            val marks=(ActionRoseArt.CHIME..ActionRoseArt.CUT).toList()
+            for((i,id) in marks.withIndex()) {
+                val icon=ActionRoseArt.icon(id)
+                check(!icon.sameAs(ActionRoseArt.icon(21)) && icon===ActionRoseArt.icon(id))
+                for(other in marks.take(i))check(!icon.sameAs(ActionRoseArt.icon(other)))
+            }
             val ids=actions.take(13)
             for(i in ids.indices) {
                 val icon=ActionRoseArt.icon(ids[i])

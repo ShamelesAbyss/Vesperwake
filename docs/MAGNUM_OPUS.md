@@ -6,6 +6,12 @@ Tiny 541. At the earned cabin at 67, −18, fit two boards. Plant a banner popla
 
 Desktop JNI passed both sides, a cold reopen, rejected old offers and the original paid route. Rust also covers a freeform shop, loss of the room and care with an empty purse. The host Android 34 card study covered cancellation and stale quotes. Verify the new BOWER_JNI_PASS receipt on Android, then check actual shop taps. Recheck the latest public baseline before qualifying a successor to Wayside.
 
+### Sprig · decide before spending
+
+At the Hollow Choir in Tiny 541, long press Interact. Look for the horned mask, then open All. Inspect both prices and leave without paying. Call the Choir and withdraw. The six stones stay in the pack. On an older undecided world, check that both permanent choices are in All and neither has a one-tap wheel slot. Recheck the paired legacy choices without a digging target.
+
+Android 34 host study, 322 and 440 pixel drawers and 372 pixel wheel. The seal regression reproduced with the earlier FieldRibbon. The updated routing passed the same check, including a 12-stone drill, plus the host drawing test. Still require ordinary device taps for the new artwork, scrolling and both blight choices. Combat keeps its own live controls.
+
 ## Production continuity · Wingover to Wayside
 
 The signed Waymark [upgrade](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52477736386) reached the 37 screenshots, then could not capture two distinct images entirely inside the first reduced-motion swipe. Waymark stayed private. Wayside targets the published Wingover APK directly. The new rehearsal checks six swipes on Wingover. Lossless encoding happens after each gesture on the host. The signed candidate must independently show travel, the visible Vulkan report and motion with Android animators off and on. Never infer a physical Fold result from the emulator.
