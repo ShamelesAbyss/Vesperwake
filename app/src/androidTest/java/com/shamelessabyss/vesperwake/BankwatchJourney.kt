@@ -116,6 +116,15 @@ internal object BankwatchJourney {
             check(page(3)[27] and 512 == 0)
             checkpoint(save())
         }
+        fun checkPrompt(stage: Int) {
+            watch(1, stage)
+            val market = page(3)
+            val desk = checkNotNull(MarketBook.read(market, page(113), stage))
+            val field = RootsPanel(3, market, IntArray(0), IntArray(0), bankStage = stage)
+            check(("Sedge" in desk.location) == (stage == 1))
+            check(("amber flag" in field.status) == (stage == 1))
+            if (stage == 2) check("bite" in field.title)
+        }
         // Reclaiming the only board during a visit must end that watch.
         // Returning it should welcome Sedge back without restoring the line.
         walk(46)
@@ -132,7 +141,9 @@ internal object BankwatchJourney {
         // The neighbouring bank reaches the same float. It cannot steal
         // this cast or replace it with another one. Neither can the cabin.
         walk(46)
+        checkPrompt(0)
         act(3, 169)
+        checkPrompt(1)
         walk(45)
         deny(169)
         walk(42)
@@ -144,6 +155,7 @@ internal object BankwatchJourney {
         deny(170)
         watch(1, 2)
         walk(46)
+        checkPrompt(2)
         val bite = page(3)
         check((3..6).any { bite[it] == 170 })
         ledger(1, 0)
