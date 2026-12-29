@@ -1,10 +1,18 @@
 # Magnum Opus · field journal
 
+## 29 December · The rose and the rider
+
+[Wingover](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.93) shipped from [the verified merge](https://github.com/ShamelesAbyss/Vesperwake/commit/b29ead32c13c1595edd878cfeda663d5e650d181). In the eighth Bells world the Hero stood just past the gold point, with the rose lit overhead and seven earlier saves intact. In [the return to Cloudpine](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.93/android15-bridle.png), a tap called the Crown stag beside the trading post. On Tiny 21 the movement trace caught lift and then ordinary glide. The screenshots show moments on the crossing. The [desktop study](horizon/kestrel.png) isolates the four rising poses.
+
+The local Android build completed 116 tasks, including core checks, debug unit tests, instrumentation compilation, release lint and release assembly. All [19 River jobs](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52406641963) passed. Review covered 63 distinct gameplay checks plus a separate Lastwick respawn check. The first offline review stopped on an outdated engine reference. Rechecking with the [AION revision](https://github.com/ShamelesAbyss/EIDOLITH/commit/2fd856309ec4ab59da8cbd4d62896404790d1c62) used by the game confirmed the engine in both Pool reports.
+
+The [signed Android 14 test](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52413602413) upgraded v0.0.84 directly to v0.0.93 and produced 37 verified captures. All 76 public asset digests matched the local manifest. The downloaded ARM64 APK matched the signed build with SHA-256 `64d54e2f02a8f8f5fdcee84372b082016690b62676a5893f4153888ca396a391`. The gallery includes 22 emulator stills, nine illustrated studies and two silent films. Physical Fold measurements remain open.
+
 ## 28 December · From a split seam to a high crossing
 
-[Wingover](../release/v0.0.93.md) links nine chapters in one candidate. On Tiny 142 the climbing shaft passes under Moonfir’s lamp. We climbed the same shaft with the Hook bought from the first iron, replanted the tree and caught both flanks in matched saves. Both cuts dealt 18. Only the aimed descent offered a faster crossing. [Five cuts in both directions](horizon/wingover.png) show the live trace against an illustrated landscape.
+[Wingover](../release/v0.0.93.md) links nine chapters in one release. On Tiny 142 the climbing shaft passes under Moonfir’s lamp. We climbed the same shaft with the Hook bought from the first iron, replanted the tree and caught both flanks in matched saves. Both cuts dealt 18. Only the aimed descent offered a faster crossing. [Five cuts in both directions](horizon/wingover.png) show the live trace against an illustrated landscape.
 
-The first Kit drawing extended beyond its card. The Hook now follows the painted glove and blade coordinates. Forty-eight illustrations fit six appearances. The Android route adds an eighth Bells slot to check the live rose over twelve ticks, compare its visible colors and verify the seven earlier saves. These are host results and an Android test awaiting execution on `astra/magnum-opus-wingover`.
+The first Kit drawing extended beyond its card. The Hook now follows the painted glove and blade coordinates. Forty-eight illustrations fit six appearances. The Android route adds an eighth Bells slot to check the live rose over twelve ticks, compare its visible colors and verify the seven earlier saves. The Android 15 run confirmed all three and recorded the [lit window](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.93/android15-chorusglass.png).
 
 ## 28 December · The wind takes the coat
 
