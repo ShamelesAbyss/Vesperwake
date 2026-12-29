@@ -222,7 +222,7 @@ impl VesperWorld {
         }
         (center, 0)
     }
-    fn wet(&self, (x, y): Pos) -> bool {
+    pub(crate) fn wet(&self, (x, y): Pos) -> bool {
         if let Some(amount) = self.pool_depth(x, y) { return amount > 0; }
         self.continental_cell(x, y)
             .is_some_and(|c| c.matter == Matter::Water)

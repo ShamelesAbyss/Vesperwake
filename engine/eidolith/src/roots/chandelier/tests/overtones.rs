@@ -212,3 +212,70 @@ fn stock_limits_and_rejected_edits_cannot_split_the_payout() {
     let w = reopen(&w);
     assert_eq!((w.iron, w.copper, w.inventory[STONE]), (cap, cap, cap));
 }
+
+#[test]
+fn verdigris_gives_the_same_return_without_buying_a_chime() {
+    for seed in [142, 12, 541, -905] {
+        let (mut w, x, y) = prepared_pit(orchard(seed, true));
+        assert!(w.craft_mineral_tool(RECIPE_COPPER_PICK));
+        let stone = w.inventory[STONE];
+        let moss = TILE_MOSS as usize;
+        assert_eq!(w.inventory[moss], 1);
+        assert_eq!(w.roots_frame(126)[9], 0);
+        walk(&mut w, x - 2);
+        w.step_tick(0., false);
+        let undecided = w.wild.history.is_none();
+        build(&mut w, x - 5, y - 1, TILE_MOSS);
+        assert_eq!(w.inventory[moss], 0);
+        walk(&mut w, x);
+        let mut w = reopen(&w);
+        let iron = (x + 4, y - 2);
+        assert_eq!(w.wild_frame()[22] & 1, 0);
+        assert_eq!(w.roots_frame(126)[9], -8, "seed {seed}");
+        assert_eq!(w.inventory[STONE], stone);
+
+        let mut unpicked = reopen(&w);
+        walk(&mut unpicked, x - 2);
+        pick(&mut unpicked, x - 5, y - 1);
+        walk(&mut unpicked, x);
+        assert_eq!(unpicked.inventory[moss], 1);
+        assert_eq!(reopen(&unpicked).roots_frame(126)[9], 0);
+        assert_eq!(unpicked.wild.history.is_none(), undecided);
+
+        pick(&mut w, iron.0, iron.1);
+        let mut w = reopen(&w);
+        assert_eq!((w.iron, w.copper), (1, 1));
+        assert_eq!(w.wild_frame()[22] & 1, 0);
+        assert_eq!(w.wild.history.is_none(), undecided);
+        assert_eq!(w.roots_frame(126)[9], 0);
+        w.step_tick(0., false);
+        build(&mut w, iron.0, iron.1, TILE_STONE);
+        let mut w = reopen(&w);
+        pick(&mut w, iron.0, iron.1);
+        assert_eq!((w.iron, w.copper), (1, 1));
+        assert_eq!(w.inventory[STONE], stone + 1);
+    }
+}
+
+#[test]
+fn verdigris_requires_the_spent_back_socket_and_clear_rows() {
+    let (mut w, x, y) = prepared_pit(orchard(142, true));
+    assert!(w.craft_mineral_tool(RECIPE_COPPER_PICK));
+    walk(&mut w, x - 2);
+    for (dx, dy) in [(-4, -1), (-4, -2), (-3, -3)] {
+        let mut wrong = reopen(&w);
+        wrong.step_tick(0., false);
+        build(&mut wrong, x + dx, y + dy, TILE_MOSS);
+        walk(&mut wrong, x);
+        assert_eq!(reopen(&wrong).roots_frame(126)[9], 0);
+    }
+    w.step_tick(0., false);
+    build(&mut w, x - 5, y - 1, TILE_MOSS);
+    w.step_tick(0., false);
+    build(&mut w, x - 3, y - 2, TILE_STONE);
+    walk(&mut w, x);
+    let mut blocked = reopen(&w);
+    assert_eq!(blocked.roots_frame(126)[9], 0);
+    pick(&mut blocked, x + 4, y - 2);
+    assert_eq!((blocked.iron, blocked.copper), (1, 0));
+}

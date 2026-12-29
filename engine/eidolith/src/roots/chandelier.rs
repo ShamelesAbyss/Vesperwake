@@ -145,18 +145,23 @@ fn reef(w: &VesperWorld, x: i32, top: i32) -> bool {
 // The lamp hangs one step inside the iron wall, above both sounding rows.
 // The signed interval is measured from the iron, not the moving observer.
 fn overtone(w: &VesperWorld, x: i32, top: i32, iron: Cell) -> i32 {
-    if !w.roots.active
-        || w.wild.tools & 1 == 0
-        || w.wild.history.is_none()
-        || w.copper >= MAX_EDITS as i32
-    {
+    if !w.roots.active || w.copper >= MAX_EDITS as i32 {
+        return 0;
+    }
+    // Verdigris. A plug of living moss in the far, low socket carries
+    // the return in place of the Chime. The two sockets at the mouth
+    // and the entire light path still need to be empty and dry.
+    let back = (iron.0 + 9 * (x - iron.0).signum(), iron.1 + 1);
+    let planted = w.mossed_copper_socket(back.0, back.1);
+    // An older, undecided world can grow moss without choosing a blight.
+    if !planted && (w.wild.tools & 1 == 0 || w.wild.history.is_none()) {
         return 0;
     }
     sounding_interval(
         (x, top),
         iron,
         |x, y| w.is_placed_lumen(x, y),
-        |x, y| w.spent_copper_socket(x, y),
+        |x, y| (planted && (x, y) == back) || w.spent_copper_socket(x, y),
         |x, y| w.open_dry((x, y)),
     )
 }
@@ -455,7 +460,10 @@ mod tests {
     }
 
     fn worked_pit(seed: i64) -> (VesperWorld, i32, i32) {
-        let mut w = buy_light(seed);
+        prepared_pit(buy_light(seed))
+    }
+
+    fn prepared_pit(mut w: VesperWorld) -> (VesperWorld, i32, i32) {
         let (x, y) = (w.x.floor() as i32, floor(&w));
         assert!(w.craft_mineral_tool(RECIPE_FLINT_KNIFE));
         w.step_tick(0., false);

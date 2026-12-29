@@ -51,6 +51,11 @@ internal object ActionRose {
         if(road.roots?.open!=false || p[0]!=0x574c4431 || p[14]!=0 || p[26]==90)return null
         if(road.slot(4)==81 && road.slot(5)==82)return "Chime · 3 stone · Null or Rot is permanent"
         val terms=mutableListOf<String>()
+        if(road.passingGarden) {
+            val kind=if(SeamGarden.echo(p))"Nullbloom" else "Gilded Rot"
+            val brew=if(SeamGarden.echo(p))"Echo" else "Wax"
+            terms.add("$kind · One lamp on each side for $brew")
+        }
         if(road.slot(3)==96)terms.add("Seal · 1 Lumen")
         when(road.slot(5)) {
             85 -> if(p[11] in 1..10)terms.add("Hunt · ${road.offering(p[11])} on claim")
@@ -60,7 +65,7 @@ internal object ActionRose {
                 terms.add("Brew · One extra life in a hunt within 30 seconds")
         }
         if(road.slot(4)==99)terms.add("Chime · 3 stone")
-        return terms.takeIf { it.isNotEmpty() }?.joinToString("     ")
+        return terms.takeIf { it.isNotEmpty() }?.joinToString(if(road.passingGarden)"\n" else "     ")
     }
 
     // Keep both irreversible choices together in All, alongside the price.
@@ -103,6 +108,7 @@ internal object ActionRose {
         loadWheel()
         root.onWheel={ loadWheel(); root.open(false) }
         root.close={ window.cancel() }
+        if(road?.passingGarden==true)root.garden(SeamGarden.echo(checkNotNull(road.wild)))
         val terms=localTerms(road)
         if(choices.isEmpty())root.guide("No actions available here.")
         else if(terms!=null)root.guide(terms)
@@ -309,6 +315,50 @@ private class RosePanel(context:Context,drawer:Boolean,private val motion:Boolea
         addView(drawerPanel)
     }
     private fun closeKey()=RoseKey(context,ActionRoseArt.CLOSE,"Close actions",false,haptics){ close() }
+    // A pocket illustration of the recipe, shown only when the player
+    // asks to inspect a flower. It never has a hit target or live state.
+    fun garden(echo:Boolean) {
+        list.addView(object:View(context) {
+            val ink=Paint(0)
+            val rect=RectF()
+            val petal=if(echo)0xffb794ff.toInt() else 0xfff99855.toInt()
+            val rim=if(echo)0xffa2ecff.toInt() else 0xffffe494.toInt()
+            override fun onDraw(c:Canvas) {
+                val s=minOf(height/42f,width/194f)
+                val save=c.save()
+                c.translate(width*.5f,0f)
+                c.scale(s,s)
+                fun pixel(x:Int,y:Int,w:Int,h:Int,color:Int) {
+                    ink.color=color
+                    c.drawRect(x.toFloat(),y.toFloat(),(x+w).toFloat(),(y+h).toFloat(),ink)
+                }
+                pixel(-67,33,134,2,0xff47385a.toInt())
+                pixel(-1,23,2,10,mint)
+                for(sign in -1..1 step 2) {
+                    val offset=c.save()
+                    c.scale(sign.toFloat(),1f)
+                    pixel(1,31,5,2,0xff5dad9e.toInt())
+                    pixel(4,29,6,2,0xff5dad9e.toInt())
+                    pixel(7,27,4,2,mint)
+                    pixel(13,33,22,1,0xff957090.toInt())
+                    pixel(45,33,19,1,honey)
+                    pixel(70,32,6,2,brass)
+                    pixel(79,32,2,2,honey)
+                    pixel(22,18,16,1,0xff72516a.toInt())
+                    pixel(25,16,5,5,petal)
+                    pixel(26,17,3,3,rim)
+                    pixel(38,12,2,2,honey)
+                    pixel(73,20,2,6,honey)
+                    pixel(71,22,6,2,honey)
+                    pixel(68,12,2,2,rim)
+                    c.stamp(ink,rect,ActionRoseArt.LAMP,54f,19f,30f)
+                    c.restoreToCount(offset)
+                }
+                c.stamp(ink,rect,if(echo)ActionRoseArt.ECHO else ActionRoseArt.WAX,0f,14f,28f)
+                c.restoreToCount(save)
+            }
+        },-1,context.dp(42))
+    }
     fun guide(message:String) {
         list.addView(TextView(context).apply {
             setPadding(context.dp(10),context.dp(8),context.dp(10),context.dp(8))

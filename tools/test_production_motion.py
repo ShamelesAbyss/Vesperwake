@@ -48,11 +48,11 @@ class MotionTests(unittest.TestCase):
             capture_preflight(args, adb, *([None]*7))
         adb.assert_not_called()
 
-    def test_transport_names_both_verified_baselines(self):
+    def test_transport_names_each_verified_baseline(self):
         from production_motion import transport_marker
-        for code, title in ((93, "WINGOVER"), (115, "WAYSIDE")):
+        for code, title in ((93, "WINGOVER"), (115, "WAYSIDE"), (116, "BOWER")):
             self.assertEqual(transport_marker(code), title + "_TRANSPORT_PASS screens=2 gestures=6")
-        for code in (None, 94, 111, 114, 116):
+        for code in (None, *range(94, 115), 117):
             with self.subTest(code=code), self.assertRaises(RuntimeError):
                 transport_marker(code)
 

@@ -14,7 +14,7 @@ internal class Chandelier private constructor(private val x:Int,private val y:In
             my+((y-cy)*u).toFloat(),mx,my,u,my+((heroY-cy)*u).toFloat(),animate)
     }
     val tuned get()=interval!=0
-    val overtoneHint get()="Three empty copper sockets are singing. Follow the sparks to the "+
+    val overtoneHint get()="Copper glints across the pit. Follow the sparks to the "+
         (if(dx>0)"right" else "left")+" and mine iron at "+(x+dx)+", "+(y+dy)+
         ". Keep the lamp lit and the pit dry to recover one copper with the iron."
     val reef get()=variation==3
