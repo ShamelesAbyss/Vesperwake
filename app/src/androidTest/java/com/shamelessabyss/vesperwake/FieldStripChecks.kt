@@ -8,6 +8,26 @@ internal object FieldStripChecks {
     fun verify() {
         val font=LumenUiAtlas.bake()
         val batch=LumenQuadBatch(320,320)
+        // Count the quads above the three action keys, independent of the
+        // label ink. Moved controls can leave room for only one readout.
+        fun meters(phase:Int,health:Boolean,cue:Boolean):Int {
+            val wild=IntArray(28).apply {
+                this[0]=0x574c4431; this[4]=180; this[6]=60
+                this[8]=if(phase==3)88 else 86; this[9]=87; this[11]=1
+                this[12]=135; this[13]=1; this[14]=phase; this[15]=30; this[26]=90
+            }
+            val encounter=WaterRoad(IntArray(28),999,wild,null)
+            batch.clear()
+            encounter.wildBar(batch,font,4f,60f,342f,48f,health,cue)
+            check(batch.count>12 && batch.dropped==0)
+            return (0 until batch.count).count { batch.floats[it*16+1]<60f }
+        }
+        check(meters(1,false,false)==5)
+        check(meters(1,true,false)==1)
+        check(meters(1,false,true)==4)
+        check(meters(1,true,true)==0)
+        check(meters(2,true,true)==1)
+        check(meters(3,true,true)==1)
         for(ch in Char.MIN_VALUE..Char.MAX_VALUE) check(font.glyph(ch)===font.glyph(ch))
         val ink=LumenQuadBatch(2)
         ink.text(font, "A   B", 0f, 0f, 14f, -1)

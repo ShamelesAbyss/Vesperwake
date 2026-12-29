@@ -9,6 +9,7 @@ internal object FieldRibbonChecks {
         val p=IntArray(28).apply{this[0]=RootsPanel.QUERY;this[7]=80;this[3]=124;this[4]=125}
         fun page(id:Int)=RootsPanel(id,p,IntArray(0),IntArray(0))
         val road=WaterRoad(a,999,IntArray(28),page(0))
+        check(road.quietField(false) && !road.quietField(true))
         check(FieldRibbon.forPage(page(0))==null)
         check(FieldChoice.best(road,Tile.AIR,false,false,0)==FieldChoice.GROVE)
         check(FieldChoice.best(road,Tile.EARTH,false,true,13,validBuild=true)==FieldChoice.BUILD)
@@ -25,6 +26,19 @@ internal object FieldRibbonChecks {
             this[0]=0x574c4431;this[8]=80;this[9]=99;this[11]=7;this[24]=3;this[26]=85
         }
         val free=WaterRoad(a,999,offer,page(0))
+        check(!free.quietField(false) && free.permits(5) && free.permits(4))
+        for(phase in 1..5) {
+            val live=offer.copyOf().apply {
+                this[14]=phase;this[26]=90;this[9]=if(phase==1)87 else 0
+                this[8]=when(phase){1->86;3->88;4->89;5->91;else->0}
+            }
+            val fight=WaterRoad(a,999,live,page(0))
+            check(fight.roots==null && fight.scenery?.page==0)
+            check(!fight.quietField(false) && !fight.quietField(true))
+            check(fight.permits(5) && fight.command(5)=="Withdraw")
+            check(fight.permits(4)==(phase==1))
+            check(fight.permits(3)==(phase!=2))
+        }
         val inspect=FieldChoice.best(free,Tile.AIR,false,false,0)
         check(free.firstHunt && inspect==FieldChoice.HUNT_SITE)
         check(FieldChoice.label(free,inspect)=="Hunt site" && free.command(5)=="Call Hollow Choir")
@@ -60,6 +74,7 @@ internal object FieldRibbonChecks {
         p[27]=256 or 1024
         check(page(3).status.startsWith("Reel for lamp oil"))
         p[27]=256
+        p[7]=100;p[8]=1 // Cooked sale, with one log.
         p[3]=173
         check(page(3).status.startsWith("Sell cooked fish"))
         check(FieldRibbon.forPage(page(3))!!.items.none { it.label.startsWith("Cook") })
@@ -92,6 +107,20 @@ internal object FieldRibbonChecks {
         check(field(609)?.contains("Lumen")==false)
         quote[4]=173
         check(field(609)?.endsWith("125C for cooked fish")==true)
+        // Trail's Grove count still says one log. The live Market page
+        // owns both the price and the choices shown on the fishing line.
+        quote[7]=42;quote[8]=0
+        check(field(609)?.endsWith("25C for fresh fish")==true)
+        check(line(609,true).label(7)=="Fresh +25C = 25")
+        check(FieldRibbon.forPage(line(609,true))!!.items.single().label=="Trail")
+        quote[3]=170
+        for(word in 609..612) {
+            check(field(word)=="Bite!   Fish +1 Lumen   /   Market +25C")
+            check(line(word,true).status=="Bite!   Reel +1 Lumen   /   Market +25C")
+        }
+        check(FieldRibbon.forPage(line(609,true))!!.items.map { it.label }==listOf("Trail","Reel +1 Lumen"))
+        quote[4]=0
+        check(field(609)?.contains("Market")==false)
         quote[27]=256
         check(line(609).lineHint==null)
         p[27]=1

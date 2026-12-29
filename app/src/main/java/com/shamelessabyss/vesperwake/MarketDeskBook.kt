@@ -22,12 +22,23 @@ internal class MarketBook private constructor(private val p:IntArray,private val
     val balance=(p[12].toLong() shl 32) or (p[11].toLong() and 0xffffffffL)
     val life=p[7]
     val timber=p[8]
+    private val fresh=timber==0 && offered(173)
     private val flags=p[27]
     private val home=flags and 128!=0
     private val boards=if(home)(flags ushr 22) and 7 else 0
     val keeper=if(home)MarketKeeper.HOME else MarketKeeper.BANK
     val location=when {
         life==0 -> "The expedition has fallen."
+        flags and 768==768 && flags and 1024==0 ->
+            "Line out  ·  Close Market and stay on this bank for the bite."
+        fresh && offered(170) -> "Fishing bank  ·  Sell here or reel in Services"
+        fresh -> "Fishing bank  ·  Fresh catch ready to sell"
+        flags and 1792==1792 -> when {
+            offered(173) -> if(offered(170))"Bite  ·  Sell the catch or reel in Services" else "Bite  ·  Cooked fish ready to sell"
+            offered(171) -> "Bite  ·  Cook supper in Services"
+            else -> "Bite  ·  Check the catch in Services"
+        }
+        offered(169) -> "Fishing bank  ·  Cast a line in Services"
         flags and 8!=0 -> "No safe place for the stall."
         flags and 1==0 -> "Stand on solid ground near the stall at "+p[19]+", "+p[20]+"."
         boards==6 -> "Lantern House  ·  Deliveries in stock"
@@ -52,9 +63,10 @@ internal class MarketBook private constructor(private val p:IntArray,private val
         life==0 -> if(shelf==MarketShelf.SERVICES)listOf(160,168).filter(::offered) else emptyList()
         shelf==MarketShelf.BUY -> listOf(164,165,167)
         shelf==MarketShelf.SELL -> buildList {
+            if(fresh)add(173)
             add(if(offered(166) && !offered(163))166 else 163)
             if(boards>0 || offered(176))add(176)
-            if(offered(173))add(173)
+            if(!fresh && offered(173))add(173)
         }
         else -> listOf(172,161,162,169,170,171,174,175).filter { offered(it) || it==172 && home }
     }
@@ -77,7 +89,7 @@ internal class MarketBook private constructor(private val p:IntArray,private val
         170 -> if(GlassfinCatch.ready(p))"Reel  ·  1 Lumen + 1 flint" else "Reel in  ·  1 Lumen"
         171 -> "Cook supper"
         172 -> "Healing"
-        173 -> "Cooked fish  ·  1 catch"
+        173 -> if(fresh)"Fresh catch  ·  1 fish" else "Cooked fish  ·  1 catch"
         174 -> "Net shoal  ·  2 Lumen"
         175 -> if(OceanLine.pearl(p))"Dredge  ·  2 copper ore" else "Dredge  ·  1 copper ore"
         176 -> "Glass order  ·  2 Lumen"
@@ -107,7 +119,8 @@ internal class MarketBook private constructor(private val p:IntArray,private val
         }
         171 -> "Spend one moss and one timber to restore "+q[10]+" life."
         172 -> "Recover "+q[9]+" life here at home."
-        173 -> "Spend one moss and one timber to cook and sell the catch."
+        173 -> if(fresh)"Spend one moss to sell the catch fresh. No timber needed."
+            else "Spend one moss and one timber to cook and sell the catch."
         174 -> "Spend one moss to net a bright shoal before the bite fades."
         175 -> when {
             OceanLine.pearl(p) -> "The Brineglass crab has raised its pearl. Spend one moss for two copper ore in the beacon light."
@@ -133,7 +146,7 @@ internal class MarketBook private constructor(private val p:IntArray,private val
             165 -> "Earth "+q[6]+"/"+q[3]
             169 -> bait
             170,174 -> "$bait  ·  $lamp"
-            171,173 -> "$bait  ·  $wood  ·  Life $life/100"
+            171,173 -> if(v==173 && fresh)bait else "$bait  ·  $wood  ·  Life $life/100"
             175 -> "$bait  ·  "+(if(OceanLine.beacon(flags))"Beacon lit" else lamp)+"  ·  Copper ore "+q[8]+"/"+q[3]
             else -> "Life $life/100"
         }
@@ -170,6 +183,10 @@ internal class MarketBook private constructor(private val p:IntArray,private val
             if(OceanLine.tagged(p[27]) && (!OceanLine.crab(p) || q[7]==0 || q[3]-q[8]<2))return null
             val book=MarketBook(p,q)
             if((15..18).fold(0L){ n,i -> n*100+p[i] }!=book.balance)return null
+            // Inactive catalogues keep the original cooked tariff. Never
+            // infer a sale from it or let a stale wood quote change the cost.
+            if(book.offered(173) && (book.life==0 || q[7]==0 ||
+                book.price(173)!=RootsPanel.catchCopper(book.timber).toLong()))return null
             for(v in 160..176) {
                 val price=book.price(v)
                 when(v) {

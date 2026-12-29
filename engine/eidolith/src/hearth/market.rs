@@ -22,7 +22,13 @@ impl VesperWorld {
             missing.min(shore::SUPPER_HEAL),
         ]);
         // Signed copper per transaction, including catalogue entries that
-        // cannot be bought right now. Pack recovery stays on page 3.
+        // cannot be bought right now. Only a live inland offer substitutes
+        // the fresh catch for the ordinary cooked-fish catalogue entry.
+        let order = if market[3..7].contains(&shore::ORDER) {
+            shore::order_value(market[8])
+        } else {
+            shore::ORDER_VALUE
+        };
         for (verb, delta) in [
             (SELL, stall.log()),
             (LIGHT, -stall.lamp()),
@@ -30,7 +36,7 @@ impl VesperWorld {
             (BULK, stall.log() * i64::from(market[8])),
             (RESCUE, -RESCUE_COST),
             (shore::HEALER, -shore::HEALER_COST),
-            (shore::ORDER, shore::ORDER_VALUE),
+            (shore::ORDER, order),
             (WICK, WICK_ORDER),
         ] {
             p[(verb - 149) as usize] = delta as i32;

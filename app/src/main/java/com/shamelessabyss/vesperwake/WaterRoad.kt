@@ -137,6 +137,11 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
     }
     fun occupies(x:Int,y:Int)=!expedition && x in spring-5..spring+1 && a[17+x-spring+5]==y
     val duel get()=(wild?.get(14) ?: 0)>0
+    // A fight always owns the action row. Only exploration can collapse
+    // into the small contextual ribbon after the manual Trail timer.
+    fun quietField(manual:Boolean)=!duel && roots?.dead==false &&
+        !(roots.page==0 && (actionable || fieldNotice || manual))
+
     val extra get()=wild!=null
     fun slot(side:Int):Int {
         val p=wild ?: return 0
@@ -520,7 +525,8 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
             else->"Seals "+p[23]+" of 6   /   seek a change in terrain"
         }
     }
-    fun wildBar(b:LumenQuadBatch,font:LumenUiAtlas,x:Float,y:Float,w:Float,h:Float){
+    fun wildBar(b:LumenQuadBatch,font:LumenUiAtlas,x:Float,y:Float,w:Float,h:Float,
+                bossPlate:Boolean=false,cuePlate:Boolean=false){
         val p=wild?:return
         val crit=LumenQuadBatch.FLAG_CRITICAL
         for(i in 0..2){
@@ -532,12 +538,15 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
             FieldCaption.enamel(b,l+inset,y+inset,l+w/3-inset,y+h-inset,h/32,tint,crit)
             b.actionLabel(font,label,l+w/6,y+h*.5f,w/3-8,h,tint,crit)
         }
-        if(duel && p[4]>0 && p[12]>0){
+        if(!bossPlate && duel && p[4]>0 && p[12]>0){
             val health=(p[12].toFloat()/p[4]).coerceIn(.01f,1f)
             b.rect(x,y-h*.16f,x+w,y-h*.09f,0xec311d32.toInt(),crit)
             b.rect(x,y-h*.16f,x+w*health,y-h*.09f,if(p[13]==3)0xffff614c.toInt() else 0xffe18ead.toInt(),crit)
             for(i in 1..2)b.rect(x+w*i/3-1,y-h*.16f,x+w*i/3+1,y-h*.09f,0xff311d32.toInt(),crit)
         }
+        // Aurelia shows a windup and an Ember opening, but never the
+        // contact countdown or the short strike window without Ember.
+        if(cuePlate && ((p[14]==1 && p[6]>0) || (p[14]==3 && ember!=null)))return
         val span=if(p[6]>0)p[6].toFloat() else 180f
         if(p[14] in 1..2)b.rect(x,y-h*.055f,x+w*(p[15]/span).coerceIn(.01f,1f),y,0xffffbe7b.toInt(),crit)
         if(p[14]==3 && p[8]==88)b.rect(x,y-h*.055f,x+w*(ember?.progress ?: (p[15]/span).coerceIn(.01f,1f)),

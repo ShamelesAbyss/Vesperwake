@@ -1,5 +1,11 @@
 # Changelog
 
+## In development · [Saltwind 0.0.114](release/v0.0.114.md)
+
+- Fish for a living before chopping a tree. An inland catch can earn 25 copper with one moss and an empty timber stack.
+- See the exact alternative to reeling, the live price and the resulting balance. Keep the cast in the water by closing the paused Market.
+- Give each boss health bar and warning one place on screen. Restore missing readouts when moved controls crowd out the main HUD.
+
 ## In development · [Freehold 0.0.113](release/v0.0.113.md)
 
 - Bring a local offering straight to a hunt site in a world with a native blight. Claiming your first relic earns lift and deeper cuts. The Chime is an optional shortcut.

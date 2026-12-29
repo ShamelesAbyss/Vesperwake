@@ -117,7 +117,7 @@ internal enum class SiteClue(val code:Char,val sign:String,val short:String,val 
     FIR('1',"Twin firs","Cloudpine",
         "Look for a stand of mature trees on level forest ground. Cut timber in Grove and plant a seed for your return."),
     MARSH('4',"A pool beside the steppe","Lanternfen",
-        "Follow the steppe west into the marsh. Cast with moss from the dry bank. Cook supper with a log when the fish bites."),
+        "Follow the steppe west into the marsh. Cast with moss from the dry bank. Sell a fresh catch with an empty timber stack, cook with a log or reel for Lumen."),
     GLASS('9',"The singing verge","Glass",
         "Walk east from the narrow fishing pool. Listen as reeds give way to glass along the rising road."),
     DAWN('5',"The dawn shore","Dawn sea",

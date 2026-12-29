@@ -3384,7 +3384,11 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 quote=read(113)
                 if(ok) {
                     world?.syncFromNativeSnapshot()
-                    if(save())"Confirmed · saved" else "Confirmed · save unverified, stay here and retry"
+                    when {
+                        !save() -> "Confirmed · save unverified, stay here and retry"
+                        order.verb==169 -> "Line cast · bait still in your pack"
+                        else -> "Confirmed · saved"
+                    }
                 } else "No change · review the fresh offer"
             }
             post { if(live()){
@@ -7010,11 +7014,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                             cursor.patrol!=null -> "Tracking   /   Guard as the bolt arrives"
                             else -> "Weapon drawn   /   Hold lock to sheathe"
                         } else null
-                    // The manual Trail view and live encounter controls expire independently
-                    // of player motion. Blank space in ordinary exploration has no touch region.
-                    val trail=road?.roots?.page==0 && (road.actionable || road.fieldNotice ||
-                        android.os.SystemClock.uptimeMillis()<trailOpenUntil)
-                    val quiet=road?.roots?.dead==false && !trail
+                    // A live hunt can begin in the drawer without ever opening Trail.
+                    val quiet=road?.quietField(android.os.SystemClock.uptimeMillis()<trailOpenUntil)==true
                     val status=(p.saveNotice ?: fire?.receipt ?: stance ?: note?.visual ?: watchHint ?: bearing ?: wetHint ?: road?.takeIf {
                         it.roots?.open==true || it.duel || it.fighting || it.fieldNotice || it.skyNotice || it.roots?.lineHint!=null
                     }?.let { activeRoad ->
@@ -7074,8 +7075,11 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                             }
                         } else {
                             if(road.roots?.open!=true){
-                                if(!road.duel || spec==null)road.hud(vkFgBatch,gAtlas,gap,rt,rwid,rh)
-                                road.wildBar(vkFgBatch,gAtlas,gap,rt+rh,rwid,rh)
+                                // The portrait deck may lose either plate independently on a remap.
+                                val plates=if(road.duel && onCombatHud!=null)spec?.duelPlates() else null
+                                if(plates?.cue==null)road.hud(vkFgBatch,gAtlas,gap,rt,rwid,rh)
+                                road.wildBar(vkFgBatch,gAtlas,gap,rt+rh,rwid,rh,
+                                    bossPlate=plates?.boss!=null,cuePlate=plates?.cue!=null)
                             }
                             road.roots?.takeIf{it.dead}?.bar(vkFgBatch,gAtlas,gap,rt,rwid,rh)
                             roadTarget=RoadTarget(road,controlsGeneration,gap,rt,rwid,rh)

@@ -192,6 +192,8 @@ internal object TrailJournalChecks {
             val book=checkNotNull(journal(won))
             check(!book.introduction && book.entries(Page.NOW).none { "Optional Chime" in it.title })
             check(book.entries(Page.GUIDE).any { Link.Build in it.links })
+            val bank=book.entries(Page.GUIDE).single { it.title=="A line in the water" }
+            check("25 copper" in bank.text && "125 copper" in bank.text && bank.links==listOf(Link.Work(3)))
         }
         val old=fresh(0).apply { this[9]=81; this[26]=82 }
         val classic=journal(old,stone=3,river=false)!!.entries(Page.NOW)

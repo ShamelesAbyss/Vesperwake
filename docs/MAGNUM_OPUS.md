@@ -1,5 +1,11 @@
 # Magnum Opus · field journal
 
+## [Saltwind · 114](../release/v0.0.114.md) · an angler’s first lamp
+
+The Tiny 29 test follows the west sign at −160 to −288,6. Mine two moss. In the first fork, compare light and darkness and try a moving cast. In the second, land two fresh orders with no timber or axe. Reopen at 50 copper. Turn back across the narrow shaft and buy a lamp at 37,1. Reopen at 10 copper and one lamp. The Market desk confirms the same balance as the Rust receipt. Keep this separate from the live touch test and from signed evidence.
+
+The Android 15 emulator warning capture showed duplicate boss health and timing bars. A shared layout now independently restores each missing readout when the main plates cannot fit. Contact and unassisted strike windows stay next to the keys. Test duplicate prevention, contact fallback and remapping on both display sizes.
+
 ## [Freehold · 113](../release/v0.0.113.md) · two histories
 
 Start at a Tiny Convergence quarry on seed 541. Without a Chime, walk to column 85 or 89. Calling reserves the fight. Withdrawing keeps the materials. Claiming the relic consumes the offering and persists mask 64 or 128 respectively, with the existing lift and deep-cut bit. Opening the context action only inspects the offer. Old undecided worlds retain the explicit choice. The original paid route and six-seal threshold remain.

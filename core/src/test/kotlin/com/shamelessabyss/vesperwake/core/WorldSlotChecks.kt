@@ -209,6 +209,9 @@ fun checkWorldSlots() {
                 check(custom.boxes[7].h==min*2 && spec.restore(custom.record(),min)==custom) { "Edit round trip $w $d $scale $mirror $lower $custom" }
                 for(layout in listOf(spec,custom,swap)){
                     val fit=layout.duelPlates()
+                    check(fit===layout.duelPlates())
+                    val changed=layout.copy()
+                    check(fit!==changed.duelPlates() && fit==changed.duelPlates())
                     val bands=listOfNotNull(fit.boss,fit.life,fit.cue)
                     check(fit.boss!=null && fit.cue!=null) { "missing hunt band on $layout" }
                     for((n,box) in bands.withIndex()){

@@ -185,9 +185,56 @@ internal object MarketDeskChecks {
         println("BRINEGLASS_MARKET_PASS 1 or 2 copper ore, 1 moss, changed offers and 144 live line projections")
     }
 
+    private fun freshCatch() {
+        for(life in listOf(1,64,100)) {
+            val (bank,q)=stall(170,173,copper=80)
+            bank[7]=life; bank[8]=0; bank[27]=256 or 512 or 1024 or 2048
+            q[7]=1; q[17]=0; q[24]=25
+            val waiting=bank.copyOf().apply {
+                fill(0,3,7)
+                this[27]=this[27] and 1024.inv()
+            }
+            val resting=checkNotNull(MarketBook.read(waiting,q.copyOf().apply { this[24]=125 }))
+            check("Close Market" in resting.location && resting.order(173)==null)
+            val original=bank.copyOf()
+            val rates=q.copyOf()
+            val book=checkNotNull(MarketBook.read(bank,q))
+            check(book.first==MarketShelf.SELL && book.entries(MarketShelf.SELL).first()==173)
+            check(book.shelves.flatMap(book::entries).count { it==173 }==1)
+            check(book.entries(MarketShelf.SERVICES)==listOf(170) && book.order(171)==null)
+            check(book.title(173).startsWith("Fresh catch") && book.price(173)==25L)
+            check("one moss" in book.description(173) && book.stock(173)=="Moss 1")
+            val panel=RootsPanel(3,bank,IntArray(0),IntArray(0))
+            check(panel.label(7)=="Fresh +25C = 105" && FieldStrip.actionMark(panel,173)==22)
+            val current=checkNotNull(NightStores.from(bank,null,null,null).stall)
+            check("Fresh catch" in current.summary && current.offers.last().label==panel.label(7))
+            val order=checkNotNull(book.order(173))
+            check(order.matches(bank,q) && bank.contentEquals(original) && q.contentEquals(rates))
+            val cooked=q.copyOf().apply { this[24]=125 }
+            check(!order.matches(bank,cooked) && MarketBook.read(bank,cooked)==null)
+            check(MarketBook.read(bank,q.copyOf().apply { this[7]=0 })==null)
+            val gone=bank.copyOf().apply { this[3]=0; this[4]=0; this[27]=256 }
+            check(!order.matches(gone,cooked) && checkNotNull(MarketBook.read(gone,cooked)).order(173)==null)
+            bank[8]=1
+            check(!order.matches(bank,q) && MarketBook.read(bank,q)==null)
+            if(life<100)bank[4]=171
+            cooked[17]=100
+            val fire=checkNotNull(MarketBook.read(bank,cooked))
+            if(life<100)check(fire.order(171)!=null && fire.order(173)==null)
+            else {
+                check(fire.title(173).startsWith("Cooked fish") && fire.price(173)==125L)
+                check("one timber" in fire.description(173) && "Timber 1/" in fire.stock(173))
+                val stove=RootsPanel(3,bank,IntArray(0),IntArray(0))
+                check(stove.label(7)=="Cook +125C = 205" && FieldStrip.actionMark(stove,173)==23)
+            }
+        }
+        println("FRESH_CATCH_MARKET_PASS one moss, 25C, cooked and supper routes, stale reviews")
+    }
+
     @JvmStatic fun main(args:Array<String>)=verify()
 
     fun verify() {
+        freshCatch()
         brineglass()
         fishingLamp()
         paidBeacon()

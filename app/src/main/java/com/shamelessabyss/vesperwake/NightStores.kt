@@ -79,6 +79,8 @@ internal class NightStores private constructor(
                 val trade=flags and 1!=0
                 val labels=RootsPanel(3,p,IntArray(0),IntArray(0))
                 market+=when {
+                    p[7]>0 && flags and 1792==768 -> "Line out  ·  Return to the bank and stand still for the bite."
+                    p[7]>0 && p[8]==0 && (3..6).any { p[it]==173 } -> "Fresh catch  ·  Open Market and choose Sell."
                     flags and 8!=0 -> "Stall unavailable"
                     !trade -> "Visit the stall on solid ground to trade."
                     labels.boards==6 -> "In reach  ·  Deliveries leave the bank stock intact."

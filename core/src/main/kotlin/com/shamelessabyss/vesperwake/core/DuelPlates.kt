@@ -4,7 +4,9 @@ package com.shamelessabyss.vesperwake.core
 /** Computed once when a player moves a control or the window changes. */
 data class DuelPlates(val life:NightBox?, val boss:NightBox?, val cue:NightBox?)
 
-fun NightLayout.duelPlates():DuelPlates {
+fun NightLayout.duelPlates():DuelPlates = huntBands
+
+internal fun NightLayout.fitDuelPlates():DuelPlates {
     val gap=maxOf(1,unit/14)
     val hero=boxes[0]
     val occupied=boxes.filter { it.w>0 && it.h>0 }.toMutableList()
