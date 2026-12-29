@@ -1,5 +1,10 @@
 # Changelog
 
+## In development · [Gable 0.0.124](release/v0.0.124.md)
+
+- Welcome Rusk to a stocked cabin. Climb onto the roof to turn away diving hunters. The wings show exactly when shelter holds, even with motion reduced.
+- Discover a new neighbour in the Journal. Sedge’s fishing flag can share the same house.
+
 ## In development · [Thimblewick 0.0.123](release/v0.0.123.md)
 
 - House a net-mender near an inland bank. Sedge minds your line while you visit the cabin and raises an amber flag at a bite.

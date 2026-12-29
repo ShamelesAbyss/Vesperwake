@@ -80,7 +80,7 @@ def upgrade_target(previous_sha256, first):
     # Only exact published baselines can skip internal development builds.
     if previous_sha256 == SQUALL or first == 118:
         enforce(first == 118 and previous_sha256 == SQUALL, "Expected the published Squall baseline")
-        return 123
+        return 124
     enforce(first < 119, "No qualified release path from this version")
     if previous_sha256 == SORREL or first == 117:
         enforce(first == 117 and previous_sha256 == SORREL, "Expected the published Sorrel baseline")
@@ -144,9 +144,9 @@ def compare(previous, current):
     elif previous["sha256"] == SQUALL:
         first = 118
         enforce(len(current["sha256"]) == 64 and set(current["sha256"]) <= set("0123456789abcdef"),
-                "Expected a canonical SHA-256 for Thimblewick")
+                "Expected a canonical SHA-256 for Gable")
         enforce(current["sha256"] not in (CONVERGENCE, OVERDRIVE, WAYFARER, RAINLINE, HEARTSTRIKE, AURELIA, PARALLAX, SPELLFLIGHT, AFTERCURRENT, RAINFORGE, MOONREACH, SKYSTEP, COUNTERLIGHT, WAYFIRE, KILNFALL, STARWEAVE, DRYSTONE, SEEDKIN, PATHLIGHT, RAINWARD, COUNTERMARK, WATERSIGN, STARDRIFT, TWINROOT, GLASSWAKE, HEARTH, KINROOT, HORIZON, WAYKEEPER, BEDROCK, CROSSROADS, VELLUM, RELIQUARY, NIGHTJAR, SWOOP, KILNWING, BRINEGLASS, ARCFALL, WHALEFALL, LACEWING, HEELSTRIKE, VELVETDEEP, WINGOVER, WAYSIDE, BOWER, SORREL, SQUALL),
-                "Expected a new Thimblewick candidate")
+                "Expected a new Gable candidate")
     elif previous["sha256"] == SORREL:
         first = 117
         enforce(len(current["sha256"]) == 64 and set(current["sha256"]) <= set("0123456789abcdef"),

@@ -1,5 +1,15 @@
 # Magnum Opus · field journal
 
+## Gable · the roof lookout
+
+Tiny 541, surface home 67, −18. Follow LanternHouseJourney from the empty pack. Keep the first two boards quiet. Fork the three-board unlit save. Set the side step at 69, −19 and climb to 67, −21. Look for the guard signal, reopen and compare. Restore the fork and place the lamp in the nest. Keep the original six-board commissions and roof repair checks intact. Tiny 54 can keep both the fishing line and the nest.
+
+At the Moonfir home in 2047400137, the floor is 294, 7 and the standing tile is 294, 6. NightLoft checks the live batch at zero, one, four, restored four, three and zero boards. Inspect the roof in all six stills and preserve the sibling slot. Compare the two wing poses and all six riverbank portraits in Around you. A paused board transfer must refresh HOM1 at the same tick and terrain epoch.
+
+A separate Tiny 18 simulation supplies the cabin and standing position beside a wild needle kite. Over 300 ticks two boards leave 95 health and three leave 100. Check the ledge, wall, leap, boss and ground exceptions. HOM1 words 21 and 22 carry the optional LFT1 tag and guard bit. Rust owns the ward even with the Journal closed. The Vulkan batch uses at most 96 quads for the nest. Desktop JNI and drawing checks are separate from Android gameplay evidence.
+
+Before promotion, reconcile the previous official signed APK with the upgrade scripts and preserve the full chain of historical checks. Require hosted River, both displays, signed continuity and public receipt checks.
+
 ## Thimblewick · the cup and spindle
 
 Tiny 54, home 42,6 and bank 46,6. From spawn, make the field axe. Fell 31 and 34, sell a log and buy two pairs of earth. Mine moss at 29,6. Build, set home, stow a board, then cast at Sedge’s post. Walk back inside without jumping. Wait for the forked amber flag, return and reel for one Lumen. The neighbouring stand at 45 cannot take the fish. Repeat after removing the board and after blocking the path. Save with a bite, then check the cabin, resident and empty line on reopening.
