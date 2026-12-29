@@ -5,12 +5,12 @@
 <h1 align="center">Vesperwake</h1>
 <p align="center"><em>Follow the pennants. Build a home you can see from the ridge.</em></p>
 
-<p align="center"><strong>Squall · v0.0.118</strong> &nbsp; ✦ &nbsp; Single-player survival sandbox &nbsp; ✦ &nbsp; Offline on Android</p>
+<p align="center"><strong>Hedgerow · v0.0.119</strong> &nbsp; ✦ &nbsp; Single-player survival sandbox &nbsp; ✦ &nbsp; Offline on Android</p>
 
 <p align="center">
-  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.118/Vesperwake-v0.0.118-android.apk"><strong>Download the signed ARM64 APK</strong></a>
-  &nbsp; · &nbsp; <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.118">Release notes</a>
-  &nbsp; · &nbsp; <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.118/SHA256SUMS.txt">Checksums</a>
+  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.119/Vesperwake-v0.0.119-android.apk"><strong>Download the signed ARM64 APK</strong></a>
+  &nbsp; · &nbsp; <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.119">Release notes</a>
+  &nbsp; · &nbsp; <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.119/SHA256SUMS.txt">Checksums</a>
 </p>
 
 <p align="center">
@@ -28,6 +28,8 @@
 
 *Above, Wingover on an Android 15 test emulator. [See the signed Wayside build after reopening a world](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.115/v115-reopened.png).*
 
+**[Hedgerow](release/v0.0.119.md)** lets you grow a safer path home. Keep one healthy tree on each side of a clearing and watch the briar bear turn back. The opening pick lesson now waits for you to aim and steps aside when you start mining.
+
 **[Squall](release/v0.0.118.md)** gives you a reason to stay out in the rain. Build a perch above your mine, set aside a lamp and wait for the quills. You can call the Tempest Scribe before waking the Chime.
 
 **[Sorrel](release/v0.0.117.md)** hides one last fleck of copper in an empty mine. Plant moss where the ore used to be, move your lamp and watch the sparks cross the pit. Above ground, unlit flowers leave the trail clear until you tap **Garden** for a closer look.
@@ -44,9 +46,22 @@ Ride a Crown stag through Cloudpine. Go underground and watch a Pearl bat dip to
 
 **Android 8 or newer · ARM64 · Vulkan.** Download the APK above and play offline. No account required.
 
-> **Updating from Sorrel?** Save on solid ground and export a copy of your worlds. Install Squall directly over the official v0.0.117 APK and choose **Update**. Uninstalling can erase local worlds. River QA saves are separate. Builds before Bedrock cannot read VSPR v6 saves.
+> **Updating from Squall?** Save on solid ground and export a copy of your worlds. Install Hedgerow directly over the official v0.0.118 APK and choose **Update**. Uninstalling can erase local worlds. River QA saves are separate. Builds before Bedrock cannot read VSPR v6 saves.
 
 **Pick a starting point.** In World Forge, choose **Unified → Tiny** and enter a seed below. For a first trip, leave Permanent Death off.
+
+<details>
+<summary><strong>13  ·  Hedgerow  /  The two Moon firs</strong></summary>
+
+Start a **Tiny** world on seed **13** with **Fatebound**. A little west of spawn, a briar bear patrols the crossing.
+
+1. **Make an axe.** In **Grove**, gather Branch, Bark cord and Flake. Choose **Make axe**. To follow the test route, spend three mined stone on the early Chime. The trees can shelter you without it.
+2. **Tend the crossing.** From column **90**, head west to the Moon fir at **63**. Chop it, take the logs and plant again. Repeat at **56**. Wait at **59** on the level ground at row **4** until both trees reach full health.
+3. **Read the bear.** Return between the trunks and keep your feet on the ground. The bear should break off. Even one axe stroke can spoil the shelter. Flying predators, swimmers and bosses can still reach you.
+
+[Read the two walks](release/v0.0.119.md#the-two-moon-firs) · Open **A path between trees** in the field guide to reach Grove.
+
+</details>
 
 <details>
 <summary><strong>142  ·  Squall  /  Call the Tempest Scribe</strong></summary>
@@ -136,6 +151,18 @@ Back at Moonfir, light **213, 2** and tend the fir beside it. Jump again in the 
 <img src="docs/brand/divider.svg" width="100%" alt="">
 
 ## Gallery
+
+### Hedgerow · a lamp and a pick
+
+<p align="center">
+  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.119/android15-understory-dim.png"><img src="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.119/android15-understory-dim.png" width="32%" alt="The cave shelf before lighting"></a>
+  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.119/android15-understory-lit.png"><img src="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.119/android15-understory-lit.png" width="32%" alt="The shelf lit by the last Lumen"></a>
+  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.119/android15-understory-cut.png"><img src="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.119/android15-understory-cut.png" width="32%" alt="The shelf after cutting stone"></a>
+</p>
+
+These Android 15 emulator captures follow a cave expedition. The [bear comparison](release/v0.0.119.md#the-two-moon-firs) took place separately through the native game interface.
+
+[Watch the lamp light the shelf](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.119/android15-understory.mp4) · [The archer’s run](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.119/android15-windrunner.mp4) · [Lark’s return after the signed update](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.119/v119-reopened.png)
 
 ### Squall · into open sky
 
@@ -438,11 +465,24 @@ The [Chimera Foundry](https://github.com/ShamelesAbyss/Chimera-Foundry) supplies
 
 ## Release qualification
 
+Hedgerow passed [37 PR checks](https://github.com/ShamelesAbyss/Vesperwake/pull/280/checks), including [19 Android 15 and 17 emulator jobs](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52559202374). Three [Vulkan checks](https://github.com/ShamelesAbyss/Vesperwake/commit/0bf5dfc2acc65fb51152c7b670cb3903d36b1c0c) covered unchanged code. The [signed Android 14 test](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52568586535) updated Squall in place, reopened Lark’s expedition and kept Wren’s Permanent Death world separate.
+
+Mica’s movement checks covered compact and unfolded emulator displays. We haven’t measured sustained performance, battery use or heat on a physical Pixel 10 Pro Fold.
+
+[Source at release](https://github.com/ShamelesAbyss/Vesperwake/commit/c3b655c7bfe7ce4a77ff9ee36fe485d581b1457c) · [Production signing](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52567264555) · [Qualification record](release/v0.0.119.md) · [Development ledger](docs/apotheosis.md) · [Magnum Opus journal](docs/MAGNUM_OPUS.md)
+
+<details>
+<summary><strong>Squall · v0.0.118 qualification</strong></summary>
+
 Squall passed [37 PR checks](https://github.com/ShamelesAbyss/Vesperwake/pull/278/checks), including [19 Android 15 and 17 emulator jobs](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52536499421). Three [Vulkan checks](https://github.com/ShamelesAbyss/Vesperwake/commit/0bf5dfc2acc65fb51152c7b670cb3903d36b1c0c) covered unchanged code. The [signed Android 14 test](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52546493297) updated Sorrel in place, reopened Lark’s expedition and kept Wren’s Permanent Death world separate.
 
 Mica’s movement checks covered compact and unfolded emulator displays. We haven’t measured sustained performance, battery use or heat on a physical Pixel 10 Pro Fold.
 
 [Source at release](https://github.com/ShamelesAbyss/Vesperwake/commit/872a0323ef1f4df6fbed40eec782b24a75fcf049) · [Production signing](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52545211942) · [Qualification record](release/v0.0.118.md) · [Development ledger](docs/apotheosis.md) · [Magnum Opus journal](docs/MAGNUM_OPUS.md)
+
+[Squall APK](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.118/Vesperwake-v0.0.118-android.apk) · [Squall checksums](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.118/SHA256SUMS.txt)
+
+</details>
 
 <details>
 <summary><strong>Sorrel · v0.0.117 qualification</strong></summary>
@@ -496,13 +536,14 @@ Wingover passed [40 checks](https://github.com/ShamelesAbyss/Vesperwake/pull/268
 
 ## Release record
 
-[**v0.0.118 · Squall**](release/v0.0.118.md) lets you call the Tempest Scribe from a perch you build. [All public builds](https://github.com/ShamelesAbyss/Vesperwake/releases) · [Development journal](docs/MAGNUM_OPUS.md)
+[**v0.0.119 · Hedgerow**](release/v0.0.119.md) lets you grow shelter between two trees and clears the opening pick hint while you mine. [All public builds](https://github.com/ShamelesAbyss/Vesperwake/releases) · [Development journal](docs/MAGNUM_OPUS.md)
 
 <details>
-<summary><strong>From Lantern at the Threshold to Sorrel</strong></summary>
+<summary><strong>From Lantern at the Threshold to Squall</strong></summary>
 
 | Version | Milestone |
 | --- | --- |
+| [**0.0.118 · Squall**](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.118) | Build a stone perch and call the Tempest Scribe in the rain. |
 | [**0.0.117 · Sorrel**](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.117) | Plant moss in a spent copper vein and check a garden without covering the trail. |
 | [**0.0.116 · Bower**](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.116) | Grow a medicine garden for Ivy, call a hunt through Sprig or fish in the shade with Minnow. |
 | [**0.0.115 · Wayside**](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.115) | Grow a garden between lamps, catch fish for a living or call the Choir before the Chime. Includes Zenith through Wayside. |

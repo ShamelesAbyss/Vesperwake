@@ -1,5 +1,23 @@
 # Magnum Opus · field journal
 
+## 29 December 2026 · Hedgerow
+
+[Hedgerow](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.119) shipped from [the verified merge](https://github.com/ShamelesAbyss/Vesperwake/commit/c3b655c7bfe7ce4a77ff9ee36fe485d581b1457c). The [signed Android 14 test](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52568586535) updated **Squall v0.0.118 → Hedgerow v0.0.119** in place through the emulator’s ARM64 native bridge. Its 37 screenshots include [Lark’s return](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.119/v119-reopened.png) and [Wren’s separate Permanent Death world](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.119/v119-oath-reopened.png).
+
+The [19 River jobs](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52559202374) verified 87 distinct gameplay checks plus Lastwick. On Android 15, the touchscreen test opened the [Hunt site](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.119/android15-freehold-actions.png) on Tiny 541, called the Hollow Choir and withdrew with all six stone.
+
+On Tiny 13, the Android 15 native game interface reopened the same earned grove twice. The Hero stood at **59, 4** between the replanted Moon firs at **56** and **63**. With both healthy, the briar bear held back and the Hero kept all 100 health. A single cut to the eastern trunk on the other walk restored the warning. The bear lunged 28 ticks later. The check stopped there, before measuring damage.
+
+The desktop comparison reproduced the warning between healthy trees with the earlier library. The updated library passed both walks. Host checks covered the album and the opening pick lesson, including deliberate touch and controller aim, a remembered target during movement, mining and the manual Trail hint. The [cave captures](release/v0.0.119.md#watch-the-expeditions) show the lighting and stone route.
+
+Mica’s compact movement checks recorded 35 pose changes across 281 moving submissions with Android animators disabled and 83 across 312 with them enabled. The unfolded emulator recorded 134 across 397. We reviewed 109 separate gesture captures. The counters measure submissions to Vulkan. A touchscreen replay of both bear encounters, a visual check of the pick hint on both physical Fold screens and sustained device performance still need testing.
+
+The release includes 26 stills and two silent clips from instrumented Android runs. All 71 hosted asset digests matched the staged manifest. We downloaded 20 files anonymously and compared each to its staged copy. The official ARM64 APK has SHA-256 **a1692ac0eae59ae00e4335a7288fe857b229570f9621aa712836edb739e7c2a3**.
+
+### Earlier field notes
+
+The archive keeps earlier release records and development notes in their original order.
+
 ## Hedgerow · a path between trees
 
 In Tiny 13, Fatebound, head west from 90 past the starting reserve. The encounter test earns the axe and spends three mined stone on the optional early Chime to leave the starting grace period. Replant the Moon firs at 63 and 56, wait on the level crossing at 59 until both reach maturity, save and reopen. Visit the eastern fir, then the western one and return to 59. Compare with the same walk after a single blow to the eastern trunk. The healthy pair turns back the briar bear. A damaged pair allows its warning stance and lunge. The trees use ordinary growth, health and terrain checks. Bosses, airborne hunters and aquatic encounters keep their own rules.
