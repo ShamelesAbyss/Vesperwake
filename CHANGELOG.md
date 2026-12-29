@@ -5,22 +5,30 @@
 - Discoveries draws a star for every place found, a shore light for each relic and a cabin that changes with its roof.
 - Set a bearing to your own home from the journal, including when it needs repair, without spending a map pin.
 
-## In development · [Hedgerow 0.0.119](release/v0.0.119.md)
+## [Hedgerow 0.0.119](release/v0.0.119.md)
+
+[Download the signed ARM64 update](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.119). Install it directly over Squall v0.0.118. The signed Android 14 emulator test preserved Lark’s inventory, position and discoveries and reopened Wren’s separate Permanent Death save.
 
 - Grow shelter along a path by tending trees on both sides. Damaged or blocked trunks leave a gap for land predators.
 - Clear the opening mining hint while the pick is working. Open Trail for a reminder.
 
-## In development · [Squall 0.0.118](release/v0.0.118.md)
+## [Squall 0.0.118](release/v0.0.118.md)
+
+[Download the signed ARM64 update](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.118). Install it directly over Sorrel v0.0.117. The signed Android 14 emulator test preserved Lark’s inventory, position and discoveries and reopened Wren’s separate Permanent Death save.
 
 - Build a three-stone perch and invite the Tempest Scribe down in rain. Find the recipe in the field guide.
 - Keep the arena clear of stray equipment and supply requests between a boss call and the first warning.
 
-## In development · [Sorrel 0.0.117](release/v0.0.117.md)
+## [Sorrel 0.0.117](release/v0.0.117.md)
+
+[Download the signed ARM64 update](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.117). Install it directly over Bower v0.0.116. The signed Android 14 emulator test preserved Lark’s inventory, position and discoveries and reopened Wren’s separate Permanent Death save.
 
 - Walk across unlit seam flowers without the field strip flickering on each step. Inspect the illustrated lamp recipe through Garden or open Trail.
 - Plant moss in the low back socket of a worked copper pit to recover one copper with the marked iron. This works in older undecided worlds too.
 
-## In development · [Bower 0.0.116](release/v0.0.116.md)
+## [Bower 0.0.116](release/v0.0.116.md)
+
+[Download the signed ARM64 update](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.116). Install it directly over Wayside v0.0.115. The signed Android 14 emulator test preserved Lark’s inventory, position and discoveries across the upgrade and reopened Wren’s separate Permanent Death save.
 
 - Raise a tree beside a two-board shop. Ivy can treat you for one moss even when you have no copper.
 - Follow the heart fruit on Ivy’s shop card to the grove supporting her work. Chopping the tree or blocking its growth brings the ordinary prices back.
