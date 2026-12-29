@@ -195,6 +195,10 @@ internal class NightFlight(private val test: Instrumentation, private val nightj
         private val later=AtomicReference<DrawnPrisma>()
         private val west=AtomicReference<DrawnPrisma>()
         @Volatile private var westOf=Double.NEGATIVE_INFINITY
+        @Volatile private var lastAir:DrawnPrisma?=null
+        @Volatile private var lastSail:DrawnPrisma?=null
+        private var armed:DrawnPrisma?=null
+        private var issued=0L
         private val startTick=pose.get()?.tick ?: Long.MIN_VALUE
         // Observe four distinct grounded game ticks after a screenshot.
         // This also gives the driver time to retire its readback before the
@@ -228,7 +232,9 @@ internal class NightFlight(private val test: Instrumentation, private val nightj
         override fun run() {
             if(closed)return
             observe()
-            if(later.get()==null) {
+            // The second descent sample can precede steering. Keep the
+            // post-dispatch read alive while a west drag is outstanding.
+            if(later.get()==null || (westOf.isFinite() && west.get()==null)) {
                 jump.removeCallbacks(afterFrame)
                 jump.post(afterFrame)
             }
@@ -242,6 +248,7 @@ internal class NightFlight(private val test: Instrumentation, private val nightj
                 if(p.grounded) {
                     if(p.tick>startTick && ready.count!=0L && shown(ReliquaryCue.NONE))ready.countDown()
                 } else {
+                    lastAir=p
                     if(p.y<ground-.5 && shown(ReliquaryCue.GLIDE) && rise.compareAndSet(null,p)) {
                         glideOffered.countDown()
                     }
@@ -261,6 +268,7 @@ internal class NightFlight(private val test: Instrumentation, private val nightj
                         // The first Fold acknowledgement may still show Jump.
                         if(p.heroSlot in 42..45) {
                             fold.compareAndSet(null,p)
+                            lastSail=p
                             if(p.x<=westOf)west.compareAndSet(null,p)
                         }
                         if(p.tick>=rising.tick+32 && p.y<ground-.65)slow.compareAndSet(null,p)
@@ -308,13 +316,31 @@ internal class NightFlight(private val test: Instrumentation, private val nightj
         // Retain the first actually drawn westward glide, even if the
         // instrumentation thread wakes on a later frame. A grounded frame
         // can only stop the drag, never satisfy the airborne assertion.
-        fun aimWest(start:DrawnPrisma) { westOf=start.x-.66 }
-        fun westInFlight(start:DrawnPrisma):DrawnPrisma {
-            val end=await("west in flight or touchdown") {
-                west.get()!=null || it.grounded || it.x<=start.x-1.5
+        fun aimWest(start:DrawnPrisma) {
+            armed=pose.get()
+            westOf=start.x-.66
+            issued=SystemClock.uptimeMillis()
+        }
+        fun westInFlight(start:DrawnPrisma,center:()->Unit):DrawnPrisma {
+            val dispatch=SystemClock.uptimeMillis()-issued
+            val returned=pose.get()
+            val end=try {
+                await("west in flight or touchdown") {
+                    west.get()!=null || it.grounded || it.x<=start.x-1.5
+                }
+            } finally { center() }
+            // A raw pose can hit the brake limit before the UI observer
+            // runs. Sample only a still-current frame, never a later tick.
+            val terminal=end.grounded || end.x<=start.x-1.5
+            if(terminal && !end.grounded && west.get()==null) {
+                test.runOnMainSync { if(pose.get()===end)observe() }
             }
-            val sample=checkNotNull(west.get()) {
-                "No west sail before braking at tick=${end.tick} x=${end.x} y=${end.y}"
+            val sample=checkNotNull(west.get()?.takeIf { !terminal || it.tick<=end.tick }) {
+                fun at(p:DrawnPrisma?)=p?.let { "${it.tick}:${it.x},${it.y}/${it.heroSlot}/ground=${it.grounded}" }
+                "No west sail before braking at tick=${end.tick} x=${end.x} y=${end.y} ground=${end.grounded}"+
+                    " goal=$westOf rise=${rise.get()?.tick} fold=${fold.get()?.tick}"+
+                    " descent=${slow.get()?.tick}..${later.get()?.tick} move=${at(armed)}->${at(returned)} in ${dispatch}ms"+
+                    " lastAir=${at(lastAir)} lastFoldSail=${at(lastSail)}"
             }
             check(sample.tick>start.tick && !sample.grounded && sample.x<=start.x-.66 &&
                 sample.heroSlot in 42..45)
@@ -508,8 +534,7 @@ internal class NightFlight(private val test: Instrumentation, private val nightj
                             if (!trace.readyToSteer()) return@flight
                             trace.aimWest(start)
                             fingers.move(2 to (x - radius*.80f to y))
-                            west = try { trace.westInFlight(start) }
-                                finally { fingers.move(2 to (x to y)) }
+                            west = trace.westInFlight(start) { fingers.move(2 to (x to y)) }
                         }
                         checkNotNull(ui.takeScreenshot())
                     } finally { fingers.up(9) }
