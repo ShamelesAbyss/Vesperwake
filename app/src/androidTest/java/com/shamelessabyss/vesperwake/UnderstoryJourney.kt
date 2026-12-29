@@ -64,7 +64,7 @@ internal object UnderstoryJourney {
                     } else check(receipt.all { it == 0 } && tile(x, y) == 0)
                 }
             }
-            fun canopy(lampSide: Int = 0, spent: Int = 0, moving: Boolean = false): List<Int> {
+            fun canopy(lampSide: Int = 0, spent: Int = 0, moving: Boolean = false, single: Boolean = false): List<Int> {
                 val before = if (moving) null else save()
                 val p = page(126)
                 val phase = (meta[0] % 240).toInt()
@@ -73,6 +73,13 @@ internal object UnderstoryJourney {
                     0, 0, 0, phase, 1, 0))
                 val grove = checkNotNull(Understory.read(p)) { p.contentToString() }
                 check(grove.x == 42 && grove.floor == 17 && grove.depth == 3 && grove.phase == phase)
+                check(grove.variant == if (grove.dir == 1) 3 else 1)
+                if (spent != 0 || single) check(grove.sibling == null && p.slice(23..27).all { it == 0 })
+                else {
+                    val mate = checkNotNull(grove.sibling)
+                    check(mate.dir == -grove.dir && mate.variant == (grove.variant xor 2) &&
+                        mate.stage == 0 && mate.phase == phase && mate.x == 42 && mate.floor == 17)
+                }
                 if (spent != 0) check(grove.dir == -spent && !grove.lit)
                 else if (lampSide == 0) check(!grove.lit)
                 else check(grove.dir == lampSide && grove.lit)
@@ -147,7 +154,7 @@ internal object UnderstoryJourney {
                 open(lit)
                 cut(42 - side, 17, 3, 15)
                 inventory(13, 0)
-                canopy(side)
+                canopy(side, single = true)
 
                 open(lit)
                 cut(face, 17, 3, 8, assisted = true)

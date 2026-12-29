@@ -62,7 +62,10 @@ internal object GoldrootJourney {
             check(p.slice(15..21) == listOf(0x554e4431, 42, 17, side, 3, n, (meta[0] % 240).toInt())) {
                 "Goldroot expected stage $n side $side at ${meta[0]}, got ${p.contentToString()}"
             }
-            check(p[22] in 0..3 && (23..27).all { p[it] == 0 })
+            val variant = if (side == 1) 3 else 1
+            check(p[22] == variant)
+            if (n == 0) check((23..27).all { p[it] == 0 })
+            else check(p.slice(23..27) == listOf(0x44495031, 0, variant xor 2, 0, 0))
             val grove = checkNotNull(Understory.read(p))
             check(grove.stage == n && grove.lit == (n in 1..2))
             batch.clear()

@@ -29,7 +29,43 @@ internal object UnderstoryChecks {
         check(Understory.read(sample().apply { this[16]=-65534;this[17]=-4092;this[18]=-1 })!=null)
         check(Understory.read(sample().apply { this[16]=-65535;this[18]=-1 })==null)
 
+        check(room.sibling==null)
+        val paired=sample().apply { this[23]=0x44495031;this[25]=2 }
+        fun invalid(key:Int,value:Int)=check(Understory.read(paired.copyOf().also { it[key]=value })==null)
+        invalid(16,-65535)
+        invalid(23,0)
+        invalid(24,-1)
+        invalid(24,4)
+        invalid(25,3)
+        invalid(26,1)
+        invalid(27,1)
+        val pair=checkNotNull(Understory.read(paired))
+        val other=checkNotNull(pair.sibling)
+        check(other.dir== -1 && other.stage==0 && other.variant==2 && other.sibling==null)
         val n=Understory.LIMIT
+        val stream=LumenQuadBatch(n*2)
+        val solo=LumenQuadBatch(n)
+        val still=checkNotNull(Understory.read(sample().apply {
+            this[18]=-1; this[20]=0; this[22]=2
+        }))
+        for(motion in listOf(false,true)) {
+            stream.clear()
+            solo.clear()
+            check(pair.drawPair(stream,256f,192f,42.5,17.0,32f,motion))
+            check(still.drawPair(solo,256f,192f,42.5,17.0,32f,motion))
+            check(stream.count in solo.count+1..2*n && stream.dropped==0)
+            val start=(stream.count-solo.count)*16
+            for(i in 0 until solo.count*16)check(stream.floats[start+i]==solo.floats[i])
+        }
+        // With only one allocation available the active seam stays legible.
+        solo.clear()
+        check(pair.drawPair(solo,256f,192f,42.5,17.0,32f,true))
+        check(solo.count>0 && solo.dropped==0)
+        for(j in 0 until solo.count*16 step 16)check(solo.floats[j]>=272)
+        // Looking at just the left wall does not cull it with the right wall.
+        solo.clear()
+        check(!pair.drawPair(solo,16f,192f,40.5,17.0,32f,true))
+        check(solo.count>0 && solo.dropped==0)
         check(n<=110)
         val b=LumenQuadBatch(n)
         fun deny(target:LumenQuadBatch=b,mx:Float=256f,my:Float=192f,cx:Double=42.5,cy:Double=17.0,u:Float=32f) {
@@ -94,6 +130,9 @@ internal object UnderstoryChecks {
                         for(a in 1..15)if(a!=2)check(f[j+a]==m[j+a])
                         check(f[j]>=272 && f[j+2]<=336 && f[j]<f[j+2])
                         check(f[j+1]>=192-depth*32 && f[j+3]<=192 && f[j+1]<f[j+3])
+                        // In a shallow cave the upper tile of the inner column
+                        // belongs to the hanging lights, including all spores.
+                        if(depth==3 && f[j+1]<152)check(f[j]>=304)
                         if(east.lit)check(f[j+2]<=304 || f[j+3]<=160) { "Lumen covered at $stage / $depth / $variant / $t / $i" }
                     }
                     var key=1
