@@ -1,5 +1,10 @@
 # Changelog
 
+## In development · [Enamel 0.0.109](release/v0.0.109.md)
+
+- Tool choices share the movable HUD's notice space. A fresh pickup wins and repeated choices replace each other without touching history.
+- Added live pixel checks to the lamp, pick and stone route.
+
 ## In development · [Rainpin 0.0.108](release/v0.0.108.md)
 
 - Fire a Rainpin pair at the top of a jump with the Windlass. Aim down across open air. Two loaded arrows fly in a tight spread, with separate impacts and normal recovery.

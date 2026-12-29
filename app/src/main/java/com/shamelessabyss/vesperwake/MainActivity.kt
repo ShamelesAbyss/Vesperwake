@@ -2185,7 +2185,9 @@ class MainActivity : Activity(), MenuSaveOwner {
         hotbar.refresh(stock,material)
         val title=if(material==Tile.AIR) "Mine" else "Build with ${material.name.lowercase()}"
         field.announceForAccessibility(title)
-        Toast.makeText(this,title,Toast.LENGTH_SHORT).show()
+        val layer=field.notices
+        if(layer!=null)layer.select(material)
+        else Toast.makeText(this,title,Toast.LENGTH_SHORT).show()
     }
     private fun applyControlProfile() {
         if(!::controls.isInitialized) return
@@ -3930,6 +3932,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             !cursor.held && !cursor.direct && !mobile.aimHeld && !mobile.aimActive && !hardware.aiming
     }
     fun setWeaponDrawn(draw:Boolean) {
+        notices?.clearChoice()
         cursor.cancel()
         fieldArmed=draw
         buildModeRevision++
@@ -3953,6 +3956,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         refreshActions()
     }
     fun chooseCamp(action:CampAction) {
+        notices?.clearChoice()
         clearSwitchback()
         heldBuildWorker?.invalidate()
         if(action==CampAction.WISP) {

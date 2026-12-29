@@ -7,9 +7,14 @@ import android.os.SystemClock
 import android.view.View
 import android.view.accessibility.AccessibilityManager
 import com.shamelessabyss.vesperwake.core.JournalPage
+import com.shamelessabyss.vesperwake.core.Tile
+import com.shamelessabyss.vesperwake.core.NightBox
 import com.shamelessabyss.vesperwake.core.NightLayout
 import java.io.DataInputStream
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicReference
+
+internal class DrawnFieldNotice(val label:FieldLabel,val box:NightBox)
 
 /** Decoration on NightDeck. No extra view, pointer capture, poll, JNI or world writes.
  * All methods except worldId run on the presentation thread. */
@@ -61,12 +66,14 @@ internal class FieldNotices(private val host:View) {
     fun present(world:UUID?,seed:Long,road:WaterRoad?,tick:Long,
                 earth:Int,moss:Int,lumen:Int,stone:Int,seam:SeamNote?) {
         val prior=log.visible
-        if(space.publish() && prior!=null && opacity>0 &&
-            SystemClock.uptimeMillis()-prior.time<duration)host.invalidate()
+        val painted=log.label
+        if(space.publish() && painted!=null && opacity>0 &&
+            SystemClock.uptimeMillis()-painted.time<duration)host.invalidate()
         val p=road?.scenery?.p
         if(road==null || road.session<=0 || tick<0L ||
             road.expedition && (p==null || p.size!=28 || p[0]!=RootsPanel.QUERY)) {
             log.suspendReading()
+            if(painted!=null)host.invalidate()
             if(prior!=null)changed(prior)
             return
         }
@@ -84,6 +91,7 @@ internal class FieldNotices(private val host:View) {
         previousNote=seam
         log.read(tick,SystemClock.uptimeMillis(),values?.get(7) ?: 100,earth,moss,lumen,stone,
             values?.get(8) ?: 0,coins,road.duel || road.fighting,signal)
+        if(painted!==log.label && prior===log.visible)host.invalidate()
         if(prior!==log.visible || log.dirty && !queued)changed(prior)
     }
 
@@ -113,6 +121,19 @@ internal class FieldNotices(private val host:View) {
         }
     }
 
+    fun select(tile:Tile) {
+        val before=log.label
+        log.select(tile,SystemClock.uptimeMillis())
+        if(log.label!==before)host.invalidate()
+    }
+
+    fun clearChoice() {
+        if(log.label is ToolLabel) {
+            log.clearChoice()
+            host.invalidate()
+        }
+    }
+
     fun flush() {
         host.removeCallbacks(persist)
         queued=false
@@ -128,17 +149,21 @@ internal class FieldNotices(private val host:View) {
     }, log.workshop()+"Newest first. Rapid pickups are grouped. "+if(log.key==null)
         "These notes last for this visit." else "The last ${FieldNoticesLog.LIMIT} notes stay on this device.")
 
+    // River attaches a read-only witness for the three live Understory frames.
+    var drawWitness:AtomicReference<DrawnFieldNotice>?=null
+
     fun draw(canvas:Canvas,layout:NightLayout) {
-        val line=log.visible ?: return
+        val line=log.label ?: return
         if(duration==0 || opacity==0)return
         val age=SystemClock.uptimeMillis()-line.time
         if(age<0 || age>=duration)return
         val motion=ValueAnimator.areAnimatorsEnabled()
         val tail=if(motion)360 else 0
         val alpha=if(motion)minOf(1f,(duration-age)/360f) else 1f
-        ink.draw(canvas,layout,line,host.resources.displayMetrics.density,
+        val box=ink.draw(canvas,layout,line,host.resources.displayMetrics.density,
             host.resources.configuration.fontScale,alpha*opacity*.01f,
             if(motion)(1f-age/180f).coerceIn(0f,1f) else 0f,space)
+        if(box!=null)drawWitness?.set(DrawnFieldNotice(line,box))
         if(motion && (age<180 || age>=duration-tail))host.postInvalidateOnAnimation()
         else if(fadeAt!=line.time+duration-tail) {
             fadeAt=line.time+duration-tail

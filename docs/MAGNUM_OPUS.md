@@ -1,5 +1,11 @@
 # Magnum Opus · field journal
 
+## [Enamel · 109](../release/v0.0.109.md) · space for a little badge
+
+In the Android 15 recording for Reprise, a white Android tool popup sat below the lit bed even after the player had changed tools. On `astra/magnum-opus-enamel`, the field artist borrows the existing notice space. The caption has no journal entry or inventory count. An ochre cutaway marks Earth.
+
+Desktop notice and placement checks passed. The three Understory captures now require real label ink alongside the paid lamp and first stone. Android execution pending. Rainpin passed 852 engine, 22 bridge and 15 extended tests.
+
 ## [Rainpin · 108](../release/v0.0.108.md) · a window over the quarry
 
 On `astra/magnum-opus-rainpin`, the quarry’s last copper buys another way to fight on the way home. A Windlass pair released down and across near the apex travels at 31 instead of 25.6, with a 0.02 radian spread instead of 0.10. The reserve check, elemental payload, line of fire and impact still belong to the original projectile engine. [Release and recoil](horizon/rainpin.png) draw only for the signed direction and live recovery of a confirmed shot.
