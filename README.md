@@ -26,6 +26,8 @@
 
 [![A rider on the Crown stag at a Cloudpine trading post in the moonlight](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.93/android15-bridle.png)](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.93/android15-bridle.png)
 
+**In development · [Waymark](release/v0.0.111.md)** keeps walking and running readable when Android animations are disabled. The new **Pause → Game diagnostics** report shows the installed build, motion mode and renderer. The download above is still Wingover.
+
 Ride a Crown stag through Cloudpine. Go underground and watch a Pearl bat dip toward a thin patch of stone. The iron you carry out of the dark can become a halberd you can use to hook a hunter as you glide overhead.
 
 **Vesperwake** gives you a whole landscape to reshape. Follow a blueprint or lay every board yourself. A roof you repair can shelter a keeper who knows the way to the next mine.

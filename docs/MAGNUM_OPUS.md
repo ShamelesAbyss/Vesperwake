@@ -2,9 +2,11 @@
 
 ## [Waymark · 111](../release/v0.0.111.md) · what reaches the player
 
-The owner's signed Wingover report changed the release decision. The publicly downloaded APK and the private Reprise candidate both contain the calls that feed Android's animator preference into stride tracking. The private candidate must not be promoted. Keep Wingover as the public baseline for a direct upgrade to Waymark.
+The owner reproduced sliding on a physical Pixel 10 Pro Fold with GrapheneOS using public Wingover. Changing Android animation settings immediately restored Hero movement. This confirms the Wingover symptom on hardware. It does not test Waymark. The publicly downloaded APK and the private Reprise candidate both contain the calls that feed Android's animator preference into stride tracking. The private candidate must not be promoted. Keep Wingover as the public baseline for a direct upgrade to Waymark.
 
 On `astra/magnum-opus-weirglass`, the Hero reads displacement independently of cosmetic motion. The live report counts submitted poses alongside Vulkan presents, without equating the two. The normal pause menu exposes it without developer tools. The native affliction skyline now shares registration across adjacent skies. The compact HUD moves ordinary instruction text out of the Hero's path.
+
+The branch review compared 400 heads and 270 PR records with main and Rainruff. The held gear and weather art are already integrated. The historic compressed Hero atlas decodes to the same pixels. Earlier framing experiments and an alternate terrain cache do not replace the current Vulkan presentation path. The change belongs in the live field and stride selection. The production check opens a third expedition after the upgrade, moves by touch in both directions and reads the player-facing report on compact and unfolded emulated displays. Review the consecutive screen captures separately from the counters.
 
 Desktop verification · both animator paths, 12 and four gait positions, both directions, rise, fall and landing. Prior versions of the native paired-sky and Kotlin silhouette tests failed. Current tests passed 9,984 camera pairs, 5,400 budget cases and 336 caption layouts. These are host results. The remaining gate is ordinary signed touch play, including the direct upgrade.
 
