@@ -1,5 +1,10 @@
 # Changelog
 
+## In development · [Waymark 0.0.111](release/v0.0.111.md)
+
+- Restored readable Hero motion with Android animators disabled. Added a player-facing build, rendering and motion report.
+- Aligned regional landmarks, retained Convergence silhouettes, restyled field information and added distant spillways under Flooded Clay.
+
 ## In development · [Rainruff 0.0.110](release/v0.0.110.md)
 
 - Exposed rain brings a new six-frame shoulder, hood and scarf gesture. Cover, tools and movement interrupt it.

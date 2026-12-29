@@ -381,6 +381,57 @@ template<class Q> unsigned drawDeepBackdrop(unsigned backgroundId,Q* dst,unsigne
     const float lift=.05f*std::sin(camY*(6.2831853f/256.f));
     const int first=int(std::floor(cx));
     constexpr float cuts[]={.19f,.65f,.48f,.93f,.14f,.35f,.76f,.27f};
+    // Weirglass. A distant row of sluices behind the foreground clay.
+    // The two old waterworks repeat at the same signed camera wrap as
+    // the rock, but drift by only half a screen over a 128-tile span.
+    // 2 base + 2 water + 3 * 20 distant + 9 * 16 near = 208 max.
+    // Admit the whole distant layer or leave the small-buffer path alone.
+    const bool weirs=clay && cap>=kDeepAllowance;
+    if(weirs) {
+        constexpr float water=.85f;
+        const float run=std::max(width*.5f,15.f*unit);
+        const float eye=camX/128.f;
+        const int left=int(std::floor(eye));
+        box(0,.12f*height,width,height*water,0x00212543,0x9456b4b3);
+        box(0,water*height,width,height,0x997ec4c2,0xd51c1b38);
+        for(int i=-1;i<=1;++i) {
+            const float x=width*.5f+(i-(eye-left))*run;
+            if(x>=width||x+run<=0)continue;
+            const bool broken=(unsigned(left+i)&1u)!=0;
+            const float sill=(broken?.51f:.39f)+lift*.37f;
+            const float chute=broken?.39f:.71f;
+            auto wall=[&](float l,float t,float r,float b,unsigned c,unsigned e=0u){
+                box(x+l*run,t*height,x+r*run,b*height,c,e);
+            };
+            // Iron oxide coping. The cracked gate stands lower, with the
+            // water spilling over its inner lip instead of its far end.
+            wall(0,sill,1,sill+.047f,0xcf815879,0xf022213e);
+            wall(.014f,sill,.984f,sill+.004f,0x9ae7b599);
+            wall(.028f,sill+.045f,.143f,water,0xe820203d,0xab32495b);
+            wall(.038f,sill+.062f,.055f,water,0x91706b86,0x314e9a9e);
+            wall(.054f,water,.128f,.992f,0xb9234356,0x00293b52);
+            for(int j=0;j<4;++j) {
+                const float y=sill+.045f+j*.031f;
+                const float r=.33f-j*.051f;
+                wall(.12f,y,r,y+.032f,0xdb2c2848);
+                wall(1.f-r+.072f,y,1.f,y+.032f,0xba292746);
+            }
+            // An unbroken curtain with travelling glints and a reflected
+            // pool. No bright beacon colour or foreground water outline.
+            const float f=phase+(broken?.28f:.74f);
+            const float turn=f-std::floor(f);
+            const float drift=.5f-.5f*std::cos(turn*6.2831853f);
+            const float ray=sill+.019f+(water-sill-.086f)*turn;
+            wall(chute-.098f,sill,chute+.102f,water,0x0823b9b4,0x556cece2);
+            wall(chute-.032f,sill,chute+.043f,water,0xc374bcca,0x9775d6cf);
+            wall(chute-.019f,sill,chute-.008f,water,0xd594e2dd,0x247bafda);
+            wall(chute+.026f,ray,chute+.035f,ray+.064f,
+                 (unsigned(drift*174.f)<<24)|0x00befff8);
+            wall(chute-.065f,water-.075f,chute+.08f,water,0x0087f0de,0xb099e5dc);
+            wall(chute-.088f-.034f*drift,water,chute+.095f+.034f*drift,water+.007f,0xb4adf2e2);
+            wall(chute-.03f,water+.007f,chute+.041f,.995f,0xb487e9de,0x005aa8bc);
+        }
+    }
     for(int i=-5;i<=4 && used+8<=cap;++i){
         const unsigned k=unsigned(first+i)&7u;
         const float x=width*.5f+(i-(cx-first))*span;
@@ -405,7 +456,7 @@ template<class Q> unsigned drawDeepBackdrop(unsigned backgroundId,Q* dst,unsigne
             face(.11f,.87f-.1f*w,.91f,1,0x003c6b71,0xdd253849);
             face(.41f,.8f-.1f*w,.73f,.81f-.1f*w,0x665cacab);
             // Suspended droplets and a brief reflected ripple.
-            for(int j=0;j<4;++j){
+            for(int j=0;j<(weirs?3:4);++j){
                 float a=.55f+.074f*j, toe=y+.073f+(.05f+.012f*j)*w;
                 face(a,y+.012f,a+.024f,toe,0x876a4b42,0xbf37313a);
                 face(a,toe,a+.017f,toe+.009f,0xb5a6eddd);

@@ -235,6 +235,7 @@ internal class SkyTransit {
     // Never retain the survey. A missing, retired or airborne seam has
     // no architecture, even if this world has permanent blight.
     private var seamSince=Double.NaN
+    private var seamForm=0
     private fun seamWord(b:LumenQuadBatch,road:WaterRoad?,region:Int,
                          now:Double,reset:Boolean,animate:Boolean):Int {
         val w=road?.wild
@@ -243,10 +244,14 @@ internal class SkyTransit {
             seamSince=Double.NaN
             return 0
         }
-        if(reset || !seamSince.isFinite())seamSince=now
-        val blend=if(animate)(3+(now-seamSince)*3).toInt().coerceIn(1,15) else 15
         val gold=if(SeamGarden.echo(w))0 else 1
         val both=if(SeamGarden.contested(w))2 else 0
+        // A different ruin starts its own reveal. The contested gate
+        // keeps its silhouette when the local keeper or ward changes.
+        val form=if(both!=0)both else gold
+        if(reset || !seamSince.isFinite() || seamForm!=form)seamSince=now
+        seamForm=form
+        val blend=if(animate)(3+(now-seamSince)*3).toInt().coerceIn(1,15) else 15
         val ward=if(SeamGarden.restored(w))12 else if(SeamGarden.sheltered(w))4 else 0
         return 0x425700 or (blend shl 4) or gold or both or ward
     }

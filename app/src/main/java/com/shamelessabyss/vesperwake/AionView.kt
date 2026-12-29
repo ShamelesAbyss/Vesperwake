@@ -188,6 +188,14 @@ internal class AionView(context:Context) {
         }
     }
 
+    fun graphicsLine():String {
+        val selected=choices
+        val shown=live
+        return "${presets[selected.preset]} · ${profiles[selected.profile]}"+
+            "\nVista ${shown.vista} · stars ${shown.stars} · rain ${shown.rain}"+
+            "\nWet lamp accents "+if(shown.lamps)"on" else "off"
+    }
+
     fun viewReport(rt:EidolithNativeRuntime?):String=runCatching{
         val vk=JSONObject(rt?.getBackendInfoJson() ?: "{}").getJSONObject("lumen")
         val v=vk.getJSONObject("scenery")

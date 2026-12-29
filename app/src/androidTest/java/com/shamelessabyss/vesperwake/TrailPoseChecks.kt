@@ -1205,6 +1205,7 @@ internal object TrailPoseChecks {
         sounding()
         downstep()
         SailstepChecks.verify()
+        HeroMotionChecks.verify()
         crowncut()
         zenith()
         kestrel()

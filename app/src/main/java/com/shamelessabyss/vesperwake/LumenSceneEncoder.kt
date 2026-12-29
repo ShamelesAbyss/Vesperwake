@@ -190,7 +190,7 @@ internal class LumenQuadBatch(val maxQuads: Int = MAX_QUADS, private val reserve
         textRun(font, label, cut+1, label.length, cx-(label.lastIndex-cut)*half, cy+em*.08f, em, tone, flags)
     }
 
-    private fun textRun(atlas:LumenUiAtlas, str:String, start:Int, end:Int,
+    internal fun textRun(atlas:LumenUiAtlas, str:String, start:Int, end:Int,
                         x:Float, y:Float, heightPx:Float, argb:Int, extraFlags:Int) {
         if (start >= end || atlas.lineHeightPx <= 0f) return
         val s = heightPx / atlas.lineHeightPx

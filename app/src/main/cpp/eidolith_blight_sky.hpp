@@ -104,9 +104,11 @@ template<class S> struct Ruin {
         stone(-18,0,18,3,own.face);
         stone(-12,3,12,16,own.shade);
         stone(-6,0,6,20,own.shade);
-        if(!rot || both)spindle(-10,(rot?18.f:26.f)+age,wave);
+        // In Convergence a single step may change the side holding
+        // the gate. Keep both towers planted; the seal and light change.
+        if(!rot || both)spindle(-10,26.f+age,wave);
         else if(s.quality>=2)hive(-11,15+age,-wave);
-        if(rot || both)hive(10,(rot?28.f:19.f)+age,wave);
+        if(rot || both)hive(10,28.f+age,wave);
         else spindle(11,17+age,-wave);
         if(both) {
             // Opposed broken ribs meet over the current side's gate.
@@ -154,18 +156,19 @@ template<class S> struct Ruin {
 template<class S> void draw(S& s,unsigned tag) noexcept {
     if(!tag || !s.quality)return;
     const bool cave=s.region>=9;
-    const float d=std::min({s.u,s.w*.054f,(cave?s.h:s.base)/16.f});
+    // Use the coastal datum limits on both sides of a surface crossing.
+    // A steep bank otherwise shifts one copy of the gate vertically.
+    const float base=cave?s.h:std::clamp(s.base,s.h*.14f,s.h*.85f);
+    const float d=std::min({s.u,s.w*.054f,base/16.f});
     if(d<2)return;
-    // On the surface this is the gap between the standing skyline sites.
-    // A capped pitch keeps the projection in view on narrow cover screens.
-    const bool mill=s.region==2,wood=s.region==3 || s.region==0;
-    const double gap=mill?.11:wood?-.16:s.region==5?-.12:
-                     (s.region==7 || s.region==8)?.31:.065;
+    // Adjacent skies are painted together during a reversal. The same
+    // station must occupy the same signed plot in both commands, even
+    // when the neighboring skyline uses a different landmark cadence.
     // Two sites at most, including the outermost clipped edge. The
     // largest restored amber district fits in 96 strokes even in a cave.
     const float step=s.w*(cave?.86f:.91f);
-    const summits::Drift plots(.0039*double(s.eye)+(s.seed%85)/85.+gap+.44,s.w,step);
-    const float low=cave?s.h*.61f:s.base-d*6.7f;
+    const summits::Drift plots(.0039*double(s.eye)+(s.seed%85)/85.+.505,s.w,step);
+    const float low=cave?s.h*.61f:base-d*6.7f;
     const float opacity=s.opacity;
     // Only this atmospheric layer fades in with the confirmed local contact.
     // The caller's sky opacity still applies during a biome reversal.

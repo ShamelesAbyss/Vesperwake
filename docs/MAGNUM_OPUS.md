@@ -1,5 +1,13 @@
 # Magnum Opus · field journal
 
+## [Waymark · 111](../release/v0.0.111.md) · what reaches the player
+
+The owner's signed Wingover report changed the release decision. The publicly downloaded APK and the private Reprise candidate both contain the calls that feed Android's animator preference into stride tracking. The private candidate must not be promoted. Keep Wingover as the public baseline for a direct upgrade to Waymark.
+
+On `astra/magnum-opus-weirglass`, the Hero reads displacement independently of cosmetic motion. The live report counts submitted poses alongside Vulkan presents, without equating the two. The normal pause menu exposes it without developer tools. The native affliction skyline now shares registration across adjacent skies. The compact HUD moves ordinary instruction text out of the Hero's path.
+
+Desktop verification · both animator paths, 12 and four gait positions, both directions, rise, fall and landing. Prior versions of the native paired-sky and Kotlin silhouette tests failed. Current tests passed 9,984 camera pairs, 5,400 budget cases and 336 caption layouts. These are host results. The remaining gate is ordinary signed touch play, including the direct upgrade.
+
 ## [Rainruff · 110](../release/v0.0.110.md) · the last raindrop
 
 On `astra/magnum-opus-rainruff`, the shelter observation already used for sound now directs a six-frame gesture in ordinary play. A wet sleeve drops first. Four ticks of recoil throw two beads past the pick. Step under a roof, open the pack or start to move and the gesture yields. [Both facings](horizon/rainruff.png) show the grip and swinging light.
