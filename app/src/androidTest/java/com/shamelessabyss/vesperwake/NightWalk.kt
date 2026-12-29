@@ -837,6 +837,46 @@ internal class NightWalk(
         }
     }
 
+    // Start with the verified eastern cut and its saved western neighbour.
+    // Open the normal journal and sample the illustration inside the actual
+    // ImageView, clear of the captions and gold chrome of the sheet.
+    private fun visitPotter() {
+        command = "look in on Mallow after the cut"
+        tap("Pack")
+        until("journal navigation") { button("Journal") != null || button("More") != null }
+        if (button("Journal") == null) tap("More")
+        tap("Journal", scroll = true)
+        val plate = Rect()
+        until("Mallow at the kiln") {
+            val art = find { it.contentDescription?.toString() == "Mallow at the kiln on the west wall." }
+            art?.getBoundsInScreen(plate)
+            art != null && plate.width() >= 108 && plate.height() >= 32
+        }
+        shot("thimblewick") { pixels ->
+            check(plate.intersect(0, 0, pixels.width, pixels.height))
+            var mint = 0
+            var brick = 0
+            val middle = plate.centerX()
+            for (y in plate.top until plate.bottom) for (x in plate.left until middle) {
+                val c = pixels.getPixel(x, y)
+                val r = c ushr 16 and 255
+                val g = c ushr 8 and 255
+                val b = c and 255
+                if (r in 133..169 && g >= 237 && b in 206..242) mint++
+                if (r in 201..237 && g in 84..120 && b in 53..89) brick++
+            }
+            check(mint >= 6 && brick >= 6) { "Missing west workshop $plate mint=$mint brick=$brick" }
+            log("THIMBLEWICK_JOURNAL west=Mallow east=absent mint=$mint brick=$brick")
+        }
+        val paused = checkNotNull(drawn.get()).tick
+        tap("Close")
+        until("return from the kiln") {
+            val p = drawn.get()
+            button("Pause") != null && p != null && p.tick > paused && p.understoryDir == -1 &&
+                p.understoryStage == 0 && p.stone == 13 && p.lumen == 0
+        }
+    }
+
     fun observeUnderstory(view: (String) -> View): String {
         startTrace()
         try {
@@ -852,6 +892,7 @@ internal class NightWalk(
                 drawn.get()?.let { it.tick > savedTick && it.understoryDir == -1 && it.understoryStage == 0 &&
                     it.lumen == 0 && it.stone == 13 } == true
             }
+            visitPotter()
             log(receipt)
             return receipt
         } finally {

@@ -104,9 +104,9 @@ def check_understory(picked):
         if int(clock) < prior or leg != "nightfall":
             raise ValueError("Understory event order")
         prior = int(clock)
-        if event.startswith(("UND1_VISIBLE ", "DIP1_WEST ", "THIMBLEWICK_VISIBLE ", "image ", "UND1_DRAW_PASS ")):
+        if event.startswith(("UND1_VISIBLE ", "DIP1_WEST ", "THIMBLEWICK_VISIBLE ", "THIMBLEWICK_JOURNAL ", "image ", "UND1_DRAW_PASS ")):
             events.append((int(tick), event))
-    if len(events) != 13 or events[-1][1] != receipt:
+    if len(events) != 15 or events[-1][1] != receipt:
         raise ValueError("Incomplete Understory sequence")
     digests = set()
     last_tick = -1
@@ -128,7 +128,15 @@ def check_understory(picked):
                 not any(label.startswith(f"UND1_VISIBLE state={state} dir={side} ") for label in labels)):
             raise ValueError(f"Missing Understory {state} witness")
         digests.add(sha256(picked[key]).digest())
-    if len(digests) != 3:
+    plate = f"{stem}-nightfall-thimblewick.png"
+    marks = re.fullmatch(r"THIMBLEWICK_JOURNAL west=Mallow east=absent mint=([1-9][0-9]{0,6}) brick=([1-9][0-9]{0,6})",
+                         events[13][1])
+    if (not last_tick < events[12][0] <= events[13][0] < events[14][0]
+            or events[12][1] != f"image {Path(plate).name}" or plate not in picked
+            or not marks or min(int(marks[1]), int(marks[2])) < 6):
+        raise ValueError("Missing the post-save Thimblewick journal")
+    digests.add(sha256(picked[plate]).digest())
+    if len(digests) != 4:
         raise ValueError("Reused Understory screenshot")
 
 
@@ -267,7 +275,8 @@ def collect(archive, root, mode):
                 raise ValueError("Missing the live light and the stained rose in Chorusglass")
             check_understory(picked)
             for label, stage in (("nightUnderstory","understory-dim"), ("nightUnderstory","understory-lit"),
-                                 ("nightUnderstory","understory-cut"), ("nightLacewing","lacewing"), ("nightLacewing","lacewing-next"),
+                                 ("nightUnderstory","understory-cut"), ("nightUnderstory","thimblewick"),
+                                 ("nightLacewing","lacewing"), ("nightLacewing","lacewing-next"),
                                  ("nightSiltbell","siltbell"), ("nightHollowSun","hollow-sun"), ("nightBow","bow-return"),
                                  ("nightWhalefall","whalefall"), ("nightWhalefall","lowstep"),
                                  ("nightWhalefall","tallow"), ("nightChorusglass","chorusglass")):
