@@ -177,9 +177,11 @@ internal class NightPack(
     private val fieldActions=rail(footer)
     private val shortcuts=line()
     private val content=stack()
+    private var journalPrint:ImageView?=null
     private val body=ScrollView(owner).apply {
         addView(content)
         isFillViewport=true
+        addOnLayoutChangeListener { _,_,_,_,_,_,_,_,_ -> fitJournalPrint() }
     }
     private val tabs=mutableListOf<Button>()
     private val page=road?.roots
@@ -974,6 +976,7 @@ internal class NightPack(
             choice.setTextColor(if(active) golden else white)
         }
         for(child in listOf(listColumn,detail,cards,heroColumn)) (child.parent as? LinearLayout)?.removeView(child)
+        journalPrint=null
         content.removeAllViews()
         listColumn.removeAllViews()
         leaf?.let { drawLeaf(it); return }
@@ -1052,14 +1055,31 @@ internal class NightPack(
 
     // One small, unfiltered plate per open Pack. Changes to a camp or a
     // discovery invalidate the cached picture when the paused pages refresh.
+    private fun fitJournalPrint() {
+        val view=journalPrint ?: return
+        if(body.width<=0 || body.height<=0)return
+        val art=(view.drawable as BitmapDrawable).bitmap
+        val (w,h)=NightPackLayout.journalPrint(body.width,body.height,dp(128),art.width,art.height)
+        val params=view.layoutParams
+        if(params.width!=w || params.height!=h) {
+            params.width=w
+            params.height=h
+            view.layoutParams=params
+        }
+    }
+
+    private fun showPrint(view:ImageView) {
+        journalPrint=view
+        content.addView(view,LinearLayout.LayoutParams(-2,-2).apply { gravity=Gravity.CENTER_HORIZONTAL })
+        fitJournalPrint()
+    }
+
     private var frontispiece:Pair<HomewardInk,Bitmap>?=null
     private fun shore(ink:HomewardInk):ImageView {
         val print=frontispiece?.takeIf { it.first==ink }?.second ?:
             Bitmap.createBitmap(ink.pixels(),HomewardInk.WIDTH,HomewardInk.HEIGHT,Bitmap.Config.ARGB_8888)
                 .also { frontispiece=ink to it }
         return ImageView(owner).apply {
-            adjustViewBounds=true
-            maxHeight=dp(128)
             scaleType=ImageView.ScaleType.FIT_CENTER
             setImageDrawable(BitmapDrawable(resources,print).apply { isFilterBitmap=false })
             // The adjacent text supplies the same counts and home state.
@@ -1074,8 +1094,6 @@ internal class NightPack(
             Bitmap.createBitmap(drawing.pixels(),ThimblewickInk.W,ThimblewickInk.H,Bitmap.Config.ARGB_8888)
                 .also { villagePrint=drawing to it }
         return ImageView(owner).apply {
-            adjustViewBounds=true
-            maxHeight=dp(128)
             scaleType=ImageView.ScaleType.FIT_CENTER
             setImageDrawable(BitmapDrawable(resources,print).apply { isFilterBitmap=false })
             contentDescription=when {
@@ -1102,8 +1120,8 @@ internal class NightPack(
         }))
         val ink by lazy(LazyThreadSafetyMode.NONE) { LandmarkInk() }
         for((index,note) in entries.entries(journalPage).withIndex()) {
-            if(discoveries && index==0)content.full(shore(entries.plate))
-            if(journalPage==TrailJournal.Page.NOW && index==0)road?.understory?.let { content.full(village(it)) }
+            if(discoveries && index==0)showPrint(shore(entries.plate))
+            if(journalPage==TrailJournal.Page.NOW && index==0)road?.understory?.let { showPrint(village(it)) }
             content.full(stack().apply {
                 setPadding(dp(6),dp(4),dp(6),dp(8))
                 background=VesperSurface(owner,VesperSurface.Kind.PAGE)
