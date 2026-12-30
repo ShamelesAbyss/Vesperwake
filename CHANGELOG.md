@@ -1,5 +1,12 @@
 # Changelog
 
+## [Spindrift 0.0.128](release/v0.0.128.md)
+
+- Ivy’s local note helps you light a wild stem. The Mycelith field guide shows which bank sheltered the keeper and what its pearl and cap are doing.
+- The optional Sightline belt leaves more of the roof visible. Swipe through four slots on layouts with room at the side.
+- The planted boot follows the visible ledge between simulation updates. Movement speed and collision stay the same.
+- The signed ARM64 upgrade from Gillsong preserved Lark’s Standard world and Wren’s separate Permanent Death save on the Android 14 emulator.
+
 ## [Gillsong 0.0.127](release/v0.0.127.md)
 
 [Download the signed ARM64 update](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.127). Install it over Buttonwood v0.0.126 and choose **Update** to keep local worlds.
