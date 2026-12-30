@@ -14,7 +14,6 @@ import java.nio.ByteBuffer
 import java.util.zip.CRC32
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.math.abs
-import kotlin.math.sign
 
 /** Tiny 122 and 117. Android QA only. Uses rendered poses and Android labels
  * for observation. Every gameplay input is a touchscreen event. */
@@ -197,35 +196,45 @@ internal class NightCoast(
         photo("bait")
     }
 
+    // Both Tiny coasts share the same dry lip. The cave underneath has
+    // another walkable floor in column 384, nine rows below the fishery.
+    private fun onShore(p: DrawnPrisma) =
+        p.grounded && p.x in 384.08..384.73 && p.y in 7.25..7.31
+
     private fun walk() {
         stage = "shore"
         val x = area.left + .1932f * area.width()
         val y = area.top + .85f * area.height()
-        // Keep the last half-block of dry ground as braking distance.
-        val target = 384.32
-        repeat(4) {
-            if (frame().x in 384.08..384.73 && frame().grounded) return
-            finger(MotionEvent.ACTION_DOWN, x, y)
-            try {
-                var previous = 0f
-                until("dry lip of $sea", 22000) {
-                    val gap = target - frame().x
-                    val strength = when {
-                        abs(gap) > 2.25 -> 1f
-                        abs(gap) > .86 -> .54f
-                        else -> .36f
-                    } * gap.sign.toFloat()
-                    if (previous != strength) {
-                        finger(MotionEvent.ACTION_MOVE, x + radius * strength, y)
-                        previous = strength
-                    }
-                    abs(gap) < .10
+        // Brake before the edge. A late rendered pose can skip a narrow
+        // arrival window. Never steer back to the same x through the sea.
+        finger(MotionEvent.ACTION_DOWN, x, y)
+        try {
+            var previous = 0f
+            until("dry lip of $sea", 22000) {
+                val p = frame()
+                val strength = when {
+                    p.x < 379.5 -> 1f
+                    p.x < 382.4 -> .50f
+                    p.x < 383.55 -> .37f
+                    else -> .29f
                 }
-            } finally { finger(MotionEvent.ACTION_UP) }
-            advance(9)
-            report("released left stick")
+                if (p.x >= 384.15) return@until true
+                if (previous != strength) {
+                    finger(MotionEvent.ACTION_MOVE, x + radius * strength, y)
+                    previous = strength
+                    report("coast stroke=$strength tick=${p.tick} x=${p.x} y=${p.y}")
+                }
+                false
+            }
+        } finally { finger(MotionEvent.ACTION_UP) }
+        advance(9)
+        report("released left stick")
+        val stop = frame()
+        advance(4)
+        val p = frame()
+        check(onShore(stop) && onShore(p) && abs(p.x - stop.x) < .001) {
+            "Missed dry lip of $sea at ${p.x},${p.y} after release at ${stop.x},${stop.y}"
         }
-        check(frame().x in 384.0..<385.0 && frame().grounded)
     }
 
     private fun land(action: String, resultMoss: Int, resultLumen: Int) {
@@ -268,10 +277,11 @@ internal class NightCoast(
 
     private fun confirm(reopened: Boolean) {
         stage = if (reopened) "reopened" else "receipt"
+        check(onShore(frame())) { "Expected dry shore at $stage" }
         if (reopened) tap("Interact · Fish")
         text(sea)
         val p = frame()
-        check(p.x in 384.0..<385.0 && p.grounded)
+        check(onShore(p))
         check(p.moss == if (aurora) 1 else 0)
         check(p.lumen == if (aurora) 2 else 0)
         photo(stage)
