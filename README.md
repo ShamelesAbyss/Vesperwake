@@ -5,12 +5,12 @@
 <h1 align="center">Vesperwake</h1>
 <p align="center"><em>Follow the pennants. Build a home you can see from the ridge.</em></p>
 
-<p align="center"><strong>Gable · v0.0.124</strong> &nbsp; ✦ &nbsp; Single-player survival sandbox &nbsp; ✦ &nbsp; Offline on Android</p>
+<p align="center"><strong>Foxglove · v0.0.125</strong> &nbsp; ✦ &nbsp; Single-player survival sandbox &nbsp; ✦ &nbsp; Offline on Android</p>
 
 <p align="center">
-  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.124/Vesperwake-v0.0.124-android.apk"><strong>Download the signed ARM64 APK</strong></a>
-  &nbsp; · &nbsp; <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.124">Release notes</a>
-  &nbsp; · &nbsp; <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.124/SHA256SUMS.txt">Checksums</a>
+  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.125/Vesperwake-v0.0.125-android.apk"><strong>Download the signed ARM64 APK</strong></a>
+  &nbsp; · &nbsp; <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.125">Release notes</a>
+  &nbsp; · &nbsp; <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.125/SHA256SUMS.txt">Checksums</a>
 </p>
 
 <p align="center">
@@ -27,6 +27,8 @@
 [![A rider on the Crown stag at a Cloudpine trading post in the moonlight](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.93/android15-bridle.png)](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.93/android15-bridle.png)
 
 *Above, Wingover on an Android 15 test emulator. [See the signed Wayside build after reopening a world](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.115/v115-reopened.png).*
+
+**[Foxglove](release/v0.0.125.md)** lets you leave a scent behind. Crouch among the golden vines, wait for the wolf to take aim and leap. Deep underground, a copper bowl on your map can lead you back to a meal.
 
 **[Gable](release/v0.0.124.md)** gives the old fishing twine a second life. Leave three boards in your Loft and look for a kite weaving a nest on the roof. Underground, a third bowl waits between two green beds.
 
@@ -56,9 +58,20 @@ Ride a Crown stag through Cloudpine. Go underground and watch a Pearl bat dip to
 
 **Android 8 or newer · ARM64 · Vulkan.** Download the APK above and play offline. No account required.
 
-> **Updating from Thimblewick?** Save on solid ground and export a copy of your worlds. Install Gable directly over the official v0.0.123 APK and choose **Update**. Uninstalling can erase local worlds. River QA saves are separate. Builds before Bedrock cannot read VSPR v6 saves.
+> **Updating from Gable?** Save on solid ground and export a copy of your worlds. Install Foxglove directly over the official v0.0.124 APK and choose **Update**. Uninstalling can erase local worlds. River QA saves are separate. Builds before Bedrock cannot read VSPR v6 saves.
 
 **Pick a starting point.** In World Forge, choose **Unified → Tiny** and enter a seed below. For a first trip, leave Permanent Death off.
+
+<details>
+<summary><strong>Foxglove  /  What the wolf remembers</strong></summary>
+
+1. **Leave a false scent.** On Tiny 541 with Convergence, stand between two lamps on a gold seam. Brew Wax for one moss, lift the lamps and watch the vine. A second mint glint means the brew is warm. Crouch on the ripe vine before the grass wolf gives its amber warning. Jump just before it fires and move toward it. A straight leap can put you back in the bolt’s path.
+2. **Follow the steam.** Stand between the two shelves at a Thimblewick workshop. Choose **Thimblewick visit** on the map. The bearing leaves all three pins free and lasts while the tile stays charted in this expedition. When you return, look for two green beds. Stand between them while hurt and check the meal price in **Camp**.
+3. **Leave a line in the water.** Cast at Sedge’s post and walk home. On a quiet path the **Trail** key points back to the post and turns gold at a bite. Tap the key to open Trail. Walk back to Sedge and reel in to pay for your catch.
+
+[The wolf](release/v0.0.125.md#the-wolf-that-bit-a-shadow) · [The workshop](release/v0.0.125.md#follow-the-steam) · [The river](release/v0.0.125.md#walk-back-to-the-river)
+
+</details>
 
 <details>
 <summary><strong>Gable  /  Three ways to find shelter</strong></summary>
@@ -218,6 +231,17 @@ Back at Moonfir, light **213, 2** and tend the fir beside it. Jump again in the 
 <img src="docs/brand/divider.svg" width="100%" alt="">
 
 ## Gallery
+
+### Foxglove · below the ridge
+
+| Lamplight in the quarry | A catch at Sedge’s post |
+| --- | --- |
+| [![An underground garden lit by one Lumen](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.125/android15-understory-lit.png)](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.125/android15-understory-lit.png) | [![Returning to the fishing post for a catch](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.125/android15-post-catch.png)](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.125/android15-post-catch.png) |
+
+[Before the lamp](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.125/android15-understory-dim.png) · [After the cut](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.125/android15-understory-cut.png) · [Mallow in the Journal](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.125/android15-thimblewick.png) · [The fishing pennant](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.125/android15-post-flag.png)
+
+The pictures, [quarry film](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.125/android15-understory.mp4) and [The archer’s run](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.125/android15-windrunner.mp4) come from Android 15 emulator tests. The wolf hunt and the ten-tile walk used the native game interface in separate tests. [Lark’s return](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.125/v125-reopened.png) shows the signed upgrade on Android 14.
+
 
 ### Gable · the kite and the net-mender
 
@@ -593,11 +617,24 @@ The [Chimera Foundry](https://github.com/ShamelesAbyss/Chimera-Foundry) supplies
 
 ## Release qualification
 
+Foxglove passed [37 pull request checks](https://github.com/ShamelesAbyss/Vesperwake/pull/292/checks), including Rust, the C ABI and [19 Android emulator jobs](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52702620341). Three Vulkan checks carried forward from Thimblewick after their inputs matched. The [signed Android 14 test](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52709661008) installed Foxglove over Gable and reopened Lark’s world and Wren’s separate Permanent Death world.
+
+Mica’s movement checks included compact and unfolded emulator displays and a compact run with system animations off. Physical Fold transitions, heat and sustained frame pacing remain unmeasured.
+
+[Source at release](https://github.com/ShamelesAbyss/Vesperwake/commit/0d68309d2ff539db844854ab8ee3b8c775fbd0bb) · [Production signing](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52708437360) · [Qualification record](release/v0.0.125.md) · [Development ledger](docs/apotheosis.md) · [Magnum Opus journal](docs/MAGNUM_OPUS.md)
+
+<details>
+<summary><strong>Gable · v0.0.124 qualification</strong></summary>
+
 Gable passed [37 pull request checks](https://github.com/ShamelesAbyss/Vesperwake/pull/290/checks), including Rust, the C ABI and [19 Android emulator jobs](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52685503358). Three Vulkan checks carry forward from the unchanged renderer on main. The [signed Android 14 test](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52692748445) installed Gable over Thimblewick and reopened Lark’s world and Wren’s separate Permanent Death world.
 
 Mica’s movement checks included compact and unfolded emulator displays and a compact run with system animations off. Physical Fold transitions, heat and sustained frame pacing remain unmeasured.
 
 [Source at release](https://github.com/ShamelesAbyss/Vesperwake/commit/afeebec81fb93f88764eeae2d38414f27ec287a0) · [Production signing](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52691701102) · [Qualification record](release/v0.0.124.md) · [Development ledger](docs/apotheosis.md) · [Magnum Opus journal](docs/MAGNUM_OPUS.md)
+
+[Gable APK](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.124/Vesperwake-v0.0.124-android.apk) · [Gable checksums](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.124/SHA256SUMS.txt)
+
+</details>
 
 <details>
 <summary><strong>Thimblewick · v0.0.123 qualification</strong></summary>
@@ -729,13 +766,14 @@ Wingover passed [40 checks](https://github.com/ShamelesAbyss/Vesperwake/pull/268
 
 ## Release record
 
-[**v0.0.124 · Gable**](release/v0.0.124.md) brings a kite to the roof, a moth to the orchids and a third bowl to the quarry. [All public builds](https://github.com/ShamelesAbyss/Vesperwake/releases) · [Development journal](docs/MAGNUM_OPUS.md)
+[**v0.0.125 · Foxglove**](release/v0.0.125.md) lets a wolf follow your scent and a copper bowl guide you back to the quarry. [All public builds](https://github.com/ShamelesAbyss/Vesperwake/releases) · [Development journal](docs/MAGNUM_OPUS.md)
 
 <details>
-<summary><strong>From Lantern at the Threshold to Thimblewick</strong></summary>
+<summary><strong>From Lantern at the Threshold to Gable</strong></summary>
 
 | Version | Milestone |
 | --- | --- |
+| [**0.0.124 · Gable**](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.124) | Invite a kite to the roof, find a moth on the orchids and share a meal in the quarry. |
 | [**0.0.123 · Thimblewick**](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.123) | Visit the two quarry workshops and fish with Sedge. |
 | [**0.0.122 · Diptych**](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.122) | Grow shelves on both quarry walls and read a clue in Hunts. |
 | [**0.0.121 · Windfall**](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.121) | Take an orchard cutting and look for nesting grazers in the journal. |
