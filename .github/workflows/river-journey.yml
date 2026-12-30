@@ -7,6 +7,7 @@ on:
       - 'tests/eidolith_renderer_retirement.cpp'
       - 'tools/river_display37.sh'
       - 'tools/river_captures.py'
+      - 'tools/test_river*.py'
       - 'app/**'
       - 'engine/**'
       - 'core/**'
@@ -28,6 +29,9 @@ jobs:
         with:
           fetch-depth: 2
           persist-credentials: false
+      - name: Check the River evidence reader
+        if: matrix.api == 'supper'
+        run: python3 -B -m unittest discover -s tools -p 'test_river*.py'
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
         with:
           distribution: temurin

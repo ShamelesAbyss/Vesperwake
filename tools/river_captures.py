@@ -149,6 +149,28 @@ def check_understory(picked):
 
 def check_bankwatch(picked):
     """Bind the pennant at home to a round trip and a paid catch in the same guest."""
+    reports = set()
+    identity = None
+    for name in ("nightFishing", "nightFishReopen", "nightBankwatch"):
+        raw = picked.get(f"files/journey/{name}.json")
+        if not raw or raw in reports:
+            raise ValueError("Missing or reused Supper diagnostics")
+        reports.add(raw)
+        try:
+            report = json.loads(raw)
+            current = (report["git_short_sha"], report["app_version"], report["build_flavor"])
+            lumen = report["renderer_backend"]["lumen"]
+            count = lumen["actual_presents_accepted"]
+            dropped = lumen["dropped_critical_quads"]
+            direct = lumen["proven_direct_vulkan"] is True and lumen["active_backend"] == "DIRECT_VULKAN"
+        except (KeyError, TypeError, ValueError) as exc:
+            raise ValueError(f"Invalid {name} diagnostics") from exc
+        if not all(isinstance(v, str) and v.strip() for v in current) or (identity and identity != current):
+            raise ValueError("Mixed Supper builds")
+        identity = current
+        if name == "nightBankwatch" and (not direct or type(count) is not int or count <= 0
+                                        or type(dropped) is not int or dropped != 0):
+            raise ValueError("No complete Vulkan presentation at the fishing post")
     subset = {path: data for path, data in picked.items() if "-post-" in path and path.endswith(".png")}
     root, = {name.rsplit("-post-", 1)[0] for name in subset}
     pictures = [root + "-post-" + phase + ".png" for phase in ("idle", "flag", "catch")]

@@ -129,8 +129,8 @@ def burst(adb, folder, name, gesture):
 
 
 def transport_marker(version):
-    need(version in (93, 115, 116, 117, 118), "Unrecognized PR transport baseline")
-    return {93: "WINGOVER", 115: "WAYSIDE", 116: "BOWER", 117: "SORREL", 118: "SQUALL"}[version] + "_TRANSPORT_PASS screens=2 gestures=6"
+    need(version in (93, 115, 116, 117, 118, 119, 120, 121, 122, 123), "Unrecognized PR transport baseline")
+    return {93: "WINGOVER", 115: "WAYSIDE", 116: "BOWER", 117: "SORREL", 118: "SQUALL", 119: "HEDGEROW", 120: "HOMEWARD", 121: "WINDFALL", 122: "DIPTYCH", 123: "THIMBLEWICK"}[version] + "_TRANSPORT_PASS screens=2 gestures=6"
 
 
 def capture_preflight(args, adb, close, open_title, tap_id, settle, wait, stock, inventory, *, version=None):

@@ -9,7 +9,11 @@
 - Welcome Rusk to a stocked cabin. Climb onto the roof to turn away diving hunters. The wings show exactly when shelter holds, even with motion reduced.
 - Discover a new neighbour in the Journal. Sedge’s fishing flag can share the same house.
 
-## In development · [Thimblewick 0.0.123](release/v0.0.123.md)
+## [Thimblewick 0.0.123](release/v0.0.123.md)
+
+[Download the signed ARM64 update](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.123). Install it directly over Diptych v0.0.122. The signed Android 14 upgrade test reopened Lark’s world and Wren’s separate Permanent Death save.
+
+- Open the illustrated Journal or Pack straight from Pause. Use Find equipment in the first row of Pack when patterns are available.
 
 - House a net-mender near an inland bank. Sedge minds your line while you visit the cabin and raises an amber flag at a bite.
 - Meet a potter and a weaver on living cave shelves. Around you shows their workshops, stories and cradles.
@@ -18,38 +22,54 @@
 - Give the outgoing Vulkan renderer time to finish closing when changing worlds.
 - Ivy recognises either order of the Choir and Saint victories and a healthy tree beside her counter.
 
-## In development · [Diptych 0.0.122](release/v0.0.122.md)
+## [Diptych 0.0.122](release/v0.0.122.md)
 
+[Download the signed ARM64 update](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.122). Install it directly over Windfall v0.0.121. The signed Android 14 emulator test preserved Lark’s inventory, position and discoveries and reopened Wren’s separate Permanent Death save.
+
+- Tap the book on the expedition belt to open the illustrated Journal. Field notes keeps the earlier pages within reach. Late equipment updates leave your place intact.
 - A shaft can reveal gardens on both walls. Light or cut one side and the other keeps its outline.
 - Short galleries grow folded wall fans with a clear socket for a Lumen. Deeper caves keep the high canopies.
 - Track the Hollow Choir or Saint of Wax with an offering before the first relic. The optional clue lives in Hunts and the journal.
 
-## In development · [Windfall 0.0.121](release/v0.0.121.md)
+## [Windfall 0.0.121](release/v0.0.121.md)
 
+[Download the signed ARM64 update](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.121). Install it directly over Homeward v0.0.120. The signed Android 14 emulator test preserved Lark’s inventory, position and discoveries and reopened Wren’s separate Permanent Death save.
+
+- Journal stays highlighted on narrow screens. Tap the tab again to keep your place.
 - Grow a second tree by pruning a mature one beside a working waterwheel. The root remains alive.
 - Open Field report from the journal to inspect a planting site or a pair of grazing animals. Back returns to the entry.
 
-## In development · [Homeward 0.0.120](release/v0.0.120.md)
+## [Homeward 0.0.120](release/v0.0.120.md)
+
+[Download the signed ARM64 update](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.120). Install it directly over Hedgerow v0.0.119. The signed Android 14 emulator test preserved Lark’s inventory, position and discoveries and reopened Wren’s separate Permanent Death save.
 
 - Discoveries draws a star for every place found, a shore light for each relic and a cabin that changes with its roof.
 - Set a bearing to your own home from the journal, including when it needs repair, without spending a map pin.
 
-## In development · [Hedgerow 0.0.119](release/v0.0.119.md)
+## [Hedgerow 0.0.119](release/v0.0.119.md)
+
+[Download the signed ARM64 update](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.119). Install it directly over Squall v0.0.118. The signed Android 14 emulator test preserved Lark’s inventory, position and discoveries and reopened Wren’s separate Permanent Death save.
 
 - Grow shelter along a path by tending trees on both sides. Damaged or blocked trunks leave a gap for land predators.
 - Clear the opening mining hint while the pick is working. Open Trail for a reminder.
 
-## In development · [Squall 0.0.118](release/v0.0.118.md)
+## [Squall 0.0.118](release/v0.0.118.md)
+
+[Download the signed ARM64 update](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.118). Install it directly over Sorrel v0.0.117. The signed Android 14 emulator test preserved Lark’s inventory, position and discoveries and reopened Wren’s separate Permanent Death save.
 
 - Build a three-stone perch and invite the Tempest Scribe down in rain. Find the recipe in the field guide.
 - Keep the arena clear of stray equipment and supply requests between a boss call and the first warning.
 
-## In development · [Sorrel 0.0.117](release/v0.0.117.md)
+## [Sorrel 0.0.117](release/v0.0.117.md)
+
+[Download the signed ARM64 update](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.117). Install it directly over Bower v0.0.116. The signed Android 14 emulator test preserved Lark’s inventory, position and discoveries and reopened Wren’s separate Permanent Death save.
 
 - Walk across unlit seam flowers without the field strip flickering on each step. Inspect the illustrated lamp recipe through Garden or open Trail.
 - Plant moss in the low back socket of a worked copper pit to recover one copper with the marked iron. This works in older undecided worlds too.
 
-## In development · [Bower 0.0.116](release/v0.0.116.md)
+## [Bower 0.0.116](release/v0.0.116.md)
+
+[Download the signed ARM64 update](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.116). Install it directly over Wayside v0.0.115. The signed Android 14 emulator test preserved Lark’s inventory, position and discoveries across the upgrade and reopened Wren’s separate Permanent Death save.
 
 - Raise a tree beside a two-board shop. Ivy can treat you for one moss even when you have no copper.
 - Follow the heart fruit on Ivy’s shop card to the grove supporting her work. Chopping the tree or blocking its growth brings the ordinary prices back.
