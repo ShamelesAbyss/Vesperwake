@@ -68,6 +68,82 @@ struct Channels {
     }
 };
 inline constexpr Channels channels{};
+// The rear plane receives the stage and fall direction of a GRV1 root.
+// One tied sheaf means timber remains. Only the Grove page knows its yield.
+// Keep the end grain and the ties on the same side when the tree falls west.
+template<class Part>
+inline void cordwood(const Part& part,float side,float girth,unsigned key,
+                     unsigned leaf,unsigned grain,bool wet) noexcept {
+    const auto gold=wet ? 0xffd2ad8au : 0xffffd488u;
+    const auto core=wet ? 0xff995451u : 0xffb35a3du;
+    const auto bark=wet ? 0xff48354au : 0xff673541u;
+    const auto rim=wet ? 0xff918094u : 0xffc37956u;
+    constexpr unsigned ink=0xff281931u;
+    const float start=.16f+.24f*girth;
+    const float len=1.07f+.041f*float(key&3u);
+    auto stamp=[&](float x,float y,float w,float h,unsigned tint){
+        part(side>0?x:-x-w,y,w,h,tint);
+    };
+    stamp(start-.06f,-.095f,len+.14f,.095f,ink);
+    // Two grounded split billets and a shorter third piece across the top.
+    // The longitudinal cuts reuse the branch grain of the felled species.
+    for(int i=0;i<3;++i){
+        const float x=start+(i==0?0.f:i==1?.12f:.06f);
+        const float w=len-(i==0?0.f:i==1?.22f:.08f);
+        const float y=-.375f-float(i)*.246f;
+        const float end=x+w-.25f;
+        stamp(x,y,w,.37f,ink);
+        const float startGrain=x+.036f, span=w-.247f;
+        part(side>0?startGrain:-startGrain-span,y+.044f,span,.22f,grain,6,side<0);
+        stamp(x+.035f,y+.24f,w-.26f,.087f,bark);
+        stamp(x+.04f,y+.04f,w-.28f,.045f,rim);
+        stamp(end-.045f,y+.078f,.33f,.22f,ink);
+        stamp(end,y+.039f,.21f,.288f,rim);
+        stamp(end-.029f,y+.088f,.275f,.185f,gold);
+        stamp(end+.047f,y+.112f,.116f,.133f,core);
+        stamp(end+.072f,y+.145f,.055f,.065f,gold);
+    }
+    // A single withy picks up the crown colour, even under the rain tint.
+    const float tie=start+len*.35f;
+    stamp(tie-.034f,-.894f,.213f,.866f,ink);
+    stamp(tie,-.882f,.137f,.807f,0xff855241u);
+    stamp(tie,-.85f,.055f,.74f,gold);
+    stamp(tie-.044f,-.736f,.23f,.126f,core);
+    stamp(tie-.044f,-.74f,.216f,.055f,gold);
+    stamp(tie+.022f,-.958f,.132f,.116f,ink);
+    stamp(tie+.091f,-1.026f,.211f,.119f,leaf);
+    stamp(tie+.18f,-1.08f,.139f,.078f,gold);
+    stamp(tie-.112f,-.985f,.166f,.089f,leaf);
+}
+
+// A low rail above a built moss step. The tread meets the real surface at
+// y=0. Leave sky between the posts so it never reads as another solid tile.
+template<class Part>
+inline void handrail(const Part& part,unsigned key,bool wet) noexcept {
+    constexpr unsigned ink=0xff281932u;
+    const auto bark=wet?0xff514059u:0xff78404au;
+    const auto trim=wet?0xff9c8492u:0xffdc8756u;
+    const auto cap=wet?0xffade8dbu:0xffffdc8au;
+    const float side=key&1u?1.f:-1.f;
+    for(int i=0;i<3;i++){
+        const float x=side*(i-1)*.31f;
+        const float h=.33f+i*.206f;
+        // Exposed pegs and stepped tenons echo the climb. The open
+        // space below each board keeps the solid moss edge legible.
+        part(x-.072f,-h,.144f,h,ink);
+        part(x-.039f,-h,.078f,h-.044f,bark);
+        part(x-.036f,-h,.034f,h-.074f,trim);
+        part(x-.187f,-h-.048f,.374f,.176f,ink);
+        part(x-.154f,-h-.014f,.308f,.101f,bark);
+        part(x-.154f,-h-.014f,.308f,.039f,trim);
+        part(x+side*.055f-.028f,-h+.022f,.056f,.056f,cap);
+    }
+    part(-.5f,-.115f,1,.115f,ink);
+    part(-.5f,-.094f,1,.058f,trim);
+    const float tuft=key&1u?.106f:-.18f;
+    part(tuft,-.165f,.132f,.082f,0xff66b590u);
+    part(tuft+.04f,-.217f,.066f,.075f,0xffb4e490u);
+}
 } // namespace timber
 // RRT1 local scene expansion. Selector 9 never reaches a shader. Coordinates
 // refer to BOUGH and BOLE in the padded Lanternfen page. No simulation here.
@@ -181,10 +257,7 @@ template<class Q> unsigned drawTree(const Q& q,Q* dst,unsigned room,float width,
         0xff7aeac2,0xff518dc8,0xff51b796,0xffe57889,0xffee974f,0xffbce6fa,0xffc5d971,
         0xff4ba2ae,0xffc17950,0xffe997ca,0xff7ee7fa,0xff9184c4,0xffd1a560,0xff967a76,0xffff6b3c};
     if(stage==7){
-        for(int i=0;i<3;i++){
-            part(-.5f,-1+i*.33f,1,.31f,bark);
-            part(-.5f,-1+i*.33f,1,.06f,rim);
-        }
+        timber::handrail(part,unsigned(variant),q.bg==1.f);
         return n;
     }
     const Habit& tree=habits[sp-1];
@@ -215,15 +288,17 @@ template<class Q> unsigned drawTree(const Q& q,Q* dst,unsigned room,float width,
     if(stage==5||stage==6||stage==4){
         part(-girth*.6f,-.78f*girth,1.23f*girth,.16f,rim);
         part(-girth*.28f,-.76f*girth,.67f*girth,.07f,bark);
-        if(stage==5){
-            for(int i=0;i<3;i++){
-                float x=left*(1.35f+i*.43f);
-                part(x-.84f,-.4f-i*.22f,1.65f,.37f,bark);
-                part(x-.84f,-.4f-i*.22f,1.65f,.07f,rim);
-                part(x+.56f,-.37f-i*.22f,.23f,.28f,0xffffd390);
-            }
+        if(stage!=4){
+            // Stepped rings and a radial split on the same cut before and
+            // after pickup. A stump never promises a second payout.
+            const float split=(key&4u?.2f:-.31f)*girth;
+            part(-.59f*girth,-.829f*girth,1.18f*girth,.11f*girth,0xffce784b);
+            part(-.397f*girth,-.853f*girth,.79f*girth,.135f*girth,0xffffce84);
+            part(-.231f*girth,-.83f*girth,.458f*girth,.092f*girth,0xff9f5544);
+            part(split,-.765f*girth,.069f*girth,.20f*girth,shade);
+            if(stage==5)timber::cordwood(part,left,girth,key,color.sun,grain,q.bg==1.f);
+            return n;
         }
-        if(stage!=4)return n;
     }
     if(host) {
         sporelight::paint(part,host,stage,sp,key,tree.cut,tree.spread,grain,color.sun,

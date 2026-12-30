@@ -180,7 +180,72 @@ static void eden() {
     std::printf("EDEN_CANOPY_PASS %u rooted compositions, pan, rain and wind wrap\n",poses);
 }
 
+// Only Rust decides when the last log is taken. Check the matching
+// stump before and after collection, with both falls and both skies.
+static void coppice(){
+    using namespace eidolith::lumen;
+    using Batch=std::array<Instance,kTreeBudget+1>;
+    unsigned peak=0, samples=0;
+    for(int i=1;i<=20;i++)for(int key:{0,1,42,1776,32768,65535}){
+        Instance q{200,300,48,0,6,float(i),0,1,float(key),0,0,0,0,0,0,1,9};
+        auto paint=[&](Batch& dst){
+            dst.back().flags=937;
+            auto n=drawTree(q,dst.data(),kTreeBudget,640,480,true);
+            assert(n && n<=kTreeBudget && dst.back().flags==937);
+            peak=std::max(n,peak);
+            ++samples;
+            return n;
+        };
+        Batch cut{},east{},west{},pan{},steps{};
+        auto stump=paint(cut);
+        q.u0=5;
+        auto pile=paint(east);
+        q.v1=-1;
+        assert(paint(west)==pile && pile>stump);
+        q.x0+=63;
+        q.y0-=25;
+        q.bg=1;
+        q.y1=239;
+        assert(paint(pan)==pile);
+        unsigned knots=0;
+        bool wetter=false;
+        auto close=[](float a,float b){return std::abs(a-b)<.001f;};
+        for(unsigned j=0;j<pile;j++){
+            auto &r=east[j],&l=west[j],&p=pan[j];
+            assert(close(p.x0-l.x0,63) && close(p.x1-l.x1,63));
+            assert(close(p.y0-l.y0,-25) && close(p.y1-l.y1,-25));
+            assert(close(r.y0,l.y0) && close(r.y1,l.y1));
+            if(j<stump){
+                auto &s=cut[j];
+                assert(r.x0==s.x0 && r.x1==s.x1 && r.y0==s.y0 && r.y1==s.y1);
+                assert(r.tr==s.tr && r.tg==s.tg && r.tb==s.tb && r.flags==s.flags);
+                continue;
+            }
+            assert(close(l.x0+r.x1,400) && close(l.x1+r.x0,400));
+            assert(r.x0>=200 && r.x1<=200+2*48 && r.y1<=300);
+            if(r.flags){
+                assert(r.flags==4 && l.u1==r.u0 && l.u0==r.u1);
+                ++knots;
+            }
+            wetter|=l.tr!=p.tr || l.tg!=p.tg || l.tb!=p.tb;
+        }
+        assert(knots==3 && wetter);
+        q.u0=7;
+        auto n=paint(steps);
+        bool tread=false;
+        for(unsigned j=0;j<n;j++){
+            auto& a=steps[j];
+            assert(a.x0>=q.x0-24 && a.x1<=q.x0+24 && a.y0>=q.y0-48 && a.y1<=q.y0+.001f);
+            tread|=close(a.y1,q.y0) && close(a.x1-a.x0,48);
+        }
+        assert(tread);
+    }
+    std::printf("COPPICE_PASS %u poses, peak %u/%u, pickup, mirror, pan, rain, step contact\n",
+                samples,peak,kTreeBudget);
+}
+
 int main(int argc,char** argv){
+    coppice();
     eden();
     crowns(argc>1 ? argv[1] : nullptr);
     using eidolith::lumen::drawTree;
