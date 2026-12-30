@@ -4677,6 +4677,7 @@ class GenesisSmoke : Instrumentation() {
                 OwlJourney.verify(this)
                 val orchardReport=IrrigationJourney.verify(this)
                 SeedkinJourney.verify(this)
+                val grazerReport=GrazerCrossingChecks.verify(this)
                 PathlightJourney.verify(this)
                 RainwardFlightJourney.verify(this)
                 val siteReport=WatersignJourney.verify(this)
@@ -4684,7 +4685,7 @@ class GenesisSmoke : Instrumentation() {
                 verifyDrystoneJourney()
                 nightThumbs()
                 val touchReport=freeholdTouch(checkNotNull(arrived))
-                result.putString("stream","\n$houseReport\n$siteReport\n$orchardReport\n$touchReport\nRAINWARD_FLIGHT_JNI_PASS seeds=50,-58\nROOT_BANK_JNI_PASS seed=541\nKINROOT_JNI_PASS seed=50 guide=170,7 cycle=2280,1520 cold=1\nAION_GROVE_JNI_PASS seed=541 boards=11\nCONVERGENCE_JNI_PASS seed=541 masks=64,192 paid=3\nNIGHT_THUMBS_PASS\n")
+                result.putString("stream","\n$houseReport\n$siteReport\n$orchardReport\n$touchReport\n$grazerReport\nRAINWARD_FLIGHT_JNI_PASS seeds=50,-58\nROOT_BANK_JNI_PASS seed=541\nKINROOT_JNI_PASS seed=50 guide=170,7 cycle=2280,1520 cold=1\nAION_GROVE_JNI_PASS seed=541 boards=11\nCONVERGENCE_JNI_PASS seed=541 masks=64,192 paid=3\nNIGHT_THUMBS_PASS\n")
                 finish(Activity.RESULT_OK,result); return
             }
             if(scenario=="riverLodge") {
