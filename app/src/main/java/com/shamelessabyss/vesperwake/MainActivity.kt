@@ -7197,7 +7197,10 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                         val ceiling=my-2.25f*u-13f*scale-gap
                         val sy=if(base<=ceiling)desired.coerceIn(base,ceiling)
                             else maxOf(base,my+u*2.5f).coerceAtMost(height*.79f)
-                        val glyphs=FieldCaption.status(vkFgBatch,gAtlas,status,width,scale,above?.first ?: mx,sy,
+                        val aside=if(spec?.sightline!=null && !priority && !aiming && quiet &&
+                            road?.roots?.page==1 && road.roots.open && status==road.roots.fieldCaption)
+                            FieldCaption.groveAside(vkFgBatch,gAtlas,status,scale,spec,noticeSpace) else null
+                        val glyphs=aside ?: FieldCaption.status(vkFgBatch,gAtlas,status,width,scale,above?.first ?: mx,sy,
                             my-2.25f*u-sy-gap,priority,noticeSpace)
                         if(BuildConfig.DEBUG && BuildConfig.RIVER_REPORT)observedGlyphs=glyphs
                         if(p.catchUntil>p.clockTicks && status==p.coastReceipt)

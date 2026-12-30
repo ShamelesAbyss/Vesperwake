@@ -2,6 +2,8 @@
 package com.shamelessabyss.vesperwake
 
 import com.shamelessabyss.vesperwake.core.NightBox
+import com.shamelessabyss.vesperwake.core.NightLayout
+import com.shamelessabyss.vesperwake.core.nightLayout
 
 /** Host JVM. Exercise the real Vulkan encoder, including the debug receipt count. */
 internal object FieldCaptionChecks {
@@ -37,6 +39,35 @@ internal object FieldCaptionChecks {
                     }
                     cases++
                 }
+        val tip="Stand clear while it grows, then prune for bait"
+        for(mirror in listOf(false,true)) {
+            val plain=nightLayout(988,869,1.35f,false,mirror,100)
+            val deck=plain.dockBelt(mirror,65)
+            val belt=deck.boxes[1]
+            check(deck.sightline!=null && belt.w==260)
+            batch.clear()
+            space.begin(988,869)
+            fun paint(layout:NightLayout)=FieldCaption.groveAside(batch,font,tip,1.35f,layout,space)
+            check(paint(plain)==null)
+            val obstruction=NightBox(if(mirror)840 else 20,belt.y,65,65)
+            check(paint(deck.copy(boxes=deck.boxes+obstruction))==null)
+            check(FieldCaption.groveAside(batch,font,"M".repeat(62),1.35f,deck,space)==null)
+            check(batch.count==0)
+            val chars=tip.filter { it!=' ' }
+            check(paint(deck)==chars.length && batch.count==chars.length+5)
+            space.publish()
+            check(!space.blocks(NightBox(390,90,208,146)))
+            check(!space.blocks(belt))
+            for(i in 0 until batch.count){
+                val q=i*16
+                val f=batch.floats
+                check(if(mirror)f[q]>=650 else f[q+2]<=338)
+                check(f[q+1]>=belt.y && f[q+3]<=belt.y+belt.h)
+                if(i<5)continue
+                val glyph=font.glyph(chars[i-5])
+                check(f[q+4]==glyph.u0 && f[q+5]==glyph.v0)
+            }
+        }
         val message=lines[1]
         val ink=message.count { it!=' ' }
         val full=LumenQuadBatch(ink+1,ink+1)
