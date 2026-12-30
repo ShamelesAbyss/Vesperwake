@@ -68,9 +68,47 @@ internal object BlightChecks {
         }
     }
 
+    private fun pipChoice() {
+        check(BlightFlora.pip(null)==-1 && BlightFlora.pip(IntArray(3))==-1)
+        // Exhaust every short row of unripe, ripe and full-strength vines,
+        // including the case where only the east end can host Pip.
+        var rows=1
+        for(n in 1..8) {
+            rows*=3
+            for(age in 0..1)for(code in 0 until rows) {
+                val page=IntArray(28)
+                page[0]=0x43524231;page[1]=2;page[2]=age;page[3]=n
+                var bits=code
+                var first=-1
+                for(i in 0 until n) {
+                    val k=4+i*3
+                    page[k]=i-5
+                    page[k+1]=-15
+                    page[k+2]=when(bits%3){0->7;1->8;else->15}
+                    bits/=3
+                    if(i==0 || first>=0 || minOf(page[k-1],page[k+2])<8)continue
+                    if(page[k-1]==15)first=i-1 else if(page[k+2]==15)first=i
+                }
+                val before=page.copyOf()
+                check(BlightFlora.pip(page)==first && page.contentEquals(before))
+            }
+        }
+        val bed=IntArray(28).apply {
+            intArrayOf(0x43524231,2,1,4,-8,42,15,-6,42,8,-5,42,15,-4,42,15).copyInto(this)
+        }
+        check(BlightFlora.pip(bed)==2)
+        check(BlightFlora.pip(bed.copyOf().apply { this[3]=2;fill(0,10) })==-1)
+        // An eligible pair cannot salvage a stale tail or a malformed late entry.
+        for((i,v) in listOf(0 to 0,1 to 1,1 to 3,2 to 2,3 to 0,3 to 3,3 to 9,4 to Int.MIN_VALUE,
+            5 to Int.MAX_VALUE,13 to -5,13 to -11,14 to 41,15 to 16,15 to 0,16 to 1,27 to 1)) {
+            check(BlightFlora.pip(bed.copyOf().apply { this[i]=v })==-1)
+        }
+    }
+
     fun verify() {
         artwork()
         shuttleChoice()
+        pipChoice()
         val world=(0L..256L).asSequence().map { Sandbox.begin(it) }.first { g ->
             val a=floor(g.x).toInt()
             (-5..5).all { g.groundElevation(a+it)==g.groundElevation(a) }
@@ -232,12 +270,73 @@ internal object BlightChecks {
             page[4+i*3]=x+dx;page[5+i*3]=y;page[6+i*3]=8+i
             set(at+dx,35)
         }
-        val vines=page.copyOf().apply { this[1]=2 }
+        val vines=page.copyOf().apply { this[1]=2; this[27]=14 }
         repeat(8) { set(at+it-3,25) }
         val stars=paint(vines,l=full,wild=wax,b=LumenQuadBatch(256,192))
         check(stars.count==56 && stars.dropped==0)
         stars.clear()
         check(paint(vines,l=full,b=stars).count==40)
+        // The original 8..15 row now hosts Pip in the last cell. Reserve
+        // every gold and Wax star even under the minimum scene allowance.
+        vines[27]=15
+        for(garden in listOf(null,wax)) {
+            stars.clear()
+            check(paint(vines,l=full,wild=garden,b=stars).count==64)
+            check((0 until 64).count { stars.flags[it]==LumenQuadBatch.TEX_SURVEYOR }==8)
+            for(i in 40 until 64)check(stars.floats[i*16]>=384f && stars.floats[i*16+2]<=416f)
+        }
+        for(i in 0..7)vines[6+i*3]=15
+        check(BlightFlora.pip(vines)==0)
+        check(paint(vines,l=full,ox=-161f,wild=wax).count==49)
+        set(at-2-cols,2)
+        check(paint(vines,l=full,wild=wax).count==42)
+        set(at-2-cols,0)
+        for(n in 2..8)for(ripe in 2..n) {
+            val bed=vines.copyOf().apply {
+                this[3]=n;fill(0,4+3*n)
+                for(i in ripe until n)this[6+i*3]=7
+            }
+            stars.clear()
+            val art=paint(bed,l=full,wild=wax,b=stars)
+            check(art.count==minOf(64,n*3+ripe*4+24))
+            check((0 until art.count).count { art.flags[it]==LumenQuadBatch.TEX_SURVEYOR }==n)
+            // Count the opaque white and mint shafts separately from the art.
+            for(red in listOf(255,203))check((0 until art.count).count {
+                art.flags[it]==LumenQuadBatch.TEX_SOLID && art.floats[it*16+8]==red/255f &&
+                    art.floats[it*16+9]==1f
+            }==ripe)
+        }
+        val neighbours=IntArray(28).apply {
+            intArrayOf(0x43524231,2,1,2,x,y,15,x+1,y,8).copyInto(this)
+        }
+        set(at,35) // evolved Gilded Rot can take stone
+        for(u in listOf(12f,16f,20f,24f,32f,44f,64f)) {
+            val shapes=mutableSetOf<Int>()
+            val still=paint(neighbours,u=u,wild=wax).floats
+            for(time in 0L..120L step 5) {
+                frames.clear()
+                val sample=paint(neighbours,tick=time,u=u,wild=wax,b=frames)
+                val f=sample.floats
+                check(sample.count==38)
+                for(i in 7 until 31) {
+                    val k=16*i
+                    check(sample.flags[i]==LumenQuadBatch.TEX_SOLID && f[k]<f[k+2] && f[k+1]<f[k+3])
+                    check(f[k]>=8*u && f[k+2]<=9*u && f[k+1]>=6*u && f[k+3]<=7*u)
+                    for(j in 2..6) {
+                        val g=16*j
+                        check(f[k+2]<=f[g] || f[k]>=f[g+2] || f[k+3]<=f[g+1] || f[k+1]>=f[g+3])
+                    }
+                }
+                for(i in listOf(23,24,29,30)) {
+                    val k=16*i
+                    check(f[k+2]-f[k]>=.999f && f[k+3]-f[k+1]>=.999f)
+                }
+                shapes.add(f.copyOfRange(7*16,20*16).contentHashCode())
+                for(k in 20*16 until 31*16)check(f[k]==still[k])
+            }
+            check(shapes.size==3)
+        }
+        set(at,25)
         repeat(8) { set(at+it-3,35) }
         val packed=paint(l=full,b=LumenQuadBatch(256,192))
         check(packed.count==64 && (0 until packed.count).count { packed.flags[it]==LumenQuadBatch.TEX_SURVEYOR }==8)
@@ -270,6 +369,7 @@ internal object BlightChecks {
         val used=mixed.count*16
         check(pass.floats.copyOf(used).contentEquals(mixed.floats.copyOf(used)))
         println("SHUTTLE_PASS 1020 western perch cases, 7 zooms, 3 poses, occlusion, camera and 64/64 quads")
+        println("BUTTON_MOUSE_PASS 19680 perch cases, 7 zooms, 3 poses, covered perch and 64/64 with Wax")
         println("BLIGHT_ART_PASS eight padded frames, 60 stages, occupied caps, cover, shadow, camera, 8 ripe flowers in 40 quads, with Wax in 56")
     }
 }

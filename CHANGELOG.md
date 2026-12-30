@@ -1,5 +1,12 @@
 # Changelog
 
+## In development · [Buttonwood 0.0.126](release/v0.0.126.md)
+
+- Leave Pip’s nest standing and cut a ripe neighbouring vine for an extra moss. Ivy’s sketch points out which stem to spare.
+- Follow the same live vines in Trail and Dig. Mining receipts reflect the moss that reached the pack.
+- Rain weighs on individual branches. Seven grassy habitats grow different seedheads and flowers that bend underfoot. Inspect ground-cover loading and batch counts in Game diagnostics.
+- Sedge steps inland on a clear bank to give the Hero room to fish.
+
 ## [Foxglove 0.0.125](release/v0.0.125.md)
 
 [Download the signed ARM64 update](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.125). Install it directly over Gable v0.0.124. The signed Android 14 upgrade test reopened Lark’s world and Wren’s separate Permanent Death save.

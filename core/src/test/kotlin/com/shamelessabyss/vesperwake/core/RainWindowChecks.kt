@@ -17,6 +17,17 @@ fun checkRainWindow() {
     check(rain.nearestFront(seam)==RainWindow.Front(RainWindow.Direction.WEST,1,world.weatherAt(seam-1)))
     check(rain.nearestFront(seam-2)==RainWindow.Front(RainWindow.Direction.EAST,2,world.weatherAt(seam)))
     check(rain.nearestFront(seam+3)==null && rain.nearestFront(Int.MIN_VALUE)==null)
+    for(offset in -16..19) {
+        val x=left+offset
+        check(rain.wetRoot(x)==(world.weatherAt(x)==Weather.RAIN))
+        check(rain.wetRoot(x)==RainWindow.sample(world,x,1).wetRoot(x))
+    }
+    check(!rain.wetRoot(left-17) && !rain.wetRoot(left+20))
+    check(!RainWindow.sample(world,Int.MIN_VALUE,1).wetRoot(Int.MAX_VALUE))
+    check(!RainWindow.sample(world,Int.MAX_VALUE,1).wetRoot(Int.MIN_VALUE))
+    val drySide=if(rain.raining(0))seam else left
+    val clear=RainWindow.sample(world,drySide,2)
+    check(!clear.any && !clear.mixed && clear.wetRoot(if(drySide==left)seam else seam-1))
     val allAir=RasterIndex.build(IntArray(16),4,4,world,left,-50)
     check(!rain.streakVisible(allAir,1,0,2,1)) // would cross the real weather seam
     val wet=if(rain.raining(1)) 0 else 2
@@ -33,6 +44,8 @@ fun checkRainWindow() {
     check(rain.matches(world,left,4))
     world.tick()
     check(!rain.matches(world,left,4))
+    // An earlier frame still has the old weather after a tick or fold.
+    check(rain.wetRoot(seam-1)!=rain.wetRoot(seam))
     val next=RainWindow.sample(world,left,4)
     check(next.matches(world,left,4))
     for(x in 0..3) check(next.raining(x)==(world.weatherAt(left+x)==Weather.RAIN))

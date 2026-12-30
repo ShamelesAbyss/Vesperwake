@@ -185,9 +185,11 @@ class MainActivity : Activity(), MenuSaveOwner {
     private lateinit var vulkanRecoveryNotice:LinearLayout
     private lateinit var vulkanRecoveryText:TextView
     private var fenUploaded=false
+    private var groundCoverUploaded=false
     private var lumenUiAtlas: LumenUiAtlas? = null
     private var hero:HeroIdentity?=null
     private fun uploadPrismaSurveyorAtlasToVulkan() {
+        groundCoverUploaded=false
         runCatching {
             val opts = android.graphics.BitmapFactory.Options().apply {
                 inScaled = false
@@ -201,7 +203,9 @@ class MainActivity : Activity(), MenuSaveOwner {
             if (bmp.width == PrismaAtlas.SURVEYOR_WIDTH && bmp.height == PrismaAtlas.SURVEYOR_HEIGHT) {
                 val page=IntArray(TrailSheet.WIDTH*TrailSheet.HEIGHT)
                 bmp.getPixels(page,0,TrailSheet.WIDTH,0,0,bmp.width,bmp.height)
-                eidolithRuntime.uploadSurveyorAtlas(TrailSheet.WIDTH,TrailSheet.HEIGHT,TrailSheet.rgba(page))
+                val sheet=TrailSheet.rgba(page)
+                val fitted=GroundCover.install(sheet)
+                groundCoverUploaded=eidolithRuntime.uploadSurveyorAtlas(TrailSheet.WIDTH,TrailSheet.HEIGHT,sheet) && fitted
             }
             bmp.recycle()
         }
@@ -1539,6 +1543,7 @@ class MainActivity : Activity(), MenuSaveOwner {
                     hero=null
                     deck?.refreshHero(null)
                     uploadPrismaSurveyorAtlasToVulkan()
+                    field.bindSceneAtlas(fenUploaded,groundCoverUploaded)
                 }
             },
             onWorldLoadFailed = { failed ->
@@ -1597,7 +1602,7 @@ class MainActivity : Activity(), MenuSaveOwner {
         }
         field.bindUiAtlas(lumenUiAtlas)
         measureStage("field")
-        field.bindSceneAtlas(fenUploaded)
+        field.bindSceneAtlas(fenUploaded,groundCoverUploaded)
         vulkanSurface=EidolithVulkanSurfaceView(this,eidolithRuntime) { attached ->
             field.setVulkanSurfaceAttached(attached)
             if (attached) {
@@ -2497,7 +2502,9 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private val vkFgBatch=LumenQuadBatch(LumenQuadBatch.FIELD_FRONT,reserveForHud=LumenQuadBatch.HUD_RESERVE)
     val lumenOverlay=LumenOverlayMenu()
     private var uiAtlas:LumenUiAtlas?=null
-    fun bindSceneAtlas(ready:Boolean) {
+    private var groundCoverReady=false
+    fun bindSceneAtlas(ready:Boolean,cover:Boolean=false) {
+        groundCoverReady=cover
         vkBgBatch.artReady=ready
         vkFgBatch.artReady=ready
     }
@@ -4737,7 +4744,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 val canopy=action.roots?.takeIf {
                     verb==131 && it.page==1 && (it.windfall || Sporelight.lit(it.spore))
                 }
-                val oldMoss=if(canopy!=null)g.count(Tile.MOSS) else 0
+                val oldMoss=if(canopy!=null || verb==80 || verb==144)g.count(Tile.MOSS) else 0
                 val oldLumen=if(canopy!=null)g.count(Tile.LUMEN) else 0
                 if(verb==168 && (action.session!=nativeWorldSessionId ||
                     tap.generation!=controlsGeneration || oath?.retired!=true && (!save() || oath?.retired!=true))) {
@@ -4788,8 +4795,9 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     }
                     // Only acknowledge an accepted, paid command. The worker owns
                     // expiry so pausing cannot consume the time to read it.
-                    receiptPage=when(verb) { 125,131 -> 1; 155,156 -> 2; 265,266 -> 6; else -> 3 }
+                    receiptPage=when(verb) { 80 -> 0; 125,131 -> 1; 144,155,156 -> 2; 265,266 -> 6; else -> 3 }
                     coastReceipt=when(verb) {
+                        80,144 -> MiningReceipt.cut(g.count(Tile.MOSS)-oldMoss)
                         131 -> if(canopy?.windfall==true)seedReceipt else lastHarvest?.let {
                             if(it.relay)"Lacewing   /   +2 moss   +1 Lumen" else "Sporelight   /   +2 moss   +1 Lumen"
                         }
@@ -5340,6 +5348,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 val was=g.tile(aim.x,aim.y)
                 val pan=was==Tile.EARTH && latest?.road?.chandelier?.sealAt(aim.x,aim.y)==true
                 val supported=g.isGrounded
+                val mossBefore=g.count(Tile.MOSS)
                 val outcome=mineralFeedback.work(g,was,aim.x,aim.y,mineInputGeneration,mineModeRevision,pan)
                 if(outcome==MineResult.MINED || outcome==MineResult.WORKING)
                     lastWork=WorkStroke.pick(lastWork,nativeWorldSessionId,mineInputGeneration,mineModeRevision,
@@ -5358,7 +5367,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     MiningRefusalFocus.update(mineFocus,outcome,mineNotice,mineInputGeneration,mineModeRevision,
                         gesture.aimX,gesture.aimY,aimStrength(gesture)) else null
                 if(outcome==MineResult.MINED) {
-                    mineReceipt=MiningReceipt.read(was,outcome,g.clockTicks,mineInputGeneration,mineModeRevision)
+                    mineReceipt=MiningReceipt.read(was,outcome,g.clockTicks,mineInputGeneration,mineModeRevision,
+                        g.count(Tile.MOSS)-mossBefore)
                     miningChips=MiningChipBurst.read(aim.x,aim.y,was,outcome,g.clockTicks,
                         mineInputGeneration,mineModeRevision)
                     changed=true
@@ -6244,9 +6254,12 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     aion.architecture(vkBgBatch.attempted-issued,vkBgBatch.count-emitted,vkBgBatch.dropped-dropped)
                 } else aion.architecture(-1,0,0)
                 p.road?.horizon(vkBgBatch,mx,my,cx,cy,u,if(canAnimateField && !weatherMotionReduced)p.clockTicks else 0L,skyDrawn=true)
-                p.road?.verge(vkBgBatch,skyTransit,mx,my,cx,cy,u,p.left,p.top,cols,rows,terrainCells,p.seed,if(canAnimateField && !weatherMotionReduced)p.clockTicks else 0L,detail?.mist ?: 2)
+                p.road?.verge(vkBgBatch,skyTransit,mx,my,cx,cy,u,p.left,p.top,cols,rows,terrainCells,p.seed,
+                    if(canAnimateField && !weatherMotionReduced)p.clockTicks else 0L,detail?.mist ?: 2,
+                    if(groundCoverReady)daylight.toFloat() else -1f,p.rainWindow,playerX,playerY)
                 treeStart=vkBgBatch.count
-                wingLight=p.road?.scenery?.canopy(vkBgBatch,mx,my,cx,cy,u,if(canAnimateField && !weatherMotionReduced)p.clockTicks else 0L)==true
+                wingLight=p.road?.scenery?.canopy(vkBgBatch,mx,my,cx,cy,u,
+                    if(canAnimateField && !weatherMotionReduced)p.clockTicks else 0L,p.rainWindow)==true
                 treeEnd=vkBgBatch.count
                 if(atSurface) {
                     val issued=vkBgBatch.attempted
@@ -6334,7 +6347,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                         val datum=strataRef.elevation(col)
                         val tx=originX+col*u; val ty=originY+row*u
                         if(tx<-u || tx>width+u || ty<-u || ty>height+u) continue
-                        if(p.road?.occupies(wx,wy)==true) continue
+                        if(p.road?.occupies(wx,wy)==true || vkFgBatch.waylights.covers(wx,wy)) continue
                         val reed=FenSurface.reed(wx,wy,datum,true,true)
                         if(reed>=0) {
                             val phase=if(canAnimateField) ((p.clockTicks/12+wx) and 1L).toInt() else 0
@@ -6535,7 +6548,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 if(sceneMatchesRaster) {
                     val house=p.road?.house
                     val animate=canAnimateField && !weatherMotionReduced
-                    Bankwatch.draw(vkFgBatch,house,mx,my,cx,cy,u,animate,playerX,playerY,p.clockTicks)
+                    Bankwatch.draw(vkFgBatch,house,mx,my,cx,cy,u,animate,playerX,playerY,p.clockTicks,
+                        terrainCells,p.geology,p.left,p.top,cols,p.road?.scenery?.geology,p.x,p.y)
                     val beforeKite=if(BuildConfig.DEBUG) vkFgBatch.count else 0
                     Rusk.draw(vkFgBatch,house,mx,my,cx,cy,u,animate,playerX,playerY,p.clockTicks)
                     if(BuildConfig.DEBUG)roostQuads=vkFgBatch.count-beforeKite
@@ -6977,9 +6991,11 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     val manualTrail=android.os.SystemClock.uptimeMillis()<trailOpenUntil
                     val fallback=if(drawMode==Tile.AIR && p.road?.pickLesson(p.clockTicks,manualTrail,
                         mobile,hardware,cursor.direct || cursor.dragging,controls,p.progress>0,p.upgraded)==false) "" else action
+                    val mined=if(drawMode==Tile.AIR && !wispArmed && shownCamp==null &&
+                        lastStepHint==null && building==null && committed==null)miningReceiptCaption(p) else null
                     val statusLine=p.saveNotice ?: lastStepHint ?: shownCamp?.let { campPreviewText(it.placement.status) }
                         ?: (if(wispArmed) action
-                        else (if(drawMode==Tile.AIR) p.mineNotice ?: miningReceiptCaption(p) ?: face else null)
+                        else (if(drawMode==Tile.AIR) p.mineNotice ?: mined ?: face else null)
                             ?: committed?.label?.visual ?: holdHint ?: fallback)
                     val crit=LumenQuadBatch.FLAG_CRITICAL
                     val spec=nightLayout
@@ -7087,7 +7103,11 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     val pounce=road?.takeIf { it.roots?.dead==false && !it.fighting &&
                         !p.exhausted && p.bell?.site==null && motionContextCurrent &&
                         atPlayerCamera() && !lumenOverlay.isOpen }?.wildlifeWarning
-                    val status=(p.saveNotice ?: pounce ?: fire?.receipt ?: stance ?: note?.visual ?: watchHint ?: bearing ?: wetHint ?: road?.takeIf {
+                    // A released pick has no target. Keep the earned receipt
+                    // ahead of passive tips without obscuring a live threat.
+                    val gathered=if(road?.duel==true || road?.fighting==true || p.warning!=null ||
+                        p.exhausted || p.mineNotice!=null)null else mined ?: p.coastReceipt
+                    val status=(p.saveNotice ?: pounce ?: fire?.receipt ?: stance ?: gathered ?: note?.visual ?: watchHint ?: bearing ?: wetHint ?: road?.takeIf {
                         it.roots?.open==true || it.duel || it.fighting || it.fieldNotice || it.skyNotice || it.roots?.lineHint!=null
                     }?.let { activeRoad ->
                         val line=activeRoad.fieldStatus(quiet)
@@ -7098,7 +7118,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                                     motionContextCurrent && atPlayerCamera() && !lumenOverlay.isOpen)
                         }
                     }
-                        ?: statusLine.takeIf { p.target!=null || building!=null || p.mineNotice!=null ||
+                        ?: statusLine.takeIf { p.target!=null || building!=null || p.mineNotice!=null || mined!=null ||
                             (manualTrail && drawMode==Tile.AIR && road?.expedition==true) ||
                             p.exhausted || wispArmed || committed!=null || lastStepHint!=null || shownCamp!=null }).orEmpty().take(62)
                     val rt=if(spec?.upper==true) edge*2+gap*3 else edge+gap*2
@@ -7118,7 +7138,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                         } else null
                         val priority=p.saveNotice!=null || p.warning!=null || p.exhausted ||
                             road?.fighting==true || pounce!=null ||
-                            cursor.patrol!=null || committed!=null || p.mineNotice!=null
+                            cursor.patrol!=null || committed!=null || p.mineNotice!=null || (mined!=null && status==mined)
                         // Use the empty strip beneath the deck for passive tips. Aiming,
                         // open actions, arrivals and critical feedback retain their own lanes.
                         val base=when {
@@ -7215,9 +7235,11 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         } else false
         nativeWorldRuntime?.vulkanProofSnapshot(vkProofBuf)
         val vulkanPresented=vulkanProvenActive && vkProofBuf[0]==1L && vkProofBuf[3]>0L
-        if(vulkanPresented && !menuGate.open && active && viewportPlaying && hasWindowFocus())
+        if(vulkanPresented && !menuGate.open && active && viewportPlaying && hasWindowFocus()) {
+            if(BuildConfig.NIGHTFALL)aion.vegetation(groundCoverReady,vkBgBatch.groundCoverCuts,vkFgBatch.waylights.bloomCount)
             heroReport.record(vkProofBuf[1],vkProofBuf[2],vkProofBuf[3],p.clockTicks,heroSlot,heroBase,
                 heroMoving,heroLive,reduceAmbientMotion)
+        }
         presentedBuild=if(vulkanPresented)shownBuild else null
         if(vulkanPresented) {
             drawnStep=shownStep?.takeIf { it.status==SwitchbackStatus.READY && it.scope==stepScope() }?.let {

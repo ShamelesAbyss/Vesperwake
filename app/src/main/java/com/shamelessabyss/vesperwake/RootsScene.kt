@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 package com.shamelessabyss.vesperwake
 
+import com.shamelessabyss.vesperwake.core.RainWindow
 import kotlin.math.*
 
 /** Paint in stable world order, including crowns rooted outside the viewport. */
-internal fun RootsPanel.canopy(b:LumenQuadBatch,mx:Float,my:Float,cx:Double,cy:Double,u:Float,tick:Long):Boolean {
+internal fun RootsPanel.canopy(b:LumenQuadBatch,mx:Float,my:Float,cx:Double,cy:Double,u:Float,tick:Long,rain:RainWindow?=null):Boolean {
     if(!b.artReady || u<=0f || forest.size%28!=0)return false
     var wing=false
     for(i in forest.indices step 7){
@@ -17,6 +18,9 @@ internal fun RootsPanel.canopy(b:LumenQuadBatch,mx:Float,my:Float,cx:Double,cy:D
         b.rect(x,y,u,(tick%240L).toFloat(),0,9)
         if(b.count==j)break
         for(a in 0..4)b.floats[j*16+4+a]=forest[i+2+a].toFloat()
+        // RRT1 is expanded by drawTree before Vulkan sees any instances.
+        // Leave the relay identity and the 16-bit GRV1 root exactly intact.
+        b.floats[j*16+13]=if(rain?.wetRoot(forest[i])==true)1f else 0f
         b.floats[j*16+15]=1f
         if(forest[i+6] and (1 shl 22)!=0)wing=true
     }
@@ -27,7 +31,15 @@ internal fun RootsPanel.soil(b:LumenQuadBatch,mx:Float,my:Float,cx:Double,cy:Dou
                              tiles:IntArray,cols:Int,rows:Int,ox:Int,oy:Int,tick:Long,natural:ByteArray?=null,
                              rooms:List<Gatehouse> = emptyList()){
     b.waylights.clear()
-    if(geology.size!=112 || cols<1 || rows<1 || tiles.size/cols<rows)return
+    if(cols<1 || rows<1 || tiles.size/cols<rows)return
+    // Trail can see an active CRB1 bed before RRT1 is active. The C4
+    // raster and light field are sufficient to paint just those blooms.
+    // Never index a partial geology page or request extra JNI columns.
+    if(geology.size!=112) {
+        if(geology.isEmpty() && blight!=null)
+            b.waylights.stage(tiles,natural,cols,rows,ox,oy,px,py,tick,flowersOnly=true)
+        return
+    }
     b.waylights.stage(tiles,natural,cols,rows,ox,oy,px,py,tick)
     val left=floor(px).toInt()-8
     val top=floor(py).toInt()-12

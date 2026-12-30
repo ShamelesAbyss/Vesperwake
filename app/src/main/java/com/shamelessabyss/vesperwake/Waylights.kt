@@ -21,6 +21,13 @@ internal class Waylights {
     private var tags:ByteArray?=null
     private var colony:IntArray?=null
     private var hasWax=false
+    private var onlyFlowers=false
+    // Retain only the accepted cells until the following reed pass in
+    // this batch. A dark, culled or refused bloom cannot leave a hole.
+    private var painted:IntArray?=null
+    private var occupiedMask=0
+    val bloomCount get()=Integer.bitCount(occupiedMask)
+    fun covers(x:Int,y:Int)=occupiedMask!=0 && BlightFlora.occupied(painted,occupiedMask,x,y)
     private var x=0
     private var y=0
     private var left=0
@@ -33,6 +40,9 @@ internal class Waylights {
         tags=null
         colony=null
         hasWax=false
+        onlyFlowers=false
+        painted=null
+        occupiedMask=0
     }
 
     /** Only attach the immutable observation after this frame's soil. */
@@ -42,13 +52,14 @@ internal class Waylights {
     }
 
     fun stage(tiles:IntArray,natural:ByteArray?,cols:Int,rows:Int,ox:Int,oy:Int,
-              px:Double,py:Double,time:Long) {
+              px:Double,py:Double,time:Long,flowersOnly:Boolean=false) {
         clear()
         if(cols !in 2..96 || rows !in 2..64 || tiles.size!=cols*rows ||
             natural?.size!=2*tiles.size || !px.isFinite() || !py.isFinite()) return
         x=floor(px).toInt()-ox
         y=floor(py).toInt()-oy
         if(x !in 0 until cols || y !in 0 until rows || tiles[y*cols+x]!=0) return
+        onlyFlowers=flowersOnly
         raster=tiles
         tags=natural
         left=ox
@@ -79,6 +90,7 @@ internal class Waylights {
         val field=tags
         val page=colony
         val wax=hasWax
+        val isolated=onlyFlowers
         val matching=raster===tiles
         clear()
         if(!matching || field==null || light==null || surface==null ||
@@ -89,6 +101,9 @@ internal class Waylights {
 
         val stop=b.count+LIMIT
         val blooms=BlightFlora.paint(b,page,tiles,field,light,x,y,ox,oy,u,width,height,tick,wax)
+        occupiedMask=blooms
+        if(blooms!=0)painted=page
+        if(isolated)return
         var nearest=3
         var bank=0
         var shore=0

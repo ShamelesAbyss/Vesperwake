@@ -93,22 +93,113 @@ internal object BankwatchChecks {
                 }
                 if (n in -16..16) checkFace(east, side, stage)
             }
+            clearBank(post, side, east, west)
+        }
+        println("SEDGE_STEP_PASS two shores, three signals, approach, dry handoff, blocked and missing fields")
+    }
+
+    private fun clearBank(home: Homestead, side: Int, base: LumenQuadBatch, live: LumenQuadBatch) {
+        val bank = home.x + home.bankOffset
+        val center = 256 + side * 192
+        val tiles = IntArray(25)
+        val material = ByteArray(50)
+        val faces = IntArray(112)
+        // Floor at row 3 of this viewport and row 13 of the independent
+        // packed strata. The live Tiny 54 grass has material 25.
+        for (i in 0..1) {
+            val foot = 17 - i * side
+            tiles[foot] = 1
+            material[foot] = 25
+            material[25 + foot - 5] = 6
+            faces[(8 - i * side) * 7 + 3] = 1 shl 8
+        }
+        fun frame(b: LumenQuadBatch, dx: Double, tick: Long, field: ByteArray? = material,
+                  tags: IntArray? = faces, left: Int = bank - 2, top: Int = 3) {
+            b.clear()
+            Bankwatch.draw(b, home, 256f, 96f, 10.5, 6.0, 32f, tick >= 0,
+                bank + .5 + side * dx, 5.28, tick, tiles, field, left, top, 5, tags, bank + .5, 5.28)
+            check(b.count in 1..Bankwatch.LIMIT && b.dropped == 0 && b.criticalDrops == 0)
+        }
+        for (t in listOf(-1L, 0L, 28L, 195L)) for (n in -40..40) {
+            val dx = if (n == -5) -.16176049286002 else n / 32.0
+            frame(base, dx, t, null)
+            frame(live, dx, t)
+            check(base.count == live.count)
+            val a = live.floats
+            val back = (48 - 2 * kotlin.math.abs(n)).coerceIn(0, 32)
+            for (j in 0 until live.count) {
+                val k = 16 * j
+                check(a[k] < a[k + 2] && a[k + 1] < a[k + 3])
+                check(a[k] >= center - (if (side > 0) 48 else 16))
+                check(a[k + 2] <= center + (if (side > 0) 16 else 48))
+                check(a[k + 1] >= 32f && a[k + 3] <= 96f)
+                // The six creel strokes, mast and pennant or loom remain
+                // byte-identical. The last twelve belong to the sleeve.
+                if (back == 0 || j < 6 || j in 42 until live.count - 12) {
+                    for (z in k until k + 16) check(a[z] == base.floats[z])
+                }
+            }
+            check(a[6 * 16] == base.floats[6 * 16] - side * back)
+            if (back == 32) {
+                checkFace(live, side, home.bankStage, t == 195L, true)
+                // Even the broad brim clears the visitor's 32px frame.
+                val hero = center + side * dx * 32
+                for (j in 22..41) check(if (side > 0) a[j * 16 + 2] <= hero - 16
+                    else a[j * 16] >= hero + 16)
+            }
+        }
+        frame(base, 0.0, -1, null)
+        fun blocked(field: ByteArray? = material, tags: IntArray? = faces, left: Int = bank - 2, top: Int = 3) {
+            frame(live, 0.0, -1, field, tags, left, top)
+            check(base.count == live.count)
+            for (i in 0 until live.count * 16) check(base.floats[i] == live.floats[i])
+        }
+        blocked(tags = null)
+        blocked(tags = IntArray(112))
+        blocked(tags = IntArray(111))
+        blocked(field = ByteArray(49))
+        blocked(left = bank + 1)
+        blocked(top = 5)
+        for (i in 0..1) {
+            val foot = 17 - i * side
+            val c = (8 - i * side) * 7
+            tiles[foot] = 0
+            blocked()
+            tiles[foot] = 1
+            blocked(material.copyOf().apply { this[foot] = 35 })
+            blocked(tags = faces.copyOf().apply { this[c + 3] = 9 shl 8 })
+            for (up in 1..2) {
+                val cell = foot - 5 * up
+                tiles[cell] = 2
+                blocked()
+                tiles[cell] = 0
+                blocked(material.copyOf().apply { this[cell] = 8 })
+                blocked(material.copyOf().apply { this[cell + 25] = 8 })
+                val row = 13 - up
+                for (wall in 18..23) blocked(tags = faces.copyOf().apply {
+                    val k = c + row / 4
+                    this[k] = this[k] or (wall shl (8 * (row % 4)))
+                })
+            }
         }
     }
 
     // Sample the final painted quads, including the mast and hat. A seated
     // face hidden by the Hero's 42-pixel helmet cannot satisfy this check.
-    private fun checkFace(batch: LumenQuadBatch, side: Int, stage: Int, blink: Boolean = false) {
+    private fun checkFace(batch: LumenQuadBatch, side: Int, stage: Int, blink: Boolean = false,
+                          aside: Boolean = false) {
         val a = batch.floats
         fun paint(column: Int, up: Int): Int {
-            val x = 256 + side * (192 + column + .5f)
+            // One tile inland and no longer leaning eight pixels over the water.
+            val x = 256 + side * (192 + column + .5f - if (aside) 40 else 0)
             val y = 96f - up - .5f
             for (i in (batch.count - 1) * 16 downTo 0 step 16) {
                 if (a[i] <= x && x < a[i + 2] && a[i + 1] <= y && y < a[i + 3]) return i
             }
             error("Missing Sedge at $column, $up")
         }
-        val eye = if (stage == 2) 43 else if (blink) 47 else 48
+        val eye = (if (stage == 2) 43 else if (blink) 47 else 48) -
+            (if (!aside) 0 else if (stage == 2) 8 else 12)
         val iris = paint(6, eye)
         val cheek = paint(4, eye)
         check(a[iris + 8] == 28f / 255f && a[iris + 9] == 21f / 255f && a[iris + 10] == 51f / 255f)

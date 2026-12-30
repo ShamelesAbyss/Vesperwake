@@ -23,6 +23,37 @@ pub(crate) struct Bed {
     page: [i32; 28],
 }
 
+// A cutting is only honoured by the edit that removes its substrate.
+// Remember the mouse's offer before that edit invalidates the flower page.
+pub(crate) struct Cutting {
+    ground: Ground,
+    contested: bool,
+    bundle: bool,
+}
+
+impl Bed {
+    // One nest per seam. Choose in world order before testing the cutting,
+    // even if another ripe pair is closer to the player or on screen.
+    fn button_mouse(&self) -> Option<i32> {
+        if self.kind != Blight::GildedRot {
+            return None;
+        }
+        let cells = &self.page[4..4 + 3 * self.page[3] as usize];
+        for (i, cell) in cells.chunks_exact(3).enumerate() {
+            if cell[2] != 15 {
+                continue;
+            }
+            let k = i * 3;
+            let west = k >= 3 && cells[k - 3] == cell[0] - 1 && cells[k - 1] >= 8;
+            let east = k + 3 < cells.len() && cells[k + 3] == cell[0] + 1 && cells[k + 5] >= 8;
+            if west || east {
+                return Some(cell[0]);
+            }
+        }
+        None
+    }
+}
+
 impl VesperWorld {
     fn bed_ground(&self, x: i32, y: i32, wet: bool) -> Option<Ground> {
         if !self.editable(x, y)
@@ -33,12 +64,7 @@ impl VesperWorld {
             return None;
         }
         let absolute = self.absolute(y);
-        if self
-            .world_plan()?
-            .reservations
-            .iter()
-            .any(|s| s.contains(x, absolute))
-        {
+        if self.world_plan()?.reservations.iter().any(|s| s.contains(x, absolute)) {
             return None;
         }
         let material = match self.tile(x, y) {
@@ -78,9 +104,7 @@ impl VesperWorld {
             x.abs_diff(b.left + 3) <= 10
                 && y.abs_diff(b.y) <= 5
                 && (!self.seam(x, y)
-                    || self
-                        .local_blight(x, y)
-                        .is_some_and(|(kind, _)| kind == b.kind))
+                    || self.local_blight(x, y).is_some_and(|(kind, _)| kind == b.kind))
         });
         if bed.is_none() {
             if !self.is_grounded() || !self.seam(x, y) {
@@ -188,10 +212,7 @@ impl VesperWorld {
         let (x, y) = self.foot();
         b.kind == Blight::GildedRot
             && b.y == y
-            && b.page[4..]
-                .chunks_exact(3)
-                .take(b.page[3] as usize)
-                .any(|c| c[0] == x && c[2] >= 8)
+            && b.page[4..].chunks_exact(3).take(b.page[3] as usize).any(|c| c[0] == x && c[2] >= 8)
             && self.ripe_cap(x, y).is_some()
     }
 
@@ -211,10 +232,7 @@ impl VesperWorld {
         {
             return false;
         }
-        let Some(i) = b.page[4..]
-            .chunks_exact(3)
-            .take(b.page[3] as usize)
-            .position(|c| c[2] == 15)
+        let Some(i) = b.page[4..].chunks_exact(3).take(b.page[3] as usize).position(|c| c[2] == 15)
         else {
             return false;
         };
@@ -224,7 +242,7 @@ impl VesperWorld {
         if (b.page[at], b.page[at + 1]) != (x, y) || b.field.level(x, row) != Some(15) {
             return false;
         }
-        let Some((g, _)) = self.ripe_cap(x, y) else {
+        let Some(Cutting { ground: g, .. }) = self.ripe_cap(x, y) else {
             return false;
         };
         let Some(b) = self.wild.bed.as_mut() else {
@@ -244,7 +262,7 @@ impl VesperWorld {
 
     // Capture contested status before the normal mining commit changes the
     // substrate. No payout unless the tool actually removes that tile.
-    pub(crate) fn ripe_cap(&self, x: i32, y: i32) -> Option<(Ground, bool)> {
+    pub(crate) fn ripe_cap(&self, x: i32, y: i32) -> Option<Cutting> {
         let b = self.wild.bed.as_ref()?;
         if b.y != y
             || !self.reachable(x, y)
@@ -257,15 +275,27 @@ impl VesperWorld {
         if kind != b.kind {
             return None;
         }
-        Some((self.bed_ground(x, y, false)?, contested))
+        let ground = self.bed_ground(x, y, false)?;
+        // The normal tile has first claim on the last pack slot. Never
+        // obstruct an ordinary harvest for lack of room for a gift.
+        let bundle = kind == Blight::GildedRot
+            && self.inventory[TILE_MOSS as usize] + i32::from(self.tile(x, y) == TILE_MOSS)
+                < MAX_EDITS as i32
+            && self.visible_bed().and_then(Bed::button_mouse).is_some_and(|nest| {
+                nest.abs_diff(x) == 1
+                    && b.field.level(nest, self.absolute(y)) == Some(15)
+                    && self.local_blight(nest, y).is_some_and(|(k, _)| k == kind)
+                    && self.bed_ground(nest, y, false).is_some()
+            });
+        Some(Cutting { ground, contested, bundle })
     }
-    pub(crate) fn reap_cap(&mut self, x: i32, y: i32, (g, contested): (Ground, bool)) {
+    pub(crate) fn reap_cap(&mut self, x: i32, y: i32, cutting: Cutting) {
         let row = self.absolute(y);
         let Some(b) = self.wild.bed.as_mut() else {
             return;
         };
         let late = b.page[2] != 0;
-        let Some(kind) = b.field.harvest(x, row, g) else {
+        let Some(kind) = b.field.harvest(x, row, cutting.ground) else {
             return;
         };
         match kind {
@@ -273,10 +303,13 @@ impl VesperWorld {
                 self.wild.action.ward = self.wild.action.ward.max(if late { 480 } else { 240 })
             }
             Blight::GildedRot if self.roots.hearth.hp > 0 => {
+                if cutting.bundle {
+                    self.inventory[TILE_MOSS as usize] += 1;
+                }
                 self.roots.hearth.hp = (self.roots.hearth.hp + if late { 16 } else { 8 }).min(100)
             }
             _ => return,
         }
-        self.harvest_relic_stock(kind, contested);
+        self.harvest_relic_stock(kind, cutting.contested);
     }
 }

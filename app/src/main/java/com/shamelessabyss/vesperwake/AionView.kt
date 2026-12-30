@@ -188,12 +188,28 @@ internal class AionView(context:Context) {
         }
     }
 
+    // Report admitted cuts in the most recent live field batch. Queued
+    // instances may still be occluded or culled by native rendering.
+    @Volatile private var plants=-1
+    fun vegetation(ready:Boolean,tufts:Int,blooms:Int) {
+        plants=(if(ready)1 shl 24 else 0) or (blooms shl 16) or tufts
+    }
+
     fun graphicsLine():String {
+        val sample=plants
+        val vegetation=when {
+            sample<0 -> ""
+            else -> {
+                val sheet=if(sample ushr 24==1)"ready" else "fallback"
+                "\nGround cover $sheet · last batch"+
+                    "\n${sample and 65535} tufts · ${(sample ushr 16) and 255} blooms"
+            }
+        }
         val selected=choices
         val shown=live
         return "${presets[selected.preset]} · ${profiles[selected.profile]}"+
             "\nVista ${shown.vista} · stars ${shown.stars} · rain ${shown.rain}"+
-            "\nWet lamp accents "+if(shown.lamps)"on" else "off"
+            "\nWet lamp accents "+(if(shown.lamps)"on" else "off")+vegetation
     }
 
     fun viewReport(rt:EidolithNativeRuntime?):String=runCatching{

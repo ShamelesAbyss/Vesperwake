@@ -1106,11 +1106,14 @@ internal class NightPack(
         }
     }
 
-    private var pollenPrint:Pair<FoxgloveInk,Bitmap>?=null
+    // A single page can show both the nest and the hunter. Cache one
+    // woodcut for each so scrolling and rebuilds never alternate them out.
+    private val pollenPrints=arrayOfNulls<Pair<FoxgloveInk,Bitmap>>(2)
     private fun pollen(ink:FoxgloveInk):ImageView {
-        val print=pollenPrint?.takeIf { it.first==ink }?.second ?:
+        val slot=if(ink.mouse)1 else 0
+        val print=pollenPrints[slot]?.takeIf { it.first==ink }?.second ?:
             Bitmap.createBitmap(ink.pixels(),FoxgloveInk.W,FoxgloveInk.H,Bitmap.Config.ARGB_8888)
-                .also { pollenPrint=ink to it }
+                .also { pollenPrints[slot]=ink to it }
         return ImageView(owner).apply {
             scaleType=ImageView.ScaleType.FIT_CENTER
             setImageDrawable(BitmapDrawable(resources,print).apply { isFilterBitmap=false })

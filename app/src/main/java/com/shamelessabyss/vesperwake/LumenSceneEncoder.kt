@@ -33,6 +33,7 @@ internal class LumenQuadBatch(val maxQuads: Int = MAX_QUADS, private val reserve
         private set
 
     var artReady=true
+    var groundCoverCuts=0
     var attempted=0
         private set
     var criticalDrops=0
@@ -65,6 +66,7 @@ internal class LumenQuadBatch(val maxQuads: Int = MAX_QUADS, private val reserve
 
     fun clear() {
         waylights.clear()
+        groundCoverCuts=0
         criticalCount=0
         sceneLimit=maxQuads-reserveForHud
         attempted=0

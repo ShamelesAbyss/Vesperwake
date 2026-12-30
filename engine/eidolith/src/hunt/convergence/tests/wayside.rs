@@ -3,6 +3,7 @@ use super::*;
 use crate::vesper_world::{PLACE_READY, RECIPE_KINDLE_LUMEN, TILE_EARTH, TILE_LUMEN};
 
 mod false_scent;
+mod buttonwood;
 
 // Keep the quarried earth instead of pressing it into a sixth stone. The
 // first lamp is a paid field placement. Recover it to kindle the second.

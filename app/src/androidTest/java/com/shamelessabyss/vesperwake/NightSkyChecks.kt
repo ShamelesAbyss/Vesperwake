@@ -18,6 +18,7 @@ internal object NightSkyChecks {
     }
 
     fun verify() {
+        GroundCoverChecks.verify()
         val desert=road(5)
         val grove=road(3)
         val seam=road(5,3,48)

@@ -32,9 +32,14 @@ jobs:
           test -x "$ANDROID_HOME/build-tools/35.0.0/aapt"
       - name: Validate original assets and APK verifier
         run: |
-          python3 -m pip install Pillow
-          python3 tools/generate_prisma_atlas.py --check
-          (cd tools && python3 -m unittest -v test_verify_apk.py test_prisma_runner_guard.py test_prisma_runner_field_lane.py)
+          # Eden starts its generators with -I. A user-site Pillow is invisible
+          # to those children. Keep them on the same interpreter across steps.
+          python3 -m venv --without-pip "$RUNNER_TEMP/eden"
+          eden="$RUNNER_TEMP/eden/bin/python"
+          python3 -m pip --python "$eden" install --only-binary=:all: Pillow==13.0.0
+          "$eden" tools/generate_prisma_atlas.py --check
+          "$eden" -I -B tools/eden_rebuild.py
+          (cd tools && "$eden" -m unittest -v test_eden_rebuild.py test_verify_apk.py test_prisma_runner_guard.py test_prisma_runner_field_lane.py)
       - run: bash tools/build_debug_eidolith.sh
       - name: Build isolated debug gameplay and test APK
         run: gradle --no-daemon -PvesperDebugX64=true -PvesperPrismaPreview=true :core:check :app:lintDebug :app:assembleDebug :app:assembleDebugAndroidTest
@@ -47,6 +52,7 @@ jobs:
           gradle --no-daemon -PvesperDebugX64=true :app:assembleDebug
           cp app/build/outputs/apk/debug/app-debug.apk evidence/Standard-debug.apk
           python3 tools/verify_apk.py evidence/Standard-debug.apk --build-tools "$ANDROID_HOME/build-tools/35.0.0" --debug-x86-64 --kind debug --result evidence/standard-apk.json
+          "$RUNNER_TEMP/eden/bin/python" -I -B tools/eden_rebuild.py --apk evidence/Standard-debug.apk
           (cd evidence; sha256sum Vesperwake-debug.apk Vesperwake-instrumentation.apk Standard-debug.apk > SHA256SUMS.txt)
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:

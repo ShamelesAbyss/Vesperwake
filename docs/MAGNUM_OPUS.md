@@ -1,5 +1,27 @@
 # Magnum Opus · field journal
 
+## Buttonwood · Pip’s bed of gold
+
+Follow a seam of Gilded Rot to a flat stretch where several vines can grow together. Wait until one has a striped tail curled round the stem. Pip keeps the most westerly full vine that has a ripe neighbour. A better patch can draw the mouse west as the vines fill in.
+
+Open **Pack → Journal → Around you** for Ivy’s sketch. Cut the glinting vine the sketch points to. Leave Pip’s own stem standing. There’s an extra moss in the bundle if it fits. Cut the nest itself and you get an ordinary harvest.
+
+### A repeatable walk
+
+Start Tiny 541 with Convergence. Walk to 89, −20 on the surface and let the gold spread. On the desktop JNI walk, the westernmost nest was at 88 after twenty seconds standing at 89. Cut underfoot with Trail, Dig or the pick. Each route independently gave two moss and left the nest intact. Saving and reopening kept the missing tile and both moss. The bed starts growing anew. No lamp, Chime or hunt is needed.
+
+### A common drawing board
+
+The mouse exposed an older bug. Trail skipped the flowers until the underground survey was active, even while Dig drew them. The living bed now uses the current tile and light readings in either view. A flower has to be accepted into the scene before it can displace a foreground reed.
+
+Look in **Pause → Game diagnostics** for ground cover and the last batch counts. They count submissions. A tree or the Hero can still hide a plant. A dense canopy, low roof, cut bank or underground passage can naturally leave the grass count at zero.
+
+### Rebuilding the artwork
+
+From a checkout with Python and Pillow, run `python tools/eden_rebuild.py --export ../eden-study` with a fresh destination. The tool copies just the two generator scripts to an empty directory. It reconstructs the terrain, Surveyor and Lanternfen base pages and the FenArt animation index. Add `--apk path/to/app.apk` to compare the pixels with the same revision of the game.
+
+The trunk relief is baked into a 16 by 22 pixel cut in Lanternfen. The game dresses the Surveyor sheet at load time. Seventy grass and flower poses occupy an unused ribbon with two clear pixels on each edge. The native renderer assembles branches from the existing tree record, so identity follows the root through pans and weather. The original Foundry source art and film still need their own inputs.
+
 ## Foxglove · 2026-12-30 UTC · shipped
 
 [Source](https://github.com/ShamelesAbyss/Vesperwake/commit/0d68309d2ff539db844854ab8ee3b8c775fbd0bb) · [Signed build](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52708437360) · [Gable upgrade](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52709661008) · [Release](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.125)

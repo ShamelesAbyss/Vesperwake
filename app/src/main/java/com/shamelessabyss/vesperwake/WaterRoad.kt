@@ -3,6 +3,7 @@ package com.shamelessabyss.vesperwake
 
 import kotlin.math.*
 import com.shamelessabyss.vesperwake.core.MobileIntent
+import com.shamelessabyss.vesperwake.core.RainWindow
 
 // WLD1 display ids 4..43 follow the two GENESIS species in each
 // treatment row. Dot is transparent, # coat, + markings, @ ink, * eye.
@@ -772,7 +773,8 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
     // A private LUMEN command, expanded on the native worker before terrain.
     // Frame-local world coordinates only. No calls back into a live session.
     fun verge(b:LumenQuadBatch,sky:SkyTransit,mx:Float,my:Float,cx:Double,cy:Double,u:Float,
-              left:Int,top:Int,cols:Int,rows:Int,tiles:IntArray,seed:Long,tick:Long,mist:Int=2){
+              left:Int,top:Int,cols:Int,rows:Int,tiles:IntArray,seed:Long,tick:Long,mist:Int=2,
+              coverDay:Float=-1f,rain:RainWindow?=null,px:Double=Double.NaN,py:Double=Double.NaN){
         if(wild==null || u<=0f || cols<=0 || rows<=0 || tiles.size/cols<rows)return
         val surface=a[16]
         // SkyTransit has already sent the dedicated native deep command.
@@ -838,6 +840,12 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
                 continue
             }
             val scale=.58f+(hash%13)*.052f
+            val tall=(climate==3 || climate==4 || hash%11==0) && climate<6 && j>=5 &&
+                tiles[at-3*cols]==0 && tiles[at-4*cols]==0 && tiles[at-5*cols]==0
+            if(coverDay>=0f && !tall && climate!=6) {
+                GroundCover.draw(b,col,bank,climate,hash,seed,x,ground,u,tick,coverDay,rain?.raining(i)==true,px,py)
+                continue
+            }
             val swing=sin(drift*3+hash%45)
             when{
                 climate in 7..8 -> b.fen(FenArt.REED,hash%6,x-u*.5f,ground-u,u,u,0xaa92b9ed.toInt())
@@ -847,8 +855,7 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
                     val dx=.08f*u*swing
                     b.fen(FenArt.FRACTURE,0,x-h*.42f+dx,ground-h,h*.84f,h,0x8793e0dd.toInt(),hash%2==1)
                 }
-                (climate==3||climate==4||hash%11==0) && j>=5 &&
-                    tiles[at-3*cols]==0 && tiles[at-4*cols]==0 && tiles[at-5*cols]==0->{
+                tall->{
                     val h=u*(3.25f+hash%4*.49f)
                     b.fen(FenArt.CYPRESS,0,x-h*.4f,ground-h,h*.8f,h,
                         if(climate==4)0xff93cdf2.toInt() else 0xffaf92b8.toInt(),hash%2==0)

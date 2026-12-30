@@ -418,6 +418,27 @@ internal object TrailJournalChecks {
         bed[6]=15
         bed[1]=1
         check(read().pollen==null)
+        intArrayOf(0x43524231,2,0,3,88,-20,13,89,-20,15,90,-20,13).copyInto(bed)
+        fun mouse(river:Boolean=true)=journal(wild,river=river,blight=bed)!!.entries(Page.NOW)
+            .filter { it.title.startsWith("Pip   ") }
+        check(mouse().single().links==listOf(Link.Work(2)))
+        check("89, -20" in mouse().single().text && "either" in mouse().single().text)
+        check(mouse().single().pollen==FoxgloveInk.PIP_BOTH)
+        check(mouse(false).isEmpty() && clue().pollen==FoxgloveInk.WAX)
+        bed[6]=7
+        check(mouse().single().pollen==FoxgloveInk.PIP_EAST && "east" in mouse().single().text)
+        bed[6]=13
+        bed[12]=7
+        check(mouse().single().pollen==FoxgloveInk.PIP_WEST && "west" in mouse().single().text)
+        for(print in listOf(FoxgloveInk.PIP_WEST,FoxgloveInk.PIP_EAST,FoxgloveInk.PIP_BOTH)) {
+            val pixels=print.pixels()
+            check(pixels.size==216*64 && pixels.all { it ushr 24==255 })
+            check((pixels[15*216+55]==0xfffff8df.toInt())==(print!=FoxgloveInk.PIP_EAST))
+            check((pixels[15*216+159]==0xfffff8df.toInt())==(print!=FoxgloveInk.PIP_WEST))
+            check(pixels[45*216+104]==0xffffb451.toInt() && pixels.contentEquals(print.pixels()))
+        }
+        bed[6]=7
+        check(mouse().isEmpty() && "Your Wax is warm" in clue().text)
         val a=FoxgloveInk.WAX.pixels()
         val b=FoxgloveInk.VEIL.pixels()
         check(a.size==216*64 && a.all { it ushr 24==255 } && b.all { it ushr 24==255 })
