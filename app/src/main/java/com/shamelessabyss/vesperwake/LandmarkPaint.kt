@@ -1129,35 +1129,74 @@ internal object LandmarkPaint {
             flag(if(westFlag) -9 else 10,31+order)
         }
 
-        // Mine headgear on the shoulder of the shaft. An open bucket hangs
-        // clear of the physical guide rings and ladder at First Light.
+        // First Light. The east bent stands over the stone pier at +1.2
+        // tiles. Leave the sounding light and the travelling bucket clear.
         private fun crane(v:Int,working:Boolean) {
             val y = 21+(v and 3)
+            val iron = color(0x484668,0x55536a,if(wet).4f else .9f)
+            val steel = color(0x9298b6,0xc1b4a1,if(wet).28f else .72f)
             box(-13,0,3,y,wall,dark)
             box(-8,0,2,y,wall,dark)
             box(-14,3,9,3,roof,dark)
+            shape(3.5f,0f,2f,y.toFloat(),iron,dark)
+            shape(3.75f,0f,.75f,y.toFloat(),edge,wall)
+            for (h in 0..1) {
+                val at=if(h==0) 0f else y-1.5f
+                shape(3f,at,2.75f,1.5f,dark,iron)
+                detail { shape(3f,at+1f,2.75f,.5f,steel) }
+                fine { shape(4f,at+.25f,.5f,.5f,trim) }
+            }
             box(-14,y,26,2,trim,wall)
+            fine { shape(-14f,y.toFloat(),26f,.5f,iron,dark) }
             box(-12,y+2,6,3,roof)
+            box(-13,y+4,8,1,trim,roof)
+            // Pitch the timber to meet the same knee on every roof. The
+            // fixed collar spans from TRL1's stone crest (+3.98 tiles) to
+            // the east post, above the halo and inside the bucket's rim.
+            for (i in 0..7) {
+                val x=-10.75f+i*2f
+                val foot=y-2f-i*(y-17)/7f
+                shape(x,foot,2.25f,2f,wall,dark)
+                if(i%2==0)detail { shape(x,foot+.5f,.75f,1.5f,iron) }
+                fine { shape(x,foot+1.5f,2f,.5f,edge) }
+            }
+            shape(0f,14.5f,5.75f,1.5f,dark,iron)
+            detail { shape(0f,15.5f,5.75f,.5f,steel) }
+            fine {
+                shape(1f,14.75f,.5f,.5f,trim)
+                shape(4f,14.75f,.5f,.5f,trim)
+            }
             for (i in 0..4) {
-                box(-11+i*3,y-2-i*2,4,2,wall,dark)
                 detail { box(-12,i*4+1,5,1,edge) }
                 fine {
                     box(-12,i*4+1,1,2,trim)
-                    box(-10+i*3,y-2-i*2,1,1,edge)
                     box(-8+i*3,y,2,1,dark)
                 }
             }
-            box(8,y-1,3,4,wall)
+            box(8,y-1,3,4,dark)
+            box(7,y,5,2,iron,dark)
             box(9,y,1,1,light)
             // A green cradle rides the cable only while both weights stand.
             val rise=if(working) 3f+2f*cos((tick%360)*(Math.PI/180)).toFloat() else 0f
-            shape(9f,8f+rise,1f,y-8f-rise,dark)
+            shape(9.25f,12f+rise,.5f,y-12f-rise,dark)
+            shape(7.5f,12f+rise,4f,.75f,iron)
+            shape(7.5f,11f+rise,.75f,1f,dark)
+            shape(10.75f,11f+rise,.75f,1f,dark)
             shape(7f,6f+rise,5f,4f,edge,dark)
             shape(6f,10f+rise,7f,1f,if(working)light else trim)
             detail {
-                shape(8f,8f+rise,3f,1f,wall)
-                shape(9f,9f+rise,1f,1f,light)
+                shape(7f,6f+rise,5f,.75f,iron)
+                shape(7.5f,6.75f+rise,.75f,3.25f,iron,dark)
+                shape(10.75f,6.75f+rise,.75f,3.25f,iron,dark)
                 lantern(-4,y,1)
+            }
+            fine {
+                shape(9f,12f+rise,1f,1f,trim)
+                box(8,y+2,3,1,steel,iron)
+                shape(7f,y+1.5f,5f,.5f,steel)
+                shape(8.5f,y-.5f,2f,.5f,trim)
+                shape(9f,8f+rise,1f,1f,light)
+                shape(7f,6f+rise,5f,.25f,steel)
             }
             flag(if(v<4) -10 else -6,y+5)
         }

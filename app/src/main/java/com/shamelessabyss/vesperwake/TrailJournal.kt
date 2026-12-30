@@ -399,8 +399,9 @@ internal class TrailJournal private constructor(
             if(BuildConfig.MYCELITH) {
                 val ink=GillsongInk.from(bower)
                 val silk=if(bower.silk)"" else " When the cap turns gold, jump again to catch the silk."
+                val bank=if(bower.side<0)"west" else "east"
                 add(Note("Mycelith   ·   Keeper of the gills",
-                    ink.description+silk+" Leave the old stem and its lamp together to keep the clearing.",
+                    ink.description+silk+" Leave the old stem and lamp. Look three steps $bank of the stem for a Lacewing. Prune it under living gills and its shoot can return in half the time.",
                     mossIcon,gills=ink))
             }
         }

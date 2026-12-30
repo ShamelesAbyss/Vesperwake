@@ -473,8 +473,11 @@ internal class NightMap(private val owner:Activity, private val chart:NightChart
             (chart.depth?.let { "  ·  Depth $it" } ?: "")+
             (if(chart.tracksSites) "  ·  ${chart.sites.size}/${SitePage.count} sites" else "") else "Waiting for first sighting"
         spots.removeAllViews()
-        fun add(label:String,x:Int,y:Int,color:Int) {
-            spots.addView(control("$label  $x, $y"){ go(x,y) }.apply { setTextColor(color) })
+        fun add(label:String,x:Int,y:Int,color:Int,spoken:String?=null) {
+            spots.addView(control("$label  $x, $y"){ go(x,y) }.apply {
+                setTextColor(color)
+                if(spoken!=null)contentDescription=spoken
+            })
         }
         for(loc in chart.destinations) NightHeading.location(loc)?.let {
             add(loc.label,loc.x,loc.y,it.color)
@@ -482,7 +485,7 @@ internal class NightMap(private val owner:Activity, private val chart:NightChart
         for(note in chart.fieldNotes) add("Seen  ·  "+note.title,note.x,note.y,note.color)
         for(site in chart.sites) add("${site.code}  ${site.title}",site.x,site.y,site.color)
         for(pin in chart.flags) add((if(chart.bearing==pin) "★ " else "")+"M${pin.id}",
-            pin.x,pin.y,0xffd898ff.toInt())
+            pin.x,pin.y,NightChart.MARK_INK,chart.markSpoken(pin))
         for(loc in chart.landmarks) add(loc.label,loc.x,loc.y,0xff8fead9.toInt())
         draw()
     }

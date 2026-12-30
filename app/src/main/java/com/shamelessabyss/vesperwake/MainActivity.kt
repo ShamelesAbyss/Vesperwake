@@ -216,7 +216,7 @@ class MainActivity : Activity(), MenuSaveOwner {
             } finally {
                 bmp.recycle()
             }
-            val sheet=TrailSheet.rgba(page)
+            val sheet=TrailSheet.fieldRgba(page)
             val fitted=GroundCover.install(sheet)
             val woven=SignalCloth.install(sheet)
             // One bounded decode per atlas, never from the render loop.
@@ -7082,8 +7082,13 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                             available/gAtlas.measureWidth(label,1f).coerceAtLeast(1f))
                         if(em>=7*scale) {
                             val len=gAtlas.measureWidth(label,em)
-                            val ax=if(stacked && spec?.upper==true)(width-len)/2f else if(stacked)rx+gap else if(p.road!=null) width-pad-len else (width-len)/2f
-                            val ay=if(spec?.upper==true)edge*2+gap*3 else if(stacked)gap+edge*.73f-em*.5f else edge+gap*3
+                            val slot=if(spec!=null && p.road!=null && !p.road.fighting)
+                                FieldCaption.arrivalX(spec,len,em,gap) else -1f
+                            val ax=if(slot>=0f)slot else if(stacked)rx+gap else if(p.road!=null) width-pad-len else (width-len)/2f
+                            val ay=if(slot>=0f && spec!=null) {
+                                val head=spec.boxes[0]
+                                head.y+(head.h-em)*.5f
+                            } else if(spec?.upper==true)edge*2+gap*3 else if(stacked)gap+edge*.73f-em*.5f else edge+gap*3
                             val inset=if(stacked)scale else gap
                             noticeSpace?.reserve(ax-inset,ay-inset,ax+len+inset,ay+em+inset)
                             FieldCaption.backing(vkFgBatch,ax-inset,ay-inset,ax+len+inset,ay+em+inset,

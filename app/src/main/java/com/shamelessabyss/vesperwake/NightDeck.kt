@@ -11,6 +11,7 @@ import com.shamelessabyss.vesperwake.core.Tile
 import com.shamelessabyss.vesperwake.core.MobileIntent
 import com.shamelessabyss.vesperwake.core.restore
 import android.view.ViewGroup
+import androidx.core.view.ViewCompat
 import android.widget.Button
 import com.shamelessabyss.vesperwake.core.NightBox
 import com.shamelessabyss.vesperwake.core.NightLayout
@@ -79,9 +80,10 @@ internal enum class ReliquaryCue(val label:String,val spoken:String) {
     LIFT("Lift","Jump to rise in the clear shaft. Tap again to brake."),
     BRAKE("Brake","Tap Jump to brake, tap again to resume. Steer out to land."),
     GLIDE("Glide","Tap Jump again to glide with the nightjar."),
-    FOLD("Fold","Tap Jump or press down to fold your wings.");
+    FOLD("Fold","Tap Jump or press down to fold your wings."),
+    SILK("Silk","Jump again now to catch the silk.");
 
-    val button get()=this==LIFT || this==BRAKE || this==GLIDE || this==FOLD
+    val button get()=this==LIFT || this==BRAKE || this==GLIDE || this==FOLD || this==SILK
     companion object {
         fun read(road:WaterRoad?,evading:Boolean):ReliquaryCue {
             val root=road?.roots ?: return NONE
@@ -91,6 +93,9 @@ internal enum class ReliquaryCue(val label:String,val spoken:String) {
                 1->return GLIDE
                 2->return FOLD
             }
+            // Exactly the same LOOM word as VerticalGrip and the cap light.
+            // The shelter alone gives no extra jump. Never latch the window.
+            if(road.velvet?.silk==true)return SILK
             val marks=road.landmarks
             for(i in marks.indices) {
                 val mark=marks[i]
@@ -200,8 +205,10 @@ internal class NightDeck(context:Context,private val portrait:HeroPreview,privat
             else->shaft.spoken
         }
         jump.tooltipText=if(shaft.button)description else "Jump"
-        if(android.os.Build.VERSION.SDK_INT>=30)jump.stateDescription=description.takeIf { shaft.button }
-        if(side!=0 && hapticCues && jump.isShown && jump.isEnabled && jump.hasWindowFocus())
+        // Keep the action name stable for access switches. On API 26–29
+        // AndroidX exposes this state in the accessibility node extras.
+        ViewCompat.setStateDescription(jump,description.takeIf { shaft.button })
+        if((side!=0 || next==ReliquaryCue.SILK) && hapticCues && jump.isShown && jump.isEnabled && jump.hasWindowFocus())
             jump.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK)
         if(shaft!=ReliquaryCue.NONE && !shaft.button && appearance.prompt!=0)
             jump.announceForAccessibility(shaft.spoken)
@@ -415,7 +422,7 @@ internal class NightDeck(context:Context,private val portrait:HeroPreview,privat
         caption.color=0xff19152b.toInt()
         caption.alpha=(238*alpha).toInt()
         c.drawRoundRect(cx-half,y-h,cx+half,y+h,h*.52f,h*.52f,caption)
-        caption.color=if(shaft==ReliquaryCue.BRAKE)0xffffcf79.toInt() else 0xff9cffe0.toInt()
+        caption.color=if(shaft==ReliquaryCue.BRAKE || shaft==ReliquaryCue.SILK)0xffffcf79.toInt() else 0xff9cffe0.toInt()
         caption.alpha=(255*alpha).toInt()
         c.drawText(shaft.label,cx,y-(caption.ascent()+caption.descent())*.5f,caption)
     }
@@ -502,7 +509,7 @@ internal class NightDeck(context:Context,private val portrait:HeroPreview,privat
             saddleWing(canvas,-1);saddleWing(canvas,1)
         }
         rim(canvas,jump,if(shaft.button)1f else 0f,
-            if(shaft==ReliquaryCue.BRAKE)0xffffbf66.toInt() else 0xff8bf8de.toInt())
+            if(shaft==ReliquaryCue.BRAKE || shaft==ReliquaryCue.SILK)0xffffbf66.toInt() else 0xff8bf8de.toInt())
         shaftCue(canvas)
         ledgeFlag(canvas)
         // Gold drains to ready, mint drains to the end of a parry opening.

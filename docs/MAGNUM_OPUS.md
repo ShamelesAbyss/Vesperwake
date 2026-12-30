@@ -1,5 +1,13 @@
 # Magnum Opus · field journal
 
+## Silkstep · The borrowed garden · in development
+
+Leave Velvetdeep’s old stem and lamp in place. Check the Mycelith note in **Pack → Journal → Field guide → Mycelith**. A native Lacewing under the living crown gets its first regrowth check at 16 seconds instead of 32. The chosen delay survives a save. The first Lumen stays spent. Try a second jump when **Silk** catches the light on the Jump button.
+
+A highlighted Trailmark gets a lilac pennant and a bearing. With the Sightline belt enabled, a short place name can share the life header. Look for a rolling heel on the way to First Light, a bucket hanging from the crane and a continuous wash of colour across the distant windgrass.
+
+[Gameplay checks](https://github.com/ShamelesAbyss/Vesperwake/pull/302) passed after the Kilnwing test waited for the landing to settle before saving. The release still needs its own Android runs and a signed upgrade from Spindrift.
+
 ## Spindrift · 0.0.128 · 2026-12-30 UTC
 
 [Release](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.128) · [Notes](../release/v0.0.128.md) · [Source](https://github.com/ShamelesAbyss/Vesperwake/commit/6807f2507f9d8b8bf43fe769a1081278916bd1ab) · [Pull request](https://github.com/ShamelesAbyss/Vesperwake/pull/301)

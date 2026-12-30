@@ -53,6 +53,28 @@ internal object FieldCaption {
         else b.rect(l,t,r,bottom,((alpha*220/255) shl 24) or 0x21182f,HUD)
     }
 
+    // On Sightline, try the free part of the portrait row before putting
+    // a place name across the canopy. Keep the full life plaque, every
+    // custom touch box and the original text size. Negative means no fit.
+    fun arrivalX(deck:NightLayout,len:Float,em:Float,gap:Float):Float {
+        // Dragging both controls down must not turn a warning row into a header.
+        val headerEnd=deck.sightline?.y ?: return -1f
+        if(!deck.upper || len<=0f || em<=0f || gap<=0f)return -1f
+        val head=deck.boxes[0]
+        val belt=deck.boxes[1]
+        if(head.y<0 || head.y+head.h>minOf(belt.y,headerEnd) || em+4*gap>head.h)return -1f
+        val start=head.x+head.w+deck.unit*3.65f+gap*2
+        val end=deck.textRight-gap
+        if(start>end-len)return -1f
+        val x=((deck.width-len)*.5f).coerceIn(start,end-len)
+        for(i in 1 until deck.boxes.size) {
+            val b=deck.boxes[i]
+            if(b.w>0 && b.h>0 && b.y<head.y+head.h && b.y+b.h>head.y &&
+                b.x<x+len+2*gap && b.x+b.w>x-2*gap)return -1f
+        }
+        return x
+    }
+
     // A docked belt leaves the far bank clear on many layouts. Move only
     // routine Grove guidance there. Keep the complete caption, same glyphs
     // and a legible type size or use the original lane without clipping.

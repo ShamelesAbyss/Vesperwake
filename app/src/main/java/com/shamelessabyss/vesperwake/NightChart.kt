@@ -17,6 +17,7 @@ internal class NightChart(private val announce:(String)->Unit={}) {
         const val RADIUS=14
         private const val AIR=1
         private const val VOID=0
+        val MARK_INK=0xffd898ff.toInt()
         private fun key(x:Int,y:Int)=(x.toLong() shl 32) or (y.toLong() and 0xffffffffL)
         private fun offset(x:Int,y:Int)=(x and 15) or ((y and 15) shl 4)
         private val colors=intArrayOf(0xff110f23.toInt(),0xff302546.toInt(),0xff986c82.toInt(),
@@ -46,6 +47,8 @@ internal class NightChart(private val announce:(String)->Unit={}) {
     }
     private fun published(location:NightStores.Location?)=location?.takeIf { NightHeading.inBounds(it) }
     private var target:Trailmark?=null
+    private var pinHeading:NightHeading?=null
+    private var markLabel:String?=null
     private var pins:List<Trailmark> = emptyList()
     private val waypoints=arrayOfNulls<NightWaypoint>(NightWaypoint.COUNT)
     private var observed=0L
@@ -263,6 +266,12 @@ internal class NightChart(private val announce:(String)->Unit={}) {
         follow(point.slot)
         return point
     }
+    private fun markHeading(mark:Trailmark)=NightHeading("Trailmark ${mark.id}",'M',mark.x,mark.y,MARK_INK)
+    fun markSpoken(mark:Trailmark):String {
+        val focus=if(mark==target)"Highlighted. " else ""
+        return focus+markHeading(mark).spoken(x,y)+" Center map."
+    }
+
     private fun updateLabel() {
         // A different nearest pack or cairn ends the bearing, never retargets it.
         // Equal fresh reports retain the selected point.
@@ -270,11 +279,7 @@ internal class NightChart(private val announce:(String)->Unit={}) {
             destination=null
             guidance=null
         }
-        val mark=target
-        label=clue?.let(::trailLabel) ?: guidance?.let(::compass) ?: if(mark==null) "X $x" else {
-            val d=mark.x-x
-            "M${mark.id} "+when { d<0 -> "W ${-d}"; d>0 -> "E $d"; else -> "X 0" }
-        }
+        label=clue?.let(::trailLabel) ?: guidance?.let(::compass) ?: markLabel ?: "X $x"
     }
     var x=0; private set
     var y=0; private set
@@ -358,6 +363,20 @@ internal class NightChart(private val announce:(String)->Unit={}) {
         }
         if(ready && !changed && (next==null || next===survey) && cx==x && cy==y && focused==target?.id && marks===pins &&
             time>=tick && time-tick<if(revision==epoch)24L else 5L) return
+        // Cache the same straight-line bearing as the chart. HERE means
+        // the observed cell, never a claim of safe footing or a walkable route.
+        val focus=marks.firstOrNull { it.id==focused }
+        if(focus!=target || cx!=x || cy!=y) {
+            val heading=if(focus==target)pinHeading else focus?.let(::markHeading)
+            pinHeading=heading
+            markLabel=if(heading==null || focus==null)null else {
+                val bearing=heading.compass(cx,cy)
+                val numbered="M${focus.id}"+bearing.drop(1)
+                // Long-running sessions can have ten-digit ids. Keep the
+                // bearing legible here and the full number on the map.
+                if(numbered.length<=13)numbered else bearing
+            }
+        }
         x=cx; y=cy
         observed++
         tick=time
@@ -368,7 +387,7 @@ internal class NightChart(private val announce:(String)->Unit={}) {
         depth=if(strata!=null && column in 0 until strata.columns)
             (y-strata.elevation(column)+1).coerceAtLeast(0) else null
         pins=marks
-        target=marks.firstOrNull { it.id==focused }
+        target=focus
         if(next!=null && next!==survey) observeSites(next,time)
         val signsRoad=road?.takeIf { next!=null }
         if(signsRoad!=null) signs.lowVane(x,signsRoad.lowVaneOffset)
@@ -449,11 +468,12 @@ internal class NightChart(private val announce:(String)->Unit={}) {
     }
 
     /** Local relief and breadcrumb trail. Never borrow the HUD reserve.
-     * 5 border quads + 58 samples + 5 marker quads + <=12 glyphs. */
+     * At most 5 border + 58 samples + 2 player + 4 flag + 11 inked
+     * glyphs. A chosen guide replaces the flag with a two-quad point. */
     fun mini(batch:LumenQuadBatch,atlas:LumenUiAtlas?,right:Float,top:Float,scale:Float,
              room:Float,height:Float,noticeSpace:FieldNoticeSpace?=null) {
         if(!miniEnabled || !ready || room<110*scale || height<top+235*scale ||
-            batch.maxQuads-batch.count<400 || scale<=0f) return
+            batch.maxQuads-batch.count<400 || !batch.canFitScene(80) || scale<=0f) return
         // Compress the margin and sample pitch, never the surveyed range.
         val compact=room<180*scale || height<550*scale
         val left=right-(if(compact)94f else 100f)*scale
@@ -475,29 +495,34 @@ internal class NightChart(private val announce:(String)->Unit={}) {
                 batch.rect(xx-scale,yy-scale,xx+scale,yy+scale,colors[TRACK])
             }
         }
-        val pin=target
-        if(pin!=null) {
-            val xx=midX+(pin.x-x).coerceIn(-RADIUS,RADIUS)*s
-            val yy=midY+(pin.y-y).coerceIn(-6,6)*s
-            batch.rect(xx-scale,yy-4*scale,xx+scale,yy+3*scale,0xffd892fc.toInt())
-        }
         val point=guidance
-        if(point!=null && point!==currentSite && (point.x!=x || point.y!=y)) {
+        val active=point ?: if(clue==null)pinHeading else null
+        if(active!=null && active!==currentSite && (active.x!=x || active.y!=y)) {
             // Clip the ray to the relief's edge without skewing the bearing.
-            val dx=(point.x-x).toFloat()
-            val dy=(point.y-y).toFloat()
+            val dx=(active.x-x).toFloat()
+            val dy=(active.y-y).toFloat()
             val trim=max(1f,max(abs(dx)/RADIUS,abs(dy)/6f))
             val xx=midX+s*dx/trim
             val yy=midY+s*dy/trim
-            batch.rect(xx-3*scale,yy-3*scale,xx+3*scale,yy+3*scale,colors[0])
-            batch.rect(xx-2*scale,yy-2*scale,xx+2*scale,yy+2*scale,point.color)
+            if(point!=null) {
+                batch.rect(xx-3*scale,yy-3*scale,xx+3*scale,yy+3*scale,colors[0])
+                batch.rect(xx-2*scale,yy-2*scale,xx+2*scale,yy+2*scale,point.color)
+            } else {
+                // Lilac, like the map. Fly the pennant away from the
+                // player so a mark one cell away still has a distinct shape.
+                val l=if(dx<0)xx-4*scale else xx
+                batch.rect(xx-1.5f*scale,yy-3*scale,xx+1.5f*scale,yy+3*scale,colors[0])
+                batch.rect(l,yy-2*scale,l+4*scale,yy+scale,colors[0])
+                batch.rect(l,yy-3*scale,l+4*scale,yy-.5f*scale,MARK_INK)
+                batch.rect(xx-.75f*scale,yy-3*scale,xx+.75f*scale,yy+2*scale,FieldCaption.PEARL)
+            }
         }
         batch.rect(midX-s,midY-scale,midX+s,midY+scale,-1)
         batch.rect(midX-scale,midY-s,midX+scale,midY+s,-1)
         if(atlas!=null) {
             val size=min(11f,(right-left-8*scale)/scale/atlas.measureWidth(label,1f).coerceAtLeast(1f))
             batch.text(atlas,label,midX-atlas.measureWidth(label,size*scale)*.5f,bottom-13*scale,
-                size*scale,point?.color ?: FieldCaption.PEARL)
+                size*scale,active?.color ?: FieldCaption.PEARL)
         }
     }
 
@@ -600,7 +625,7 @@ internal class NightChart(private val announce:(String)->Unit={}) {
         nest?.let { marker(it.x,it.y,4,0xff94ebce.toInt()) }
         claimedMouth?.let { marker(it.x,it.y,4,NightHeading.CAIRN_INK) }
         pack?.let { marker(it.x,it.y,5,0xffff8f92.toInt()) }
-        for(pin in pins) marker(pin.x,pin.y,if(pin==target) 5 else 3,0xffd898ff.toInt())
+        for(pin in pins) marker(pin.x,pin.y,if(pin==target) 5 else 3,MARK_INK)
         fun pennant(pin:NightHeading) {
             val xx=sx(pin.x)
             val yy=sy(pin.y)
