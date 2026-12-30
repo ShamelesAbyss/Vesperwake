@@ -302,12 +302,14 @@ internal class NightFlight(private val test: Instrumentation, private val nightj
             return null
         }
 
-        // Stay on the same column until the first admissible frame. Once
-        // steering starts this attempt must pass all checks, without a retry.
+        // Acknowledge the open sail, then steer while there is still height.
+        // The first rate sample is deliberately late (rise + 32 ticks).
+        // Waiting for it before moving costs the remainder of a short glide.
+        // Once steering starts, a missed sample must fail without a retry.
         fun readyToSteer():Boolean {
             val first=checkNotNull(fold.get())
-            val p=await("first descent sample or landing") {
-                (!it.grounded && it.y<ground-.65 && it.heroSlot in 42..45 && slow.get()!=null) ||
+            val p=await("open sail at steering height or landing") {
+                (!it.grounded && it.y<ground-.65 && it.heroSlot in 42..45 && it.tick>=first.tick) ||
                     (it.grounded && it.tick>first.tick)
             }
             if(!p.grounded)return true
@@ -359,7 +361,7 @@ internal class NightFlight(private val test: Instrumentation, private val nightj
             }
             if(later.get()!=null)return true
             check(end.grounded && end.tick>first.tick)
-            report("compact glide landed before two descent samples / fold="+first.tick+
+            report("glide landed before two descent samples / fold="+first.tick+
                 " first="+slow.get()?.tick+" landing="+end.tick,end)
             return false
         }
@@ -552,6 +554,9 @@ internal class NightFlight(private val test: Instrumentation, private val nightj
                             trace.aimWest(start)
                             fingers.move(2 to (x - radius*.80f to y))
                             west = trace.westInFlight(start) { fingers.move(2 to (x to y)) }
+                            // Keep the sail open through both rate samples, even
+                            // when the westward steer finishes before descent.
+                            check(trace.completeDescent()) { "Missing descent after westward steer" }
                         }
                         checkNotNull(ui.takeScreenshot())
                     } finally { fingers.up(9) }
