@@ -2,6 +2,7 @@
 package com.shamelessabyss.vesperwake
 
 import kotlin.math.abs
+import kotlin.math.floor
 
 /** Sedge sews from the dry edge of the bank. BAN1 owns the watch and the bite.
  * The Hero's rod and the one live float still belong to Tidehand. */
@@ -19,8 +20,51 @@ internal object Bankwatch {
     private const val JADE = 0xff64e4be.toInt()
     private const val SILK = 0xffb2ffea.toInt()
 
+    // BAN1 owns the post. The current field may only veto the extra
+    // stride. Use the same un-interpolated strata origin as RootsPanel.soil.
+    private fun room(bank: Int, dir: Int, y: Int, tiles: IntArray?, field: ByteArray?,
+                     left: Int, top: Int, cols: Int, faces: IntArray?, px: Double, py: Double): Boolean {
+        if (tiles == null || field == null || faces?.size != 112 || cols !in 2..128 ||
+            tiles.size % cols != 0 || tiles.size / cols !in 3..128 || field.size != 2 * tiles.size ||
+            !px.isFinite() || !py.isFinite()) return false
+        val row = y - top
+        val r = y - floor(py).toInt() + 12
+        if (row !in 2 until tiles.size / cols || r !in 2..27) return false
+        for (step in 0..1) {
+            val x = bank - step * dir
+            val col = x - left
+            val c = x - floor(px).toInt() + 8
+            if (col !in 0 until cols || c !in 0..15) return false
+            val foot = row * cols + col
+            val bed = field[foot].toInt() and 255
+            // Reject loose sand, masked ore and any missing strata page.
+            val floorFace = (faces[c * 7 + r / 4] ushr (8 * (r % 4))) and 255
+            if (tiles[foot] !in 1..3 || (bed and 7) != tiles[foot] ||
+                (bed ushr 3) !in 0..5 || (bed ushr 3) in 1..2 ||
+                floorFace !in 1..14 || floorFace == 9) return false
+            for (up in 1..2) {
+                val at = foot - up * cols
+                val j = r - up
+                val face = (faces[c * 7 + j / 4] ushr (8 * (j % 4))) and 255
+                // Water is air in the collision tiles. Check both field
+                // planes and the packed wall, lintel and deck marks too.
+                if (tiles[at] != 0 || field[at].toInt() != 0 ||
+                    field[tiles.size + at].toInt() and 120 != 0 ||
+                    (face != 0 && face !in 15..17)) return false
+            }
+        }
+        return true
+    }
+
+    // Journal portraits have no shoreline raster. Keep the original framing.
     fun draw(b: LumenQuadBatch, home: Homestead?, mx: Float, my: Float, cx: Double, cy: Double,
-             u: Float, animate: Boolean, heroX: Double, heroY: Double, tick: Long) {
+             u: Float, animate: Boolean, heroX: Double, heroY: Double, tick: Long) =
+        draw(b, home, mx, my, cx, cy, u, animate, heroX, heroY, tick, null, null, 0, 0, 0, null, heroX, heroY)
+
+    fun draw(b: LumenQuadBatch, home: Homestead?, mx: Float, my: Float, cx: Double, cy: Double,
+             u: Float, animate: Boolean, heroX: Double, heroY: Double, tick: Long,
+             tiles: IntArray?, field: ByteArray?, left: Int, top: Int,
+             cols: Int, faces: IntArray?, pxWorld: Double, pyWorld: Double) {
         if (home == null || abs(home.bankOffset) !in 2..6 || home.bankStage !in 0..2 ||
             home.boards !in 1..6 || !b.artReady || !b.canFitScene(LIMIT) ||
             u !in 1f..2048f || !mx.isFinite() || !my.isFinite() || mx <= 0f || my <= 0f) return
@@ -30,13 +74,18 @@ internal object Bankwatch {
         val oy = my + (home.y - cy).toFloat() * u
         if (!(ox + u / 2 > 0 && ox - u / 2 < mx * 2 && oy > 0 && oy - 2 * u < my * 2)) return
 
-        // Keep the stool fixed as the Hero passes. All marks stay inside the
-        // two air cells above the bank, including a fully extended pennant.
+        // Let the visitor pass while keeping the creel, loom and signal on
+        // their exact bank. Position owns this gesture even at reduced motion.
+        val distance = maxOf(abs(heroX - bank - .5), abs(heroY - home.y + .72))
+        val back = if (distance < .75 && room(bank, dir, home.y, tiles, field, left, top, cols,
+                faces, pxWorld, pyWorld)) ((.75 - distance) * 64 + .5).toInt().coerceIn(0, 32) else 0
         val px = u / 32
-        fun cut(x: Int, z: Int, w: Int, h: Int, top: Int, foot: Int = top) {
+        fun post(x: Int, z: Int, w: Int, h: Int, top: Int, foot: Int = top) {
             val l = if (dir > 0) x else -x - w
             b.gradient(ox + l * px, oy - (z + h) * px, ox + (l + w) * px, oy - z * px, top, foot)
         }
+        fun cut(x: Int, z: Int, w: Int, h: Int, top: Int, foot: Int = top) =
+            post(x - back, z, w, h, top, foot)
         val t = if (animate) (tick.coerceAtLeast(0) % 240).toInt() else 50
         val idle = home.bankStage == 0
         val bite = home.bankStage == 2
@@ -44,32 +93,37 @@ internal object Bankwatch {
         // Rise from the creel as the visitor closes the last stride. The
         // pose depends on position, even when idle animation is disabled.
         // Leave the signal above the eye and the post fixed to the bank.
-        val distance = maxOf(abs(heroX - bank - .5), abs(heroY - home.y + .72))
         val stand = ((1.25 - distance) * 32 + .5).toInt().coerceIn(0, 24)
         val seated = if (bite) 21 else if (idle && shuttle == 0) 16 else 17
         val rise = (((if (bite) 37 else 41) - seated) * stand + 12) / 24
-        val step = rise * 2 / 3
-        val lean = (stand + 1) / 3
+        // Stay tall until the hat clears the Hero's helmet. Settle onto
+        // both boots for the handoff rather than stretching the legs.
+        val landing = (back - 20).coerceAtLeast(0)
+        val lift = rise - if (bite) landing * 2 / 3 else landing
+        val step = lift * 2 / 3
+        val lean = (stand + 1) / 3 - back / 4
         val waist = lean / 2
-        val collar = seated + rise + if (t % 80 < 29 && !(bite && stand == 24)) 1 else 0
+        val collar = seated + lift + if (t % 80 < 29 && !(bite && stand == 24)) 1 else 0
 
         // A tarred creel with two bands of willow and a spare spool.
-        cut(-16, 0, 27, 2, 0x9713152b.toInt())
-        cut(-15, 1, 13, 9, INK)
-        cut(-14, 2, 11, 7, CLAY, PLUM)
-        cut(-15, 4, 13, 1, PLUM)
-        cut(-12, 2, 2, 7, PEACH, OXIDE)
-        cut(-16, 8, 15, 2, AMBER, OXIDE)
-        cut(-1, 1, 9, 8, INK)
+        post(-16, 0, 27, 2, 0x9713152b.toInt())
+        post(-15, 1, 13, 9, INK)
+        post(-14, 2, 11, 7, CLAY, PLUM)
+        post(-15, 4, 13, 1, PLUM)
+        post(-12, 2, 2, 7, PEACH, OXIDE)
+        post(-16, 8, 15, 2, AMBER, OXIDE)
+        cut(-1, 0, 9, 9, INK)
         cut(-3, 6, 9, 6 + step, INK)
         cut(-1, 7, 6, 4 + step, PLUM, TIDE)
         cut(1, 2, 4, 6, OXIDE, PLUM)
         cut(1, 2, 6, 2, PEACH, OXIDE)
-        cut(1, 6, 4, 1, CLAY)
+        if (back < 20) cut(1, 6, 4, 1, CLAY)
         if (step > 1) {
-            // Leave a boot on the creel while straightening the front leg.
-            cut(-11, 10, 9, step, INK)
-            cut(-9, 10, 6, step - 1, OXIDE, TIDE)
+            // Lower the rear boot from the creel onto the proven dry floor.
+            val drop = back * 10 / 32
+            cut(-11, 10 - drop, 9, step + drop, INK)
+            cut(-9, 10 - drop, 6, step + drop - 1, OXIDE, TIDE)
+            if (back >= 20) cut(-9, 12 - drop, 7, 2, PEACH, OXIDE)
         }
 
         // Waxed oilcloth with two foam stripes and a coral sash.
@@ -113,56 +167,56 @@ internal object Bankwatch {
 
         if (idle) {
             // Weave the white shuttle through two rows of turquoise knots.
-            cut(4, 2, 12, 12, TIDE, INK)
+            post(4, 2, 12, 12, TIDE, INK)
             for (i in 0..1) for (j in 0..1) {
                 val x = 4 + i * 6
                 val z = 2 + j * 6
-                cut(x, z + 2, 2, 2, TEAL)
-                cut(x + 2, z, 2, 2, JADE)
-                cut(x + 2, z + 4, 2, 2, JADE)
-                cut(x + 4, z + 2, 2, 2, TEAL)
+                post(x, z + 2, 2, 2, TEAL)
+                post(x + 2, z, 2, 2, JADE)
+                post(x + 2, z + 4, 2, 2, JADE)
+                post(x + 4, z + 2, 2, 2, TEAL)
             }
-            cut(3, 13, 13, 2, FLAX, CLAY)
-            cut(13, 12, 3, 5, AMBER, OXIDE)
+            post(3, 13, 13, 2, FLAX, CLAY)
+            post(13, 12, 3, 5, AMBER, OXIDE)
         } else {
             // The short blue winding fork doubles as a signal mast. The
             // swallowtail opens only on a confirmed bite, even at rest.
-            val top = if (bite) 60 else 29 + step / 2 + abs(t % 48 - 24) / 8
-            cut(10, 4, 4, top - 4, INK)
-            cut(11, 5, 2, top - 6, PEACH, OXIDE)
-            cut(9, top - 2, 6, 3, FLAX, CLAY)
+            val top = if (bite) 60 else 29 + rise / 3 + abs(t % 48 - 24) / 8
+            post(10, 0, 4, top, INK)
+            post(11, 1, 2, top - 2, PEACH, OXIDE)
+            post(9, top - 2, 6, 3, FLAX, CLAY)
             if (bite) {
                 val wave = (t % 40) / 5
-                cut(9, 56, 5, 2, FLAX)
+                post(9, 56, 5, 2, FLAX)
                 for (i in 0..3) {
                     val z = 47 + abs((wave + i) % 8 - 4)
                     val x = 6 - 5 * i
-                    cut(x, z, 5, 10, OXIDE, PLUM)
-                    cut(x, z + 2, 5, 7, AMBER, CLAY)
-                    cut(x, z + 9, 5, 1, FLAX)
+                    post(x, z, 5, 10, OXIDE, PLUM)
+                    post(x, z + 2, 5, 7, AMBER, CLAY)
+                    post(x, z + 9, 5, 1, FLAX)
                 }
                 val tips = 47 + abs((wave + 3) % 8 - 4)
-                cut(-14, tips - 1, 5, 3, CLAY, OXIDE)
-                cut(-12, tips + 2, 3, 2, AMBER, CLAY)
-                cut(-14, tips + 8, 5, 3, FLAX, AMBER)
-                cut(-12, tips + 6, 3, 2, AMBER)
+                post(-14, tips - 1, 5, 3, CLAY, OXIDE)
+                post(-12, tips + 2, 3, 2, AMBER, CLAY)
+                post(-14, tips + 8, 5, 3, FLAX, AMBER)
+                post(-12, tips + 6, 3, 2, AMBER)
                 // A white catch on the cloth, swimming inland.
                 val fish = 50 + abs((wave + 2) % 8 - 4)
-                cut(-6, fish + 1, 8, 2, FLAX)
-                cut(-4, fish, 4, 4, FLAX)
-                cut(-4, fish + 2, 1, 1, OXIDE)
-                cut(2, fish, 2, 4, FLAX)
-                cut(9, 47, 5, 2, AMBER)
-                cut(10, 59, 4, 4, FLAX, AMBER)
+                post(-6, fish + 1, 8, 2, FLAX)
+                post(-4, fish, 4, 4, FLAX)
+                post(-4, fish + 2, 1, 1, OXIDE)
+                post(2, fish, 2, 4, FLAX)
+                post(9, 47, 5, 2, AMBER)
+                post(10, 59, 4, 4, FLAX, AMBER)
             } else {
-                cut(8, top - 12, 8, 9, TIDE)
-                cut(9, top - 11, 6, 7, JADE, TEAL)
-                cut(8, top - 8, 8, 1, SILK)
-                cut(9, top - 13, 6, 2, FLAX, CLAY)
+                post(8, top - 12, 8, 9, TIDE)
+                post(9, top - 11, 6, 7, JADE, TEAL)
+                post(8, top - 8, 8, 1, SILK)
+                post(9, top - 13, 6, 2, FLAX, CLAY)
             }
         }
 
-        val wrist = if (idle) 3 + shuttle + waist else 10
+        val wrist = if (idle) 3 + shuttle + waist else 10 - back / 8
         val hand = when {
             bite -> 20 + abs(t % 40 - 20) / 6
             !idle -> 14 + abs(t % 48 - 24) / 8

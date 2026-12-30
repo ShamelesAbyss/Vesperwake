@@ -194,6 +194,27 @@ internal class TrailJournal private constructor(
             }
         }
         road.scenery?.blight?.let { flowers ->
+            val nest=BlightFlora.pip(flowers)
+            if(river && nest>=0) {
+                val at=4+3*nest
+                val x=flowers[at]
+                val y=flowers[at+1]
+                val west=nest>0 && flowers[at-3]==x-1 && flowers[at-1]>=8
+                val east=nest+1<flowers[3] && flowers[at+3]==x+1 && flowers[at+5]>=8
+                val cutting=when {
+                    west && east -> "either glinting vine beside the nest"
+                    west -> "the glinting vine just west of the nest"
+                    else -> "the glinting vine just east of the nest"
+                }
+                add(Note("Pip   ·   A button for a blanket",
+                    "“I once mended my cuff with a green button. Pip unpicked it in my sleep.”   — Ivy\n\n"+
+                    "The striped tail marks Pip’s nest at $x, $y. Mine $cutting. Leave the nest standing and Pip shares one moss if you have room.",
+                    mossIcon,listOf(Link.Work(2)),pollen=when {
+                        west && east -> FoxgloveInk.PIP_BOTH
+                        west -> FoxgloveInk.PIP_WEST
+                        else -> FoxgloveInk.PIP_EAST
+                    }))
+            }
             val perch=BlightFlora.shuttle(flowers)
             if(river && perch>=0) {
                 val at=4+3*perch
