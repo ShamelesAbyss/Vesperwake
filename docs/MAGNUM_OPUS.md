@@ -1,5 +1,15 @@
 # Magnum Opus · field journal
 
+## Gable · 2026-12-30 UTC · shipped
+
+[Source](https://github.com/ShamelesAbyss/Vesperwake/commit/afeebec81fb93f88764eeae2d38414f27ec287a0) · [Signed build](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52691701102) · [Thimblewick upgrade](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52692748445) · [Release](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.124)
+
+APK SHA-256 `98b540a33967ab600c4c4b8fe35f0d0d8f502db35a16db0f94be195338298d56`. All 86 hosted digests matched. The 35 anonymous downloads included the APK, notes, both films, six roof stills and three views of Sedge’s post.
+
+[River](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52685503358) covered 19 jobs, 95 distinct receipts and Lastwick. At the Moonfir cabin the Loft went from empty to one board to four. The second visit began with four. Rusk stayed after the Hero took one board back and left when the Loft emptied. The six Android 15 emulator stills show that sequence. The separate fishing test on Tiny 54 began with a prepared cabin.
+
+The release APK followed a separate signed upgrade on Android 14. The emulator runs leave physical Fold transitions, sustained frame pacing and thermals open. The original development notes below describe work at the time it was made.
+
 ## Gable · lantern light in the margins
 
 Pause draws a small scene from the last field observation beside Expedition. At the bank, look for the raised pennant and Rusk’s open wings. The two painted cave walls keep their orientation as the Hero turns. The caption and each action still occupy the same space. On narrow screens the decoration yields to the words.
