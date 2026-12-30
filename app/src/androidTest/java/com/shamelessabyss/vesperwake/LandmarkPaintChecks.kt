@@ -255,6 +255,49 @@ internal object LandmarkPaintChecks {
                 if(tier==800)check(emblems.add(device))else check(device in emblems)
             }
         }
+        // A beam takes the place of one plain quad. In particular, every
+        // point of the working crane still has its original moving bounds.
+        val cuts=HashSet<Pair<Int,Int>>()
+        for(slot in 0..8)for(tier in intArrayOf(800,1600,2048))for(v in 0..7) {
+            val place=HorizonMark(slot,0,0,v,true,v%2==0,0)
+            b.joineryReady=false
+            val n=frame(place,clock=v*47L,budget=tier,rain=v%3==0)
+            val bare=b.floats.copyOf(n*16)
+            val flags=b.flags.copyOf(n)
+            b.joineryReady=true
+            check(frame(place,clock=v*47L,budget=tier,rain=v%3==0)==n)
+            var carved=0
+            for(j in 0 until n) {
+                val i=j*16
+                val change=b.flags[j]!=flags[j]
+                for(f in 0..15)if(!change || f !in 4..7)check(b.floats[i+f]==bare[i+f])
+                if(!change)continue
+                check(flags[j]==0 && b.flags[j]==LumenQuadBatch.TEX_SURVEYOR && j<n-4)
+                val x0=(b.floats[i+4]*TrailSheet.WIDTH+.5f).toInt()
+                val y0=(b.floats[i+5]*TrailSheet.HEIGHT+.5f).toInt()
+                val x1=(b.floats[i+6]*TrailSheet.WIDTH+.5f).toInt()
+                val y1=(b.floats[i+7]*TrailSheet.HEIGHT+.5f).toInt()
+                check(x0>=1892 && x1<=1948 && y0>=494 && y1<=514 && x1>x0 && y1>y0)
+                if(cuts.add(x0 to y0)) {
+                    var dark=255
+                    var bright=0
+                    for(y in y0-1..y1)for(x in x0-1..x1) {
+                        val p=(y*TrailSheet.WIDTH+x)*4
+                        if(x in x0 until x1 && y in y0 until y1) {
+                            check(sheet[p+3].toInt()==-1)
+                            val value=sheet[p].toInt() and 255
+                            dark=minOf(dark,value)
+                            bright=maxOf(bright,value)
+                        } else check(sheet[p+3].toInt()==0)
+                    }
+                    check(bright-dark>=100)
+                }
+                carved++
+            }
+            check(carved>0) { "Uncarved landmark $slot / $tier / $v" }
+        }
+        check(cuts.size==6)
+        b.joineryReady=false
         b.signalClothReady=false
         val forms = HashSet<Int>()
         for (slot in 0..8) {

@@ -66,7 +66,86 @@ internal object SignalCloth {
                 }
             }
         }
+        for(cut in Joint.entries)cut.ink(sheet)
         return true
+    }
+
+    // Two vacant 30 × 24 cells at the foot of the pennant plate.
+    // Leave two texels at every outside edge and between adjacent cuts.
+    // The same lamp and fog gradients still shade the whole beam.
+    enum class Joint(val x:Int,val y:Int,private val lines:Array<String>) {
+        BEAM(0,0,arrayOf(
+            "eeeeeeeaeeeeeeeeeeaeeeeeee",
+            "87333336544444444653333378",
+            "4ddcbbcdbaabddbaabdcbcbcd4",
+            "5d52a9bba56375365abb9a25d5",
+            "5b33cb9853cc8bcc3589bc33b5",
+            "388899877468aa864778998883",
+            "22455644543233234544655422",
+            "11111111111111111111111111")),
+        PAIL(0,10,arrayOf(
+            "dbbbbaabbbaabd",
+            "96116116116116",
+            "bb67ea5cf96bc3",
+            "8478ca3ae749b2",
+            "8468ca38e729a2",
+            "9358a939d52872",
+            "a2247336621541",
+            "eeeeedadccbbb9",
+            "98549849744884",
+            "32123212321221")),
+        PLATE(16,10,arrayOf(
+            "3bbbbbbba2",
+            "beaa676ac6",
+            "d95211258a",
+            "c538bc7347",
+            "931ceca417",
+            "9319da5417",
+            "a724754327",
+            "a854111467",
+            "5875324654",
+            "1122212211")),
+        POST(30,0,arrayOf(
+            "9877777662","ea998998a3","a645743472","d955863582",
+            "da65953882","ba55875861","b954676741","b754444761",
+            "e55a86a873","a88a876852","8458546742","d996855642",
+            "da66955963","db53946952","ab56865a52","b865777831",
+            "9954455631","7645544742","dba9899a63","7543334341")),
+        COLLAR(42,0,arrayOf(
+            "faa99882","57888762","ba467852","b4478531",
+            "b5367531","b5356531","a6455441","a7455541",
+            "fdaa9997","85476632","aa8a8875","73335321",
+            "ea474842","b6467742","b6457752","b6457652",
+            "a6467642","a5356542","fdba9985","75444332")),
+        CHAIN(52,0,arrayOf(
+            "3922","9cb2","b422","6ca1","24b1","8b51","b421","7ba1","33a1","7872",
+            "3922","9cb2","b422","6ca1","24b1","8b51","b421","7ba1","33a1","7872"));
+        private val left=X+4*DX+2+x
+        private val top=Y+DY+2+y
+        private val u=left*TrailSheet.U
+        private val v=top*TrailSheet.V
+        private val right=(left+lines.first().length)*TrailSheet.U
+        private val bottom=(top+lines.size)*TrailSheet.V
+
+        fun ink(sheet:ByteArray) {
+            for((row,line) in lines.withIndex())for(i in line.indices) {
+                val z=line[i].digitToInt(16)
+                val p=((top+row)*TrailSheet.WIDTH+left+i)*4
+                sheet[p]=(75+z*12).toByte()
+                sheet[p+1]=(75+z*12).toByte()
+                sheet[p+2]=(90+z*11).toByte()
+                sheet[p+3]=(-1).toByte()
+            }
+        }
+
+        fun bind(b:LumenQuadBatch,index:Int) {
+            val i=index*16
+            b.floats[i+4]=u
+            b.floats[i+5]=v
+            b.floats[i+6]=right
+            b.floats[i+7]=bottom
+            b.flags[index]=LumenQuadBatch.TEX_SURVEYOR
+        }
     }
 
     /** Two stripes and two moving tails replace the same four plain cuts.

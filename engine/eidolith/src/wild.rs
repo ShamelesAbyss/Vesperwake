@@ -237,7 +237,7 @@ impl VesperWorld {
         let mut target = x;
         for step in 1..=4 {
             let col = x + dir * step;
-            if !self.visitor_cell(kind, col, y) {
+            if !self.visitor_step(kind, col, y) {
                 break;
             }
             target = col;
@@ -668,7 +668,7 @@ impl VesperWorld {
         let mode = travel(v.kind);
         // A grounded body normally sits at the row centre. Finish the last
         // fraction of a fall even after its feet first enter a valid cell.
-        if !self.visitor_cell(v.kind, x, y) || (mode == Travel::Foot && a.y.rem_euclid(16) != 8) {
+        if !self.visitor_step(v.kind, x, y) || (mode == Travel::Foot && a.y.rem_euclid(16) != 8) {
             return self.settle_on_shelf(v);
         }
         let (px, py) = (self.x.floor() as i32, self.y.floor() as i32);
@@ -876,7 +876,7 @@ impl VesperWorld {
         };
         let sx = (a.goal.0 - a.x).clamp(-speed, speed);
         let sy = (a.goal.1 - a.y).clamp(-speed, speed);
-        if sx != 0 && self.visitor_cell(v.kind, (a.x + sx).div_euclid(16), y) {
+        if sx != 0 && self.visitor_step(v.kind, (a.x + sx).div_euclid(16), y) {
             a.x += sx;
             a.facing = sx.signum();
         }

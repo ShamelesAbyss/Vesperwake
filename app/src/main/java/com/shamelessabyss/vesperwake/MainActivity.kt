@@ -2542,6 +2542,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         vkFgBatch.pearlFrondsReady=clearingReady && crowned
         clearingSeen=false
         vkBgBatch.signalClothReady=cloth
+        vkBgBatch.joineryReady=cloth
         groundCoverReady=cover
         vkBgBatch.artReady=ready
         vkFgBatch.artReady=ready

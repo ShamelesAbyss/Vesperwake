@@ -1081,13 +1081,10 @@ internal class NightWalk(
                         p.mycelithFrame in 0..33 && p.velvetDrawn && button("Pause")!=null
                 }
             }
-            fun change(from:String,to:String) {
-                tap("Pause")
-                tap("HUD style",scroll=true)
-                // This switch is on the first page. A speculative scroll while
-                // the dialog opens can move its bounds between down and up.
-                // Require the complete row and a stationary touch target.
-                val title="Sightline belt  ·  $from"
+            // Both controls are on their respective first pages. During a
+            // dialog transition even a full row can move by more than half
+            // its height. Never scroll ahead or tap a still-moving sheet.
+            fun tapSettledRow(title:String,companion:String) {
                 var last:Rect?=null
                 var stableAt=now()
                 until("stationary $title") {
@@ -1099,7 +1096,7 @@ internal class NightWalk(
                     val ready=area?.takeIf {
                         visible!=null && visible.contains(it) && it.top>visible.top &&
                             it.bottom<visible.bottom && it.height()>=40*field.resources.displayMetrics.density &&
-                            button("Apply")!=null
+                            button(companion)?.windowId==node.windowId
                     }
                     if(ready!=last) {
                         last=ready
@@ -1108,6 +1105,11 @@ internal class NightWalk(
                     ready!=null && now()-stableAt>=ViewConfiguration.getDoubleTapTimeout()+35L
                 }
                 tapArea(title,checkNotNull(last))
+            }
+            fun change(from:String,to:String) {
+                tap("Pause")
+                tapSettledRow("HUD style","Resume expedition")
+                tapSettledRow("Sightline belt  ·  $from","Apply")
                 until("Sightline $to selected") { button("Sightline belt  ·  $to")!=null }
                 val paused=checkNotNull(drawn.get()).tick
                 tap("Apply")

@@ -289,7 +289,18 @@ internal object TrailJournalChecks {
         fun ledger(frame:IntArray?,sid:Long=6)=NightStores.from(null,null,null,null,session=sid,brood=frame)
         fun pages(snapshot:NightStores,river:Boolean=true,kind:Int=3)=
             checkNotNull(journal(fresh(kind),stores=snapshot,river=river))
-        fun guide(book:TrailJournal)=book.entries(Page.GUIDE).single { it.title=="Following a young grazer" }
+        fun guide(book:TrailJournal):TrailJournal.Note {
+            val entries=book.entries(Page.GUIDE)
+            val crossing=entries.single { it.crossing }
+            check(crossing.links==listOf(Link.Build,Link.FieldReport))
+            check("sprig" in crossing.text && "two clear rows" in crossing.text)
+            check(book.entries(Page.NOW).none { it.crossing })
+            return entries.single { it.title=="Following a young grazer" }
+        }
+        val woodcut=CrossingInk.pixels()
+        check(woodcut.size==216*64 && woodcut.all { it ushr 24==255 })
+        check((67..156).all { woodcut[42*216+it]!=woodcut[48*216+it] })
+        check(CrossingInk.DESCRIPTION.contains("banner deer"))
         fun pair(book:TrailJournal)=book.entries(Page.NOW).singleOrNull { Link.FieldReport in it.links }
         val offer=intArrayOf(0x42524431,7,4,273,2,2,26,1,5,0,164,-14,155,-14,167,-14).copyOf(28)
         // Four- and six-tab legacy worlds, missing or corrupt replies, and a

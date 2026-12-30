@@ -1121,6 +1121,16 @@ internal class NightPack(
         }
     }
 
+    private val crossingPrint by lazy(LazyThreadSafetyMode.NONE) {
+        Bitmap.createBitmap(CrossingInk.pixels(),CrossingInk.W,CrossingInk.H,Bitmap.Config.ARGB_8888)
+    }
+
+    private fun crossing()=ImageView(owner).apply {
+        scaleType=ImageView.ScaleType.FIT_CENTER
+        setImageDrawable(BitmapDrawable(resources,crossingPrint).apply { isFilterBitmap=false })
+        contentDescription=CrossingInk.DESCRIPTION
+    }
+
     private var keeperPrint:Pair<GillsongInk,Bitmap>?=null
     private fun keeper(ink:GillsongInk):ImageView {
         val print=keeperPrint?.takeIf { it.first==ink }?.second ?:
@@ -1151,6 +1161,7 @@ internal class NightPack(
             if(discoveries && index==0)showPrint(shore(entries.plate))
             note.workshop?.let { showPrint(village(it)) }
             note.pollen?.let { showPrint(pollen(it)) }
+            if(note.crossing)showPrint(crossing())
             note.gills?.let { showPrint(keeper(it)) }
             content.full(stack().apply {
                 setPadding(dp(6),dp(4),dp(6),dp(8))

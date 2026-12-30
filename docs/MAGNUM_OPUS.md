@@ -1,5 +1,13 @@
 # Magnum Opus · field journal
 
+## Marquetry · Who crosses after you · in development
+
+Spend a timber to bridge a break in the bank. Step away and watch the banner deer. Dry platforms now carry grazing animals toward fresh sprigs and frightened animals away from danger. Find **A bridge for shy feet** in the Field guide, or try the crossing at (−57, −6) on Tiny seed −29. Reclaim the platform to change the route again.
+
+The old cranes, mills and piers have gained grain, cuts and rivets. Watch the Hero’s glove reach for balance on the way down from a jump.
+
+[Gameplay checks](https://github.com/ShamelesAbyss/Vesperwake/pull/305) cover the same deer with the bank open, bridged and reclaimed. The release still needs its own Android runs and a signed upgrade from Silkstep.
+
 ## Silkstep · 0.0.129 · 2026-12-30 UTC
 
 [Release](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.129) · [Notes](../release/v0.0.129.md) · [Source](https://github.com/ShamelesAbyss/Vesperwake/commit/14b4c71958bfacf189d20f83b01334d84edd3747) · [Pull request](https://github.com/ShamelesAbyss/Vesperwake/pull/304)

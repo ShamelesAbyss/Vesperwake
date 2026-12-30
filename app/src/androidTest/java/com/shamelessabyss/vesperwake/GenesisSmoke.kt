@@ -1737,12 +1737,13 @@ class GenesisSmoke : Instrumentation() {
                 dialogAction("Apply")
             }
         }
+        // Use the visible row returned by the scroll. Walking the entire
+        // accessibility tree a second time can outlive the dialog frame.
         for(n in 2..7) {
             dialogAction("Manage")
             target("Done")
             dialogAction(row(n-1))
-            scrollDialogTo("Duplicate saved Classic world")
-            dialogAction("Duplicate saved Classic world")
+            dialogAction("Duplicate saved Classic world",scrollDialogTo("Duplicate saved Classic world"))
             target("Copy the last saved Classic world, seed $seed, into World $n?")
             confirm("Duplicate")
             target(row(n))
@@ -1753,8 +1754,7 @@ class GenesisSmoke : Instrumentation() {
         check(find("Original world")==null)
         search("")
         target("Original world")
-        scrollDialogTo("Next page · 2 of 2")
-        dialogAction("Next page · 2 of 2")
+        dialogAction("Next page · 2 of 2",scrollDialogTo("Next page · 2 of 2"))
         target(row(7))
         target("Previous page · 1 of 2")
         checkpoint("library-signed-seed-search-and-second-page")
@@ -1772,8 +1772,7 @@ class GenesisSmoke : Instrumentation() {
             val clipboard=targetContext.getSystemService(android.content.ClipboardManager::class.java)
             check(clipboard?.primaryClip?.getItemAt(0)?.text?.toString()==seed.toString())
         }
-        scrollDialogTo("Move to Recently deleted")
-        dialogAction("Move to Recently deleted")
+        dialogAction("Move to Recently deleted",scrollDialogTo("Move to Recently deleted"))
         target("World 7 · $name\nSeed $seed")
         confirm("Move")
         target("World 8 · empty")
@@ -4677,6 +4676,7 @@ class GenesisSmoke : Instrumentation() {
                 OwlJourney.verify(this)
                 val orchardReport=IrrigationJourney.verify(this)
                 SeedkinJourney.verify(this)
+                val grazerReport=GrazerCrossingChecks.verify(this)
                 PathlightJourney.verify(this)
                 RainwardFlightJourney.verify(this)
                 val siteReport=WatersignJourney.verify(this)
@@ -4684,7 +4684,7 @@ class GenesisSmoke : Instrumentation() {
                 verifyDrystoneJourney()
                 nightThumbs()
                 val touchReport=freeholdTouch(checkNotNull(arrived))
-                result.putString("stream","\n$houseReport\n$siteReport\n$orchardReport\n$touchReport\nRAINWARD_FLIGHT_JNI_PASS seeds=50,-58\nROOT_BANK_JNI_PASS seed=541\nKINROOT_JNI_PASS seed=50 guide=170,7 cycle=2280,1520 cold=1\nAION_GROVE_JNI_PASS seed=541 boards=11\nCONVERGENCE_JNI_PASS seed=541 masks=64,192 paid=3\nNIGHT_THUMBS_PASS\n")
+                result.putString("stream","\n$houseReport\n$siteReport\n$orchardReport\n$touchReport\n$grazerReport\nRAINWARD_FLIGHT_JNI_PASS seeds=50,-58\nROOT_BANK_JNI_PASS seed=541\nKINROOT_JNI_PASS seed=50 guide=170,7 cycle=2280,1520 cold=1\nAION_GROVE_JNI_PASS seed=541 boards=11\nCONVERGENCE_JNI_PASS seed=541 masks=64,192 paid=3\nNIGHT_THUMBS_PASS\n")
                 finish(Activity.RESULT_OK,result); return
             }
             if(scenario=="riverLodge") {

@@ -283,6 +283,28 @@ impl VesperWorld {
         ]
     }
 
+    // A timber walkway joins two feeding grounds without becoming one.
+    // Only existing grazers can cross. Habitat, sprigs, nurseries and hunt
+    // lines still require the ordinary terrain checks in visitor_cell.
+    pub(super) fn grazer_span(&self, kind: i32, x: i32, row: i32) -> bool {
+        kind >= RANGE
+            && kind % 2 == 0
+            && self.terrain_version() == UNIFIED
+            && self.has_platform(x, row + 1)
+            && travel(kind) == Travel::Foot
+            && species(kind).behavior == Behavior::Graze
+            && (row - 1..=row + 1).all(|y| {
+                self.open_dry((x, y))
+                    && self
+                        .continental_cell(x, y)
+                        .is_some_and(|c| c.matter != Matter::Lava)
+            })
+    }
+
+    pub(super) fn visitor_step(&self, kind: i32, x: i32, row: i32) -> bool {
+        self.visitor_cell(kind, x, row) || self.grazer_span(kind, x, row)
+    }
+
     pub(super) fn follow_sprig(
         &mut self,
         v: Visitor,
@@ -312,7 +334,7 @@ impl VesperWorld {
         for sign in [side, -side] {
             for step in 1..=4 {
                 let u = x + sign * step;
-                if !self.visitor_cell(v.kind, u, y)
+                if !self.visitor_step(v.kind, u, y)
                     || (eligible
                         && self.crowds_neighbour(v.kind, (center(u), actor.y), (actor.x, actor.y)))
                 {
