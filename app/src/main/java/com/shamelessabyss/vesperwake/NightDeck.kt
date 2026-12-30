@@ -11,6 +11,7 @@ import com.shamelessabyss.vesperwake.core.Tile
 import com.shamelessabyss.vesperwake.core.MobileIntent
 import com.shamelessabyss.vesperwake.core.restore
 import android.view.ViewGroup
+import androidx.core.view.ViewCompat
 import android.widget.Button
 import com.shamelessabyss.vesperwake.core.NightBox
 import com.shamelessabyss.vesperwake.core.NightLayout
@@ -204,7 +205,9 @@ internal class NightDeck(context:Context,private val portrait:HeroPreview,privat
             else->shaft.spoken
         }
         jump.tooltipText=if(shaft.button)description else "Jump"
-        if(android.os.Build.VERSION.SDK_INT>=30)jump.stateDescription=description.takeIf { shaft.button }
+        // Keep the action name stable for access switches. On API 26–29
+        // AndroidX exposes this state in the accessibility node extras.
+        ViewCompat.setStateDescription(jump,description.takeIf { shaft.button })
         if((side!=0 || next==ReliquaryCue.SILK) && hapticCues && jump.isShown && jump.isEnabled && jump.hasWindowFocus())
             jump.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK)
         if(shaft!=ReliquaryCue.NONE && !shaft.button && appearance.prompt!=0)
