@@ -187,6 +187,44 @@ internal object LandmarkPaintChecks {
         frame(spring,104.0)
         check(faint>0f && faint<half && half<opacity() && opacity()>.8f)
 
+        // Dress a real sheet, then prove failed installs cannot partially
+        // replace its poses. The journal and fallback keep plain pennants.
+        val sheet=TrailSheet.rgba(IntArray(TrailSheet.WIDTH*TrailSheet.HEIGHT))
+        check(GroundCover.install(sheet))
+        check(SignalCloth.install(sheet))
+        val woven=sheet.contentHashCode()
+        check(!SignalCloth.install(sheet) && sheet.contentHashCode()==woven)
+        val emblems=HashSet<Int>()
+        for(slot in 0..8) {
+            val place=HorizonMark(slot,0,0,slot%8,false,false,0)
+            for(tier in intArrayOf(800,1600,2048)) {
+                b.signalClothReady=false
+                val count=frame(place,budget=tier)
+                val old=b.floats.copyOf(count*16)
+                b.signalClothReady=true
+                check(frame(place,budget=tier)==count)
+                for(i in old.indices)if(i<(count-4)*16 || i%16 !in 4..7)
+                    check(old[i]==b.floats[i])
+                var device=1
+                for(j in count-4 until count) {
+                    check(b.flags[j]==LumenQuadBatch.TEX_SURVEYOR)
+                    val i=j*16
+                    val x0=(b.floats[i+4]*TrailSheet.WIDTH+.5f).toInt()
+                    val y0=(b.floats[i+5]*TrailSheet.HEIGHT+.5f).toInt()
+                    val x1=(b.floats[i+6]*TrailSheet.WIDTH+.5f).toInt()
+                    val y1=(b.floats[i+7]*TrailSheet.HEIGHT+.5f).toInt()
+                    check(x0>=GroundCover.endX+2 && x1<=TrailSheet.WIDTH-2)
+                    check(y0>=GroundCover.Y+2 && y1<=TrailSheet.HEIGHT-2)
+                    for(y in y0 until y1)for(x in x0 until x1) {
+                        val p=(y*TrailSheet.WIDTH+x)*4
+                        if(j<count-2)check(sheet[p+3].toInt()==-1)
+                        device=31*device+sheet[p]
+                    }
+                }
+                if(tier==800)check(emblems.add(device))else check(device in emblems)
+            }
+        }
+        b.signalClothReady=false
         val forms = HashSet<Int>()
         for (slot in 0..8) {
             val variants = HashSet<Int>()
