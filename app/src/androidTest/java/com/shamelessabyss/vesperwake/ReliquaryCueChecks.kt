@@ -34,6 +34,25 @@ internal object ReliquaryCueChecks {
         }
         fun flight(bird:Nightjar?,evade:Boolean=false)=ReliquaryCue.read(
             WaterRoad(trail,7,IntArray(28),panel(),unseen,nightjar=bird),evade)
+        val loom=0x4c4f4f4d
+        for(side in intArrayOf(-1,1)) {
+            fun silk(state:Int,root:RootsPanel=panel(),evade:Boolean=false,session:Long=7L,
+                     bird:Nightjar?=null,damaged:Boolean=false):ReliquaryCue {
+                val p=IntArray(28)
+                intArrayOf(0x56454c31,-19,44,side,-19+side*5,34,36,-19-side,43,1,15,239,state).copyInto(p,15)
+                if(damaged)p[19]++
+                return ReliquaryCue.read(WaterRoad(trail,session,IntArray(28),root,unseen,
+                    nightjar=bird,velvet=Velvetdeep.read(p)),evade)
+            }
+            val gold=silk(loom)
+            check(gold==ReliquaryCue.SILK && gold.button && gold.label=="Silk" && "Jump again" in gold.spoken)
+            for(signal in intArrayOf(0,1,2,loom-1))check(silk(signal)==ReliquaryCue.NONE)
+            for(stopped in listOf(panel(true),panel(hook=true),panel(down=true)))
+                check(silk(loom,stopped)==ReliquaryCue.NONE)
+            check(silk(loom,evade=true)==ReliquaryCue.NONE && silk(loom,session=0)==ReliquaryCue.NONE)
+            check(silk(loom,damaged=true)==ReliquaryCue.NONE)
+            check(silk(loom,bird=Nightjar.read(wing(1,2)))==ReliquaryCue.FOLD)
+        }
         val live=wing(1,2)
         val bird=checkNotNull(Nightjar.read(live))
         live.fill(0)

@@ -46,6 +46,19 @@ internal object LoomwoodJourney {
                     0x56454c31, -19, 44, side, -19 + side * 5, 34, 36, -19 - side, 43,
                     1, 15, (meta[0] % 240).toInt(), signal
                 )
+                val reading=Velvetdeep.read(page)
+                val trail=IntArray(28)
+                val health=IntArray(28)
+                val wild=IntArray(28)
+                check(rt.waterRoad(sid,0,0,0,trail)>=0 && trail[27]==0x54524c31)
+                check(rt.waterRoad(sid,0,0,0x574c4431,wild)==0 && wild[0]==0x574c4431)
+                check(rt.waterRoad(sid,1,0,RootsPanel.QUERY,health)==0 && health[0]==RootsPanel.QUERY)
+                val root=RootsPanel(0,health,IntArray(0),IntArray(0))
+                val hud=WaterRoad(trail,sid,wild,root,velvet=reading)
+                val cue=ReliquaryCue.read(hud,false)
+                check(cue==if(side!=0 && signal==LOOM)ReliquaryCue.SILK else ReliquaryCue.NONE) {
+                    "Silk window at ${meta[0]} side=$side signal=$signal cue=$cue"
+                }
                 check(page.slice(15..27) == expected) {
                     "Loomwood tick=${meta[0]} pose=${pose.toList()} expected=$expected got=${page.slice(15..27)}"
                 }
