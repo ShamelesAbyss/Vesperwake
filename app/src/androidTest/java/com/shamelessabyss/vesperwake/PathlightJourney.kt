@@ -23,6 +23,10 @@ internal object PathlightJourney {
         if (!BuildConfig.EIDOLITH_NATIVE) return
         kinroot(runner, fatebound = false)
         kinroot(runner, fatebound = true)
+        val planted = detached(runner) { rt ->
+            ShuttleCrossingChecks.plant(rt, stump(rt, fatebound = false))
+        }
+        detached(runner) { rt -> ShuttleCrossingChecks.reopen(Field(rt, planted)) }
         val root = Files.createTempDirectory(runner.targetContext.cacheDir.toPath(), "pathlight-")
         val slot = WorldSlot.ONE
         try {
@@ -107,6 +111,41 @@ internal object PathlightJourney {
         }
     }
 
+    /** Both walks start after the same two visits and normal poplar harvest.
+     * Do not decode here. The young grazer must approach from the west. */
+    private fun stump(rt: EidolithNativeRuntime, fatebound: Boolean): Field {
+        val id = 0x0606060606060606L
+        val birth = if (fatebound) rt.forgeBirth(50, UUID(id, id), 0, 1, null, IntArray(24), 0)
+            else rt.forgeCreate(50, UUID(id, id), 0, 1, null, IntArray(24))
+        val field = Field(rt, checkNotNull(birth))
+        with(field) {
+            for (n in 1..348) {
+                if (n == 12 || n == 24) {
+                    check(rt.worldWorkMine(sid, n.toLong(), if (n == 12) 144 else 145, 2) == 3)
+                }
+                step(if (n < 180) 0.0 else 1.0, n >= 180 && n % 48 == 0)
+            }
+            val pair = page(106)
+            check(pair[0] == BRD1 && pair[3] == 273 && act(pair[1], 273) == 1)
+            repeat(30) { step() }
+            for (count in 0..1) {
+                if (count == 1) repeat(120) { step() }
+                val quote = bond()
+                check(quote[3] == VISIT && quote[4] == count && act(quote[1], VISIT) == 1)
+            }
+            repeat(90) { step() }
+            for (verb in 120..123) grove(verb)
+            repeat(18) { step(1.0) }
+            repeat(3) { strike ->
+                if (strike > 0) repeat(12) { step() }
+                grove(124)
+            }
+            repeat(20) { step() }
+            grove(125)
+        }
+        return field
+    }
+
     /** No injected supplies or companion state. Follow the same young animal
      * from two quiet visits to a harvested banner poplar, then carry only the
      * saved grove into new runtimes for the growth and coppice surveys. */
@@ -115,34 +154,7 @@ internal object PathlightJourney {
         // history of the legacy world through both cold restarts.
         val expectedBlight = if (fatebound) 2 else 0
         val disk = detached(runner) { rt ->
-            val id = 0x0606060606060606L
-            val birth = if (fatebound) rt.forgeBirth(50, UUID(id, id), 0, 1, null, IntArray(24), 0)
-                else rt.forgeCreate(50, UUID(id, id), 0, 1, null, IntArray(24))
-            val field = Field(rt, checkNotNull(birth))
-            with(field) {
-                for (n in 1..348) {
-                    if (n == 12 || n == 24) {
-                        check(rt.worldWorkMine(sid, n.toLong(), if (n == 12) 144 else 145, 2) == 3)
-                    }
-                    step(if (n < 180) 0.0 else 1.0, n >= 180 && n % 48 == 0)
-                }
-                val pair = page(106)
-                check(pair[0] == BRD1 && pair[3] == 273 && act(pair[1], 273) == 1)
-                repeat(30) { step() }
-                for (count in 0..1) {
-                    if (count == 1) repeat(120) { step() }
-                    val quote = bond()
-                    check(quote[3] == VISIT && quote[4] == count && act(quote[1], VISIT) == 1)
-                }
-                repeat(90) { step() }
-                for (verb in 120..123) grove(verb)
-                repeat(18) { step(1.0) }
-                repeat(3) { strike ->
-                    if (strike > 0) repeat(12) { step() }
-                    grove(124)
-                }
-                repeat(20) { step() }
-                grove(125)
+            with(stump(rt, fatebound)) {
                 repeat(73) { step() }
                 check(page(0, WLD1)[24] == expectedBlight)
                 val path = bond()
@@ -204,7 +216,7 @@ internal object PathlightJourney {
         }
     }
 
-    private class Field(private val rt: EidolithNativeRuntime, bytes: ByteArray) {
+    internal class Field(private val rt: EidolithNativeRuntime, bytes: ByteArray) {
         val sid = rt.worldDecode(bytes)
         private val pose = DoubleArray(3)
         private val meta = LongArray(3)
