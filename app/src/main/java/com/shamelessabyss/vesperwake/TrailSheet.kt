@@ -852,6 +852,9 @@ internal object TrailSheet {
         val out=ByteArray(pixels.size*4)
         for(i in pixels.indices) {
             val c=pixels[i]
+            // The new buffer already holds zero in the unpainted gutters and
+            // reserved strips. Preserve RGB even when only alpha is zero.
+            if(c==0)continue
             out[i*4]=(c ushr 16).toByte()
             out[i*4+1]=(c ushr 8).toByte()
             out[i*4+2]=c.toByte()

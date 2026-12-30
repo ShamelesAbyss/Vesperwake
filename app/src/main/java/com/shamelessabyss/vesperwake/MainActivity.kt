@@ -204,26 +204,31 @@ class MainActivity : Activity(), MenuSaveOwner {
             } ?: return
             val bmp=runCatching { HeroAtlas.dress(base,hero) }.getOrDefault(base)
             if(bmp!==base) base.recycle()
-            if (bmp.width == PrismaAtlas.SURVEYOR_WIDTH && bmp.height == PrismaAtlas.SURVEYOR_HEIGHT) {
-                val page=IntArray(TrailSheet.WIDTH*TrailSheet.HEIGHT)
-                bmp.getPixels(page,0,TrailSheet.WIDTH,0,0,bmp.width,bmp.height)
-                val sheet=TrailSheet.rgba(page)
-                val fitted=GroundCover.install(sheet)
-                val woven=SignalCloth.install(sheet)
-                // One bounded decode per atlas, never from the render loop.
-                val resident=BuildConfig.MYCELITH && runCatching {
-                    val plain=try { assets.open(MycelithSheet.ASSET.removeSuffix(".gz")) }
-                        catch(_:java.io.FileNotFoundException) { null }
-                    (plain ?: assets.open(MycelithSheet.ASSET)).use {
-                        FungalClearing.install(it,sheet,compressed=plain==null)
-                    }
-                }.getOrDefault(false)
-                val uploaded=eidolithRuntime.uploadSurveyorAtlas(TrailSheet.WIDTH,TrailSheet.HEIGHT,sheet)
-                groundCoverUploaded=uploaded && fitted
-                signalClothUploaded=uploaded && woven
-                mycelithUploaded=uploaded && resident
+            // Only the copied pixels are needed for the large expanded page.
+            // Release the dressed bitmap before conversion, including on failure.
+            val page=try {
+                if (bmp.width != PrismaAtlas.SURVEYOR_WIDTH || bmp.height != PrismaAtlas.SURVEYOR_HEIGHT) return
+                IntArray(TrailSheet.WIDTH*TrailSheet.HEIGHT).also {
+                    bmp.getPixels(it,0,TrailSheet.WIDTH,0,0,bmp.width,bmp.height)
+                }
+            } finally {
+                bmp.recycle()
             }
-            bmp.recycle()
+            val sheet=TrailSheet.rgba(page)
+            val fitted=GroundCover.install(sheet)
+            val woven=SignalCloth.install(sheet)
+            // One bounded decode per atlas, never from the render loop.
+            val resident=BuildConfig.MYCELITH && runCatching {
+                val plain=try { assets.open(MycelithSheet.ASSET.removeSuffix(".gz")) }
+                    catch(_:java.io.FileNotFoundException) { null }
+                (plain ?: assets.open(MycelithSheet.ASSET)).use {
+                    FungalClearing.install(it,sheet,compressed=plain==null)
+                }
+            }.getOrDefault(false)
+            val uploaded=eidolithRuntime.uploadSurveyorAtlas(TrailSheet.WIDTH,TrailSheet.HEIGHT,sheet)
+            groundCoverUploaded=uploaded && fitted
+            signalClothUploaded=uploaded && woven
+            mycelithUploaded=uploaded && resident
         }
     }
     private fun uploadLumenUiAtlasToVulkan(): LumenUiAtlas? = runCatching {
