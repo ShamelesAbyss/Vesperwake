@@ -38,7 +38,7 @@ internal class NightPack(
 ) {
     var onActions:(()->Unit)?=null
     var onBuild:(()->Unit)?=null
-    enum class Action { PACK, MAP, JOURNAL, CRAFT }
+    enum class Action { PACK, MAP, JOURNAL, CRAFT, EQUIPMENT }
     var fieldArmed=false
     var onFieldWeapon:()->Unit={}
     var onAction:(Action)->Unit={}
@@ -1419,6 +1419,9 @@ internal class NightPack(
 
     var kilnAvailable=false
     private fun filters()=wrapActions(line().apply {
+        // Pause and the belt share this Pack. Keep the pattern index within
+        // reach on the first row, even on the cover display.
+        if(tab==Tab.PACK && hasBook)addView(button("Find equipment"){onAction(Action.EQUIPMENT)})
         if(canVisit && kilnAvailable && (tab==Tab.PACK || tab==Tab.CRAFT)) {
             addView(button("Kiln",true){openLeaf(Leaf.KILN)}.apply { contentDescription="Wayfire kiln" })
         }

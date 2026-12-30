@@ -2137,6 +2137,7 @@ class MainActivity : Activity(), MenuSaveOwner {
         }
         sheet.onAction={ action -> if(live()) when(action) {
             NightPack.Action.PACK -> showPanel(Panel.BACKPACK)
+            NightPack.Action.EQUIPMENT -> if(owner.hasPatternBook())showPatternBook(owner,win)
             NightPack.Action.MAP -> showNightMap()
             NightPack.Action.JOURNAL -> showPanel(Panel.JOURNAL)
             NightPack.Action.CRAFT -> showPanel(Panel.WORKSHOP)
