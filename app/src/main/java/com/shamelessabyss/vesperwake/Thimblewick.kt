@@ -65,7 +65,8 @@ internal object Thimblewick {
 
     // Called only after painting the corresponding visible, surveyed shelf.
     fun draw(b: LumenQuadBatch, bed: Understory, mx: Float, my: Float, cx: Double, cy: Double,
-             u: Float, animate: Boolean, heroX: Double, heroY: Double) {
+             u: Float, animate: Boolean, heroX: Double, heroY: Double,
+             table: Boolean = bed.stage == 3 && bed.sibling?.stage == 3) {
         if (!b.canFitScene(LIMIT)) return
         val dir = bed.dir
         val potter = dir < 0
@@ -186,7 +187,20 @@ internal object Thimblewick {
         val hand = if (near && !shy) z + 1 + abs(t % 48 - 24) / 6 else z - 1
         cut(p + turn*8 - 2, hand - 3, 4, 5, INK, coat)
         cut(p + turn*8 - 1, hand, 3, 3, CREAM, AMBER)
-        if (!near) {
+        if (table && potter && near && !shy) {
+            // A third bowl, held towards the landing. Steam rises into the
+            // gap beside the brim. Reduced motion keeps the invitation.
+            cut(0, 4, 10, 4, CLAY, INK)
+            cut(2, 3, 6, 2, COPPER, CLAY)
+            cut(1, 6, 8, 2, AMBER, COPPER)
+            cut(0, 8, 10, 2, CREAM, AMBER)
+            cut(2, 9, 5, 1, FOAM)
+            val warmth = t % 48 / 8
+            for (i in 0..2) {
+                val rise = (warmth + 2*i) % 6
+                cut(1 + (if (rise in 2..4) 2 else 0), 11 + 2*rise, 2, 3, 0xaffff5b7.toInt(), 0x44ffe289)
+            }
+        } else if (!near) {
             val bundle = p + turn*7
             if (potter) {
                 cut(bundle - 3, 4, 6, 4, COPPER, CLAY)

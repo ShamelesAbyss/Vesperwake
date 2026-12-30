@@ -315,6 +315,7 @@ if [[ $mode == classic ]]; then
   grep -Fq 'ZENITH_JNI_PASS seed=142 roof=40,10,41,10 ticks=22,15 slots=320..325 stone=15,16 lumen=1,2,1 lamp=40,12 cold=3' thumbs.log
   grep -Fq 'GOLDROOT_JNI_PASS seed=142 coins=60,50 lamps=40,44 beds=41,43 stages=1,2,3 strokes=8,22,1 earth=2,1 moss=0,1 offcenter=2 cold=6' thumbs.log
   grep -Fq 'THIMBLEWICK_JNI_PASS seed=142 beds=41,43 axe=1 seeds=1,1,2 earth=2,0 lumen=1 moss=1 standing=43,41 replay=0 cold=6' thumbs.log
+  grep -Fq 'THIRD_BOWL_JNI_PASS seed=142 east=93 beds=41,43 hp=60 rest=75 stew=100 wood=11,10 moss=1,0 copper=50 stale=2 cold=2' thumbs.log
   grep -Fq 'BELFRY_JNI_PASS seed=142 lamps=40,44 lip=13 floor=17 lift=402 jump=282 exits=41,43 stone=22 lumen=1 cold=8' thumbs.log
   grep -Fq 'SOUNDING_JNI_PASS seed=142 plug=42,13 quarry=42,17 diagonal=41,43 ticks=15 poses=6 stone=11,12,13 cold=3' thumbs.log
   grep -Fq 'UNDERSTORY_JNI_PASS seed=142 floor=42,17 lamps=40,44 cuts=41,43 lit=8 dark=15 opposite=15 reclaim=22 cold=6' thumbs.log

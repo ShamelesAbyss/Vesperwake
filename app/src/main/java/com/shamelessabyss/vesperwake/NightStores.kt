@@ -181,7 +181,7 @@ internal class NightStores private constructor(
                     p[27]==1 -> "Cabin ready here"
                     p[22]>=0 && p[23]>=0 -> "Cabin here  ·  ${p[22]} timber + ${p[23]} earth"
                     p[21]!=0 -> "Under cover"
-                    else -> "Open sky"
+                    else -> RootsPanel.thirdBowl(p)?.let { "Third bowl  ·  $it" } ?: "No cabin here"
                 }
             }
             val tools=ore?.takeIf { it.size==4 && it[0] in 0..2 && it.all { value -> value>=0 } }

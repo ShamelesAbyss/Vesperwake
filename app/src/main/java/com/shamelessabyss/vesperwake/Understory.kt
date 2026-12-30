@@ -52,8 +52,11 @@ internal class Understory private constructor(
         val focused=draw(b,mx,my,cx,cy,u,animate)
         val second=sibling?.draw(b,mx,my,cx,cy,u,animate)==true
         if(heroX.isFinite() && heroY.isFinite()) {
-            if(focused)Thimblewick.draw(b,this,mx,my,cx,cy,u,animate,heroX,heroY)
-            if(second)Thimblewick.draw(b,sibling,mx,my,cx,cy,u,animate,heroX,heroY)
+            // The second wall does not carry a backlink. Both hosts should
+            // recognise a shared table whichever seam has mining priority.
+            val table=stage==3 && sibling?.stage==3
+            if(focused)Thimblewick.draw(b,this,mx,my,cx,cy,u,animate,heroX,heroY,table)
+            if(second)Thimblewick.draw(b,sibling,mx,my,cx,cy,u,animate,heroX,heroY,table)
         }
         return focused
     }

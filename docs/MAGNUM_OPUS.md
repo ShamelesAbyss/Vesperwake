@@ -1,5 +1,11 @@
 # Magnum Opus · field journal
 
+## Gable · the third bowl
+
+Tiny 142. Leave both beds growing and stand at column 42. Mallow offers a steaming cup. The third dish in the Journal belongs to the visitor. Follow **Around you → The third bowl → Open Camp**. The price comes from the live Camp offer. Taking a bed, blocking a workshop or losing the dry landing closes the table. Camp retains existing actions and never moves a home to the gallery.
+
+The desktop JNI journey walked to the eastern ruin at 93, took wildlife damage to 60 life and returned through the market. In separate saves one wood gave 15 life and adding one moss gave 40. Each paid save reopened with ten timber and 50 copper. Replayed offers failed. The earlier library failed at the missing offer. The host drawing checks exercised all 24 wall combinations and both survey orders. Hosted Android and signed qualification remain separate.
+
 ## Gable · a quiet bank
 
 Thimblewick’s Android 15 Tiny 54 post sequence showed the pick lesson beneath a bite and two reward captions. Gable keeps the normal inventory log, suppresses the extra caption only on a matching single Lumen gain with a complete catch line drawn, and consumes that signal with the first balance sample. A later mined Lumen remains visible. The host Kotlin checks exercise both bankside stages, ordinary aim, covered text, grouped gains, other items and a new session. Repeat on Android with a visible flag, the catch and a return to mining.

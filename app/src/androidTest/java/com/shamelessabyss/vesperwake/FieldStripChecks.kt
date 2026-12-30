@@ -61,7 +61,28 @@ internal object FieldStripChecks {
         println("TRAIL 24 garden and cave layouts, peak $peak quads")
     }
 
+    private fun supper() {
+        for(verb in listOf(220,221))for(slot in 3..6) {
+            val camp=IntArray(28).apply {
+                this[0]=RootsPanel.QUERY; this[slot]=verb; this[7]=60; this[8]=11
+                this[10]=if(verb==220)1 else 0
+                this[13]=1; this[15]=42; this[16]=17; this[22]= -1; this[23]= -1
+            }
+            val panel=RootsPanel(6,camp,IntArray(0),IntArray(0))
+            val price=checkNotNull(RootsPanel.thirdBowl(camp))
+            check(panel.title=="Third bowl   /   Life 60" && panel.detail==price)
+            check("1 wood" in price && ("1 moss" in price)==(verb==220))
+            check(NightStores.from(null,camp,null,null).cabin.last()=="Third bowl  ·  $price")
+            for((i,value) in listOf(0 to 0,7 to 100,7 to 0,8 to 0,13 to 0,14 to 1,21 to 1,27 to 1,
+                slot to 0,10 to (1-camp[10]))) {
+                val changed=camp.copyOf().also { it[i]=value }
+                check(RootsPanel.thirdBowl(changed)==null)
+            }
+        }
+    }
+
     fun verify() {
+        supper()
         val font=LumenUiAtlas.bake()
         val batch=LumenQuadBatch(320,320)
         verifyTrail(batch,font)

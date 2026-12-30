@@ -100,7 +100,7 @@ internal object GoldrootJourney {
             check(tile(x, y) == 0)
         }
 
-        try {
+        val receipt = try {
             check(rt.start())
             open(market)
             check(stock.contentEquals(intArrayOf(0, 0, 0, 0, 1, 0)))
@@ -224,10 +224,11 @@ internal object GoldrootJourney {
                 pouch(2)
             }
             check(cold - prior == 6)
-            return goldroot + "\nTHIMBLEWICK_JNI_PASS seed=142 beds=41,43 axe=1 seeds=1,1,2 " +
+            goldroot + "\nTHIMBLEWICK_JNI_PASS seed=142 beds=41,43 axe=1 seeds=1,1,2 " +
                 "earth=2,0 lumen=1 moss=1 standing=43,41 replay=0 cold=${cold - prior}"
         } finally {
             runner.runOnMainSync { rt.close() }
         }
+        return receipt + "\n" + ThimblewickJourney.verify(runner, market)
     }
 }
