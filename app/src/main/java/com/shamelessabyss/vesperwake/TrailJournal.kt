@@ -179,6 +179,16 @@ internal class TrailJournal private constructor(
             }
             add(Note("Thimblewick   ·   The cup and spindle",voices,mossIcon,listOf(Link.Build,Link.Work(1))))
         }
+        road.scenery?.blight?.let { flowers ->
+            val perch=BlightFlora.shuttle(flowers)
+            if(river && perch>=0) {
+                val at=4+3*perch
+                add(Note("Shuttle   ·   A stitch in the dark",
+                    "“See that thread? I’d trade my whole loom for one spool.”   — Purl\n\n"+
+                    "Stand on the stone orchid at ${flowers[at]}, ${flowers[at+1]}. The little moth can catch one pack hunter’s bolt. The orchid closes and must flower again. Mine it while it glints if you’d prefer a ward.",
+                    lampIcon,listOf(Link.Defense)))
+            }
+        }
         if(BlightFlora.ripeVine(road.scenery?.blight))add(Note("Pollenveil   ·   A hunter loses the scent",
             "See the gold glint? Crouch on that vine before a pack hunter takes aim. The pollen buys a longer warning. Move when you see the amber ring. The shot still comes. Cut the vine for health instead, or contain it with Lumen.",
             mossIcon,listOf(Link.Defense)))

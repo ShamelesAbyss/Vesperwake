@@ -1130,6 +1130,7 @@ impl VesperWorld {
         let mut cell = std::mem::take(&mut self.leviathan);
         let q = WorldTerrainQuery(self);
         let mut wounded = false;
+        let mut pack_impact = None;
         let on_trail =
             self.wild.hunt.is_none() && self.bell.view.site.is_none() && !self.road.down();
         if let Some(s) = cell.get_mut() {
@@ -1244,6 +1245,16 @@ impl VesperWorld {
                         }
                         if target_id == 1 && on_trail && s.hit_grace == 0 && guard_ticks == 0 {
                             wounded = true;
+                            if kind == ProjectileKind::EnemyProjectile
+                                && s.patrol_origin.is_some()
+                                && (0..s.ecosystem.entity_count()).any(|i| {
+                                    s.ecosystem.id[i] == owner_id
+                                        && s.ecosystem.faction[i] == 1
+                                        && s.ecosystem.role[i] == SpeciesRole::PackHunter
+                                })
+                            {
+                                pack_impact = Some((x, y));
+                            }
                             s.hit_grace = 90;
                         } else if let Some(ei) = (0..s.ecosystem.entity_count())
                             .find(|&k| s.ecosystem.alive[k] && s.ecosystem.id[k] == target_id)
@@ -1341,6 +1352,14 @@ impl VesperWorld {
                     // guard parry still pays the full weapon recovery.
                     s.silkcut.catch_light(&mut s.focus);
                     s.next_strike = tick;
+                }
+            }
+        }
+        if let Some((x, y)) = pack_impact {
+            if self.shuttle_catch() {
+                wounded = false;
+                if let Some(s) = cell.get_mut() {
+                    s.particles.emit_impact_sparks(x, y, 14, [0.65, 0.97, 0.94, 1.0], true);
                 }
             }
         }

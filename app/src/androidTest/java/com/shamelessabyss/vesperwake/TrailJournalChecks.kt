@@ -12,11 +12,11 @@ internal object TrailJournalChecks {
     private fun journal(p:IntArray,earth:Int=0,stone:Int=0,river:Boolean=true,upgraded:Boolean=false,
                         stores:NightStores?=null,sites:SiteSurvey?=null,session:Long=6,
                         root:IntArray=roots(),expedition:Boolean=true,marks:List<HorizonMark> = emptyList(),
-                        room:Understory?=null,house:Homestead?=null):TrailJournal? {
+                        room:Understory?=null,house:Homestead?=null,blight:IntArray?=null):TrailJournal? {
         val trail=IntArray(28).apply { if(expedition)this[27]=0x54524c31; this[10]=3 }
         val flow=IntArray(28).apply { if(river)this[9]=3 }
         val stock=BackpackCatalog.fromStock(earth,0,stone,0,upgraded)
-        val road=WaterRoad(trail,session,p,RootsPanel(0,root,IntArray(0),IntArray(0),flow),sites,landmarks=marks,understory=room,house=house)
+        val road=WaterRoad(trail,session,p,RootsPanel(0,root,IntArray(0),IntArray(0),flow,blight=blight),sites,landmarks=marks,understory=room,house=house)
         return TrailJournal.read(road,stock,stores,HuntGuide(road,stock))
     }
 
@@ -368,8 +368,27 @@ internal object TrailJournalChecks {
         check(journal(fresh())!!.entries(Page.NOW).none { it.title.startsWith("Thimblewick") })
     }
 
+    private fun thread() {
+        val flowers=IntArray(28).apply {
+            intArrayOf(0x43524231,1,0,2,-19,-8,14,-18,-8,15).copyInto(this)
+        }
+        fun notes(river:Boolean=true)=journal(fresh(),river=river,blight=flowers)!!.entries(Page.NOW)
+            .filter { it.title.startsWith("Shuttle") }
+        check("-18, -8" in notes().single().text && notes().single().links==listOf(Link.Defense))
+        check(notes(false).isEmpty())
+        flowers[6]=15
+        check("-19, -8" in notes().single().text)
+        flowers[6]=1
+        flowers[9]=14
+        check(notes().isEmpty())
+        flowers[9]=15
+        flowers[1]=2
+        check(notes().isEmpty())
+    }
+
     fun verify() {
         village()
+        thread()
         for(state in 0..2)for(offset in listOf(0,4))for(bite in 0..2) {
             if(offset==0 && bite!=0)continue
             val house=Homestead(42,6,3,3,IntArray(13){3},IntArray(13),offset,bite,state)

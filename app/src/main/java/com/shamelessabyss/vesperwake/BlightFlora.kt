@@ -24,6 +24,23 @@ internal object BlightFlora {
         return false
     }
 
+    /** Rust publishes a single row, west to east. Select before culling so
+     * a wall or camera edge never moves Shuttle to another orchid. */
+    fun shuttle(p:IntArray?):Int =
+        if(p==null || !valid(p)) -1 else firstOrchid(p)
+
+    private fun firstOrchid(p:IntArray):Int {
+        if(p[1]!=1)return -1
+        var first=-1
+        for(i in 0 until p[3]) {
+            val k=4+i*3
+            if(i>0 && (p[k]<=p[k-3] || p[k+1]!=p[5]))return -1
+            if(first<0 && p[k+2]==15)first=i
+        }
+        for(k in 4+p[3]*3 until p.size)if(p[k]!=0)return -1
+        return first
+    }
+
     fun occupied(p:IntArray?,mask:Int,x:Int,y:Int):Boolean {
         if(p==null || mask==0) return false
         for(i in 0 until p[3]) if(mask and (1 shl i)!=0 && p[4+i*3]==x && p[5+i*3]==y) return true
@@ -43,13 +60,14 @@ internal object BlightFlora {
         return true
     }
 
-    /** Up to eight declared cells, five ordinary quads apiece. Return
-     * exactly the drawn anchors so the soil pass cannot overlap them. */
+    /** Eight cells at five ordinary quads plus a single 24-quad visitor.
+     * Return exactly the drawn anchors so the soil pass cannot overlap them. */
     fun paint(b:LumenQuadBatch,p:IntArray?,tiles:IntArray,tags:ByteArray,lit:LightField,
               x:Int,y:Int,ox:Float,oy:Float,u:Float,width:Int,height:Int,time:Long):Int {
         if(p==null || !valid(p)) return 0
         val cols=lit.width
         val kind=p[1]
+        val guest=firstOrchid(p)
         var mask=0
         for(i in 0 until p[3]) {
             val k=4+i*3
@@ -68,6 +86,7 @@ internal object BlightFlora {
             mask=mask or (1 shl i)
             val phase=((time/8+p[k].toLong()*3+p[k+1]) and 7L).toInt()
             bloom(b,sx,sy,u,kind,p[k+2],phase)
+            if(i==guest)ShuttleMoth.draw(b,sx,sy,u,time)
         }
         return mask
     }

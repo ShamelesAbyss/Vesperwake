@@ -2,6 +2,8 @@
 
 ## In development · [Gable 0.0.124](release/v0.0.124.md)
 
+- Let a Nullbloom orchid flower long enough for Shuttle to visit. The moth can catch a pack hunter’s bolt, leaving the stone undisturbed and the plant to grow back.
+- Sedge rises to see over the returning angler. The post and fishing target stay fixed.
 - Welcome Rusk to a stocked cabin. Climb onto the roof to turn away diving hunters. The wings show exactly when shelter holds, even with motion reduced.
 - Discover a new neighbour in the Journal. Sedge’s fishing flag can share the same house.
 

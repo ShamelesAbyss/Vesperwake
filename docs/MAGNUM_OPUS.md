@@ -2,6 +2,10 @@
 
 ## Gable · the roof lookout
 
+Tiny 142, Nullbloom. Start with an empty pack and walk eleven tiles west to the exposed stone at 41, 2. Wait for the white crescents, then swing high to wake the pack. Rust and the desktop JNI bridge compared 540 and 1,000 ticks on that tile. Both trials encountered species 27. The first bolt landed at tick 65. The young plant left 98 life and the full flower left 100. The next damaging hit left 96 and 98. At the catch the bloom dropped from strength 15 to 1. The stone and stock were unchanged. Test extraction before and after a catch, regrowth and reopening. The existing live bed owns all nectar. No saved immunity, new controller input or extra scene pass.
+
+The Android test now requires SHUTTLE_JNI_PASS in Classic. Check that the face and flag stay visible when returning to Sedge and that the previous three bank visits remain distinct. The host art test exercises 1,020 perch cases, seven zooms and a worst-case 64 quads for the entire Waylights pass. Hosted Gable play and signed upgrades still need a qualified Thimblewick.
+
 Tiny 541, surface home 67, −18. Follow LanternHouseJourney from the empty pack. Keep the first two boards quiet. Fork the three-board unlit save. Set the side step at 69, −19 and climb to 67, −21. Look for the guard signal, reopen and compare. Restore the fork and place the lamp in the nest. Keep the original six-board commissions and roof repair checks intact. Tiny 54 can keep both the fishing line and the nest.
 
 At the Moonfir home in 2047400137, the floor is 294, 7 and the standing tile is 294, 6. NightLoft checks the live batch at zero, one, four, restored four, three and zero boards. Inspect the roof in all six stills and preserve the sibling slot. Compare the two wing poses and all six riverbank portraits in Around you. A paused board transfer must refresh HOM1 at the same tick and terrain epoch.
