@@ -27,7 +27,7 @@ internal class TrailJournal private constructor(
     data class Note(val title:String,val text:String,val badge:Int,val links:List<Link> = emptyList(),
                     val illustration:HorizonMark?=null,val portrait:Portrait?=null,
                     val workshop:Understory?=null,val pollen:FoxgloveInk?=null,
-                    val gills:GillsongInk?=null)
+                    val gills:GillsongInk?=null,val crossing:Boolean=false)
 
     companion object {
         fun read(road:WaterRoad?,stock:BackpackCatalog.Snapshot,stores:NightStores?,guide:HuntGuide):TrailJournal? {
@@ -353,6 +353,9 @@ internal class TrailJournal private constructor(
             "Replant both sides of a path. Once the trunks are grown, stand between them to turn back a land predator. Keep a healthy trunk within five steps on either side, its roots within two levels of the path. A cut or a blocked trunk breaks the shelter. Keep a lamp for the way out.",
             mossIcon,listOf(Link.Work(1))))
         grazers?.let { herd ->
+            add(Note("A bridge for shy feet",
+                "A fresh sprig can draw a grazer across a gap. Lay dry timber platforms level with the banks. Leave two clear rows above them. Step back and watch. Only the soil can feed the herd.",
+                mossIcon,listOf(Link.Build,Link.FieldReport),crossing=true))
             val start=if(herd.nest==null)
                 "Find two grazers of one kind on dry, level ground. In Field report, choose Leave 2 moss and confirm a permanent nest."
             else "${herd.species} family   ·   Map → Guide → Nest."

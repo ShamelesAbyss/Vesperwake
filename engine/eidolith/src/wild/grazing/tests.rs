@@ -22,6 +22,8 @@ fn residents(w: &VesperWorld) -> impl Iterator<Item = &Visitor> {
         .chain(w.wild.neighbours.slots.iter().flatten())
 }
 
+mod crossings;
+
 fn advance(w: &mut VesperWorld, n: i32) {
     let axis = match n {
         1..=180 => 0.,

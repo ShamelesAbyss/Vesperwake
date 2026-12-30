@@ -273,6 +273,10 @@ impl VesperWorld {
             for distance in 0..=4 {
                 let tx = x + sign * distance;
                 if !self.visitor_cell(v.kind, tx, y) {
+                    // The deck connects patches but cannot grow forage.
+                    if self.grazer_span(v.kind, tx, y) {
+                        continue;
+                    }
                     break;
                 }
                 if v.root.0.abs_diff(tx) > 5 || self.surface(tx) != y + 1 {

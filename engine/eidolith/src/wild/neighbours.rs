@@ -284,9 +284,10 @@ impl VesperWorld {
                 return None;
             }
             if self.tile(x, row + 1) == 0 {
-                continue;
-            }
-            if !self.visitor_cell(v.kind, x, row) || self.shifting_floor(x, row + 1) {
+                if !self.grazer_span(v.kind, x, row) {
+                    continue;
+                }
+            } else if !self.visitor_cell(v.kind, x, row) || self.shifting_floor(x, row + 1) {
                 return None;
             }
             let target = center(row);
@@ -370,7 +371,7 @@ impl VesperWorld {
                 let (col, row) = (x + u * i, y + w * i);
                 if col.abs_diff(v.root.0) > 8
                     || row.abs_diff(v.root.1) > 8
-                    || !self.visitor_cell(v.kind, col, row)
+                    || !self.visitor_step(v.kind, col, row)
                 {
                     break;
                 }
