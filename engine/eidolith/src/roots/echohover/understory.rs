@@ -184,25 +184,64 @@ impl VesperWorld {
             .map(|p| (center + dir, floor, p.opposite == Some(Growth::Bloom)))
     }
 
+    // A wall can still be in view across a broad tablet display. Candidate
+    // columns are a hint only. The same current floor, edits, water and roof
+    // checks apply at every distance. No stale resident or new saved state.
+    fn distant_shafts(&self, x: i32, y: i32) -> [Option<i32>; 8] {
+        const REACH: i32 = 24;
+        let mut candidates = [None; 8];
+        let mut used = 0;
+        let left = self.edits.range((x - REACH, i32::MIN)..=(x - 5, i32::MAX));
+        let right = self.edits.range((x + 5, i32::MIN)..=(x + REACH, i32::MAX));
+        // At most 64 edits and four unique cuts per bank, ordered outwards.
+        let mut consider = |(&(col, row), &tile): (&(i32, i32), &u8)| {
+            if tile == TILE_AIR
+                && (y - 7..=y).contains(&row)
+                && (used == 0 || candidates[used - 1] != Some(col))
+            {
+                candidates[used] = Some(col);
+                used += 1;
+                return Some(());
+            }
+            None
+        };
+        left.rev()
+            .take(64)
+            .filter_map(&mut consider)
+            .take(4)
+            .for_each(drop);
+        right.take(64).filter_map(consider).take(4).for_each(drop);
+        candidates[..used].sort_unstable_by_key(|&col| {
+            let dx = col.unwrap_or(x) - x;
+            (dx.abs(), dx > 0)
+        });
+        candidates
+    }
+
     pub(in crate::roots) fn understory_frame(&self, page: &mut [i32; 28]) {
         if page[15] != 0 {
             return;
         }
         let x = self.x.floor() as i32;
         let y = (self.y + 0.72).round() as i32;
-        // Keep the rooted picture fixed when the player leaves the landing.
-        // At most nine map ranges, each bounded to eight cells. The floor
-        // remains visible while jumping and when stepping onto the lamp.
-        if self
+        // The original local survey always wins. On an empty landing, look
+        // along the tunnel for a more distant cut. Do not walk every column
+        // or scan an unbounded history on a heavily excavated map.
+        if self.edits.is_empty() {
+            return;
+        }
+        let local = [0, -1, 1, -2, 2, -3, 3, -4, 4].map(|d| x + d);
+        let nearby = self
             .edits
             .range((x - 4, i32::MIN)..=(x + 4, i32::MAX))
             .next()
-            .is_none()
-        {
-            return;
-        }
-        for offset in [0, -1, 1, -2, 2, -3, 3, -4, 4] {
-            let col = x + offset;
+            .is_some();
+        let columns = local.into_iter().take(if nearby { 9 } else { 0 });
+        // Defer even the two range lookups until local readings are exhausted.
+        let distant = std::iter::once_with(|| self.distant_shafts(x, y))
+            .flatten()
+            .flatten();
+        for col in columns.chain(distant) {
             let Some((&(_, roof), _)) = self
                 .edits
                 .range((col, y - 7)..=(col, y))

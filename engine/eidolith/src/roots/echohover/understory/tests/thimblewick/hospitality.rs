@@ -88,6 +88,16 @@ fn thimblewick_table_needs_a_safe_central_landing_and_timber() {
     walk(&mut away, 43);
     assert_eq!(away.roots_frame(126)[22..], [3, DIP1, 3, 1, 0, 0]);
     closed(&away);
+    // Seeing the room down a long tunnel does not grant a meal at range.
+    away.x = 54.5;
+    let mut distant = [0; 28];
+    away.understory_frame(&mut distant);
+    assert_eq!(distant[15..18], [UND1, 42, 17]);
+    closed(&away);
+    let saved = away.encode_save();
+    let remote = away.roots_frame(6);
+    assert!(!away.roots_use(away.world_session_id, remote[1] as u32, 221));
+    assert_eq!(away.encode_save(), saved);
     let mut air = reopen(&w);
     air.step_tick(0., true);
     assert_eq!(air.roots_frame(6)[13], 0);

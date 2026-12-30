@@ -8,6 +8,18 @@ Read **Journal → Around you** near the vine. The field guide changes from a re
 
 Tiny 541, Convergence. The desktop JNI route earned two lamps, paid one moss at 89, −20, lifted the lamps, waited for the flower and woke a pair of hunters. Crouch through the first warning at tick 17, jump on 44 and walk toward the shooter on 48 through 67. The shot left on 47 in each trial. The live jump kept 100 life through tick 99. Holding still or taking the same jump after reopening cost two life. The Rust test also tracked a jump after the full 1,800-tick expiry. No new save field, shader binding, timer or damage exemption. Android and signed testing remain pending.
 
+### A light down the tunnel
+
+Step away from a quarry and look back along the passage. Mallow and Purl can remain visible up to 24 tiles away. The game checks the live walls again, so sealing a workshop closes it even at a distance. Come back to the middle of the room to eat. Camp shows the meal price and the bearing home together.
+
+The nearest reading still wins. Each side of the distant survey examines at most 64 edits and considers four cuts. Busy excavations can shorten the sightline. One room fits in the existing cave reading, and a closer landmark can still take its place.
+
+### Back to the river
+
+On the walk back from a watched cast, the Trail key points toward Sedge. Gold means a bite. Tap the key for the full Trail or walk to the bank to reel in. The bearing never spends bait or collects a catch.
+
+These changes have host coverage. Android touch, rendering and production upgrade checks are pending.
+
 ## Gable · lantern light in the margins
 
 Pause draws a small scene from the last field observation beside Expedition. At the bank, look for the raised pennant and Rusk’s open wings. The two painted cave walls keep their orientation as the Hero turns. The caption and each action still occupy the same space. On narrow screens the decoration yields to the words.
