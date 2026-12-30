@@ -8,7 +8,17 @@ A highlighted Trailmark gets a lilac pennant and a bearing. With the Sightline b
 
 [Gameplay checks](https://github.com/ShamelesAbyss/Vesperwake/pull/302) passed after the Kilnwing test waited for the landing to settle before saving. The release still needs its own Android runs and a signed upgrade from Spindrift.
 
-## Spindrift · The little shelves · in development
+## Spindrift · 0.0.128 · 2026-12-30 UTC
+
+[Release](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.128) · [Notes](../release/v0.0.128.md) · [Source](https://github.com/ShamelesAbyss/Vesperwake/commit/6807f2507f9d8b8bf43fe769a1081278916bd1ab) · [Pull request](https://github.com/ShamelesAbyss/Vesperwake/pull/301)
+
+The [Android 15 test journey](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52785548853) on Tiny 142 started at a prepared cave checkpoint. The keeper image contained 345 cap, 168 shadow and 142 coat pixels in the measured regions. After pruning, the Sightline sequence registered 0, 46, 0 mint pixels in the same patch of glass across the [original](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.128/android15-sightline-before.png), [docked](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.128/android15-sightline-open.png) and [restored](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.128/android15-sightline-restored.png) views.
+
+The pull request passed 40 checks. The 19 River jobs yielded 99 distinct results plus Lastwick. The [signed APK](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52797734941) passed a separate [upgrade from Gillsong](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52800886441) with 37 checkpoints on an Android 14 emulator. The public review checked all 90 assets against their digests and downloaded 39 of them anonymously. Physical fold transitions and thermal behavior remain unmeasured.
+
+APK SHA-256 **5afc649971d8cbd24acad341264a9579af1245d0daa27ff39a986dbb71e44a07**
+
+## Spindrift · The little shelves · field notes
 
 On Trail or Grove, pause near an uncut underground host and open **Pack → Journal → Around you**. Ivy’s note uses the selected stem and its open lamp socket. Try the other bank if a low ceiling, water or disturbed ground leaves you without a crown. Once the gills open, **Field guide → Mycelith** shows a print of the actual bank. Look for a dark palm, a pearl or a cap full of gold. The three fronds echo clay, sand and shale.
 
@@ -16,7 +26,7 @@ On layouts with an upper hotbar, **Pause → HUD style → Sightline belt → Ap
 
 On the surface, look at the planted foot on a ledge. Contact now follows the interpolated boot and the visible block edge. Check the same path in rain and on a dry day. The Hero’s speed and collision stay the same.
 
-Development checks cover 18 journal prints, 2,112 layout cases, 2,304 foot samples and 2,960 keeper observations on the host. The Android touch route checks the ordinary, docked and restored controls after pruning. Its result is pending.
+Development checks cover 18 journal prints, 2,112 layout cases, 2,304 foot samples and 2,960 keeper observations on the host. The Android touch route checked the ordinary, docked and restored controls after pruning.
 
 ## Gillsong · 2026-12-30 UTC · shipped
 
