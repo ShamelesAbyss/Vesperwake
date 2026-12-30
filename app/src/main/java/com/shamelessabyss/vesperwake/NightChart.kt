@@ -67,12 +67,11 @@ internal class NightChart(private val announce:(String)->Unit={}) {
         val free=cairnSlot(mark) ?: return null
         return pin(free,mark.x,mark.y)
     }
-    // Three field notes at most. A sighting records the player's visited
-    // trail cell, never the location or extent of a hidden colony. Re-entering
-    // a region may refresh its note. Keep a selected bearing stationary.
-    private val traces=arrayOfNulls<NightHeading>(3)
-    val seamNotes get()=traces.filterNotNull()
-    private fun observeSeam(road:WaterRoad?) {
+    // Three affliction notes and one workshop. Only ink a cell the Hero
+    // actually visited. Keep a selected bearing stationary until released.
+    private val traces=arrayOfNulls<NightHeading>(4)
+    val fieldNotes get()=traces.filterNotNull()
+    private fun observeTraces(road:WaterRoad?) {
         for(i in traces.indices) {
             val note=traces[i] ?: continue
             if(cell(note.x,note.y)==VOID) {
@@ -81,8 +80,17 @@ internal class NightChart(private val announce:(String)->Unit={}) {
             }
         }
         if(road==null || !road.expedition || road.session!=session || session<=0L)return
+        if(cell(x,y)!=TRACK)return
+        // The new survey can see a room from a long way off. Neither its
+        // walls nor its inhabitants disclose a route through unexplored rock.
+        val room=road.understory
+        if(room!=null && x==room.x && y==room.floor-1) {
+            val visit=traces[3]
+            if(visit==null || guidance!==visit && (visit.x!=x || visit.y!=y))
+                traces[3]=NightHeading("Thimblewick visit",'T',x,y,0xffffb68c.toInt())
+        }
         val p=road.wild ?: return
-        if(!SeamGarden.present(p) || p[25] !in 0..60 || cell(x,y)!=TRACK)return
+        if(!SeamGarden.present(p) || p[25] !in 0..60)return
         val i=when {
             SeamGarden.contested(p)->2
             SeamGarden.echo(p)->0
@@ -416,7 +424,7 @@ internal class NightChart(private val announce:(String)->Unit={}) {
                 }
             }
         }
-        observeSeam(road)
+        observeTraces(road)
         updateLabel()
         if(landmark!=null && abs(landmark.x-x)<=1 && abs(landmark.y-y)<=1 &&
             cell(landmark.x,landmark.y)!=VOID && (light==null ||
@@ -560,6 +568,24 @@ internal class NightChart(private val announce:(String)->Unit={}) {
         for(note in traces) if(note!=null) {
             val xx=sx(note.x)
             val yy=sy(note.y)
+            if(note.code=='T') {
+                // Mallow’s bowl. Keep the dark rim readable on soil and water.
+                for(d in -3..3) {
+                    dot(xx+d,yy-1,colors[0])
+                    dot(xx+d,yy,colors[0])
+                    if(abs(d)<=2) {
+                        dot(xx+d,yy+1,colors[0])
+                        dot(xx+d,yy,note.color)
+                    }
+                }
+                for(d in -1..1) {
+                    dot(xx+d,yy+1,note.color)
+                    dot(xx+d,yy+2,colors[0])
+                }
+                dot(xx,yy-2,note.color)
+                dot(xx+1,yy-3,note.color)
+                continue
+            }
             for(d in -3..3) {
                 dot(xx+d,yy+d,colors[0])
                 dot(xx+d,yy-d,colors[0])

@@ -25,7 +25,8 @@ internal class TrailJournal private constructor(
     }
     enum class Portrait { SEDGE, RUSK }
     data class Note(val title:String,val text:String,val badge:Int,val links:List<Link> = emptyList(),
-                    val illustration:HorizonMark?=null,val portrait:Portrait?=null)
+                    val illustration:HorizonMark?=null,val portrait:Portrait?=null,
+                    val workshop:Understory?=null,val pollen:FoxgloveInk?=null)
 
     companion object {
         fun read(road:WaterRoad?,stock:BackpackCatalog.Snapshot,stores:NightStores?,guide:HuntGuide):TrailJournal? {
@@ -183,7 +184,7 @@ internal class TrailJournal private constructor(
                 bed.sibling?.let { append('\n'); voice(it,bed) }
                 Thimblewick.custom(bed)?.let { append("\n\n").append(it) }
             }
-            add(Note("Thimblewick   ·   The cup and spindle",voices,mossIcon,listOf(Link.Build,Link.Work(1))))
+            add(Note("Thimblewick   ·   The cup and spindle",voices,mossIcon,listOf(Link.Build,Link.Work(1)),workshop=bed))
             if(bed.stage==3 && bed.sibling?.stage==3) {
                 add(Note("The third bowl",
                     "Purl   “Two bowls for us. The little one is yours. Mallow made it the day you came.”\n\n"+
@@ -206,7 +207,7 @@ internal class TrailJournal private constructor(
             val clue=if(print==FoxgloveInk.WAX)
                 "Your Wax is warm. Look for twin glints of mint and gold. Crouch on that vine before a pack hunter takes aim. Jump toward the hunter just before it fires. It aims where you crouched. Jump straight up and you may land on the bolt."
             else "Crouch on a glinting gold vine before a pack hunter takes aim. The pollen buys a longer warning. A Wax brew can leave your scent behind when you jump. Cut the vine for health instead, or contain it with Lumen."
-            add(Note("Pollenveil   ·   A hunter loses the scent",clue,mossIcon,listOf(Link.Defense)))
+            add(Note("Pollenveil   ·   A hunter loses the scent",clue,mossIcon,listOf(Link.Defense),pollen=print))
         }
         if(!local && garden!=null)add(garden)
         if(!awakened && !local) {

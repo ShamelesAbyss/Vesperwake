@@ -14,6 +14,12 @@ Step away from a quarry and look back along the passage. Mallow and Purl can rem
 
 The nearest reading still wins. Each side of the distant survey examines at most 64 edits and considers four cuts. Busy excavations can shorten the sightline. One room fits in the existing cave reading, and a closer landmark can still take its place.
 
+### Remembering a visit
+
+Stand inside the workshop at the foot of the shaft. A copper bowl appears on the map. Select Thimblewick visit to follow it back. The map records one visited tile while the expedition stays open and that tile remains charted. An active bearing stays put, even at another workshop. Personal pins are independent.
+
+The desktop JNI walk used the knife and copper pick to dig west to column 32. Both beds at 42 remained in the scene. A meal request there left the save unchanged. Walking back consumed one wood and restored 15 life. The previous library lost sight of the workshop at column 37. Separately, the map tests checked fog, switching workshops, three occupied pins, spoken bearings, world changes and rewinding. The Journal now keeps both drawings when a glinting vine and a workshop share a reading.
+
 ### Back to the river
 
 On the walk back from a watched cast, the Trail key points toward Sedge. Gold means a bite. Tap the key for the full Trail or walk to the bank to reel in. The bearing never spends bait or collects a catch.

@@ -359,6 +359,47 @@ internal object NightWaypointChecks {
         see(7,null,4,4)
         check(chart.waypoint(0)==null && chart.cairnSlot(next)==null)
     }
+    private fun supperTrail() {
+        val chart=NightChart()
+        val cells=IntArray(27*17){ Tile.AIR.ordinal }
+        val road=IntArray(28).apply { this[27]=0x54524c31 }
+        fun see(x:Int,room:Int?,time:Long,sid:Long=2,source:Long=sid) {
+            val bed=room?.let { checkNotNull(Understory.read(IntArray(28).apply {
+                intArrayOf(0x554e4431,it,17,-1,4,3,0,0).copyInto(this,15)
+            })) }
+            chart.observe(sid,time,x+.5,16.28,1,x-13,8,27,17,cells,null,null,null,null,
+                emptyList(),null,WaterRoad(road,source,understory=bed),Biome.LANTERNFEN,24f,16f)
+        }
+        see(20,42,10)
+        check(chart.fieldNotes.isEmpty() && chart.cell(42,16)==0)
+        see(42,42,40,source=9)
+        check(chart.fieldNotes.isEmpty())
+        see(42,42,70)
+        val visit=chart.fieldNotes.single()
+        check(visit.code=='T' && visit.glyph!=0 && visit.x==42 && visit.y==16)
+        check(chart.cell(42,16)==NightChart.TRACK)
+        val pins=List(NightWaypoint.COUNT) { checkNotNull(chart.pin(it,42+it,16)) }
+        see(32,null,100)
+        check(!chart.guideToSite(visit.copy()) && chart.guideToSite(visit))
+        check(visit.compass(32,16)=="T E 10")
+        see(12,12,130)
+        check(chart.guidance===visit && chart.fieldNotes.single()===visit)
+        chart.follow(null)
+        see(12,12,160)
+        val next=chart.fieldNotes.single()
+        check(next.x==12 && !chart.guideToSite(visit) && chart.guideToSite(next))
+        check(pins.all { chart.waypoint(it.slot)===it })
+        chart.follow(null)
+        see(20,null,190)
+        check(next.color in chart.pixels(160,90,NightChart.Viewport(16,16,.25f)))
+        see(20,null,4)
+        check(chart.fieldNotes.isEmpty() && !chart.guideToSite(next))
+        see(42,42,40)
+        val again=chart.fieldNotes.single()
+        see(42,null,70,sid=9)
+        check(chart.fieldNotes.isEmpty() && !chart.guideToSite(again))
+    }
+
     private fun seamSightings() {
         val chart=NightChart()
         val cells=IntArray(27*17){ Tile.AIR.ordinal }
@@ -371,14 +412,14 @@ internal object NightWaypointChecks {
         see(0,source=3)
         words[14]=1
         see(1)
-        check(chart.seamNotes.isEmpty())
+        check(chart.fieldNotes.isEmpty())
         words[14]=0
         see(3)
-        val violet=chart.seamNotes.single()
+        val violet=chart.fieldNotes.single()
         check(violet.x==3 && violet.code=='V' && !chart.guideToSite(violet.copy()))
         check(chart.guideToSite(violet))
         see(13)
-        check(chart.guidance===violet && chart.seamNotes.single()===violet)
+        check(chart.guidance===violet && chart.fieldNotes.single()===violet)
         chart.follow(null)
         words[19]=words[19] or 0x8000
         see(14)
@@ -386,13 +427,13 @@ internal object NightWaypointChecks {
         see(22)
         words[25]=61
         see(32)
-        check(chart.seamNotes.map { it.code }==listOf('V','G','X'))
-        check(chart.seamNotes.all { it.glyph!=0 && chart.cell(it.x,it.y)==NightChart.TRACK })
-        check(chart.sites.isEmpty() && chart.seamNotes.last().x==22)
+        check(chart.fieldNotes.map { it.code }==listOf('V','G','X'))
+        check(chart.fieldNotes.all { it.glyph!=0 && chart.cell(it.x,it.y)==NightChart.TRACK })
+        check(chart.sites.isEmpty() && chart.fieldNotes.last().x==22)
         val ink=chart.pixels(160,90,NightChart.Viewport(17,20,.25f))
-        check(chart.seamNotes.all { it.color in ink })
+        check(chart.fieldNotes.all { it.color in ink })
         see(33,sid=4)
-        check(chart.seamNotes.isEmpty() && !chart.guideToSite(violet))
+        check(chart.fieldNotes.isEmpty() && !chart.guideToSite(violet))
     }
 
     private fun watchNotes() {
@@ -514,6 +555,7 @@ internal object NightWaypointChecks {
         returnToCairn()
         watchNotes()
         seamSightings()
+        supperTrail()
         cairnPins()
         WaylightChecks.verify()
         BlightChecks.verify()

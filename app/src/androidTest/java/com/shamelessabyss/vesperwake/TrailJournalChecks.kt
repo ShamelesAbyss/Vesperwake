@@ -351,6 +351,14 @@ internal object TrailJournalChecks {
                 if(west==3 && east==3)check("Count yours in Grove" in card.text)
                 val bowls=notes.entries(Page.NOW).filter { it.title=="The third bowl" }
                 if(west==3 && east==3) {
+                    // A farther room must not hide the illustration for a local hazard.
+                    val rot=IntArray(28).apply { intArrayOf(0x43524231,2,1,1,89,-20,8).copyInto(this) }
+                    val mixed=checkNotNull(journal(fresh().apply { this[16]=98 },room=room,blight=rot))
+                    val now=mixed.entries(Page.NOW)
+                    check(now.single { it.workshop!=null }.workshop===room)
+                    val vine=now.single { it.pollen!=null }
+                    check(vine.pollen==FoxgloveInk.WAX && vine.title.startsWith("Pollenveil"))
+                    check(mixed.entries(Page.GUIDE).none { it.workshop!=null || it.pollen!=null })
                     val invite=bowls.single()
                     check(invite.links==listOf(Link.Work(6)) && "15 life" in invite.text &&
                         "one wood" in invite.text && "one moss" in invite.text && "40" in invite.text)
@@ -402,7 +410,7 @@ internal object TrailJournalChecks {
             wild[16]=brew
             check(read().pollen==if(brew==98)FoxgloveInk.WAX else FoxgloveInk.VEIL)
             check(("Your Wax is warm" in clue().text)==(brew==98))
-            check(clue().links==listOf(Link.Defense))
+            check(clue().links==listOf(Link.Defense) && clue().pollen==read().pollen)
         }
         wild[16]=98
         bed[6]=7
