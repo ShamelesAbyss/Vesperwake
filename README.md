@@ -5,12 +5,12 @@
 <h1 align="center">Vesperwake</h1>
 <p align="center"><em>Follow the pennants. Build a home you can see from the ridge.</em></p>
 
-<p align="center"><strong>Foxglove · v0.0.125</strong> &nbsp; ✦ &nbsp; Single-player survival sandbox &nbsp; ✦ &nbsp; Offline on Android</p>
+<p align="center"><strong>Buttonwood · v0.0.126</strong> &nbsp; ✦ &nbsp; Single-player survival sandbox &nbsp; ✦ &nbsp; Offline on Android</p>
 
 <p align="center">
-  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.125/Vesperwake-v0.0.125-android.apk"><strong>Download the signed ARM64 APK</strong></a>
-  &nbsp; · &nbsp; <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.125">Release notes</a>
-  &nbsp; · &nbsp; <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.125/SHA256SUMS.txt">Checksums</a>
+  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.126/Vesperwake-v0.0.126-android.apk"><strong>Download the signed ARM64 APK</strong></a>
+  &nbsp; · &nbsp; <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.126">Release notes</a>
+  &nbsp; · &nbsp; <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.126/SHA256SUMS.txt">Checksums</a>
 </p>
 
 <p align="center">
@@ -27,6 +27,8 @@
 [![A rider on the Crown stag at a Cloudpine trading post in the moonlight](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.93/android15-bridle.png)](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.93/android15-bridle.png)
 
 *Above, Wingover on an Android 15 test emulator. [See the signed Wayside build after reopening a world](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.115/v115-reopened.png).*
+
+**[Buttonwood](release/v0.0.126.md)** hides a field mouse among the golden vines. Find Pip’s striped tail, spare the nest and cut the vine next door. Bring the extra moss to Sedge’s fishing post.
 
 **[Foxglove](release/v0.0.125.md)** lets you leave a scent behind. Crouch among the golden vines, wait for the wolf to take aim and leap. Deep underground, a copper bowl on your map can lead you back to a meal.
 
@@ -58,9 +60,20 @@ Ride a Crown stag through Cloudpine. Go underground and watch a Pearl bat dip to
 
 **Android 8 or newer · ARM64 · Vulkan.** Download the APK above and play offline. No account required.
 
-> **Updating from Gable?** Save on solid ground and export a copy of your worlds. Install Foxglove directly over the official v0.0.124 APK and choose **Update**. Uninstalling can erase local worlds. River QA saves are separate. Builds before Bedrock cannot read VSPR v6 saves.
+> **Updating from Foxglove?** Save on solid ground and export a copy of your worlds. Install Buttonwood directly over the official v0.0.125 APK and choose **Update**. Uninstalling can erase local worlds. River QA saves are separate. Builds before Bedrock cannot read VSPR v6 saves.
 
 **Pick a starting point.** In World Forge, choose **Unified → Tiny** and enter a seed below. For a first trip, leave Permanent Death off.
+
+<details>
+<summary><strong>Buttonwood  /  A button for a blanket</strong></summary>
+
+1. **Find the nest.** Start Tiny 541 with Convergence. Walk to 89, −20 and let the gold spread. A striped tail curled around a ripe vine marks Pip’s nest. A fuller vine can draw the mouse west.
+2. **Spare one stem.** Look in **Pack → Journal → Around you** for Ivy’s sketch. Cut the glinting neighbour it points to with the pick, **Cut down** in Trail or **Dig down**. Leave room for an extra moss. Cutting the nest itself gives an ordinary harvest.
+3. **Take the long way back.** Watch the seedheads bend as you pass and the outer leaves dip in rain. Reduced ambient motion keeps the grass still. On a clear fishing bank, look inland for Sedge and beside the water for the creel.
+
+[Pip’s bed](release/v0.0.126.md#a-button-for-a-blanket) · [By the river](release/v0.0.126.md#along-the-banks) · [In the rain](release/v0.0.126.md#out-in-the-rain)
+
+</details>
 
 <details>
 <summary><strong>Foxglove  /  What the wolf remembers</strong></summary>
@@ -231,6 +244,17 @@ Back at Moonfir, light **213, 2** and tend the fir beside it. Jump again in the 
 <img src="docs/brand/divider.svg" width="100%" alt="">
 
 ## Gallery
+
+### Buttonwood · a line in the water
+
+| Sedge’s fishing post | The pennant at home | Back for the catch |
+| --- | --- | --- |
+| [![Fishing post beside the water](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.126/android15-post-idle.png)](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.126/android15-post-idle.png) | [![A bite four tiles east](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.126/android15-post-flag.png)](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.126/android15-post-flag.png) | [![The catch at the post](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.126/android15-post-catch.png)](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.126/android15-post-catch.png) |
+
+[Into the quarry](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.126/android15-understory.mp4) · [The archer’s run](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.126/android15-windrunner.mp4) · [A light underground](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.126/android15-understory-lit.png) · [The roof nest](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.126/android15-loft-full.png)
+
+The fishing trip and films come from Android 15 emulator tests. Pip’s harvest ran separately through the native game interface. [Lark’s return](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.126/v126-reopened.png) shows the signed update on Android 14.
+
 
 ### Foxglove · below the ridge
 
@@ -617,11 +641,24 @@ The [Chimera Foundry](https://github.com/ShamelesAbyss/Chimera-Foundry) supplies
 
 ## Release qualification
 
+Buttonwood passed [40 pull request checks](https://github.com/ShamelesAbyss/Vesperwake/pull/295/checks), including Rust, three Vulkan checks and [19 Android emulator jobs](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52723853446). The [signed Android 14 upgrade](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52736435938) installed Buttonwood over Foxglove and reopened Lark’s world and Wren’s separate Permanent Death world.
+
+Mica walked on compact and unfolded emulator displays, including a compact run with system animators off. Physical Fold transitions, heat and sustained frame pacing remain unmeasured.
+
+[Source at release](https://github.com/ShamelesAbyss/Vesperwake/commit/f33141738f82f1c4da56055ff4a3a7a7116d6fc4) · [Production signing](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52735066928) · [Qualification record](release/v0.0.126.md) · [Development ledger](docs/apotheosis.md) · [Magnum Opus journal](docs/MAGNUM_OPUS.md)
+
+<details>
+<summary><strong>Foxglove · v0.0.125 qualification</strong></summary>
+
 Foxglove passed [37 pull request checks](https://github.com/ShamelesAbyss/Vesperwake/pull/292/checks), including Rust, the C ABI and [19 Android emulator jobs](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52702620341). Three Vulkan checks carried forward from Thimblewick after their inputs matched. The [signed Android 14 test](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52709661008) installed Foxglove over Gable and reopened Lark’s world and Wren’s separate Permanent Death world.
 
 Mica’s movement checks included compact and unfolded emulator displays and a compact run with system animations off. Physical Fold transitions, heat and sustained frame pacing remain unmeasured.
 
 [Source at release](https://github.com/ShamelesAbyss/Vesperwake/commit/0d68309d2ff539db844854ab8ee3b8c775fbd0bb) · [Production signing](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52708437360) · [Qualification record](release/v0.0.125.md) · [Development ledger](docs/apotheosis.md) · [Magnum Opus journal](docs/MAGNUM_OPUS.md)
+
+[Foxglove APK](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.125/Vesperwake-v0.0.125-android.apk) · [Foxglove checksums](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.125/SHA256SUMS.txt)
+
+</details>
 
 <details>
 <summary><strong>Gable · v0.0.124 qualification</strong></summary>
@@ -766,13 +803,14 @@ Wingover passed [40 checks](https://github.com/ShamelesAbyss/Vesperwake/pull/268
 
 ## Release record
 
-[**v0.0.125 · Foxglove**](release/v0.0.125.md) lets a wolf follow your scent and a copper bowl guide you back to the quarry. [All public builds](https://github.com/ShamelesAbyss/Vesperwake/releases) · [Development journal](docs/MAGNUM_OPUS.md)
+[**v0.0.126 · Buttonwood**](release/v0.0.126.md) brings Pip to the vines, wildflowers to the trail and rain to individual branches. [All public builds](https://github.com/ShamelesAbyss/Vesperwake/releases) · [Development journal](docs/MAGNUM_OPUS.md)
 
 <details>
-<summary><strong>From Lantern at the Threshold to Gable</strong></summary>
+<summary><strong>From Lantern at the Threshold to Foxglove</strong></summary>
 
 | Version | Milestone |
 | --- | --- |
+| [**0.0.125 · Foxglove**](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.125) | Leave a false scent for a wolf, mark a workshop and follow a bite back to the post. |
 | [**0.0.124 · Gable**](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.124) | Invite a kite to the roof, find a moth on the orchids and share a meal in the quarry. |
 | [**0.0.123 · Thimblewick**](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.123) | Visit the two quarry workshops and fish with Sedge. |
 | [**0.0.122 · Diptych**](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.122) | Grow shelves on both quarry walls and read a clue in Hunts. |
