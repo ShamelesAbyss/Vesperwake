@@ -156,6 +156,37 @@ internal object LandmarkPaintChecks {
         return silhouette.toList()
     }
 
+    // Read the emitted geometry in quarter tiles, excluding the pennant.
+    // TRL1 centres its right pier at +1.2 tiles and its sounding light at
+    // (0,2.22) with a .56-tile halo and three guide bars underneath.
+    private fun hoist(b:LumenQuadBatch,v:Int):Float {
+        val beam=21f+(v and 3)
+        var post=false
+        var brace=false
+        var collar=false
+        var lip=Float.NaN
+        var cable=Float.NaN
+        for(i in 0 until b.count-6) {
+            val p=i*16
+            val f=b.floats
+            val left=(f[p]-480f)/6f
+            val right=(f[p+2]-480f)/6f
+            val top=(288f-f[p+1])/6f
+            val bottom=(288f-f[p+3])/6f
+            check(bottom>=0f && bottom<top && left<right)
+            check(right<=-2.25f || left>=2.25f || bottom>=11.25f || top<=6f)
+            if(left<=4.8f && right>=4.8f && bottom==0f && top==beam)post=true
+            if(left<3.5f && right>=4.8f && bottom==15f && top>=17f)brace=true
+            if(left<=0f && right>=4.8f && bottom<15f && top>=3.98f*4f)collar=true
+            // Keep both the column and its collars out of the full lift lane.
+            if(bottom<18f && left<6f)check(right<6f)
+            if(left==6f && right==13f)lip=bottom
+            if(left>9f && right<10f && top==beam)cable=bottom
+        }
+        check(post && brace && collar && cable==lip+2f && lip in 10f..15f)
+        return lip
+    }
+
     fun verify() {
         homestead()
         BankwatchChecks.verify()
@@ -249,6 +280,27 @@ internal object LandmarkPaintChecks {
             check(variants.size==8) { "indistinguishable seed forms in slot $slot" }
         }
         check(forms.size==9)
+        for(v in 0..7)for(tier in intArrayOf(800,1600,2048)) {
+            val shaft=spring.copy(slot=7,variant=v,known=true)
+            frame(shaft,budget=tier)
+            val bare=hash(b.count-6)
+            val pole=flagX()
+            check(hoist(b,v)==10f)
+            frame(shaft,clock=90,budget=tier)
+            check(hoist(b,v)==10f && hash(b.count-6)==bare)
+            frame(shaft.copy(known=false,restored=true),budget=tier)
+            check(hoist(b,v)==10f)
+            val braced=shaft.copy(restored=true)
+            for((tick,level) in listOf(0L to 15f,90L to 13f,180L to 11f,270L to 13f,360L to 15f)) {
+                frame(braced,clock=tick,budget=tier)
+                check(flagX()==pole && hoist(b,v)==level)
+            }
+            // A frozen clock parks the working hoist. Dismantling resets it.
+            frame(braced,budget=tier)
+            check(hoist(b,v)==15f)
+            frame(shaft,budget=tier)
+            check(hash(b.count-6)==bare)
+        }
         val reeds=HashSet<List<Float>>()
         for(v in 0..7) {
             val supper=spring.copy(slot=3,variant=v)
