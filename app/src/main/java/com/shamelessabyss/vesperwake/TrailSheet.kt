@@ -761,7 +761,8 @@ internal object TrailSheet {
     const val MAUL_X=PrismaAtlas.SURVEYOR_WIDTH+1440
     const val WIDTH=MAUL_X+192
     // Append one row without moving a single existing texel.
-    const val HEIGHT=PrismaAtlas.SURVEYOR_HEIGHT+364
+    const val CLEARING_TOP=PrismaAtlas.SURVEYOR_HEIGHT+364
+    const val HEIGHT=CLEARING_TOP+52
     const val U=1f/WIDTH
     const val V=1f/HEIGHT
     // Arcfall ends with two empty cells. Start the next pair of columns

@@ -3,6 +3,7 @@ package com.shamelessabyss.vesperwake
 
 internal object VelvetdeepChecks {
     fun verify() {
+        FungalClearingChecks.verify()
         val p=IntArray(28)
         intArrayOf(0x56454c31,-19,44,-1,-24,34,36,-18,43,1,15,239,1).copyInto(p,15)
         check(Velvetdeep.read(p.copyOf(27))==null && Velvetdeep.read(p.copyOf(29))==null)

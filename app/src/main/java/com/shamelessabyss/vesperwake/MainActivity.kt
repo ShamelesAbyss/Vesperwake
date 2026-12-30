@@ -24,7 +24,7 @@ data class DrawnPrisma(val tick:Long,val x:Double,val y:Double,val moss:Int,val 
     val wildlife:IntArray?=null,val geology:ByteArray?=null,val fieldLeft:Int=0,val fieldTop:Int=0,val fieldWidth:Int=0,val reflected:ByteArray?=null, val heroSlot:Int=-2,
     val chandelierStage:Int=-1,val solarStage:Int=-1,val weaponDrawn:Boolean=false,val fossilStage:Int=-1,val washStage:Int=-1,
     val velvetDrawn:Boolean=false,val choirStage:Int=-1,
-    val understoryStage:Int=-1,val understoryDir:Int=0,val roostQuads:Int=0)
+    val understoryStage:Int=-1,val understoryDir:Int=0,val roostQuads:Int=0,val mycelithFrame:Int= -1)
 
 private data class TrailSurveyView(
     val pins:List<Trailmark>,val focused:Int?,val route:TrailRoute?,val bearing:TrailmarkBearing?=null, val arrival:Trailmark?=null,
@@ -187,11 +187,13 @@ class MainActivity : Activity(), MenuSaveOwner {
     private var fenUploaded=false
     private var signalClothUploaded=false
     private var groundCoverUploaded=false
+    private var mycelithUploaded=false
     private var lumenUiAtlas: LumenUiAtlas? = null
     private var hero:HeroIdentity?=null
     private fun uploadPrismaSurveyorAtlasToVulkan() {
         signalClothUploaded=false
         groundCoverUploaded=false
+        mycelithUploaded=false
         runCatching {
             val opts = android.graphics.BitmapFactory.Options().apply {
                 inScaled = false
@@ -208,9 +210,18 @@ class MainActivity : Activity(), MenuSaveOwner {
                 val sheet=TrailSheet.rgba(page)
                 val fitted=GroundCover.install(sheet)
                 val woven=SignalCloth.install(sheet)
+                // One bounded decode per atlas, never from the render loop.
+                val resident=BuildConfig.MYCELITH && runCatching {
+                    val plain=try { assets.open(MycelithSheet.ASSET.removeSuffix(".gz")) }
+                        catch(_:java.io.FileNotFoundException) { null }
+                    (plain ?: assets.open(MycelithSheet.ASSET)).use {
+                        FungalClearing.install(it,sheet,compressed=plain==null)
+                    }
+                }.getOrDefault(false)
                 val uploaded=eidolithRuntime.uploadSurveyorAtlas(TrailSheet.WIDTH,TrailSheet.HEIGHT,sheet)
                 groundCoverUploaded=uploaded && fitted
                 signalClothUploaded=uploaded && woven
+                mycelithUploaded=uploaded && resident
             }
             bmp.recycle()
         }
@@ -337,7 +348,7 @@ class MainActivity : Activity(), MenuSaveOwner {
                 }
                 sheet.row("Game diagnostics",PauseSeal.DIAGNOSTICS) {
                     val report=GameDiagnostics.open(this,currentPostureLabel,field.movementReading(),
-                        field.aion.graphicsLine(),runCatching { eidolithRuntime.getBackendInfoJson() }.getOrDefault("{}")) {
+                        field.aion.graphicsLine()+"\n"+field.clearingReading(),runCatching { eidolithRuntime.getBackendInfoJson() }.getOrDefault("{}")) {
                         showPanel(Panel.PAUSE)
                     }
                     replaceDialog(report)
@@ -1548,7 +1559,7 @@ class MainActivity : Activity(), MenuSaveOwner {
                     hero=null
                     deck?.refreshHero(null)
                     uploadPrismaSurveyorAtlasToVulkan()
-                    field.bindSceneAtlas(fenUploaded,groundCoverUploaded,signalClothUploaded)
+                    field.bindSceneAtlas(fenUploaded,groundCoverUploaded,signalClothUploaded,mycelithUploaded)
                 }
             },
             onWorldLoadFailed = { failed ->
@@ -1607,7 +1618,7 @@ class MainActivity : Activity(), MenuSaveOwner {
         }
         field.bindUiAtlas(lumenUiAtlas)
         measureStage("field")
-        field.bindSceneAtlas(fenUploaded,groundCoverUploaded,signalClothUploaded)
+        field.bindSceneAtlas(fenUploaded,groundCoverUploaded,signalClothUploaded,mycelithUploaded)
         vulkanSurface=EidolithVulkanSurfaceView(this,eidolithRuntime) { attached ->
             field.setVulkanSurfaceAttached(attached)
             if (attached) {
@@ -2508,7 +2519,17 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     val lumenOverlay=LumenOverlayMenu()
     private var uiAtlas:LumenUiAtlas?=null
     private var groundCoverReady=false
-    fun bindSceneAtlas(ready:Boolean,cover:Boolean=false,cloth:Boolean=false) {
+    private var clearingReady=false
+    @Volatile private var clearingSeen=false
+    fun clearingReading():String=when {
+        !BuildConfig.MYCELITH -> "Mycelith off"
+        !clearingReady -> "Mycelith atlas unavailable"
+        clearingSeen -> "Mycelith sent to Vulkan"
+        else -> "Mycelith loaded · clearing unseen"
+    }
+    fun bindSceneAtlas(ready:Boolean,cover:Boolean=false,cloth:Boolean=false,resident:Boolean=false) {
+        clearingReady=resident && ready
+        clearingSeen=false
         vkBgBatch.signalClothReady=cloth
         groundCoverReady=cover
         vkBgBatch.artReady=ready
@@ -6150,6 +6171,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         var buildAction=""
         var chandelierStage=-1
         var velvetDrawn=false
+        var mycelithFrame= -1
         var choirStage= -1
         var understoryStage= -1
         var understoryDir=0
@@ -6524,6 +6546,11 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 if(sceneMatchesRaster && vkFgBatch.canFitScene(VelvetdeepArt.LIMIT+1))
                     velvetDrawn=p.road?.velvet?.paint(vkFgBatch,vkBgBatch,treeStart,treeEnd,
                         mx,my,cx,cy,u,canAnimateField && !weatherMotionReduced)==true
+                if(velvetDrawn && clearingReady) p.road?.velvet?.let { home ->
+                    mycelithFrame=FungalClearing.draw(vkFgBatch,home,mx,my,cx,cy,u,p.clockTicks,
+                        playerX,playerY,canAnimateField && !weatherMotionReduced)
+                    if(mycelithFrame>=0)clearingSeen=true
+                }
                 // Release only the linked moths from the accepted tree stream.
                 if(wingLight && sceneMatchesRaster)vkFgBatch.rect(0f,0f,0f,0f,0,9)
                 // Draw lit caps after the fog and before the Hero. Dark
@@ -7327,7 +7354,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     p.rasterEpoch,p.progress,p.guideMode==Tile.AIR,armedCamp!=null || stepLease.isEngaged(),p.road?.wild?.get(27) ?: -1,p.seed,p.road?.wild?.copyOf(),proofRock,p.left,p.top,p.area.cols,proofLight,heroSlot,chandelierStage,
                     if(p.road?.chandelier?.sun==true)chandelierStage else -1,fieldArmed,
                     if(p.road?.chandelier?.fossil==true)chandelierStage else -1,
-                    if(p.road?.chandelier?.pan==true)chandelierStage else -1,velvetDrawn,choirStage,understoryStage,understoryDir,roostQuads))
+                    if(p.road?.chandelier?.pan==true)chandelierStage else -1,velvetDrawn,choirStage,understoryStage,understoryDir,roostQuads,mycelithFrame))
                 p.bell?.let { trial ->
                     trial.site?.takeIf { trial.state in BELL_VISIBLE }?.let { site ->
                         val bx=mx+(site.x+.5-cx).toFloat()*u

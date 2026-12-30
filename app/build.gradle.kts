@@ -140,6 +140,8 @@ android {
         buildConfigField("boolean", "WSI_PREVIEW", enableWsi.toString())
         buildConfigField("boolean", "EIDOLITH_NATIVE", hasEidolithFfi.toString())
         buildConfigField("boolean", "NIGHTFALL", nightfall.toString())
+        buildConfigField("boolean", "MYCELITH", (nightfall &&
+            providers.gradleProperty("vesperMycelith").orNull != "false").toString())
         buildConfigField("boolean", "RIVER_REPORT", riverReport.toString())
         buildConfigField("String", "FULL_REVISION", "\"$fullRevision\"")
         buildConfigField("String", "FORGE_REVISION", "\"$forgeSha\"")
