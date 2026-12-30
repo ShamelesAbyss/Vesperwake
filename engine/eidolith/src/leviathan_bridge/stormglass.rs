@@ -88,7 +88,7 @@ impl LeviathanSession {
         let mut best = None;
         let mut nearest = WET_CELLS as i32;
         for i in 0..e.entity_count().min(self.windups.len()) {
-            let (Windup::Ordinary { shooter } | Windup::Watching { shooter, .. }) = self.windups[i]
+            let (Windup::Ordinary { shooter, .. } | Windup::Watching { shooter, .. }) = self.windups[i]
             else {
                 continue;
             };

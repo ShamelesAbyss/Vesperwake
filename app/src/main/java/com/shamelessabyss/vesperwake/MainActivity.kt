@@ -6304,7 +6304,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 aion.architecture(vkFgBatch.attempted-issued,vkFgBatch.count-emitted,vkFgBatch.dropped-dropped)
             }
             val controls=resolvedControls()
-            if(passActors) vkFgBatch.waylights.blight(p.road?.scenery?.blight)
+            if(passActors) vkFgBatch.waylights.blight(p.road?.scenery?.blight,p.road?.wild)
             if(passEffects) Lanternfen.shadow(vkFgBatch,terrainCells,cols,p.left,p.top,p.lights,
                 strataRef,originX,originY,u,width,height)
             if(passActors) {

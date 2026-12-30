@@ -393,7 +393,31 @@ internal object TrailJournalChecks {
         check(notes().isEmpty())
     }
 
+    private fun foxglove() {
+        val wild=fresh()
+        val bed=IntArray(28).apply { intArrayOf(0x43524231,2,1,1,89,-20,8).copyInto(this) }
+        fun read()=checkNotNull(journal(wild,blight=bed))
+        fun clue()=read().entries(Page.NOW).single { it.title.startsWith("Pollenveil") }
+        for(brew in listOf(0,97,98,99,0)) {
+            wild[16]=brew
+            check(read().pollen==if(brew==98)FoxgloveInk.WAX else FoxgloveInk.VEIL)
+            check(("Your Wax is warm" in clue().text)==(brew==98))
+            check(clue().links==listOf(Link.Defense))
+        }
+        wild[16]=98
+        bed[6]=7
+        check(read().pollen==null && read().entries(Page.NOW).none { it.title.startsWith("Pollenveil") })
+        bed[6]=15
+        bed[1]=1
+        check(read().pollen==null)
+        val a=FoxgloveInk.WAX.pixels()
+        val b=FoxgloveInk.VEIL.pixels()
+        check(a.size==216*64 && a.all { it ushr 24==255 } && b.all { it ushr 24==255 })
+        check(a.contentEquals(FoxgloveInk.WAX.pixels()) && a.indices.count { a[it]!=b[it] }>200)
+    }
+
     fun verify() {
+        foxglove()
         village()
         thread()
         for(state in 0..2)for(offset in listOf(0,4))for(bite in 0..2) {

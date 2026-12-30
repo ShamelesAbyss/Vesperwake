@@ -1,5 +1,13 @@
 # Magnum Opus · field journal
 
+## Foxglove · Ivy’s false scent
+
+A grass wolf can be fooled. Brew Wax, lift the two lamps and let a gold vine glint. The second mint star tells you the brew is still warm. Crouch on that tile before the amber warning. Leap toward the shooter just before release. The hunter commits to the old scent. A plain vertical jump can bring you down on the bolt.
+
+Read **Journal → Around you** near the vine. The field guide changes from a resting traveller to a leap above a figure of pollen. Ivy recognises the brew in a staffed house. The picture illustrates a manoeuvre that depends on timing. Rust makes a fresh decision for each shot. The remedy, warning and false scent are temporary. A saved payment stays spent after a cold reopen.
+
+Tiny 541, Convergence. The desktop JNI route earned two lamps, paid one moss at 89, −20, lifted the lamps, waited for the flower and woke a pair of hunters. Crouch through the first warning at tick 17, jump on 44 and walk toward the shooter on 48 through 67. The shot left on 47 in each trial. The live jump kept 100 life through tick 99. Holding still or taking the same jump after reopening cost two life. The Rust test also tracked a jump after the full 1,800-tick expiry. No new save field, shader binding, timer or damage exemption. Android and signed testing remain pending.
+
 ## Gable · lantern light in the margins
 
 Pause draws a small scene from the last field observation beside Expedition. At the bank, look for the raised pennant and Rusk’s open wings. The two painted cave walls keep their orientation as the Hero turns. The caption and each action still occupy the same space. On narrow screens the decoration yields to the words.

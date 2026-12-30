@@ -54,7 +54,7 @@ impl LeviathanSession {
     // The hook already landed. Capture the original shooter before the
     // normal interrupt consumes its windup; a released bolt never qualifies.
     pub(super) fn wingover(&mut self, w: &VesperWorld, i: usize, dx: f32, dy: f32) -> bool {
-        let Some(&Windup::Ordinary { shooter }) = self.windups.get(i) else {
+        let Some(&Windup::Ordinary { shooter, .. }) = self.windups.get(i) else {
             return false;
         };
         if w.swoop.spent

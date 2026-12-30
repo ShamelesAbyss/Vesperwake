@@ -40,7 +40,9 @@ pub(super) enum Windup {
         previous: f32,
         steps: u16,
     },
-    Ordinary { shooter: u32 },
+    // Ivy's false scent changes where this one shot points. It is still
+    // an ordinary wind-up for every counter, never a read of eight strides.
+    Ordinary { shooter: u32, scent: Option<(f32, f32)> },
     Released { bolt: ProjectileHandle, shooter: u32 },
     Slipped { shooter: u32, bow: Option<u8> },
     Committed {
@@ -76,7 +78,7 @@ impl Windup {
             } if walking => {
                 let dx = x - previous;
                 if !(0.04..=0.12).contains(&dx.abs()) || dx * (previous - start) < 0. {
-                    *self = Self::Ordinary { shooter };
+                    *self = Self::Ordinary { shooter, scent: None };
                 } else if steps + 1 == SAMPLE_TICKS {
                     let stride = (x - start) / f32::from(SAMPLE_TICKS);
                     *self = Self::Committed {
@@ -100,9 +102,9 @@ impl Windup {
                 ref mut furthest,
                 ..
             } => *furthest = furthest.max(x * sign),
-            Self::Watching { shooter, .. } => *self = Self::Ordinary { shooter },
+            Self::Watching { shooter, .. } => *self = Self::Ordinary { shooter, scent: None },
             Self::Ordinary { .. } => {}
-            _ => *self = Self::Ordinary { shooter },
+            _ => *self = Self::Ordinary { shooter, scent: None },
         }
         false
     }
@@ -203,7 +205,16 @@ impl LeviathanSession {
                 && e.role[i] == SpeciesRole::PackHunter
                 && *cover.get_or_insert_with(|| self.patrol_footing(terrain) && world.pollenveil())
             {
-                self.windups[i] = Windup::Ordinary { shooter: e.id[i] };
+                // A live wax brew leaves a false scent on the ripe vine.
+                // Take the crouched pose once, before the hero can jump
+                // away. The same ring, shot, terrain and hit checks apply.
+                let scent = match world.wild.remedy {
+                    Some((98, end)) if end > world.clock_ticks => {
+                        Some((world.x as f32, world.y as f32))
+                    }
+                    _ => None,
+                };
+                self.windups[i] = Windup::Ordinary { shooter: e.id[i], scent };
                 self.ecosystem.state_ticks[i] = e.state_ticks[i].saturating_add(EXTRA_TICKS);
                 continue;
             }
@@ -243,8 +254,10 @@ impl LeviathanSession {
             && has_terrain_los(x, y, px, py, terrain);
         if clear && !read.doubled_back(px) {
             match read {
-                Windup::Ordinary { shooter } if shooter == id => return Some(aim),
-                Windup::Committed { x: tx, y: ty, .. } => {
+                Windup::Ordinary { shooter, .. } if shooter != id => {}
+                Windup::Ordinary { scent: None, .. } => return Some(aim),
+                Windup::Ordinary { scent: Some((tx, ty)), .. }
+                | Windup::Committed { x: tx, y: ty, .. } => {
                     // Never snap back to the hero or fire in the opposite
                     // direction from the visible release flash.
                     if (tx - x) * (px - x) > 0. && has_terrain_los(x, y, tx, ty, terrain) {

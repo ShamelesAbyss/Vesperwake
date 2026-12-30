@@ -17,6 +17,12 @@ internal object BlightFlora {
         return true
     }
 
+    // A station can name its boss before a call. Word 11 alone cannot
+    // distinguish a garden from a duel. Use the same idle guard as the Journal.
+    fun wax(p:IntArray?):Boolean = p!=null && p.size==28 && p[0]==0x574c4431 &&
+        p[14]==0 && p[16]==98 && p[24] in 2..3 && p[26]!=90 &&
+        p[12]==RootsPanel.victoryMask(p) && Integer.bitCount(p[12] and 255)==p[23]
+
     // A local field entry, never a prediction that the next shot will miss.
     fun ripeVine(p:IntArray?):Boolean {
         if(p==null || !valid(p) || p[1]!=2)return false
@@ -60,10 +66,11 @@ internal object BlightFlora {
         return true
     }
 
-    /** Eight cells at five ordinary quads plus a single 24-quad visitor.
+    /** Eight cells at five ordinary quads plus a single 24-quad visitor
+     * or eight vines with two extra strokes apiece while Wax lasts.
      * Return exactly the drawn anchors so the soil pass cannot overlap them. */
     fun paint(b:LumenQuadBatch,p:IntArray?,tiles:IntArray,tags:ByteArray,lit:LightField,
-              x:Int,y:Int,ox:Float,oy:Float,u:Float,width:Int,height:Int,time:Long):Int {
+              x:Int,y:Int,ox:Float,oy:Float,u:Float,width:Int,height:Int,time:Long,wax:Boolean=false):Int {
         if(p==null || !valid(p)) return 0
         val cols=lit.width
         val kind=p[1]
@@ -86,6 +93,14 @@ internal object BlightFlora {
             mask=mask or (1 shl i)
             val phase=((time/8+p[k].toLong()*3+p[k+1]) and 7L).toInt()
             bloom(b,sx,sy,u,kind,p[k+2],phase)
+            // Paired stars mark the combination. They never promise a miss.
+            if(wax && kind==2 && p[k+2]>=8) {
+                val q=u/24f
+                val cx=sx+7*q
+                val cy=sy+13*q
+                b.rect(cx-3*q,cy-q,cx+3*q,cy+q,0xff65d6ca.toInt())
+                b.rect(cx-q,cy-3*q,cx+q,cy+3*q,0xffcbffed.toInt())
+            }
             if(i==guest)ShuttleMoth.draw(b,sx,sy,u,time)
         }
         return mask

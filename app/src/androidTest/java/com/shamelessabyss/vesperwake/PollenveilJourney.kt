@@ -72,6 +72,7 @@ internal object PollenveilJourney {
         val open = trial(Int.MAX_VALUE, 18)
         val covered = trial(1, 30)
         val late = trial(18, 18)
-        return "POLLENVEIL_JNI_PASS seed=541 vine=89,-20 actor=27 open=$open low=$covered late=$late shots=3 chime=0"
+        return "POLLENVEIL_JNI_PASS seed=541 vine=89,-20 actor=27 open=$open low=$covered late=$late shots=3 chime=0" +
+            "\n" + FalseScentJourney.verify(rt)
     }
 }

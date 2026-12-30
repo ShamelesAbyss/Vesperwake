@@ -64,6 +64,12 @@ internal class TrailJournal private constructor(
     private val home=stores?.takeIf { it.session==road.session }?.home?.takeIf {
         (it.label=="Home" || it.label=="Repair home") && NightHeading.inBounds(it)
     }
+    // A recipe is not a dose. Only the current WLD1 marks an unexpired brew.
+    val pollen get()=when {
+        !BlightFlora.ripeVine(road.scenery?.blight) -> null
+        BlightFlora.wax(p) -> FoxgloveInk.WAX
+        else -> FoxgloveInk.VEIL
+    }
     val plate get()=HomewardInk(known.fold(0) { bits,place -> bits or (1 shl (place.code-'1')) },
         p[12],when(home?.label) {
             "Home" -> HomewardInk.Hearth.CABIN
@@ -196,9 +202,12 @@ internal class TrailJournal private constructor(
                     lampIcon,listOf(Link.Defense)))
             }
         }
-        if(BlightFlora.ripeVine(road.scenery?.blight))add(Note("Pollenveil   ·   A hunter loses the scent",
-            "See the gold glint? Crouch on that vine before a pack hunter takes aim. The pollen buys a longer warning. Move when you see the amber ring. The shot still comes. Cut the vine for health instead, or contain it with Lumen.",
-            mossIcon,listOf(Link.Defense)))
+        pollen?.let { print ->
+            val clue=if(print==FoxgloveInk.WAX)
+                "Your Wax is warm. Look for twin glints of mint and gold. Crouch on that vine before a pack hunter takes aim. Jump toward the hunter just before it fires. It aims where you crouched. Jump straight up and you may land on the bolt."
+            else "Crouch on a glinting gold vine before a pack hunter takes aim. The pollen buys a longer warning. A Wax brew can leave your scent behind when you jump. Cut the vine for health instead, or contain it with Lumen."
+            add(Note("Pollenveil   ·   A hunter loses the scent",clue,mossIcon,listOf(Link.Defense)))
+        }
         if(!local && garden!=null)add(garden)
         if(!awakened && !local) {
             if(guide.optionalChime) {

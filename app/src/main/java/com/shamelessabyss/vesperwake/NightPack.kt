@@ -1105,6 +1105,18 @@ internal class NightPack(
         }
     }
 
+    private var pollenPrint:Pair<FoxgloveInk,Bitmap>?=null
+    private fun pollen(ink:FoxgloveInk):ImageView {
+        val print=pollenPrint?.takeIf { it.first==ink }?.second ?:
+            Bitmap.createBitmap(ink.pixels(),FoxgloveInk.W,FoxgloveInk.H,Bitmap.Config.ARGB_8888)
+                .also { pollenPrint=ink to it }
+        return ImageView(owner).apply {
+            scaleType=ImageView.ScaleType.FIT_CENTER
+            setImageDrawable(BitmapDrawable(resources,print).apply { isFilterBitmap=false })
+            contentDescription=ink.description
+        }
+    }
+
     private fun drawJournal() {
         val entries=journal() ?: return
         val discoveries=journalPage==TrailJournal.Page.RECORD
@@ -1121,7 +1133,11 @@ internal class NightPack(
         val ink by lazy(LazyThreadSafetyMode.NONE) { LandmarkInk() }
         for((index,note) in entries.entries(journalPage).withIndex()) {
             if(discoveries && index==0)showPrint(shore(entries.plate))
-            if(journalPage==TrailJournal.Page.NOW && index==0)road?.understory?.let { showPrint(village(it)) }
+            if(journalPage==TrailJournal.Page.NOW && index==0) {
+                val bed=road?.understory
+                if(bed!=null)showPrint(village(bed))
+                else entries.pollen?.let { showPrint(pollen(it)) }
+            }
             content.full(stack().apply {
                 setPadding(dp(6),dp(4),dp(6),dp(8))
                 background=VesperSurface(owner,VesperSurface.Kind.PAGE)

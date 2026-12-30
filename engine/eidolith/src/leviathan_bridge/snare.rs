@@ -74,7 +74,7 @@ impl Catch {
 
 impl LeviathanSession {
     pub(super) fn catch_hook(&mut self, terrain: &WorldTerrainQuery<'_>, slot: usize, dx: f32) {
-        let Some(&Windup::Ordinary { shooter }) = self.windups.get(slot) else {
+        let Some(&Windup::Ordinary { shooter, .. }) = self.windups.get(slot) else {
             return;
         };
         let catch = Catch {
