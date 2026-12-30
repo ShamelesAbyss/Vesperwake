@@ -572,10 +572,39 @@ for d,i in inset("BOUGH",2,282,23,14,4,8):
         elif i==3:d.line((x,y,x+1,y-3),c,2)
         else:d.ellipse((x-2,y-2,x+2,y+1),c)
     for x in range(2,22,3):d.point((x,pr.randrange(4,11)),ink(0xffefd2))
+def cambium(d, twists=5, lean=0.23, sun=-0.56):
+    """Orthographic relief of a fluted bole. Bake facets in the old cut.
+
+    Grain flows round the heart of the old branch. A low sun catches
+    the west-facing ridges, and cool bounced light fills the far edge.
+    """
+    palette = (0x291a32, 0x412137, 0x5a2f42, 0x753b48,
+               0x9c5048, 0xbf694d, 0xe49557)
+    def relief(x, y):
+        r = min(.99, max(-.99, (x-7.5)/6.1))
+        angle = math.asin(r)
+        bend = (x-7)*math.exp(-((x-7)**2*.075 + (y-11)**2*.033))
+        phase = (angle-.29*bend)*twists*2 + lean*y + .31*math.sin(y*.49+angle*3)
+        depth = math.sqrt(1-r*r)*5
+        lip = math.sin(phase) + .25*math.sin(phase*2+.36)
+        return depth+.65*lip, lip
+    for y in range(22):
+        for x in range(2,14):
+            _, lip = relief(x, y)
+            dx = relief(x-.5, y)[0]-relief(x+.5, y)[0]
+            dy = relief(x, y-.5)[0]-relief(x, y+.5)[0]
+            light = (sun*dx-.34*dy+.55)/math.sqrt(1+dx*dx+dy*dy)
+            tone = .7+3.4*light+1.25*lip
+            if x in (2,13):
+                tone = 0 if x==2 else 1
+            elif x==3 and y%9 not in (6,7):
+                tone = max(tone,4+(y//3)%3)
+            d.point((x,y), ink(palette[min(6,max(0,round(tone)))]))
+
+
 for d,i in inset("BOLE",283,320,16,22):
     d.polygon([(2,0),(13,0),(14,16),(15,21),(0,21),(2,13)],ink(0x291b32))
-    for x in [3,5,6,9,12]:
-        d.line((x,0,x,5,x-1,9,x+1,15,x,21),ink(0xda8850 if x==3 else 0x764054))
+    cambium(d)
     d.ellipse((4,7,10,14),ink(0x221429),outline=ink(0xbd6842))
     d.arc((5,9,9,14),30,220,ink(0xffbd73))
 for d,i in inset("HATCHET",283,346,17,26):
