@@ -23,6 +23,85 @@ fn quarry() -> VesperWorld {
 }
 
 #[test]
+fn quarry_stays_anchored_across_an_empty_tunnel_and_rechecks_each_wall() {
+    let mut w = quarry();
+    let original = w.roots_frame(126);
+    // Move only the survey origin. The room is the ordinary seed 142
+    // excavation above. Inspect the same two residents in both directions.
+    for dx in [-25_i32, -24, -20, -5, -4, 0, 4, 5, 20, 24, 25, 5, 0] {
+        w.x = 42.5 + f64::from(dx);
+        let mut camera = [0; 28];
+        w.understory_frame(&mut camera);
+        if dx.abs() > 24 {
+            assert_eq!(camera[15], 0);
+        } else {
+            assert_eq!(camera[15..], original[15..], "at {dx}");
+        }
+    }
+    let mut cold = reopen(&w);
+    cold.x = 54.5;
+    cold.edits.insert((43, 15), TILE_STONE);
+    let mut camera = [0; 28];
+    cold.understory_frame(&mut camera);
+    assert_eq!(camera[15..19], [UND1, 42, 17, -1]);
+    assert_eq!(camera[23], 0);
+    cold.edits.insert((41, 15), TILE_STONE);
+    let mut buried = [0; 28];
+    cold.understory_frame(&mut buried);
+    assert_eq!(buried[15], 0);
+}
+
+#[test]
+fn distant_survey_is_symmetric_and_bounded_in_a_heavily_worked_tunnel() {
+    let mut w = quarry();
+    for d in 4..=25 {
+        for row in 10..=13 {
+            for col in [-300 - d, -300 + d] {
+                w.edits.insert((col, row), TILE_AIR);
+            }
+        }
+    }
+    let columns = w.distant_shafts(-300, 17).map(Option::unwrap);
+    assert_eq!(columns, [-305, -295, -306, -294, -307, -293, -308, -292]);
+    // A deep unrelated excavation exhausts only its own side of the
+    // budget. No unbounded scan to find the first eligible ceiling.
+    for row in -100..0 {
+        w.edits.insert((-295, row), TILE_AIR);
+    }
+    assert_eq!(
+        w.distant_shafts(-300, 17),
+        [
+            Some(-305), Some(-306), Some(-307), Some(-308), None, None, None, None
+        ]
+    );
+}
+
+#[test]
+fn distant_survey_skips_the_columns_dug_to_reach_the_quarry() {
+    let mut w = quarry();
+    // These approach cuts lie outside the two workshop columns. Even
+    // with a vertical cut every other step, neither camera sweep loses the room.
+    for dir in [-1, 1] {
+        for distance in 3..=15 {
+            let col = 42 + dir * distance;
+            for row in 15..=16 {
+                w.edits.insert((col, row), TILE_AIR);
+            }
+            if distance % 2 == 0 {
+                w.edits.insert((col, 13), TILE_AIR);
+            }
+        }
+        for distance in 5..=16 {
+            w.x = 42.5 + f64::from(dir * distance);
+            let mut survey = [0; 28];
+            w.understory_frame(&mut survey);
+            assert_eq!(survey[15..18], [UND1, 42, 17]);
+            assert_eq!(survey[23], DIP1);
+        }
+    }
+}
+
+#[test]
 fn diptych_obstruction_hides_only_the_blocked_shelf_until_cleared() {
     let start = quarry();
     for blocked in [-1, 1] {

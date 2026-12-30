@@ -177,7 +177,7 @@ internal class NightPack(
     private val fieldActions=rail(footer)
     private val shortcuts=line()
     private val content=stack()
-    private var journalPrint:ImageView?=null
+    private val journalPrints=ArrayList<ImageView>(2)
     private val body=ScrollView(owner).apply {
         addView(content)
         isFillViewport=true
@@ -976,7 +976,7 @@ internal class NightPack(
             choice.setTextColor(if(active) golden else white)
         }
         for(child in listOf(listColumn,detail,cards,heroColumn)) (child.parent as? LinearLayout)?.removeView(child)
-        journalPrint=null
+        journalPrints.clear()
         content.removeAllViews()
         listColumn.removeAllViews()
         leaf?.let { drawLeaf(it); return }
@@ -1053,23 +1053,24 @@ internal class NightPack(
         openLeaf(Leaf.JOURNAL)
     }
 
-    // One small, unfiltered plate per open Pack. Changes to a camp or a
-    // discovery invalidate the cached picture when the paused pages refresh.
+    // A distant workshop and a nearby vine can both be in view. Fit
+    // both illustrations again when a fold changes the reading column.
     private fun fitJournalPrint() {
-        val view=journalPrint ?: return
         if(body.width<=0 || body.height<=0)return
-        val art=(view.drawable as BitmapDrawable).bitmap
-        val (w,h)=NightPackLayout.journalPrint(body.width,body.height,dp(128),art.width,art.height)
-        val params=view.layoutParams
-        if(params.width!=w || params.height!=h) {
-            params.width=w
-            params.height=h
-            view.layoutParams=params
+        for(view in journalPrints) {
+            val art=(view.drawable as BitmapDrawable).bitmap
+            val (w,h)=NightPackLayout.journalPrint(body.width,body.height,dp(128),art.width,art.height)
+            val params=view.layoutParams
+            if(params.width!=w || params.height!=h) {
+                params.width=w
+                params.height=h
+                view.layoutParams=params
+            }
         }
     }
 
     private fun showPrint(view:ImageView) {
-        journalPrint=view
+        journalPrints.add(view)
         content.addView(view,LinearLayout.LayoutParams(-2,-2).apply { gravity=Gravity.CENTER_HORIZONTAL })
         fitJournalPrint()
     }
@@ -1105,6 +1106,18 @@ internal class NightPack(
         }
     }
 
+    private var pollenPrint:Pair<FoxgloveInk,Bitmap>?=null
+    private fun pollen(ink:FoxgloveInk):ImageView {
+        val print=pollenPrint?.takeIf { it.first==ink }?.second ?:
+            Bitmap.createBitmap(ink.pixels(),FoxgloveInk.W,FoxgloveInk.H,Bitmap.Config.ARGB_8888)
+                .also { pollenPrint=ink to it }
+        return ImageView(owner).apply {
+            scaleType=ImageView.ScaleType.FIT_CENTER
+            setImageDrawable(BitmapDrawable(resources,print).apply { isFilterBitmap=false })
+            contentDescription=ink.description
+        }
+    }
+
     private fun drawJournal() {
         val entries=journal() ?: return
         val discoveries=journalPage==TrailJournal.Page.RECORD
@@ -1121,7 +1134,8 @@ internal class NightPack(
         val ink by lazy(LazyThreadSafetyMode.NONE) { LandmarkInk() }
         for((index,note) in entries.entries(journalPage).withIndex()) {
             if(discoveries && index==0)showPrint(shore(entries.plate))
-            if(journalPage==TrailJournal.Page.NOW && index==0)road?.understory?.let { showPrint(village(it)) }
+            note.workshop?.let { showPrint(village(it)) }
+            note.pollen?.let { showPrint(pollen(it)) }
             content.full(stack().apply {
                 setPadding(dp(6),dp(4),dp(6),dp(8))
                 background=VesperSurface(owner,VesperSurface.Kind.PAGE)

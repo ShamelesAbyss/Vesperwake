@@ -1,5 +1,12 @@
 # Changelog
 
+## In development · [Foxglove 0.0.125](release/v0.0.125.md)
+
+- Brew Wax on a gold seam. Crouch on a flowering vine and spring toward a hunting wolf to leave the shot behind you. Ivy and the illustrated Journal explain the timing.
+- Look back down a tunnel to spot a Thimblewick workshop up to 24 tiles away. Visit the centre to remember it on the map without spending a pin. Camp shows the meal price beside the bearing home.
+- Follow the quiet Trail key to Sedge while the line is out. A bite turns it gold. Interact checks the live post on your return and keeps the floor intact. Explicit digging stays available.
+- Read the vine and workshop illustrations on the same page. Each fits the available space after a display change.
+
 ## [Gable 0.0.124](release/v0.0.124.md)
 
 [Download the signed ARM64 update](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.124). Install it directly over Thimblewick v0.0.123. The signed Android 14 upgrade test reopened Lark’s world and Wren’s separate Permanent Death save.

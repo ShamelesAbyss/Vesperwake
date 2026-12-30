@@ -33,6 +33,8 @@ internal class RootsPanel(val page:Int,val p:IntArray,val forest:IntArray,val ge
     }
     companion object {
         const val QUERY=0x52525431
+        private const val REST_COST="1 wood"
+        private const val STEW_COST="$REST_COST + 1 moss"
 
         // Read only a current, uncovered Camp offer. Never infer a meal
         // from a visible pair of beds, which may be on the next landing.
@@ -40,8 +42,8 @@ internal class RootsPanel(val page:Int,val p:IntArray,val forest:IntArray,val ge
             if(camp.size!=28 || camp[0]!=QUERY || camp[7] !in 1..99 || camp[8]<=0 ||
                 camp[13]!=1 || camp[14]!=0 || camp[21]!=0 || camp[27]!=0)return null
             return when {
-                camp[10]>0 && (3..6).any { camp[it]==220 } -> "Stew   /   1 wood + 1 moss"
-                camp[10]==0 && (3..6).any { camp[it]==221 } -> "Rest   /   1 wood"
+                camp[10]>0 && (3..6).any { camp[it]==220 } -> "Stew   /   $STEW_COST"
+                camp[10]==0 && (3..6).any { camp[it]==221 } -> "Rest   /   $REST_COST"
                 else -> null
             }
         }
@@ -212,8 +214,8 @@ internal class RootsPanel(val page:Int,val p:IntArray,val forest:IntArray,val ge
     }
     val detail get()=when{
         page==8->"Carrying "+p[8]+" wood   /   Stored "+p[9]
-        page==6 && p[17]>=2->homeBearing()+"   /   "+p[8]+"W "+p[20]+"S "+p[10]+"M"
-        page==6->thirdBowl(p) ?: ("Wood "+p[8]+"   Soil "+p[20]+"   Moss "+p[10]+"   /   "+homeBearing())
+        page==6->thirdBowl(p) ?: if(p[17]>=2)homeBearing()+"   /   "+p[8]+"W "+p[20]+"S "+p[10]+"M"
+            else "Wood "+p[8]+"   Soil "+p[20]+"   Moss "+p[10]+"   /   "+homeBearing()
         page==5->kitDetail()
         page==4->waterDetail()
         dead->"Pack   "+p[23]+" wood   "+p[24]+"C   "+p[25]+" tiles"
@@ -276,6 +278,13 @@ internal class RootsPanel(val page:Int,val p:IntArray,val forest:IntArray,val ge
         }
     }
 
+    // The live ribbon draws action names, not the detail line. Keep the
+    // cost beside the bearing without repeating it in the spoken panel.
+    val fieldCaption get()=if(page==6 && p[17] in 2..3 && thirdBowl(p)!=null) {
+        val cost=if(p[10]>0)STEW_COST else REST_COST
+        cost+" · "+homeBearing()+if(p[17]==3)" · Spawn active" else ""
+    } else status
+
     val status get()=when{
         page==8->when{
             p[13]==0->"Build a cabin and set it as home"
@@ -290,6 +299,8 @@ internal class RootsPanel(val page:Int,val p:IntArray,val forest:IntArray,val ge
         page==6->when{
             p[14]!=0->"Open Dig and dig free"
             p[13]==0->"Stand on solid ground"
+            // The full panel and accessibility description already include the price.
+            p[17] in 2..3 && thirdBowl(p)!=null->homeBearing()+if(p[17]==3)"   /   Spawn active" else ""
             p[17]==3->"Damaged home   /   Spawn will receive you"
             (3..6).any { p[it]==220 }->"Stew costs one moss and one wood"
             (3..6).any { p[it]==221 }->"Rest costs one wood   /   Add moss for stew"

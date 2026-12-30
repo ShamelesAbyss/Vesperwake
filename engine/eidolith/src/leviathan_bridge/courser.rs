@@ -81,7 +81,7 @@ impl LeviathanSession {
         let w = terrain.0;
         let e = &self.ecosystem;
         if self.patrol_origin.is_none()
-            || !matches!(self.windups.get(i), Some(Windup::Ordinary { shooter }) if *shooter == e.id[i])
+            || !matches!(self.windups.get(i), Some(Windup::Ordinary { shooter, .. }) if *shooter == e.id[i])
             || e.state[i] != EcologyState::Telegraph
             || e.state_ticks[i] == 0
             || e.faction[i] != 1

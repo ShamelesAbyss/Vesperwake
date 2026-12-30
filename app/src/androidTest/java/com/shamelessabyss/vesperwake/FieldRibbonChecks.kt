@@ -4,7 +4,51 @@ package com.shamelessabyss.vesperwake
 import com.shamelessabyss.vesperwake.core.Tile
 
 internal object FieldRibbonChecks {
+    private fun watchedLine() {
+        val live=IntArray(28).apply { this[27]=0x54524c31 }
+        val wild=IntArray(28).apply { this[0]=0x574c4431; this[1]=26; this[8]=80 }
+        val p=IntArray(28).apply { this[0]=RootsPanel.QUERY; this[7]=100 }
+        val batch=LumenQuadBatch(32)
+        val font=LumenUiAtlas.bake()
+        for(side in listOf(-1,1))for(stage in 1..2) {
+            val house=Homestead(42,6,1,1,IntArray(13),IntArray(13),side*6,stage)
+            fun view(words:IntArray=wild,page:Int=0,post:Homestead?=house)=WaterRoad(live,54,words,
+                RootsPanel(page,p,IntArray(0),IntArray(0)),house=post)
+            val road=view()
+            fun key(visit:WaterRoad=road,x:Double=42.5,y:Double=5.279,ground:Boolean=true,session:Long=54L)=
+                FieldRibbon.forBank(visit,x,y,ground,true,session)
+            check(key(session=0L)==null && key(session=53L)==null && key(view(page=3))==null)
+            check(key(view(post=null))==null && key(x=42.5-2*side)==null && key(x=42.5+7*side)==null)
+            check(key(y=6.28)==null && key(ground=false)==null)
+            for((index,value) in listOf(5 to 8,5 to 9,8 to 96,9 to 99,11 to 7,14 to 1,
+                19 to 0x42570663,20 to -1,22 to 2,26 to 85,26 to 94)) {
+                check(key(view(wild.copyOf().also { it[index]=value }))==null)
+            }
+            for(step in -1..6) {
+                val x=42.5+step*side
+                val ribbon=checkNotNull(key(x=x))
+                val mark=if(stage==1)"Sedge" else "Bite"
+                val dir=if(side<0)"W" else "E"
+                val label=if(step==6)"Open Trail" else "Trail · $mark $dir "+(6-step)
+                check(ribbon.items.single().label==label && ribbon.side(0f)==17 && ribbon.side(1f)==17)
+                check(ribbon===FieldRibbon.forBank(road,x,5.279,true,false,0L))
+                for(width in listOf(144f,192f)) {
+                    batch.clear()
+                    ribbon.draw(batch,font,0f,0f,width,48f)
+                    val f=batch.floats
+                    check(batch.dropped==0 && batch.criticalDrops==0)
+                    check((0 until batch.count).count {
+                        val k=it*16
+                        check(f[k]>=0 && f[k+2]<=width && f[k+1]>=0 && f[k+3]<=48f)
+                        batch.flags[it] and 255==LumenQuadBatch.TEX_UI
+                    }==label.count { it!=' ' })
+                }
+            }
+        }
+    }
+
     fun verify(){
+        watchedLine()
         val a=IntArray(28).apply{this[27]=0x54524c31}
         val p=IntArray(28).apply{this[0]=RootsPanel.QUERY;this[7]=80;this[3]=124;this[4]=125}
         fun page(id:Int)=RootsPanel(id,p,IntArray(0),IntArray(0))

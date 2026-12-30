@@ -184,25 +184,69 @@ impl VesperWorld {
             .map(|p| (center + dir, floor, p.opposite == Some(Growth::Bloom)))
     }
 
+    // A wall can still be in view across a broad tablet display. Candidate
+    // columns are a hint only. The same current floor, edits, water and roof
+    // checks apply at every distance. No stale resident or new saved state.
+    fn distant_shafts(&self, x: i32, y: i32) -> [Option<i32>; 8] {
+        const REACH: i32 = 24;
+        let mut candidates = [None; 8];
+        let mut used = 0;
+        let left = self.edits.range((x - REACH, i32::MIN)..=(x - 5, i32::MAX));
+        let right = self.edits.range((x + 5, i32::MIN)..=(x + REACH, i32::MAX));
+        // Up to 64 edited cells on either side. Store the deepest visible
+        // cut and a mask of the edited rows below it. A player-made tunnel
+        // is not a chamber. Its cleared columns should not displace one.
+        let mut section = [(0_u8, 0_u16); 2 * REACH as usize + 1];
+        for (&(col, row), &tile) in left.rev().take(64).chain(right.take(64)) {
+            let offset = row - (y - 7);
+            if (0..=10).contains(&offset) {
+                let (cut, edits) = &mut section[(col - x + REACH) as usize];
+                *edits |= 1 << offset;
+                if tile == TILE_AIR && offset < 8 {
+                    *cut = (*cut).max(offset as u8 + 1);
+                }
+            }
+        }
+        let mut remaining = [4, 4];
+        for distance in 5..=REACH {
+            for (side, dx) in [-distance, distance].into_iter().enumerate() {
+                let (cut, edits) = section[(dx + REACH) as usize];
+                // A shaft has at least three unedited rows below the roof.
+                // At distance, omit cuts at the player's feet or waist.
+                if (1..=6).contains(&cut) && (edits >> cut) & 7 == 0 && remaining[side] > 0 {
+                    candidates[used] = Some(x + dx);
+                    used += 1;
+                    remaining[side] -= 1;
+                }
+            }
+        }
+        candidates
+    }
+
     pub(in crate::roots) fn understory_frame(&self, page: &mut [i32; 28]) {
         if page[15] != 0 {
             return;
         }
         let x = self.x.floor() as i32;
         let y = (self.y + 0.72).round() as i32;
-        // Keep the rooted picture fixed when the player leaves the landing.
-        // At most nine map ranges, each bounded to eight cells. The floor
-        // remains visible while jumping and when stepping onto the lamp.
-        if self
+        // The original local survey always wins. On an empty landing, look
+        // along the tunnel for a more distant cut. Do not walk every column
+        // or scan an unbounded history on a heavily excavated map.
+        if self.edits.is_empty() {
+            return;
+        }
+        let local = [0, -1, 1, -2, 2, -3, 3, -4, 4].map(|d| x + d);
+        let nearby = self
             .edits
             .range((x - 4, i32::MIN)..=(x + 4, i32::MAX))
             .next()
-            .is_none()
-        {
-            return;
-        }
-        for offset in [0, -1, 1, -2, 2, -3, 3, -4, 4] {
-            let col = x + offset;
+            .is_some();
+        let columns = local.into_iter().take(if nearby { 9 } else { 0 });
+        // Defer even the two range lookups until local readings are exhausted.
+        let distant = std::iter::once_with(|| self.distant_shafts(x, y))
+            .flatten()
+            .flatten();
+        for col in columns.chain(distant) {
             let Some((&(_, roof), _)) = self
                 .edits
                 .range((col, y - 7)..=(col, y))

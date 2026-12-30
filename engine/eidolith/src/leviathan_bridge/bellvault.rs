@@ -95,7 +95,7 @@ impl LeviathanSession {
         let e = &self.ecosystem;
         let w = terrain.0;
         let winding = match self.windups.get(i) {
-            Some(Windup::Ordinary { shooter }) => *shooter == e.id[i],
+            Some(Windup::Ordinary { shooter, .. }) => *shooter == e.id[i],
             Some(Windup::Committed { sign, .. }) => dx * sign > 0.,
             _ => false,
         };

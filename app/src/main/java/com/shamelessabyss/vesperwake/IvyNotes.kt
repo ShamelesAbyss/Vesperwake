@@ -16,6 +16,8 @@ internal object IvyNotes {
         if(TrailJournal.read(road,stock,stores,guide)==null)return null
         val kind=road.wild?.get(24) ?: return null
         if(kind==0)return "My mother taught me to grind moss by ear. Hear the scrape turn soft? It’s ready."
+        if(BlightFlora.wax(road.wild))
+            return "You smell of Wax. Crouch in gold pollen. Leap toward the wolf. It’ll swear you’re still there."
         val choir=guide.claimed(7)
         val saint=guide.claimed(8)
         val shade=quote!=null && quote.boards==stall.boards && quote.copper==stall.coins && quote.treeOffset!=0

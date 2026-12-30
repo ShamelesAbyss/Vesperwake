@@ -27,6 +27,8 @@ internal fun verifyFieldworkAccessibilityForSmoke(context:Activity) = withAttach
     val pause=ExpeditionSheet(context,{ pauseLive },null)
     pause.primary { pauseClicks.add("resume") }
     pause.row("Field diagnostics",PauseSeal.DIAGNOSTICS) { pauseClicks.add("diagnostics") }
+    pause.row("Audio",PauseSeal.AUDIO,{ pauseClicks.add("audio") },
+        "Controls",PauseSeal.CONTROLS,{ pauseClicks.add("controls") })
     fixture.mountAccessibilityFixture(pause)
     val pauseButtons=walk(pause).filterIsInstance<Button>().toList()
     check(pauseButtons.none { it.text.toString().startsWith("Save") })
@@ -35,8 +37,26 @@ internal fun verifyFieldworkAccessibilityForSmoke(context:Activity) = withAttach
     check(node(resume).isClickable && node(diagnostics).isClickable)
     check(node(resume).className==Button::class.java.name && node(diagnostics).className==Button::class.java.name)
     check(resume.performClick() && diagnostics.performClick() && pauseClicks==listOf("resume","diagnostics"))
+    val audio=pauseButtons.single { it.text=="Audio" }
+    val controlButton=pauseButtons.single { it.text=="Controls" }
+    val pauseRow=audio.parent as ViewGroup
+    val originalA=audio.layoutParams
+    val originalB=controlButton.layoutParams
+    val unit=context.resources.displayMetrics.density*context.resources.configuration.fontScale
+    for(span in listOf(235,376,235,376)) {
+        val px=(span*unit).toInt()
+        pauseRow.measure(View.MeasureSpec.makeMeasureSpec(px,View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(0,View.MeasureSpec.UNSPECIFIED))
+        pauseRow.layout(0,0,pauseRow.measuredWidth,pauseRow.measuredHeight)
+        check(audio.layoutParams===originalA && controlButton.layoutParams===originalB)
+        check(audio.width>0 && controlButton.width>0 && node(audio).isClickable && node(controlButton).isClickable)
+        if(span==235)check(audio.width==px && controlButton.width==px && audio.bottom<=controlButton.top)
+        else check(audio.right<controlButton.left || controlButton.right<audio.left)
+    }
+    check(audio.performClick() && controlButton.performClick() && pauseClicks.takeLast(2)==listOf("audio","controls"))
     pauseLive=false
-    check(diagnostics.performClick() && pauseClicks==listOf("resume","diagnostics"))
+    check(diagnostics.performClick() && audio.performClick() && controlButton.performClick())
+    check(pauseClicks==listOf("resume","diagnostics","audio","controls"))
 
     // Put a non-recipe between recipe labels: the second recipe must not inherit a positional plan.
     val switchback="Switchback Step: 3 Stone · two treads"

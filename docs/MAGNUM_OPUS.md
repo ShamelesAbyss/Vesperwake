@@ -1,5 +1,33 @@
 # Magnum Opus · field journal
 
+## Foxglove · Ivy’s false scent
+
+A grass wolf can be fooled. Brew Wax, lift the two lamps and let a gold vine glint. The second mint star tells you the brew is still warm. Crouch on that tile before the amber warning. Leap toward the shooter just before release. The hunter commits to the old scent. A plain vertical jump can bring you down on the bolt.
+
+Read **Journal → Around you** near the vine. The field guide changes from a resting traveller to a leap above a figure of pollen. Ivy recognises the brew in a staffed house. The picture illustrates a manoeuvre that depends on timing. Rust makes a fresh decision for each shot. The remedy, warning and false scent are temporary. A saved payment stays spent after a cold reopen.
+
+Tiny 541, Convergence. The desktop JNI route earned two lamps, paid one moss at 89, −20, lifted the lamps, waited for the flower and woke a pair of hunters. Crouch through the first warning at tick 17, jump on 44 and walk toward the shooter on 48 through 67. The shot left on 47 in each trial. The live jump kept 100 life through tick 99. Holding still or taking the same jump after reopening cost two life. The Rust test also tracked a jump after the full 1,800-tick expiry. No new save field, shader binding, timer or damage exemption. Android and signed testing remain pending.
+
+### A light down the tunnel
+
+Step away from a quarry and look back along the passage. Mallow and Purl can remain visible up to 24 tiles away. The game checks the live walls again, so sealing a workshop closes it even at a distance. Come back to the middle of the room to eat. Camp shows the meal price and the bearing home together.
+
+The nearest reading still wins. Each side of the distant survey examines at most 64 edits and considers four cuts. Busy excavations can shorten the sightline. One room fits in the existing cave reading, and a closer landmark can still take its place.
+
+### Remembering a visit
+
+Stand inside the workshop at the foot of the shaft. A copper bowl appears on the map. Select Thimblewick visit to follow it back. The map records one visited tile while the expedition stays open and that tile remains charted. An active bearing stays put, even at another workshop. Personal pins are independent.
+
+The desktop JNI walk used the knife and copper pick to dig west to column 32. Both beds at 42 remained in the scene. A meal request there left the save unchanged. Walking back consumed one wood and restored 15 life. The previous library lost sight of the workshop at column 37. Separately, the map tests checked fog, switching workshops, three occupied pins, spoken bearings, world changes and rewinding. The Journal now keeps both drawings when a glinting vine and a workshop share a reading.
+
+### Back to the river
+
+On the walk back from a watched cast, the Trail key points toward Sedge. Gold means a bite. Tap the key for the full Trail or walk to the bank to reel in. The bearing never spends bait or collects a catch.
+
+At the post, Interact uses the live Market reading. Stepping away clears the fishing hint even when the old position is still in the cache. The hand no longer falls through to digging on a watched cast. You can still dig deliberately through Trail.
+
+The desktop JNI test went from the post to the cabin and back with a deliberately stale hint in both directions. It checked the explicit cut action, a single catch and two cold reopens. Android touch, rendering and production upgrade checks are pending.
+
 ## Gable · 2026-12-30 UTC · shipped
 
 [Source](https://github.com/ShamelesAbyss/Vesperwake/commit/afeebec81fb93f88764eeae2d38414f27ec287a0) · [Signed build](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52691701102) · [Thimblewick upgrade](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52692748445) · [Release](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.124)

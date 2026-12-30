@@ -35,6 +35,13 @@ internal object IvyChecks {
         check("Choir" in nullbloom && "Lumen" in nullbloom && "Saint" !in nullbloom)
         check("Saint" in rot && "moss" in rot && "Choir" !in rot)
         check("Choir" in line(3) && "Saint" in line(3) && "Spores" in line(3,64) && "Fracture" in line(3,128))
+        for(kind in 2..3) {
+            val wax=history(kind).apply { this[16]=98 }
+            check("gold pollen" in checkNotNull(visit(wax)))
+            check(visit(wax,boards=1)==null && visit(wax,sid=9)==null)
+            wax[16]=97
+            check(visit(wax)==line(kind))
+        }
         val both=history(3,192)
         val quiet=line(3,192)
         val lines=listOf(line(0),nullbloom,rot,line(3),line(1,64),line(2,128),line(3,64),line(3,128),quiet)

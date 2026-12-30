@@ -61,7 +61,7 @@ internal object FieldStripChecks {
         println("TRAIL 24 garden and cave layouts, peak $peak quads")
     }
 
-    private fun supper() {
+    private fun supper(b:LumenQuadBatch,font:LumenUiAtlas) {
         for(verb in listOf(220,221))for(slot in 3..6) {
             val camp=IntArray(28).apply {
                 this[0]=RootsPanel.QUERY; this[slot]=verb; this[7]=60; this[8]=11
@@ -78,6 +78,69 @@ internal object FieldStripChecks {
             check(NightStores.from(null,quoted,null,null).cabin.last()=="Third bowl  ·  $price")
             quoted[slot]=0
             check(NightStores.from(null,quoted,null,null).cabin.last()=="Cabin here  ·  6 timber + 3 earth")
+            for(home in 2..3) {
+                val away=camp.copyOf().apply { this[17]=home; this[18]= -120; this[19]=4 }
+                val visit=RootsPanel(6,away,IntArray(0),IntArray(0))
+                val bearing=if(home==2)"Home W 162 Up 13" else "Repair W 162 Up 13"
+                val status=if(home==2)bearing else "$bearing   /   Spawn active"
+                val road=WaterRoad(IntArray(28).apply { this[27]=0x54524c31 },99,
+                    IntArray(28).apply { this[0]=0x574c4431 },visit)
+                check(visit.title==panel.title && visit.detail==price && visit.status==status)
+                check(visit.enabled(slot+3) && visit.verb(slot+3)==verb)
+                check(NightStores.from(null,away,null,null).cabin.last()=="Third bowl  ·  $price")
+                // Ordinary play paints only the ribbon and caption. The full
+                // header below must not be needed to know the price before tapping.
+                val quiet=road.quietField(false)
+                check(road.extra && quiet && !visit.dead)
+                val ribbon=checkNotNull(FieldRibbon.forPage(road.roots))
+                val action=if(verb==220)"Stew +40" else "Rest +15"
+                check(ribbon.items.map { it.label }==listOf("Trail",action))
+                check(ribbon.side(.75f)==slot+3 && road.permits(slot+3))
+                val caption=checkNotNull(road.fieldStatus(quiet))
+                val cost=if(verb==220)"1 wood + 1 moss" else "1 wood"
+                check(caption==cost+" · "+bearing+if(home==3)" · Spawn active" else "")
+                check(caption!=visit.detail && caption.length<=62)
+                for(width in listOf(240,360,568)) {
+                    b.clear()
+                    val row=minOf(width-8f,ribbon.items.size*48f*2.05f)
+                    ribbon.draw(b,font,4f,0f,row,48f)
+                    val buttons=b.count
+                    val room=if(width==568)0f else 40f
+                    check(FieldCaption.status(b,font,caption,width,1f,width*.5f,52f,room,false,null)==
+                        caption.count { it!=' ' })
+                    var letters=0
+                    for(i in 0 until b.count) {
+                        if(b.flags[i] and 255!=LumenQuadBatch.TEX_UI)continue
+                        val k=i*16
+                        val f=b.floats
+                        check(f[k]>=0f && f[k+2]<=width && f[k+3]-f[k+1]>=9f)
+                        if(i<buttons) {
+                            check(f[k+1]>=0f && f[k+3]<=48f)
+                            letters++
+                        } else check(f[k+1]>=52f && f[k+3]<=82f)
+                    }
+                    check(b.dropped==0 && b.criticalDrops==0 && letters==("Trail"+action).count { it!=' ' })
+                }
+                // Count price and bearing ink separately on a narrow display.
+                b.clear()
+                visit.bar(b,font,0f,0f,240f,48f)
+                val strip=b.count
+                check(FieldCaption.status(b,font,status,240,1f,120f,162f,40f,false,null)==status.count { it!=' ' })
+                var ink=0
+                for(i in 0 until b.count) {
+                    val k=i*16
+                    val f=b.floats
+                    if(b.flags[i] and 255!=LumenQuadBatch.TEX_UI || f[k+5]>=114f/256)continue
+                    if(i<strip && f[k+1] !in 24f..47f)continue
+                    check(f[k]>=0f && f[k+2]<=240f && f[k+3]-f[k+1]>=9f)
+                    if(i<strip)ink++
+                }
+                check(b.dropped==0 && ink==price.count { it!=' ' })
+                val spent=RootsPanel(6,away.copyOf().apply { this[slot]=0 },IntArray(0),IntArray(0))
+                check(spent.detail=="$bearing   /   11W 0S "+away[10]+"M")
+                check(spent.fieldCaption==spent.status && cost !in spent.fieldCaption)
+                if(home==3)check(spent.status=="Damaged home   /   Spawn will receive you")
+            }
             for((i,value) in listOf(0 to 0,7 to 100,7 to 0,8 to 0,13 to 0,14 to 1,21 to 1,27 to 1,
                 slot to 0,10 to (1-camp[10]))) {
                 val changed=camp.copyOf().also { it[i]=value }
@@ -87,11 +150,11 @@ internal object FieldStripChecks {
     }
 
     fun verify() {
-        supper()
         PauseBorderChecks.verify()
         PauseSealChecks.verify()
         val font=LumenUiAtlas.bake()
         val batch=LumenQuadBatch(320,320)
+        supper(batch,font)
         verifyTrail(batch,font)
         // Count the quads above the three action keys, independent of the
         // label ink. Moved controls can leave room for only one readout.

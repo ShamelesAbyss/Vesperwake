@@ -20,6 +20,7 @@ internal class Waylights {
     private var raster:IntArray?=null
     private var tags:ByteArray?=null
     private var colony:IntArray?=null
+    private var hasWax=false
     private var x=0
     private var y=0
     private var left=0
@@ -31,11 +32,13 @@ internal class Waylights {
         raster=null
         tags=null
         colony=null
+        hasWax=false
     }
 
     /** Only attach the immutable observation after this frame's soil. */
-    fun blight(page:IntArray?) {
+    fun blight(page:IntArray?,wild:IntArray?=null) {
         colony=if(raster!=null) page else null
+        hasWax=colony!=null && BlightFlora.wax(wild)
     }
 
     fun stage(tiles:IntArray,natural:ByteArray?,cols:Int,rows:Int,ox:Int,oy:Int,
@@ -75,6 +78,7 @@ internal class Waylights {
              surface:StrataSlice?,ox:Float,oy:Float,u:Float,width:Int,height:Int) {
         val field=tags
         val page=colony
+        val wax=hasWax
         val matching=raster===tiles
         clear()
         if(!matching || field==null || light==null || surface==null ||
@@ -84,7 +88,7 @@ internal class Waylights {
             light.at(x+left,y+top)<=0 || !b.canFitScene(LIMIT) || b.count+LIMIT>b.maxQuads/3) return
 
         val stop=b.count+LIMIT
-        val blooms=BlightFlora.paint(b,page,tiles,field,light,x,y,ox,oy,u,width,height,tick)
+        val blooms=BlightFlora.paint(b,page,tiles,field,light,x,y,ox,oy,u,width,height,tick,wax)
         var nearest=3
         var bank=0
         var shore=0

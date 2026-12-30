@@ -96,19 +96,27 @@ internal object BlightChecks {
             this[0]=0x43524231;this[1]=1;this[3]=1;this[4]=x;this[5]=y;this[6]=8
         }
         fun paint(p:IntArray?=page,tick:Long=0L,l:LightField=light,translated:Float=0f,
-                  b:LumenQuadBatch=LumenQuadBatch(1536,320),u:Float=32f,ox:Float=translated):LumenQuadBatch {
+                  b:LumenQuadBatch=LumenQuadBatch(1536,320),u:Float=32f,ox:Float=translated,wild:IntArray?=null):LumenQuadBatch {
             panel.soil(b,8.5f*u,6.5f*u,x+.5,y-.5,u,x+.5,y-.75,tiles,cols,rows,left,top,tick,geo)
-            b.waylights.blight(p)
+            b.waylights.blight(p,wild)
             b.waylights.draw(b,tiles,cols,left,top,l,surface,ox,translated,u,640,480)
             check(b.count<=Waylights.LIMIT && b.dropped==0)
             return b
         }
+        val wax=IntArray(28).apply { this[0]=0x574c4431;this[16]=98;this[24]=3 }
+        check(BlightFlora.wax(wax) && !BlightFlora.wax(null) && !BlightFlora.wax(IntArray(8)))
+        check(BlightFlora.wax(wax.copyOf().apply { this[11]=8; this[26]=85 }))
+        for((i,v) in listOf(0 to 0,12 to 180,14 to 1,16 to 97,16 to 0,24 to 1,26 to 90))
+            check(!BlightFlora.wax(wax.copyOf().also { it[i]=v }))
         for(kind in 1..2) for(ascended in 0..1) for(strength in 1..15) {
             page[1]=kind
             page[2]=ascended
             page[6]=strength
             set(at,if(kind==1)35 else 25)
             val still=paint()
+            val bonus=paint(wild=wax)
+            check(bonus.count==still.count+(if(kind==2 && strength>=8)2 else 0))
+            check(still.floats.copyOf(still.count*16).contentEquals(bonus.floats.copyOf(still.count*16)))
             val offset=paint(translated=3f)
             val guest=kind==1 && strength==15
             check(still.count==when {guest->29;strength>=8->5;else->3})
@@ -224,6 +232,13 @@ internal object BlightChecks {
             page[4+i*3]=x+dx;page[5+i*3]=y;page[6+i*3]=8+i
             set(at+dx,35)
         }
+        val vines=page.copyOf().apply { this[1]=2 }
+        repeat(8) { set(at+it-3,25) }
+        val stars=paint(vines,l=full,wild=wax,b=LumenQuadBatch(256,192))
+        check(stars.count==56 && stars.dropped==0)
+        stars.clear()
+        check(paint(vines,l=full,b=stars).count==40)
+        repeat(8) { set(at+it-3,35) }
         val packed=paint(l=full,b=LumenQuadBatch(256,192))
         check(packed.count==64 && (0 until packed.count).count { packed.flags[it]==LumenQuadBatch.TEX_SURVEYOR }==8)
         val crowd=page.copyOf().apply { for(i in 0..7)this[6+i*3]=15 }
@@ -255,6 +270,6 @@ internal object BlightChecks {
         val used=mixed.count*16
         check(pass.floats.copyOf(used).contentEquals(mixed.floats.copyOf(used)))
         println("SHUTTLE_PASS 1020 western perch cases, 7 zooms, 3 poses, occlusion, camera and 64/64 quads")
-        println("BLIGHT_ART_PASS eight padded frames, 60 stages, occupied caps, cover, shadow, camera, 8 ripe flowers in 40 quads")
+        println("BLIGHT_ART_PASS eight padded frames, 60 stages, occupied caps, cover, shadow, camera, 8 ripe flowers in 40 quads, with Wax in 56")
     }
 }

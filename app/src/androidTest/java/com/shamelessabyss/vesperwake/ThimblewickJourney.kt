@@ -81,6 +81,40 @@ internal object ThimblewickJourney {
             return p
         }
 
+        // Dig out of the room with the two flints from the descent.
+        // Keep the pair in the live cave pass across the four-tile seam.
+        fun walkBackToDinner() {
+            check(rt.worldCraft(2, 1)) // Flint knife
+            walk(39)
+            val batch = LumenQuadBatch(2 * (Understory.LIMIT + Thimblewick.LIMIT), 0)
+            for (x in 38 downTo 32) {
+                cut(x, 16)
+                cut(x, 15)
+                walk(x)
+                if (x == 37) check(rt.worldCraft(3, 1)) // Copper pick
+                // The local chandelier header can be absent at this distance.
+                val cave = IntArray(28)
+                check(rt.waterRoad(sid, Chandelier.PAGE, 0, RootsPanel.QUERY, cave) == 0)
+                val room = checkNotNull(Understory.read(cave)) { "Lost the workshop from $x" }
+                check(room.x == 42 && room.floor == 17 && room.stage == 3 && room.sibling?.stage == 3)
+                batch.clear()
+                check(room.drawPair(batch, 512f, 288f, pose[0], pose[1], 32f, true))
+                val shelves = batch.count
+                batch.clear()
+                check(room.drawPair(batch, 512f, 288f, pose[0], pose[1], 32f, true, pose[0], pose[1]))
+                check(batch.count > shelves && batch.dropped == 0)
+                noMeal()
+            }
+            val away = save()
+            check(rt.waterRoad(sid, page(6)[1], 221, 0, reply) == 0 && away.contentEquals(save()))
+            walk(42)
+            val home = page(6)
+            check(home[7] == 75 && home[8] == 10 && 221 in home.slice(3..6))
+            check(rt.waterRoad(sid, home[1], 221, 0, reply) == 1)
+            val paid = page(6)
+            check(paid[7] == 90 && paid[8] == 9)
+        }
+
         try {
             check(rt.start())
             open(market) // Echohover's paid lamp, unedited world and original timber balance.
@@ -158,6 +192,10 @@ internal object ThimblewickJourney {
                 open(paid)
                 val back = camp(after, 10, 0)
                 if (stew) noMeal() else check(221 in back.slice(3..6))
+                if (!stew) {
+                    walkBackToDinner()
+                    open(paid)
+                }
                 cut(43, 17)
                 noMeal()
             }

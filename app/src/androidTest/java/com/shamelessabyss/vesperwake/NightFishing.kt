@@ -403,6 +403,15 @@ internal class NightFishing(
             walkTo(42.5)
             val flag = pennant(true)
             try {
+                // This is the gold bearing at the cabin, not the Trail tab in Fish.
+                // Confirm its action row without actually digging up the path.
+                val bearing = "Trail · Bite E 4"
+                tap(bearing)
+                val cut = prompt("Cut down")
+                check(find(true) { it == bearing || it == "Reel +1 Lumen" } == null)
+                val home = frame()
+                check(home.grounded && home.x >= 42 && home.x < 43 && home.moss == 1 && home.lumen == 0)
+                report("full Trail ${cut.name} ${cut.rect}")
                 walkTo(46.45)
                 tap("Interact · Fish")
                 tap("Reel +1 Lumen")

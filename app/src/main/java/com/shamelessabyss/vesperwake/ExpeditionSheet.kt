@@ -75,17 +75,25 @@ internal class ExpeditionSheet(context:Context, private val live:()->Boolean,
     }
     private fun pair(a:Button,b:Button) {
         body.addView(object:LinearLayout(context) {
-            init { addView(a); addView(b) }
+            private val first=LayoutParams(-1,-2)
+            private val second=LayoutParams(-1,-2)
+            init {
+                orientation=VERTICAL
+                addView(a,first)
+                addView(b,second)
+            }
             override fun onMeasure(widthMeasureSpec:Int,heightMeasureSpec:Int) {
                 val wide=MeasureSpec.getSize(widthMeasureSpec)>=dp(286)*resources.configuration.fontScale
                 val next=if(wide) HORIZONTAL else VERTICAL
-                if(orientation!=next || a.layoutParams.width==LayoutParams.WRAP_CONTENT) {
+                if(orientation!=next) {
+                    // Folding keeps the same two views, focus nodes and layout parameters.
+                    first.width=if(wide)0 else LayoutParams.MATCH_PARENT
+                    second.width=first.width
+                    first.weight=if(wide)1f else 0f
+                    second.weight=first.weight
+                    first.marginEnd=if(wide)dp(6) else 0
+                    first.resolveLayoutDirection(layoutDirection)
                     orientation=next
-                    for(button in listOf(a,b)) {
-                        button.layoutParams=if(wide) LayoutParams(0,-2,1f).apply {
-                            if(button===a) marginEnd=dp(6)
-                        } else LayoutParams(-1,-2)
-                    }
                 }
                 super.onMeasure(widthMeasureSpec,heightMeasureSpec)
             }
