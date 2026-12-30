@@ -63,6 +63,30 @@ class ViewportTests(unittest.TestCase):
             capture.assert_not_called()
 
     @patch("smoke_official_apk.time.sleep")
+    def test_wait_for_a_stable_world_editor_after_one_tap(self, _):
+        label = "World name, optional"
+        target = {"content-desc": label, "class": "android.widget.EditText",
+                  "package": "com.shamelessabyss.vesperwake", "enabled": "true",
+                  "focused": "true", "bounds": "[20,10][80,70]", "text": "World 1"}
+        blank = dict(target, text="")
+        adb = Mock()
+        feeds = Mock(side_effect=[[target], [target], [dict(target, focused="false")],
+                                  [blank], RuntimeError("incomplete tree"), [blank],
+                                  [dict(blank, package="android")], [blank],
+                                  [dict(blank, bounds="[20,15][80,75]")], [blank], [blank]])
+        select_setting(adb, feeds, label)
+        self.assertEqual(feeds.call_count, 11)
+        adb.assert_called_once_with("shell", "input", "tap", 50, 40)
+        for text in ("lStarfal", "Starfall", "Star"):
+            with self.assertRaisesRegex(RuntimeError, "Unexpected initial"):
+                select_setting(adb, Mock(side_effect=[[target], [dict(target, text=text)]]), label)
+        self.assertEqual(adb.call_args_list, [call("shell", "input", "tap", 50, 40)]*4)
+        with patch("smoke_official_apk.time.monotonic", side_effect=[0, 1, 2, 66]):
+            with self.assertRaisesRegex(RuntimeError, "No stable focus"):
+                select_setting(adb, Mock(return_value=[target]), label)
+        self.assertEqual(adb.call_count, 5)
+
+    @patch("smoke_official_apk.time.sleep")
     def test_last_scroll_is_seen_once(self, _):
         pane=[{"class":"android.widget.ScrollView","scrollable":"true","bounds":"[0,10][300,310]"}]
         target=[{"text":"HUD style","enabled":"true","bounds":"[10,10][90,70]"}]
