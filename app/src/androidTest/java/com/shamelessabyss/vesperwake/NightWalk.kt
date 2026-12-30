@@ -1084,7 +1084,30 @@ internal class NightWalk(
             fun change(from:String,to:String) {
                 tap("Pause")
                 tap("HUD style",scroll=true)
-                tap("Sightline belt  ·  $from",scroll=true)
+                // This switch is on the first page. A speculative scroll while
+                // the dialog opens can move its bounds between down and up.
+                // Require the complete row and a stationary touch target.
+                val title="Sightline belt  ·  $from"
+                var last:Rect?=null
+                var stableAt=now()
+                until("stationary $title") {
+                    val node=button(title)
+                    val pane=node?.let { generateSequence(it.parent) { p -> p.parent }
+                        .firstOrNull { p -> p.className=="android.widget.ScrollView" } }
+                    val visible=pane?.let { Rect().also(it::getBoundsInScreen) }
+                    val area=node?.let { Rect().also(it::getBoundsInScreen) }
+                    val ready=area?.takeIf {
+                        visible!=null && visible.contains(it) && it.top>visible.top &&
+                            it.bottom<visible.bottom && it.height()>=40*field.resources.displayMetrics.density &&
+                            button("Apply")!=null
+                    }
+                    if(ready!=last) {
+                        last=ready
+                        stableAt=now()
+                    }
+                    ready!=null && now()-stableAt>=ViewConfiguration.getDoubleTapTimeout()+35L
+                }
+                tapArea(title,checkNotNull(last))
                 until("Sightline $to selected") { button("Sightline belt  ·  $to")!=null }
                 val paused=checkNotNull(drawn.get()).tick
                 tap("Apply")
