@@ -3,16 +3,50 @@ package com.shamelessabyss.vesperwake
 
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import com.shamelessabyss.vesperwake.core.NightBox
 import com.shamelessabyss.vesperwake.core.NightLayout
 import com.shamelessabyss.vesperwake.core.adjusted
+import com.shamelessabyss.vesperwake.core.duelPlates
 import com.shamelessabyss.vesperwake.core.nightLayout
 import com.shamelessabyss.vesperwake.core.overlaps
+import com.shamelessabyss.vesperwake.core.record
+import com.shamelessabyss.vesperwake.core.restore
 import com.shamelessabyss.vesperwake.core.swapActions
 import kotlin.math.ceil
 
 /** A real Canvas crop of the upper HUD. No Activity, timers or game mutation. */
 internal object AureliaHudChecks {
+    private fun sightlines() {
+        // Bounds of the crown in the seed 142 guest capture, less the 90px top inset.
+        val crown=NightBox(291,104,216,81)
+        for(mirror in listOf(false,true))for(scale in listOf(100,135)) {
+            val regular=nightLayout(988,869,1.35f,false,mirror,scale).swapActions(5,7)
+            val saved=regular.record()
+            val dock=regular.dockBelt(mirror,65)
+            val belt=dock.boxes[1]
+            check(regular.boxes[1].overlaps(crown) && !belt.overlaps(crown))
+            check(if(mirror)belt.x==6 else belt.x+belt.w==982)
+            check(!checkNotNull(dock.noticeSpace(208,34)).overlaps(crown))
+            check(dock.sightline==regular.boxes[1] && dock.duelPlates()==regular.duelPlates())
+            check(dock.boxes.indices.all { it==1 || dock.boxes[it]==regular.boxes[it] })
+            val moved=dock.adjusted(1,494,357,belt.h,65)
+            check(moved.boxes[1].w==belt.w && moved.boxes[1].y!=belt.y)
+            check(dock.restore(moved.record(),65)==moved)
+            check(regular.record()==saved && regular.restore(saved,65)==regular)
+            val lower=nightLayout(988,869,1.35f,true,mirror,scale)
+            check(lower.dockBelt(mirror,65)===lower)
+            val compact=nightLayout(720,1480,2f,false,mirror,scale)
+            val small=compact.dockBelt(mirror,96)
+            val edge=small.boxes[1]
+            check(edge.h>=96 && edge.w==2*edge.h && small.duelPlates()==compact.duelPlates())
+            check(small.boxes.indices.none { it!=1 && small.boxes[it].overlaps(edge) })
+        }
+        val blocked=nightLayout(988,869,1.35f,false,false,100)
+            .adjusted(5,40,110,65,65).adjusted(7,946,110,65,65)
+        check(blocked.dockBelt(false,65)===blocked)
+    }
     fun interactionHints() {
+        sightlines()
         val space=FieldNoticeSpace()
         fun inspect(deck:NightLayout,d:Float,required:Boolean=false) {
             val w=ceil(86*d).toInt()
@@ -40,8 +74,10 @@ internal object AureliaHudChecks {
             // Measured bow-return and Hollow Sun viewport, excluding insets.
             val fold=nightLayout(988,869,1.35f,lower,mirror,100)
             inspect(fold,1.35f,true)
+            inspect(fold.dockBelt(mirror,65),1.35f,true)
             inspect(fold.swapActions(11,5),1.35f)
             inspect(nightLayout(720,1480,2f,lower,mirror,100),2f,true)
+            inspect(nightLayout(720,1480,2f,lower,mirror,100).dockBelt(mirror,96),2f,true)
             for(scale in listOf(100,135))inspect(nightLayout(640,320,1f,lower,mirror,scale),1f,true)
         }
         val deck=nightLayout(988,869,1.35f,false,false,100).adjusted(11,640,704,74,65)

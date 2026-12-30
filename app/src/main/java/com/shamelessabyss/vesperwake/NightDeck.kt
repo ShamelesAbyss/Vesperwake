@@ -131,6 +131,9 @@ internal class NightDeck(context:Context,private val portrait:HeroPreview,privat
     private val prefs=context.getSharedPreferences("night_hud",0)
     private var mirror=false
     private var key=""
+    private var mappingKey=""
+    private var hidden=0
+    val upperBelt get()=deckBounds?.upper==true
     private var defaults:NightLayout?=null
     val notices=FieldNotices(this)
     override fun onDetachedFromWindow(){
@@ -146,8 +149,8 @@ internal class NightDeck(context:Context,private val portrait:HeroPreview,privat
 
     private var appearance=HudStyle.recommended
     fun appearance(activity:Activity)=hudStyleSheet(activity,this,prefs,key)
-    fun editor(activity:Activity)=editAurelia(activity,this,prefs,key,checkNotNull(defaults),
-        checkNotNull(deckBounds),opacity)
+    fun editor(activity:Activity)=editAurelia(activity,this,prefs,mappingKey,checkNotNull(defaults),
+        checkNotNull(deckBounds),opacity,hidden)
     private val stroke=Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style=Paint.Style.STROKE
         strokeCap=Paint.Cap.ROUND
@@ -592,16 +595,29 @@ internal class NightDeck(context:Context,private val portrait:HeroPreview,privat
         val suffix=if(wide)"wide" else "cover"
         val spec=nightLayout(MeasureSpec.getSize(w),MeasureSpec.getSize(h),density,
             prefs.getBoolean("lower_$suffix",false),mirror,prefs.getInt("scale_$suffix",100))
-        defaults=spec
         cursor.pane(suffix)
         key="layout3_${cursor.profile}_${suffix}_${mirror}_${spec.upper}_${spec.width>spec.height}"
-        opacity=prefs.getInt(key+"_opacity",100).coerceIn(35,100)
-        val bounds=spec.restore(prefs.getString(key,null),kotlin.math.ceil(48*density).toInt())
-        val hidden=prefs.getInt(key+"_hidden",0)
-        deckBounds=bounds
         appearance=HudStyle.read(prefs,key)
+        val minimum=ceil(48*density).toInt()
+        val regular=spec.restore(prefs.getString(key,null),minimum)
+        val edge=appearance.sightline && spec.upper
+        // A separate editor record makes opting out lossless, even after a
+        // swap. Inherit the player's current mapping until an edit is saved.
+        mappingKey=if(edge)key+"_edge" else key
+        val base=if(edge)regular.dockBelt(mirror,minimum) else spec
+        defaults=base
+        val bounds=if(edge)base.restore(prefs.getString(mappingKey,null),minimum) else regular
+        fun setting(suffix:String,fallback:Int):Int {
+            val original=prefs.getInt(key+suffix,fallback)
+            return if(edge)prefs.getInt(mappingKey+suffix,original) else original
+        }
+        opacity=setting("_opacity",100).coerceIn(35,100)
+        hidden=setting("_hidden",0)
+        deckBounds=bounds
         notices.style(appearance.noticeMs,appearance.noticeAlpha)
-        tray.configure(appearance.slots,appearance.size,appearance.belt,appearance.trim,appearance.tuck)
+        val belt=bounds.boxes[1]
+        val slots=if(edge)minOf(appearance.slots,belt.w/belt.h) else appearance.slots
+        tray.configure(slots,appearance.size,appearance.belt,appearance.trim,appearance.tuck)
         for(i in 0 until childCount) {
             val box=bounds.boxes[i]
             if(i>=12)getChildAt(i).visibility=if(box.w==0 || hidden and (1 shl i)!=0) INVISIBLE else VISIBLE

@@ -19,6 +19,8 @@ internal fun NightLayout.fitDuelPlates():DuelPlates {
     val life=NightBox(start,top,lifeWidth,hero.h*2/3)
         .takeIf { it.w>=unit*6/10 && occupied.none(it::overlaps) }
     if(life!=null)occupied.add(life)
+    // An open view must not tempt the boss plate into a narrower row.
+    sightline?.let { occupied.add(it) }
 
     // Try the original Aurelia position first. A moved belt or portrait
     // can divide the band, so also try both sides and the next clear row.

@@ -6,7 +6,9 @@ import kotlin.math.roundToInt
 
 data class NightBox(val x:Int,val y:Int,val w:Int,val h:Int)
 data class NightLayout(val width:Int,val height:Int,val unit:Int,val bottom:Int,val upper:Boolean,
-    val boxes:List<NightBox>,val textLeft:Int,val textRight:Int) {
+    val boxes:List<NightBox>,val textLeft:Int,val textRight:Int,
+    /** Keep labels out of the window left by a docked belt. Never a touch target. */
+    val sightline:NightBox?=null) {
     // The native action strip and Android overlay must agree on which
     // readouts fit. Copying a deck after a remap gets a new solution.
     internal val huntBands by lazy { fitDuelPlates() }
@@ -68,7 +70,9 @@ fun NightBox.overlaps(b:NightBox)=x<b.x+b.w && b.x<x+w && y<b.y+b.h && b.y<y+h
 fun NightLayout.adjusted(index:Int,x:Int,y:Int,size:Int,minimum:Int):NightLayout {
     if(index !in boxes.indices)return this
     val h=size.coerceIn(minimum,minimum*2)
-    val w=if(index==1) minOf(h*8,width) else h
+    // Moving a docked belt in the editor must not expand it to eight slots.
+    val slots=if(index==1 && sightline!=null)boxes[1].let { (it.w/it.h).coerceIn(1,8) } else 8
+    val w=if(index==1) minOf(h*slots,width) else h
     if(w>width || h>height)return this
     val box=NightBox((x-w/2).coerceIn(0,width-w),(y-h/2).coerceIn(0,height-h),w,h)
     if(boxes.indices.any { it!=index && boxes[it].overlaps(box) })return this
