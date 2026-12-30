@@ -1,5 +1,23 @@
 # Magnum Opus · field journal
 
+## Thimblewick · the cup and spindle
+
+Pause transfers the live expedition directly into Pack or Journal while the simulation stays paused. The old notes remain reachable from Field notes. The Field guide gives a clue to the mined roof until a local shelf offers its own advice. Sedge gives the actual fishing post coordinates. Host Journal checks passed for 160 opening inventories, both banks, the three fishing stages and the guest and empty gallery cases. The new Pause touch check still needs hosted Android verification.
+
+Tiny 54, home 42,6 and bank 46,6. From spawn, make the field axe. Fell 31 and 34, sell a log and buy two pairs of earth. Mine moss at 29,6. Build, set home, stow a board, then cast at Sedge’s post. Walk back inside without jumping. Wait for the forked amber flag, return and reel for one Lumen. The neighbouring stand at 45 cannot take the fish. Repeat after removing the board and after blocking the path. Save with a bite, then check the cabin, resident and empty line on reopening.
+
+BAN1 is an optional three-word suffix to HOM1. Old pages keep zeros. An active watch rechecks the signal every three simulation ticks, ordinary skyline reads keep their twelve-tick cadence. Each actor reserves up to 80 quads and shows the pennant with animation disabled. Kotlin only reads the watch. Rust owns the bank, deadlines, one-shot action and inventory. BankwatchJourney uses native actions through JNI. Actual Android touch evidence is still needed.
+
+Tiny 142, x42, floor 17. Both scarves should appear before and after paying for the east light. Cut 43. Only Mallow should remain. Plant earth, lift the lamp from 42 and repeat on 41. With an axe and space, the second growth banks a seed. Preserve the lamp and both beds. Reload, try the reverse order, replace harvested moss and check there is no second payment. Tiny 29 at x44, floor 14 offers another landing. Shelf geometry follows the cave survey, never a seed list.
+
+The scene can spend up to 72 extra quads per visible wall, after both fans and before the reserved controls. Check the two voices and all 24 occupied combinations in Around you. A clipped or absent wall cannot spend its draw budget. Lighting and bloom cues compare the same wall across a focus change. No new save fields.
+
+Visit Ivy in the Lantern House on Convergence before, between and after the two regional victories. Keep trading independent of dialogue. Never use a live duel health value as a victory mask. Android evidence and production qualification remain separate gates.
+
+On Tiny 541 with Convergence, walk directly to 89, −20 without cutting the bank. Let the gold vine mature. Miss high with a field swing. Compare a standing Hero with one crouched before the warning and one who crouches late. The pack hunter warns at +17 and fires at +35, +47 and +35. Pollen and a stride cannot delay the same shot twice. The visible vine is transient. A paid Lumen keeps it contained after a cold reopen. Reclaim the light to permit regrowth.
+
+Portage registers a retiring worker before queuing the final world save. A replacement worker waits at most 250 ms for pending device teardowns. Surface detach, resize and pause are separate. The release test for Hedgerow lost its first emulator at the Convergence world switch and passed on the second attempt with the same binary. That observation does not establish a cause. Exercise this transition again in signed testing. The standalone Portage Android build passed, with 59 JNI exports and a 16 KiB aligned ARM64 library.
+
 ## 30 December 2026 · Diptych
 
 [Diptych](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.122) shipped from [the verified merge](https://github.com/ShamelesAbyss/Vesperwake/commit/a772c4e65d2aaa8509b7e8e1378c1b28e5a397ac). The [signed Android 14 test](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52655682320) installed **Windfall v0.0.121 → Diptych v0.0.122** in place through the emulator’s ARM64 native bridge. Its 37 screenshots include [Lark’s return](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.122/v122-reopened.png) and [Wren’s separate Permanent Death world](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.122/v122-oath-reopened.png).

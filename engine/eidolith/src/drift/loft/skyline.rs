@@ -81,6 +81,7 @@ impl VesperWorld {
             out[5 + i] =
                 (16 - seen[i].leading_zeros()) as i32 | (((16 - lit.leading_zeros()) as i32) << 4);
         }
+        self.bankwatch_profile((x, y), &mut out);
         out
     }
 }

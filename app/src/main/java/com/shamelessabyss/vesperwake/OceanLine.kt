@@ -49,6 +49,15 @@ internal object OceanLine {
     // pan, does it describe shade locked to this offered or active cast.
     private const val SHADE=1 shl 19
     private const val OTHER_CATCH=SEA or DARK or FULL or (1 shl 26) or CRAB or PEARL or (1 shl 29) or (1 shl 30)
+    // A resident on the bank is not a promise to watch every cast. Pair
+    // BAN1 with the live inland cast and let all bite prompts take priority.
+    fun watched(p:IntArray,stage:Int):Boolean {
+        if(stage!=1 || p.size!=28 || p[0]!=RootsPanel.QUERY || p[7] !in 1..100)return false
+        val f=p[27]
+        return f>=0 && f and (BANK or CAST or BITE or BAIT or OTHER_CATCH)==(BANK or CAST or BAIT) &&
+            (f ushr 12 and 7).let { it==1 || it==3 } && (f ushr 15 and 3)<3
+    }
+
     fun shaded(p:IntArray):Boolean {
         if(p.size!=28 || p[0]!=RootsPanel.QUERY || p[7] !in 1..100)return false
         val f=p[27]

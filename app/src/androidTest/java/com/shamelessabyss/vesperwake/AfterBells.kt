@@ -5,16 +5,19 @@ import android.app.Instrumentation
 import com.shamelessabyss.vesperwake.core.SlotDirectory
 import com.shamelessabyss.vesperwake.core.WorldCreationStatus
 import com.shamelessabyss.vesperwake.core.WorldSlot
+import com.shamelessabyss.vesperwake.core.WorldSlots
+import java.nio.ByteBuffer
 import java.util.concurrent.TimeUnit
 import java.io.File
 
 /** Open only the next unused slot on a disposable River guest. */
-internal class AfterBells(private val test:Instrumentation,private val bow:Boolean,private val whale:Boolean=false,private val pan:Boolean=false,private val wing:Boolean=false,private val undertow:Boolean=false,private val choir:Boolean=false,private val garden:Boolean=false) {
+internal class AfterBells(private val test:Instrumentation,private val bow:Boolean,private val whale:Boolean=false,private val pan:Boolean=false,private val wing:Boolean=false,private val undertow:Boolean=false,private val choir:Boolean=false,private val garden:Boolean=false,private val bankwatch:Boolean=false) {
     private val context=test.targetContext
     private val directory=SlotDirectory(context.filesDir.toPath())
     private val previous=linkedMapOf<WorldSlot,ByteArray>()
     private val prefs=expeditionPreferences(context)
     private val slot=when {
+        bankwatch -> WorldSlot.TWO
         garden -> WorldSlot.numbered(9)
         choir -> WorldSlot.numbered(8)
         undertow -> WorldSlot.numbered(7)
@@ -38,6 +41,27 @@ internal class AfterBells(private val test:Instrumentation,private val bow:Boole
         val branch=File(context.filesDir,"river-lacewing.bin")
         val pool=File(context.noBackupFilesDir,"river-undertow.bin")
         val native=when {
+            bankwatch -> {
+                // Only the supper guest after its original save and reopen.
+                // Never take a spare slot on the longer Wind Bells journey.
+                check(!bow && !whale && !pan && !wing && !undertow && !choir && !garden)
+                check(directory.files(WorldSlot.LEGACY).vacant)
+                val empty=directory.vacantSlots().toSet()
+                check(directory.slots().all { it==WorldSlot.LEGACY || it==WorldSlot.ONE || it in empty })
+                val supper=WorldSlots.inspect(WorldSlot.ONE,directory.files(WorldSlot.ONE))
+                check(supper.mayAutosave && supper.seed==12L)
+                val header=ByteBuffer.wrap(previous.getValue(WorldSlot.ONE))
+                check(header.int==0x56504331 && header.getShort(6).toInt()==4 && header.get(32).toInt()==0)
+                val rt=EidolithNativeRuntime()
+                try {
+                    test.runOnMainSync { check(rt.start()) }
+                    WorldLane.worker.submit<String> {
+                        BankwatchJourney.verify(rt) { earned=it }
+                    }.get()
+                } finally {
+                    test.runOnMainSync { rt.close() }
+                }
+            }
             garden -> EchohoverJourney.understory(test) { earned=it }
             choir -> ChorusglassJourney.verify(test,readyHall={earned=it})
             undertow -> {

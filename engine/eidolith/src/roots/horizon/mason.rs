@@ -277,8 +277,36 @@ fn build(seed: i64, slot: usize) {
     assert_eq!(home.home(), (if shore { x + hand } else { x }, y));
     assert_eq!(home.roots_frame(8)[9], 6);
     let lit = home.roots_frame(120);
-    assert_eq!(lit[4], 6);
-    assert_eq!(&lit[5..], &bare[5..]);
+    assert_eq!(&bare[18..], &[0; 10]);
+    let mut stocked = bare;
+    stocked[4] = 6;
+    // The paid highland refuge on Tiny 12 has a clear path to inland
+    // water two tiles west. Only that stocked house gains a net-mender.
+    if (seed, slot) == (12, 8) {
+        stocked[18..21].copy_from_slice(&[0x4241_4e31, -2, 0]);
+        let mut fishing = home.clone();
+        for _ in 0..18 {
+            fishing.step_tick(-1., false);
+        }
+        assert_eq!(fishing.x.floor() as i32, x - 2);
+        let stock = fishing.inventory;
+        confirm(&mut fishing, 3, 169);
+        for _ in 0..18 {
+            fishing.step_tick(1., false);
+        }
+        assert_eq!(fishing.x.floor() as i32, x);
+        let mut minding = stocked;
+        minding[20] = 1;
+        assert_eq!(fishing.roots_frame(120), minding);
+        confirm(&mut fishing, 8, 135);
+        assert_eq!(fishing.roots_frame(120), bare);
+        fishing.step_tick(0., false);
+        confirm(&mut fishing, 8, 134);
+        assert_eq!(fishing.roots_frame(120), stocked);
+        assert_eq!(fishing.inventory, stock);
+        assert_eq!(fishing.roots.timber, home.roots.timber);
+    }
+    assert_eq!(lit, stocked);
     if slot == 0 && seed == 12 && std::env::var_os("VESPERWAKE_PROFILE_HOME").is_some() {
         measure_projection(&home, lit);
     }

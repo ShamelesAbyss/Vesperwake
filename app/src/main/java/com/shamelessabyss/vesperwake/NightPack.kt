@@ -38,7 +38,7 @@ internal class NightPack(
 ) {
     var onActions:(()->Unit)?=null
     var onBuild:(()->Unit)?=null
-    enum class Action { PACK, MAP, JOURNAL, CRAFT }
+    enum class Action { PACK, MAP, JOURNAL, CRAFT, EQUIPMENT }
     var fieldArmed=false
     var onFieldWeapon:()->Unit={}
     var onAction:(Action)->Unit={}
@@ -177,9 +177,11 @@ internal class NightPack(
     private val fieldActions=rail(footer)
     private val shortcuts=line()
     private val content=stack()
+    private var journalPrint:ImageView?=null
     private val body=ScrollView(owner).apply {
         addView(content)
         isFillViewport=true
+        addOnLayoutChangeListener { _,_,_,_,_,_,_,_,_ -> fitJournalPrint() }
     }
     private val tabs=mutableListOf<Button>()
     private val page=road?.roots
@@ -723,6 +725,9 @@ internal class NightPack(
                         compoundDrawablePadding=dp(10)
                         setCompoundDrawablesRelative(icons.portrait(who,dp(42)),null,null,null)
                     })
+                    if(who==NightStores.Trader.IVY)IvyNotes.read(road,snap,receipt,stock,guide)?.let {
+                        full(text("“$it”",white))
+                    }
                     if(receipt!=null)full(commissionCard(receipt,receipt.offers[who.ordinal]))
                     if(offers.isEmpty() && receipt==null)full(text("No current offer",lilac))
                     if(offers.isNotEmpty() && receipt!=null)full(text("At Market",lilac))
@@ -971,6 +976,7 @@ internal class NightPack(
             choice.setTextColor(if(active) golden else white)
         }
         for(child in listOf(listColumn,detail,cards,heroColumn)) (child.parent as? LinearLayout)?.removeView(child)
+        journalPrint=null
         content.removeAllViews()
         listColumn.removeAllViews()
         leaf?.let { drawLeaf(it); return }
@@ -1049,18 +1055,53 @@ internal class NightPack(
 
     // One small, unfiltered plate per open Pack. Changes to a camp or a
     // discovery invalidate the cached picture when the paused pages refresh.
+    private fun fitJournalPrint() {
+        val view=journalPrint ?: return
+        if(body.width<=0 || body.height<=0)return
+        val art=(view.drawable as BitmapDrawable).bitmap
+        val (w,h)=NightPackLayout.journalPrint(body.width,body.height,dp(128),art.width,art.height)
+        val params=view.layoutParams
+        if(params.width!=w || params.height!=h) {
+            params.width=w
+            params.height=h
+            view.layoutParams=params
+        }
+    }
+
+    private fun showPrint(view:ImageView) {
+        journalPrint=view
+        content.addView(view,LinearLayout.LayoutParams(-2,-2).apply { gravity=Gravity.CENTER_HORIZONTAL })
+        fitJournalPrint()
+    }
+
     private var frontispiece:Pair<HomewardInk,Bitmap>?=null
     private fun shore(ink:HomewardInk):ImageView {
         val print=frontispiece?.takeIf { it.first==ink }?.second ?:
             Bitmap.createBitmap(ink.pixels(),HomewardInk.WIDTH,HomewardInk.HEIGHT,Bitmap.Config.ARGB_8888)
                 .also { frontispiece=ink to it }
         return ImageView(owner).apply {
-            adjustViewBounds=true
-            maxHeight=dp(128)
             scaleType=ImageView.ScaleType.FIT_CENTER
             setImageDrawable(BitmapDrawable(resources,print).apply { isFilterBitmap=false })
             // The adjacent text supplies the same counts and home state.
             importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }
+    }
+
+    private var villagePrint:Pair<ThimblewickInk,Bitmap>?=null
+    private fun village(bed:Understory):ImageView {
+        val drawing=ThimblewickInk.from(bed)
+        val print=villagePrint?.takeIf { it.first==drawing }?.second ?:
+            Bitmap.createBitmap(drawing.pixels(),ThimblewickInk.W,ThimblewickInk.H,Bitmap.Config.ARGB_8888)
+                .also { villagePrint=drawing to it }
+        return ImageView(owner).apply {
+            scaleType=ImageView.ScaleType.FIT_CENTER
+            setImageDrawable(BitmapDrawable(resources,print).apply { isFilterBitmap=false })
+            contentDescription=when {
+                drawing.west==3 && drawing.east==3 -> "Two cradles under a living arch."
+                drawing.west<0 -> "Purl at the loom on the east wall."
+                drawing.east<0 -> "Mallow at the kiln on the west wall."
+                else -> "Mallow’s kiln in the west and Purl’s loom in the east."
+            }
         }
     }
 
@@ -1079,7 +1120,8 @@ internal class NightPack(
         }))
         val ink by lazy(LazyThreadSafetyMode.NONE) { LandmarkInk() }
         for((index,note) in entries.entries(journalPage).withIndex()) {
-            if(discoveries && index==0)content.full(shore(entries.plate))
+            if(discoveries && index==0)showPrint(shore(entries.plate))
+            if(journalPage==TrailJournal.Page.NOW && index==0)road?.understory?.let { showPrint(village(it)) }
             content.full(stack().apply {
                 setPadding(dp(6),dp(4),dp(6),dp(8))
                 background=VesperSurface(owner,VesperSurface.Kind.PAGE)
@@ -1214,7 +1256,7 @@ internal class NightPack(
                 guide.next?.let { next ->
                     content.full(button((if(guide.sign==next)"Tracks · " else "Next hunt · ")+next.title) { showHuntPage(id=next.id) })
                 }
-                content.full(text("Stay by an open seam and watch for a glint. Mine a ripe stone orchid for a ward or a vine on soil for health. Both grow faster after the sixth seal. A placed Lumen contains the seam within two tiles.",teal))
+                content.full(text("Stay by an open seam and watch for a glint. Mine a ripe stone orchid for a ward or a vine on soil for health. Crouch on a glinting gold vine before the amber ring appears to delay a pack hunter’s shot. Both plants grow faster after the sixth seal. A placed Lumen contains the seam within two tiles.",teal))
                 guide.harvest()?.let { content.full(text(it,golden)) }
                 val ordered=HuntNotes.routes.sortedByDescending { it.id==guide.station }
                 val choices=ordered.map { route ->
@@ -1377,6 +1419,9 @@ internal class NightPack(
 
     var kilnAvailable=false
     private fun filters()=wrapActions(line().apply {
+        // Pause and the belt share this Pack. Keep the pattern index within
+        // reach on the first row, even on the cover display.
+        if(tab==Tab.PACK && hasBook)addView(button("Find equipment"){onAction(Action.EQUIPMENT)})
         if(canVisit && kilnAvailable && (tab==Tab.PACK || tab==Tab.CRAFT)) {
             addView(button("Kiln",true){openLeaf(Leaf.KILN)}.apply { contentDescription="Wayfire kiln" })
         }

@@ -314,7 +314,32 @@ internal object MarketDeskChecks {
 
     @JvmStatic fun main(args:Array<String>)=verify()
 
+    private fun mender() {
+        val (p,q)=stall()
+        val cast=256 or 512 or 2048 or (3 shl 12)
+        fun panel(stage:Int)=RootsPanel(3,p,IntArray(0),IntArray(0),bankStage=stage)
+        for(extra in listOf(0,1 shl 19,1 shl 25)) {
+            p[27]=cast or extra
+            check("stay on this bank" in checkNotNull(MarketBook.read(p,q)).location)
+            check("Sedge" in checkNotNull(MarketBook.read(p,q,1)).location)
+            check("Sedge" in NightStores.from(p,null,null,null,bankStage=1).market.first())
+            check("stand still" in NightStores.from(p,null,null,null).market.first())
+            check("Sedge" in panel(1).title && "amber flag" in panel(1).status)
+            check("Sedge" !in panel(0).title && "Sedge" !in panel(2).title)
+            val trail=RootsPanel(0,p,IntArray(0),IntArray(0),castX=601,tide=p,bankStage=1)
+            check("amber flag" in checkNotNull(trail.lineHint))
+            p[27]=p[27] or 1024
+            check("Sedge" !in panel(1).title && "amber flag" !in panel(1).status)
+            check("Sedge" !in checkNotNull(MarketBook.read(p,q,1)).location)
+        }
+        for(bit in listOf(256,512,1024,2048,1 shl 12,1 shl 17,2 shl 17,1 shl 29)) {
+            p[27]=cast xor bit
+            check(!OceanLine.watched(p,1))
+        }
+    }
+
     fun verify() {
+        mender()
         minnow()
         freshCatch()
         brineglass()

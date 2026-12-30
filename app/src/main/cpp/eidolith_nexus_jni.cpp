@@ -479,6 +479,13 @@ Java_com_shamelessabyss_vesperwake_EidolithNativeRuntime_nativeResizeSurface(
 }
 
 extern "C" JNIEXPORT void JNICALL
+Java_com_shamelessabyss_vesperwake_EidolithNativeRuntime_nativeRetireGraphics(
+    JNIEnv*, jclass, jlong handle) {
+    auto* host = reinterpret_cast<NexusHost*>(handle);
+    if (host) host->vulkan.beginRetirement();
+}
+
+extern "C" JNIEXPORT void JNICALL
 Java_com_shamelessabyss_vesperwake_EidolithNativeRuntime_nativeDetachSurface(
     JNIEnv* /*env*/,
     jclass /*clazz*/,

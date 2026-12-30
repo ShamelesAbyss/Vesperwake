@@ -13,6 +13,7 @@ internal object NightPackChecks {
     fun verify() {
         KilnChecks.verify()
         LanternOrderChecks.verify()
+        IvyChecks.verify()
         HomePlanChecks.verify()
         CraftingCodexChecks.verify()
         FieldStripChecks.verify()
@@ -20,6 +21,7 @@ internal object NightPackChecks {
         NightHuntChecks.verify()
         SmartGroveChecks.verify()
         verifyMeasuredButtons()
+        verifyJournalPrints()
         verifyCounter()
         for(width in listOf(200,240,258,292,308,344,390,480,560,620,740,980))
         for(height in listOf(200,230,256,320,400,670))
@@ -149,6 +151,25 @@ internal object NightPackChecks {
             p[7]=0
             check(NightStores.from(p,null,null,null).stall?.offers?.isEmpty()==true)
             check(counter.boards==n && counter.offers.size==4)
+        }
+    }
+
+    private fun verifyJournalPrints() {
+        // The viewport is the space left after wrapped controls, not the
+        // dialog height. Fold from a wide sheet into a short one and back.
+        for(artHeight in listOf(64,54)) {
+            fun fit(w:Int,h:Int,cap:Int=128)=NightPackLayout.journalPrint(w,h,cap,216,artHeight)
+            val wide=fit(968,470)
+            check(wide.second==128)
+            for(width in listOf(168,274,540,988,1040))
+            for(height in listOf(48,76,96,128,166,240,512))
+            for(cap in listOf(128,192,384)) {
+                val (w,h)=fit(width,height,cap)
+                check(w in 1..width && h in 32..minOf(cap,height*3/4))
+                check(216*h-w*artHeight in 0 until artHeight)
+            }
+            check(fit(968,96).second==72)
+            check(fit(968,470)==wide)
         }
     }
 

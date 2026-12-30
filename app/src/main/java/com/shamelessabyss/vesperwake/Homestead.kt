@@ -4,12 +4,14 @@ package com.shamelessabyss.vesperwake
 /** Immutable projection of an intact, registered surface cabin. Never a map
  * pin or a recipe. Its lifetime ends with the world session. */
 internal class Homestead(val x:Int,val y:Int,val boards:Int,val region:Int,
-                         val roof:IntArray,val lamps:IntArray)
+                         val roof:IntArray,val lamps:IntArray,
+                         val bankOffset:Int=0,val bankStage:Int=0)
 
 internal class HomesteadWindow {
     companion object {
         const val PAGE=120
         const val MAGIC=0x484f4d31
+        const val BANK=0x42414e31
     }
     private val words=IntArray(28)
     private val last=IntArray(28)
@@ -17,6 +19,9 @@ internal class HomesteadWindow {
     private var tick=-1L
     private var epoch=0L
     private var house:Homestead?=null
+    // A paid cast or haul can change BAN1 while clock and terrain stand still.
+    fun lineChanged() { tick=-1L }
+
     // World lane only. Never key residency to camera pans. Re-read paid edits
     // immediately. Recheck loft / designation changes at most 12 ticks later.
     inline fun sample(sid:Long,time:Long,revision:Long,read:(IntArray)->Boolean):Homestead? {
@@ -26,7 +31,10 @@ internal class HomesteadWindow {
             tick=-1L
             if(sid<=0L || time<0L)return null
         }
-        if(tick>=0 && revision==epoch && time-tick<12)return house
+        // While a real line is out the pennant follows the bite. Retain the
+        // regular skyline cadence away from shore and for idle residents.
+        val interval=if((house?.bankStage ?: 0)>0)3 else 12
+        if(tick>=0 && revision==epoch && time-tick<interval)return house
         tick=time
         epoch=revision
         words.fill(0)
@@ -41,9 +49,15 @@ internal class HomesteadWindow {
             val height=words[i] and 15
             if(height>12 || (words[i] ushr 4)>12 || i in 10..12 && height<3)return null
         }
-        for(i in 18..27)if(words[i]!=0)return null
+        when(words[18]) {
+            0 -> if(words[19]!=0 || words[20]!=0)return null
+            BANK -> if(words[4]<1 || (words[19] !in -6..-2 && words[19] !in 2..6) ||
+                words[20] !in 0..2 || !NightHeading.inBounds(words[1]+words[19],words[2]))return null
+            else -> return null
+        }
+        for(i in 21..27)if(words[i]!=0)return null
         words.copyInto(last)
         return Homestead(words[1],words[2],words[4],words[3],
-            IntArray(13){words[it+5] and 15},IntArray(13){words[it+5] ushr 4})
+            IntArray(13){words[it+5] and 15},IntArray(13){words[it+5] ushr 4},words[19],words[20])
     }
 }

@@ -169,16 +169,30 @@ impl VesperWorld {
         }
     }
 
+    fn visible_bed(&self) -> Option<&Bed> {
+        self.wild.bed.as_deref().filter(|b| {
+            b.epoch == self.terrain_epoch && self.wild.hunt.is_none() && self.roots.hearth.hp > 0
+        })
+    }
+
     pub(crate) fn blight_page(&self) -> [i32; 28] {
-        self.wild
-            .bed
-            .as_ref()
-            .filter(|b| {
-                b.epoch == self.terrain_epoch
-                    && self.wild.hunt.is_none()
-                    && self.roots.hearth.hp > 0
-            })
-            .map_or([0; 28], |b| b.page)
+        self.visible_bed().map_or([0; 28], |b| b.page)
+    }
+
+    // Pollenveil only covers the glinting tile itself. Recheck its live
+    // territory and substrate in case the front moved between bed ticks.
+    pub(crate) fn pollenveil(&self) -> bool {
+        let Some(b) = self.visible_bed() else {
+            return false;
+        };
+        let (x, y) = self.foot();
+        b.kind == Blight::GildedRot
+            && b.y == y
+            && b.page[4..]
+                .chunks_exact(3)
+                .take(b.page[3] as usize)
+                .any(|c| c[0] == x && c[2] >= 8)
+            && self.ripe_cap(x, y).is_some()
     }
 
     // Capture contested status before the normal mining commit changes the

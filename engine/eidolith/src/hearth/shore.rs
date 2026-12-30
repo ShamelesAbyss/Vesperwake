@@ -14,6 +14,7 @@ pub(super) const HEALER: i32 = 172;
 pub(super) const ORDER: i32 = 173;
 pub(super) const SHOAL: i32 = 174;
 pub(super) const DREDGE: i32 = 175;
+mod bankwatch;
 #[cfg(test)]
 mod lantern_tests;
 #[cfg(test)]
@@ -68,6 +69,7 @@ pub(super) const SUPPER_HEAL: i32 = 60;
 pub(super) struct Line {
     bank: Point,
     float: Point,
+    minder: Option<i32>,
     lit: bool,
     shaded: bool,
     cast: i64,
@@ -115,15 +117,21 @@ impl VesperWorld {
             return (self.open_water(cup, y - 1) && self.hearth_reach((cup, y - 2)))
                 .then_some(((x, y), (cup, y - 1)));
         }
+        self.bank_float((x, y), (self.x, self.y))
+            .map(|float| ((x, y), float))
+    }
+
+    // The post and the Hero agree on obstructions and which water wins.
+    fn bank_float(&self, (x, y): Point, from: (f64, f64)) -> Option<Point> {
         for dx in [-1, 1, -2, 2] {
             for dy in [0, 1, -1] {
                 let (u, v) = (x + dx, y + dy);
                 if self.open_water(u, v)
                     && !self.open_water(u, v - 1)
                     && self.dry_air(u, v - 1)
-                    && self.hearth_reach((u, v - 1))
+                    && self.hearth_reach_from(from, (u, v - 1))
                 {
-                    return Some(((x, y), (u, v)));
+                    return Some((u, v));
                 }
             }
         }
@@ -176,7 +184,7 @@ impl VesperWorld {
         if let Some(line) = self.roots.hearth.line {
             if self.clock_ticks >= line.end
                 || self.wild.hunt.is_some()
-                || self.catch_site() != Some((line.bank, line.float))
+                || (self.catch_site() != Some((line.bank, line.float)) && !self.minding_line(line))
             {
                 self.roots.hearth.line = None;
             }
@@ -191,6 +199,13 @@ impl VesperWorld {
         let Some(site) = self.catch_site() else {
             return;
         };
+        // A neighbouring tile may reach the very same float. Keep the
+        // first cast there, without selling or replacing it from here.
+        if h.line.is_some_and(|line| {
+            line.minder.is_some() && self.clock_ticks < line.end && site != (line.bank, line.float)
+        }) {
+            return;
+        }
         *flags |= 256;
         let bait = self.inventory[TILE_MOSS as usize] > 0;
         let lamps = self.inventory[TILE_LUMEN as usize];
@@ -309,6 +324,7 @@ impl VesperWorld {
                 self.roots.hearth.line = Some(Line {
                     bank,
                     float,
+                    minder: self.sedge_at(bank, float),
                     lit,
                     shaded,
                     cast: self.clock_ticks,

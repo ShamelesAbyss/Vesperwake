@@ -9,6 +9,7 @@ import android.util.Log
 import android.view.InputDevice
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewConfiguration
 import android.view.accessibility.AccessibilityNodeInfo
 import java.io.File
 import java.nio.ByteBuffer
@@ -750,6 +751,10 @@ internal class NightWalk(
             hit?.getBoundsInScreen(area)
             hit != null && !area.isEmpty
         }
+        tapArea(name, area)
+    }
+
+    private fun tapArea(name: String, area: Rect) {
         log("tap $name $area")
         val down = now()
         for (action in intArrayOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
@@ -837,6 +842,139 @@ internal class NightWalk(
         }
     }
 
+    // The belt also has an icon with a Journal description. Only the
+    // buttons with text in the active Pack sheet own this route.
+    private fun packButton(label: String) = find {
+        it.isClickable && it.isEnabled && it.text?.toString() == label
+    }
+
+    private fun scrollJournal(viewport: Rect, backward: Boolean, area: Rect?, plate: Boolean) {
+        val down = now()
+        val x = viewport.exactCenterX()
+        // Once an edge comes into view, aim for the centre. A full swipe
+        // here could alternate between two clipped halves on a short Fold.
+        val distance = if (area == null || area.isEmpty) viewport.height() * .36f else {
+            val density = test.targetContext.resources.displayMetrics.density
+            val height = if (plate) minOf(128f * density,
+                area.width().toFloat() * ThimblewickInk.H / ThimblewickInk.W) else 48f * density
+            val center = if (backward) area.bottom - height / 2 else area.top + height / 2
+            val slop = ViewConfiguration.get(test.targetContext).scaledTouchSlop
+            minOf(viewport.height() * .58f, slop + maxOf(2f * density, abs(center - viewport.exactCenterY())))
+        }
+        val span = if (backward) -distance else distance
+        val start = viewport.exactCenterY() + span / 2
+        fun send(action: Int, y: Float) {
+            val event = MotionEvent.obtain(down, now(), action, x, y, 0)
+            event.source = InputDevice.SOURCE_TOUCHSCREEN
+            try { check(ui.injectInputEvent(event, true)) } finally { event.recycle() }
+        }
+        send(MotionEvent.ACTION_DOWN, start)
+        try {
+            for (step in 1..7) {
+                SystemClock.sleep(24)
+                send(MotionEvent.ACTION_MOVE, start - span * step / 7)
+            }
+            // Stop the finger before lifting so we don't fling past the plate.
+            repeat(3) {
+                SystemClock.sleep(40)
+                send(MotionEvent.ACTION_MOVE, start - span)
+            }
+        } finally { send(MotionEvent.ACTION_UP, start - span) }
+    }
+
+    private fun journalBounds(label: String, plate: Boolean = false): Rect {
+        var last: Rect? = null
+        var stableAt = now()
+        var nextSwipe = stableAt + 550L
+        var backward = false
+        fun vertical(n: AccessibilityNodeInfo) = n.className == "android.widget.ScrollView"
+        until(label) {
+            val node = if (plate) find { it.contentDescription?.toString() == label } else packButton(label)
+            val pane = if (node == null) find(::vertical)
+                else generateSequence(node.parent) { it.parent }.firstOrNull(::vertical)
+            val viewport = pane?.let { Rect().also(it::getBoundsInScreen) }
+            val area = node?.let { Rect().also(it::getBoundsInScreen) }
+            val moves = pane?.actionList.orEmpty()
+            val up = AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_BACKWARD in moves
+            val down = AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_FORWARD in moves
+            // Android can clip accessibility bounds to the visible part of
+            // an ImageView. Keep both edges clear of any scrollable cutoff.
+            val clippedTop = viewport != null && area != null && area.top <= viewport.top && up
+            val clippedBottom = viewport != null && area != null && area.bottom >= viewport.bottom && down
+            val ready = area?.takeIf {
+                !it.isEmpty && !clippedTop && !clippedBottom && (viewport == null || viewport.contains(it)) &&
+                    (!plate || it.width() >= 108 && it.height() >= 32)
+            }
+            if (last != ready) {
+                last = ready
+                stableAt = now()
+            }
+            if (ready != null) return@until now() - stableAt >= ViewConfiguration.getDoubleTapTimeout() + 35L
+            if (viewport != null && !viewport.isEmpty && (up || down) &&
+                now() >= nextSwipe && packButton("Close") != null) {
+                if (up != down) backward = up
+                else if (clippedTop != clippedBottom) backward = clippedTop
+                scrollJournal(viewport, backward, area, plate)
+                nextSwipe = now() + 450L
+            }
+            false
+        }
+        return checkNotNull(last)
+    }
+
+    // Start with the verified eastern cut and its saved western neighbour.
+    // Open the normal journal and sample the illustration inside the actual
+    // ImageView, clear of the captions and gold chrome of the sheet.
+    private fun visitPotter() {
+        command = "look in on Mallow after the cut"
+        tap("Pack")
+        until("journal navigation") {
+            packButton("Close") != null && (packButton("Journal") != null || packButton("More") != null)
+        }
+        if (packButton("Journal") == null) {
+            tapArea("More", journalBounds("More"))
+            until("Pack destinations") { packButton("Back") != null }
+        }
+        tapArea("Journal", journalBounds("Journal"))
+        until("Expedition Journal") { find { it.text?.toString() == "Expedition Journal" } != null }
+        val description = "Mallow at the kiln on the west wall."
+        val plate = journalBounds(description, plate = true)
+        shot("thimblewick") { pixels ->
+            val live = checkNotNull(find { it.contentDescription?.toString() == description })
+            check(Rect().also(live::getBoundsInScreen) == plate) { "Kiln moved during capture" }
+            check(Rect(0, 0, pixels.width, pixels.height).contains(plate))
+            var mint = 0
+            var brick = 0
+            var eastBrick = 0
+            var rubble = 0
+            val middle = plate.centerX()
+            for (y in plate.top until plate.bottom) for (x in plate.left until plate.right) {
+                val c = pixels.getPixel(x, y)
+                val r = c ushr 16 and 255
+                val g = c ushr 8 and 255
+                val b = c and 255
+                val clay = r in 201..237 && g in 84..120 && b in 53..89
+                if (x < middle) {
+                    if (r in 133..169 && g >= 237 && b in 206..242) mint++
+                    if (clay) brick++
+                } else {
+                    if (clay) eastBrick++
+                    if (r in 164..200 && g in 101..137 && b in 96..132) rubble++
+                }
+            }
+            check(mint >= 6 && brick >= 6) { "Missing west workshop $plate mint=$mint brick=$brick" }
+            check(eastBrick == 0 && rubble >= 6) { "Stale east workshop $plate eastBrick=$eastBrick rubble=$rubble" }
+            log("THIMBLEWICK_JOURNAL west=Mallow east=absent mint=$mint brick=$brick eastBrick=$eastBrick rubble=$rubble")
+        }
+        val paused = checkNotNull(drawn.get()).tick
+        tap("Close")
+        until("return from the kiln") {
+            val p = drawn.get()
+            button("Pause") != null && p != null && p.tick > paused && p.understoryDir == -1 &&
+                p.understoryStage == 0 && p.stone == 13 && p.lumen == 0
+        }
+    }
+
     fun observeUnderstory(view: (String) -> View): String {
         startTrace()
         try {
@@ -852,6 +990,22 @@ internal class NightWalk(
                 drawn.get()?.let { it.tick > savedTick && it.understoryDir == -1 && it.understoryStage == 0 &&
                     it.lumen == 0 && it.stone == 13 } == true
             }
+            visitPotter()
+            // The pause sheet must lead to the same live woodcut as Pack.
+            tap("Pause")
+            until("paused at the kiln") { button("Resume expedition") != null }
+            tap("Journal", scroll = true)
+            until("illustrated Journal from Pause") {
+                find { it.text?.toString() == "Expedition Journal" } != null && packButton("Close") != null
+            }
+            val plate=journalBounds("Mallow at the kiln on the west wall.", plate = true)
+            val tick=checkNotNull(drawn.get()).tick
+            tap("Close")
+            until("return to the western shelf from Pause") {
+                drawn.get()?.let { it.tick > tick && it.understoryDir == -1 && it.understoryStage == 0 &&
+                    it.lumen == 0 && it.stone == 13 && button("Pause") != null } == true
+            }
+            log("THIMBLEWICK_PAUSE west=Mallow plate=$plate")
             log(receipt)
             return receipt
         } finally {

@@ -104,28 +104,98 @@ def check_understory(picked):
         if int(clock) < prior or leg != "nightfall":
             raise ValueError("Understory event order")
         prior = int(clock)
-        if event.startswith(("UND1_VISIBLE ", "DIP1_WEST ", "image ", "UND1_DRAW_PASS ")):
+        if event.startswith(("UND1_VISIBLE ", "DIP1_WEST ", "THIMBLEWICK_VISIBLE ", "THIMBLEWICK_JOURNAL ", "THIMBLEWICK_PAUSE ", "image ", "UND1_DRAW_PASS ")):
             events.append((int(tick), event))
-    if len(events) != 10 or events[-1][1] != receipt:
+    if len(events) != 16 or events[-1][1] != receipt:
         raise ValueError("Incomplete Understory sequence")
     digests = set()
     last_tick = -1
     for i, (state, side) in enumerate((("dim", 1), ("lit", 1), ("cut", -1))):
         key = f"{stem}-nightfall-understory-{state}.png"
-        group = events[3*i:3*i+3]
-        if group[0][0] <= last_tick or not group[0][0] <= group[1][0] <= group[2][0]:
+        group = events[4*i:4*i+4]
+        if group[0][0] <= last_tick or not group[0][0] <= group[1][0] <= group[2][0] <= group[3][0]:
             raise ValueError("Reused or reversed Understory frame")
-        last_tick = group[2][0]
+        last_tick = group[3][0]
         labels = [event for _, event in group]
         west = re.fullmatch(rf"DIP1_WEST state={state} ribs=([1-9][0-9]{{0,6}})", labels[2])
         if not west or int(west[1]) < 8:
             raise ValueError(f"Missing west bracket during {state}")
+        threads = re.fullmatch(
+            rf"THIMBLEWICK_VISIBLE state={state} west=([1-9][0-9]{{0,6}}) east=(0|[1-9][0-9]{{0,6}})", labels[3])
+        if not threads or int(threads[1]) < 6 or (int(threads[2]) != 0 if state == "cut" else int(threads[2]) < 6):
+            raise ValueError(f"Missing resident change during {state}")
         if (f"image {Path(key).name}" not in labels or key not in picked or
                 not any(label.startswith(f"UND1_VISIBLE state={state} dir={side} ") for label in labels)):
             raise ValueError(f"Missing Understory {state} witness")
         digests.add(sha256(picked[key]).digest())
-    if len(digests) != 3:
+    plate = f"{stem}-nightfall-thimblewick.png"
+    marks = re.fullmatch(r"THIMBLEWICK_JOURNAL west=Mallow east=absent mint=([1-9][0-9]{0,6}) brick=([1-9][0-9]{0,6}) eastBrick=0 rubble=([1-9][0-9]{0,6})",
+                         events[13][1])
+    if (not last_tick < events[12][0] <= events[13][0] < events[14][0]
+            or events[12][1] != f"image {Path(plate).name}" or plate not in picked
+            or not marks or min(int(marks[1]), int(marks[2]), int(marks[3])) < 6):
+        raise ValueError("Missing the post-save Thimblewick journal")
+    pause = re.fullmatch(r"THIMBLEWICK_PAUSE west=Mallow plate=Rect\(([0-9]+), ([0-9]+) - ([0-9]+), ([0-9]+)\)",
+                         events[14][1])
+    if not pause or events[14][0] > events[15][0]:
+        raise ValueError("Missing Pause journal visit or return")
+    left, top, right, bottom = map(int, pause.groups())
+    if right - left < 108 or bottom - top < 32:
+        raise ValueError("Clipped Pause journal illustration")
+    digests.add(sha256(picked[plate]).digest())
+    if len(digests) != 4:
         raise ValueError("Reused Understory screenshot")
+
+
+def check_bankwatch(picked):
+    """Bind the pennant at home to a round trip and a paid catch in the same guest."""
+    reports = set()
+    identity = None
+    for name in ("nightFishing", "nightFishReopen", "nightBankwatch"):
+        raw = picked.get(f"files/journey/{name}.json")
+        if not raw or raw in reports:
+            raise ValueError("Missing or reused Supper diagnostics")
+        reports.add(raw)
+        try:
+            report = json.loads(raw)
+            current = (report["git_short_sha"], report["app_version"], report["build_flavor"])
+            lumen = report["renderer_backend"]["lumen"]
+            count = lumen["actual_presents_accepted"]
+            dropped = lumen["dropped_critical_quads"]
+            direct = lumen["proven_direct_vulkan"] is True and lumen["active_backend"] == "DIRECT_VULKAN"
+        except (KeyError, TypeError, ValueError) as exc:
+            raise ValueError(f"Invalid {name} diagnostics") from exc
+        if not all(isinstance(v, str) and v.strip() for v in current) or (identity and identity != current):
+            raise ValueError("Mixed Supper builds")
+        identity = current
+        if name == "nightBankwatch" and (not direct or type(count) is not int or count <= 0
+                                        or type(dropped) is not int or dropped != 0):
+            raise ValueError("No complete Vulkan presentation at the fishing post")
+    subset = {path: data for path, data in picked.items() if "-post-" in path and path.endswith(".png")}
+    root, = {name.rsplit("-post-", 1)[0] for name in subset}
+    pictures = [root + "-post-" + phase + ".png" for phase in ("idle", "flag", "catch")]
+    if (not re.fullmatch(r"files/journey/fish-\d+", root) or set(subset) != set(pictures)
+            or len({sha256(data).digest() for data in subset.values()}) != 3):
+        raise ValueError("Missing or reused fishing post images")
+    key = root + ".tsv"
+    events = []
+    if key not in picked:
+        raise ValueError("Missing fishing post touch trace")
+    for line in picked[key].decode().splitlines()[1:]:
+        _, tick, x, y, moss, lumen, stage, message = line.split("\t", 7)
+        if stage == "post" and message.startswith(("flag=", "image ", "cast at post", "caught at post")):
+            events.append((int(tick), float(x), float(y), int(moss), int(lumen), message.split(" rect=")[0]))
+    idle, flag, catch = ["image " + Path(name).name for name in pictures]
+    if [row[-1] for row in events] != ["flag=false", idle, "cast at post", "flag=true", "caught at post", flag, catch]:
+        raise ValueError("Missing or reordered fishing post actions")
+    for i, (tick, x, y, moss, lumen, _) in enumerate(events):
+        at = 42 if i in (0, 1, 3) else 46
+        if (not at <= x < at + 1 or not 5.19 < y < 5.37
+                or (moss, lumen) != ((1, 0) if i < 4 else (0, 1))
+                or tick < (events[i-1][0] if i else 0)):
+            raise ValueError("Unexpected bank position, tick or transaction")
+    if not events[1][0] < events[2][0] < events[3][0] < events[4][0]:
+        raise ValueError("Reused bank pose")
 
 
 def check_homeward(picked):
@@ -263,7 +333,8 @@ def collect(archive, root, mode):
                 raise ValueError("Missing the live light and the stained rose in Chorusglass")
             check_understory(picked)
             for label, stage in (("nightUnderstory","understory-dim"), ("nightUnderstory","understory-lit"),
-                                 ("nightUnderstory","understory-cut"), ("nightLacewing","lacewing"), ("nightLacewing","lacewing-next"),
+                                 ("nightUnderstory","understory-cut"), ("nightUnderstory","thimblewick"),
+                                 ("nightLacewing","lacewing"), ("nightLacewing","lacewing-next"),
                                  ("nightSiltbell","siltbell"), ("nightHollowSun","hollow-sun"), ("nightBow","bow-return"),
                                  ("nightWhalefall","whalefall"), ("nightWhalefall","lowstep"),
                                  ("nightWhalefall","tallow"), ("nightChorusglass","chorusglass")):
@@ -284,6 +355,7 @@ def collect(archive, root, mode):
                 if not any(name.endswith(f"-{stage}.png") for name in picked):
                     raise ValueError(f"Missing coast witness {stage}")
         if mode=="supper":
+            check_bankwatch(picked)
             for stage in ("sapling","mature","pruned","bank","cast","bite-oil","caught-oil",
                           "bite-supper","caught-supper","receipt-coins","receipt-timber","saved",
                           "reopened-coins","reopened-timber"):

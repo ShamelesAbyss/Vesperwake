@@ -16,7 +16,7 @@ import com.shamelessabyss.vesperwake.VesperSurface.Kind
 
 /** Paused trade desk. Choosing a shelf, item or quantity never spends anything.
  * Only the separate confirmation supplies a receipt to the session owner. */
-internal class MarketDesk(context:Context,page:IntArray,quote:IntArray?,
+internal class MarketDesk(context:Context,page:IntArray,quote:IntArray?,stage:Int,
                           private val request:(MarketOrder)->Unit,
                           private val close:()->Unit):LinearLayout(context) {
     private val art=MarketDeskArt(resources)
@@ -25,7 +25,7 @@ internal class MarketDesk(context:Context,page:IntArray,quote:IntArray?,
     private val mint=0xff9ee9d7.toInt()
     private val rose=0xffffbfb6.toInt()
     private val lilac=0xffd7c7e8.toInt()
-    private var book=MarketBook.read(page,quote)
+    private var book=MarketBook.read(page,quote,stage)
     private var shelf=book?.first
     private var choice:Int?=null
     private var waiting=false
@@ -46,8 +46,8 @@ internal class MarketDesk(context:Context,page:IntArray,quote:IntArray?,
 
     /** Called on the main thread after a successful order or a refused stale
      * review. Never retry, retain a pending quantity, or debit a local count. */
-    fun refresh(page:IntArray,quote:IntArray?,message:String) {
-        val latest=MarketBook.read(page,quote)
+    fun refresh(page:IntArray,quote:IntArray?,stage:Int,message:String) {
+        val latest=MarketBook.read(page,quote,stage)
         book=latest
         if(latest==null || shelf !in latest.shelves)shelf=latest?.first
         choice=null

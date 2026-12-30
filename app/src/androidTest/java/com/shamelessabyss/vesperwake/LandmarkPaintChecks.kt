@@ -33,6 +33,36 @@ internal object LandmarkPaintChecks {
             check(read(4,90+i.toLong())==null)
             frame[i]=keep
         }
+        check(a.bankOffset==0 && a.bankStage==0)
+        frame[18]=HomesteadWindow.BANK
+        frame[19]=-6
+        val quiet=checkNotNull(read(100))
+        check(quiet.bankOffset== -6 && quiet.bankStage==0)
+        frame[20]=1
+        check(read(111)===quiet)
+        val watch=checkNotNull(read(112))
+        frame[20]=2
+        check(watch.bankStage==1 && read(114)===watch && read(115)?.bankStage==2)
+        frame[20]=0
+        win.lineChanged()
+        check(read(115)?.bankStage==0)
+        frame[20]=1
+        win.lineChanged()
+        val before=polls
+        repeat(3){check(read(115)?.bankStage==1)}
+        check(polls==before+1)
+        frame[20]=2
+        frame[19]=2
+        check(read(115,rev=4)?.bankOffset==2)
+        for((i,v) in listOf(4 to 0,18 to 0,19 to 1,19 to -7,19 to Int.MIN_VALUE,
+            20 to 3,20 to -1,21 to 1,27 to 1)) {
+            val keep=frame[i];frame[i]=v
+            check(read(119)==null)
+            frame[i]=keep
+            check(read(120,rev=4)!=null)
+        }
+        frame.fill(0,18)
+        check(read(120,rev=5)?.bankOffset==0)
     }
 
     // At contact the camera centres the site at (480,288), six pixels
@@ -95,6 +125,7 @@ internal object LandmarkPaintChecks {
 
     fun verify() {
         homestead()
+        BankwatchChecks.verify()
         val b = LumenQuadBatch(512)
         val spring = HorizonMark(2,0,0,2,false,false,0)
 

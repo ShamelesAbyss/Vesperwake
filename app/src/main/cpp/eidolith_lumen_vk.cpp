@@ -40,6 +40,7 @@ extern "C" const uint8_t vesper_body_page[], vesper_body_end[];
 #include "eidolith_strata.hpp"
 #include "eidolith_waterlight.hpp"
 #include "eidolith_idle_transfer.hpp"
+#include "eidolith_renderer_retirement.hpp"
 #include "eidolith_lumen_transform.hpp"
 #include "lumen_quad_frag_spv.hpp"
 #include "lumen_quad_vert_spv.hpp"
@@ -259,6 +260,12 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
     mutable std::mutex mu;
     std::condition_variable cv;
     std::condition_variable cv_done;
+    static RendererRetirement& retirements() noexcept {
+        // Process lifetime, like the parked worker. Never owns a device.
+        static auto* const registry = new RendererRetirement();
+        return *registry;
+    }
+    RendererRetirement::Entry retirement;
     bool worker_started{false};
     bool shutdown_requested{false};
 
@@ -1190,11 +1197,18 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
         if (bmt == UINT32_MAX) { vkDestroyBuffer(device, staging_buf, nullptr); return false; }
 
         VkMemoryAllocateInfo bmai{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO, nullptr, breq.size, bmt};
-        if (vkAllocateMemory(device, &bmai, nullptr, &staging_mem) != VK_SUCCESS ||
-            vkBindBufferMemory(device, staging_buf, staging_mem, 0) != VK_SUCCESS ||
-            vkMapMemory(device, staging_mem, 0, size_bytes, 0, &mapped) != VK_SUCCESS) {
-            if (staging_mem) vkFreeMemory(device, staging_mem, nullptr);
+        if (vkAllocateMemory(device, &bmai, nullptr, &staging_mem) != VK_SUCCESS) {
             vkDestroyBuffer(device, staging_buf, nullptr);
+            return false;
+        }
+        // Explicit cleanup only before submit or after its fence proves completion.
+        const auto releaseStaging = [&]() noexcept {
+            vkDestroyBuffer(device, staging_buf, nullptr);
+            vkFreeMemory(device, staging_mem, nullptr);
+        };
+        if (vkBindBufferMemory(device, staging_buf, staging_mem, 0) != VK_SUCCESS ||
+            vkMapMemory(device, staging_mem, 0, size_bytes, 0, &mapped) != VK_SUCCESS) {
+            releaseStaging();
             return false;
         }
         if (combined) {
@@ -1213,8 +1227,7 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
                 uncompress(dest+header,&decoded,vesper_body_page,foundry::bytes)!=Z_OK ||
                 decoded!=size_bytes-header) {
                 vkUnmapMemory(device,staging_mem);
-                vkDestroyBuffer(device,staging_buf,nullptr);
-                vkFreeMemory(device,staging_mem,nullptr);
+                releaseStaging();
                 return false;
             }
         } else std::memcpy(mapped, src.rgba.data(), src.rgba.size());
@@ -1233,8 +1246,8 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
         ici.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
         ici.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
         if (vkCreateImage(device, &ici, nullptr, &tex.image) != VK_SUCCESS) {
-            vkFreeMemory(device, staging_mem, nullptr);
-            vkDestroyBuffer(device, staging_buf, nullptr);
+            tex.image = VK_NULL_HANDLE;
+            releaseStaging();
             return false;
         }
 
@@ -1243,16 +1256,19 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
         const uint32_t imt = findMemoryType(ireq.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
         if (imt == UINT32_MAX) {
             destroyGpuTexture(tex);
-            vkFreeMemory(device, staging_mem, nullptr);
-            vkDestroyBuffer(device, staging_buf, nullptr);
+            releaseStaging();
             return false;
         }
         VkMemoryAllocateInfo imai{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO, nullptr, ireq.size, imt};
-        if (vkAllocateMemory(device, &imai, nullptr, &tex.mem) != VK_SUCCESS ||
-            vkBindImageMemory(device, tex.image, tex.mem, 0) != VK_SUCCESS) {
+        if (vkAllocateMemory(device, &imai, nullptr, &tex.mem) != VK_SUCCESS) {
+            tex.mem = VK_NULL_HANDLE;
             destroyGpuTexture(tex);
-            vkFreeMemory(device, staging_mem, nullptr);
-            vkDestroyBuffer(device, staging_buf, nullptr);
+            releaseStaging();
+            return false;
+        }
+        if (vkBindImageMemory(device, tex.image, tex.mem, 0) != VK_SUCCESS) {
+            destroyGpuTexture(tex);
+            releaseStaging();
             return false;
         }
 
@@ -1260,18 +1276,29 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
         VkCommandBufferAllocateInfo cbai{VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO, nullptr, cmd_pool, VK_COMMAND_BUFFER_LEVEL_PRIMARY, 1};
         VkFence fence = VK_NULL_HANDLE;
         VkFenceCreateInfo fci{VK_STRUCTURE_TYPE_FENCE_CREATE_INFO, nullptr, 0};
-        if (vkAllocateCommandBuffers(device, &cbai, &cmd) != VK_SUCCESS ||
-            vkCreateFence(device, &fci, nullptr, &fence) != VK_SUCCESS) {
-            if (cmd) vkFreeCommandBuffers(device, cmd_pool, 1, &cmd);
-            if (fence) vkDestroyFence(device, fence, nullptr);
+        if (vkAllocateCommandBuffers(device, &cbai, &cmd) != VK_SUCCESS) {
             destroyGpuTexture(tex);
-            vkFreeMemory(device, staging_mem, nullptr);
-            vkDestroyBuffer(device, staging_buf, nullptr);
+            releaseStaging();
             return false;
         }
+        if (vkCreateFence(device, &fci, nullptr, &fence) != VK_SUCCESS) {
+            vkFreeCommandBuffers(device, cmd_pool, 1, &cmd);
+            destroyGpuTexture(tex);
+            releaseStaging();
+            return false;
+        }
+        const auto releaseTransfer = [&]() noexcept {
+            vkDestroyFence(device, fence, nullptr);
+            vkFreeCommandBuffers(device, cmd_pool, 1, &cmd);
+            releaseStaging();
+        };
 
         VkCommandBufferBeginInfo bi{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO, nullptr, VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT, nullptr};
-        vkBeginCommandBuffer(cmd, &bi);
+        if (vkBeginCommandBuffer(cmd, &bi) != VK_SUCCESS) {
+            releaseTransfer();
+            destroyGpuTexture(tex);
+            return false;
+        }
         transitionImage(cmd, tex.image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
                         0, VK_ACCESS_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT);
         VkBufferImageCopy region{};
@@ -1280,7 +1307,11 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
         vkCmdCopyBufferToImage(cmd, staging_buf, tex.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &region);
         transitionImage(cmd, tex.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
                         VK_ACCESS_TRANSFER_WRITE_BIT, VK_ACCESS_SHADER_READ_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT);
-        vkEndCommandBuffer(cmd);
+        if (vkEndCommandBuffer(cmd) != VK_SUCCESS) {
+            releaseTransfer();
+            destroyGpuTexture(tex);
+            return false;
+        }
 
         VkSubmitInfo si{VK_STRUCTURE_TYPE_SUBMIT_INFO, nullptr, 0, nullptr, nullptr, 1, &cmd, 0, nullptr};
         const bool ok_submit = vkQueueSubmit(queue, 1, &si, fence) == VK_SUCCESS;
@@ -1294,10 +1325,7 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
         }
         const bool ok_wait = uploaded == VK_SUCCESS;
         if (ok_wait) {
-            vkDestroyFence(device, fence, nullptr);
-            vkFreeCommandBuffers(device, cmd_pool, 1, &cmd);
-            vkFreeMemory(device, staging_mem, nullptr);
-            vkDestroyBuffer(device, staging_buf, nullptr);
+            releaseTransfer();
         } else {
             // A submitted upload may still be using every local Vulkan handle.
             // Latch fail-closed; neither retry this image nor free the device on
@@ -1315,6 +1343,7 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
         vci.format = VK_FORMAT_R8G8B8A8_UNORM;
         vci.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
         if (vkCreateImageView(device, &vci, nullptr, &tex.view) != VK_SUCCESS) {
+            tex.view = VK_NULL_HANDLE;
             destroyGpuTexture(tex);
             return false;
         }
@@ -1328,6 +1357,7 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
         sci.addressModeV = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
         sci.addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
         if (vkCreateSampler(device, &sci, nullptr, &tex.sampler) != VK_SUCCESS) {
+            tex.sampler = VK_NULL_HANDLE;
             destroyGpuTexture(tex);
             return false;
         }
@@ -1400,6 +1430,7 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
             AtlasData white{1, 1, {255, 255, 255, 255}};
             uploadGpuTexture(ui_tex, white, 2u, VK_FILTER_LINEAR);
         }
+        if (lifecycle.retirementUncertain()) return false;
         // Binding 3 stays transparent until a scene page arrives. Never sample the font as art.
         if (scene_cpu.valid() && (scene_dirty || !scene_tex.resident)) {
             if (!uploadGpuTexture(scene_tex, scene_cpu, 3u, VK_FILTER_NEAREST)) return false;
@@ -2544,6 +2575,13 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
     }
 
     void workerLoop(IdleCore& retiring) noexcept {
+        // Release the outgoing device before opening the next one whenever
+        // the platform permits. A cancelled worker must still drain its
+        // shutdown message and release any pending ANativeWindow.
+        const auto handoff = retirements().beforeStart(retirement, std::chrono::milliseconds(250));
+        if (handoff == RendererRetirement::Result::deadline) {
+            __android_log_print(ANDROID_LOG_WARN, "LUMEN", "Previous renderer still retiring after 250 ms");
+        }
         PendingFrame local_frame{};
         for (;;) {
             bool do_shutdown = false;
@@ -2636,6 +2674,7 @@ struct DirectVulkanRenderer::WorkerState : std::enable_shared_from_this<DirectVu
                 if (swapchain != VK_NULL_HANDLE) retireCurrentSwapchain(true, false, nullptr);
                 RIVER_AT("before-device-close");
                 destroyDeviceObjects(retiring);
+                retirements().finish(retirement);
                 RIVER_AT("after-device-close");
                 publishStatus();
                 std::lock_guard<std::mutex> lock(mu);
@@ -2756,8 +2795,14 @@ DirectVulkanRenderer::DirectVulkanRenderer() noexcept
     : state_(std::make_shared<WorkerState>()) {}
 
 DirectVulkanRenderer::~DirectVulkanRenderer() noexcept {
+    beginRetirement();
+}
+
+void DirectVulkanRenderer::beginRetirement() noexcept {
     if (!state_) return;
     std::lock_guard<std::mutex> lock(state_->mu);
+    if (state_->shutdown_requested) return;
+    if (state_->worker_started) WorkerState::retirements().begin(state_->retirement);
     state_->shutdown_requested = true;
     ++state_->latest_epoch;
     if (state_->pending_attach_window) {
@@ -2900,6 +2945,7 @@ void DirectVulkanRenderer::setPaused(bool paused) noexcept {
 void DirectVulkanRenderer::detachSurface() noexcept {
     if (!state_) return;
     std::unique_lock<std::mutex> lock(state_->mu);
+    if (state_->shutdown_requested) return;
     state_->detach_epoch = ++state_->latest_epoch;
     if (state_->pending_attach_window) {
         ANativeWindow_release(state_->pending_attach_window);

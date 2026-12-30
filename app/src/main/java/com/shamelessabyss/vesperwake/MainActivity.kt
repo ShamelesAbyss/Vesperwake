@@ -335,8 +335,16 @@ class MainActivity : Activity(), MenuSaveOwner {
                 }
                 sheet.row("Controls",{ showPanel(Panel.CONTROLS) },"Audio",{ showPanel(Panel.AUDIO) })
                 sheet.section("Expedition")
-                sheet.row("Pack",{ showPanel(Panel.BACKPACK) },"Workshop",{ showPanel(Panel.WORKSHOP) })
-                sheet.row("Journal",{ showPanel(Panel.JOURNAL) },"Worlds",{ worldMenu() })
+                fun openBook(journal:Boolean) {
+                    val pause=pauseSource ?: return
+                    if(!BuildConfig.NIGHTFALL || panelOwner.packRoad()?.expedition!=true) {
+                        showPanel(if(journal)Panel.JOURNAL else Panel.BACKPACK)
+                    } else {
+                        showNightPack(destination=if(journal)13 else 11,fromPause=pause)
+                    }
+                }
+                sheet.row("Pack",{ openBook(false) },"Workshop",{ showPanel(Panel.WORKSHOP) })
+                sheet.row("Journal",{ openBook(true) },"Worlds",{ worldMenu() })
                 if(BuildConfig.NIGHTFALL)sheet.row("Save local report") { requestRiverReport() }
                 if(BuildConfig.ENGINEERING_TOOLS) {
                     sheet.section("Engineering")
@@ -2031,15 +2039,15 @@ class MainActivity : Activity(), MenuSaveOwner {
         val window=FieldworkSkin.builder(this).setView(slot).create()
         var store:MarketDesk?=null
         fun update(order:MarketOrder?) {
-            if(owner===field && ownsModal(window))owner.marketSite(lease,sid,order){page,quote,message->
+            if(owner===field && ownsModal(window))owner.marketSite(lease,sid,order){page,quote,stage,message->
                 if(owner===field && ownsModal(window)){
                     val sheet=store
                     if(sheet==null) {
-                        val next=MarketDesk(this,page,quote,::update){window.dismiss()}
+                        val next=MarketDesk(this,page,quote,stage,::update){window.dismiss()}
                         store=next
                         slot.removeAllViews()
                         slot.addView(next,FrameLayout.LayoutParams(-1,-1))
-                    }else sheet.refresh(page,quote,message)
+                    }else sheet.refresh(page,quote,stage,message)
                 }
             }
         }
@@ -2078,9 +2086,17 @@ class MainActivity : Activity(), MenuSaveOwner {
         update(null,IntArray(0))
     }
 
-    private fun showNightPack(gear:Boolean=false,destination:Int=11) {
-        if(dialog!=null || !field.gameplayAllowed) return
+    private fun showNightPack(gear:Boolean=false,destination:Int=11,fromPause:AlertDialog?=null) {
         val owner=field
+        if(fromPause==null) {
+            if(dialog!=null || !owner.gameplayAllowed) return
+        } else {
+            // Hand the paused session directly to the new sheet. A dismiss
+            // callback here would briefly resume movement and the simulation.
+            if(panel!=Panel.PAUSE || !ownsModal(fromPause) || !owner.packTransferReady) return
+            fromPause.setOnDismissListener(null)
+            fromPause.dismiss()
+        }
         hardware.reset()
         owner.setMenuOpen(true)
         val sheet=NightPack(this,backpackCatalog(),owner.mode,hero,gear,owner.packRoad(),owner.hasPatternBook())
@@ -2121,6 +2137,7 @@ class MainActivity : Activity(), MenuSaveOwner {
         }
         sheet.onAction={ action -> if(live()) when(action) {
             NightPack.Action.PACK -> showPanel(Panel.BACKPACK)
+            NightPack.Action.EQUIPMENT -> if(owner.hasPatternBook())showPatternBook(owner,win)
             NightPack.Action.MAP -> showNightMap()
             NightPack.Action.JOURNAL -> showPanel(Panel.JOURNAL)
             NightPack.Action.CRAFT -> showPanel(Panel.WORKSHOP)
@@ -2500,7 +2517,9 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     @Volatile private var lastReportedProof=false
     @Volatile private var lastProvenEpoch=0L
     @Volatile private var lastProvenGeneration=0L
-    val gameplayAllowed: Boolean get() = active && viewportPlaying && !menuGate.open && vulkanSurfaceAttached && vulkanProvenCurrentEpoch
+    private val hasLiveSurface get() = active && viewportPlaying && vulkanSurfaceAttached && vulkanProvenCurrentEpoch
+    val gameplayAllowed: Boolean get() = hasLiveSurface && !menuGate.open
+    val packTransferReady get() = hasLiveSurface && menuGate.open && packRoad()?.expedition==true
     fun setVulkanSurfaceAttached(attached:Boolean) {
         vulkanSurfaceAttached=attached
         if(!attached) {
@@ -3373,7 +3392,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     var onPortraitKit:((RootsPanel?)->Unit)?=null
     // Commands are accepted only from the current paused menu. A detached
     // Activity cannot replay a paid stroke into a subsequently opened world.
-    fun marketSite(lease:AtomicBoolean,sid:Long,order:MarketOrder?,deliver:(IntArray,IntArray?,String)->Unit) {
+    fun marketSite(lease:AtomicBoolean,sid:Long,order:MarketOrder?,deliver:(IntArray,IntArray?,Int,String)->Unit) {
         val gate=menuGate
         fun live()=lease.get() && active && gate.open && gate===menuGate && sid>0 && sid==nativeWorldSessionId
         WorldLane.worker.execute {
@@ -3389,6 +3408,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 page=read(3) ?: IntArray(28)
                 quote=read(113)
                 if(ok) {
+                    if(order.verb in 169..175)homesteadWindow.lineChanged()
                     world?.syncFromNativeSnapshot()
                     when {
                         !save() -> "Confirmed · save unverified, stay here and retry"
@@ -3397,9 +3417,16 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     }
                 } else "No change · review the fresh offer"
             }
+            // A paused cast can change the watcher without advancing a tick.
+            // Read a fresh profile on this world lane, never the last drawn flag.
+            val stage=if(page[27] and 1792==768) {
+                homesteadWindow.sample(sid,world?.clockTicks ?: 0L,world?.terrainEpoch ?: 0L) { out ->
+                    rt.waterRoad(sid,HomesteadWindow.PAGE,0,RootsPanel.QUERY,out)==0
+                }?.bankStage ?: 0
+            } else 0
             post { if(live()){
                 if(answer.startsWith("Confirmed")) tactile()
-                deliver(page,quote,answer)
+                deliver(page,quote,stage,answer)
             } }
         }
     }
@@ -3696,7 +3723,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private var warmTick=Long.MIN_VALUE
     @Volatile private var fringeHits=0
     @Volatile private var fringePrepared=0
-    private fun rootsSnapshot(rt:EidolithNativeRuntime,sid:Long,wild:IntArray,left:Int,cols:Int):RootsPanel?{
+    private fun rootsSnapshot(rt:EidolithNativeRuntime,sid:Long,wild:IntArray,left:Int,cols:Int,bankStage:Int):RootsPanel?{
         fun read(page:Int)=rt.waterRoad(sid,page,0,RootsPanel.QUERY,rootsScratch)==0
         if(rootsTab!=0 && !menuGate.open && android.os.SystemClock.uptimeMillis()>pageActivityUntil && latest?.road?.roots?.dead!=true)rootsTab=0
         var page=rootsTab
@@ -3757,7 +3784,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             deckWindow.sample(sid,g.x,g.y,left,cols,groveKey,rootsScratch,p[2]==1,gameplayAllowed){ read(it) }
         }
         return RootsPanel(page,p,trees,if(page==2 || p[2]==1)columns(70,4) else IntArray(0),river,worn,RootsPanel.victoryMask(wild),
-            groveKey[6],groveKey[7],groveKey[8],groveKey[9],groveKey[10],groveKey[11],groveKey[12],groveKey[13],groveKey[14],groveKey[15],riding,guarding,ward,rest,hooked,anchorX,anchorY,stag,focus,shotX,shotY,shot,cord,blight,crouched,if(page==0)nearbyHint else 0,deckRows=deckRows,ford=ford,tide=tide,storm=storm)
+            groveKey[6],groveKey[7],groveKey[8],groveKey[9],groveKey[10],groveKey[11],groveKey[12],groveKey[13],groveKey[14],groveKey[15],riding,guarding,ward,rest,hooked,anchorX,anchorY,stag,focus,shotX,shotY,shot,cord,blight,crouched,if(page==0)nearbyHint else 0,deckRows=deckRows,ford=ford,tide=tide,storm=storm,bankStage=bankStage)
     }
     private var roadTarget:RoadTarget?=null
     private var roadDown:RoadTarget?=null
@@ -3795,7 +3822,12 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         val previous=latest?.road
         val wild=if(roadBuffer[27]==0x54524c31 && rt.waterRoad(sid,0,0,0x574c4431,wildBuffer)==0 && wildBuffer[0]==0x574c4431) wildBuffer else null
         if(wild==null && previous!=null && previous.matches(sid,roadBuffer) && previous.wild.contentEquals(wild)) return previous
-        val panel=if(wild!=null)rootsSnapshot(rt,sid,wild,left,cols) else null
+        val house=if(!BuildConfig.NIGHTFALL || wild==null || roadBuffer[10] !in 1..8)null else world?.let { g ->
+            homesteadWindow.sample(sid,g.clockTicks,g.terrainEpoch) { out ->
+                rt.waterRoad(sid,HomesteadWindow.PAGE,0,RootsPanel.QUERY,out)==0
+            }
+        }
+        val panel=if(wild!=null)rootsSnapshot(rt,sid,wild,left,cols,house?.bankStage ?: 0) else null
         if(panel!=null && panel.dead && previous?.roots?.dead!=true){
             roadTap.set(null)
             val retired=panel.p[27] and 64!=0
@@ -3822,11 +3854,6 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 rt.waterRoad(sid,HorizonWindow.PAGE,0,RootsPanel.QUERY,out)==0
             }
         }.orEmpty()
-        val house=if(sites==null || roadBuffer[10] !in 1..8)null else world?.let { g ->
-            homesteadWindow.sample(sid,g.clockTicks,g.terrainEpoch) { out ->
-                rt.waterRoad(sid,HomesteadWindow.PAGE,0,RootsPanel.QUERY,out)==0
-            }
-        }
         // Read the bird on the world lane, after the last user action.
         // Never borrow its position from a previous frame or another save.
         val bird=if(sites!=null && sites.mask and 1!=0 &&
@@ -3844,6 +3871,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         val understory=if(cave) Understory.read(rootsScratch) else null
         val next=WaterRoad(roadBuffer.copyOf(),sid,wild?.copyOf(),panel,sites,ember,marks,house,bird,chandelier,comb,velvet,echo,choir,belfry,understory)
         world?.let { g ->
+            val greeting=if(previous?.session==sid)Thimblewick.changed(understory,previous.understory) else null
             nightSounds.observe(sid,g.clockTicks,g.x,g.y,previous?.wild,next.wild,bird,previous?.nightjar)
                 ?: if(previous?.session==sid && echo!=null && echo.callsAfter(previous.echo)) {
                     val dx=echo.plug+.5-g.x
@@ -3853,16 +3881,11 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 } else if(previous?.session==sid && belfry?.ready==true &&
                     previous.belfry?.let { it.x==belfry.x && it.floor==belfry.floor && !it.ready }==true) {
                     NightSound.Voice(EidolithNativeRuntime.SOUND_ECHO,3,.21f,0f,-1.5f)
-                } else if(previous?.session==sid && understory?.stage==3 &&
-                    previous.understory?.let { it.stage==2 && it.x==understory.x && it.floor==understory.floor &&
-                        it.dir==understory.dir && (understory.phase-it.phase+240)%240 in 0..12 }==true) {
-                    NightSound.Voice(EidolithNativeRuntime.SOUND_BELL,3,.24f,
-                        (understory.x+.5+understory.dir-g.x).toFloat(),(understory.floor-1.5-g.y).toFloat())
-                } else if(previous?.session==sid && understory?.lit==true &&
-                    previous.understory?.let { !it.lit && it.x==understory.x && it.floor==understory.floor &&
-                        (understory.phase-it.phase+240)%240 in 0..12 }==true) {
-                    NightSound.Voice(EidolithNativeRuntime.SOUND_ECHO,3,.18f,
-                        (understory.x+.5+understory.dir-g.x).toFloat(),(understory.floor-1.5-g.y).toFloat())
+                } else if(greeting!=null) {
+                    val bloom=greeting.stage==3
+                    NightSound.Voice(if(bloom)EidolithNativeRuntime.SOUND_BELL else EidolithNativeRuntime.SOUND_ECHO,
+                        3,if(bloom).24f else .18f,(greeting.x+.5+greeting.dir-g.x).toFloat(),
+                        (greeting.floor-1.5-g.y).toFloat())
                 } else if(previous?.session==sid && choir!=null && choir.ringsAfter(previous.choir)) {
                     val dx=choir.x+.5-g.x
                     val dy=choir.y-2.5-g.y
@@ -4715,6 +4738,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     // Only a confirmed Respawn can raise the fallen Hero.
                     // A Permanent Death successor (168) arrives independently.
                     if(verb==160 && action.roots?.dead==true)returnedHome=true
+                    if(verb in 169..175)homesteadWindow.lineChanged()
                     if(verb==124 && action.roots?.page==1)
                         lastWork=WorkStroke.chop(action.session,tap.generation,buildModeRevision,g.clockTicks,g.x,action.roots.p)
                     if(action.verb==33 || action.verb==46 || action.verb==48 || action.expedition) g.syncFromNativeSnapshot()
@@ -6477,7 +6501,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 if(sceneMatchesRaster)p.road?.comb?.draw(vkFgBatch,mx,my,cx,cy,u,canAnimateField && !weatherMotionReduced)
                 if(sceneMatchesRaster)p.road?.echo?.draw(vkFgBatch,mx,my,cx,cy,u,canAnimateField && !weatherMotionReduced)
                 if(sceneMatchesRaster)p.road?.understory?.let { bed ->
-                    if(bed.drawPair(vkFgBatch,mx,my,cx,cy,u,canAnimateField && !weatherMotionReduced) &&
+                    if(bed.drawPair(vkFgBatch,mx,my,cx,cy,u,canAnimateField && !weatherMotionReduced,playerX,playerY) &&
                         BuildConfig.DEBUG) {
                         understoryStage=bed.stage
                         understoryDir=bed.dir
@@ -6489,6 +6513,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                         && BuildConfig.DEBUG)choirStage=hall.stage
                 }
                 p.vault?.art?.draw(vkFgBatch,cx,cy,mx,my,u,p.clockTicks,canAnimateField && !weatherMotionReduced)
+                if(sceneMatchesRaster)Bankwatch.draw(vkFgBatch,p.road?.house,mx,my,cx,cy,u,
+                    canAnimateField && !weatherMotionReduced,playerX,playerY,p.clockTicks)
                 vkFgBatch.holdForLater(LumenQuadBatch.CURSOR_RESERVE)
                 // Binding 1 keeps the same 32 × 48 character and feet anchor.
                 val kit=p.road?.scenery

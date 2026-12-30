@@ -147,6 +147,31 @@ internal class TrailJournal private constructor(
                 practice+recipe+" Brew on Trail for one extra life in a hunt called within 30 seconds. Remove both lamps to fight here, or leave them for your return.",
                 lampIcon,listOf(Link.Work(0),Link.Build))
         } else null
+        road.house?.takeIf { river && it.bankOffset!=0 }?.let { cabin ->
+            val direction=if(cabin.bankOffset>0)"east" else "west"
+            val distance=kotlin.math.abs(cabin.bankOffset)
+            val words=when(cabin.bankStage) {
+                2 -> "There! See the amber tails? Come back to my post and reel in Market before it slips away."
+                1 -> "I’ve got your line. Walk home if you like. Keep your feet on the path and watch for my amber flag."
+                else -> "Orrin taught me this knot on a moving ferry. A board under a dry roof is luxury. Stand at my post and cast in Market with one moss. I’ll mind the line while you walk home."
+            }
+            add(Note("Sedge   ·   Net-mender","“$words”\n\nFishing post   ·   $distance tiles $direction of home   ·   ${cabin.x+cabin.bankOffset}, ${cabin.y}",
+                mossIcon,listOf(Link.Work(3))))
+        }
+        road.understory?.let { bed ->
+            val voices=buildString {
+                fun voice(person:Understory,other:Understory?) {
+                    append(Thimblewick.name(person)).append("   “").append(Thimblewick.words(person,other)).append("”")
+                }
+                voice(bed,bed.sibling)
+                bed.sibling?.let { append('\n'); voice(it,bed) }
+                Thimblewick.custom(bed)?.let { append("\n\n").append(it) }
+            }
+            add(Note("Thimblewick   ·   The cup and spindle",voices,mossIcon,listOf(Link.Build,Link.Work(1))))
+        }
+        if(BlightFlora.ripeVine(road.scenery?.blight))add(Note("Pollenveil   ·   A hunter loses the scent",
+            "See the gold glint? Crouch on that vine before a pack hunter takes aim. The pollen buys a longer warning. Move when you see the amber ring. The shot still comes. Cut the vine for health instead, or contain it with Lumen.",
+            mossIcon,listOf(Link.Defense)))
         if(!local && garden!=null)add(garden)
         if(!awakened && !local) {
             if(guide.optionalChime) {
@@ -342,10 +367,17 @@ internal class TrailJournal private constructor(
                 "Across from the iron, cut out all three copper veins. Tuck moss into the low socket farthest from the iron. An awakened Chime works too if you leave all three empty. Keep both rows clear and dry. Hang a lamp one step in from the iron, one row above it. A thread of sparks means the iron holds a last fleck of copper.",mossIcon,listOf(Link.Work(2))))
         add(Note("Into the caves","Brace loose sand before digging. If sand traps you, open Dig and use Dig free. Carry a lamp and leave steps back to daylight.",0,listOf(Link.Work(2))))
         if(river) {
+            if(road.understory==null)add(Note("Smoke under stone",
+                "The woodcutters say they smell a potter’s kiln in certain shafts. Make an axe in Grove and bring a Lumen. Eight tiles or more below the surface, cut down through a stone roof into a dry gallery. Look for pale fans on the stone landing below your opening.",
+                mossIcon,listOf(Link.Work(1),Link.Work(2))))
             val boards=stores?.stall?.boards
             val inn=if(boards==null)"Set home in a cabin, then open Market inside and enter Loft." else
                 "At home   ·   $boards of 6 boards. "+LanternHouse.next(boards)+"."
             add(Note("Lantern House","$inn Stow timber to welcome Wick, Ivy and Bran. Wick sells lamps. Ivy heals. Bran buys logs. At home, open Pack → Shop for their commissions. Each takes a turn offering a better price. Grow a tree within 12 tiles of the counter, at most three tiles above or below. Keep the trunk clear and healthy. Ivy will take just 1 moss.",lampIcon,listOf(Link.Work(3),Link.Work(6))))
+            if(road.house!=null)add(Note("The fish-tail flag",
+                "Ferry folk say a dry walk is worth a boat. Set home two to six level steps from open inland water. Stow a board in the Loft and keep the path clear. "+
+                "Cast at Sedge’s post with one moss. Walk back to the cabin while Sedge tends the line. When the amber flag goes up, return to the post and reel. A jump or a detour can lose the catch.",
+                mossIcon,listOf(Link.Work(3),Link.Build)))
             add(Note("Feathers in the rain","Storm fishers used to leave three stones across the tops of their masts. Build that perch three tiles above ground or higher. Leave two spaces free below each end and six overhead. Stand in the middle in rain with 1 stone and 1 Lumen. Two quills mark a low perch. Only Call wakes the Scribe.",
                 stoneIcon,listOf(Link.Hunt(4),Link.Build)))
             add(Note("A line in the water","Cast at an inland bank. When the line bites, reel for Lumen or open Market → Sell. "+

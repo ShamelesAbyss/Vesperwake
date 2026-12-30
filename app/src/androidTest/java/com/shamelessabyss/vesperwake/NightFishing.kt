@@ -71,6 +71,10 @@ internal class NightFishing(
             "cast", "bite-oil" -> floatPhoto(name == "bite-oil")
             else -> checkNotNull(ui.takeScreenshot())
         }
+        keep(name, image)
+    }
+
+    private fun keep(name: String, image: Bitmap) {
         try {
             File(folder, "$stamp-$name.png").outputStream().use {
                 check(image.compress(Bitmap.CompressFormat.PNG, 100, it))
@@ -161,15 +165,19 @@ internal class NightFishing(
     }
 
     private fun bank() {
+        walkTo(-327.55)
+        check(frame().x in -327.9..-327.15 && frame().grounded)
+    }
+
+    private fun walkTo(target: Double) {
         val x = area.left + .1932f * area.width()
         val y = area.top + .85f * area.height()
-        val target = -327.55
         repeat(5) {
             if (abs(frame().x - target) <= .25 && frame().grounded) return
             var previous = 0f
             finger(MotionEvent.ACTION_DOWN, x, y)
             try {
-                until("the first raised bank", 20000) {
+                until("bank walk to $target", 20000) {
                     val distance = target - frame().x
                     val strength = when {
                         abs(distance) > 1.8 -> 1f
@@ -186,7 +194,7 @@ internal class NightFishing(
             advance(10)
             report("stick released")
         }
-        check(frame().x in -327.9..-327.15 && frame().grounded)
+        check(frame().grounded && abs(frame().x - target) <= .4)
     }
 
     private fun grow() {
@@ -311,6 +319,86 @@ internal class NightFishing(
         advance(5)
     }
 
+    // Independent of the simulation's bite bit. Inspect only the fishing post
+    // projected through the same camera that the touchscreen uses.
+    private fun pennant(raised: Boolean): Bitmap {
+        var captured: Bitmap? = null
+        until("Sedge pennant raised=$raised", 20000) {
+            val p = frame()
+            if (!p.grounded || p.nativeSeed != 54L || abs(p.x - 42.5) > .43 ||
+                abs(p.y + .72 - 6) > .08 || p.moss != 1 || p.lumen != 0) return@until false
+            val box = Rect()
+            test.runOnMainSync {
+                val a = field.tag as DoubleArray
+                val unit = a[0]
+                val origin = IntArray(2)
+                field.getLocationOnScreen(origin)
+                val x = origin[0] + field.width * .5 + (46.5 - p.x - a[1]) * unit
+                val y = origin[1] + field.height * .5 + (6 - p.y - a[2]) * unit
+                box.set((x - unit).toInt(), (y - 2.5 * unit).toInt(),
+                    (x + unit).toInt(), (y - .85 * unit).toInt())
+            }
+            val raw = ui.takeScreenshot() ?: return@until false
+            val image = if (raw.config == Bitmap.Config.HARDWARE) {
+                try { raw.copy(Bitmap.Config.ARGB_8888, false) } finally { raw.recycle() }
+            } else raw
+            image ?: return@until false
+            try {
+                check(!box.isEmpty && Rect(0, 0, image.width, image.height).contains(box))
+                val w = box.width()
+                val h = box.height()
+                val pixels = IntArray(w * h)
+                image.getPixels(pixels, 0, w, box.left, box.top, w, h)
+                if (BankwatchWitness.visible(pixels, w, h) == raised) {
+                    report("flag=$raised rect=$box")
+                    captured = image
+                }
+                captured != null
+            } finally { if (captured == null) image.recycle() }
+        }
+        return checkNotNull(captured)
+    }
+
+    // The guest begins with the honest cabin save. From here on every
+    // gameplay command is a touch. Leave the clock running during the bite.
+    fun watchBank() {
+        val ctx = test.targetContext
+        check(BuildConfig.DEBUG && BuildConfig.RIVER_REPORT &&
+            ctx.packageName == "com.shamelessabyss.vesperwake.qa.river" &&
+            expeditionPreferences(ctx).getString("active", null) == "TWO")
+        stage = "post"
+        observe {
+            check(frame().nativeSeed == 54L && frame().moss == 1 && frame().lumen == 0)
+            advance(12)
+            keep("post-idle", pennant(false))
+            walkTo(46.45)
+            profession("Fish")
+            text("Fishing bank")
+            tap("Cast line")
+            until("cast at Sedge") { frame().heroSlot in 184..195 }
+            report("cast at post")
+            tap("Trail")
+            walkTo(42.5)
+            val flag = pennant(true)
+            try {
+                walkTo(46.45)
+                tap("Interact · Fish")
+                tap("Reel +1 Lumen")
+                until("paid once") {
+                    val p = frame()
+                    p.grounded && p.nativeSeed == 54L && p.x >= 46 && p.x < 47 &&
+                        p.moss == 0 && p.lumen == 1 && p.heroSlot !in 184..195
+                }
+                report("caught at post")
+            } finally {
+                // Move the cost of PNG encoding outside the bite window.
+                keep("post-flag", flag)
+            }
+            advance(6)
+            photo("post-catch")
+        }
+    }
+
     fun run(reopened: Boolean) {
         val ctx = test.targetContext
         check(BuildConfig.DEBUG && BuildConfig.RIVER_REPORT &&
@@ -319,6 +407,21 @@ internal class NightFishing(
         val b = ByteBuffer.wrap(File(ctx.filesDir, "vesperwake-world-slot-1.bin").readBytes())
         check(b.int == 0x56504331 && b.getShort(6).toInt() == 4 &&
             b.getLong(24) == 12L && b.get(32).toInt() == 0)
+        observe {
+            check(frame().nativeSeed == 12L && frame().profile == 0)
+            report("VPC1 and rendered seed=12 profile=0 terrain=4 reopened=$reopened")
+            if (!reopened) {
+                grow()
+                fish()
+            }
+            receipt(reopened)
+            if (!reopened) save()
+            report("complete reopened=$reopened")
+        }
+    }
+
+    private fun observe(play: () -> Unit) {
+        val ctx = test.targetContext
         folder.mkdirs()
         log.writeText("uptime_ms\ttick\tx\ty\tmoss\tlumen\tstage\tevent\n")
         test.runOnMainSync {
@@ -333,15 +436,7 @@ internal class NightFishing(
         }
         try {
             until("live grounded pose", 15000) { pose.get()?.grounded == true }
-            check(frame().nativeSeed == 12L && frame().profile == 0)
-            report("VPC1 and rendered seed=12 profile=0 terrain=4 reopened=$reopened")
-            if (!reopened) {
-                grow()
-                fish()
-            }
-            receipt(reopened)
-            if (!reopened) save()
-            report("complete reopened=$reopened")
+            play()
         } catch (t: Throwable) {
             report("failed $t")
             runCatching { photo("failure") }

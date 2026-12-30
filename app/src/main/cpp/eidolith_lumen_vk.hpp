@@ -56,6 +56,8 @@ public:
     void setPaused(bool paused) noexcept;
     // Non-blocking detach: advances epoch, revokes proof immediately, and signals worker.
     void detachSurface() noexcept;
+    // Final, idempotent retirement. Signal only, never join on Android.
+    void beginRetirement() noexcept;
 
     // Non-blocking UI-thread mailbox submit using exact Field camera transform, PrismaAtlas IDs,
     // and optional painter-ordered background/foreground/UI quad streams (16 floats + 1 uint flag per quad).

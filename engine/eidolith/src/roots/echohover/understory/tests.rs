@@ -2,6 +2,8 @@
 use super::{DIP1, UND1};
 use crate::{roots::horizon::hike::*, vesper_world::*};
 
+mod thimblewick;
+
 fn quarry() -> VesperWorld {
     let (mut w, _, x) = trade_for_light(142);
     assert_eq!(x, 42);
@@ -159,7 +161,7 @@ fn goldroot_turns_one_paid_soil_to_moss_on_a_centered_lantern_lift() {
     for side in [-1, 1] {
         let mut w = seed_bed(side);
         let (bed, lamp) = (42 + side, 42 + 2 * side);
-        assert_eq!(w.goldroot_bed(lamp, 16), Some((bed, 17)));
+        assert_eq!(w.goldroot_bed(lamp, 16), Some((bed, 17, false)));
         let before = w.encode_save();
         for _ in 0..8 {
             assert_eq!(w.roots_frame(126)[20], 2);

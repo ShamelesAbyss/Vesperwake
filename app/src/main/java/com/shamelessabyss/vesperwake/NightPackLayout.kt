@@ -10,6 +10,13 @@ internal object NightPackLayout {
      * fractional edge and row margins free when measuring filter buttons. */
     fun listWidth(available:Int,split:Boolean)=if(split) (available*.56f).toInt() else available
 
+    /** Leave room to scroll the complete print into view between the header
+     * and footer. Its view follows the ink, without wide empty side panels. */
+    fun journalPrint(width:Int,height:Int,cap:Int,artWidth:Int,artHeight:Int):Pair<Int,Int> {
+        val h=minOf(cap,height*3/4,width*artHeight/artWidth).coerceAtLeast(1)
+        return (h*artWidth/artHeight).coerceIn(1,width.coerceAtLeast(1)) to h
+    }
+
     fun header(available:Int,widths:List<Int>,active:Int,more:Int,close:Int,
                needMore:Boolean):Header {
         if(!needMore && widths.sum()+close<=available) return Header(widths.indices.toList(),false)

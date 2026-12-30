@@ -446,15 +446,18 @@ impl VesperWorld {
         None
     }
     // Only an opening on the same side of a wall is interactive.
-    fn hearth_reach(&self, (x, y): Point) -> bool {
-        let dx = f64::from(x) + 0.5 - self.x;
-        let dy = f64::from(y) + 0.5 - self.y;
+    fn hearth_reach(&self, to: Point) -> bool {
+        self.hearth_reach_from((self.x, self.y), to)
+    }
+    fn hearth_reach_from(&self, (sx, sy): (f64, f64), (x, y): Point) -> bool {
+        let dx = f64::from(x) + 0.5 - sx;
+        let dy = f64::from(y) + 0.5 - sy;
         dx * dx + dy * dy <= 8.
             && (1..=10).all(|i| {
                 let t = f64::from(i) * 0.1;
                 self.tile(
-                    (self.x + dx * t).floor() as i32,
-                    (self.y + dy * t).floor() as i32,
+                    (sx + dx * t).floor() as i32,
+                    (sy + dy * t).floor() as i32,
                 ) == TILE_AIR
             })
     }
@@ -544,6 +547,7 @@ impl VesperWorld {
         }
         h.serial = death;
         h.hp = 0;
+        h.line = None;
         self.wild.action.dodge = Default::default();
         h.coins = 0;
         self.roots.timber = 0;

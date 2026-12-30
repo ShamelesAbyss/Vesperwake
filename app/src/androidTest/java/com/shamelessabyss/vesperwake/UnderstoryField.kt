@@ -129,6 +129,23 @@ internal class UnderstoryField(
         check((if (state == "lit") warm else cool) >= 8) { "Missing $state cap at $area" }
     }
 
+    // The potter and weaver share a vermilion scarf. Look only at the
+    // foot of each inner column, below both caps and clear of the lamp.
+    private fun scarf(image: Bitmap, left: Double, right: Double): Int {
+        val a = project(left, 16.62)
+        val b = project(right, 16.87)
+        var thread = 0
+        for (y in a.y.roundToInt() until b.y.roundToInt())
+            for (x in a.x.roundToInt() until b.x.roundToInt()) {
+                val c = image.getPixel(x, y)
+                val r = c ushr 16 and 255
+                val g = c ushr 8 and 255
+                val blue = c and 255
+                if (r >= 224 && g in 63..106 && blue in 45..89 && g > blue) thread++
+            }
+        return thread
+    }
+
     private fun presents(): LongArray {
         var report = ""
         test.runOnMainSync { report = activity.buildEidolithDiagnosticsJson() }
@@ -255,6 +272,12 @@ internal class UnderstoryField(
                     }
                 log("DIP1_WEST state=$state ribs=$ribs")
                 check(ribs >= 8) { "Missing west bracket during $state" }
+                val west = scarf(pixels, 41.33, 41.89)
+                val east = scarf(pixels, 43.11, 43.67)
+                log("THIMBLEWICK_VISIBLE state=$state west=$west east=$east")
+                check(west >= 6 && (if (state == "cut") east == 0 else east >= 6)) {
+                    "Unexpected inhabitants during $state, west=$west east=$east"
+                }
                 seal(pixels, painted, origin)
             }
             if (state != "cut") check(history() == before) else {

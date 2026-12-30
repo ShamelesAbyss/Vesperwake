@@ -12,7 +12,6 @@ import json
 import re
 import sys
 from pathlib import Path
-from PIL import Image
 from river_captures import check_image, check_kestrel
 
 EXPECTED = {"bells": 1, "aurora": 2, "salvage": 2, "supper": 1, "rot": 2, "bloom": 2, "classic": 2, "lodge": 3, "pool": 3, "overdrive": 3, "reeds": 3, "watershed": 3, "horizon": 3, "upgrade": 3,
@@ -21,6 +20,36 @@ EXPECTED = {"bells": 1, "aurora": 2, "salvage": 2, "supper": 1, "rot": 2, "bloom
 def require(ok, detail):
     if not ok:
         raise ValueError(detail)
+
+def review_supper(picked):
+    """A saved catch, its cold return and a separate, paid trip to Sedge."""
+    from river_captures import check_bankwatch
+
+    check_bankwatch(picked)
+    by_trip = {}
+    for path, data in picked.items():
+        if not path.endswith(".tsv"):
+            continue
+        require(re.fullmatch(r"files/journey/fish-\d+\.tsv", path), ("unexpected fishing trace", path))
+        events = [row.split("\t", 7)[-1] for row in data.decode().splitlines()[1:]]
+        markers = [event for event in events if event.startswith(("VPC1 and rendered ", "complete reopened=",
+                   "accepted ", "cast at post", "caught at post", "manual save verified"))]
+        for trip, expected in (
+            ("post", ["cast at post", "caught at post"]),
+            ("cast", ["VPC1 and rendered seed=12 profile=0 terrain=4 reopened=false",
+                      "accepted Reel +1 Lumen", "accepted Cook +125C = 125", "manual save verified",
+                      "complete reopened=false"]),
+            ("reopen", ["VPC1 and rendered seed=12 profile=0 terrain=4 reopened=true", "complete reopened=true"]),
+        ):
+            if markers == expected:
+                require(trip not in by_trip, ("duplicate fishing session", trip))
+                by_trip[trip] = path
+                break
+        else:
+            raise ValueError(("unrecognized fishing transaction", path))
+    require(set(by_trip) == {"post", "cast", "reopen"}, "missing fishing session")
+    require(by_trip["post"][:-4] + "-post-flag.png" in picked, "unrelated post trace")
+
 
 def review_flight(directory, receipts):
     # Each route appends its cold return to the original log. Never let a
@@ -66,6 +95,7 @@ def review_flight(directory, receipts):
                     (route, leg, "Vulkan"))
 
 def review(directory, lane, head, tree, witchlight=False):
+    from PIL import Image
     source = (directory / "source.txt").read_text().splitlines()
     merge, built_tree, _, built_head = source[0].split()
     require(built_head == head and built_tree == tree == source[1], (lane,"source mismatch"))
@@ -198,13 +228,8 @@ def review(directory, lane, head, tree, witchlight=False):
             expected = [] if cold == "true" else ["accepted " + a for a in actions]
             require(catches == expected, (lane, catches))
     if lane=="supper":
-        transcripts=[p.read_text() for p in (directory/"files/journey").glob("fish-*.tsv")]
-        require(len(transcripts)==2, "two bank sessions")
-        for cold in ("true","false"):
-            require(any("VPC1 and rendered seed=12 profile=0 terrain=4 reopened="+cold in t
-                        and "complete reopened="+cold in t for t in transcripts), ("bank",cold))
-        for action in ("Reel +1 Lumen","Cook +125C = 125"):
-            require(sum(t.count("accepted "+action) for t in transcripts)==1, action)
+        review_supper({name: (directory / name).read_bytes() for name in files
+                       if name.startswith("files/journey/")})
     if lane=="lodge":
         twin=(directory/"untouched.sha256").read_bytes()
         require(twin.split()[0]!=hashlib.sha256(b"").hexdigest().encode(),"empty sibling")

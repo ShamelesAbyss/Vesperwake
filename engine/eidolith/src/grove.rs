@@ -215,6 +215,16 @@ fn wood_ground(t: u8) -> bool {
 }
 
 impl VesperWorld {
+    // GRV1 has no seed pouch before the first axe. Full or absent pouches
+    // never prevent a lamp lift or consume either of the two moss beds.
+    pub(crate) fn collect_goldroot_seed(&mut self) {
+        let grove = &mut self.roots.grove;
+        if grove.axe != 0 && grove.seeds < 99 {
+            grove.seeds += 1;
+            self.roots.serial = self.roots.serial.wrapping_add(1);
+        }
+    }
+
     fn grove_foot(&self) -> Root {
         (self.x.floor() as i32, (self.y + 0.72).round() as i32)
     }
