@@ -64,7 +64,9 @@ internal class RoadAccessibility(
                 val count=ribbon.items.size
                 zones=ribbon.items.mapIndexed { i,key->
                     Zone(key.id,key.label,Rect((x+w*i/count).roundToInt(),t,(x+w*(i+1)/count).roundToInt(),b),key.side)
-                } + listOfNotNull(road.roots?.let { Zone(45000,it.title+"  "+it.detail+"  "+it.status,Rect(strip),0) })
+                } + listOfNotNull(road.roots?.takeIf { it.open }?.let {
+                    Zone(45000,it.title+"  "+it.detail+"  "+it.status,Rect(strip),0)
+                })
             } else if(compact && road.quietTrail) {
                 val n=road.shortcutCount
                 zones=List(n) { i ->

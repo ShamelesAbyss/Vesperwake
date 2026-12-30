@@ -3368,6 +3368,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private val tileKinds = Tile.entries
     @Volatile private var area = Area(10, 10, 24f)
     @Volatile private var trailOpenUntil=0L
+    @Volatile private var bankReturnSession=0L
     private data class RoadTarget(val state:WaterRoad,val generation:Long,val left:Float,val top:Float,val w:Float,val h:Float,val compact:Boolean=false,val ribbon:FieldRibbon?=null) {
         val bottom get()=top+h*(if(compact || ribbon!=null)1 else if(state.roots?.dead==true)3 else if(state.extra)2 else 1)
         fun contains(x:Float,y:Float)=(!state.duel || y>=top+h) && x in left..left+w && y in top..bottom
@@ -3524,6 +3525,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     fun packRoad():WaterRoad?=latest?.road?.takeIf { it.session==nativeWorldSessionId && it.roots!=null }
     fun navigatePackTab(session:Long,page:Int) {
         touchPage()
+        bankReturnSession=0L
         trailOpenUntil=if(page==0)android.os.SystemClock.uptimeMillis()+45_000L else 0L
         WorldLane.worker.execute {
             val road=packRoad() ?: return@execute
@@ -3805,11 +3807,15 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         if(side==17) {
             val p=latest ?: return false
             if(!target.compact || !target.state.quietTrail || p.road?.session!=target.state.session)return false
+            bankReturnSession=0L
             trailOpenUntil=android.os.SystemClock.uptimeMillis()+45_000L
             return true
         }
-        if(side==10 || target.state.roots?.page==0 && trailOpenUntil>android.os.SystemClock.uptimeMillis())
+        if(side==10 || target.state.roots?.page==0 && trailOpenUntil>android.os.SystemClock.uptimeMillis()) {
+            bankReturnSession=if(side==10 && target.state.roots?.page==3 &&
+                target.state.house?.bankStage in 1..2)target.state.session else 0L
             trailOpenUntil=android.os.SystemClock.uptimeMillis()+45_000L
+        }
         return roadTap.compareAndSet(null,RoadTap(target.state,target.generation,side))
     }
     override fun getAccessibilityNodeProvider():android.view.accessibility.AccessibilityNodeProvider? =
@@ -7067,7 +7073,10 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                             else -> "Weapon drawn   /   Hold lock to sheathe"
                         } else null
                     // A live hunt can begin in the drawer without ever opening Trail.
-                    val quiet=road?.quietField(manualTrail)==true
+                    val bankKey=if(road?.house!=null && p.warning==null && !fieldArmed && drawMode==Tile.AIR &&
+                        !wispArmed && !controls.mineRequested && p.progress<=0)
+                        FieldRibbon.forBank(road,p.x,p.y,p.grounded,manualTrail,bankReturnSession) else null
+                    val quiet=road?.quietField(manualTrail && bankKey==null)==true
                     // A pounce must survive both a quiet Trail and a drawn weapon.
                     val pounce=road?.takeIf { it.roots?.dead==false && !it.fighting &&
                         !p.exhausted && p.bell?.site==null && motionContextCurrent &&
@@ -7108,7 +7117,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                         // open actions, arrivals and critical feedback retain their own lanes.
                         val base=when {
                             road==null -> rt+28*scale
-                            quiet && road.roots?.open==false && !aiming && !showing && !priority -> rt+12*scale
+                            quiet && bankKey==null && road.roots?.open==false && !aiming && !showing && !priority -> rt+12*scale
                             else -> rt+(if(quiet)48 else 144)*scale+gap
                         }
                         // Keep the surveyor and the working face clear on short displays.
@@ -7128,11 +7137,11 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                         motionContextCurrent && atPlayerCamera() && !lumenOverlay.isOpen) {
                         val rh=48f*scale
                         if(quiet) {
-                            val ribbon=FieldRibbon.forPage(road.roots)
+                            val ribbon=bankKey ?: FieldRibbon.forPage(road.roots)
                             if(ribbon!=null){
-                                val row=minOf(rwid,ribbon.items.size*rh*2.05f)
+                                val row=minOf(rwid,if(bankKey!=null)rh*4f else ribbon.items.size*rh*2.05f)
                                 ribbon.draw(vkFgBatch,gAtlas,gap,rt,row,rh)
-                                roadTarget=RoadTarget(road,controlsGeneration,gap,rt,row,rh,ribbon=ribbon)
+                                roadTarget=RoadTarget(road,controlsGeneration,gap,rt,row,rh,compact=bankKey!=null,ribbon=ribbon)
                             }
                         } else {
                             if(road.roots?.open!=true){

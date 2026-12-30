@@ -77,6 +77,25 @@ internal object BankwatchJourney {
             val batch = LumenQuadBatch(Bankwatch.LIMIT)
             Bankwatch.draw(batch, house, 256f, 96f, pose[0], pose[1], 32f, false, pose[0], pose[1], meta[0])
             check((batch.count > 0) == post && batch.dropped == 0)
+            // The guest returns from the Market to Trail at this same post.
+            // A flag on the way home is a bearing, never a remote catch.
+            val state = IntArray(28)
+            val wild = IntArray(28)
+            check(rt.waterRoad(sid, 0, 0, 0, state) >= 0 && rt.waterRoad(sid, 0, 0, 0x574c4431, wild) == 0)
+            val trail = RootsPanel(0, page(1), IntArray(0), IntArray(0), page(4), siteHint = FieldChoice.nearby(page(3)))
+            val road = WaterRoad(state, sid, wild, trail, house = house)
+            val key = FieldRibbon.forBank(road, pose[0], pose[1], meta[2] and 1L != 0L, true, sid)
+            if (stage == 0) check(key == null) else {
+                val dx = 46 - kotlin.math.floor(pose[0]).toInt()
+                val expected = when {
+                    dx == 0 -> "Open Trail"
+                    stage == 1 -> "Trail · Sedge E $dx"
+                    else -> "Trail · Bite E $dx"
+                }
+                check(key?.items?.single()?.label == expected && road.permits(17))
+                check(FieldRibbon.forBank(road, pose[0], pose[1], true, true, 0L) == null)
+                check(!road.quietField(true) && road.command(3) == "Cut down")
+            }
         }
 
         waitTicks(30)
