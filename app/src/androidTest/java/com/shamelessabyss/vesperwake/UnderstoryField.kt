@@ -240,6 +240,21 @@ internal class UnderstoryField(
             shot("understory-$state") { pixels ->
                 check(matches(frame()))
                 visible(pixels, state, direction)
+                // The west fan is already here before the east seam is cut.
+                // Sample only its outer cap, well clear of the blue pendant.
+                val a = project(40.14, 14.45)
+                val b = project(40.86, 15.13)
+                var ribs = 0
+                for (y in a.y.roundToInt() until b.y.roundToInt())
+                    for (x in a.x.roundToInt() until b.x.roundToInt()) {
+                        val c = pixels.getPixel(x, y)
+                        val r = c ushr 16 and 255
+                        val g = c ushr 8 and 255
+                        val blue = c and 255
+                        if (g >= 115 && blue >= 130 && g - r >= 24 && blue - r >= 30) ribs++
+                    }
+                log("DIP1_WEST state=$state ribs=$ribs")
+                check(ribs >= 8) { "Missing west bracket during $state" }
                 seal(pixels, painted, origin)
             }
             if (state != "cut") check(history() == before) else {
@@ -310,6 +325,7 @@ internal class UnderstoryField(
             val page = IntArray(28)
             check(rt.waterRoad(sid, 126, 0, RootsPanel.QUERY, page) == 0)
             val garden = checkNotNull(Understory.read(page))
+            check(garden.variant == 1 && garden.sibling == null)
             check(garden.x == 42 && garden.floor == 17 && garden.dir == -1 && !garden.lit)
         } finally {
             test.runOnMainSync { rt.close() }

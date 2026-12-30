@@ -133,6 +133,7 @@ internal class TrailJournal private constructor(
 
     private fun now()=buildList {
         val local=guide.optionalChime && guide.canCall(guide.station)
+        val trace=guide.sign
         val garden=if(river && !awakened && SeamGarden.present(p)) {
             val echo=SeamGarden.echo(p)
             val recipe=if(echo)"One stone makes an Echo. Keep two more for the Choir."
@@ -150,7 +151,7 @@ internal class TrailJournal private constructor(
         if(!awakened && !local) {
             if(guide.optionalChime) {
                 add(paths())
-                add(chime())
+                if(trace==null)add(chime())
             } else {
                 // A permanent choice on an old unbound save must stay explicit.
                 add(chime())
@@ -167,13 +168,16 @@ internal class TrailJournal private constructor(
                 guide.canCall(hunt.id) -> "The call is ready here. Choose Call on Trail. Keep the offering until you take the relic."+
                     if(local)" Your first relic grants lift and deeper cuts." else ""
                 here -> "Bring the offering below. Check the ground and watch Trail for Call."
+                trace==hunt -> guide.objective()
                 else -> guide.directions(hunt)
             }
-            add(Note(hunt.title,next,1,listOf(Link.Hunt(hunt.id),Link.Work(0))))
+            val icon=when(trace?.id) {7->22;8->23;else->1}
+            add(Note(hunt.title,next,icon,listOf(Link.Hunt(hunt.id),Link.Work(0))))
             val recipes=guide.recipes(hunt).map { Link.Recipe(it.plan) }
             add(Note(guide.supplyHeading(hunt),guide.supplies(hunt).joinToString("\n"),stoneIcon,recipes))
             if(hunt.id==1)add(Note("Against the Regent","Deflect the Snare and ground the Thorns. Aim at the gold mark, then strike the open core. The Marsh Seal unlocks riding.",6,listOf(Link.Defense)))
         }
+        if(trace!=null)add(chime())
         if(local) {
             if(garden!=null)add(garden)
             add(paths())

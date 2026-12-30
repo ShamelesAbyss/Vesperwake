@@ -7,6 +7,7 @@ use crate::{
     worldforge::WorldKey,
 };
 
+mod traces;
 mod wayside;
 
 fn world(seed: i64, size: Size, kind: Blight) -> VesperWorld {

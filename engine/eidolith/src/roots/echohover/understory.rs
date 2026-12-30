@@ -8,6 +8,7 @@ use super::{CanonicalMaterial, VesperWorld, COSMO_RIVER, TILE_AIR, TILE_LUMEN};
 mod tests;
 
 const UND1: i32 = 0x554e_4431;
+const DIP1: i32 = 0x4449_5031;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 #[repr(i32)]
@@ -18,17 +19,31 @@ enum Growth {
     Bloom = 3,
 }
 
+impl Growth {
+    // Gameplay priority differs from the wire values. The home shelf
+    // wins ties, even when both beds have been planted.
+    fn priority(self) -> u8 {
+        match self {
+            Self::Planted => 3,
+            Self::Rooted => 2,
+            Self::Bloom => 1,
+            Self::Dim => 0,
+        }
+    }
+}
+
 struct Pocket {
     dir: i32,
     depth: i32,
     stage: Growth,
     variant: i32,
+    opposite: Option<Growth>,
 }
 
 impl VesperWorld {
     // Cheap rejection first. An unbroken roof or a built chute never
     // requires the survey of the surrounding walls.
-    fn understory(&self, x: i32, floor: i32) -> Option<Pocket> {
+    fn understory(&self, x: i32, floor: i32, draw_both: bool) -> Option<Pocket> {
         if !self.roots.active
             || self.terrain_version() < COSMO_RIVER
             || self.roots.hearth.hp <= 0
@@ -70,9 +85,9 @@ impl VesperWorld {
                 (Some(TILE_MOSS), false) => Growth::Bloom,
                 _ => continue,
             };
-            // A seed bed wins over the opposite empty shelf. Otherwise
-            // give the visible lamp priority, then the open mint flower.
-            if stage == Growth::Dim && best.is_some() {
+            // Mining and lifting need only the winner. The picture must
+            // also validate an unlit neighbour before it can be painted.
+            if !draw_both && stage == Growth::Dim && best.is_some() {
                 continue;
             }
             let planted = matches!(stage, Growth::Planted | Growth::Bloom);
@@ -101,19 +116,22 @@ impl VesperWorld {
             {
                 continue;
             }
-            let pocket = Pocket {
+            if let Some(primary) = &mut best {
+                if primary.stage.priority() >= stage.priority() {
+                    primary.opposite = Some(stage);
+                    continue;
+                }
+            }
+            best = Some(Pocket {
                 dir,
                 depth: floor - roof - 1,
                 stage,
-                variant,
-            };
-            if stage == Growth::Planted {
-                return Some(pocket);
-            }
-            if best.as_ref().map_or(true, |old| old.stage == Growth::Dim
-                || (old.stage == Growth::Bloom && lit))
-            {
-                best = Some(pocket);
+                // Shape belongs to the shelf, independent of lamp priority.
+                variant: if dir == home { variant } else { variant ^ 2 },
+                opposite: best.map(|old| old.stage),
+            });
+            if !draw_both && stage == Growth::Planted {
+                break;
             }
         }
         best
@@ -129,7 +147,7 @@ impl VesperWorld {
             && !self.wading_at_feet()
             && self.edits.get(&(center + 2 * (x - center), y - 1)) == Some(&TILE_LUMEN)
             && self
-                .understory(center, y)
+                .understory(center, y, false)
                 .is_some_and(|p| p.stage == Growth::Rooted && x == center + p.dir)
     }
 
@@ -147,7 +165,7 @@ impl VesperWorld {
         if self.edits.get(&(center + dir, floor)) != Some(&TILE_EARTH) {
             return None;
         }
-        self.understory(center, floor)
+        self.understory(center, floor, false)
             .filter(|p| p.stage == Growth::Planted && p.dir == dir)
             .map(|_| (center + dir, floor))
     }
@@ -185,7 +203,7 @@ impl VesperWorld {
                     if bottom < y - 1 || bottom > y + 4 || self.tile(col, bottom) == TILE_AIR {
                         return None;
                     }
-                    self.understory(col, bottom).map(|p| (bottom, p))
+                    self.understory(col, bottom, true).map(|p| (bottom, p))
                 })
                 .next()
             else {
@@ -206,6 +224,9 @@ impl VesperWorld {
                 0,
                 0,
             ]);
+            if let Some(opposite) = p.opposite {
+                page[23..26].copy_from_slice(&[DIP1, opposite as i32, p.variant ^ 2]);
+            }
             return;
         }
     }

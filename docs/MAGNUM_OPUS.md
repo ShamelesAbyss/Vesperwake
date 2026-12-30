@@ -1,5 +1,15 @@
 # Magnum Opus · field journal
 
+## Diptych · two faces of the quarry
+
+The belt’s book and the radial Journal now open the same illustrated pages on expeditions. Equipment reads no longer rebuild the open Journal. Classic worlds still open the old notes. After the Tiny 541 withdrawal, reveal the belt button, touch Journal, select Discoveries, check the active header and open Field notes. Kotlin compilation and the host Pack checks passed. This touch route awaits hosted verification.
+
+Tiny 142, shaft 42, floor 17. Look for both blue fans before placing a Lumen at 44. The eastern cap warms. Mine 43 and look back at the west fan. It must stay in the same place through the cut and a cold reopen. Mirror the visit across the shaft. Plant earth where the seam was, then recover the lamp from the landing to make a moss bed. A wall or obstruction still removes the corresponding garden.
+
+Rust surveys the two pockets independently. The original focused shelf still owns the journal, work bonus and planting. The second shelf uses three optional words at the end of page 126. No new saved state. Each visible shelf can spend at most 110 quads and leaves the HUD reserve untouched.
+
+On Tiny 541 in Convergence, cut column 68 from −18 down to −16. One moss, one earth and one stone point to the Saint 20 tiles east. One more cut makes the nearer Choir affordable at 16 east. The native test takes both paths from that fork and withdraws with the full offering. In the touch route, withdraw from the Choir at 85, walk west down the ledge, then open Pack → Hunts. The direction on the detail page must match the view from the landing. No discovery, summon or spending occurs when reading the clue.
+
 ## 29 December 2026 · Windfall
 
 [Windfall](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.121) shipped from [the verified merge](https://github.com/ShamelesAbyss/Vesperwake/commit/bfeb1c3facb508e9a6f13796ebb6476787818ca9). The [signed Android 14 test](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52631846479) installed **Homeward v0.0.120 → Windfall v0.0.121** in place through the emulator’s ARM64 native bridge. Its 37 screenshots include [Lark’s return](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.121/v121-reopened.png) and [Wren’s separate Permanent Death world](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.121/v121-oath-reopened.png).

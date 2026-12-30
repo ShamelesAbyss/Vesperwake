@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-use super::UND1;
+use super::{DIP1, UND1};
 use crate::{roots::horizon::hike::*, vesper_world::*};
 
 fn quarry() -> VesperWorld {
@@ -15,7 +15,26 @@ fn quarry() -> VesperWorld {
     let p = w.roots_frame(126);
     assert_eq!(p[15..18], [UND1, 42, 17]);
     assert_eq!(p[19..21], [3, 0]);
+    assert_eq!(p[18], 1);
+    assert_eq!(p[22..], [3, DIP1, 0, 1, 0, 0]);
     w
+}
+
+#[test]
+fn diptych_obstruction_hides_only_the_blocked_shelf_until_cleared() {
+    let start = quarry();
+    for blocked in [-1, 1] {
+        let mut w = reopen(&start);
+        w.step_tick(0., false);
+        build(&mut w, 42 + blocked, 15, TILE_STONE);
+        let single = reopen(&w).roots_frame(126);
+        assert_eq!(single[15..21], [UND1, 42, 17, -blocked, 3, 0]);
+        assert_eq!(single[22..], [2 - blocked, 0, 0, 0, 0, 0]);
+        pick(&mut w, 42 + blocked, 15);
+        let pair = reopen(&w).roots_frame(126);
+        assert_eq!(pair[15..21], [UND1, 42, 17, 1, 3, 0]);
+        assert_eq!(pair[22..], [3, DIP1, 0, 1, 0, 0]);
+    }
 }
 
 #[test]
@@ -30,6 +49,7 @@ fn paid_understory_lights_either_edge_and_only_the_adjacent_seam() {
         let before = w.encode_save();
         let p = w.roots_frame(126);
         assert_eq!(p[15..21], [UND1, 42, 17, d, 3, 1]);
+        assert_eq!(p[22..], [2 + d, DIP1, 0, 2 - d, 0, 0]);
         assert_eq!(w.encode_save(), before);
         assert_eq!(w.inventory[3..5], [12, 0]);
         let mut unlit = reopen(&w);
@@ -55,6 +75,10 @@ fn paid_understory_lights_either_edge_and_only_the_adjacent_seam() {
         assert_eq!(w.inventory[3..5], [13, 0]);
         assert_eq!(reopen(&w).tile(42 + d, 17), TILE_AIR);
         assert_ne!(w.roots_frame(126)[20], 1);
+        let survivor = w.roots_frame(126);
+        assert_eq!(survivor[15..21], [UND1, 42, 17, -d, 3, 0]);
+        assert_eq!(survivor[22..], [p[25], 0, 0, 0, 0, 0]);
+        assert_eq!(reopen(&w).roots_frame(126), survivor);
     }
 }
 
@@ -103,7 +127,31 @@ fn seed_bed(side: i32) -> VesperWorld {
     build(&mut w, seam, 17, TILE_EARTH);
     assert_eq!(w.inventory[1..5], [0, 1, 13, 0]);
     assert_eq!(w.roots_frame(126)[15..21], [UND1, x, 17, side, 3, 2]);
+    assert_eq!(w.roots_frame(126)[22..], [2 + side, DIP1, 0, 2 - side, 0, 0]);
     reopen(&w)
+}
+
+#[test]
+fn diptych_keeps_the_bloom_when_the_other_lamp_takes_priority() {
+    for side in [-1, 1] {
+        let mut w = seed_bed(side);
+        pick(&mut w, 42 + 2 * side, 16);
+        let bloom = w.roots_frame(126);
+        assert_eq!(bloom[18..21], [side, 3, 3]);
+        assert_eq!(bloom[22..], [2 + side, DIP1, 0, 2 - side, 0, 0]);
+        w.step_tick(0., false);
+        let opposite = 42 - 2 * side;
+        build(&mut w, opposite, 16, TILE_LUMEN);
+        let mut cold = reopen(&w);
+        let pair = cold.roots_frame(126);
+        assert_eq!(pair[18..21], [-side, 3, 1]);
+        assert_eq!(pair[22..], [bloom[25], DIP1, 3, bloom[22], 0, 0]);
+        assert_eq!(cold.goldroot_bed(opposite, 16), None);
+        pick(&mut cold, opposite, 16);
+        assert_eq!(cold.roots_frame(126)[22..], bloom[22..]);
+        assert_eq!(cold.tile(42 + side, 17), TILE_MOSS);
+        assert_eq!(cold.inventory[1..5], [0, 1, 13, 1]);
+    }
 }
 
 #[test]

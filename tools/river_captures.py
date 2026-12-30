@@ -104,19 +104,22 @@ def check_understory(picked):
         if int(clock) < prior or leg != "nightfall":
             raise ValueError("Understory event order")
         prior = int(clock)
-        if event.startswith(("UND1_VISIBLE ", "image ", "UND1_DRAW_PASS ")):
+        if event.startswith(("UND1_VISIBLE ", "DIP1_WEST ", "image ", "UND1_DRAW_PASS ")):
             events.append((int(tick), event))
-    if len(events) != 7 or events[-1][1] != receipt:
+    if len(events) != 10 or events[-1][1] != receipt:
         raise ValueError("Incomplete Understory sequence")
     digests = set()
     last_tick = -1
     for i, (state, side) in enumerate((("dim", 1), ("lit", 1), ("cut", -1))):
         key = f"{stem}-nightfall-understory-{state}.png"
-        pair = events[2*i:2*i+2]
-        if pair[0][0] <= last_tick or pair[0][0] > pair[1][0]:
+        group = events[3*i:3*i+3]
+        if group[0][0] <= last_tick or not group[0][0] <= group[1][0] <= group[2][0]:
             raise ValueError("Reused or reversed Understory frame")
-        last_tick = pair[1][0]
-        labels = [event for _, event in pair]
+        last_tick = group[2][0]
+        labels = [event for _, event in group]
+        west = re.fullmatch(rf"DIP1_WEST state={state} ribs=([1-9][0-9]{{0,6}})", labels[2])
+        if not west or int(west[1]) < 8:
+            raise ValueError(f"Missing west bracket during {state}")
         if (f"image {Path(key).name}" not in labels or key not in picked or
                 not any(label.startswith(f"UND1_VISIBLE state={state} dir={side} ") for label in labels)):
             raise ValueError(f"Missing Understory {state} witness")

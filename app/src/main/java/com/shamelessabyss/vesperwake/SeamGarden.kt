@@ -29,9 +29,15 @@ internal object SeamGarden {
     // Never treat boss phases, a Sundering anchor or the local conflict
     // marker as a bearing. Rust only publishes a band, never a buried tile.
     fun bearingTarget(p:IntArray):Int {
-        if(p.size!=28 || p[0]!=0x574c4431 || p[24]!=3 || p[22] and 1==0 ||
+        if(p.size!=28 || p[0]!=0x574c4431 || p[24]!=3 ||
             p[11]!=0 || p[14]!=0 || p[26]==90 || p[25] !in 0..60 ||
             p[19] ushr 16==0x4257 || p[15] !in 1..2 || p[13]==Int.MIN_VALUE) return 0
+        // The pre-relic bearing is a hint from ingredients actually in
+        // the pack. It grants no call, receipt, seal or map discovery.
+        // Rust compares columns 1 and 5 of three adjacent 49-tile bands.
+        if(p[22] and 1==0 && (p[22]!=0 || p[12]!=0 || p[23]!=0 || p[19]!=0 ||
+                p[8]==84 || p[13] !in -96..54 ||
+                p[20]<0 || p[26]!=0 && p[26]!=94))return 0
         val boss=6+p[15]
         return if(p[12] and (1 shl (boss-1))==0) boss else 0
     }

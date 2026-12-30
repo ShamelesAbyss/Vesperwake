@@ -1784,7 +1784,7 @@ class MainActivity : Activity(), MenuSaveOwner {
                 setOnClickListener { showNightPack(true) }
             }
             hotbar.addCommands(tool,nativeControl("Craft","⚒") { showPanel(Panel.CRAFT) },
-                nativeControl("Journal","▤") { showPanel(Panel.JOURNAL) })
+                nativeControl("Journal","▤") { showNightPack(destination=13) })
             val auto=nativeControl("Auto select","") { field.autoTool()?.let { selectTool(it) } }
             var previous:Tile?=null
             var downAt=0L
@@ -6477,7 +6477,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 if(sceneMatchesRaster)p.road?.comb?.draw(vkFgBatch,mx,my,cx,cy,u,canAnimateField && !weatherMotionReduced)
                 if(sceneMatchesRaster)p.road?.echo?.draw(vkFgBatch,mx,my,cx,cy,u,canAnimateField && !weatherMotionReduced)
                 if(sceneMatchesRaster)p.road?.understory?.let { bed ->
-                    if(bed.draw(vkFgBatch,mx,my,cx,cy,u,canAnimateField && !weatherMotionReduced) &&
+                    if(bed.drawPair(vkFgBatch,mx,my,cx,cy,u,canAnimateField && !weatherMotionReduced) &&
                         BuildConfig.DEBUG) {
                         understoryStage=bed.stage
                         understoryDir=bed.dir

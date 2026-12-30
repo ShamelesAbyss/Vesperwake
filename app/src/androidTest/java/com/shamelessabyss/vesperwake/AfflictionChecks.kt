@@ -45,6 +45,15 @@ internal object AfflictionChecks {
             check(!road(p).permits(4))
         }
         check(NightSound.accepted(99,0)==EidolithNativeRuntime.SOUND_BELL)
+        val signs=idle(3).apply { this[13]=16;this[15]=1;this[26]=94 }
+        check(guide(signs).sign==choir && guide(signs).next==choir && !guide(signs).canCall(7))
+        check("16 tiles east" in guide(signs).objective())
+        signs[13]=-1;signs[15]=2
+        check(guide(signs).sign==saint && "one tile west" in guide(signs).objective())
+        for((index,value) in listOf(8 to 84,13 to 55,13 to -97,11 to 1,12 to 64,14 to 1,15 to 4,19 to 1,20 to -1,22 to 8,
+            23 to 1,24 to 2,25 to 61,26 to 85,26 to 90,13 to Int.MIN_VALUE)) {
+            check(guide(signs.copyOf().apply { this[index]=value }).sign==null)
+        }
         val p=idle(3).apply { this[9]=92; this[12]=7; this[22]=1; this[23]=3 }
         check(guide(p).missingHunt(22)==choir && guide(p).missingHunt(23)==saint)
         val grove=NightHeading("Moonfir Grove",'1',-19,-1,0)

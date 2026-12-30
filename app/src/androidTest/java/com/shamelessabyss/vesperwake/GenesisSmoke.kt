@@ -968,9 +968,12 @@ class GenesisSmoke : Instrumentation() {
         check(!WaterRoad(profile.copyOf().apply { this[2]=1 },1L,pulse,page).quietTrail)
         check(!WaterRoad(profile,1L,pulse.copyOf().apply { this[19]=0x42570005 },page).quietTrail)
     }
-    private fun packShots() {
-        data class Page(val window:Int,val button:Boolean,val title:Rect,val marker:Rect)
-        var lastTitle:IntArray?=null
+    private data class Page(val window:Int,val button:Boolean,val title:Rect,val marker:Rect)
+
+    // Accessibility can publish the next tab before SurfaceFlinger displays
+    // it. Only save the actual checked bitmap, after two matching headers.
+    private inner class PackShots {
+        private var lastTitle:IntArray?=null
         fun select(tab:String) {
             // A narrow header puts hidden destinations under More. Only
             // accept the tab itself, never a recipe containing its name.
@@ -1064,6 +1067,9 @@ class GenesisSmoke : Instrumentation() {
             }
             error("No fresh compositor frame for $tab / $label ($file) after $attempts attempts")
         }
+    }
+
+    private fun packShots() = PackShots().run {
         pageShot("Pack","Favorites","create-pack.png")
         select("Gear")
         pageShot("Gear","Tools and building materials","create-gear.png")
@@ -1264,8 +1270,8 @@ class GenesisSmoke : Instrumentation() {
             check(dir.createContinentalWithReceipt(slot,earned,5).status==WorldCreationStatus.CREATED)
             check(earned.contentEquals(dir.files(slot).primary.bytes))
         }.get(10,java.util.concurrent.TimeUnit.SECONDS)
-        fun tapRow(label:String,world:Boolean=false) {
-            val node=target(label)
+        fun tapRow(label:String,world:Boolean=false,exact:Boolean=false) {
+            val node=if(exact)scrollDialogTo(label,true) else target(label)
             val text=node.text.toString()
             check(node.isVisibleToUser && node.isEnabled)
             if(world)check(text.startsWith(slot.displayName+" ·") && "Nightfall" in text && "seed 541" in text)
@@ -1314,7 +1320,114 @@ class GenesisSmoke : Instrumentation() {
             tapRow("Withdraw")
             val back=awaitSite(false)
             check(back.tick>called.tick)
-            return "FREEHOLD_TOUCH_PASS seed=${back.nativeSeed} x=${back.x.toInt()} boss=7 stone=${back.stone} drawer=1 call=1 withdraw=1 chime=0"
+            val visit="FREEHOLD_TOUCH_PASS seed=${back.nativeSeed} x=${back.x.toInt()} boss=7 stone=${back.stone} drawer=1 call=1 withdraw=1 chime=0"
+            // Leave the real site, cross the ledge, then read the clue
+            // in the ordinary Pack. Never install a second checkpoint.
+            waitForVulkanInputWitness()
+            waitForStableDock()
+            val box=fieldRect()
+            val mx=box.left+box.width()*.16f
+            val my=box.top+(button("Ward").y-24*field.resources.displayMetrics.density-box.top)*.67f
+            val span=minOf(box.width(),box.height())*.115f
+            TouchSession { uiAutomation.injectInputEvent(it,true) }.use { fingers ->
+                fingers.down(2,mx,my)
+                fingers.move(2 to (mx-span to my))
+                val until=SystemClock.uptimeMillis()+12000
+                while((pose.get()?.x ?: 86.0)>81.5 && SystemClock.uptimeMillis()<until)SystemClock.sleep(12)
+                fingers.up(2)
+            }
+            val stopped=checkNotNull(pose.get())
+            check(stopped.x<=81.5)
+            val until=SystemClock.uptimeMillis()+8000
+            var dx=0
+            while(SystemClock.uptimeMillis()<until) {
+                val frame=pose.get()
+                val p=frame?.wildlife
+                if(frame!=null && p!=null && frame.grounded && frame.tick>stopped.tick+16 &&
+                    SeamGarden.bearingTarget(p)==7) {
+                    check(p[11]==0 && p[12]==0 && p[22]==0 && frame.stone==6)
+                    dx=p[13]
+                    check(dx==85-kotlin.math.floor(frame.x).toInt())
+                    break
+                }
+                SystemClock.sleep(20)
+            }
+            check(dx>=4) { "No live trail after withdrawal at ${pose.get()?.x}" }
+            touch("Pack")
+            scrollDialogTo("Favorites",true)
+            if(find("Hunts",true)==null) {
+                tapRow("More",exact=true)
+                target("Destinations")
+            }
+            tapRow("Hunts",exact=true)
+            scrollDialogTo("Hunter’s field guide",true)
+            val distance="$dx tiles east"
+            val clue=scrollDialogTo("Your stones ring hollow")
+            check(distance in clue.text.toString())
+            val link="Tracks · Hollow Choir"
+            scrollDialogTo(link,true)
+            uiAutomation.waitForIdle(150,2000)
+            PackShots().pageShot("Hunts",link,"create-traces.png")
+            tapRow(link,exact=true)
+            scrollDialogTo("Nullbloom seam",true)
+            check(distance in scrollDialogTo("Follow violet spires").text.toString())
+            dialogAction("Close")
+            // Close may restore window focus a frame before input and the
+            // native simulation resume. Wait for both, including settled insets.
+            val closingTick=checkNotNull(pose.get()).tick
+            waitForVulkanInputWitness()
+            waitForStableDock()
+            check(checkNotNull(pose.get()).tick>closingTick) { "No live frame after Hunts" }
+            // A narrow or reordered belt can put the book outside the
+            // viewport. Reveal the real button, then inject a screen touch.
+            val journal=descriptiveView("Journal")
+            runOnMainSync {
+                check(journal is Button && journal.contentDescription.toString()=="Journal")
+                journal.requestRectangleOnScreen(Rect(0,0,journal.width,journal.height),true)
+            }
+            waitForIdleSync()
+            runOnMainSync {
+                val visible=Rect()
+                check(journal.isShown && journal.isEnabled && journal.hasWindowFocus() &&
+                    journal.getLocalVisibleRect(visible) && visible.contains(journal.width/2,journal.height/2)) {
+                    "Belt book has no visible centre: $visible"
+                }
+            }
+            touch("Journal")
+            try {
+                // These controls occupy the first page in the 988 × 1024
+                // Classic journey. Never scroll past them while the dialog
+                // is still replacing its Pack layout or reading stores.
+                fun awaitPage(section:String) {
+                    val untilPage=SystemClock.uptimeMillis()+9000
+                    while(SystemClock.uptimeMillis()<untilPage) {
+                        val active=find("Journal",true) ?: find("More",true)
+                        val page=find(section,true)
+                        if(active?.isSelected==true && page?.isSelected==true &&
+                            find("Expedition Journal",true)!=null &&
+                            find("Discoveries",true)?.isClickable==true &&
+                            find("Field notes",true)?.isClickable==true) return
+                        SystemClock.sleep(60)
+                    }
+                    val labels=listOf("Journal","More","Pack","Expedition Journal","Around you",
+                        "Discoveries","Field notes","Field journal").filter { find(it,true)!=null }
+                    error("Belt did not show $section. Visible controls $labels")
+                }
+                awaitPage("Around you")
+                uiAutomation.waitForIdle(150,3000)
+                tapRow("Discoveries",exact=true)
+                awaitPage("Discoveries")
+                val selected=find("Journal",true) ?: target("More")
+                check(selected.isSelected && find("Pack",true)?.isSelected!=true)
+                tapRow("Field notes",exact=true)
+                target("Field journal")
+                dismissDialog("Field journal","Jump")
+            } catch(problem:Exception) {
+                runCatching { capture("create-belt-failure.png") }
+                throw problem
+            }
+            waitForVulkanInputWitness()
+            return visit+"\nTRACES_TOUCH_PASS seed=541 chime=0 boss=7 stone=6 dx=$dx"
         } finally {
             runOnMainSync { field.setTag(R.id.vesper_prisma_proof,null) }
         }

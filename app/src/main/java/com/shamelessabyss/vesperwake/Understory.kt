@@ -5,7 +5,8 @@ package com.shamelessabyss.vesperwake
  * Every cut stays in two surveyed columns. Even the halo stops short of
  * the paid Lumen and the landing tile, whichever side the garden grew on. */
 internal class Understory private constructor(
-    val x:Int,val floor:Int,val dir:Int,val depth:Int,val stage:Int,val phase:Int,val variant:Int
+    val x:Int,val floor:Int,val dir:Int,val depth:Int,val stage:Int,val phase:Int,val variant:Int,
+    val sibling:Understory?=null
 ) {
     val lit get()=stage==1 || stage==2
 
@@ -31,9 +32,25 @@ internal class Understory private constructor(
             if(x !in -65536..65535 || dir!=1 && dir!= -1 || x+dir*2 !in -65536..65535 ||
                 depth !in 3..5 || floor !in -4096..4095 || floor-depth-1< -4096 ||
                 p[20] !in 0..3 || p[21] !in 0..239 || p[22] !in 0..3)return null
-            for(i in 23..27)if(p[i]!=0)return null
-            return Understory(x,floor,dir,depth,p[20],p[21],p[22])
+            if(p[26]!=0 || p[27]!=0)return null
+            val other=when(p[23]) {
+                0 -> if(p[24]==0 && p[25]==0)null else return null
+                0x44495031 -> {
+                    if(x-dir*2 !in -65536..65535 || p[24] !in 0..3 || p[25]!=(p[22] xor 2))return null
+                    Understory(x,floor,-dir,depth,p[24],p[21],p[25])
+                }
+                else -> return null
+            }
+            return Understory(x,floor,dir,depth,p[20],p[21],p[22],other)
         }
+    }
+
+    // Keep the gameplay focus first under pressure. Each side has its
+    // own bounds test, so crossing the screen edge cannot hide its mate.
+    fun drawPair(b:LumenQuadBatch,mx:Float,my:Float,cx:Double,cy:Double,u:Float,animate:Boolean):Boolean {
+        val focused=draw(b,mx,my,cx,cy,u,animate)
+        sibling?.draw(b,mx,my,cx,cy,u,animate)
+        return focused
     }
 
     fun draw(b:LumenQuadBatch,mx:Float,my:Float,cx:Double,cy:Double,u:Float,animate:Boolean):Boolean {
@@ -55,6 +72,117 @@ internal class Understory private constructor(
         }
 
         val t=if(animate)phase else 36
+        // Three-high shafts share their ceiling with a hanging colony.
+        // A bracket grows out of the outer wall here. Its narrow root
+        // curves back towards the seam, leaving the lamp socket clear.
+        // Geometry depends solely on the bed, never on which way we look.
+        if(depth==3) {
+            val bloom=stage==3
+            val bud=stage==2
+            val rim=62+variant*2
+            val dark=when(stage){1->0xff682961.toInt();2->0xff632845.toInt();3->0xff14485b.toInt();else->NIGHT}
+            val gill=when(stage){1->ROSE;2->HONEY;3->0xff269888.toInt();else->SEA}
+            val mid=when(stage){1->0xfffc93aa.toInt();2->GOLD;3->0xff9cdb8b.toInt();else->BLUE}
+            val tip=if(lit)PEARL else DEW
+            val vein=if(lit)GOLD else if(bloom)DEW else BLUE
+            val tint=when(stage){1->0x77e86c9d;2->0x68ff8835;3->0x6028be9e;else->0x4c388ccf}
+            cut(33,34,31,rim-34,tint,0x00152137)
+            cut(34,rim,30,94-rim,0x00152137,tint)
+            cut(8,0,22,23,0x00152137,tint)
+            // Calcified runners and a thin luminous core.
+            cut(9,0,21,4,gill,INK)
+            cut(14,3,13,6,mid,dark)
+            for(i in 0..4) {
+                val a=19+i*2
+                val z=5+i*6
+                cut(a-4,z,8,8,gill,INK)
+                cut(a-2,z,3,8,tip,vein)
+            }
+            for(i in 0..3) {
+                val a=if(i==0)24 else 28+i*4
+                val z=32+i*(i+1)/2
+                cut(a,z,10,8,gill,dark)
+                cut(a+2,z+3,7,3,tip,vein)
+            }
+            cut(44,39,9,rim-39,gill,dark)
+            cut(45,40,3,rim-40,tip,vein)
+            // Lobed fronds alternate along the climbing vine.
+            for(i in 0..1) {
+                val a=if(i==0)7 else 35
+                val z=if(i==0)14+variant else 45
+                cut(a+4,z,11,4,gill,dark)
+                cut(a,z+4,12,5,mid,gill)
+                cut(a+1,z+9,7,3,tip,mid)
+                cut(a,z+10,3,4,tip)
+                cut(a+7,z+5,5,2,tip)
+            }
+            if(bloom || bud) {
+                cut(19,13,11,4,mid,gill)
+                cut(24,17,7,5,DEW,gill)
+                cut(27,22,4,3,PEARL,mid)
+            }
+            cut(42,rim-14,14,7,gill,dark)
+            cut(44,rim-12,10,3,tip,mid)
+            cut(14,0,10,2,tip,vein)
+            // A warm folded spike or an open, ribbed fan.
+            if(bud) {
+                cut(40,rim-8,18,24,gill,dark)
+                cut(43,rim+16,12,6,mid,gill)
+                cut(46,rim+22,6,4,PEARL,GOLD)
+                for(i in -1..1) {
+                    val a=47+i*6
+                    val z=rim-kotlin.math.abs(i)*7
+                    cut(a-1,z,6,12,mid,gill)
+                    cut(a,z+9,4,6,tip,mid)
+                    cut(a,z,2,8,PEARL,mid)
+                }
+                cut(37,rim-7,6,9,DEW,SEA)
+                cut(55,rim-7,6,9,DEW,SEA)
+            } else {
+                cut(36,rim-5,26,6,gill,INK)
+                cut(40,rim-9,18,6,dark,INK)
+                for(i in -3..3) {
+                    val h=10-kotlin.math.abs(i)*2
+                    cut(48+4*i,rim-h,2,h,tip,if(bloom)GOLD else gill)
+                }
+                cut(34,rim-1,30,3,mid,tip)
+                cut(35,rim+2,28,5,gill,dark)
+                cut(37,rim+7,24,5,mid,gill)
+                cut(40,rim+12,18,4,tip,mid)
+                cut(44,rim+16,10,2,PEARL,tip)
+                for(i in 0..4)cut(38+i*5,rim+4+(i*3+variant)%5,2,2,if(i==t/48)PEARL else tip)
+                if(bloom)for(i in 0..2) {
+                    val z=rim+16+(if(i==1)4 else 0)
+                    cut(38+i*8,z-4,6,7,DEW,gill)
+                    cut(39+i*8,z+3,4,3,PEARL,mid)
+                }
+            }
+            // A second flush on the bark and glints suspended beneath it.
+            cut(47,43,17,4,gill,dark)
+            cut(49,47,15,2,tip)
+            cut(53,49,11,4,mid,gill)
+            cut(55,53,7,2,tip)
+            if(lit) {
+                cut(41,33,12,2,PEARL,GOLD)
+                cut(46,34,3,7,GOLD,PEARL)
+                val glow=kotlin.math.abs(t%60-30)/8
+                cut(14-glow,1,12+glow*2,3,GOLD,HONEY)
+                cut(17,0,6,6,PEARL,GOLD)
+            } else for(i in 0..1) {
+                val h=8+4*i+variant
+                val a=39+i*14
+                cut(a,0,3,h,gill,dark)
+                cut(a-3,h,9,2,tip)
+                cut(a-1,h+2,5,3,mid,gill)
+            }
+            for(i in 0..6) {
+                val beat=(t+37*i+13*variant)%120
+                val x=35+(i*11+beat/9)%26
+                val y=36+beat*55/120
+                cut(x,y,2,2,if(beat in 40..73)PEARL else if(i%2==0)vein else GOLD)
+            }
+            return true
+        }
         val ceiling=depth*32
         val rim=ceiling*2/3+2*variant-3
         val c=29+2*variant
