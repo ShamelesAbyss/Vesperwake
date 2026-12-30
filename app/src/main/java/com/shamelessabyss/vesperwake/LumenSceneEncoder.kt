@@ -34,6 +34,8 @@ internal class LumenQuadBatch(val maxQuads: Int = MAX_QUADS, private val reserve
 
     var artReady=true
     var signalClothReady=false
+    // Travel with the atlas bound to this field, including after a fold.
+    var pearlFrondsReady=false
     var groundCoverCuts=0
     var attempted=0
         private set
