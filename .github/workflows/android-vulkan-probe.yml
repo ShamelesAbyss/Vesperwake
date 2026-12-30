@@ -2,9 +2,9 @@ name: Android Vulkan capability packaging
 on:
   push:
     branches: [main]
-    paths: ['app/src/main/cpp/**', 'app/src/main/java/**/VulkanProbe.kt', '.github/workflows/android-vulkan-probe.yml']
+    paths: ['app/src/main/cpp/**', 'app/src/main/java/**/VulkanProbe.kt', 'app/build.gradle.kts', '.github/workflows/android-vulkan-probe.yml']
   pull_request:
-    paths: ['app/src/main/cpp/**', 'app/src/main/java/**/VulkanProbe.kt', '.github/workflows/android-vulkan-probe.yml']
+    paths: ['app/src/main/cpp/**', 'app/src/main/java/**/VulkanProbe.kt', 'app/build.gradle.kts', '.github/workflows/android-vulkan-probe.yml']
 permissions:
   contents: read
 jobs:
