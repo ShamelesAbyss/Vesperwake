@@ -83,16 +83,29 @@ template<class Brush> struct Kit {
 
     void hoofed() noexcept {
         const bool kid=b.id==24;
-        const int bob=step&1;
+        // A stride spans half a tile. The signed WLF1 distance advances
+        // one sixteenth at a time, or 10/7 pixels at the young pitch.
+        // Two diagonal pairs take turns carrying the body. Keep the hoof
+        // grounded for four samples, then fold the knee on the return.
+        const bool trotting=!still && !b.feed && !tucked && b.action!=0;
+        const int beat8=trotting ? int(b.q.tg)%8 : 0;
+        const int bob=trotting && (beat8%4==0 || beat8%4==3);
         const int back=-11-bob+(tucked?4:b.stalking?2:0);
         if (!tucked) {
             for (int i=0;i<4;++i) {
                 const int x=i<2 ? -6+3*i : 2+3*(i-2);
                 const bool far=(i==1 || i==3);
-                const int phase=(i==1 || i==2) ? (step+2)%4 : step;
-                const int dx=step==0?0:phase==1?-1:phase==3?1:0;
-                const int up=phase==2 && step!=0 ? 2:0;
+                constexpr int sweep[]={2,1,-1,-2,-2,-1,1,2};
+                constexpr int lift[]={0,0,0,0,1,2,2,1};
+                const int phase=(i==1 || i==2) ? (beat8+4)%8 : beat8;
+                const int dx=trotting?sweep[phase]:0;
+                const int up=trotting?lift[phase]:0;
                 rect(x,back+4,2,-back-7,far?'d':'b');
+                if(trotting) {
+                    const int knee=up ? (i<2?-1:1) : dx/2;
+                    rect(x+knee,-5,2,2,far?'d':'b');
+                    rect(x+dx/2,-4,2,1,far?'d':'s');
+                }
                 rect(x+dx,-4,2,3-up,far?'d':'s');
                 rect(x+dx,-1-up,2,1,'#');
             }

@@ -77,7 +77,41 @@ static Mask compact(Q q,foundry::Playback& playback) {
     return mask;
 }
 
+// At the native .70 young pitch one world sixteenth moves the body
+// 10/7 source pixels. Locate the dark grounded toes in the real quads
+// before any silhouette rasterization, including the signed tile seam.
+static void plantedHooves() {
+    for(int id:{24,26})for(int action:{1,3})for(int dir:{-1,1}) {
+        for(int start:{0,4,8,12,16}) {
+            std::array<float,2> low{100,100}, high{-100,-100};
+            for(int j=0;j<4;++j) {
+                const int distance=start+j;
+                Q q{16,16,16,0,float(id),float(dir),float(action),0,1,float(distance%16),19,0,1,0,0,3,8};
+                Frame a{};
+                const auto n=drawWild(q,a.data(),kAtlasAnimalBudget,32,32);
+                assert(n>0 && n<=144);
+                std::array<float,2> toes{};
+                int count=0;
+                for(unsigned i=0;i<n;++i) {
+                    const auto& r=a[i];
+                    if(r.y1!=24.f)continue;
+                    assert(count<2 && r.y0==23.f && r.x1-r.x0==2.f);
+                    toes[count++]=r.x0+float(dir*distance)*10.f/7.f;
+                }
+                assert(count==2);
+                std::sort(toes.begin(),toes.end());
+                for(int foot=0;foot<2;++foot) {
+                    low[foot]=std::min(low[foot],toes[foot]);
+                    high[foot]=std::max(high[foot],toes[foot]);
+                    assert(high[foot]-low[foot]<.58f);
+                }
+            }
+        }
+    }
+}
+
 int main() {
+    plantedHooves();
     foundry::Playback playback;
     unsigned peak=0,frames=0;
     Q q{16,16,16,0,26,1,1,0,1,0,19,0,1,0,0,3,8};
