@@ -5,12 +5,12 @@
 <h1 align="center">Vesperwake</h1>
 <p align="center"><em>Follow the pennants. Build a home you can see from the ridge.</em></p>
 
-<p align="center"><strong>Windfall · v0.0.121</strong> &nbsp; ✦ &nbsp; Single-player survival sandbox &nbsp; ✦ &nbsp; Offline on Android</p>
+<p align="center"><strong>Diptych · v0.0.122</strong> &nbsp; ✦ &nbsp; Single-player survival sandbox &nbsp; ✦ &nbsp; Offline on Android</p>
 
 <p align="center">
-  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.121/Vesperwake-v0.0.121-android.apk"><strong>Download the signed ARM64 APK</strong></a>
-  &nbsp; · &nbsp; <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.121">Release notes</a>
-  &nbsp; · &nbsp; <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.121/SHA256SUMS.txt">Checksums</a>
+  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.122/Vesperwake-v0.0.122-android.apk"><strong>Download the signed ARM64 APK</strong></a>
+  &nbsp; · &nbsp; <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.122">Release notes</a>
+  &nbsp; · &nbsp; <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.122/SHA256SUMS.txt">Checksums</a>
 </p>
 
 <p align="center">
@@ -27,6 +27,8 @@
 [![A rider on the Crown stag at a Cloudpine trading post in the moonlight](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.93/android15-bridle.png)](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.93/android15-bridle.png)
 
 *Above, Wingover on an Android 15 test emulator. [See the signed Wayside build after reopening a world](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.115/v115-reopened.png).*
+
+**[Diptych](release/v0.0.122.md)** lets two gardens share a single shaft. Spend your last Lumen on one wall and watch its pale gills blush. Cut the softened stone or leave the light burning to mark your way home. On the surface, an offering in your pack can give away the whereabouts of your first quarry.
 
 **[Windfall](release/v0.0.121.md)** lets one willow become an orchard. Prune a tree beside a turning waterwheel and carry its seed to the next clearing. The first tree keeps growing. If a pair of grazers settles nearby, check your journal for a chance to give them a home.
 
@@ -50,9 +52,22 @@ Ride a Crown stag through Cloudpine. Go underground and watch a Pearl bat dip to
 
 **Android 8 or newer · ARM64 · Vulkan.** Download the APK above and play offline. No account required.
 
-> **Updating from Homeward?** Save on solid ground and export a copy of your worlds. Install Windfall directly over the official v0.0.120 APK and choose **Update**. Uninstalling can erase local worlds. River QA saves are separate. Builds before Bedrock cannot read VSPR v6 saves.
+> **Updating from Windfall?** Save on solid ground and export a copy of your worlds. Install Diptych directly over the official v0.0.121 APK and choose **Update**. Uninstalling can erase local worlds. River QA saves are separate. Builds before Bedrock cannot read VSPR v6 saves.
 
 **Pick a starting point.** In World Forge, choose **Unified → Tiny** and enter a seed below. For a first trip, leave Permanent Death off.
+
+<details>
+<summary><strong>Diptych  /  The two quarry walls</strong></summary>
+
+1. **Follow the gold.** Look for pale fans on either side of a dry landing. Set a Lumen on the outer stone. The gills nearest the light turn pink and a golden runner points toward the seam.
+2. **Plant a return visit.** Cut the seam, fill the gap with earth and take the lamp back from the landing. Look for the green fan. The opposite shelf can keep growing while you work.
+3. **Read an offering.** In a Convergence world, carry two stone for the Hollow Choir or one each of earth, moss and stone for the Saint of Wax. Check **Pack → Hunts** before your first relic. Follow the bearing if you like. You can still withdraw with the offering.
+
+Tap the book on your belt for the Journal. **Field notes** opens the earlier pages.
+
+[Look into the shaft on Tiny 142](release/v0.0.122.md#the-two-quarry-walls) · [Read the clue on Tiny 541](release/v0.0.122.md#at-the-hunt-site)
+
+</details>
 
 <details>
 <summary><strong>Windfall  /  An orchard on the millrace</strong></summary>
@@ -177,6 +192,19 @@ Back at Moonfir, light **213, 2** and tend the fir beside it. Jump again in the 
 <img src="docs/brand/divider.svg" width="100%" alt="">
 
 ## Gallery
+
+### Diptych · dark stone and a single light
+
+| Two pale shelves | A Lumen on the east wall |
+| --- | --- |
+| [![Both gardens in low light](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.122/android15-understory-dim.png)](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.122/android15-understory-dim.png) | [![Eastern gills in lamplight](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.122/android15-understory-lit.png)](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.122/android15-understory-lit.png) |
+
+[After the cut](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.122/android15-understory-cut.png) · [The clue in Hunts](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.122/android15-traces.png) · [Lark’s signed upgrade](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.122/v122-reopened.png)
+
+The cave sequence, Hunts picture and films come from instrumented Android 15 emulators. The Hunts visit began at a checkpoint earned through the native game interface. Lark’s return comes from a separate test of the production APK on an Android 14 emulator.
+
+[Watch the cave route](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.122/android15-understory.mp4) · [The archer’s run](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.122/android15-windrunner.mp4) · [All Diptych pictures](release/v0.0.122.md#watch-the-expeditions)
+
 
 ### Windfall · a return to the water
 
@@ -513,11 +541,24 @@ The [Chimera Foundry](https://github.com/ShamelesAbyss/Chimera-Foundry) supplies
 
 ## Release qualification
 
+Diptych passed [37 PR checks](https://github.com/ShamelesAbyss/Vesperwake/pull/286/checks), including Rust and C ABI tests and [19 Android 15 and 17 emulator jobs](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52647650994). Three earlier [Vulkan checks](https://github.com/ShamelesAbyss/Vesperwake/commit/0bf5dfc2acc65fb51152c7b670cb3903d36b1c0c) covered unchanged inputs. The [signed Android 14 test](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52655682320) installed Diptych over Windfall, reopened Lark’s world and kept Wren’s Permanent Death world separate.
+
+Mica’s movement checks covered compact and unfolded emulator displays. Sustained performance, heat and fold transitions on a physical Pixel 10 Pro Fold remain unmeasured.
+
+[Source at release](https://github.com/ShamelesAbyss/Vesperwake/commit/a772c4e65d2aaa8509b7e8e1378c1b28e5a397ac) · [Production signing](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52654618961) · [Qualification record](release/v0.0.122.md) · [Development ledger](docs/apotheosis.md) · [Magnum Opus journal](docs/MAGNUM_OPUS.md)
+
+<details>
+<summary><strong>Windfall · v0.0.121 qualification</strong></summary>
+
 Windfall passed [37 PR checks](https://github.com/ShamelesAbyss/Vesperwake/pull/284/checks), including the Rust and C ABI tests and [19 Android 15 and 17 emulator jobs](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52622117744). Three [Vulkan checks](https://github.com/ShamelesAbyss/Vesperwake/commit/0bf5dfc2acc65fb51152c7b670cb3903d36b1c0c) covered unchanged code. The [signed Android 14 test](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52631846479) updated Homeward in place, reopened Lark’s expedition and kept Wren’s Permanent Death world separate.
 
 Mica’s movement checks covered compact and unfolded emulator displays. Sustained performance, heat and fold transitions on a physical Pixel 10 Pro Fold remain unmeasured.
 
 [Source at release](https://github.com/ShamelesAbyss/Vesperwake/commit/bfeb1c3facb508e9a6f13796ebb6476787818ca9) · [Production signing](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52630486091) · [Qualification record](release/v0.0.121.md) · [Development ledger](docs/apotheosis.md) · [Magnum Opus journal](docs/MAGNUM_OPUS.md)
+
+[Windfall APK](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.121/Vesperwake-v0.0.121-android.apk) · [Windfall checksums](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.121/SHA256SUMS.txt)
+
+</details>
 
 <details>
 <summary><strong>Homeward · v0.0.120 qualification</strong></summary>
@@ -610,13 +651,14 @@ Wingover passed [40 checks](https://github.com/ShamelesAbyss/Vesperwake/pull/268
 
 ## Release record
 
-[**v0.0.121 · Windfall**](release/v0.0.121.md) adds orchard cuttings and a journal entry for nesting grazers. [All public builds](https://github.com/ShamelesAbyss/Vesperwake/releases) · [Development journal](docs/MAGNUM_OPUS.md)
+[**v0.0.122 · Diptych**](release/v0.0.122.md) opens both quarry walls, adds early Hunt bearings and puts the Journal on your belt. [All public builds](https://github.com/ShamelesAbyss/Vesperwake/releases) · [Development journal](docs/MAGNUM_OPUS.md)
 
 <details>
-<summary><strong>From Lantern at the Threshold to Homeward</strong></summary>
+<summary><strong>From Lantern at the Threshold to Windfall</strong></summary>
 
 | Version | Milestone |
 | --- | --- |
+| [**0.0.121 · Windfall**](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.121) | Take an orchard cutting and look for nesting grazers in the journal. |
 | [**0.0.120 · Homeward**](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.120) | Read the illustrated journal and follow a bearing to your cabin. |
 | [**0.0.119 · Hedgerow**](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.119) | Grow shelter between trees and keep the mining hint out of the way. |
 | [**0.0.118 · Squall**](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.118) | Build a stone perch and call the Tempest Scribe in the rain. |
