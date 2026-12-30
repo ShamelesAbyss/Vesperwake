@@ -60,4 +60,12 @@ The checkpoint before adoption was `1b441891`. The initial game integration was 
 
 The unsigned ARM64 build completed 116 Gradle tasks. The linked symbols matched 2,381 Rust entries from the archive. Re-stripping the linked library reproduced the packaged 8,424,360 bytes exactly. The APK grew by 17,653 bytes against the Catkin build. Both carry the pre-bump code for development only.
 
-The next checks are Android compositor evidence, signed update continuity and hands-on readability. Existing Hero and equipment art retain their independent validation requirements.
+## Android evidence
+
+The second unsigned ARM64 build at `1bd4de8f` passed 116 Gradle tasks. Its 8,424,360-byte stripped native library matched the first build, and the APK still contained the same 34 poses and three plants.
+
+In the [first Android 15 guest visit](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52731978153/job/163203517680), the keeper was visible to the left of the Hero. The compositor crop at tick 1534 contained 299 lilac pixels, 139 violet pixels and 117 coat pixels. At tick 1782 the same visit recorded the saved harvest. The top belt covered part of the crown on the 988 × 1024 capture. **Pause → HUD style → Hide idle belt** keeps the center clearer after five idle seconds. Touch exploration leaves it visible.
+
+That job failed. The activity recorded the two keeper measurements in the visit trace while the shell checked the instrumentation output. The corrected test reports the same measured result in both places. The capture reader requires one visit with the keeper, both Lacewing images and the harvest in order. A completed run and signed update remain separate qualification requirements.
+
+The keeper remains an environmental signal. Future work includes interaction, ecological variation and further Hero contact refinement. The two display sizes, production certificate, sustained physical-device performance and signed gameplay require their own evidence.
