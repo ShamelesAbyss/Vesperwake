@@ -21,6 +21,19 @@ internal object GuardChecks {
         val guard=page(23)
         val poses=(24 downTo 1).map { GuardMotion.layer(TrailPose.BRACE,page(it),0,0,true) }
         check(poses.distinct().map { it.slot }==listOf(94,95,96))
+        check(poses.map { it.slot }==List(6){94}+List(6){95}+List(12){96})
+        // A slow present on Android 15 sampled one live Guard at ticks
+        // 512 and 526. Cover every alignment of that gap, and the
+        // shortest gap guaranteed to straddle the rim colour change.
+        for(gap in 12..23)for(first in 0 until poses.size-gap)
+            check(poses[first].slot<poses[first+gap].slot)
+        check(GuardMotion.layer(TrailPose.REST,page(0),0,GuardMotion.QUIET,true)==TrailPose.REST)
+        for(remaining in 1..24) {
+            val active=page(remaining)
+            check(GuardMotion.layer(TrailPose.BRACE,active,0,0,false)==TrailPose.BRACE)
+            check(GuardMotion.layer(TrailPose.DEFLECT,active,90,0,true)==TrailPose.PARRY_CONTACT)
+            check(GuardMotion.layer(TrailPose.REST,active,0,0,true)==TrailPose.REST)
+        }
         val trail=(90 downTo 82).map { GuardMotion.layer(TrailPose.DEFLECT,guard,it,0,true) }
         check(trail.map { it.slot }==(97..99).flatMap { listOf(it,it,it) })
         for(left in listOf(true,false)) {
