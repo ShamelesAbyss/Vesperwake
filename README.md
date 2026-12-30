@@ -5,12 +5,12 @@
 <h1 align="center">Vesperwake</h1>
 <p align="center"><em>Follow the pennants. Build a home you can see from the ridge.</em></p>
 
-<p align="center"><strong>Diptych · v0.0.122</strong> &nbsp; ✦ &nbsp; Single-player survival sandbox &nbsp; ✦ &nbsp; Offline on Android</p>
+<p align="center"><strong>Thimblewick · v0.0.123</strong> &nbsp; ✦ &nbsp; Single-player survival sandbox &nbsp; ✦ &nbsp; Offline on Android</p>
 
 <p align="center">
-  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.122/Vesperwake-v0.0.122-android.apk"><strong>Download the signed ARM64 APK</strong></a>
-  &nbsp; · &nbsp; <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.122">Release notes</a>
-  &nbsp; · &nbsp; <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.122/SHA256SUMS.txt">Checksums</a>
+  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.123/Vesperwake-v0.0.123-android.apk"><strong>Download the signed ARM64 APK</strong></a>
+  &nbsp; · &nbsp; <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.123">Release notes</a>
+  &nbsp; · &nbsp; <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.123/SHA256SUMS.txt">Checksums</a>
 </p>
 
 <p align="center">
@@ -27,6 +27,8 @@
 [![A rider on the Crown stag at a Cloudpine trading post in the moonlight](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.93/android15-bridle.png)](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.93/android15-bridle.png)
 
 *Above, Wingover on an Android 15 test emulator. [See the signed Wayside build after reopening a world](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.115/v115-reopened.png).*
+
+**[Thimblewick](release/v0.0.123.md)** puts a potter and a weaver on opposite walls of a mine. Look for a little scarf before you swing. Above ground, keep a board in the loft of a riverside cabin and a net-mender may move in.
 
 **[Diptych](release/v0.0.122.md)** lets two gardens share a single shaft. Spend your last Lumen on one wall and watch its pale gills blush. Cut the softened stone or leave the light burning to mark your way home. On the surface, an offering in your pack can give away the whereabouts of your first quarry.
 
@@ -52,9 +54,20 @@ Ride a Crown stag through Cloudpine. Go underground and watch a Pearl bat dip to
 
 **Android 8 or newer · ARM64 · Vulkan.** Download the APK above and play offline. No account required.
 
-> **Updating from Windfall?** Save on solid ground and export a copy of your worlds. Install Diptych directly over the official v0.0.121 APK and choose **Update**. Uninstalling can erase local worlds. River QA saves are separate. Builds before Bedrock cannot read VSPR v6 saves.
+> **Updating from Diptych?** Save on solid ground and export a copy of your worlds. Install Thimblewick directly over the official v0.0.122 APK and choose **Update**. Uninstalling can erase local worlds. River QA saves are separate. Builds before Bedrock cannot read VSPR v6 saves.
 
 **Pick a starting point.** In World Forge, choose **Unified → Tiny** and enter a seed below. For a first trip, leave Permanent Death off.
+
+<details>
+<summary><strong>Thimblewick  /  A light in the kiln</strong></summary>
+
+1. **Visit the workshops.** Look for a kiln and a loom under the cave fans. Come close and open **Journal → Around you**. Cut a seam and see whose voice remains.
+2. **Grow a parting gift.** Fill both cuts with earth, one at a time. Lift your lamp from the landing after each planting. Bring a Grove axe and leave room in your seed pouch.
+3. **Go home while you fish.** Set home two to six level steps from an inland bank. Leave a board in the Loft. Cast with moss at Sedge’s post and walk back inside. When the forked flag goes up, hurry back to the post to reel in.
+
+[Visit the workshops on Tiny 142](release/v0.0.123.md#the-two-quarry-walls) · [Find Sedge on Tiny 54](release/v0.0.123.md#the-fishing-post-on-tiny-54)
+
+</details>
 
 <details>
 <summary><strong>Diptych  /  The two quarry walls</strong></summary>
@@ -192,6 +205,19 @@ Back at Moonfir, light **213, 2** and tend the fir beside it. Jump again in the 
 <img src="docs/brand/divider.svg" width="100%" alt="">
 
 ## Gallery
+
+### Thimblewick · the last voice in the gallery
+
+| Mallow after the east seam gives way | A bite at Sedge’s post |
+| --- | --- |
+| [![The illustrated Journal after the cut](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.123/android15-thimblewick.png)](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.123/android15-thimblewick.png) | [![The raised fishing flag](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.123/android15-post-flag.png)](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.123/android15-post-flag.png) |
+
+[The bank before the bite](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.123/android15-post-idle.png) · [After the catch](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.123/android15-post-catch.png) · [Lark’s signed upgrade](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.123/v123-reopened.png)
+
+The workshop and fishing pictures and films come from instrumented Android 15 emulators. The angler began with a prepared cabin. Lark’s return comes from the production APK on an Android 14 emulator.
+
+[The cave route](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.123/android15-understory.mp4) · [The archer’s run](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.123/android15-windrunner.mp4) · [All Thimblewick pictures](release/v0.0.123.md#watch-the-expeditions)
+
 
 ### Diptych · dark stone and a single light
 
@@ -541,11 +567,24 @@ The [Chimera Foundry](https://github.com/ShamelesAbyss/Chimera-Foundry) supplies
 
 ## Release qualification
 
+Thimblewick passed [40 PR checks](https://github.com/ShamelesAbyss/Vesperwake/pull/288/checks), including Rust, C ABI, Vulkan and [19 Android emulator jobs](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52670726292). The [signed Android 14 test](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52676030413) installed Thimblewick over Diptych and reopened Lark’s world and Wren’s separate Permanent Death world.
+
+Mica’s movement checks included compact and unfolded emulator displays and a compact run with system animations off. Physical Fold transitions, heat and sustained frame pacing remain unmeasured.
+
+[Source at release](https://github.com/ShamelesAbyss/Vesperwake/commit/4535038ed2779842ac36c05ca1b77b9f00572978) · [Production signing](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52674800902) · [Qualification record](release/v0.0.123.md) · [Development ledger](docs/apotheosis.md) · [Magnum Opus journal](docs/MAGNUM_OPUS.md)
+
+<details>
+<summary><strong>Diptych · v0.0.122 qualification</strong></summary>
+
 Diptych passed [37 PR checks](https://github.com/ShamelesAbyss/Vesperwake/pull/286/checks), including Rust and C ABI tests and [19 Android 15 and 17 emulator jobs](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52647650994). Three earlier [Vulkan checks](https://github.com/ShamelesAbyss/Vesperwake/commit/0bf5dfc2acc65fb51152c7b670cb3903d36b1c0c) covered unchanged inputs. The [signed Android 14 test](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52655682320) installed Diptych over Windfall, reopened Lark’s world and kept Wren’s Permanent Death world separate.
 
 Mica’s movement checks covered compact and unfolded emulator displays. Sustained performance, heat and fold transitions on a physical Pixel 10 Pro Fold remain unmeasured.
 
 [Source at release](https://github.com/ShamelesAbyss/Vesperwake/commit/a772c4e65d2aaa8509b7e8e1378c1b28e5a397ac) · [Production signing](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52654618961) · [Qualification record](release/v0.0.122.md) · [Development ledger](docs/apotheosis.md) · [Magnum Opus journal](docs/MAGNUM_OPUS.md)
+
+[Diptych APK](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.122/Vesperwake-v0.0.122-android.apk) · [Diptych checksums](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.122/SHA256SUMS.txt)
+
+</details>
 
 <details>
 <summary><strong>Windfall · v0.0.121 qualification</strong></summary>
@@ -651,13 +690,14 @@ Wingover passed [40 checks](https://github.com/ShamelesAbyss/Vesperwake/pull/268
 
 ## Release record
 
-[**v0.0.122 · Diptych**](release/v0.0.122.md) opens both quarry walls, adds early Hunt bearings and puts the Journal on your belt. [All public builds](https://github.com/ShamelesAbyss/Vesperwake/releases) · [Development journal](docs/MAGNUM_OPUS.md)
+[**v0.0.123 · Thimblewick**](release/v0.0.123.md) brings two craftspeople to the quarry and a net-mender to the riverbank. [All public builds](https://github.com/ShamelesAbyss/Vesperwake/releases) · [Development journal](docs/MAGNUM_OPUS.md)
 
 <details>
-<summary><strong>From Lantern at the Threshold to Windfall</strong></summary>
+<summary><strong>From Lantern at the Threshold to Diptych</strong></summary>
 
 | Version | Milestone |
 | --- | --- |
+| [**0.0.122 · Diptych**](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.122) | Grow shelves on both quarry walls and read a clue in Hunts. |
 | [**0.0.121 · Windfall**](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.121) | Take an orchard cutting and look for nesting grazers in the journal. |
 | [**0.0.120 · Homeward**](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.120) | Read the illustrated journal and follow a bearing to your cabin. |
 | [**0.0.119 · Hedgerow**](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.119) | Grow shelter between trees and keep the mining hint out of the way. |

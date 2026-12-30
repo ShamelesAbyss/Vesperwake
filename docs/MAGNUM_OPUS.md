@@ -1,5 +1,15 @@
 # Magnum Opus · field journal
 
+## Thimblewick · 2026-12-30 UTC · shipped
+
+[Source](https://github.com/ShamelesAbyss/Vesperwake/commit/4535038ed2779842ac36c05ca1b77b9f00572978) · [Signed build](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52674800902) · [Diptych upgrade](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52676030413) · [Release](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.123)
+
+APK SHA-256 `f8d2a0624d86c70bb00792715a8e6af0086a60029c8479e15b9b83f4d7e77df8`. All 80 hosted digests matched. The 29 anonymous download checks included the APK, notes, films and four Thimblewick pictures.
+
+[River](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52670726292) covered 19 jobs, 92 distinct receipts and Lastwick. On Tiny 142 the Journal showed Mallow after the east cut. Both Pack and Pause reached that page. The fishing trip on Tiny 54 began from a prepared cabin. The Hero cast, walked back, saw the flag and returned for a Lumen. Earlier testing found that the new Pause path buried Find equipment. Restoring the shortcut put the bow route back within reach.
+
+The signed upgrade followed a separate pair of worlds on an Android 14 emulator. Keep the emulator results separate from physical display, thermal and frame pacing measurements. The field notes below preserve the original development record.
+
 ## Thimblewick · the cup and spindle
 
 Pause transfers the live expedition directly into Pack or Journal while the simulation stays paused. The old notes remain reachable from Field notes. The Field guide gives a clue to the mined roof until a local shelf offers its own advice. Sedge gives the actual fishing post coordinates. Host Journal checks passed for 160 opening inventories, both banks, the three fishing stages and the guest and empty gallery cases. The new Pause touch check still needs hosted Android verification.

@@ -1,6 +1,10 @@
 # Changelog
 
-## In development · [Thimblewick 0.0.123](release/v0.0.123.md)
+## [Thimblewick 0.0.123](release/v0.0.123.md)
+
+[Download the signed ARM64 update](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.123). Install it directly over Diptych v0.0.122. The signed Android 14 upgrade test reopened Lark’s world and Wren’s separate Permanent Death save.
+
+- Open the illustrated Journal or Pack straight from Pause. Use Find equipment in the first row of Pack when patterns are available.
 
 - House a net-mender near an inland bank. Sedge minds your line while you visit the cabin and raises an amber flag at a bite.
 - Meet a potter and a weaver on living cave shelves. Around you shows their workshops, stories and cradles.
