@@ -4581,7 +4581,15 @@ class GenesisSmoke : Instrumentation() {
                 check(backend.getBoolean("proven_direct_vulkan") && backend.getLong("dropped_critical_quads")==0L)
                 File(targetContext.filesDir,"journey/$scenario.json").writeText(report)
                 stage.checkSiblings()
-                result.putString("stream","\n$native\n$proof siblings=unchanged\n")
+                val view=if(wing && BuildConfig.MYCELITH) {
+                    val visit=NightWalk(this,activity,field,false).observeSightline()
+                    runOnMainSync { report=activity.buildEidolithDiagnosticsJson() }
+                    val live=org.json.JSONObject(report).getJSONObject("renderer_backend").getJSONObject("lumen")
+                    check(live.getBoolean("proven_direct_vulkan") && live.getLong("dropped_critical_quads")==0L)
+                    stage.checkSiblings()
+                    "$visit\n"
+                } else ""
+                result.putString("stream","\n$native\n$proof siblings=unchanged\n$view")
                 finish(Activity.RESULT_OK,result); return
             }
             if(scenario=="nightBells" || scenario=="nightBellReturn") {
