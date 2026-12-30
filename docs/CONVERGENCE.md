@@ -70,4 +70,8 @@ That job failed. The activity recorded the two keeper measurements in the visit 
 
 This automated visit launched the lit Whalefall save. It verifies a specific underground rendering and interaction path. A separate compact Nightjar test missed two descent samples during a different cold reopen. Full regression and signed upgrade gates still apply.
 
+In the [compact Flight replay](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52742181851/job/163237899373) at `c02077a4`, requesting a screenshot after measuring both poses preserved samples at ticks 1179 and 1186. The first cold glide ended early. A second attempt produced ticks 1564 and 1570. Both measured descents were 0.043 tiles per tick and landed with stock unchanged.
+
+The [Reeds replay](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52742181851/job/163237899270) completed six launches under the original deadline. Surveyor took 465 ms on the first launch, with 721 ms from runtime start to resume. A different runner previously spent 12,547 ms in Surveyor. Its boot and build steps were also slow, so the difference cannot be attributed to skipping blank Hero pixels. The updated packer reproduced the same Hero bytes. This build also passed the 116-task ARM64 check and reproduced the stripped library.
+
 The keeper remains an environmental signal. Future work includes interaction, ecological variation and further Hero contact refinement. The two display sizes, production certificate, sustained physical-device performance and signed gameplay require their own evidence.
