@@ -1366,7 +1366,12 @@ class GenesisSmoke : Instrumentation() {
             scrollDialogTo("Nullbloom seam",true)
             check(distance in scrollDialogTo("Follow violet spires").text.toString())
             dialogAction("Close")
+            // Close may restore window focus a frame before input and the
+            // native simulation resume. Wait for both, including settled insets.
+            val closingTick=checkNotNull(pose.get()).tick
             waitForVulkanInputWitness()
+            waitForStableDock()
+            check(checkNotNull(pose.get()).tick>closingTick) { "No live frame after Hunts" }
             // A narrow or reordered belt can put the book outside the
             // viewport. Reveal the real button, then inject a screen touch.
             val journal=descriptiveView("Journal")
@@ -1374,15 +1379,47 @@ class GenesisSmoke : Instrumentation() {
                 check(journal is Button && journal.contentDescription.toString()=="Journal")
                 journal.requestRectangleOnScreen(Rect(0,0,journal.width,journal.height),true)
             }
+            waitForIdleSync()
+            runOnMainSync {
+                val visible=Rect()
+                check(journal.isShown && journal.isEnabled && journal.hasWindowFocus() &&
+                    journal.getLocalVisibleRect(visible) && visible.contains(journal.width/2,journal.height/2)) {
+                    "Belt book has no visible centre: $visible"
+                }
+            }
             touch("Journal")
-            scrollDialogTo("Discoveries",true)
-            tapRow("Discoveries",exact=true)
-            scrollDialogTo("Field notes",true)
-            val selected=find("Journal",true) ?: target("More")
-            check(selected.isSelected && find("Pack",true)?.isSelected!=true)
-            tapRow("Field notes",exact=true)
-            target("Field journal")
-            dismissDialog("Field journal","Jump")
+            try {
+                // These controls occupy the first page in the 988 × 1024
+                // Classic journey. Never scroll past them while the dialog
+                // is still replacing its Pack layout or reading stores.
+                fun awaitPage(section:String) {
+                    val untilPage=SystemClock.uptimeMillis()+9000
+                    while(SystemClock.uptimeMillis()<untilPage) {
+                        val active=find("Journal",true) ?: find("More",true)
+                        val page=find(section,true)
+                        if(active?.isSelected==true && page?.isSelected==true &&
+                            find("Expedition Journal",true)!=null &&
+                            find("Discoveries",true)?.isClickable==true &&
+                            find("Field notes",true)?.isClickable==true) return
+                        SystemClock.sleep(60)
+                    }
+                    val labels=listOf("Journal","More","Pack","Expedition Journal","Around you",
+                        "Discoveries","Field notes","Field journal").filter { find(it,true)!=null }
+                    error("Belt did not show $section. Visible controls $labels")
+                }
+                awaitPage("Around you")
+                uiAutomation.waitForIdle(150,3000)
+                tapRow("Discoveries",exact=true)
+                awaitPage("Discoveries")
+                val selected=find("Journal",true) ?: target("More")
+                check(selected.isSelected && find("Pack",true)?.isSelected!=true)
+                tapRow("Field notes",exact=true)
+                target("Field journal")
+                dismissDialog("Field journal","Jump")
+            } catch(problem:Exception) {
+                runCatching { capture("create-belt-failure.png") }
+                throw problem
+            }
             waitForVulkanInputWitness()
             return visit+"\nTRACES_TOUCH_PASS seed=541 chime=0 boss=7 stone=6 dx=$dx"
         } finally {
