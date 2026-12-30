@@ -471,7 +471,7 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
     fun status():String? {
         if(wild!=null && calling(wild))return "Watch for the first mark"
         wildlifeWarning?.let { return it }
-        if(roots?.open==true)return roots.status
+        if(roots?.open==true)return roots.fieldCaption
         if(!duel && !fighting && (wild?.get(20) ?: 0)>=0)roots?.lineHint?.let { return it }
         val p=wild ?: return null
         return when {
