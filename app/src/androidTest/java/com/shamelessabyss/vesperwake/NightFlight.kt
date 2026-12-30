@@ -302,18 +302,24 @@ internal class NightFlight(private val test: Instrumentation, private val nightj
             return null
         }
 
-        // Acknowledge the open sail, then steer while there is still height.
-        // The first rate sample is deliberately late (rise + 32 ticks).
-        // Waiting for it before moving costs the remainder of a short glide.
-        // Once steering starts, a missed sample must fail without a retry.
+        // Measure once while centred. From that point the longest observed
+        // drag to a presented westward sail took 19 ticks. Reserve 22 ticks
+        // at the maximum descent speed, including dispatch and observation.
+        // A short glide must land on the unchanged roost before another tap.
         fun readyToSteer():Boolean {
             val first=checkNotNull(fold.get())
-            val p=await("open sail at steering height or landing") {
-                (!it.grounded && it.y<ground-.65 && it.heroSlot in 42..45 && it.tick>=first.tick) ||
-                    (it.grounded && it.tick>first.tick)
+            val p=await("presented descent with room to steer or touchdown") {
+                val a=slow.get()
+                (a!=null && it.tick>=a.tick && !it.grounded && it.heroSlot in 42..45 &&
+                    ground-it.y>=22*.043001) || (it.grounded && it.tick>first.tick)
             }
+            val sample=slow.get()
+            if(sample!=null)check(!sample.grounded && sample.heroSlot in 42..45)
             if(!p.grounded)return true
-            report("landed before steering / fold="+first.tick+" first="+slow.get()?.tick,p)
+            // A late sample can never excuse an invalid measured descent.
+            if(later.get()!=null)verify(captured=false)
+            report("landed before steering / rise="+rise.get()?.tick+" fold="+first.tick+
+                " first="+sample?.tick+" height="+sample?.let { ground-it.y },p)
             return false
         }
         // Retain the first actually drawn westward glide, even if the
@@ -554,8 +560,7 @@ internal class NightFlight(private val test: Instrumentation, private val nightj
                             trace.aimWest(start)
                             fingers.move(2 to (x - radius*.80f to y))
                             west = trace.westInFlight(start) { fingers.move(2 to (x to y)) }
-                            // Keep the sail open through both rate samples, even
-                            // when the westward steer finishes before descent.
+                            // A completed drag cannot replace the rate check.
                             check(trace.completeDescent()) { "Missing descent after westward steer" }
                         }
                         checkNotNull(ui.takeScreenshot())
