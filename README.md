@@ -5,12 +5,12 @@
 <h1 align="center">Vesperwake</h1>
 <p align="center"><em>Follow the pennants. Build a home you can see from the ridge.</em></p>
 
-<p align="center"><strong>Homeward · v0.0.120</strong> &nbsp; ✦ &nbsp; Single-player survival sandbox &nbsp; ✦ &nbsp; Offline on Android</p>
+<p align="center"><strong>Windfall · v0.0.121</strong> &nbsp; ✦ &nbsp; Single-player survival sandbox &nbsp; ✦ &nbsp; Offline on Android</p>
 
 <p align="center">
-  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.120/Vesperwake-v0.0.120-android.apk"><strong>Download the signed ARM64 APK</strong></a>
-  &nbsp; · &nbsp; <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.120">Release notes</a>
-  &nbsp; · &nbsp; <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.120/SHA256SUMS.txt">Checksums</a>
+  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.121/Vesperwake-v0.0.121-android.apk"><strong>Download the signed ARM64 APK</strong></a>
+  &nbsp; · &nbsp; <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.121">Release notes</a>
+  &nbsp; · &nbsp; <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.121/SHA256SUMS.txt">Checksums</a>
 </p>
 
 <p align="center">
@@ -27,6 +27,8 @@
 [![A rider on the Crown stag at a Cloudpine trading post in the moonlight](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.93/android15-bridle.png)](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.93/android15-bridle.png)
 
 *Above, Wingover on an Android 15 test emulator. [See the signed Wayside build after reopening a world](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.115/v115-reopened.png).*
+
+**[Windfall](release/v0.0.121.md)** lets one willow become an orchard. Prune a tree beside a turning waterwheel and carry its seed to the next clearing. The first tree keeps growing. If a pair of grazers settles nearby, check your journal for a chance to give them a home.
 
 **[Homeward](release/v0.0.120.md)** puts a night sky in your journal. Each discovery adds a star. Each relic lights a fire across the water. Set a cabin as home and its windows glow. Tap **Guide me home** to find your way back.
 
@@ -48,9 +50,20 @@ Ride a Crown stag through Cloudpine. Go underground and watch a Pearl bat dip to
 
 **Android 8 or newer · ARM64 · Vulkan.** Download the APK above and play offline. No account required.
 
-> **Updating from Hedgerow?** Save on solid ground and export a copy of your worlds. Install Homeward directly over the official v0.0.119 APK and choose **Update**. Uninstalling can erase local worlds. River QA saves are separate. Builds before Bedrock cannot read VSPR v6 saves.
+> **Updating from Homeward?** Save on solid ground and export a copy of your worlds. Install Windfall directly over the official v0.0.120 APK and choose **Update**. Uninstalling can erase local worlds. River QA saves are separate. Builds before Bedrock cannot read VSPR v6 saves.
 
 **Pick a starting point.** In World Forge, choose **Unified → Tiny** and enter a seed below. For a first trip, leave Permanent Death off.
+
+<details>
+<summary><strong>Windfall  /  An orchard on the millrace</strong></summary>
+
+1. **Find a bed.** Look for natural moss four to seven tiles downstream from a turning wheel. Open **Pack → Field report** to check the soil. Moss you place yourself won’t work.
+2. **Take a cutting.** Plant in **Grove**. When the tree matures, keep the inlet clear and look for **Prune +seed**. Leave space in your seed pouch. One stroke gives you two moss and a seed. A living shoot stays behind.
+3. **Choose where to spend the moss.** Keep it for bait or check the journal for a pair of grazers. Open **Field report** to inspect them. A permanent nest costs two moss and waits for your confirmation.
+
+[Follow the two plantings on Tiny seed −121](release/v0.0.121.md#two-trees-from-one-seed)
+
+</details>
 
 <details>
 <summary><strong>Homeward  /  A walk back to Moonfir Lodge</strong></summary>
@@ -164,6 +177,17 @@ Back at Moonfir, light **213, 2** and tend the fir beside it. Jump again in the 
 <img src="docs/brand/divider.svg" width="100%" alt="">
 
 ## Gallery
+
+### Windfall · a return to the water
+
+| Journal open at Moonfir Lodge | Back at the fishing bank |
+| --- | --- |
+| [![Cabin in Discoveries](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.121/android15-homecheck-homeward.png)](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.121/android15-homecheck-homeward.png) | [![Fishing float at the bank](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.121/android15-float.png)](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.121/android15-float.png) |
+
+These touchscreen scenes and both films come from instrumented Android 15 emulators. The [orchard check](release/v0.0.121.md#two-trees-from-one-seed) used the native game interface. The [signed upgrade screenshot](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.121/v121-reopened.png) shows Lark’s return on Android 14.
+
+[Watch the cave route](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.121/android15-understory.mp4) · [The archer’s run](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.121/android15-windrunner.mp4) · [All Windfall pictures](release/v0.0.121.md#watch-the-expeditions)
+
 
 ### Homeward · the lights across the water
 
@@ -489,11 +513,24 @@ The [Chimera Foundry](https://github.com/ShamelesAbyss/Chimera-Foundry) supplies
 
 ## Release qualification
 
+Windfall passed [37 PR checks](https://github.com/ShamelesAbyss/Vesperwake/pull/284/checks), including the Rust and C ABI tests and [19 Android 15 and 17 emulator jobs](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52622117744). Three [Vulkan checks](https://github.com/ShamelesAbyss/Vesperwake/commit/0bf5dfc2acc65fb51152c7b670cb3903d36b1c0c) covered unchanged code. The [signed Android 14 test](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52631846479) updated Homeward in place, reopened Lark’s expedition and kept Wren’s Permanent Death world separate.
+
+Mica’s movement checks covered compact and unfolded emulator displays. Sustained performance, heat and fold transitions on a physical Pixel 10 Pro Fold remain unmeasured.
+
+[Source at release](https://github.com/ShamelesAbyss/Vesperwake/commit/bfeb1c3facb508e9a6f13796ebb6476787818ca9) · [Production signing](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52630486091) · [Qualification record](release/v0.0.121.md) · [Development ledger](docs/apotheosis.md) · [Magnum Opus journal](docs/MAGNUM_OPUS.md)
+
+<details>
+<summary><strong>Homeward · v0.0.120 qualification</strong></summary>
+
 Homeward passed [36 PR checks](https://github.com/ShamelesAbyss/Vesperwake/pull/282/checks), including [19 Android 15 and 17 emulator jobs](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52602560496). The [Rust and C ABI test](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52559202388) and three [Vulkan checks](https://github.com/ShamelesAbyss/Vesperwake/commit/0bf5dfc2acc65fb51152c7b670cb3903d36b1c0c) covered unchanged code. The [signed Android 14 test](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52610191813) updated Hedgerow in place, reopened Lark’s expedition and kept Wren’s Permanent Death world separate.
 
 Mica’s movement checks covered compact and unfolded emulator displays. We haven’t measured sustained performance, battery use or heat on a physical Pixel 10 Pro Fold.
 
 [Source at release](https://github.com/ShamelesAbyss/Vesperwake/commit/81b4df397fe74cab6eac62b63436a08cfa645988) · [Production signing](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52608706110) · [Qualification record](release/v0.0.120.md) · [Development ledger](docs/apotheosis.md) · [Magnum Opus journal](docs/MAGNUM_OPUS.md)
+
+[Homeward APK](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.120/Vesperwake-v0.0.120-android.apk) · [Homeward checksums](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.120/SHA256SUMS.txt)
+
+</details>
 
 <details>
 <summary><strong>Hedgerow · v0.0.119 qualification</strong></summary>
@@ -573,13 +610,14 @@ Wingover passed [40 checks](https://github.com/ShamelesAbyss/Vesperwake/pull/268
 
 ## Release record
 
-[**v0.0.120 · Homeward**](release/v0.0.120.md) adds an illustrated journal and a bearing to your cabin. [All public builds](https://github.com/ShamelesAbyss/Vesperwake/releases) · [Development journal](docs/MAGNUM_OPUS.md)
+[**v0.0.121 · Windfall**](release/v0.0.121.md) adds orchard cuttings and a journal entry for nesting grazers. [All public builds](https://github.com/ShamelesAbyss/Vesperwake/releases) · [Development journal](docs/MAGNUM_OPUS.md)
 
 <details>
-<summary><strong>From Lantern at the Threshold to Hedgerow</strong></summary>
+<summary><strong>From Lantern at the Threshold to Homeward</strong></summary>
 
 | Version | Milestone |
 | --- | --- |
+| [**0.0.120 · Homeward**](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.120) | Read the illustrated journal and follow a bearing to your cabin. |
 | [**0.0.119 · Hedgerow**](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.119) | Grow shelter between trees and keep the mining hint out of the way. |
 | [**0.0.118 · Squall**](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.118) | Build a stone perch and call the Tempest Scribe in the rain. |
 | [**0.0.117 · Sorrel**](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.117) | Plant moss in a spent copper vein and check a garden without covering the trail. |
