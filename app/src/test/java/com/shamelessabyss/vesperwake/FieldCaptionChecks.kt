@@ -2,6 +2,7 @@
 package com.shamelessabyss.vesperwake
 
 import com.shamelessabyss.vesperwake.core.NightBox
+import com.shamelessabyss.vesperwake.core.adjusted
 import com.shamelessabyss.vesperwake.core.overlaps
 import com.shamelessabyss.vesperwake.core.NightLayout
 import com.shamelessabyss.vesperwake.core.nightLayout
@@ -55,6 +56,12 @@ internal object FieldCaptionChecks {
             val x=arrival(deck)
             val head=deck.boxes[0]
             check(x-gap>=head.x+head.w+deck.unit*3.65f && x+len+gap<=deck.boxes[2].x)
+            // Both controls can be dragged below the original header.
+            // The priority status row remains fixed there, even after a remap.
+            val lowered=deck.adjusted(1,belt.x+belt.w/2,375,65,65)
+                .adjusted(0,38,224,65,65)
+            check(lowered.boxes[1].y==343 && lowered.boxes[0].y==192)
+            check(arrival(lowered)<0f)
             check(arrival(plain)<0f)
             check(arrival(deck.copy(boxes=deck.boxes+NightBox(490,14,60,52)))<0f)
             check(FieldCaption.arrivalX(deck,490f,em,gap)<0f)

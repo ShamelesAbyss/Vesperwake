@@ -57,10 +57,12 @@ internal object FieldCaption {
     // a place name across the canopy. Keep the full life plaque, every
     // custom touch box and the original text size. Negative means no fit.
     fun arrivalX(deck:NightLayout,len:Float,em:Float,gap:Float):Float {
-        if(deck.sightline==null || !deck.upper || len<=0f || em<=0f || gap<=0f)return -1f
+        // Dragging both controls down must not turn a warning row into a header.
+        val headerEnd=deck.sightline?.y ?: return -1f
+        if(!deck.upper || len<=0f || em<=0f || gap<=0f)return -1f
         val head=deck.boxes[0]
         val belt=deck.boxes[1]
-        if(head.y<0 || head.y+head.h>belt.y || em+4*gap>head.h)return -1f
+        if(head.y<0 || head.y+head.h>minOf(belt.y,headerEnd) || em+4*gap>head.h)return -1f
         val start=head.x+head.w+deck.unit*3.65f+gap*2
         val end=deck.textRight-gap
         if(start>end-len)return -1f
