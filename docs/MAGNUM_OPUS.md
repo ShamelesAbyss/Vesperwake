@@ -1,5 +1,21 @@
 # Magnum Opus · field journal
 
+## 30 December 2026 · Diptych
+
+[Diptych](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.122) shipped from [the verified merge](https://github.com/ShamelesAbyss/Vesperwake/commit/a772c4e65d2aaa8509b7e8e1378c1b28e5a397ac). The [signed Android 14 test](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52655682320) installed **Windfall v0.0.121 → Diptych v0.0.122** in place through the emulator’s ARM64 native bridge. Its 37 screenshots include [Lark’s return](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.122/v122-reopened.png) and [Wren’s separate Permanent Death world](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.122/v122-oath-reopened.png).
+
+The [19 River jobs](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52647650994) verified 90 distinct gameplay checks plus Lastwick. On Tiny 142, the instrumented Android 15 game showed the west shelf [before light](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.122/android15-understory-dim.png), [with a Lumen on the east wall](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.122/android15-understory-lit.png) and [after the cut](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.122/android15-understory-cut.png). The eastern seam paid one stone. Planting and recovering the lamp had separate native checks.
+
+On Tiny 541, the Android 15 touch route began at a checkpoint earned through the native interface. The Hero withdrew with all six stone and walked west. [Hunts](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.122/android15-traces.png) pointed back **4 tiles east**. The test then used the belt book, Discoveries and Field notes. A separate [Lodge visit](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.122/android15-homecheck-homeward.png) verified the home bearing to **294, 6** after repair.
+
+Mica’s compact movement checks recorded 22 pose changes across 247 moving submissions with Android animators disabled and 38 across 256 with them enabled. The unfolded emulator recorded 60 across 315. We reviewed 86 separate gesture captures. These counters measure submissions to Vulkan. Sustained performance, heat and fold transitions on a physical Pixel 10 Pro Fold remain unmeasured.
+
+The release includes 31 stills and two silent clips from instrumented Android runs. All 76 hosted asset digests matched the staged manifest. We downloaded 25 files anonymously and compared each to its staged copy. The official ARM64 APK has SHA-256 **29afc67d5dfe21442f8e91a212a7c8178acc05c7c6fe0bdbcba4aba48996bfbb**.
+
+### Earlier field notes
+
+The following notes preserve the original pre-release checks and earlier records in order.
+
 ## Diptych · two faces of the quarry
 
 The belt’s book and the radial Journal now open the same illustrated pages on expeditions. Equipment reads no longer rebuild the open Journal. Classic worlds still open the old notes. After the Tiny 541 withdrawal, reveal the belt button, touch Journal, select Discoveries, check the active header and open Field notes. Kotlin compilation and the host Pack checks passed. This touch route awaits hosted verification.
