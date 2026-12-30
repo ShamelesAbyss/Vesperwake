@@ -1291,6 +1291,8 @@ class GenesisSmoke : Instrumentation() {
         val field=descriptiveView("Vesperwake world")
         val pose=java.util.concurrent.atomic.AtomicReference<DrawnPrisma>()
         fun awaitSite(duel:Boolean):DrawnPrisma {
+            var observedTick=-1L
+            var observedRevision=0
             repeat(400) {
                 val f=pose.get()
                 val w=f?.wildlife
@@ -1299,7 +1301,16 @@ class GenesisSmoke : Instrumentation() {
                     else w[14]==0 && w[26]==85 && w[9]==99 && w[22] and 1==0 && w[12]==0)) {
                     check(f.nativeSeed==541L && f.profile==0 && f.x in 85.0..<86.0)
                     check(f.moss==3 && f.earth==1 && f.stone==6 && f.lumen==0)
-                    return f
+                    if(!duel)return f
+                    // The first duel frame may still be behind the dismissing
+                    // drawer. Withdraw carries the rendered phase revision.
+                    // Require a second present with the same offer and time
+                    // for one physical tap before the next phase invalidates it.
+                    if(f.tick>observedTick && observedTick>=0 && w[10]==observedRevision &&
+                        w[15]>=16 && find("Withdraw",true)?.isClickable==true &&
+                        pose.get()?.wildlife?.get(10)==w[10])return f
+                    observedTick=f.tick
+                    observedRevision=w[10]
                 }
                 SystemClock.sleep(15)
             }
@@ -1318,6 +1329,8 @@ class GenesisSmoke : Instrumentation() {
             val called=awaitSite(true)
             check(called.tick>start.tick)
             tapRow("Withdraw")
+            val offer=checkNotNull(called.wildlife)
+            checkpoint("freehold-withdraw-tick-${called.tick}-revision-${offer[10]}-remaining-${offer[15]}")
             val back=awaitSite(false)
             check(back.tick>called.tick)
             val visit="FREEHOLD_TOUCH_PASS seed=${back.nativeSeed} x=${back.x.toInt()} boss=7 stone=${back.stone} drawer=1 call=1 withdraw=1 chime=0"
