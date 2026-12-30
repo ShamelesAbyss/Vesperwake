@@ -1,5 +1,13 @@
 # Magnum Opus · field journal
 
+## Marquetry · Who crosses after you · in development
+
+Spend a timber to bridge a break in the bank. Step away and watch the banner deer. Dry platforms now carry grazing animals toward fresh sprigs and frightened animals away from danger. Find **A bridge for shy feet** in the Field guide, or try the crossing at (−57, −6) on Tiny seed −29. Reclaim the platform to change the route again.
+
+The old cranes, mills and piers have gained grain, cuts and rivets. Watch the Hero’s glove reach for balance on the way down from a jump.
+
+[Gameplay checks](https://github.com/ShamelesAbyss/Vesperwake/pull/305) cover the same deer with the bank open, bridged and reclaimed. The release still needs its own Android runs and a signed upgrade from Silkstep.
+
 ## Silkstep · The borrowed garden · in development
 
 Leave Velvetdeep’s old stem and lamp in place. Check the Mycelith note in **Pack → Journal → Field guide → Mycelith**. A native Lacewing under the living crown gets its first regrowth check at 16 seconds instead of 32. The chosen delay survives a save. The first Lumen stays spent. Try a second jump when **Silk** catches the light on the Jump button.
