@@ -834,9 +834,10 @@ internal object TrailSheet {
     fun palmX(p:TrailPose)=1906+(p.lowStep%4)*13
     fun palmY(p:TrailPose)=210+(p.lowStep/4)*11
 
-    fun bake(pixels:IntArray) {
+    fun bake(pixels:IntArray)=bake(pixels,false)
+    private fun bake(pixels:IntArray,rolling:Boolean) {
         require(pixels.size==WIDTH*HEIGHT)
-        for(pose in TrailPose.entries) if(pose!=TrailPose.NORMAL) paint(pixels,pose)
+        for(pose in TrailPose.entries) if(pose!=TrailPose.NORMAL) paint(pixels,pose,rolling)
         MaulArt.bake(pixels)
         ShorthaftArt.bake(pixels)
         SilkcutArt.bake(pixels)
@@ -847,8 +848,12 @@ internal object TrailSheet {
         CrowncutArt.bake(pixels)
     }
 
-    fun rgba(pixels:IntArray):ByteArray {
-        bake(pixels)
+    // Keep the original reference cuts intact. Bake the field atlas
+    // directly from the same tailored Hero at upload, never between frames.
+    fun rgba(pixels:IntArray)=rgba(pixels,false)
+    fun fieldRgba(pixels:IntArray)=rgba(pixels,true)
+    private fun rgba(pixels:IntArray,rolling:Boolean):ByteArray {
+        bake(pixels,rolling)
         val out=ByteArray(pixels.size*4)
         for(i in pixels.indices) {
             val c=pixels[i]
@@ -863,7 +868,7 @@ internal object TrailSheet {
         return out
     }
 
-    private fun paint(page:IntArray,p:TrailPose) {
+    private fun paint(page:IntArray,p:TrailPose,rolling:Boolean) {
         var base=top(p)*WIDTH+left(p)
         fun original(x:Int,y:Int)=page[(2+y)*WIDTH+2+x]
         // Read all three cloth pigments from the dressed first pose.
@@ -871,15 +876,15 @@ internal object TrailSheet {
         val coat=original(21,27)
         val shadow=original(16,27)
         val light=original(22,27)
-        fun stamp(l:Int,t:Int,art:Array<String>) {
+        fun stamp(l:Int,t:Int,art:Array<String>,farBoot:Boolean=false) {
             for(y in art.indices) for(x in art[y].indices) {
                 val c=when(art[y][x]) {
                     '.' -> continue
                     '#' -> 0xff211e32.toInt()
                     'd' -> 0xff40354b.toInt()
                     'b' -> 0xff66546b.toInt()
-                    'r' -> 0xffab6553.toInt()
-                    'g' -> 0xffe0ae72.toInt()
+                    'r' -> if(farBoot)0xff875561.toInt() else 0xffab6553.toInt()
+                    'g' -> if(farBoot)0xffcc8967.toInt() else 0xffe0ae72.toInt()
                     'w' -> 0xffffefbd.toInt()
                     'm' -> 0xff79bcb8.toInt()
                     's' -> 0xffb8fff0.toInt()
@@ -1531,9 +1536,20 @@ internal object TrailSheet {
                     val knee=p.strideKneeX(near)
                     val row=p.strideKneeY(near)
                     limb(hip,28+y,knee,row,if(near)"#hhcccl#" else "#hhchh#")
-                    limb(knee,row,foot,sole-1,if(near)"#ddbbd#" else "#ddbd#")
+                    // Keep a folded calf full through a shallow backswing.
+                    // A horizontal strip here would thin to one pixel.
+                    if(rolling && p.gait && sole<44 && kotlin.math.abs(foot-knee)>sole-row)
+                        stroke(knee,row,foot,sole-2,foldedShin)
+                    else limb(knee,row,foot,sole-1,if(near)"#ddbbd#" else "#ddbd#")
                     stamp(knee-3,row-2,if(near)leadKnee else rearKnee)
-                    stamp(foot-3,sole-2,boot)
+                    if(rolling && p.gait) {
+                        // The far ankle reaches the same phase half a cycle
+                        // later. Draw into the shin, before the nearer leg,
+                        // leaving the original lamp, cuffs and knee sockets.
+                        val beat=(p.slot-18+if(near)0 else 6)%12
+                        val cut=(if(fast)runSoles else walkSoles)[beat]
+                        stamp(foot-3,sole+2-cut.size,cut,farBoot=!near)
+                    } else stamp(foot-3,sole-2,boot)
                 }
                 leg(false)
                 leg(true)
@@ -2305,6 +2321,63 @@ internal object TrailSheet {
         "#rggggggr#",
         "##########"
     )
+    // The copper welt rolls from heel to ball, then disappears behind
+    // the trailing toe. Each lowest row contains the original sole pin.
+    private val heelStrike=arrayOf(
+        ".#dbdd#...",
+        ".#brgb###.",
+        "#dbbbbdrg#",
+        "#rgggggr##",
+        "######...."
+    )
+    private val flatSole=arrayOf(
+        ".#dbdd#...",
+        "#drgbbd##.",
+        "#rgggrggr#",
+        "##########"
+    )
+    private val rollingHeel=arrayOf(
+        ".#dbdd#...",
+        "#drgbbd#..",
+        "#rgbbbbd#.",
+        ".##rggggr#",
+        "...#######"
+    )
+    private val pushOff=arrayOf(
+        ".#dbbd#..",
+        "#dgrbb#..",
+        "#rbbbbd#.",
+        ".#rggbb#.",
+        "..#rrggg#",
+        "...######"
+    )
+    private val tucked=arrayOf(
+        ".#ddbd#.",
+        ".#brgb#.",
+        ".#gbbbd#",
+        ".#rgbbd#",
+        "..#rggg#",
+        "...#####"
+    )
+    private val swingThrough=arrayOf(
+        ".#ddbd#...",
+        "#drgbb##..",
+        "#bbbbbbr##",
+        "#rgggbbgr#",
+        ".#####.###"
+    )
+    private val highToe=arrayOf(
+        ".#ddbd#...",
+        ".#brgb#...",
+        "#dbbbb####",
+        "#bbbrgggr#",
+        "#rgggr###.",
+        "######...."
+    )
+    private val walkSoles=arrayOf(heelStrike,flatSole,flatSole,flatSole,rollingHeel,pushOff,
+        pushOff,tucked,tucked,swingThrough,highToe,highToe)
+    private val runSoles=arrayOf(heelStrike,flatSole,flatSole,rollingHeel,pushOff,tucked,
+        tucked,tucked,tucked,swingThrough,highToe,highToe)
     private val sleeve=arrayOf(
         ".....#####",
         "....#llcc#",

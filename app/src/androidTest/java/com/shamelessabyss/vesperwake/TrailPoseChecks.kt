@@ -1901,5 +1901,6 @@ internal object TrailPoseChecks {
                 check(pose.sliceArray((sole+1)*32 until 48*32).all { it==0 })
             }
         }
+        BootRollChecks.verify(source,page,rgba)
     }
 }

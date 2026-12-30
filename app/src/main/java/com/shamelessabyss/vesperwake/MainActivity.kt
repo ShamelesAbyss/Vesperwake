@@ -216,7 +216,7 @@ class MainActivity : Activity(), MenuSaveOwner {
             } finally {
                 bmp.recycle()
             }
-            val sheet=TrailSheet.rgba(page)
+            val sheet=TrailSheet.fieldRgba(page)
             val fitted=GroundCover.install(sheet)
             val woven=SignalCloth.install(sheet)
             // One bounded decode per atlas, never from the render loop.
