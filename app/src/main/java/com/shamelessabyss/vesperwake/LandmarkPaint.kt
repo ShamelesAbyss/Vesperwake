@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 package com.shamelessabyss.vesperwake
 
+import com.shamelessabyss.vesperwake.SignalCloth.Joint
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.exp
@@ -264,6 +265,17 @@ internal object LandmarkPaint {
                 if(wash==1f) c else faded(c,wash),if(wash==1f) base else faded(base,wash))
         }
 
+        // Dress the existing structural quads. Preserve the light gradient,
+        // draw order, trim, sockets and all three reservation limits.
+        private fun timber(joint:Joint,x:Int,y:Int,w:Int,h:Int,c:Int,base:Int=c) =
+            timber(joint,x.toFloat(),y.toFloat(),w.toFloat(),h.toFloat(),c,base)
+
+        private fun timber(joint:Joint,x:Float,y:Float,w:Float,h:Float,c:Int,base:Int=c) {
+            val i=batch.count
+            shape(x,y,w,h,c,base)
+            if(batch.joineryReady && batch.count>i)joint.bind(batch,i)
+        }
+
         private inline fun detail(paint:()->Unit) {
             if(!detail) return
             val old = wash
@@ -370,9 +382,9 @@ internal object LandmarkPaint {
                     box(if(s<0)-x-w else x,y,w,h,c,base)
                 val rise = if(s<0) 0 else 1+v/3
                 val sill = deck+1
-                bough(10,0,2,deck,dark)
+                timber(Joint.POST,if(s<0)-10-2 else 10,0,2,deck,dark)
                 bough(10,0,4,5,wall,dark)
-                bough(6,deck,10,1,trim,dark)
+                timber(Joint.BEAM,if(s<0)-6-10 else 6,deck,10,1,trim,dark)
                 when(family) {
                     0 -> { // Flaring wings, with a second sweep over the east loft.
                         bough(7,sill,8,4+rise,edge,wall)
@@ -509,7 +521,7 @@ internal object LandmarkPaint {
                 wing(6,0,1,cap,trim,wall)
                 wing(6,0,7,5,roof,dark)
                 wing(6,0,10,3,wall,dark)
-                wing(6,cap-2,9,2,trim,roof)
+                timber(Joint.BEAM,if(s<0)-6-9 else 6,cap-2,9,2,trim,roof)
                 detail {
                     wing(8,5,2,cap-7,if(order==3)edge else shale,dark)
                     wing(6,4,7,1,trim,wall)
@@ -650,10 +662,10 @@ internal object LandmarkPaint {
             box(-12,0,11,eaves,edge,wall)
             box(-12,0,2,eaves,dark)
             box(-3,0,2,eaves,dark)
-            box(-13,eaves-7,13,1,wall)
+            timber(Joint.BEAM,-13,eaves-7,13,1,wall)
             window(-8,eaves-5)
             gable(-7,eaves,8,if (v<4) -1 else 1)
-            box(-1,13,15,2,wall,dark)
+            timber(Joint.BEAM,-1,13,15,2,wall,dark)
             box(12,0,2,13,dark)
             box(11,0,1,13,if(turning) braid else roof,roof)
             // Eight stepped felloe segments and a cutout centre.
@@ -740,9 +752,9 @@ internal object LandmarkPaint {
 
         private fun lanterns(v:Int) {
             val deck = 4+(v and 3)
-            box(-14,deck,28,2,edge,dark)
+            timber(Joint.BEAM,-14,deck,28,2,edge,dark)
             for (i in -2..2) {
-                box(i*6-1,-3,2,deck+3,wall,dark)
+                timber(Joint.POST,i*6-1,-3,2,deck+3,wall,dark)
             }
             fine {
                 // Knee braces meet in pairs under the two outer spans.
@@ -778,10 +790,10 @@ internal object LandmarkPaint {
                 fun plate(x:Int,y:Int,w:Int,h:Int,c:Int,base:Int=c) =
                     box(if(s<0)-x-w else x,y,w,h,c,base)
                 // The Auroral shelf extends three tiles below the dry bank.
-                plate(10,if(sea)-12 else 0,3,if(sea)29 else 17,cobalt,dark)
+                timber(Joint.COLLAR,if(s<0)-10-3 else 10,if(sea)-12 else 0,3,if(sea)29 else 17,cobalt,dark)
                 plate(10,5,5,3,roof,dark)
                 plate(10,7,1,9,copper,roof)
-                plate(7,16,9,2,snow,cobalt)
+                timber(Joint.BEAM,if(s<0)-7-9 else 7,16,9,2,snow,cobalt)
                 detail {
                     plate(11,1,1,4,wall,dark)
                     plate(10,6,5,1,trim,wall)
@@ -965,7 +977,7 @@ internal object LandmarkPaint {
             }
             // Rotating return on the glass only while the beacon is paid
             // and both footings stand. Tick zero parks it in reduced motion.
-            cut(x-5,top,11,2,trim,dark)
+            timber(Joint.BEAM,if(west) -x-6 else x-5,top,11,2,trim,dark)
             cut(x-3,top+2,7,4,dark)
             cut(x-2,top+2,5,4,if(lit) light else copper,if(lit) copper else dark)
             val gleam = x+if(lit) 1.9f*cos((tick%240)*(Math.PI/120)).toFloat() else -1f
@@ -973,7 +985,7 @@ internal object LandmarkPaint {
             cut(x-4,top+6,9,1,roof)
             cut(x-3,top+7,7,2,trim,roof)
             // The listing mast or high ship's prow points to the sea.
-            cut(-1,0,12,2,wall,dark)
+            timber(Joint.BEAM,if(west) -11 else -1,0,12,2,wall,dark)
             cut(6,2,8,2,roof,wall)
             cut(11,4,5,2,edge,dark)
             if(v<4) {
@@ -1039,7 +1051,7 @@ internal object LandmarkPaint {
                 val high = (s<0)!=westFlag
                 fun wing(r:Int,y:Int,w:Int,h:Int,c:Int,base:Int=c) =
                     box(if(s<0)-r-w else r,y,w,h,c,base)
-                wing(8,-3,3,36,roof,dark)
+                timber(Joint.COLLAR,if(s<0)-8-3 else 8,-3,3,36,roof,dark)
                 wing(8,-2,6,6,wall,dark)
                 wing(8,4,5,2,brass,roof)
                 when(order) {
@@ -1110,7 +1122,7 @@ internal object LandmarkPaint {
             val phase = if(braced && tick!=0L)(tick%240)*(Math.PI/120) else 0.0
             val x = hub+if(braced)2.25f*cos(phase).toFloat() else 0f
             val y = if(braced)36f+sin(phase).toFloat() else 34.5f
-            box(-11,32,22,2,roof,dark)
+            timber(Joint.BEAM,-11,32,22,2,roof,dark)
             box(-8,33,16,1,trim,wall)
             box(hub-3,34,6,1,brass,roof)
             box(hub-1,34,2,3,ice,wall)
@@ -1135,10 +1147,10 @@ internal object LandmarkPaint {
             val y = 21+(v and 3)
             val iron = color(0x484668,0x55536a,if(wet).4f else .9f)
             val steel = color(0x9298b6,0xc1b4a1,if(wet).28f else .72f)
-            box(-13,0,3,y,wall,dark)
-            box(-8,0,2,y,wall,dark)
-            box(-14,3,9,3,roof,dark)
-            shape(3.5f,0f,2f,y.toFloat(),iron,dark)
+            timber(Joint.POST,-13,0,3,y,wall,dark)
+            timber(Joint.POST,-8,0,2,y,wall,dark)
+            timber(Joint.BEAM,-14,3,9,3,roof,dark)
+            timber(Joint.COLLAR,3.5f,0f,2f,y.toFloat(),iron,dark)
             shape(3.75f,0f,.75f,y.toFloat(),edge,wall)
             for (h in 0..1) {
                 val at=if(h==0) 0f else y-1.5f
@@ -1146,9 +1158,9 @@ internal object LandmarkPaint {
                 detail { shape(3f,at+1f,2.75f,.5f,steel) }
                 fine { shape(4f,at+.25f,.5f,.5f,trim) }
             }
-            box(-14,y,26,2,trim,wall)
+            timber(Joint.BEAM,-14,y,26,2,trim,wall)
             fine { shape(-14f,y.toFloat(),26f,.5f,iron,dark) }
-            box(-12,y+2,6,3,roof)
+            timber(Joint.PAIL,-12,y+2,6,3,roof)
             box(-13,y+4,8,1,trim,roof)
             // Pitch the timber to meet the same knee on every roof. The
             // fixed collar spans from TRL1's stone crest (+3.98 tiles) to
@@ -1156,7 +1168,7 @@ internal object LandmarkPaint {
             for (i in 0..7) {
                 val x=-10.75f+i*2f
                 val foot=y-2f-i*(y-17)/7f
-                shape(x,foot,2.25f,2f,wall,dark)
+                timber(Joint.PLATE,x,foot,2.25f,2f,wall,dark)
                 if(i%2==0)detail { shape(x,foot+.5f,.75f,1.5f,iron) }
                 fine { shape(x,foot+1.5f,2f,.5f,edge) }
             }
@@ -1173,17 +1185,17 @@ internal object LandmarkPaint {
                     box(-8+i*3,y,2,1,dark)
                 }
             }
-            box(8,y-1,3,4,dark)
+            timber(Joint.PLATE,8,y-1,3,4,dark)
             box(7,y,5,2,iron,dark)
             box(9,y,1,1,light)
             // A green cradle rides the cable only while both weights stand.
             val rise=if(working) 3f+2f*cos((tick%360)*(Math.PI/180)).toFloat() else 0f
-            shape(9.25f,12f+rise,.5f,y-12f-rise,dark)
+            timber(Joint.CHAIN,9.25f,12f+rise,.5f,y-12f-rise,dark)
             shape(7.5f,12f+rise,4f,.75f,iron)
             shape(7.5f,11f+rise,.75f,1f,dark)
             shape(10.75f,11f+rise,.75f,1f,dark)
-            shape(7f,6f+rise,5f,4f,edge,dark)
-            shape(6f,10f+rise,7f,1f,if(working)light else trim)
+            timber(Joint.PAIL,7f,6f+rise,5f,4f,edge,dark)
+            timber(Joint.BEAM,6f,10f+rise,7f,1f,if(working)light else trim)
             detail {
                 shape(7f,6f+rise,5f,.75f,iron)
                 shape(7.5f,6.75f+rise,.75f,3.25f,iron,dark)
@@ -1247,10 +1259,10 @@ internal object LandmarkPaint {
                     box(if(s<0)-x-w else x,y,w,h,c,base)
                 val high=s==side
                 val top=23+order+if(high)7 else 0
-                pane(10,0,3,18,shade,dark)
+                timber(Joint.COLLAR,if(s<0)-10-3 else 10,0,3,18,shade,dark)
                 pane(9,0,5,4,roof,dark)
                 pane(4,0,2,9,shade,dark)
-                pane(3,8,11,2,face,shade)
+                timber(Joint.BEAM,if(s<0)-3-11 else 3,8,11,2,face,shade)
                 pane(10,4,1,14,face,roof)
                 when(order) {
                     0 -> { // Horns swept outwards from a sunken ridge.
