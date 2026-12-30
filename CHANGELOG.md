@@ -1,5 +1,12 @@
 # Changelog
 
+## In development · [Buttonwood 0.0.126](release/v0.0.126.md)
+
+- Leave Pip’s nest standing and cut a ripe neighbouring vine for an extra moss. Ivy’s sketch points out which stem to spare.
+- Follow the same live vines in Trail and Dig. Mining receipts reflect the moss that reached the pack.
+- Rain weighs on individual branches. Seven grassy habitats grow different seedheads and flowers that bend underfoot. Inspect ground-cover loading and batch counts in Game diagnostics.
+- Sedge steps inland on a clear bank to give the Hero room to fish.
+
 ## In development · [Foxglove 0.0.125](release/v0.0.125.md)
 
 - Brew Wax on a gold seam. Crouch on a flowering vine and spring toward a hunting wolf to leave the shot behind you. Ivy and the illustrated Journal explain the timing.
