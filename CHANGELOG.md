@@ -1,5 +1,14 @@
 # Changelog
 
+## [Gillsong 0.0.127](release/v0.0.127.md)
+
+[Download the signed ARM64 update](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.127). Install it over Buttonwood v0.0.126 and choose **Update** to keep local worlds.
+
+- Light a wild stem in Velvetdeep. Watch a Mycelith’s pearl for focus recovery and the silk jump window. The [Convergence field guide](docs/CONVERGENCE.md) maps a route on Tiny 142.
+- Follow nine pennant emblems by shape. Curved reeds grow among lantern cypresses, blossom lighting returns and mirrored tree crowns meet more cleanly.
+- Greaves follow the knee through walks and runs. The Hero sheet now skips blank pixels during packing and releases its decoded bitmap earlier.
+- EIDOLITH 0.7.0 PROMETHEUS supplies the game core and offline artwork tools. Existing worlds, Heroes and settings keep their formats.
+
 ## [Buttonwood 0.0.126](release/v0.0.126.md)
 
 [Download the signed ARM64 update](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.126). Install it directly over Foxglove v0.0.125. The signed Android 14 upgrade test reopened Lark’s world and Wren’s separate Permanent Death save.

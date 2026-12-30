@@ -5,12 +5,12 @@
 <h1 align="center">Vesperwake</h1>
 <p align="center"><em>Follow the pennants. Build a home you can see from the ridge.</em></p>
 
-<p align="center"><strong>Buttonwood · v0.0.126</strong> &nbsp; ✦ &nbsp; Single-player survival sandbox &nbsp; ✦ &nbsp; Offline on Android</p>
+<p align="center"><strong>Gillsong · v0.0.127</strong> &nbsp; ✦ &nbsp; Single-player survival sandbox &nbsp; ✦ &nbsp; Offline on Android</p>
 
 <p align="center">
-  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.126/Vesperwake-v0.0.126-android.apk"><strong>Download the signed ARM64 APK</strong></a>
-  &nbsp; · &nbsp; <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.126">Release notes</a>
-  &nbsp; · &nbsp; <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.126/SHA256SUMS.txt">Checksums</a>
+  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.127/Vesperwake-v0.0.127-android.apk"><strong>Download the signed ARM64 APK</strong></a>
+  &nbsp; · &nbsp; <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.127">Release notes</a>
+  &nbsp; · &nbsp; <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.127/SHA256SUMS.txt">Checksums</a>
 </p>
 
 <p align="center">
@@ -27,6 +27,8 @@
 [![A rider on the Crown stag at a Cloudpine trading post in the moonlight](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.93/android15-bridle.png)](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.93/android15-bridle.png)
 
 *Above, Wingover on an Android 15 test emulator. [See the signed Wayside build after reopening a world](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.115/v115-reopened.png).*
+
+**[Gillsong](release/v0.0.127.md)** hides a pearl under the mushroom canopy. Leave a lamp beside a wild stem and watch the little keeper across the clearing. When its cap shines gold, jump again to catch the silk.
 
 **[Buttonwood](release/v0.0.126.md)** hides a field mouse among the golden vines. Find Pip’s striped tail, spare the nest and cut the vine next door. Bring the extra moss to Sedge’s fishing post.
 
@@ -60,9 +62,20 @@ Ride a Crown stag through Cloudpine. Go underground and watch a Pearl bat dip to
 
 **Android 8 or newer · ARM64 · Vulkan.** Download the APK above and play offline. No account required.
 
-> **Updating from Foxglove?** Save on solid ground and export a copy of your worlds. Install Buttonwood directly over the official v0.0.125 APK and choose **Update**. Uninstalling can erase local worlds. River QA saves are separate. Builds before Bedrock cannot read VSPR v6 saves.
+> **Updating from Buttonwood?** Save on solid ground and export a copy of your worlds. Install Gillsong directly over the official v0.0.126 APK and choose **Update**. Uninstalling can erase local worlds. River QA saves are separate. Builds before Bedrock cannot read VSPR v6 saves.
 
 **Pick a starting point.** In World Forge, choose **Unified → Tiny** and enter a seed below. For a first trip, leave Permanent Death off.
+
+<details>
+<summary><strong>Gillsong  /  A pearl in the dark</strong></summary>
+
+1. **Find a clearing.** Look underground for a mature wild stem with room on both sides. Set a Lumen at its foot. Look across the stem for a Mycelith between two small stands of fungi.
+2. **Read the light.** Rest beneath the gills. The pearl in the keeper’s hand marks returning focus. Watch for gold on its cap to time your silk jump.
+3. **Try the other bank.** Move the lamp across the stem. The shape of the cave decides which side has room for shelter. Prune the host to harvest it or leave the clearing lit for the trip home.
+
+[Find a stem on Tiny 142](docs/CONVERGENCE.md#a-keeper-for-the-gills) · [Make room on a short display](release/v0.0.127.md#worlds-and-controls)
+
+</details>
 
 <details>
 <summary><strong>Buttonwood  /  A button for a blanket</strong></summary>
@@ -244,6 +257,18 @@ Back at Moonfir, light **213, 2** and tend the fir beside it. Jump again in the 
 <img src="docs/brand/divider.svg" width="100%" alt="">
 
 ## Gallery
+
+### Gillsong · under the gills
+
+| A Mycelith in Velvetdeep | Lark returns to Starfall |
+| --- | --- |
+| [![The keeper beside a lamp in a natural gallery](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.127/android15-mycelith.png)](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.127/android15-mycelith.png) | [![Lark’s world reopened after installing Gillsong over Buttonwood](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.127/v127-reopened.png)](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.127/v127-reopened.png) |
+| Android 15 emulator · prepared cave checkpoint on Tiny 142 | Android 14 emulator · signed ARM64 upgrade |
+
+[Watch a workshop grow](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.127/android15-understory.mp4) · [The archer’s run](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.127/android15-windrunner.mp4) · [Follow the lamp in the field guide](docs/CONVERGENCE.md)
+
+The two films come from separate Android 15 test journeys. For a clearer view on a short screen, **Pause → HUD style → Hide idle belt** tucks the belt away after five idle seconds. Touch exploration keeps it visible.
+
 
 ### Buttonwood · a line in the water
 
@@ -612,7 +637,7 @@ Listen for the opening theme again on the road. **The Long Crossing** gives it 2
 
 ## EIDOLITH
 
-[**EIDOLITH 0.6.0 AION**](https://github.com/ShamelesAbyss/EIDOLITH/releases/tag/v0.6.0) powers the expedition. Rust owns terrain changes, combat, inventory and saves. Kotlin handles Android input and menus. The native Vulkan renderer draws weather, actors and the skyline from that shared world.
+[**EIDOLITH 0.7.0 PROMETHEUS**](https://github.com/ShamelesAbyss/EIDOLITH/releases/tag/v0.7.0) powers the expedition. Rust owns terrain changes, combat, inventory and saves. Kotlin handles Android input and menus. The native Vulkan renderer draws weather, actors and the skyline from that shared world.
 
 **Pause → Graphics & performance** gives each display its own settings. For the highest detail, select Overdrive for both power mode and Vista detail. AEGIS can reduce optional work under pressure. Check **Pack → Field report** for readings from your own session.
 
@@ -631,7 +656,9 @@ Two landscape buffers let the renderer keep a shared skyline when you reverse at
 
 Terrain persistence has a separate limit of **8,192 changed cells** in the main edit map. Returning a cell to its original terrain frees that entry. Depleted deposits have a separate history.
 
-[AION integration](docs/aion.md) · [Vulkan comparisons](docs/vista.md) · [World state](engine/eidolith/src/vesper_world.rs) · [WorldForge](engine/eidolith/src/worldforge.rs)
+The art tools bake 34 keeper poses and three fungal forms before installation. In play, Rust reports the lamp, growth and shelter. Android selects a pose, places the pearl and sends five or six extra quads per eligible crown to Vulkan.
+
+[Convergence field guide](docs/CONVERGENCE.md) · [Previous engine release](https://github.com/ShamelesAbyss/EIDOLITH/releases/tag/v0.6.0) · [AION integration](docs/aion.md) · [Vulkan comparisons](docs/vista.md) · [World state](engine/eidolith/src/vesper_world.rs) · [WorldForge](engine/eidolith/src/worldforge.rs)
 
 </details>
 
@@ -641,11 +668,24 @@ The [Chimera Foundry](https://github.com/ShamelesAbyss/Chimera-Foundry) supplies
 
 ## Release qualification
 
+Gillsong passed [40 pull request checks](https://github.com/ShamelesAbyss/Vesperwake/pull/298/checks), including Rust, three Vulkan checks and [19 Android emulator jobs](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52756237195). The [signed Android 14 upgrade](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52768494745) preserved Lark’s world and Wren’s separate Permanent Death save. The keeper screenshot came from a separate Android 15 test build.
+
+Mica walked on compact and unfolded emulator displays, including a compact run with system animators off. Physical Fold transitions, heat and sustained frame pacing remain unmeasured.
+
+[Source at release](https://github.com/ShamelesAbyss/Vesperwake/commit/8c2c8a2308a40e466b5d84673e09cc85b7731d9d) · [Production signing](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52765155843) · [Qualification record](release/v0.0.127.md) · [Development ledger](docs/apotheosis.md) · [Magnum Opus journal](docs/MAGNUM_OPUS.md)
+
+<details>
+<summary><strong>Buttonwood · v0.0.126 qualification</strong></summary>
+
 Buttonwood passed [40 pull request checks](https://github.com/ShamelesAbyss/Vesperwake/pull/295/checks), including Rust, three Vulkan checks and [19 Android emulator jobs](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52723853446). The [signed Android 14 upgrade](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52736435938) installed Buttonwood over Foxglove and reopened Lark’s world and Wren’s separate Permanent Death world.
 
 Mica walked on compact and unfolded emulator displays, including a compact run with system animators off. Physical Fold transitions, heat and sustained frame pacing remain unmeasured.
 
 [Source at release](https://github.com/ShamelesAbyss/Vesperwake/commit/f33141738f82f1c4da56055ff4a3a7a7116d6fc4) · [Production signing](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52735066928) · [Qualification record](release/v0.0.126.md) · [Development ledger](docs/apotheosis.md) · [Magnum Opus journal](docs/MAGNUM_OPUS.md)
+
+[Buttonwood APK](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.126/Vesperwake-v0.0.126-android.apk) · [Buttonwood checksums](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.126/SHA256SUMS.txt)
+
+</details>
 
 <details>
 <summary><strong>Foxglove · v0.0.125 qualification</strong></summary>
@@ -803,13 +843,14 @@ Wingover passed [40 checks](https://github.com/ShamelesAbyss/Vesperwake/pull/268
 
 ## Release record
 
-[**v0.0.126 · Buttonwood**](release/v0.0.126.md) brings Pip to the vines, wildflowers to the trail and rain to individual branches. [All public builds](https://github.com/ShamelesAbyss/Vesperwake/releases) · [Development journal](docs/MAGNUM_OPUS.md)
+[**v0.0.127 · Gillsong**](release/v0.0.127.md) brings a keeper to Velvetdeep and nine emblems to the skyline. [All public builds](https://github.com/ShamelesAbyss/Vesperwake/releases) · [Development journal](docs/MAGNUM_OPUS.md)
 
 <details>
-<summary><strong>From Lantern at the Threshold to Foxglove</strong></summary>
+<summary><strong>From Lantern at the Threshold to Buttonwood</strong></summary>
 
 | Version | Milestone |
 | --- | --- |
+| [**0.0.126 · Buttonwood**](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.126) | Leave Pip’s nest intact, cut a ripe vine nearby and bring the extra moss to the fishing post. |
 | [**0.0.125 · Foxglove**](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.125) | Leave a false scent for a wolf, mark a workshop and follow a bite back to the post. |
 | [**0.0.124 · Gable**](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.124) | Invite a kite to the roof, find a moth on the orchids and share a meal in the quarry. |
 | [**0.0.123 · Thimblewick**](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.123) | Visit the two quarry workshops and fish with Sedge. |
