@@ -5,12 +5,12 @@
 <h1 align="center">Vesperwake</h1>
 <p align="center"><em>Follow the pennants. Build a home you can see from the ridge.</em></p>
 
-<p align="center"><strong>Spindrift · v0.0.128</strong> &nbsp; ✦ &nbsp; Single-player survival sandbox &nbsp; ✦ &nbsp; Offline on Android</p>
+<p align="center"><strong>Silkstep · v0.0.129</strong> &nbsp; ✦ &nbsp; Single-player survival sandbox &nbsp; ✦ &nbsp; Offline on Android</p>
 
 <p align="center">
-  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.128/Vesperwake-v0.0.128-android.apk"><strong>Download the signed ARM64 APK</strong></a>
-  &nbsp; · &nbsp; <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.128">Release notes</a>
-  &nbsp; · &nbsp; <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.128/SHA256SUMS.txt">Checksums</a>
+  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.129/Vesperwake-v0.0.129-android.apk"><strong>Download the signed ARM64 APK</strong></a>
+  &nbsp; · &nbsp; <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.129">Release notes</a>
+  &nbsp; · &nbsp; <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.129/SHA256SUMS.txt">Checksums</a>
 </p>
 
 <p align="center">
@@ -27,6 +27,8 @@
 [![A rider on the Crown stag at a Cloudpine trading post in the moonlight](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.93/android15-bridle.png)](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.93/android15-bridle.png)
 
 *Above, Wingover on an Android 15 test emulator. [See the signed Wayside build after reopening a world](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.115/v115-reopened.png).*
+
+**[Silkstep](release/v0.0.129.md)** gives you a reason to tend a patch of Velvetdeep. Leave the old stem standing, light the lamp and look for a Lacewing under the gills. When the cap flashes gold, you can catch the silk.
 
 **[Spindrift](release/v0.0.128.md)** gives Ivy a place in your field journal. Find a wild stem, read her hint and look for a little print of the keeper on the opposite bank. Try the Sightline belt to see the glass high above you.
 
@@ -64,9 +66,20 @@ Ride a Crown stag through Cloudpine. Go underground and watch a Pearl bat dip to
 
 **Android 8 or newer · ARM64 · Vulkan.** Download the APK above and play offline. No account required.
 
-> **Updating from Gillsong?** Save on solid ground and export a copy of your worlds. Install Spindrift directly over the official v0.0.127 APK and choose **Update**. Uninstalling can erase local worlds. River QA saves are separate. Builds before Bedrock cannot read VSPR v6 saves.
+> **Updating from Spindrift?** Save on solid ground and export a copy of your worlds. Install Silkstep directly over the official v0.0.128 APK and choose **Update**. Uninstalling can erase local worlds. River QA saves are separate. Builds before Bedrock cannot read VSPR v6 saves.
 
 **Pick a starting point.** In World Forge, choose **Unified → Tiny** and enter a seed below. For a first trip, leave Permanent Death off.
+
+<details>
+<summary><strong>Silkstep  /  The borrowed garden</strong></summary>
+
+1. **Find the bank.** Near a Mycelith, open **Pack → Journal → Field guide → Mycelith**. Follow the direction in the note and leave the old stem and its lamp in place.
+2. **Tend the clearing.** A native Lacewing pruned beneath the living crown gets its first regrowth check after 16 seconds of play instead of 32. Keep the soil free. You can save partway through the wait. The first wild Lumen stays spent.
+3. **Catch the silk.** Jump, release, then press **Jump** again when the gold **Silk** cue appears. Mark a ledge for the return trip. The lilac pennant gives the bearing to your highlighted Trailmark, even through rock.
+
+[Find the old stem on Tiny 142](docs/CONVERGENCE.md#a-keeper-for-the-gills)
+
+</details>
 
 <details>
 <summary><strong>Spindrift  /  The little shelves</strong></summary>
@@ -270,6 +283,19 @@ Back at Moonfir, light **213, 2** and tend the fir beside it. Jump again in the 
 <img src="docs/brand/divider.svg" width="100%" alt="">
 
 ## Gallery
+
+### Silkstep · landing at Kilnwing
+
+| On the ledge | After a cold start |
+| --- | --- |
+| [![The rider on the narrow ledge above column 38](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.129/android15-kilnwing-landing.png)](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.129/android15-kilnwing-landing.png) | [![The same ledge after reopening on a compact display](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.129/android15-kilnwing-reopened.png)](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.129/android15-kilnwing-reopened.png) |
+
+The Android 15 emulator started at a prepared hearth on Tiny 21. After the jump and glide, the rider landed on the ledge, saved and reopened there on the smaller display. The gallery uses the qualification build. [Lark’s return to Starfall](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.129/v129-reopened.png) comes from the separate signed Android 14 upgrade test.
+
+Under the crown on Tiny 142, compare the [original belt](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.129/android15-sightline-before.png), [Sightline](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.129/android15-sightline-open.png) and [restored belt](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.129/android15-sightline-restored.png). Look for the mint glass on the right rim.
+
+[See the keeper](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.129/android15-mycelith.png) · [Visit the workshop](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.129/android15-understory.mp4) · [Watch the archer’s run](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.129/android15-windrunner.mp4)
+
 
 ### Spindrift · a window in the roof
 
@@ -694,11 +720,24 @@ The [Chimera Foundry](https://github.com/ShamelesAbyss/Chimera-Foundry) supplies
 
 ## Release qualification
 
+Silkstep passed [40 pull request checks](https://github.com/ShamelesAbyss/Vesperwake/pull/304/checks), including Rust, three Vulkan checks and [19 Android emulator jobs](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52815714713). The [signed upgrade from Spindrift](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52824318840) preserved Lark’s world and Wren’s separate Permanent Death save on an Android 14 emulator.
+
+The signed test sampled movement on compact and unfolded emulator displays. It did not measure physical Fold transitions, heat or sustained frame pacing.
+
+[Source at release](https://github.com/ShamelesAbyss/Vesperwake/commit/14b4c71958bfacf189d20f83b01334d84edd3747) · [Production signing](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52821025758) · [Qualification record](release/v0.0.129.md) · [Development ledger](docs/apotheosis.md) · [Magnum Opus journal](docs/MAGNUM_OPUS.md)
+
+<details>
+<summary><strong>Spindrift · v0.0.128 qualification</strong></summary>
+
 Spindrift passed [40 pull request checks](https://github.com/ShamelesAbyss/Vesperwake/pull/301/checks), including Rust, three Vulkan checks and [19 Android emulator jobs](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52785548853). The [signed Android 14 upgrade](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52800886441) preserved Lark’s world and Wren’s separate Permanent Death save.
 
 Mica walked on compact and unfolded emulator displays, including a compact run with system animators off. Physical Fold transitions, heat and sustained frame pacing remain unmeasured.
 
 [Source at release](https://github.com/ShamelesAbyss/Vesperwake/commit/6807f2507f9d8b8bf43fe769a1081278916bd1ab) · [Production signing](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52797734941) · [Qualification record](release/v0.0.128.md) · [Development ledger](docs/apotheosis.md) · [Magnum Opus journal](docs/MAGNUM_OPUS.md)
+
+[Spindrift APK](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.128/Vesperwake-v0.0.128-android.apk) · [Spindrift checksums](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.128/SHA256SUMS.txt)
+
+</details>
 
 <details>
 <summary><strong>Gillsong · v0.0.127 qualification</strong></summary>
@@ -882,13 +921,14 @@ Wingover passed [40 checks](https://github.com/ShamelesAbyss/Vesperwake/pull/268
 
 ## Release record
 
-[**v0.0.128 · Spindrift**](release/v0.0.128.md) adds illustrated field notes, the optional Sightline belt and surer footing on ledges. [All public builds](https://github.com/ShamelesAbyss/Vesperwake/releases) · [Development journal](docs/MAGNUM_OPUS.md)
+[**v0.0.129 · Silkstep**](release/v0.0.129.md) lets you tend a cave garden, catch a second jump and follow a marked ledge home. [All public builds](https://github.com/ShamelesAbyss/Vesperwake/releases) · [Development journal](docs/MAGNUM_OPUS.md)
 
 <details>
-<summary><strong>From Lantern at the Threshold to Gillsong</strong></summary>
+<summary><strong>From Lantern at the Threshold to Spindrift</strong></summary>
 
 | Version | Milestone |
 | --- | --- |
+| [**0.0.128 · Spindrift**](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.128) | Open the illustrated field notes and slide the Sightline belt aside to see the roof. |
 | [**0.0.127 · Gillsong**](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.127) | Light a wild stem and watch the keeper’s cap for the right moment to jump. |
 | [**0.0.126 · Buttonwood**](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.126) | Leave Pip’s nest intact, cut a ripe vine nearby and bring the extra moss to the fishing post. |
 | [**0.0.125 · Foxglove**](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.125) | Leave a false scent for a wolf, mark a workshop and follow a bite back to the post. |
