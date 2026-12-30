@@ -372,8 +372,11 @@ template<class Q> struct Sky {
                 }
             }
         }
-        wash(0,base-1.8f*u,w,base,0x006b474a,0xff53404b);
-        bar(0,base,w,h,0xff39283d);
+        // A descending bank can expose both sides of the distant ground line.
+        // End the mist on the same colour as the shadow below it.
+        constexpr Ink shadow=0xff39283d;
+        wash(0,base-1.8f*u,w,base,0x006b474a,shadow);
+        bar(0,base,w,h,shadow);
     }
     // Two narrow banks of scattered light in the middle distance.
     // The integer band, tint and wind phase survive a camera reversal.
