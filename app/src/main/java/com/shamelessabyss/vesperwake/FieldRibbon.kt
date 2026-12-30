@@ -102,6 +102,7 @@ internal object FieldChoice {
         val context=inspection(road)
         if(context!=ROSE)return context
         if(road.actionable)return 1
+        if(watchedCut(road))return ROSE
         for(side in 3..5)if(road.slot(side)!=0) {
             return when(road.slot(side)) {
                 81,82,85,93,94,96,97,98,99 -> ROSE
@@ -119,6 +120,19 @@ internal object FieldChoice {
         in 6..9->road?.roots?.label(choice).orEmpty()
         else->""
     }
+    // When the line moves in or out of reach, the 12-tick site hint
+    // can describe the previous tile. Rust admits a live quote at the
+    // actual post only. Never let an old Fish follow the player home.
+    fun trailSite(cached:Int,tide:IntArray?,stage:Int):Int=when {
+        tide!=null -> nearby(tide)
+        stage in 1..2 && cached==FISH -> ROSE
+        else -> cached
+    }
+
+    // The explicit Trail action and held mining keep working. A generic
+    // hand tap should never excavate the floor of a watched fishing post.
+    fun watchedCut(road:WaterRoad)=road.house?.bankStage in 1..2 && road.slot(3)==80
+
     fun nearby(p:IntArray):Int {
         if(p.size!=28 || p[0]!=RootsPanel.QUERY || p[7]<=0)return 0
         // Only the RRT1 Market page sets BANK. Rust recognises the shore

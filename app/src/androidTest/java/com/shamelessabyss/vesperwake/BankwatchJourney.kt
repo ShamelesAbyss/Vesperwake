@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 package com.shamelessabyss.vesperwake
 
+import com.shamelessabyss.vesperwake.core.Tile
 import java.util.UUID
 import kotlin.math.abs
 
@@ -82,7 +83,12 @@ internal object BankwatchJourney {
             val state = IntArray(28)
             val wild = IntArray(28)
             check(rt.waterRoad(sid, 0, 0, 0, state) >= 0 && rt.waterRoad(sid, 0, 0, 0x574c4431, wild) == 0)
-            val trail = RootsPanel(0, page(1), IntArray(0), IntArray(0), page(4), siteHint = FieldChoice.nearby(page(3)))
+            val market = page(3)
+            val tide = market.takeIf { page(96)[25] in 601..612 && it[27] and 512 != 0 }
+            val cached = if (stage == 0) FieldChoice.nearby(market)
+                else if (tide == null) FieldChoice.FISH else 0 // Deliberately one tile behind.
+            val site = FieldChoice.trailSite(cached, tide, stage)
+            val trail = RootsPanel(0, page(1), IntArray(0), IntArray(0), page(4), siteHint = site, tide = tide)
             val road = WaterRoad(state, sid, wild, trail, house = house)
             val key = FieldRibbon.forBank(road, pose[0], pose[1], meta[2] and 1L != 0L, true, sid)
             if (stage == 0) check(key == null) else {
@@ -95,6 +101,13 @@ internal object BankwatchJourney {
                 check(key?.items?.single()?.label == expected && road.permits(17))
                 check(FieldRibbon.forBank(road, pose[0], pose[1], true, true, 0L) == null)
                 check(!road.quietField(true) && road.command(3) == "Cut down")
+                check(road.permits(3) && FieldChoice.watchedCut(road))
+                val hand = FieldChoice.best(road, Tile.AIR, false, false, site)
+                check(FieldChoice.fishingHere(trail) == (dx == 0))
+                check(if (dx == 0) hand == FieldChoice.FISH else hand != 3 && hand != FieldChoice.FISH)
+                check(FieldChoice.best(road, Tile.AIR, true, true, site) != 3)
+                check(FieldChoice.best(road, Tile.EARTH, false, true, site, validBuild = true) == FieldChoice.BUILD)
+                check(FieldChoice.best(road, Tile.AIR, false, false, site, vault = true) == FieldChoice.VAULT)
             }
         }
 

@@ -3083,6 +3083,11 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 s.duel && s.slot(3) in 89..91 -> 3
                 s.duel -> -1
                 FieldChoice.inspection(s)!=FieldChoice.ROSE -> { openActions?.invoke(0);return }
+                FieldChoice.watchedCut(s) -> {
+                    if(s.roots?.let { FieldChoice.fishingHere(it) }==true)navigatePackTab(s.session,3)
+                    else openActions?.invoke(0)
+                    return
+                }
                 s.slot(3)==96 -> { openActions?.invoke(0);return }
                 s.slot(3)!=0 -> 3
                 s.actionable -> 1
@@ -3788,7 +3793,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
             deckWindow.sample(sid,g.x,g.y,left,cols,groveKey,rootsScratch,p[2]==1,gameplayAllowed){ read(it) }
         }
         return RootsPanel(page,p,trees,if(page==2 || p[2]==1)columns(70,4) else IntArray(0),river,worn,RootsPanel.victoryMask(wild),
-            groveKey[6],groveKey[7],groveKey[8],groveKey[9],groveKey[10],groveKey[11],groveKey[12],groveKey[13],groveKey[14],groveKey[15],riding,guarding,ward,rest,hooked,anchorX,anchorY,stag,focus,shotX,shotY,shot,cord,blight,crouched,if(page==0)nearbyHint else 0,deckRows=deckRows,ford=ford,tide=tide,storm=storm,bankStage=bankStage)
+            groveKey[6],groveKey[7],groveKey[8],groveKey[9],groveKey[10],groveKey[11],groveKey[12],groveKey[13],groveKey[14],groveKey[15],riding,guarding,ward,rest,hooked,anchorX,anchorY,stag,focus,shotX,shotY,shot,cord,blight,crouched,if(page==0)FieldChoice.trailSite(nearbyHint,tide,bankStage) else 0,deckRows=deckRows,ford=ford,tide=tide,storm=storm,bankStage=bankStage)
     }
     private var roadTarget:RoadTarget?=null
     private var roadDown:RoadTarget?=null

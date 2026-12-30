@@ -18,7 +18,9 @@ The nearest reading still wins. Each side of the distant survey examines at most
 
 On the walk back from a watched cast, the Trail key points toward Sedge. Gold means a bite. Tap the key for the full Trail or walk to the bank to reel in. The bearing never spends bait or collects a catch.
 
-These changes have host coverage. Android touch, rendering and production upgrade checks are pending.
+At the post, Interact uses the live Market reading. Stepping away clears the fishing hint even when the old position is still in the cache. The hand no longer falls through to digging on a watched cast. You can still dig deliberately through Trail.
+
+The desktop JNI test went from the post to the cabin and back with a deliberately stale hint in both directions. It checked the explicit cut action, a single catch and two cold reopens. Android touch, rendering and production upgrade checks are pending.
 
 ## Gable · lantern light in the margins
 
