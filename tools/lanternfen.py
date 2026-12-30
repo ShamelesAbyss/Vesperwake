@@ -115,18 +115,104 @@ for d,i in sprite('SPAN',120,120,2):
                         d.line((a-1,h+15,a+1,h+15),ink(rng.choice([0x8a54ad,0xc378cc,0xf2b5d6])))
             if rand(4)==0: d.point((x,12),ink(0xffcf85))
 
+# Keep new plant randomness private. The old shared random stream also
+# determines every later sprite, including combat and terrain cues.
+def leaf_pad(d, r, x, y, rx, ry, palette, size=2):
+    """Scatter overlapping leaf clusters over a lit ellipsoid."""
+    d.ellipse((x-rx+1,y-ry+1,x+rx-1,y+ry-1), ink(palette[0]))
+    count = max(18, int(4.5*rx*ry/(size*size)))
+    for j in range(count):
+        angle = j*2.39996323
+        radius = math.sqrt((j+.5)/count)
+        nx, ny = math.cos(angle)*radius, math.sin(angle)*radius
+        nz = math.sqrt(1-radius*radius)
+        light = -.48*nx - .78*ny + .38*nz + r.uniform(-.22,.22)
+        k = max(0,min(len(palette)-2, int((light+.32)*3)))
+        a, b = round(x+rx*nx), round(y+ry*ny)
+        w = r.randint(1,size+1)
+        d.line((a-w,b,a+w,b),ink(palette[k]))
+        d.line((a-w+1,b-1,a,b-1),ink(palette[k+1]))
+        if size>1:
+            d.line((a,b+1,a+w-1,b+1),ink(palette[max(0,k-1)]))
+
+
+def lantern_cypress(d):
+    r = random.Random(721)
+    shade = (0x161933,0x232546,0x273855,0x2b5067,0x397079,0x69a798)
+    light = (0x1c253f,0x273e56,0x28606b,0x428783,0x7bb696,0xc5dda1)
+    # Anchor boughs to the bent bole. Each crown carries its own hanging
+    # catkins, with the sunward side losing fewer highlights.
+    pads = [(60,26,18,12),(25,36,16,11),(49,15,17,11),
+            (74,48,16,12),(19,55,15,10),(43,42,20,13),(54,61,15,8)]
+    bark = (0x17152e,0x382643,0x634051,0x92575b,0xd48464)
+    for x,y,rx,ry in pads:
+        bough = [(43,94),(round(43+(x-43)*.22),y+35),(x,y+17),(x,y)]
+        for width, c in [(6,bark[0]),(3,bark[2]),(1,bark[3])]:
+            d.line(bough, ink(c), width)
+    for y in range(46,126):
+        t = (y-46)/79
+        x = 45+round(2.8*math.sin(t*6.2))
+        width = 2+round(t*5+11*t**16)
+        for dx in range(-width,width+1):
+            rib = math.sin(dx*12/width+t*5)
+            band = max(0,min(4,round(1.4-1.4*dx/width+rib*.8)))
+            d.point((x+dx,y),ink(bark[band]))
+    for j,(x,y,rx,ry) in enumerate(pads):
+        for a in range(x-rx+2,x+rx,3):
+            end = y+ry+r.randrange(4,27)
+            d.line((a,y,a,end),ink(shade[r.randrange(1,4)]))
+            for b in range(y+ry,end,3):
+                d.line((a,b,a+r.choice((-1,1)),b-1),ink(shade[r.randrange(2,5)]))
+            if r.random()<.32:
+                d.ellipse((a-2,end-2,a+2,end+2),ink(0xfca059,55))
+                d.line((a,end-2,a,end+1),ink(0xffab65))
+                d.point((a,end),ink(0xfff5b6))
+        leaf_pad(d,r,x,y,rx,ry,light if j in (1,2,4,5) else shade)
+
+
+def flowering_willow(d, phase):
+    r = random.Random(710)
+    petals = (0x312047,0x653653,0x9b4567,0xd86b79,0xffaba1,0xffebbd)
+    for x,y,w in [(6,12,4),(22,10,4),(13,6,6),(16,14,5)]:
+        tip = x + phase
+        d.line((14,24,14,19,tip,y+3,tip,y), ink(0x291c39),2)
+        d.line((13,24,13,19,tip-1,y+3), ink(0xb17165))
+        leaf_pad(d,r,tip,y,w,3,petals,1)
+        d.line((tip,y+3,tip,y+5),ink(0xffb46a))
+
+
+def reed_clump(d, frame):
+    # Golden angle roots, quadratic bend. Only the tips follow the wind.
+    flowering = frame<3
+    r = random.Random(410 if flowering else 511+frame)
+    lean = frame%3-1
+    for j in range(17):
+        a = j*2.39996323
+        x = 11+round(math.cos(a)*math.sqrt((j+.5)/17)*8)
+        h = r.randint(7,18) - abs(x-11)//2
+        bend = (x-11)*.64 + lean*2 + r.uniform(-2,2)
+        for y in range(h):
+            t = y/h
+            px = min(23,max(0,round(x+bend*t*t)))
+            d.line((px,23-y,min(23,px+1),23-y),ink(0x194253))
+            d.point((px,23-y),ink((0x306566,0x529779,0x98c881,0xe1e99a)[int(t*4)]))
+    if flowering:
+        x = 11+lean*2
+        d.line((11,23,11,13,x,5),ink(0xe0b77a))
+        d.ellipse((x-2,1,x+2,7),ink(0xdf774d))
+        d.line((x-1,2,x-1,5),ink(0xfff7a0),2)
+
 for d,_ in sprite('CYPRESS',96,126):
-    d.polygon([(28,126),(39,51),(54,19),(48,59),(47,113),(66,126)],ink(0x14142e))
-    for x,y in [(36,23),(45,16),(66,30),(20,47),(79,56),(44,45)]:
-        d.line((42,88,x,y),ink(0x13162d),5)
-        for i in range(85):
-            a,b=x+rand(-18,19),y+rand(-11,12)
-            d.ellipse((a-6,b-3,a+6,b+4),ink(rng.choice([0x141933,0x1b2241,0x16243a,0x20324a])))
-            if i%6==0:
-                d.line((a,b,a-3,b+rand(10,37)),ink(0x253551))
-            if i%3==0: d.line((a,b,a+3,b-1),ink(0x33505b))
-    for y in range(68,125):
-        d.point((47,y),ink(0x975876))
+    lantern_cypress(d)
+    # Advance the legacy atlas stream past six crowns of 85 tufts.
+    for _ in range(6):
+        for j in range(85):
+            rand(37)
+            rand(23)
+            rand(4)
+            if j%6==0:
+                rand(27)
+
 
 for d,i in sprite('FALL',24,72,6,4):
     for x in range(24):
@@ -151,17 +237,13 @@ for d,i in sprite('BASIN',84,18,4,6):
     d.line((32,0,51,0),ink(0xfffdd7),2)
 
 for d,i in sprite('REED',24,24,6):
-    for j in range(8):
-        x=rand(6,19)
-        end=x+rand(-6,6)
-        y=rand(7,22)
-        d.line((x,23,end,y),ink(0x305762),2)
-        d.line((x,22,end,y),ink(0x69a884))
-        if j%3==0: d.line((end,y,end,y-2),ink(0xb6df86))
-    if i<3:
-        d.line((11,23,10+i,4),ink(0xe0b77a))
-        d.ellipse((8+i,1,12+i,7),ink(0xdf774d))
-        d.line((10+i,2,10+i,5),ink(0xfff7a0),2)
+    reed_clump(d,i)
+    # Preserve the original random stream for later sprites.
+    for _ in range(8):
+        rand(6,19)
+        rand(-6,6)
+        rand(7,22)
+
 
 for d,i in sprite('SKIPPER',30,22,4,8):
     lift=[0,1,2,0][i]
@@ -486,13 +568,9 @@ for d,i in inset("FRACTURE",171,340,32,32,2,12):
         d.polygon([(x,29),(x+1,4+abs(3-j)*4),(x+5,17),(x+4,31)],ink(0x271637),outline=violet if i==0 else bronze)
         d.line((x+1,11+j,x+4,17,x+2,24),ink(0xa190fd) if i==0 else flare)
 for d,i in inset("WILLOW",290,484,30,25,2,18):
-    for j in range(10):
-        x=(j*3+i*(j%3))%29
-        y=2+(j*7)%13
-        d.line((13,24,12+(x-12)//3,17,x,y),ink(0x283041),2)
-        d.line((x,y,x+3,y-2),ink(0xc68983))
-        d.point((x,y-1),flare)
-    d.line((13,24,11,14,14+i,5),ink(0x6a494c),2)
+    flowering_willow(d,i)
+
+
 for d,i in inset("MASK",356,376,21,18,6,8):
     color=[0xfda656,0x7ae6de,0xab9bfc,0xffca56,0x8cc5ef,0xff7466][i]
     rim=ink(color)
@@ -594,3 +672,4 @@ internal enum class FenArt(val x:Int,val y:Int,val w:Int,val h:Int,val frames:In
 """ + ",\n".join(sprites) + "\n}\n"
 Path("app/src/main/java/com/shamelessabyss/vesperwake/FenArt.kt").write_text(meta,encoding="utf8",newline="\n")
 print(hashlib.sha256(raw).hexdigest(),page.height)
+
