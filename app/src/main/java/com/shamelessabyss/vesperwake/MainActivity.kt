@@ -319,22 +319,22 @@ class MainActivity : Activity(), MenuSaveOwner {
                     }
                 }
                 sheet.section("Settings")
-                deck?.let { layer -> sheet.row("Edit HUD layout",{ replaceDialog(layer.editor(this)) },
-                    "HUD style",{ replaceDialog(layer.appearance(this)) }) }
-                if(BuildConfig.NIGHTFALL)sheet.row("Targeting profile",{ replaceDialog(field.cursor.settings(this)) },
-                    "Combat effects",{ replaceDialog(field.huntFeedback.settings(this)) })
-                if(BuildConfig.NIGHTFALL)sheet.row("Graphics & performance") {
+                deck?.let { layer -> sheet.row("Edit HUD layout",PauseSeal.LAYOUT,{ replaceDialog(layer.editor(this)) },
+                    "HUD style",PauseSeal.STYLE,{ replaceDialog(layer.appearance(this)) }) }
+                if(BuildConfig.NIGHTFALL)sheet.row("Targeting profile",PauseSeal.TARGET,{ replaceDialog(field.cursor.settings(this)) },
+                    "Combat effects",PauseSeal.EFFECTS,{ replaceDialog(field.huntFeedback.settings(this)) })
+                if(BuildConfig.NIGHTFALL)sheet.row("Graphics & performance",PauseSeal.SCENERY) {
                     replaceDialog(field.aion.settings(this))
                 }
-                sheet.row("Game diagnostics") {
+                sheet.row("Game diagnostics",PauseSeal.DIAGNOSTICS) {
                     val report=GameDiagnostics.open(this,currentPostureLabel,field.movementReading(),
                         field.aion.graphicsLine(),runCatching { eidolithRuntime.getBackendInfoJson() }.getOrDefault("{}")) {
                         showPanel(Panel.PAUSE)
                     }
                     replaceDialog(report)
                 }
-                sheet.row("Controls",{ showPanel(Panel.CONTROLS) },"Audio",{ showPanel(Panel.AUDIO) })
-                sheet.section("Expedition")
+                sheet.row("Controls",PauseSeal.CONTROLS,{ showPanel(Panel.CONTROLS) },"Audio",PauseSeal.AUDIO,{ showPanel(Panel.AUDIO) })
+                sheet.section("Expedition",panelOwner.packRoad())
                 fun openBook(journal:Boolean) {
                     val pause=pauseSource ?: return
                     if(!BuildConfig.NIGHTFALL || panelOwner.packRoad()?.expedition!=true) {
@@ -343,15 +343,15 @@ class MainActivity : Activity(), MenuSaveOwner {
                         showNightPack(destination=if(journal)13 else 11,fromPause=pause)
                     }
                 }
-                sheet.row("Pack",{ openBook(false) },"Workshop",{ showPanel(Panel.WORKSHOP) })
-                sheet.row("Journal",{ openBook(true) },"Worlds",{ worldMenu() })
-                if(BuildConfig.NIGHTFALL)sheet.row("Save local report") { requestRiverReport() }
+                sheet.row("Pack",PauseSeal.PACK,{ openBook(false) },"Workshop",PauseSeal.WORKSHOP,{ showPanel(Panel.WORKSHOP) })
+                sheet.row("Journal",PauseSeal.JOURNAL,{ openBook(true) },"Worlds",PauseSeal.WORLDS,{ worldMenu() })
+                if(BuildConfig.NIGHTFALL)sheet.row("Save local report",PauseSeal.REPORT) { requestRiverReport() }
                 if(BuildConfig.ENGINEERING_TOOLS) {
                     sheet.section("Engineering")
-                    sheet.row("Field diagnostics",{ showPanel(Panel.INFO) },"Tool management",{ showPanel(Panel.TOOLS) })
-                    sheet.row("About") { showAboutDialog() }
+                    sheet.row("Field diagnostics",PauseSeal.DIAGNOSTICS,{ showPanel(Panel.INFO) },"Tool management",PauseSeal.TOOLS,{ showPanel(Panel.TOOLS) })
+                    sheet.row("About",PauseSeal.ABOUT) { showAboutDialog() }
                 } else {
-                    sheet.row("Tools",{ showPanel(Panel.TOOLS) },"About",{ showAboutDialog() })
+                    sheet.row("Tools",PauseSeal.TOOLS,{ showPanel(Panel.TOOLS) },"About",PauseSeal.ABOUT,{ showAboutDialog() })
                 }
                 builder.setTitle("Expedition paused").setView(sheet).setNegativeButton("Close",null)
             }

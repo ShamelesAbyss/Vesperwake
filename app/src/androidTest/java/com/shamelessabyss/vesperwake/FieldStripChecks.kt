@@ -83,6 +83,8 @@ internal object FieldStripChecks {
 
     fun verify() {
         supper()
+        PauseBorderChecks.verify()
+        PauseSealChecks.verify()
         val font=LumenUiAtlas.bake()
         val batch=LumenQuadBatch(320,320)
         verifyTrail(batch,font)

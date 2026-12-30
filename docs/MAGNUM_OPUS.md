@@ -1,5 +1,11 @@
 # Magnum Opus · field journal
 
+## Gable · lantern light in the margins
+
+Pause draws a small scene from the last field observation beside Expedition. At the bank, look for the raised pennant and Rusk’s open wings. The two painted cave walls keep their orientation as the Hero turns. The caption and each action still occupy the same space. On narrow screens the decoration yields to the words.
+
+The host Kotlin pass checked 18 distinct seals, 23 regions, seven densities and both workshop walls. These are desktop checks. Repeat on Android with larger type, the save flow and a folded display.
+
 ## Gable · the third bowl
 
 Tiny 142. Leave both beds growing and stand at column 42. Mallow offers a steaming cup. The third dish in the Journal belongs to the visitor. Follow **Around you → The third bowl → Open Camp**. The price comes from the live Camp offer. Taking a bed, blocking a workshop or losing the dry landing closes the table. Camp retains existing actions and never moves a home to the gallery.
