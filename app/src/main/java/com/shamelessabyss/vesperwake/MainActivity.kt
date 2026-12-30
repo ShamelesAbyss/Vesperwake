@@ -6127,6 +6127,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         var roostQuads=0
         var shownCommit:BuildCommitNotice?=null
         var shownCatch=false
+        var observedCaption:String?=null
+        var observedGlyphs=0
         var heroSlot=-2
         var heroBase=-1
         var heroMoving=false
@@ -7090,6 +7092,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                         nightChart.mini(vkFgBatch,gAtlas,width-gap,rt,scale,
                             if(road==null)width.toFloat() else width-rwid-gap*3,height.toFloat(),noticeSpace)
 
+                    if(BuildConfig.DEBUG && BuildConfig.RIVER_REPORT)observedCaption=status
                     if(status.isNotBlank() && (road?.duel!=true || p.saveNotice!=null)) {
                         val aiming=building!=null || p.target!=null
                         val above=if(aiming) {
@@ -7114,6 +7117,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                             else maxOf(base,my+u*2.5f).coerceAtMost(height*.79f)
                         val glyphs=FieldCaption.status(vkFgBatch,gAtlas,status,width,scale,above?.first ?: mx,sy,
                             my-2.25f*u-sy-gap,priority,noticeSpace)
+                        if(BuildConfig.DEBUG && BuildConfig.RIVER_REPORT)observedGlyphs=glyphs
                         if(p.catchUntil>p.clockTicks && status==p.coastReceipt)
                             shownCatch=glyphs==status.count { it!=' ' }
                         if(BuildConfig.DEBUG && committed!=null && status==committed.label.visual &&
@@ -7262,6 +7266,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 onVulkanProofChanged(true)
             }
             if(BuildConfig.DEBUG) {
+                if(BuildConfig.RIVER_REPORT)notices?.witnessBank(p.clockTicks,p.road?.house?.bankStage ?: -1,
+                    observedCaption,observedGlyphs)
                 wispProbe?.set(DrawnWispFrame(p.clockTicks,p.lumen,armedWisp,p.wisps.size,drawnWisps,litWisps))
                 @Suppress("UNCHECKED_CAST")
                 val proof=getTag(R.id.vesper_prisma_proof) as? AtomicReference<DrawnPrisma>

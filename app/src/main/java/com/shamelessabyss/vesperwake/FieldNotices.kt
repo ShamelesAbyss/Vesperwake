@@ -153,6 +153,13 @@ internal class FieldNotices(private val host:View) {
     // River attaches a read-only witness for the three live Understory frames.
     var drawWitness:AtomicReference<DrawnFieldNotice>?=null
 
+    // River only. Pair the submitted caption with the actual notice selected
+    // for this presentation. No extra draws, timers or inventory reads.
+    var bankWitness:((Long,Int,String?,Int,FieldLabel?)->Unit)?=null
+    fun witnessBank(tick:Long,stage:Int,caption:String?,glyphs:Int) {
+        bankWitness?.invoke(tick,stage,caption,glyphs,log.label)
+    }
+
     fun draw(canvas:Canvas,layout:NightLayout) {
         val line=log.label ?: return
         if(duration==0 || opacity==0)return
