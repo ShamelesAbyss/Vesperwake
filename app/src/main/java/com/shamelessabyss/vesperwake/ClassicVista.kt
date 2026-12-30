@@ -112,6 +112,8 @@ internal object ClassicVista {
                cols:Int,cells:IntArray,strata:StrataSlice,seed:Long,day:Float,tick:Long) {
         if(u<10f || cols<3) return
         val spring=Lanternfen.spill(seed)
+        val twilight=fade((day-.12f)/.30f)
+        val bark=tint(0xff8186ae,0xffb3cae0,twilight)
         val sway=sin((tick%360)*PI/180).toFloat()
         for(i in 1 until cols-1) {
             // World-ranked anchors are at least three columns apart.
@@ -137,8 +139,7 @@ internal object ClassicVista {
             if(y<0f || y>h+u*10 || x< -5*u || x>w+5*u) continue
             if(fen && slope<=1) {
                 val size=u*(5.1f+key%7*.74f)
-                val shade=if(day<.24f) 0xff8186ae.toInt() else 0xffb3cae0.toInt()
-                b.fen(FenArt.CYPRESS,0,x-size*.36f,y-size,size*.72f,size+.2f*u,shade,key%2==0)
+                Lanternfen.cypress(b,seed,wx,x,y+.2f*u,size*.72f,size+.2f*u,bark)
                 b.fen(FenArt.MIST,((tick/14+key)%6).toInt(),x-u*(2.6f+sway*.4f),y-u*1.9f,
                     u*5.2f,u*.95f,0x50a7c6ed)
             } else if(!fen) {

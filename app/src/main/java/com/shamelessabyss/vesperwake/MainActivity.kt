@@ -185,10 +185,12 @@ class MainActivity : Activity(), MenuSaveOwner {
     private lateinit var vulkanRecoveryNotice:LinearLayout
     private lateinit var vulkanRecoveryText:TextView
     private var fenUploaded=false
+    private var signalClothUploaded=false
     private var groundCoverUploaded=false
     private var lumenUiAtlas: LumenUiAtlas? = null
     private var hero:HeroIdentity?=null
     private fun uploadPrismaSurveyorAtlasToVulkan() {
+        signalClothUploaded=false
         groundCoverUploaded=false
         runCatching {
             val opts = android.graphics.BitmapFactory.Options().apply {
@@ -205,7 +207,10 @@ class MainActivity : Activity(), MenuSaveOwner {
                 bmp.getPixels(page,0,TrailSheet.WIDTH,0,0,bmp.width,bmp.height)
                 val sheet=TrailSheet.rgba(page)
                 val fitted=GroundCover.install(sheet)
-                groundCoverUploaded=eidolithRuntime.uploadSurveyorAtlas(TrailSheet.WIDTH,TrailSheet.HEIGHT,sheet) && fitted
+                val woven=SignalCloth.install(sheet)
+                val uploaded=eidolithRuntime.uploadSurveyorAtlas(TrailSheet.WIDTH,TrailSheet.HEIGHT,sheet)
+                groundCoverUploaded=uploaded && fitted
+                signalClothUploaded=uploaded && woven
             }
             bmp.recycle()
         }
@@ -1543,7 +1548,7 @@ class MainActivity : Activity(), MenuSaveOwner {
                     hero=null
                     deck?.refreshHero(null)
                     uploadPrismaSurveyorAtlasToVulkan()
-                    field.bindSceneAtlas(fenUploaded,groundCoverUploaded)
+                    field.bindSceneAtlas(fenUploaded,groundCoverUploaded,signalClothUploaded)
                 }
             },
             onWorldLoadFailed = { failed ->
@@ -1602,7 +1607,7 @@ class MainActivity : Activity(), MenuSaveOwner {
         }
         field.bindUiAtlas(lumenUiAtlas)
         measureStage("field")
-        field.bindSceneAtlas(fenUploaded,groundCoverUploaded)
+        field.bindSceneAtlas(fenUploaded,groundCoverUploaded,signalClothUploaded)
         vulkanSurface=EidolithVulkanSurfaceView(this,eidolithRuntime) { attached ->
             field.setVulkanSurfaceAttached(attached)
             if (attached) {
@@ -2503,7 +2508,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     val lumenOverlay=LumenOverlayMenu()
     private var uiAtlas:LumenUiAtlas?=null
     private var groundCoverReady=false
-    fun bindSceneAtlas(ready:Boolean,cover:Boolean=false) {
+    fun bindSceneAtlas(ready:Boolean,cover:Boolean=false,cloth:Boolean=false) {
+        vkBgBatch.signalClothReady=cloth
         groundCoverReady=cover
         vkBgBatch.artReady=ready
         vkFgBatch.artReady=ready

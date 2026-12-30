@@ -84,6 +84,7 @@ internal object LandmarkPaint {
         private var roof = 0
         private var light = 0
         private var household=false
+        private var device = 0
         private var cloth = 0
         private var braid = 0
         private var fog = 0
@@ -245,6 +246,7 @@ internal object LandmarkPaint {
             light = if (m.restored && (m.slot!=1 || m.known)) color(0x95ffe1,0x95ffe1,sun) else color(0xffc56b,0xffdf90,sun)
             // Consistent wayfinding colours, even at dusk. Discovered sites
             // receive a gold finial without changing either stripe.
+            device = m.slot
             cloth = alpha or mix(0xff7151,fog,haze*.22f)
             braid = alpha or mix(0x81ffe4,fog,haze*.22f)
             household=m.home
@@ -284,10 +286,21 @@ internal object LandmarkPaint {
             val foot = min(y.toFloat(),maxOf(2f,(baseY-headroom)/step-9))
             shape(x-1f,foot,1f,8f,dark)
             if(household) shape(x-3f,foot+8f,7f,1.5f,finial) else shape(x-1f,foot+8f,1f,1f,finial)
-            shape(x.toFloat(),foot+5f,6f,2f,cloth)
-            shape(x.toFloat(),foot+3f,6f,2f,braid)
-            shape(x+6f,foot+6f+wind,2f,1f,cloth)
-            shape(x+6f,foot+3f+wind,2f,1f,braid)
+            stripe(x.toFloat(),foot+5f,cloth,false,false)
+            stripe(x.toFloat(),foot+3f,braid,true,false)
+            stripe(x+6f,foot+6f+wind,cloth,false,true)
+            stripe(x+6f,foot+3f+wind,braid,true,true)
+        }
+
+        private fun stripe(x:Float,y:Float,c:Int,lower:Boolean,tail:Boolean) {
+            val w=if(tail)2f else 6f
+            val h=if(tail)1f else 2f
+            if(!batch.signalClothReady) {
+                shape(x,y,w,h,c)
+                return
+            }
+            SignalCloth.stripe(batch,device,lower,tail,baseX+x*step,baseY-(y+h)*step,
+                baseX+(x+w)*step,baseY-y*step,if(wash==1f)c else faded(c,wash))
         }
 
         // The socket belongs to the real grid, never the distant projection.

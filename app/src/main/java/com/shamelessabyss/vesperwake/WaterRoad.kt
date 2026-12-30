@@ -857,8 +857,8 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
                 }
                 tall->{
                     val h=u*(3.25f+hash%4*.49f)
-                    b.fen(FenArt.CYPRESS,0,x-h*.4f,ground-h,h*.8f,h,
-                        if(climate==4)0xff93cdf2.toInt() else 0xffaf92b8.toInt(),hash%2==0)
+                    Lanternfen.cypress(b,seed,col,x,ground,h*.8f,h,
+                        if(climate==4)0xff93cdf2.toInt() else 0xffaf92b8.toInt())
                 }
                 else->b.fen(FenArt.WILLOW,if(swing>.35f)1 else 0,
                     x-u*scale,ground-1.52f*u*scale,2*u*scale,1.52f*u*scale,0xbcd5bbd1.toInt())

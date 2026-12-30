@@ -17,7 +17,36 @@ internal object NightSkyChecks {
         },session,scenery=page)
     }
 
+    private fun rootedCypress() {
+        val b=LumenQuadBatch(2,1)
+        val forms=HashSet<Pair<Int,Int>>()
+        for(seed in longArrayOf(0L,51L,99L,Long.MIN_VALUE,Long.MAX_VALUE))for(col in -31..31) {
+            fun draw(root:Float,ground:Float,u:Float):FloatArray {
+                b.clear()
+                Lanternfen.cypress(b,seed,col,root,ground,6*u,8*u,-1)
+                check(b.count==1 && b.dropped==0 && b.floats[11]==1f && b.floats[15]==1f)
+                check(!b.canFitScene(1))
+                val f=b.floats
+                val w=f[2]-f[0]
+                val h=f[3]-f[1]
+                check(w in 4.5f*u..6f*u && h in 6.6f*u..8f*u)
+                val pivot=if(f[4]>f[6])51f/96f else 45f/96f
+                check(abs(f[0]+pivot*w-root)<.001f && abs(f[3]-ground)<.001f)
+                return f.copyOf(16)
+            }
+            val a=draw(314f,482f,22f)
+            val folded=draw(103f,132f,11f)
+            for(i in 4 until 16) check(a[i]==folded[i])
+            check(abs((a[2]-a[0])-2*(folded[2]-folded[0]))<.001f)
+            check(abs((a[3]-a[1])-2*(folded[3]-folded[1]))<.001f)
+            check(a.contentEquals(draw(314f,482f,22f)))
+            forms+=Pair((a[2]-a[0]).toInt(),(a[3]-a[1]).toInt())
+        }
+        check(forms.size>100)
+    }
+
     fun verify() {
+        rootedCypress()
         GroundCoverChecks.verify()
         val desert=road(5)
         val grove=road(3)
