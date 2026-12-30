@@ -1,6 +1,8 @@
 # Changelog
 
-## In development · [Foxglove 0.0.125](release/v0.0.125.md)
+## [Foxglove 0.0.125](release/v0.0.125.md)
+
+[Download the signed ARM64 update](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.125). Install it directly over Gable v0.0.124. The signed Android 14 upgrade test reopened Lark’s world and Wren’s separate Permanent Death save.
 
 - Brew Wax on a gold seam. Crouch on a flowering vine and spring toward a hunting wolf to leave the shot behind you. Ivy and the illustrated Journal explain the timing.
 - Look back down a tunnel to spot a Thimblewick workshop up to 24 tiles away. Visit the centre to remember it on the map without spending a pin. Camp shows the meal price beside the bearing home.

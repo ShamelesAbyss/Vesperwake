@@ -1,5 +1,15 @@
 # Magnum Opus · field journal
 
+## Foxglove · 2026-12-30 UTC · shipped
+
+[Source](https://github.com/ShamelesAbyss/Vesperwake/commit/0d68309d2ff539db844854ab8ee3b8c775fbd0bb) · [Signed build](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52708437360) · [Gable upgrade](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52709661008) · [Release](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.125)
+
+APK SHA-256 `e2719e09c3ff681e02e254e240122edc8be503b8853683f3fcb0cf1ea2ebd179`. All 86 hosted digests matched. The 35 anonymous downloads included the APK, notes, both films, six roof stills and three views of Sedge’s post.
+
+[River](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52702620341) covered 19 jobs, 96 distinct receipts and Lastwick. On Tiny 54 the Android 15 emulator opened the full Trail from Bite E 4 at the cabin. The Hero walked back to Sedge and traded one moss for one Lumen. Separate native tests on Android covered the grass wolf on Tiny 541 and the ten-tile walk from the workshop on Tiny 142. The tunnel test rejected a remote meal, then raised life from 75 to 90 for one wood after the Hero walked back. The map bearing and Journal artwork had separate desktop checks.
+
+The release APK followed a separate signed upgrade on Android 14. The emulator runs leave physical Fold transitions, sustained frame pacing and thermals open. The original development notes below describe work at the time it was made.
+
 ## Foxglove · Ivy’s false scent
 
 A grass wolf can be fooled. Brew Wax, lift the two lamps and let a gold vine glint. The second mint star tells you the brew is still warm. Crouch on that tile before the amber warning. Leap toward the shooter just before release. The hunter commits to the old scent. A plain vertical jump can bring you down on the bolt.
