@@ -42,14 +42,14 @@ static auto treeInk(Instance tree,const std::vector<unsigned char>& page){
 // Flood from the actual root after nearest-neighbor alpha sampling.
 // Small flecks on the snowy and fan-shaped tips are intentional, but
 // a whole disconnected section of branch or foliage is not.
-static void rooted(const std::vector<unsigned char>& page){
+static void rooted(const std::vector<unsigned char>& page,bool wet=false){
     static constexpr int w=1104,h=704;
     std::vector<int> stack;
     stack.reserve(16*1024);
     unsigned poses=0;
     auto check=[&](int sp,int age,unsigned key,int lean,int tick,float pitch){
         const Instance q{w*.5f+(key&7)*.125f,h-152.f+((key>>5)&7)*.125f,pitch,float(tick),
-            float(age),float(sp),3,float(lean),float(key),0,0,0,0,0,0,1,9};
+            float(age),float(sp),3,float(lean),float(key),0,0,0,0,wet?1.f:0.f,0,1,9};
         auto ink=treeInk<w,h>(q,page);
         const auto clear=[&](int p){
             stack.clear();
@@ -89,6 +89,10 @@ static void rooted(const std::vector<unsigned char>& page){
     check(8,4,47318,-10,103,13.65f); // transparent willow tip
     check(11,4,61260,-14,171,13.65f); // larch
     check(15,4,39799,20,33,18.55f); // horizontal bellcap
+    if(wet) {
+        std::printf("EDEN_RAIN_ROOT_PASS %u fractional %s poses\n",poses,page.empty()?"bounds":"alpha");
+        return;
+    }
     std::printf("GRV1_ROOT_PASS %u fractional %s poses\n",poses,page.empty()?"bounds":"alpha");
 }
 
@@ -105,6 +109,7 @@ static void crowns(const char* path){
     }
     static constexpr int pitch=18,w=16*pitch;
     rooted(page);
+    rooted(page,true);
     for(int sp:{9,13,8}){
         unsigned key=54821371u;
         auto next=[&](){key=key*1664525u+1013904223u;return key>>16;};
@@ -127,7 +132,56 @@ static void crowns(const char* path){
     }
 }
 
+// Hold GRV1 fixed and translate only the view. Check all emitted leaves,
+// including the 239 -> 0 tick seam and the two wet and dry crown shapes.
+static void eden() {
+    using namespace eidolith::lumen;
+    using Batch=std::array<Instance,kTreeBudget+1>;
+    unsigned poses=0;
+    for(int species=1;species<=20;species++)for(int age=1;age<=3;age++)
+    for(unsigned seed: {0u,2899u,39091u,65535u}) {
+        const Instance tree{350,480,24,0,float(age),float(species),3,
+                            seed%2?-1.f:1.f,float(seed),0,0,0,0,0,0,1,9};
+        auto expand=[](Instance t,Batch& b) {
+            b.back().flags=919;
+            const auto n=drawTree(t,b.data(),kTreeBudget,900,700);
+            assert(n>0 && n<=kTreeBudget && b.back().flags==919);
+            return n;
+        };
+        Batch first{},pan{},wet{},end{};
+        auto t=tree;
+        const auto n=expand(t,first);
+        t.x0+=64;
+        t.y0-=48;
+        assert(expand(t,pan)==n);
+        t=tree;
+        t.bg=1.f;
+        assert(expand(t,wet)==n);
+        t=tree;
+        t.y1=239;
+        assert(expand(t,end)==n);
+        bool coloured=false,lowered=false;
+        for(unsigned i=0;i<n;i++) {
+            const auto &a=first[i],&b=pan[i],&w=wet[i],&e=end[i];
+            assert(a.flags==b.flags && a.flags==w.flags && a.flags==e.flags);
+            assert(a.tr==b.tr && a.tg==b.tg && a.tb==b.tb && a.u0==b.u0 && a.u1==b.u1);
+            assert(std::abs(b.x0-a.x0-64)<.001f && std::abs(b.x1-a.x1-64)<.001f);
+            assert(std::abs(b.y0-a.y0+48)<.001f && std::abs(b.y1-a.y1+48)<.001f);
+            assert(std::abs(e.x0-a.x0)<.6f && std::abs(e.y0-a.y0)<.6f);
+            if(i<4)assert(w.x0==a.x0 && w.y0==a.y0 && w.x1==a.x1 && w.y1==a.y1);
+            if(a.flags==4 && a.v0==282.f/512) {
+                coloured|=a.tr!=w.tr || a.tg!=w.tg || a.tb!=w.tb;
+                lowered|=w.y0>a.y0;
+            }
+        }
+        assert(coloured && lowered);
+        ++poses;
+    }
+    std::printf("EDEN_CANOPY_PASS %u rooted compositions, pan, rain and wind wrap\n",poses);
+}
+
 int main(int argc,char** argv){
+    eden();
     crowns(argc>1 ? argv[1] : nullptr);
     using eidolith::lumen::drawTree;
     using namespace eidolith::lumen;

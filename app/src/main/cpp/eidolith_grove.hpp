@@ -23,6 +23,51 @@ constexpr Crown color(int species,unsigned key,unsigned base) noexcept {
         default:return {base,(base&0xff000000u)|(((base&0x00fcfcfcu)>>2)*3u)};
     }
 }
+// One silhouette per GRV1 root. The whorls inherit the prevailing
+// lean but carry their own internode, leaf area and response to a gust.
+// All angles use turns of the existing four-second ambient clock.
+struct Spray {
+    float reach, lift, breadth, depth, flutter;
+    unsigned light;
+};
+inline float wave(float turns) noexcept {
+    const float t=1.f-2.f*std::abs(turns-std::floor(turns)-.5f);
+    return t*t*(6.f-4.f*t)-1.f;
+}
+inline Spray spray(unsigned key,int j,float turns,bool wet) noexcept {
+    unsigned seed=key*0x9e3779b9u+unsigned(j+1)*0x85ebca6bu;
+    seed^=seed>>16;
+    seed*=0x7feb352du;
+    seed^=seed>>15;
+    const float face=float(seed&31u)/31.f;
+    const float leaf=float((seed>>5)&31u)/31.f;
+    const float delay=float((seed>>10)&31u)/128.f + float(j/2)*.046875f;
+    const float flex=wave(turns*2.f+delay)+.33f*wave(turns*3.f+delay*2.f);
+    // Rain pulls on the outer boughs. Hold the roots and first forks
+    // steady. A second, shorter oscillation travels down the crown.
+    const float load=wet ? .052f+.09f*leaf : 0.f;
+    return {.82f+.3f*face, .34f*(face-.5f)-load, .83f+.26f*leaf,
+            .89f+.25f*float((seed>>15)&31u)/31.f,
+            flex*(wet?.083f:.058f), (seed>>20)&15u};
+}
+// Shift the light on individual fans within the original species palette.
+// Blue skylight on wet wood, amber on exposed tips. Never change coverage.
+constexpr unsigned leafTint(unsigned c,unsigned light,bool wet) noexcept {
+    const unsigned gain=wet ? 213u+light*2u : 230u+light*3u;
+    const auto tone=[&](unsigned shift,unsigned scale) {
+        return std::min(255u,(((c>>shift)&255u)*scale+128u)>>8)<<shift;
+    };
+    return 0xff000000u|tone(16,gain)|tone(8,gain+(wet?12u:0u))|tone(0,gain+(wet?26u:0u));
+}
+// Match the original byte / 255.f rounding, including translucent wings.
+// One immutable KiB for the whole grove, no lazy work on the frame thread.
+struct Channels {
+    float value[256]{};
+    constexpr Channels() noexcept {
+        for(unsigned i=0;i<256;++i)value[i]=float(i)/255.f;
+    }
+};
+inline constexpr Channels channels{};
 } // namespace timber
 // RRT1 local scene expansion. Selector 9 never reaches a shader. Coordinates
 // refer to BOUGH and BOLE in the padded Lanternfen page. No simulation here.
@@ -82,7 +127,7 @@ template<class Q> unsigned drawTree(const Q& q,Q* dst,unsigned room,float width,
     if(q.x0< -16*u||q.x0>width+16*u||q.y0< -4*u||q.y0>height+19*u)return 0;
     unsigned n=0;
     auto part=[&](float x,float y,float w,float h,unsigned color,int art=-1,bool flip=false){
-        auto channel=[](unsigned c,unsigned bit){return float((c>>bit)&255)/255.f;};
+        auto channel=[](unsigned c,unsigned bit){return timber::channels.value[(c>>bit)&255];};
         float l=q.x0+x*u,t=q.y0+y*u;
         float a=0,b=0,c=0,d=0;
         if(art>=sporelight::halo) {
@@ -104,9 +149,13 @@ template<class Q> unsigned drawTree(const Q& q,Q* dst,unsigned room,float width,
         const float r=channel(color,16),g=channel(color,8),blue=channel(color,0),alpha=channel(color,24);
         // Native expansion skips the generic scene-quad pass. The original
         // BOUGH/BOLE page is the upper-left 512 square of the combined atlas.
-        // Transform only the emitted sample coordinates, never the descriptor.
-        Q cut{l,t,l+w*u,t+h*u,a,b,c,d,r,g,blue,alpha,r,g,blue,alpha,art>=0?4u:0u};
-        dst[n++]=combined ? foundry::scene(cut) : cut;
+        // Remap the UV rectangle before packing the instance once.
+        if(combined && art>=0) {
+            struct Rect { float u0,v0,u1,v1; unsigned flags; };
+            const auto uv=foundry::scene(Rect{a,b,c,d,4u});
+            a=uv.u0; b=uv.v0; c=uv.u1; d=uv.v1;
+        }
+        dst[n++]=Q{l,t,l+w*u,t+h*u,a,b,c,d,r,g,blue,alpha,r,g,blue,alpha,art>=0?4u:0u};
     };
     // A complete foreground Velvetdeep cap replaces this lit trunk only.
     // Its relay still follows the same flight and late-light budget.
@@ -182,6 +231,10 @@ template<class Q> unsigned drawTree(const Q& q,Q* dst,unsigned room,float width,
         if(host&sporelight::relay)moth();
         return n;
     }
+    // The green lower colour of the tree command is the wet-leaf bit.
+    // This command is consumed here and never sent to a shader.
+    const bool wet=q.bg==1.f;
+    const float turns=q.y1*(1.f/240.f)+float(key&127u)*(1.f/128.f);
     const float tilt=std::abs(run);
     const float bend=tree.lean*growth*(.62f+.12f*((key>>11)&7u));
     auto axis=[&](float z){return (run*ht+left*z*bend+wind)*z;};
@@ -244,13 +297,22 @@ template<class Q> unsigned drawTree(const Q& q,Q* dst,unsigned room,float width,
         }
         if(willow)arm*=.83f*fork;
         if(sp==3 || sp==6 || sp==11) arm*=.83f;
-        arm*=scale;
-        const float x=axis(z)+arm*rise+wind*side;
-        const float y=-rise*z*ht+arm*run-irregular*.28f*scale;
+        const auto leaf=timber::spray(key,j,turns,wet);
+        const float freeEnd=small?.33f:(.52f+.16f*layer);
+        arm*=scale*leaf.reach;
+        const float air=freeEnd*leaf.flutter;
+        // Carry the same offsets into the fall. Project the bend into the
+        // moving frame instead of redrawing a different crown at the chop.
+        // The first whorl cannot float above the terminal shoot. Leave
+        // a pixel of shared heartwood even on a narrow, leaning bellcap.
+        const float lift=std::min((leaf.lift+.42f*side*air)*scale,
+                                  (1.f-z)*ht+.08f-irregular*.28f*scale);
+        const float x=axis(z)+(arm+air)*rise+wind*side+lift*run;
+        const float y=-rise*(z*ht+lift)+(arm+air)*run-irregular*.28f*scale;
         const float widen=chime ? .53f+.077f*layer : willow ? .87f :
             pine ? .56f+layer*.19f : sp==3 || sp==6 ? .92f : 1.f;
-        const float w=tree.w*scale*(.88f+.24f*irregular)*widen;
-        const float d=tree.d*scale*(1.f+.11f*side*left)*(fir?1.21f:1.f);
+        const float w=tree.w*scale*(.88f+.24f*irregular)*widen*leaf.breadth;
+        const float d=tree.d*scale*(1.f+.11f*side*left)*(fir?1.21f:1.f)*leaf.depth;
         const float join=axis(z);
         const float tip=chime ? x+(join-x)*.14f : x;
         if(stage==4) {
@@ -273,6 +335,17 @@ template<class Q> unsigned drawTree(const Q& q,Q* dst,unsigned room,float width,
                 limb(join,stem,midX,midY);
                 limb(midX,midY,endX,endY);
             } else limb(join,stem,endX,endY);
+        } else if(!small && ((sp==7 || sp==16) ? layer<3 :
+                  (sp==1 || sp==3 || sp==4 || sp==5 || sp==11 || sp==15) && layer>0)) {
+            // A young fork grows up towards the light, then sideways.
+            // Two overlapping cuts follow the same centreline. At most
+            // six elbows on standing species with seven spare instances.
+            const float sweepRise=(.12f+.035f*irregular)*scale;
+            const float base=axis(std::clamp((-y-sweepRise)/ht,0.f,1.f));
+            const float joint=base+(tip-base)*(.36f+.30f*irregular);
+            const float width=.22f*scale;
+            part(std::min(base,joint)-.08f,y+sweepRise,std::abs(joint-base)+.16f,width,bark);
+            part(std::min(joint,tip)-.08f,y+.01f,std::abs(tip-joint)+.16f,width,shade);
         } else {
             // The finest sapling limb must span a pixel at compact pitches.
             part(std::min(tip,join)-.03f,y+.01f,std::abs(tip-join)+.14f,small?.125f:.18f*scale,bark);
@@ -316,7 +389,7 @@ template<class Q> unsigned drawTree(const Q& q,Q* dst,unsigned room,float width,
             }
         }
         // Pale light on the upper whorl, a cooler shaded underside below.
-        const unsigned tint=layer==3 ? color.shadow : color.sun;
+        const unsigned tint=timber::leafTint(layer==3 ? color.shadow : color.sun,leaf.light,wet);
         // Dense interior beneath the textured spray. Preserve the negative
         // space between branches and the irregular tips of the atlas cut.
         const unsigned core=0xff000000u|((tint&0x00fefefeu)>>1);
