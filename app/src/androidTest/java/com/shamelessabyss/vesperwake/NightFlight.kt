@@ -644,7 +644,24 @@ internal class NightFlight(private val test: Instrumentation, private val nightj
                 }
                 fingers.up(2)
             }
-            val end = await("Kilnwing landing") { landed(it) && cue(ReliquaryCue.NONE) }
+            // A grounded frame may still carry the stick sample from the
+            // last steering step. Compare the save with a stationary ledge,
+            // after release, before either PNG can block this thread.
+            val released = checkNotNull(pose.get()).tick
+            var anchor: DrawnPrisma? = null
+            val end = await("stationary Kilnwing landing") { p ->
+                val prior = anchor
+                if (p.tick <= released || !landed(p) || !cue(ReliquaryCue.NONE)) {
+                    anchor = null
+                    false
+                } else if (prior == null || p.tick < prior.tick || p.x != prior.x || abs(p.y - prior.y) > .00001) {
+                    anchor = p
+                    false
+                } else {
+                    p.tick >= prior.tick + 4
+                }
+            }
+            report("Kilnwing still from ${checkNotNull(anchor).tick} after release at $released", end)
             for ((stage, bitmap) in frames) image(stage, bitmap)
             report(receipt, end)
             test.sendStatus(1, Bundle().apply { putString("stage", receipt) })
@@ -736,7 +753,9 @@ internal class NightFlight(private val test: Instrumentation, private val nightj
                 image("landing")
                 save()
                 val saved = verifySlot(true)
-                check(abs(saved.x - end.x) < .05 && saved.count(Tile.LUMEN) == end.lumen)
+                check(abs(saved.x - end.x) < .05 && saved.count(Tile.LUMEN) == end.lumen) {
+                    "Saved x=${saved.x} Lumen=${saved.count(Tile.LUMEN)} after tick ${end.tick} x=${end.x} Lumen=${end.lumen}"
+                }
                 report("manual save verified")
                 image("saved")
             }
