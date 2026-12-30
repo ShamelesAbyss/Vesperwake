@@ -194,6 +194,56 @@ def check_homeward(picked):
         raise ValueError("Home bearing changed on reopen")
 
 
+def check_roost(picked):
+    """Bind the six roof observations to the two independent Moonfir saves."""
+    stages = {
+        "camp": (("empty", 0), ("one", 1), ("full", 4)),
+        "homecheck": (("restored", 4), ("three", 3), ("returned", 0)),
+    }
+    frames = {}
+    seen = set()
+    for leg, changes in stages.items():
+        journals = [name for name in picked if name.endswith(f"-{leg}-homeward.png")]
+        if len(journals) != 1:
+            raise ValueError(f"Missing {leg} return")
+        root = journals[0].removesuffix(f"-{leg}-homeward.png")
+        if not re.fullmatch(r"files/journey/\d+", root) or root in seen or root + ".tsv" not in picked:
+            raise ValueError("Reused or invalid Moonfir visit")
+        seen.add(root)
+        rows = [line.split("\t", 5) for line in picked[root + ".tsv"].decode().splitlines()
+                if f"\t{leg}\t" in line]
+        events = [row for row in rows if row[-1].startswith(("state loft-", "GABLE_TOUCH_PASS "))
+                  or (row[-1].startswith("image ") and "-loft-" in row[-1])]
+        if len(events) != 3 * len(changes) or sum(row[-1] == "manual save verified" for row in rows) != 1:
+            raise ValueError(f"Missing or repeated {leg} loft evidence")
+        previous = -1
+        for i, (stage, boards) in enumerate(changes):
+            photo = f"{root}-{leg}-loft-{stage}.png"
+            state, image, receipt = events[3*i:3*i+3]
+            if not (state[-1].startswith(f"state loft-{stage} ") and f"{boards} of 6" in state[-1]
+                    and f"Carrying {4-boards} wood" in state[-1] and f"Stored {boards}" in state[-1]
+                    and image[-1] == "image " + Path(photo).name and photo in picked):
+                raise ValueError(f"Lost loft balance or image at {stage}")
+            match = re.fullmatch(fr"GABLE_TOUCH_PASS loft-{stage} boards={boards} quads=(\d+)", receipt[-1])
+            if not match or not (60 <= int(match[1]) <= 96 if boards >= 3 else int(match[1]) == 0):
+                raise ValueError(f"Wrong roost submission at {stage}")
+            ticks = [int(row[1]) for row in (state, image, receipt)]
+            x, y = map(float, image[2:4])
+            if not (previous < ticks[0] <= ticks[1] <= ticks[2] and 294 <= x < 295 and 6.27 < y < 6.29
+                    and state[2:5] == image[2:5] == receipt[2:5]):
+                raise ValueError(f"Changed roof or stale frame at {stage}")
+            previous = ticks[2]
+            frames[photo] = (boards, x, y)
+        if rows.index(events[-1]) >= next(i for i, row in enumerate(rows) if row[-1] == "manual save verified"):
+            raise ValueError(f"Saved before the last loft action in {leg}")
+    provided = {name for name in picked if "-loft-" in name and name.endswith(".png")}
+    if set(frames) != provided:
+        raise ValueError("Unbound loft frames")
+    if len({sha256(picked[name]).digest() for name in frames}) != 6:
+        raise ValueError("Reused loft screenshot")
+    return frames
+
+
 def collect(archive, root, mode):
     # Android tar includes the private slot files. Never extract arbitrary
     # members, follow links or put that tar under the upload directory.
@@ -241,6 +291,7 @@ def collect(archive, root, mode):
             raise ValueError(f"Expected {expected} saves. Found {saves} saves and {frames} images")
         if mode=="lodge":
             check_homeward(picked)
+            check_roost(picked)
             for stage in ("empty","one","full","restored","three","returned"):
                 if not any(name.endswith("-loft-"+stage+".png") for name in picked):
                     raise ValueError(f"Missing timber loft witness {stage}")
