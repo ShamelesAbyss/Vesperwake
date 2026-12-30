@@ -551,7 +551,83 @@ internal object NightWaypointChecks {
         println("CAIRN_GUIDE_PASS mouth only, three pins retained, fog intact, nearest changes, rewind and new session")
     }
 
+    private fun trailmarkCompass() {
+        val chart=NightChart()
+        val atlas=LumenUiAtlas.bake()
+        val b=LumenQuadBatch(400,320)
+        val cells=IntArray(27*17)
+        var tick=0L
+        fun sight(x:Int,y:Int,mark:Trailmark?) {
+            chart.observe(8,++tick,x+.5,y+.5,tick,x-13,y-8,27,17,cells,null,null,
+                null,null,listOfNotNull(mark),mark?.id,null,Biome.LANTERNFEN,24f,16f)
+        }
+        // Verify the actual atlas glyphs, plus the cloth at the projected
+        // bearing. A trailmark may be beyond the surveyed terrain.
+        fun read(text:String,east:Float?=null,down:Float=0f) {
+            for(compact in listOf(true,false)) {
+                val d=if(compact)1.25f else 2.5f
+                val w=if(compact)94 else 100
+                val step=if(compact)2.75f else 3f
+                b.clear()
+                chart.mini(b,atlas,600f,52f,d,245*d,if(compact)410*d else 700*d)
+                check(b.count in 6..80 && b.dropped==0)
+                val glyphs=text.filter { it!=' ' }
+                var letter=0
+                var flags=0
+                val f=b.floats
+                for(i in 0 until b.count) {
+                    val k=16*i
+                    check(f[k]>=600f-w*d && f[k+2]<=600f && f[k+1]>=52f && f[k+3]<=52f+59*d)
+                    if(b.flags[i]==LumenQuadBatch.TEX_UI) {
+                        val g=atlas.glyph(glyphs[letter++])
+                        check(f[k+4]==g.u0 && f[k+5]==g.v0)
+                    } else if(f[k+8]==0xd8/255f && f[k+9]==0x98/255f && f[k+10]==1f) {
+                        val dx=checkNotNull(east)
+                        val pole=if(dx<0f)f[k+2] else f[k]
+                        val mid=600f-w*d*.5f
+                        val row=52f+(if(compact)22 else 23)*d
+                        check(kotlin.math.abs(pole-mid-dx*step*d)<.001f)
+                        check(kotlin.math.abs(f[k+1]-row-(down*step-3)*d)<.001f)
+                        flags++
+                    }
+                }
+                check(letter==glyphs.length && flags==if(east==null)0 else 1)
+            }
+        }
+        val mark=Trailmark(1,0,0)
+        sight(0,0,mark)
+        read("M1 HERE")
+        sight(0,12,mark)
+        read("M1 N 12",0f,-6f)
+        sight(0,-1,mark)
+        read("M1 S 1",0f,1f)
+        check(chart.markSpoken(mark)=="Highlighted. Trailmark 1, 1 tile south. At 0, 0. Center map.")
+        sight(-1000,3,mark)
+        read("M1 E 1000",14f,-.042f)
+        check(chart.markSpoken(mark)=="Highlighted. Trailmark 1, 1000 tiles east. 1000 east, 3 up. At 0, 0. Center map.")
+        sight(-30,-40,mark)
+        read("M1 SE 50",4.5f,6f)
+        check(chart.markSpoken(mark)=="Highlighted. Trailmark 1, 50 tiles southeast. 30 east, 40 down. At 0, 0. Center map.")
+        check(chart.pin(0,chart.x,chart.y)!=null)
+        read("A HERE")
+        chart.follow(null)
+        read("M1 SE 50",4.5f,6f)
+        sight(30,40,mark)
+        read("M1 NW 50",-4.5f,-6f)
+        sight(1,0,mark)
+        read("M1 W 1",-1f)
+        sight(-999999,0,Trailmark(Int.MAX_VALUE-1,999999,0))
+        read("M E 1999998",14f)
+        sight(1,0,null)
+        read("X 1")
+        check(chart.markSpoken(mark)=="Trailmark 1, 1 tile west. At 0, 0. Center map.")
+        val held=LumenQuadBatch(400,321)
+        chart.mini(held,atlas,600f,52f,1f,245f,410f)
+        check(held.attempted==0)
+    }
+
     fun verify() {
+        trailmarkCompass()
         returnToCairn()
         watchNotes()
         seamSightings()
