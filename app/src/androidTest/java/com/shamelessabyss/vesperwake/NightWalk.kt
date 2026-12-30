@@ -571,6 +571,59 @@ internal class NightWalk(
     // The stained rose spans 3.70 tiles, centered 6.19 above the iron.
     // Check its cool heart and the two colors of the surrounding petals
     // separately. The lamp sockets and moving seam mark are outside both.
+    // Look in the warm game surface, not the submitted quad count. Match
+    // both tones of the cap and the lower coat. The host gills alone have
+    // violet highlights, so a single bright speck is never enough.
+    private fun verifyMycelith(image:Bitmap) {
+        var x0=0.0
+        var floor=0.0
+        var unit=0.0
+        test.runOnMainSync {
+            val p=checkNotNull(drawn.get())
+            check(p.velvetDrawn && p.mycelithFrame in 0..33 && p.nativeSeed==142L &&
+                p.grounded && abs(p.x+18.4)<.04 && abs(p.y+.72-44)<.08)
+            val input=field.tag as DoubleArray
+            val pos=IntArray(2)
+            field.getLocationOnScreen(pos)
+            unit=input[0]
+            x0=pos[0]+field.width*.5+(-18.5-p.x-input[1])*unit
+            floor=pos[1]+field.height*.5+(44-p.y-input[2])*unit
+        }
+        check(unit.isFinite() && unit>0)
+        val area=Rect((x0-4.18*unit).roundToInt(),(floor-1.67*unit).roundToInt(),
+            (x0-1.5*unit).roundToInt(),floor.roundToInt())
+        check(area.left>=0 && area.top>=0 && area.right<=image.width && area.bottom<=image.height)
+        var lilac=0
+        var violet=0
+        var coat=0
+        var centre=0L
+        val split=(floor-.69*unit).roundToInt()
+        for(y in area.top until split)for(x in area.left until area.right) {
+            val c=image.getPixel(x,y)
+            val r=c ushr 16 and 255
+            val g=c ushr 8 and 255
+            val b=c and 255
+            if(r in 160..168 && g in 104..112 && b in 192..200) {
+                lilac++
+                centre+=x.toLong()
+            }
+            if(r in 114..122 && g in 68..76 && b in 148..156)violet++
+        }
+        check(lilac>=9 && violet>=5) { "Mycelith cap missing at $area ($lilac, $violet)" }
+        val axis=centre.toDouble()/lilac
+        for(y in split until area.bottom)for(x in area.left until area.right) {
+            if(abs(x-axis)>.51*unit)continue
+            val c=image.getPixel(x,y)
+            val r=c ushr 16 and 255
+            val g=c ushr 8 and 255
+            val b=c and 255
+            if(r in 72..80 && g in 54..62 && b in 62..70 ||
+                r in 112..120 && g in 86..94 && b in 88..96)coat++
+        }
+        check(coat>=4) { "Missing Mycelith below its cap at $area" }
+        log("MYCELITH_VISIBLE seed=142 cap=$lilac shade=$violet coat=$coat area=$area")
+    }
+
     private fun verifyChorus(image:Bitmap) {
         var cx=0.0
         var cy=0.0
@@ -1060,7 +1113,7 @@ internal class NightWalk(
                 log(velvet)
                 if(BuildConfig.MYCELITH) {
                     log("MYCELITH_DRAW_PASS seed=142 host=-19,44 lamp=-18,43")
-                    shot("mycelith")
+                    shot("mycelith",inspect=::verifyMycelith)
                 }
                 val evidence=LacewingPixels(test,field,drawn,folder,stamp)
                 log(evidence.visit { log("image $it") })

@@ -229,6 +229,7 @@ if [[ $mode == bells ]]; then
   step winged nightLacewing 'LACEWING_DRAW_PASS seed=142 hosts=-22,-19 lamp=-18,43 siblings=unchanged'
   grep -Fq 'VELVETDEEP_DRAW_PASS seed=142 host=-19,44 lamp=-18,43' winged.log
   grep -Fq 'MYCELITH_DRAW_PASS seed=142 host=-19,44 lamp=-18,43' winged.log
+  grep -Fq 'MYCELITH_VISIBLE seed=142 cap=' winged.log
   grep -Fq 'SHEARLIGHT_HARVEST_PASS seed=142 receiver=-22,44 moss=1,3 lumen=0,1 axe=24,23' winged.log
   if wait "$recorder" && adb pull /sdcard/velvetdeep.mp4 cave.tmp &&
      grep -aq moov cave.tmp && grep -aq mdat cave.tmp; then

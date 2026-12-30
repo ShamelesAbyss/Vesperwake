@@ -1,5 +1,13 @@
 # Magnum Opus · field journal
 
+## Gillsong · Keeper of the gills · integration
+
+Follow the [Velvetdeep route](CONVERGENCE.md) from the whalefall to a wild stem. A pearl glows in the keeper’s hand while your focus returns. When its cap flashes gold, jump again to catch the silk. Move the lamp to the other side of the stem to see whether the cave has room for a second orientation.
+
+Greaves now stay over the bent knee through the walk and run cycles. The cape, carried gear and sprint silhouette keep their original timing.
+
+This work is under qualification. Follow the engine pin, host evidence, Android checks and remaining work in [Convergence](CONVERGENCE.md).
+
 ## Buttonwood · Pip’s bed of gold
 
 Follow a seam of Gilded Rot to a flat stretch where several vines can grow together. Wait until one has a striped tail curled round the stem. Pip keeps the most westerly full vine that has a ripe neighbour. A better patch can draw the mouse west as the vines fill in.
