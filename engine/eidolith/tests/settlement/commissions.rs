@@ -69,6 +69,69 @@ fn unified_home() -> VesperWorld {
     w
 }
 
+#[test]
+fn rusk_arrives_on_the_third_board_and_watches_a_paid_roof_after_reopen() {
+    const LFT1: i32 = 0x4c46_5431;
+    let mut w = unified_home();
+    let profile = |w: &VesperWorld, boards, tag, active| {
+        let before = w.encode_save();
+        let mut expected = [0; 28];
+        expected[..5].copy_from_slice(&[0x484f_4d31, 67, -18, 2, boards]);
+        expected[10..13].fill(3);
+        expected[21..23].copy_from_slice(&[tag, active]);
+        assert_eq!(w.roots_frame(120), expected);
+        assert_eq!(w.encode_save(), before);
+    };
+    for n in 1..=3 {
+        use_verb(&mut w, 8, 132);
+        profile(&w, n, if n == 3 { LFT1 } else { 0 }, 0);
+    }
+    let timber = w.roots.timber;
+    let coins = w.roots.hearth.coins;
+    let stock = w.inventory;
+    reopen(&mut w);
+    profile(&w, 3, LFT1, 0);
+    use_verb(&mut w, 8, 133);
+    profile(&w, 2, 0, 0);
+    use_verb(&mut w, 8, 132);
+    // The ordinary jump needs a step to reach the three-high lintel.
+    // Use the builder's single timber platform just outside the west door.
+    let mut game = EidolithRuntime::new(Default::default()).unwrap();
+    let sid = game.vesper_decode(&w.encode_save()).unwrap();
+    let mut edit = |op, x, y| {
+        let p = game.presentation_page(112);
+        let rune = (op << 10) | ((y - p[11]) * 25 + x - p[10]);
+        assert!(game.road_use(sid, p[1] as u32, 278, rune));
+        assert!(!game.road_use(sid, p[1] as u32, 278, rune));
+        game.vesper().clone()
+    };
+    profile(&edit(6, 68, -22), 3, 0, 0);
+    profile(&edit(7, 68, -22), 3, LFT1, 0);
+    profile(&edit(9, 68, -22), 3, 0, 0);
+    profile(&edit(10, 68, -22), 3, LFT1, 0);
+    w = edit(9, 65, -20);
+    walk(&mut w, 65);
+    w.step_tick(0., true);
+    wait(&mut w, 36);
+    assert!(w.is_grounded());
+    assert_eq!(w.y.floor() as i32, -21);
+    profile(&w, 3, LFT1, 0);
+    w.step_tick(0., true);
+    walk(&mut w, 67);
+    assert_eq!(w.y.floor() as i32, -22);
+    profile(&w, 3, LFT1, 1);
+    reopen(&mut w);
+    profile(&w, 3, LFT1, 1);
+    w.step_tick(0., true);
+    wait(&mut w, 14);
+    profile(&w, 3, LFT1, 0);
+    wait(&mut w, 24);
+    profile(&w, 3, LFT1, 1);
+    assert_eq!(w.roots.timber, timber - 1);
+    assert_eq!(w.roots.hearth.coins, coins);
+    assert_eq!(w.inventory, stock);
+}
+
 fn quote(w: &VesperWorld) -> [i32; 28] {
     let p = w.roots_frame(PAGE);
     assert_eq!(p[0], 0x4853_4531);

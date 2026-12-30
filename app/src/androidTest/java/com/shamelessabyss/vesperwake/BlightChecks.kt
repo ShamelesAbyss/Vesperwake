@@ -43,8 +43,34 @@ internal object BlightChecks {
         }
     }
 
+    private fun shuttleChoice() {
+        check(BlightFlora.shuttle(null)==-1 && BlightFlora.shuttle(IntArray(4))==-1)
+        for(n in 1..8) for(age in 0..1) for(mask in 0 until (1 shl n)) {
+            val page=IntArray(28)
+            page[0]=0x43524231;page[1]=1;page[2]=age;page[3]=n
+            for(i in 0 until n) {
+                page[4+i*3]=i-5
+                page[5+i*3]=-15
+                page[6+i*3]=if(mask and (1 shl i)!=0)15 else 14
+            }
+            val original=page.copyOf()
+            check(BlightFlora.shuttle(page)==if(mask==0)-1 else mask.countTrailingZeroBits())
+            check(page.contentEquals(original))
+            page[1]=2
+            check(BlightFlora.shuttle(page)==-1)
+        }
+        // A bad entry after an otherwise eligible orchid invalidates the choice too.
+        val pair=IntArray(28).apply { intArrayOf(0x43524231,1,0,2,-3,42,15,2,42,15).copyInto(this) }
+        check(BlightFlora.shuttle(pair)==0)
+        for((index,value) in listOf(0 to 0,1 to 3,2 to -1,3 to 9,4 to Int.MAX_VALUE,5 to Int.MIN_VALUE,
+            7 to -4,7 to -3,8 to 43,9 to 16,9 to 0,10 to 1,27 to 1)) {
+            check(BlightFlora.shuttle(pair.copyOf().apply { this[index]=value })==-1)
+        }
+    }
+
     fun verify() {
         artwork()
+        shuttleChoice()
         val world=(0L..256L).asSequence().map { Sandbox.begin(it) }.first { g ->
             val a=floor(g.x).toInt()
             (-5..5).all { g.groundElevation(a+it)==g.groundElevation(a) }
@@ -70,10 +96,10 @@ internal object BlightChecks {
             this[0]=0x43524231;this[1]=1;this[3]=1;this[4]=x;this[5]=y;this[6]=8
         }
         fun paint(p:IntArray?=page,tick:Long=0L,l:LightField=light,translated:Float=0f,
-                  b:LumenQuadBatch=LumenQuadBatch(1536,320)):LumenQuadBatch {
-            panel.soil(b,272f,208f,x+.5,y-.5,32f,x+.5,y-.75,tiles,cols,rows,left,top,tick,geo)
+                  b:LumenQuadBatch=LumenQuadBatch(1536,320),u:Float=32f,ox:Float=translated):LumenQuadBatch {
+            panel.soil(b,8.5f*u,6.5f*u,x+.5,y-.5,u,x+.5,y-.75,tiles,cols,rows,left,top,tick,geo)
             b.waylights.blight(p)
-            b.waylights.draw(b,tiles,cols,left,top,l,surface,translated,translated,32f,640,480)
+            b.waylights.draw(b,tiles,cols,left,top,l,surface,ox,translated,u,640,480)
             check(b.count<=Waylights.LIMIT && b.dropped==0)
             return b
         }
@@ -84,7 +110,12 @@ internal object BlightChecks {
             set(at,if(kind==1)35 else 25)
             val still=paint()
             val offset=paint(translated=3f)
-            check(still.count==if(strength>=8)5 else 3)
+            val guest=kind==1 && strength==15
+            check(still.count==when {guest->29;strength>=8->5;else->3})
+            if(guest) {
+                val plain=paint(page.copyOf().also { it[6]=14 })
+                check(plain.count==5 && plain.floats.copyOf(80).contentEquals(still.floats.copyOf(80)))
+            }
             check(still.floats.contentEquals(paint().floats))
             check(!still.floats.contentEquals(paint(tick=32L).floats))
             check(still.flags[1]==LumenQuadBatch.TEX_SURVEYOR)
@@ -134,7 +165,53 @@ internal object BlightChecks {
         blocked[4]=x+4
         set(at+4,3)
         check(light.at(x+4,y-1)==0 && paint(blocked).count==0)
+        check(paint(blocked,l=full).count==29)
+        blocked[6]=14
         check(paint(blocked,l=full).count==5)
+        // The 24 solid quads sit in the same visible air cell. Neither
+        // wing beats nor the stationary thread may hide the mote or glint.
+        val frames=LumenQuadBatch(256,192)
+        for(u in listOf(12f,16f,20f,24f,32f,44f,64f)) {
+            val shapes=mutableSetOf<Int>()
+            val still=paint(u=u).floats
+            for(time in 0L..60L step 4) {
+                frames.clear()
+                val sample=paint(tick=time,u=u,b=frames)
+                val f=sample.floats
+                check(sample.count==29)
+                // Both eyes and the bridge of each crescent survive even
+                // the smallest zoom. Check the stationary silk too.
+                for(i in listOf(11,20,23,27,28)) {
+                    val k=i*16
+                    check(f[k+2]-f[k]>=.999f && f[k+3]-f[k+1]>=.999f)
+                }
+                for(i in 5 until sample.count) {
+                    val k=i*16
+                    check(sample.flags[i]==LumenQuadBatch.TEX_SOLID && f[k]<f[k+2] && f[k+1]<f[k+3])
+                    check(f[k]>=8*u && f[k+2]<=9*u && f[k+1]>=6*u && f[k+3]<=7*u)
+                    for(j in 2..4) {
+                        val g=j*16
+                        check(f[k+2]<=f[g] || f[k]>=f[g+2] || f[k+3]<=f[g+1] || f[k+1]>=f[g+3])
+                    }
+                }
+                shapes.add(f.copyOfRange(5*16,23*16).contentHashCode())
+                for(k in 23*16 until 29*16)check(f[k]==still[k])
+            }
+            check(shapes.size==3)
+        }
+        val pair=page.copyOf().apply {
+            this[3]=2; this[4]=x-1; this[7]=x+1; this[8]=y; this[9]=15
+        }
+        set(at-1,35);set(at+1,35)
+        check(paint(pair).count==34)
+        // West cell clipped or covered. East remains visible but unvisited.
+        check(paint(pair,ox=-225f).count==5)
+        set(at-1-cols,2)
+        check(paint(pair).count==5)
+        pair[6]=14
+        check(BlightFlora.shuttle(pair)==1 && paint(pair).count==29)
+        set(at-1-cols,0)
+        set(at-1,0);set(at+1,0)
         val reuse=LumenQuadBatch(1536,320)
         reuse.waylights.stage(tiles,geo,cols,rows,left,top,x+.5,y-.75,0)
         reuse.waylights.blight(page)
@@ -147,6 +224,18 @@ internal object BlightChecks {
             page[4+i*3]=x+dx;page[5+i*3]=y;page[6+i*3]=8+i
             set(at+dx,35)
         }
+        val packed=paint(l=full,b=LumenQuadBatch(256,192))
+        check(packed.count==64 && (0 until packed.count).count { packed.flags[it]==LumenQuadBatch.TEX_SURVEYOR }==8)
+        val crowd=page.copyOf().apply { for(i in 0..7)this[6+i*3]=15 }
+        val canopy=LumenQuadBatch(1536,320)
+        panel.soil(canopy,272f,208f,x+.5,y-.5,32f,x+.5,y-.75,tiles,cols,rows,left,top,0,geo)
+        canopy.waylights.blight(crowd)
+        Lanternfen.shadow(canopy,tiles,cols,left,top,full,surface,0f,0f,32f,640,480)
+        val front=paint(crowd,l=full)
+        check(front.count==64 && canopy.dropped==0 && canopy.count>=front.count)
+        check(front.floats.copyOf(64*16).contentEquals(canopy.floats.copyOf(64*16)))
+        for(i in 5 until 29)check(front.floats[16*i]>=160f && front.floats[16*i+2]<=192f)
+        page[6+7*3]=14
         val eight=paint(l=full)
         check(eight.count==40 && (0 until eight.count).count { eight.flags[it]==LumenQuadBatch.TEX_SURVEYOR }==8)
         // Eight ripe stems flank an uninfected sand/flint sign. Keep the
@@ -165,6 +254,7 @@ internal object BlightChecks {
         check(pass.dropped==0 && pass.count>=mixed.count)
         val used=mixed.count*16
         check(pass.floats.copyOf(used).contentEquals(mixed.floats.copyOf(used)))
+        println("SHUTTLE_PASS 1020 western perch cases, 7 zooms, 3 poses, occlusion, camera and 64/64 quads")
         println("BLIGHT_ART_PASS eight padded frames, 60 stages, occupied caps, cover, shadow, camera, 8 ripe flowers in 40 quads")
     }
 }

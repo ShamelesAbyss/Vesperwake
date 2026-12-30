@@ -47,6 +47,7 @@ internal object LanternHouseJourney {
                 this[1]=67; this[2]=-18; this[3]=2; this[4]=boards
                 // Three lintels. The east one can carry a lamp four tiles up.
                 this[10]=3; this[11]=3; this[12]=if(lit) 3 or (4 shl 4) else 3
+                if(boards>=3 && !lit)this[21]=HomesteadWindow.ROOST
             }
             val actual=page(HomesteadWindow.PAGE)
             check(actual.contentEquals(expected)) { "Unexpected HOM1 ${actual.contentToString()}" }
@@ -160,10 +161,44 @@ internal object LanternHouseJourney {
             restore(cabin)
             profile(2)
         }
+        // Fork the actual three-board home. Jump beside the east wall,
+        // build a step underfoot and cross onto the roof. Reopening there
+        // must preserve both the step and the living lookout.
+        fun visitRoof() {
+            val cabin=checkNotNull(rt.worldEncode())
+            walk(69)
+            repeat(19) { i -> check(rt.worldStepTick(0.0,i==0,pose,meta)>=0) }
+            check(rt.worldPlace(sid,meta[0],69,-19,1)==0)
+            waitTicks(16)
+            check(meta[2] and 1L!=0L && rt.worldTile(69,-19)==1)
+            repeat(42) { i ->
+                val left=if(i<19)-1.0 else 0.0
+                check(rt.worldStepTick(left,i==0,pose,meta)>=0)
+            }
+            fun standing() {
+                check(meta[2] and 1L!=0L && pose[0] in 66.0..68.99 && pose[1] in -21.74..-21.70) {
+                    "Roof landing "+pose.contentToString()
+                }
+                val roof=checkNotNull(HomesteadWindow().sample(sid,meta[0],meta[1]) {
+                    rt.waterRoad(sid,HomesteadWindow.PAGE,0,RootsPanel.QUERY,it)==0
+                })
+                check(roof.roost==2 && roof.boards==3 && rt.worldTile(69,-19)==1)
+                val bird=LumenQuadBatch(Rusk.LIMIT)
+                Rusk.draw(bird,roof,270f,600f,pose[0],pose[1],24f,false,pose[0],pose[1],meta[0])
+                check(bird.count>0 && bird.attempted==bird.count && bird.dropped==0)
+            }
+            standing()
+            reload()
+            standing()
+            sid=rt.worldDecode(cabin)
+            check(sid>0 && cabin.contentEquals(rt.worldEncode()))
+            profile(3)
+        }
         for(boards in 1..4) {
             build(132)
             profile(boards)
             if(boards==2)bower()
+            if(boards==3)visitRoof()
         }
         reload()
         profile(4)
@@ -233,6 +268,8 @@ internal object LanternHouseJourney {
         android.util.Log.i("WorldForge",shop)
         val grove="BOWER_JNI_PASS seed=541 boards=2 dx=-2,2 ivy=12,0,12 moss=1,0 copper=70 stale=2 reopen=1"
         android.util.Log.i("WorldForge",grove)
-        return roof+"\n"+shop+"\n"+grove
+        val lookout="GABLE_JNI_PASS seed=541 loft=3 step=69,-19 roof=67,-21 wings=1 cold=1 lamp=away"
+        android.util.Log.i("WorldForge",lookout)
+        return roof+"\n"+shop+"\n"+grove+"\n"+lookout
     }
 }

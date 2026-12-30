@@ -90,6 +90,86 @@ internal object FieldStrip {
         b.text(font,text,x,cy-em*.5f,em,tone,HUD)
     }
 
+    /** Only the idle expedition card. The title remains gold when the
+     * whole card is a tap target. Keep long locations ahead of the crest. */
+    fun trail(b:LumenQuadBatch,font:LumenUiAtlas,x:Float,y:Float,w:Float,h:Float,
+              title:String,detail:String,mark:Int,active:Boolean) {
+        val d=h/48f
+        val edge=if(active) FieldCaption.GOLD else 0xffc2a1de.toInt()
+        FieldCaption.frame(b,x,y,x+w,y+h,d,edge)
+        val titleInk=if(active) FieldCaption.GOLD else FieldCaption.PEARL
+        val sub=detail.replace("   /   "," / ").replace("  /  "," / ")
+        val required=maxOf(min(w*.93f,font.measureWidth(title,h*.36f)),
+                           min(w*.90f,font.measureWidth(detail,h*.30f))*sub.length/detail.length.coerceAtLeast(1))
+        val side=minOf(30*d,w-required-22*d)
+        if(side<18*d) {
+            centered(b,font,title,x+w*.035f,y+h*.28f,w*.93f,h*.36f,titleInk)
+            centered(b,font,sub,x+w*.05f,y+h*.71f,w*.90f,h*.30f,MINT)
+            return
+        }
+        badge(b,mark,x+7*d,y+(h-side)*.5f,side)
+        val seam=x+side+11*d
+        b.gradient(seam,y+7*d,seam+d,y+h-7*d,edge,0xff745175.toInt(),HUD)
+        val left=x+side+16*d
+        val room=w-side-22*d
+        heading(b,font,title,left,y+h*.28f,room,h*.36f,titleInk)
+        heading(b,font,sub,left,y+h*.71f,room,h*.30f,MINT)
+    }
+
+    // Reuse the UI atlas, including the foldable belt's tool vocabulary.
+    private fun offerMark(verb:Int)=when(verb) {
+        80,84 -> 2 // pick
+        81,82,83,92,99 -> 32 // lift
+        85 -> 18
+        89,in 100..110,in 115..119 -> 30
+        91 -> 19
+        93 -> 26
+        94 -> 17
+        95 -> 0
+        96 -> 29
+        97,98 -> 35
+        in 111..114 -> 13
+        else -> -1
+    }
+
+    /** Slot boundaries belong to WaterRoad. Use an illustrated key only
+     * when the complete command fits at the largest actionLabel size.
+     * In particular, a cost and its material always stay together here. */
+    fun offer(b:LumenQuadBatch,font:LumenUiAtlas,l:Float,y:Float,w:Float,h:Float,
+              verb:Int,label:String) {
+        val d=h/48f
+        val cy=y+h*.5f
+        val mark=offerMark(verb)
+        val cost=verb==97 || verb==98
+        val edge=if(cost) FieldCaption.GOLD else 0xffaf90cc.toInt()
+        FieldCaption.frame(b,l+2*d,y+2*d,l+w-2*d,y+h-2*d,d,edge)
+        val em=h*.30f
+        val step=font.measureWidth("M",em)
+        var split=0
+        var longest=label.length
+        if(cost || step*longest>w-36*d) {
+            for(i in 1 until label.lastIndex) if(label[i]==' ') {
+                val n=maxOf(i,label.lastIndex-i)
+                if(n<longest) { split=i; longest=n }
+                if(cost)break
+            }
+        }
+        val side=minOf(22*d,w-12*d-step*longest)
+        if(mark<0 || side<15*d) {
+            b.actionLabel(font,label,l+w*.5f,cy,w-8,h,FieldCaption.JADE,HUD)
+            return
+        }
+        val start=l+(w-side-4*d-step*longest)*.5f
+        badge(b,mark,start,cy-side*.5f,side)
+        val cx=start+side+4*d+step*longest*.5f
+        if(split==0) b.text(font,label,cx-step*longest*.5f,cy-em*.5f,em,PAPER,HUD)
+        else {
+            b.textRun(font,label,0,split,cx-step*split*.5f,cy-em*1.08f,em,PAPER,HUD)
+            b.textRun(font,label,split+1,label.length,cx-step*(label.lastIndex-split)*.5f,
+                cy+em*.08f,em,if(cost) HONEY else MINT,HUD)
+        }
+    }
+
     fun draw(panel:RootsPanel,b:LumenQuadBatch,font:LumenUiAtlas,x:Float,y:Float,w:Float,h:Float) {
         if(w<=0f || h<=0f)return
         val unit=h/48f

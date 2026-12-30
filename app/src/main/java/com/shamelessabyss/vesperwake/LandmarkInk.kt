@@ -21,8 +21,10 @@ internal class LandmarkInk {
     }
     private val batch=LumenQuadBatch(96)
 
-    fun badge(resources:Resources,mark:HorizonMark,height:Int):BitmapDrawable {
-        val bitmap=Bitmap.createBitmap(impress(mark),W,H,Bitmap.Config.ARGB_8888)
+    fun badge(resources:Resources,mark:HorizonMark,height:Int)=badge(resources,impress(mark),height)
+
+    fun badge(resources:Resources,pixels:IntArray,height:Int):BitmapDrawable {
+        val bitmap=Bitmap.createBitmap(pixels,W,H,Bitmap.Config.ARGB_8888)
         return BitmapDrawable(resources,bitmap).apply {
             isFilterBitmap=false
             setBounds(0,0,height*W/H,height)
@@ -68,6 +70,47 @@ internal class LandmarkInk {
             }
             pixels[y*W+x]=color or -0x1000000
         }
+        return finish(pixels,known,lit,archived,dye)
+    }
+
+    // A seated portrait uses the actual field brush. The position and
+    // pose are taken from the same paused HOM1 publication as the words.
+    fun portrait(who:TrailJournal.Portrait,home:Homestead?):IntArray? {
+        if(home==null)return null
+        batch.clear()
+        val kite=who==TrailJournal.Portrait.RUSK
+        val signal=if(kite)home.roost==2 else home.bankStage==2
+        val center=home.x+.5
+        if(kite) {
+            val u=if(signal)16f else 24f
+            Rusk.draw(batch,home,W*.5f,FOOT.toFloat(),center,home.y-3.0,u,false,center,home.y.toDouble(),0)
+        } else {
+            Bankwatch.draw(batch,home,W*.5f,FOOT.toFloat(),center+home.bankOffset,home.y.toDouble(),
+                21f,false,center,home.y.toDouble(),0)
+        }
+        if(batch.count==0 || batch.dropped!=0)return null
+        val print=IntArray(W*H)
+        val sky=if(kite)0x723a62 else 0x233957
+        val sun=if(kite || home.bankOffset<0)44 else 11
+        for(y in 2 until H-2)for(x in 2 until W-2) {
+            if(minOf(x,W-1-x)+minOf(y,H-1-y)<8)continue
+            val dx=x-sun
+            val dy=y-10
+            val ridge=28+abs(x-11)%9/2+abs(x-36)%13/2
+            val color=when {
+                y>=FOOT -> if(y==FOOT)0xffbb79 else 0x452541
+                !kite && y>=34 -> if((x+2*y)%13<4 && y%2==0)0x5eaaae else 0x295476
+                y>=ridge -> if(kite)0x673c5c else 0x29405d
+                dx*dx+dy*dy<=20 -> if(kite)0xffedb8 else 0xa8fff1
+                y<26 && (x*31+y*17+x*y*7)%137==0 -> 0xffedb5
+                else -> shade(sky,if(kite)0xffae84 else 0x8fcac0,y*6)
+            }
+            print[y*W+x]=color or -0x1000000
+        }
+        return finish(print,true,signal,false,0)
+    }
+
+    private fun finish(pixels:IntArray,known:Boolean,lit:Boolean,archived:Boolean,dye:Int):IntArray {
         val f=batch.floats
         for(n in 0 until batch.count) {
             val base=n*16

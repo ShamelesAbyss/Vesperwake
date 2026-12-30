@@ -12,7 +12,7 @@ import json
 import re
 import sys
 from pathlib import Path
-from river_captures import check_image, check_kestrel
+from river_captures import check_image, check_kestrel, check_roost
 
 EXPECTED = {"bells": 1, "aurora": 2, "salvage": 2, "supper": 1, "rot": 2, "bloom": 2, "classic": 2, "lodge": 3, "pool": 3, "overdrive": 3, "reeds": 3, "watershed": 3, "horizon": 3, "upgrade": 3,
             "outpost": 7, "35": 16, "37": 3, "slim": 0, "flight": 3}
@@ -20,6 +20,39 @@ EXPECTED = {"bells": 1, "aurora": 2, "salvage": 2, "supper": 1, "rot": 2, "bloom
 def require(ok, detail):
     if not ok:
         raise ValueError(detail)
+
+def roof_marks(frame, name, x, y):
+    require(frame.size == (1040, 850), ("Moonfir display", name))
+    photo = frame.convert("RGB")
+    pixels = photo.load()
+    # The lodge leg uses 160 dpi and the default wide zoom of 1.35.
+    # Discover the actual letterbox, then project the three-tile roof.
+    first = next((i for i in range(250) if pixels[10, i] != pixels[10, 0]), None)
+    last = next((i for i in range(849, 599, -1) if pixels[10, i] != pixels[10, 849]), None)
+    require(first is not None and last is not None, ("Missing Moonfir field", name))
+    ox = round(520 + (294.5 - x) * 27)
+    oy = round((first + last + 1) / 2 + (4 - y) * 27)
+    def patch(left, bottom, right, top, test):
+        return sum(test(*pixels[ox + dx, oy - dz]) for dx in range(left, right) for dz in range(bottom, top))
+    # Separated marks. A sunset, chimney or amber UI label is insufficient.
+    tail = patch(-27, 10, -9, 22, lambda r, g, b: r >= 110 and r > g + 45 and r > b + 45)
+    cap = patch(-10, 19, 14, 38, lambda r, g, b: r >= 170 and g >= 100 and r > b + 75)
+    twig = patch(10, 6, 24, 17, lambda r, g, b: g > r + 40 and g > b + 6)
+    return tail, cap, twig
+
+
+def review_roost(directory):
+    """Check what reached the screen, independently of the submitted quad count."""
+    folder = directory / "files/journey"
+    picked = {f"files/journey/{p.name}": p.read_bytes() for p in folder.iterdir()
+              if p.suffix == ".tsv" or p.name.endswith("-homeward.png") or "-loft-" in p.name}
+    for name, (boards, x, y) in check_roost(picked).items():
+        from PIL import Image
+        with Image.open(io.BytesIO(picked[name])) as frame:
+            tail, cap, twig = roof_marks(frame, name, x, y)
+            present = tail >= 6 and cap >= 8 and twig >= 3
+            require(present == (boards >= 3), ("Unexpected red kite pixels", name, tail, cap, twig))
+
 
 def review_supper(picked):
     """A saved catch, its cold return and a separate, paid trip to Sedge."""
@@ -237,6 +270,7 @@ def review(directory, lane, head, tree, witchlight=False):
             require(twin==(directory/(leg+".sha256")).read_bytes(),("changed sibling",leg))
         trace="\n".join(p.read_text() for p in (directory/"files/journey").glob("*.tsv"))
         require(trace.count("seed=2047400137 size=0 terrain=4")==3,"lodge identity")
+        review_roost(directory)
         for stage in ("axe","down","bronze","shelter","breach","restored"):
             require(any(f"-{stage}.png" in name for name in journey),stage)
         if witchlight:

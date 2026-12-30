@@ -33,6 +33,18 @@ internal class RootsPanel(val page:Int,val p:IntArray,val forest:IntArray,val ge
     }
     companion object {
         const val QUERY=0x52525431
+
+        // Read only a current, uncovered Camp offer. Never infer a meal
+        // from a visible pair of beds, which may be on the next landing.
+        fun thirdBowl(camp:IntArray):String? {
+            if(camp.size!=28 || camp[0]!=QUERY || camp[7] !in 1..99 || camp[8]<=0 ||
+                camp[13]!=1 || camp[14]!=0 || camp[21]!=0 || camp[27]!=0)return null
+            return when {
+                camp[10]>0 && (3..6).any { camp[it]==220 } -> "Stew   /   1 wood + 1 moss"
+                camp[10]==0 && (3..6).any { camp[it]==221 } -> "Rest   /   1 wood"
+                else -> null
+            }
+        }
         // Only for an offered Market 173. Rust owns the bite and actual payout.
         fun catchCopper(timber:Int)=if(timber==0)25 else 125
         // The paid Grove response is queried once on pickup. Show what
@@ -158,7 +170,8 @@ internal class RootsPanel(val page:Int,val p:IntArray,val forest:IntArray,val ge
             p[17]==1->"Home   /   Life "+p[7]
             p[27]==1->"Cabin   /   Life "+p[7]
             p[21]!=0->"Under cover   /   Life "+p[7]
-            else->(if(p[26]!=0)"Rain" else "Open sky")+"   /   Life "+p[7]
+            thirdBowl(p)!=null->"Third bowl   /   Life "+p[7]
+            else->(if(p[26]!=0)"Rain" else "Camp")+"   /   Life "+p[7]
         }
         page==5->kitTitle()
         page==4 -> works()+"   /   "+if(!has(1))dir(p[15]-p[17]) else if(p[14]>0)"Wheel "+p[14]+" rpm" else "Still"
@@ -200,7 +213,7 @@ internal class RootsPanel(val page:Int,val p:IntArray,val forest:IntArray,val ge
     val detail get()=when{
         page==8->"Carrying "+p[8]+" wood   /   Stored "+p[9]
         page==6 && p[17]>=2->homeBearing()+"   /   "+p[8]+"W "+p[20]+"S "+p[10]+"M"
-        page==6->"Wood "+p[8]+"   Soil "+p[20]+"   Moss "+p[10]+"   /   "+homeBearing()
+        page==6->thirdBowl(p) ?: ("Wood "+p[8]+"   Soil "+p[20]+"   Moss "+p[10]+"   /   "+homeBearing())
         page==5->kitDetail()
         page==4->waterDetail()
         dead->"Pack   "+p[23]+" wood   "+p[24]+"C   "+p[25]+" tiles"

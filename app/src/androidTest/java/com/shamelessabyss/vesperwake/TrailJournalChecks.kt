@@ -12,11 +12,11 @@ internal object TrailJournalChecks {
     private fun journal(p:IntArray,earth:Int=0,stone:Int=0,river:Boolean=true,upgraded:Boolean=false,
                         stores:NightStores?=null,sites:SiteSurvey?=null,session:Long=6,
                         root:IntArray=roots(),expedition:Boolean=true,marks:List<HorizonMark> = emptyList(),
-                        room:Understory?=null,house:Homestead?=null):TrailJournal? {
+                        room:Understory?=null,house:Homestead?=null,blight:IntArray?=null):TrailJournal? {
         val trail=IntArray(28).apply { if(expedition)this[27]=0x54524c31; this[10]=3 }
         val flow=IntArray(28).apply { if(river)this[9]=3 }
         val stock=BackpackCatalog.fromStock(earth,0,stone,0,upgraded)
-        val road=WaterRoad(trail,session,p,RootsPanel(0,root,IntArray(0),IntArray(0),flow),sites,landmarks=marks,understory=room,house=house)
+        val road=WaterRoad(trail,session,p,RootsPanel(0,root,IntArray(0),IntArray(0),flow,blight=blight),sites,landmarks=marks,understory=room,house=house)
         return TrailJournal.read(road,stock,stores,HuntGuide(road,stock))
     }
 
@@ -349,7 +349,14 @@ internal object TrailJournalChecks {
                 check(notes.entries(Page.GUIDE).none { it.title=="Smoke under stone" })
                 check(("earth in the gap" in card.text && "tuck" in card.text)==(west<0 || east<0))
                 if(west==3 && east==3)check("Count yours in Grove" in card.text)
+                val bowls=notes.entries(Page.NOW).filter { it.title=="The third bowl" }
+                if(west==3 && east==3) {
+                    val invite=bowls.single()
+                    check(invite.links==listOf(Link.Work(6)) && "15 life" in invite.text &&
+                        "one wood" in invite.text && "one moss" in invite.text && "40" in invite.text)
+                } else check(bowls.isEmpty())
                 val pixels=ThimblewickInk.from(room).pixels()
+                check(((105..111).all { pixels[48*216+it]==0xffffefbb.toInt() })==(west==3 && east==3))
                 val eastHalf=pixels.indices.filter { it%ThimblewickInk.W>=ThimblewickInk.W/2 }
                 check((eastHalf.count { pixels[it]==0xffdb6647.toInt() }>=6)==(east>=0))
                 check((eastHalf.count { pixels[it]==0xffb67772.toInt() }>=6)==(east<0))
@@ -368,8 +375,46 @@ internal object TrailJournalChecks {
         check(journal(fresh())!!.entries(Page.NOW).none { it.title.startsWith("Thimblewick") })
     }
 
+    private fun thread() {
+        val flowers=IntArray(28).apply {
+            intArrayOf(0x43524231,1,0,2,-19,-8,14,-18,-8,15).copyInto(this)
+        }
+        fun notes(river:Boolean=true)=journal(fresh(),river=river,blight=flowers)!!.entries(Page.NOW)
+            .filter { it.title.startsWith("Shuttle") }
+        check("-18, -8" in notes().single().text && notes().single().links==listOf(Link.Defense))
+        check(notes(false).isEmpty())
+        flowers[6]=15
+        check("-19, -8" in notes().single().text)
+        flowers[6]=1
+        flowers[9]=14
+        check(notes().isEmpty())
+        flowers[9]=15
+        flowers[1]=2
+        check(notes().isEmpty())
+    }
+
     fun verify() {
         village()
+        thread()
+        for(state in 0..2)for(offset in listOf(0,4))for(bite in 0..2) {
+            if(offset==0 && bite!=0)continue
+            val house=Homestead(42,6,3,3,IntArray(13){3},IntArray(13),offset,bite,state)
+            val guide=journal(fresh(),house=house)!!
+            val notes=guide.entries(Page.NOW)
+            val bird=notes.singleOrNull { it.title.startsWith("Rusk") }
+            check((bird==null)==(state==0))
+            check(notes.any { it.title.startsWith("Sedge") }==(offset!=0))
+            check(notes.count { it.portrait==TrailJournal.Portrait.SEDGE }==if(offset==0)0 else 1)
+            check(notes.count { it.portrait==TrailJournal.Portrait.RUSK }==if(state==0)0 else 1)
+            check(guide.entries(Page.GUIDE).single { it.title=="A fork in the sky" }.links==listOf(Link.Work(3),Link.Build))
+            if(bird!=null)check(when {
+                state==2 -> "diving hunters"
+                bite==2 -> "amber flag"
+                offset!=0 -> "twine"
+                else -> "forked tail"
+            } in bird.text)
+            check(journal(fresh(),house=house,river=false)!!.entries(Page.NOW).none { it.title.startsWith("Rusk") })
+        }
         for(offset in listOf(-6,0,2))for(phase in 0..2) {
             val house=Homestead(-74,13,1,3,IntArray(13){3},IntArray(13),offset,phase)
             fun post(river:Boolean)=journal(fresh(),river=river,house=house)!!.entries(Page.NOW)

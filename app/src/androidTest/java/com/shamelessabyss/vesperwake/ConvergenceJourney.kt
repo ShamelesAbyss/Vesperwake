@@ -266,9 +266,10 @@ internal object ConvergenceJourney {
             walk(89)
             sid
         }
+        val shuttle=ShuttleJourney.verify(rt)
         saved(completed)
         val wayside="WAYSIDE_JNI_PASS seed=$seed sites=84,89 lamps=2 remedies=${brews.joinToString(",")} reserve=2,1 chime=0 trophies=0"
         android.util.Log.i("WorldForge",wayside)
-        return report+"\n"+wayside+"\n"+traces+"\n"+pollen
+        return report+"\n"+wayside+"\n"+traces+"\n"+pollen+"\n"+shuttle
     }
 }

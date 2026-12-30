@@ -1006,7 +1006,27 @@ internal class WaterJourney(
                         closeMarket()
                         selectTab("Loft")
                     }
-                    NightLoft.replay(route,frame(),::hit,{labels().map { it.label }},::photo,
+                    // The loft is changed only by on-screen taps. Confirm
+                    // the live submitted batch before retaining each image.
+                    fun loftPhoto(name:String) {
+                        val stored=when(name) {
+                            "loft-full","loft-restored" -> 4
+                            "loft-three" -> 3
+                            "loft-one" -> 1
+                            "loft-empty","loft-returned" -> 0
+                            else -> error("Unknown loft photo $name")
+                        }
+                        val from=frame().tick
+                        until(6000,"Rusk at $stored boards") {
+                            val p=frame()
+                            p.tick>from && (if(stored>=3)p.roostQuads in 60..Rusk.LIMIT else p.roostQuads==0)
+                        }
+                        photo(name)
+                        val count=frame().roostQuads
+                        check(if(stored>=3)count in 60..Rusk.LIMIT else count==0)
+                        log("GABLE_TOUCH_PASS $name boards=$stored quads=$count")
+                    }
+                    NightLoft.replay(route,frame(),::hit,{labels().map { it.label }},::loftPhoto,
                         if(oldStrip)null else ::enterLoft)
                     followCabin()
                 }

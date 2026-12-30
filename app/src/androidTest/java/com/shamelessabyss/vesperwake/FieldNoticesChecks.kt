@@ -57,7 +57,32 @@ internal object FieldNoticesChecks {
         check(log.label==null && log.history()==listOf("+1 Earth") && log.encode()==saved)
     }
 
+    private fun landedCatch() {
+        val log=FieldNoticesLog()
+        val id=UUID(11,42)
+        log.bind(id,54,5,1,null)
+        fun frame(at:Long,lumen:Int,until:Long=122,shown:Boolean=true,wood:Int=0) =
+            log.read(at,at*100,100,0,1,lumen,0,wood,0L,false,catchUntil=until,shownCatch=shown)
+        frame(1,0,0,false)
+        frame(2,1)
+        check(log.visible==null && log.history()==listOf("+1 Lumen"))
+        frame(3,1)
+        frame(4,2)
+        check(log.visible?.text=="+2 Lumen" && log.history()==listOf("+2 Lumen"))
+        frame(140,3,260,false)
+        check(log.visible?.text=="+1 Lumen")
+        frame(269,4,389,wood=1)
+        check(log.visible?.item==FieldItem.TIMBER && log.history()[1]=="+1 Lumen")
+        frame(400,6,520)
+        check(log.visible?.text=="+2 Lumen")
+        log.bind(id,54,6,1,null)
+        frame(1,6,0,false)
+        frame(400,7,520)
+        check(log.label==null && log.history()==listOf("+1 Lumen"))
+    }
+
     fun verify() {
+        landedCatch()
         toolChanges()
         val world=UUID(7,8)
         val header=ByteBuffer.allocate(34).putInt(0x56504331).putShort(5).putShort(5)

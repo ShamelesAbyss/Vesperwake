@@ -315,6 +315,7 @@ if [[ $mode == classic ]]; then
   grep -Fq 'ZENITH_JNI_PASS seed=142 roof=40,10,41,10 ticks=22,15 slots=320..325 stone=15,16 lumen=1,2,1 lamp=40,12 cold=3' thumbs.log
   grep -Fq 'GOLDROOT_JNI_PASS seed=142 coins=60,50 lamps=40,44 beds=41,43 stages=1,2,3 strokes=8,22,1 earth=2,1 moss=0,1 offcenter=2 cold=6' thumbs.log
   grep -Fq 'THIMBLEWICK_JNI_PASS seed=142 beds=41,43 axe=1 seeds=1,1,2 earth=2,0 lumen=1 moss=1 standing=43,41 replay=0 cold=6' thumbs.log
+  grep -Fq 'THIRD_BOWL_JNI_PASS seed=142 east=93 beds=41,43 hp=60 rest=75 stew=100 wood=11,10 moss=1,0 copper=50 stale=2 cold=2' thumbs.log
   grep -Fq 'BELFRY_JNI_PASS seed=142 lamps=40,44 lip=13 floor=17 lift=402 jump=282 exits=41,43 stone=22 lumen=1 cold=8' thumbs.log
   grep -Fq 'SOUNDING_JNI_PASS seed=142 plug=42,13 quarry=42,17 diagonal=41,43 ticks=15 poses=6 stone=11,12,13 cold=3' thumbs.log
   grep -Fq 'UNDERSTORY_JNI_PASS seed=142 floor=42,17 lamps=40,44 cuts=41,43 lit=8 dark=15 opposite=15 reclaim=22 cold=6' thumbs.log
@@ -328,11 +329,13 @@ if [[ $mode == classic ]]; then
   grep -Fq 'SLIPWAKE_JNI_PASS seed=142 side=810,-810' thumbs.log
   grep -Fq 'LONGPOINT_JNI_PASS seed=142 counter=65,0 hits=1 patrol=2,1 recovery=10 replay=0 misses=5 priority=1 reopen=1' thumbs.log
   grep -Fq 'BOWER_JNI_PASS seed=541 boards=2 dx=-2,2 ivy=12,0,12 moss=1,0 copper=70 stale=2 reopen=1' thumbs.log
+  grep -Fq 'GABLE_JNI_PASS seed=541 loft=3 step=69,-19 roof=67,-21 wings=1 cold=1 lamp=away' thumbs.log
   grep -Fq 'MINNOW_JNI_PASS seed=54 bank=46,6 plant=0,1 tick=421 moss=1,0 lumen=0,1 reopen=2' thumbs.log
   grep -Fq 'WAYSIDE_JNI_PASS seed=541 sites=84,89 lamps=2 remedies=97,98 reserve=2,1 chime=0 trophies=0' thumbs.log
   grep -Fq 'FREEHOLD_TOUCH_PASS seed=541 x=85 boss=7 stone=6 drawer=1 call=1 withdraw=1 chime=0' thumbs.log
   grep -Eq 'TRACES_TOUCH_PASS seed=541 chime=0 boss=7 stone=6 dx=([4-9]|[1-9][0-9]+)' thumbs.log
   grep -Fq 'TRACES_JNI_PASS seed=541 bearings=0,20,16 calls=7,8 retreat=2 chime=0' thumbs.log
+  grep -Fq 'SHUTTLE_JNI_PASS seed=142 perch=41,2 actor=27 first=98,100 later=96,98 strength=15,1 stone=1 chime=0' thumbs.log
   grep -Fq 'POLLENVEIL_JNI_PASS seed=541 vine=89,-20 actor=27 open=18 low=30 late=18 shots=3 chime=0' thumbs.log
   grep -Fq 'FREEHOLD_JNI_PASS seed=541 first=7,8 masks=64,128 retreat reopen' thumbs.log
   grep -Fq 'SALTWIND_JNI_PASS seed=29 bank=-288,6 moss=2,1,0 timber=0 axe=0 copper=0,25,50,10 lamp=1 cold=2' thumbs.log

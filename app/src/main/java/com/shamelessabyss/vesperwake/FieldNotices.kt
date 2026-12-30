@@ -64,7 +64,8 @@ internal class FieldNotices(private val host:View) {
     }
 
     fun present(world:UUID?,seed:Long,road:WaterRoad?,tick:Long,
-                earth:Int,moss:Int,lumen:Int,stone:Int,seam:SeamNote?) {
+                earth:Int,moss:Int,lumen:Int,stone:Int,seam:SeamNote?,
+                catchUntil:Long,shownCatch:Boolean) {
         val prior=log.visible
         val painted=log.label
         if(space.publish() && painted!=null && opacity>0 &&
@@ -90,7 +91,7 @@ internal class FieldNotices(private val host:View) {
         val signal=seam?.takeUnless { it===previousNote }
         previousNote=seam
         log.read(tick,SystemClock.uptimeMillis(),values?.get(7) ?: 100,earth,moss,lumen,stone,
-            values?.get(8) ?: 0,coins,road.duel || road.fighting,signal)
+            values?.get(8) ?: 0,coins,road.duel || road.fighting,signal,catchUntil,shownCatch)
         if(painted!==log.label && prior===log.visible)host.invalidate()
         if(prior!==log.visible || log.dirty && !queued)changed(prior)
     }
@@ -151,6 +152,13 @@ internal class FieldNotices(private val host:View) {
 
     // River attaches a read-only witness for the three live Understory frames.
     var drawWitness:AtomicReference<DrawnFieldNotice>?=null
+
+    // River only. Pair the submitted caption with the actual notice selected
+    // for this presentation. No extra draws, timers or inventory reads.
+    var bankWitness:((Long,Int,String?,Int,FieldLabel?)->Unit)?=null
+    fun witnessBank(tick:Long,stage:Int,caption:String?,glyphs:Int) {
+        bankWitness?.invoke(tick,stage,caption,glyphs,log.label)
+    }
 
     fun draw(canvas:Canvas,layout:NightLayout) {
         val line=log.label ?: return

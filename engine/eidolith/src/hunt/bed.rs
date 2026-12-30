@@ -195,6 +195,53 @@ impl VesperWorld {
             && self.ripe_cap(x, y).is_some()
     }
 
+    // Shuttle perches on the first fully open stone orchid in CRB1 order
+    // (west to east). Never move the perch to match the camera or hero.
+    // Only a real, unguarded patrol hit can spend the nectar. Put the same
+    // plant back at seedling strength without mining or awarding a relic.
+    pub(crate) fn shuttle_catch(&mut self) -> bool {
+        let Some(b) = self.visible_bed() else {
+            return false;
+        };
+        if b.kind != Blight::Nullbloom
+            || self.wild.action.ward != 0
+            || self.wild.action.riding
+            || self.wild.action.anchor.is_some()
+            || !self.is_grounded()
+        {
+            return false;
+        }
+        let Some(i) = b.page[4..]
+            .chunks_exact(3)
+            .take(b.page[3] as usize)
+            .position(|c| c[2] == 15)
+        else {
+            return false;
+        };
+        let (x, y) = self.foot();
+        let at = 4 + 3 * i;
+        let row = self.absolute(y);
+        if (b.page[at], b.page[at + 1]) != (x, y) || b.field.level(x, row) != Some(15) {
+            return false;
+        }
+        let Some((g, _)) = self.ripe_cap(x, y) else {
+            return false;
+        };
+        let Some(b) = self.wild.bed.as_mut() else {
+            return false;
+        };
+        if b.field.harvest(x, row, g) != Some(Blight::Nullbloom) {
+            return false;
+        }
+        // The same accepted stone cell just became vacant.
+        if b.field.plant(x, row, g) {
+            b.page[at + 2] = 1;
+        } else {
+            self.wild.bed = None;
+        }
+        true
+    }
+
     // Capture contested status before the normal mining commit changes the
     // substrate. No payout unless the tool actually removes that tile.
     pub(crate) fn ripe_cap(&self, x: i32, y: i32) -> Option<(Ground, bool)> {

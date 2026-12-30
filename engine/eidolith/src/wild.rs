@@ -6,6 +6,8 @@ mod grazing;
 mod neighbours;
 #[cfg(test)]
 mod noosphere_trial;
+#[cfg(test)]
+mod rusk;
 mod aurelia;
 mod cord;
 use crate::{
@@ -639,7 +641,8 @@ impl VesperWorld {
     }
     // A placed lamp or a fresh cutting protects the approach from every
     // predator. A hedgerow only shelters grounded travellers from land
-    // hunters. Keep the starting reserve and first-tool grace intact.
+    // hunters. Rusk turns flyers over a clear roof. Keep the starting
+    // reserve and first-tool grace intact.
     fn range_ward(&self, px: i32, py: i32) -> bool {
         self.wild
             .remedy
@@ -677,6 +680,7 @@ impl VesperWorld {
         let ward = predator
             && d <= 6
             && (self.range_ward(px, py)
+                || (focused && mode == Travel::Air && self.rusk_guard((px, py)))
                 || (focused
                     && mode == Travel::Foot
                     && self.hedgerow((px, py + 1))

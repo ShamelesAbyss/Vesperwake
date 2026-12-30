@@ -9,6 +9,22 @@ internal object FieldCaption {
     const val JADE=0xffa4efda.toInt()
     private const val HUD=LumenQuadBatch.FLAG_CRITICAL
 
+    // A complete stepped keyline in six quads. The inner steps follow the
+    // outer profile even at fractional display densities.
+    fun frame(b:LumenQuadBatch,l:Float,t:Float,r:Float,bottom:Float,d:Float,trim:Int) {
+        if(r<=l || bottom<=t || d<=0f)return
+        val notch=minOf(4*d,(r-l)*.1f,(bottom-t)*.15f)
+        val rim=minOf(maxOf(1f,d),notch*.5f)
+        fun step(inset:Float,top:Int,foot:Int) {
+            val x=notch+inset
+            b.gradient(l+x,t+inset,r-x,bottom-inset,top,foot,HUD)
+            b.gradient(l+inset,t+x,l+x,bottom-x,top,foot,HUD)
+            b.gradient(r-x,t+x,r-inset,bottom-x,top,foot,HUD)
+        }
+        step(0f,trim,if(trim==GOLD)0xffae734e.toInt() else 0xff64547e.toInt())
+        step(rim,0xff332743.toInt(),0xff18132b.toInt())
+    }
+
     // Three non-overlapping pieces of glass plus at most two hairlines.
     // Replaces a five-quad square panel, or a four-quad action tab.
     fun enamel(b:LumenQuadBatch,l:Float,t:Float,r:Float,bottom:Float,d:Float,

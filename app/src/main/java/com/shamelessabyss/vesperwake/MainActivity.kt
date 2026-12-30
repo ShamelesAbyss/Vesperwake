@@ -24,7 +24,7 @@ data class DrawnPrisma(val tick:Long,val x:Double,val y:Double,val moss:Int,val 
     val wildlife:IntArray?=null,val geology:ByteArray?=null,val fieldLeft:Int=0,val fieldTop:Int=0,val fieldWidth:Int=0,val reflected:ByteArray?=null, val heroSlot:Int=-2,
     val chandelierStage:Int=-1,val solarStage:Int=-1,val weaponDrawn:Boolean=false,val fossilStage:Int=-1,val washStage:Int=-1,
     val velvetDrawn:Boolean=false,val choirStage:Int=-1,
-    val understoryStage:Int=-1,val understoryDir:Int=0)
+    val understoryStage:Int=-1,val understoryDir:Int=0,val roostQuads:Int=0)
 
 private data class TrailSurveyView(
     val pins:List<Trailmark>,val focused:Int?,val route:TrailRoute?,val bearing:TrailmarkBearing?=null, val arrival:Trailmark?=null,
@@ -319,22 +319,22 @@ class MainActivity : Activity(), MenuSaveOwner {
                     }
                 }
                 sheet.section("Settings")
-                deck?.let { layer -> sheet.row("Edit HUD layout",{ replaceDialog(layer.editor(this)) },
-                    "HUD style",{ replaceDialog(layer.appearance(this)) }) }
-                if(BuildConfig.NIGHTFALL)sheet.row("Targeting profile",{ replaceDialog(field.cursor.settings(this)) },
-                    "Combat effects",{ replaceDialog(field.huntFeedback.settings(this)) })
-                if(BuildConfig.NIGHTFALL)sheet.row("Graphics & performance") {
+                deck?.let { layer -> sheet.row("Edit HUD layout",PauseSeal.LAYOUT,{ replaceDialog(layer.editor(this)) },
+                    "HUD style",PauseSeal.STYLE,{ replaceDialog(layer.appearance(this)) }) }
+                if(BuildConfig.NIGHTFALL)sheet.row("Targeting profile",PauseSeal.TARGET,{ replaceDialog(field.cursor.settings(this)) },
+                    "Combat effects",PauseSeal.EFFECTS,{ replaceDialog(field.huntFeedback.settings(this)) })
+                if(BuildConfig.NIGHTFALL)sheet.row("Graphics & performance",PauseSeal.SCENERY) {
                     replaceDialog(field.aion.settings(this))
                 }
-                sheet.row("Game diagnostics") {
+                sheet.row("Game diagnostics",PauseSeal.DIAGNOSTICS) {
                     val report=GameDiagnostics.open(this,currentPostureLabel,field.movementReading(),
                         field.aion.graphicsLine(),runCatching { eidolithRuntime.getBackendInfoJson() }.getOrDefault("{}")) {
                         showPanel(Panel.PAUSE)
                     }
                     replaceDialog(report)
                 }
-                sheet.row("Controls",{ showPanel(Panel.CONTROLS) },"Audio",{ showPanel(Panel.AUDIO) })
-                sheet.section("Expedition")
+                sheet.row("Controls",PauseSeal.CONTROLS,{ showPanel(Panel.CONTROLS) },"Audio",PauseSeal.AUDIO,{ showPanel(Panel.AUDIO) })
+                sheet.section("Expedition",panelOwner.packRoad())
                 fun openBook(journal:Boolean) {
                     val pause=pauseSource ?: return
                     if(!BuildConfig.NIGHTFALL || panelOwner.packRoad()?.expedition!=true) {
@@ -343,15 +343,15 @@ class MainActivity : Activity(), MenuSaveOwner {
                         showNightPack(destination=if(journal)13 else 11,fromPause=pause)
                     }
                 }
-                sheet.row("Pack",{ openBook(false) },"Workshop",{ showPanel(Panel.WORKSHOP) })
-                sheet.row("Journal",{ openBook(true) },"Worlds",{ worldMenu() })
-                if(BuildConfig.NIGHTFALL)sheet.row("Save local report") { requestRiverReport() }
+                sheet.row("Pack",PauseSeal.PACK,{ openBook(false) },"Workshop",PauseSeal.WORKSHOP,{ showPanel(Panel.WORKSHOP) })
+                sheet.row("Journal",PauseSeal.JOURNAL,{ openBook(true) },"Worlds",PauseSeal.WORLDS,{ worldMenu() })
+                if(BuildConfig.NIGHTFALL)sheet.row("Save local report",PauseSeal.REPORT) { requestRiverReport() }
                 if(BuildConfig.ENGINEERING_TOOLS) {
                     sheet.section("Engineering")
-                    sheet.row("Field diagnostics",{ showPanel(Panel.INFO) },"Tool management",{ showPanel(Panel.TOOLS) })
-                    sheet.row("About") { showAboutDialog() }
+                    sheet.row("Field diagnostics",PauseSeal.DIAGNOSTICS,{ showPanel(Panel.INFO) },"Tool management",PauseSeal.TOOLS,{ showPanel(Panel.TOOLS) })
+                    sheet.row("About",PauseSeal.ABOUT) { showAboutDialog() }
                 } else {
-                    sheet.row("Tools",{ showPanel(Panel.TOOLS) },"About",{ showAboutDialog() })
+                    sheet.row("Tools",PauseSeal.TOOLS,{ showPanel(Panel.TOOLS) },"About",PauseSeal.ABOUT,{ showAboutDialog() })
                 }
                 builder.setTitle("Expedition paused").setView(sheet).setNegativeButton("Close",null)
             }
@@ -2453,7 +2453,7 @@ private data class Frame(val seed:Long,val flumeDatum:Int,val area: Area, val le
                          val upgraded: Boolean, val target: Dig?, val build:BuildPreview?, val committedBuild:BuildCommitNotice?, val progress: Float,
                          val lights: LightField?, val biome: Biome, val warning: StrikeWarning?,
                          val resolve: Int, val exhausted: Boolean, val reaction: EncounterEvent, val survey: SurveyStep, val guideMode:Tile,
-                         val pins:List<Trailmark>, val route:TrailRoute?, val surveyLine:SurveyLine?, val camps:List<Dig>,val echo:EchoDiscovery?,val look:Look,val landmark:FieldLandmark?,val moths:List<MirrorMoth>,val strata:StrataSlice?,val twoLights:JournalPage,val mineNotice:String?,val mineReceipt:MiningReceipt?,val miningChips:MiningChipBurst?,val mineFocus:MiningRefusalFocus?,val seamFace:Dig?,val bell:BellView?,val wisps:List<WispView>,val heldBuild:HeldBuildWorker.Preview?,val step:StepPreview?,val lastStepCommit:SwitchbackCommit?,val campFootprint:CampFramePreview?,val grounded:Boolean=false,val visibility:PrismaVisibilityMask?=null,val road:WaterRoad?=null,val wildScene:WildScene?=null,val coastReceipt:String?=null,val grapple:GrapplePreview?=null,
+                         val pins:List<Trailmark>, val route:TrailRoute?, val surveyLine:SurveyLine?, val camps:List<Dig>,val echo:EchoDiscovery?,val look:Look,val landmark:FieldLandmark?,val moths:List<MirrorMoth>,val strata:StrataSlice?,val twoLights:JournalPage,val mineNotice:String?,val mineReceipt:MiningReceipt?,val miningChips:MiningChipBurst?,val mineFocus:MiningRefusalFocus?,val seamFace:Dig?,val bell:BellView?,val wisps:List<WispView>,val heldBuild:HeldBuildWorker.Preview?,val step:StepPreview?,val lastStepCommit:SwitchbackCommit?,val campFootprint:CampFramePreview?,val grounded:Boolean=false,val visibility:PrismaVisibilityMask?=null,val road:WaterRoad?=null,val wildScene:WildScene?=null,val coastReceipt:String?=null,val catchUntil:Long=0L,val grapple:GrapplePreview?=null,
                          val leviathan:LeviathanScene?=null,val fires:WayfirePage?=null,val vault:VaultSign?=null,val seamNote:SeamNote?=null,val hoistWork:Int=0,
                          val spearHit:Longpoint?=null,val toolWork:WorkStroke?=null,
                          val fletching:Fletching?=null,val hurtAge:Int=GuardMotion.QUIET,
@@ -3341,6 +3341,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private var coastReceipt:String?=null
     private var receiptPage=3
     private var coastUntil=0L
+    private var catchUntil=0L
     private var mineNotice:String?=null
     private var mineReceipt:MiningReceipt?=null
     private val mineralFeedback=MineralFeedback { words -> nativeWorldRuntime?.worldMineralState(words)==true }
@@ -3408,7 +3409,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 page=read(3) ?: IntArray(28)
                 quote=read(113)
                 if(ok) {
-                    if(order.verb in 169..175)homesteadWindow.lineChanged()
+                    homesteadWindow.accepted(order.verb)
                     world?.syncFromNativeSnapshot()
                     when {
                         !save() -> "Confirmed · save unverified, stay here and retry"
@@ -3459,6 +3460,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 accepted>0->{
                     // Boards and backing can change without advancing the
                     // foreground terrain epoch or the paused simulation.
+                    homesteadWindow.accepted(BuildWindow.EDIT)
                     vaultReader.invalidate()
                     wayfireReader.invalidate()
                     world?.syncFromNativeSnapshot()
@@ -4738,7 +4740,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     // Only a confirmed Respawn can raise the fallen Hero.
                     // A Permanent Death successor (168) arrives independently.
                     if(verb==160 && action.roots?.dead==true)returnedHome=true
-                    if(verb in 169..175)homesteadWindow.lineChanged()
+                    homesteadWindow.accepted(verb)
                     if(verb==124 && action.roots?.page==1)
                         lastWork=WorkStroke.chop(action.session,tap.generation,buildModeRevision,g.clockTicks,g.x,action.roots.p)
                     if(action.verb==33 || action.verb==46 || action.verb==48 || action.expedition) g.syncFromNativeSnapshot()
@@ -4794,8 +4796,10 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                         175 -> action.roots?.takeIf { it.page==3 }?.let { OceanLine.receipt(it.p) }
                         else -> null
                     }
+                    catchUntil=0L
                     coastReceipt?.let { line ->
                         coastUntil=g.clockTicks+120
+                        if(verb==170)catchUntil=coastUntil
                         post { if(active && action.session==nativeWorldSessionId) announceForAccessibility(line) }
                     }
                     val acceptedSound=NightSound.accepted(verb,action.scenery?.worn ?: 0)
@@ -5662,7 +5666,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     s.castWord==0 && s.guarding==0 && s.ford==null }==true)
         latest = Frame(g.seed,g.groundElevation(Lanternfen.spill(g.seed)),a,left,top,rasterEpoch,terrainRaster,layers,raster,classicOverride,geology,rasterIndex,oreAppearance,wetLampTiles,x0,y0,g.x,g.y,strideBefore,strideAfter,surveyorStride.phase,heroPivot.frame,heroPivot.left,heroPivot.sprinting,heroPivot.travel,heroPivot.turn,heroPivot.facingLeft,highstep.frame,highstep.left,downstep.frame,sailstep.flying,floorContact,idleAge,surveyorFlight.pose,surveyorFlight.landingAge,time,stock.earth,stock.lumen,stock.moss,stock.stone,saveNotice,g.clockTicks,phase,weather,rainWindow,shelter,animals,animalMotion,gate.revision,viewport.revision,motionLifecycle,previewGeneration,reach,g.ownsMossboundPick,dig,building,buildCommitNotice,
             miningFraction,lit,RegionClimate.at(floor(g.x).toInt()),encounter.warning,encounter.resolve,encounter.isExhausted,reaction,g.currentSurveyStep(),selected,trailSnapshot,refreshTrailSurvey(g).route,surveyLine,camps,echoMark,camera,landmark,moths,strata,twoLights.page,mineNotice,mineReceipt,miningChips,mineFocus,seamFace,activeBellView,wisps.list(),holdPreview,stepPreview,lastStepCommit,campFootprint,g.isGrounded,visibility,road,wildScene,
-            coastReceipt?.takeIf { g.clockTicks<coastUntil && road?.roots?.page==receiptPage && !road.roots.dead },grapple,leviathan,fires,vault,mineralFeedback.note,
+            coastReceipt?.takeIf { g.clockTicks<coastUntil && road?.roots?.page==receiptPage && !road.roots.dead },catchUntil,grapple,leviathan,fires,vault,mineralFeedback.note,
             if(miningFraction>0f && dig!=null)hoistStroke.current(road,g.clockTicks,dig.x,dig.y) else 0,
             spearImpact?.takeIf { it.current(nativeWorldSessionId,g.clockTicks,g.terrainEpoch,leviathan) },
             lastWork?.takeIf { it.live(nativeWorldSessionId,controlsGeneration,buildModeRevision,g.clockTicks) },
@@ -6122,7 +6126,11 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         var choirStage= -1
         var understoryStage= -1
         var understoryDir=0
+        var roostQuads=0
         var shownCommit:BuildCommitNotice?=null
+        var shownCatch=false
+        var observedCaption:String?=null
+        var observedGlyphs=0
         var heroSlot=-2
         var heroBase=-1
         var heroMoving=false
@@ -6513,8 +6521,14 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                         && BuildConfig.DEBUG)choirStage=hall.stage
                 }
                 p.vault?.art?.draw(vkFgBatch,cx,cy,mx,my,u,p.clockTicks,canAnimateField && !weatherMotionReduced)
-                if(sceneMatchesRaster)Bankwatch.draw(vkFgBatch,p.road?.house,mx,my,cx,cy,u,
-                    canAnimateField && !weatherMotionReduced,playerX,playerY,p.clockTicks)
+                if(sceneMatchesRaster) {
+                    val house=p.road?.house
+                    val animate=canAnimateField && !weatherMotionReduced
+                    Bankwatch.draw(vkFgBatch,house,mx,my,cx,cy,u,animate,playerX,playerY,p.clockTicks)
+                    val beforeKite=if(BuildConfig.DEBUG) vkFgBatch.count else 0
+                    Rusk.draw(vkFgBatch,house,mx,my,cx,cy,u,animate,playerX,playerY,p.clockTicks)
+                    if(BuildConfig.DEBUG)roostQuads=vkFgBatch.count-beforeKite
+                }
                 vkFgBatch.holdForLater(LumenQuadBatch.CURSOR_RESERVE)
                 // Binding 1 keeps the same 32 × 48 character and feet anchor.
                 val kit=p.road?.scenery
@@ -7080,6 +7094,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                         nightChart.mini(vkFgBatch,gAtlas,width-gap,rt,scale,
                             if(road==null)width.toFloat() else width-rwid-gap*3,height.toFloat(),noticeSpace)
 
+                    if(BuildConfig.DEBUG && BuildConfig.RIVER_REPORT)observedCaption=status
                     if(status.isNotBlank() && (road?.duel!=true || p.saveNotice!=null)) {
                         val aiming=building!=null || p.target!=null
                         val above=if(aiming) {
@@ -7104,6 +7119,9 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                             else maxOf(base,my+u*2.5f).coerceAtMost(height*.79f)
                         val glyphs=FieldCaption.status(vkFgBatch,gAtlas,status,width,scale,above?.first ?: mx,sy,
                             my-2.25f*u-sy-gap,priority,noticeSpace)
+                        if(BuildConfig.DEBUG && BuildConfig.RIVER_REPORT)observedGlyphs=glyphs
+                        if(p.catchUntil>p.clockTicks && status==p.coastReceipt)
+                            shownCatch=glyphs==status.count { it!=' ' }
                         if(BuildConfig.DEBUG && committed!=null && status==committed.label.visual &&
                             glyphs==status.count { it!=' ' }) shownCommit=committed
                     }
@@ -7231,7 +7249,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 liveField && p.controlRevision==controlsGeneration && p.bell?.site==null)
             if(liveField && p.bell==null && p.warning==null)
                 horizonSound.approach(p.road,p.clockTicks,p.x,p.y,p.leviathan,p.fires?.rooms.orEmpty(),shownDrum,p.grounded)?.let(onLandmarkSound)
-            notices?.present(oath?.world ?: noticeWorld,p.seed,p.road,p.clockTicks,p.earth,p.moss,p.lumen,p.stone,p.seamNote)
+            notices?.present(oath?.world ?: noticeWorld,p.seed,p.road,p.clockTicks,p.earth,p.moss,p.lumen,p.stone,p.seamNote,
+                p.catchUntil,shownCatch)
             if(BuildConfig.NIGHTFALL && active && !menuGate.open && viewportPlaying && atPlayerCamera())
                 nightChart.observe(nativeWorldSessionId,p.clockTicks,p.x,p.y,p.rasterEpoch,
                     p.left,p.top,p.area.cols,p.area.rows,terrainCells,p.geology,p.visibility,
@@ -7249,6 +7268,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 onVulkanProofChanged(true)
             }
             if(BuildConfig.DEBUG) {
+                if(BuildConfig.RIVER_REPORT)notices?.witnessBank(p.clockTicks,p.road?.house?.bankStage ?: -1,
+                    observedCaption,observedGlyphs)
                 wispProbe?.set(DrawnWispFrame(p.clockTicks,p.lumen,armedWisp,p.wisps.size,drawnWisps,litWisps))
                 @Suppress("UNCHECKED_CAST")
                 val proof=getTag(R.id.vesper_prisma_proof) as? AtomicReference<DrawnPrisma>
@@ -7264,7 +7285,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     p.rasterEpoch,p.progress,p.guideMode==Tile.AIR,armedCamp!=null || stepLease.isEngaged(),p.road?.wild?.get(27) ?: -1,p.seed,p.road?.wild?.copyOf(),proofRock,p.left,p.top,p.area.cols,proofLight,heroSlot,chandelierStage,
                     if(p.road?.chandelier?.sun==true)chandelierStage else -1,fieldArmed,
                     if(p.road?.chandelier?.fossil==true)chandelierStage else -1,
-                    if(p.road?.chandelier?.pan==true)chandelierStage else -1,velvetDrawn,choirStage,understoryStage,understoryDir))
+                    if(p.road?.chandelier?.pan==true)chandelierStage else -1,velvetDrawn,choirStage,understoryStage,understoryDir,roostQuads))
                 p.bell?.let { trial ->
                     trial.site?.takeIf { trial.state in BELL_VISIBLE }?.let { site ->
                         val bx=mx+(site.x+.5-cx).toFloat()*u

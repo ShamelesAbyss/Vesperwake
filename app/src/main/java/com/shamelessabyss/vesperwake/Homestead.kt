@@ -5,13 +5,15 @@ package com.shamelessabyss.vesperwake
  * pin or a recipe. Its lifetime ends with the world session. */
 internal class Homestead(val x:Int,val y:Int,val boards:Int,val region:Int,
                          val roof:IntArray,val lamps:IntArray,
-                         val bankOffset:Int=0,val bankStage:Int=0)
+                         val bankOffset:Int=0,val bankStage:Int=0,
+                         val roost:Int=0)
 
 internal class HomesteadWindow {
     companion object {
         const val PAGE=120
         const val MAGIC=0x484f4d31
         const val BANK=0x42414e31
+        const val ROOST=0x4c465431
     }
     private val words=IntArray(28)
     private val last=IntArray(28)
@@ -19,11 +21,16 @@ internal class HomesteadWindow {
     private var tick=-1L
     private var epoch=0L
     private var house:Homestead?=null
-    // A paid cast or haul can change BAN1 while clock and terrain stand still.
-    fun lineChanged() { tick=-1L }
+    // A backing panel or deck can close the roost without moving either
+    // terrainEpoch or the clock. Coalesce accepted edits into one HOM1 read.
+    fun accepted(verb:Int) {
+        when(verb) {
+            in 132..135, 150, 151, in 169..175, in 215..219, 265, 266, 278 -> tick=-1L
+        }
+    }
 
     // World lane only. Never key residency to camera pans. Re-read paid edits
-    // immediately. Recheck loft / designation changes at most 12 ticks later.
+    // immediately. Recheck passive changes at most 12 ticks later.
     inline fun sample(sid:Long,time:Long,revision:Long,read:(IntArray)->Boolean):Homestead? {
         if(sid<=0L || time<0L || session!=sid || time<tick) {
             house=null
@@ -31,9 +38,9 @@ internal class HomesteadWindow {
             tick=-1L
             if(sid<=0L || time<0L)return null
         }
-        // While a real line is out the pennant follows the bite. Retain the
-        // regular skyline cadence away from shore and for idle residents.
-        val interval=if((house?.bankStage ?: 0)>0)3 else 12
+        // While fishing or close to a roost, follow the flag and wing
+        // signal. Keep the slower skyline cadence everywhere else.
+        val interval=if((house?.bankStage ?: 0)>0 || (house?.roost ?: 0)>0)3 else 12
         if(tick>=0 && revision==epoch && time-tick<interval)return house
         tick=time
         epoch=revision
@@ -55,9 +62,14 @@ internal class HomesteadWindow {
                 words[20] !in 0..2 || !NightHeading.inBounds(words[1]+words[19],words[2]))return null
             else -> return null
         }
-        for(i in 21..27)if(words[i]!=0)return null
+        val roost=when(words[21]) {
+            0 -> if(words[22]==0)0 else return null
+            ROOST -> if(words[4]>=3 && words[22] in 0..1)1+words[22] else return null
+            else -> return null
+        }
+        for(i in 23..27)if(words[i]!=0)return null
         words.copyInto(last)
         return Homestead(words[1],words[2],words[4],words[3],
-            IntArray(13){words[it+5] and 15},IntArray(13){words[it+5] ushr 4},words[19],words[20])
+            IntArray(13){words[it+5] and 15},IntArray(13){words[it+5] ushr 4},words[19],words[20],roost)
     }
 }

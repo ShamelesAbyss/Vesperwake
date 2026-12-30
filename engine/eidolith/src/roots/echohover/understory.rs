@@ -137,6 +137,18 @@ impl VesperWorld {
         best
     }
 
+    // Camp supplies the grounded column and foot row, never the nearby
+    // pocket chosen for display. Reject ordinary terrain with two lookups
+    // before asking the cultivation survey to check both living walls.
+    pub(crate) fn thimblewick_table(&self, x: i32, floor: i32) -> bool {
+        self.edits.get(&(x - 1, floor)) == Some(&TILE_MOSS)
+            && self.edits.get(&(x + 1, floor)) == Some(&TILE_MOSS)
+            && !self.wading_at_feet()
+            && self.understory(x, floor, true).is_some_and(|p| {
+                p.stage == Growth::Bloom && p.opposite == Some(Growth::Bloom)
+            })
+    }
+
     pub(crate) fn understory_assists(&self, x: i32, y: i32, mat: CanonicalMaterial) -> bool {
         let center = self.x.floor() as i32;
         mat == CanonicalMaterial::Stone

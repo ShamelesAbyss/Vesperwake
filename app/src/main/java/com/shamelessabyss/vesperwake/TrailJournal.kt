@@ -23,8 +23,9 @@ internal class TrailJournal private constructor(
         data object Defense:Link
         data object FieldReport:Link
     }
+    enum class Portrait { SEDGE, RUSK }
     data class Note(val title:String,val text:String,val badge:Int,val links:List<Link> = emptyList(),
-                    val illustration:HorizonMark?=null)
+                    val illustration:HorizonMark?=null,val portrait:Portrait?=null)
 
     companion object {
         fun read(road:WaterRoad?,stock:BackpackCatalog.Snapshot,stores:NightStores?,guide:HuntGuide):TrailJournal? {
@@ -156,7 +157,16 @@ internal class TrailJournal private constructor(
                 else -> "Orrin taught me this knot on a moving ferry. A board under a dry roof is luxury. Stand at my post and cast in Market with one moss. I’ll mind the line while you walk home."
             }
             add(Note("Sedge   ·   Net-mender","“$words”\n\nFishing post   ·   $distance tiles $direction of home   ·   ${cabin.x+cabin.bankOffset}, ${cabin.y}",
-                mossIcon,listOf(Link.Work(3))))
+                mossIcon,listOf(Link.Work(3)),portrait=Portrait.SEDGE))
+        }
+        road.house?.takeIf { river && it.roost!=0 }?.let { cabin ->
+            val story=when {
+                cabin.roost==2 -> "Rusk spreads both wings. While the kite can see you here, diving hunters turn away. Ground hunters and bosses still hunt."
+                cabin.bankStage==2 -> "The amber flag goes up. Rusk leans over the eaves. Sedge won’t share a catch twice."
+                cabin.bankOffset!=0 -> "A length of green fishing twine holds the nest together. Sedge swears the kite asked first."
+                else -> "Three boards in the Loft and a stranger has moved in. Look for a forked tail above the door."
+            }
+            add(Note("Rusk   ·   Red kite",story+"\n\nThe roof is a lookout. Leave the two rows above it open.",stoneIcon,listOf(Link.Build),portrait=Portrait.RUSK))
         }
         road.understory?.let { bed ->
             val voices=buildString {
@@ -168,6 +178,23 @@ internal class TrailJournal private constructor(
                 Thimblewick.custom(bed)?.let { append("\n\n").append(it) }
             }
             add(Note("Thimblewick   ·   The cup and spindle",voices,mossIcon,listOf(Link.Build,Link.Work(1))))
+            if(bed.stage==3 && bed.sibling?.stage==3) {
+                add(Note("The third bowl",
+                    "Purl   “Two bowls for us. The little one is yours. Mallow made it the day you came.”\n\n"+
+                    "When hurt, stand between the two beds and open Camp. Bring one wood to rest for 15 life. "+
+                    "If you carry moss, the stew uses one moss too and restores 40. Leave both beds growing for your next visit.",
+                    mossIcon,listOf(Link.Work(6))))
+            }
+        }
+        road.scenery?.blight?.let { flowers ->
+            val perch=BlightFlora.shuttle(flowers)
+            if(river && perch>=0) {
+                val at=4+3*perch
+                add(Note("Shuttle   ·   A stitch in the dark",
+                    "“See that thread? I’d trade my whole loom for one spool.”   — Purl\n\n"+
+                    "Stand on the stone orchid at ${flowers[at]}, ${flowers[at+1]}. The little moth can catch one pack hunter’s bolt. The orchid closes and must flower again. Mine it while it glints if you’d prefer a ward.",
+                    lampIcon,listOf(Link.Defense)))
+            }
         }
         if(BlightFlora.ripeVine(road.scenery?.blight))add(Note("Pollenveil   ·   A hunter loses the scent",
             "See the gold glint? Crouch on that vine before a pack hunter takes aim. The pollen buys a longer warning. Move when you see the amber ring. The shot still comes. Cut the vine for health instead, or contain it with Lumen.",
@@ -374,6 +401,10 @@ internal class TrailJournal private constructor(
             val inn=if(boards==null)"Set home in a cabin, then open Market inside and enter Loft." else
                 "At home   ·   $boards of 6 boards. "+LanternHouse.next(boards)+"."
             add(Note("Lantern House","$inn Stow timber to welcome Wick, Ivy and Bran. Wick sells lamps. Ivy heals. Bran buys logs. At home, open Pack → Shop for their commissions. Each takes a turn offering a better price. Grow a tree within 12 tiles of the counter, at most three tiles above or below. Keep the trunk clear and healthy. Ivy will take just 1 moss.",lampIcon,listOf(Link.Work(3),Link.Work(6))))
+            if(road.house!=null)add(Note("A fork in the sky",
+                "Stow three boards in the Loft of your surface home. Leave two dry rows clear above all three roof tiles, even of lamps. "+
+                "A red kite may roost there. Climb onto the roof and watch for spread wings. Near the nest, Rusk turns back ordinary diving hunters.",
+                stoneIcon,listOf(Link.Work(3),Link.Build)))
             if(road.house!=null)add(Note("The fish-tail flag",
                 "Ferry folk say a dry walk is worth a boat. Set home two to six level steps from open inland water. Stow a board in the Loft and keep the path clear. "+
                 "Cast at Sedge’s post with one moss. Walk back to the cabin while Sedge tends the line. When the amber flag goes up, return to the post and reel. A jump or a detour can lose the catch.",

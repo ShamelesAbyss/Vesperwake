@@ -153,6 +153,19 @@ internal data class ThimblewickInk private constructor(val west: Int, val east: 
             bar(104, 34, 8, 6, brick)
             bar(105, 32, 6, 7, honey)
             bar(106, 33, 2, 3, silk)
+            // Purl's cloth and three dishes. The pale one is for a guest.
+            bar(93, 53, 30, 5, rock)
+            bar(92, 51, 32, 2, clay)
+            bar(100, 51, 16, 5, lake)
+            bar(99, 51, 18, 1, mint)
+            for (x in 101..115 step 3) bar(x, 55, 1, 2, moss)
+            for (x in listOf(96, 108, 120)) {
+                bar(x-2, 49, 5, 2, if (x == 108) honey else brick)
+                bar(x-3, 48, 7, 1, if (x == 108) silk else honey)
+            }
+            bar(107, 45, 1, 2, mint)
+            bar(108, 43, 1, 2, mint)
+            bead(107, 42, silk)
         }
         for (i in 0..2) {
             bar(6+i*3, 58+i*2, W-12-i*6, 1, if (i == 0) clay else rock)

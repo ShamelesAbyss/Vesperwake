@@ -40,10 +40,18 @@ internal object Bankwatch {
         val t = if (animate) (tick.coerceAtLeast(0) % 240).toInt() else 50
         val idle = home.bankStage == 0
         val bite = home.bankStage == 2
-        val visitor = abs(heroX - bank - .5) <= .64 && abs(heroY - home.y + .72) < .78
         val shuttle = abs(t % 60 - 30) / 6
-        val lift = if (bite) 4 else if (visitor) 2 else if (idle && shuttle == 0) -1 else 0
-        val collar = 17 + lift + if (t % 80 < 29) 1 else 0
+        // Rise from the creel as the visitor closes the last stride. The
+        // pose depends on position, even when idle animation is disabled.
+        // Leave the signal above the eye and the post fixed to the bank.
+        val distance = maxOf(abs(heroX - bank - .5), abs(heroY - home.y + .72))
+        val stand = ((1.25 - distance) * 32 + .5).toInt().coerceIn(0, 24)
+        val seated = if (bite) 21 else if (idle && shuttle == 0) 16 else 17
+        val rise = (((if (bite) 37 else 41) - seated) * stand + 12) / 24
+        val step = rise * 2 / 3
+        val lean = (stand + 1) / 3
+        val waist = lean / 2
+        val collar = seated + rise + if (t % 80 < 29 && !(bite && stand == 24)) 1 else 0
 
         // A tarred creel with two bands of willow and a spare spool.
         cut(-16, 0, 27, 2, 0x9713152b.toInt())
@@ -53,45 +61,55 @@ internal object Bankwatch {
         cut(-12, 2, 2, 7, PEACH, OXIDE)
         cut(-16, 8, 15, 2, AMBER, OXIDE)
         cut(-1, 1, 9, 8, INK)
-        cut(-3, 6, 9, 6, INK)
-        cut(-1, 7, 6, 4, PLUM, TIDE)
+        cut(-3, 6, 9, 6 + step, INK)
+        cut(-1, 7, 6, 4 + step, PLUM, TIDE)
         cut(1, 2, 4, 6, OXIDE, PLUM)
         cut(1, 2, 6, 2, PEACH, OXIDE)
         cut(1, 6, 4, 1, CLAY)
+        if (step > 1) {
+            // Leave a boot on the creel while straightening the front leg.
+            cut(-11, 10, 9, step, INK)
+            cut(-9, 10, 6, step - 1, OXIDE, TIDE)
+        }
 
         // Waxed oilcloth with two foam stripes and a coral sash.
-        cut(-14, 8, 17, collar - 6, INK)
-        cut(-12, 9, 13, collar - 8, TEAL, TIDE)
-        cut(-12, 9, 12, 1, JADE)
-        cut(-11, 11, 3, 4, TIDE)
-        cut(-12, collar - 3, 13, 2, JADE, TEAL)
-        cut(-15, collar - 7, 3, 7, OXIDE, PLUM)
-        cut(-15, collar - 4, 3, 1, AMBER)
-        cut(-13, collar - 1, 15, 3, CLAY, OXIDE)
+        val hem = 8 + step
+        cut(-14 + waist, hem, 17 + lean - waist, collar - hem + 2, INK)
+        cut(-12 + waist, hem + 1, 13 + lean - waist, collar - hem, TEAL, TIDE)
+        cut(-12 + waist, hem + 1, 12 + lean - waist, 1, JADE)
+        cut(-11 + waist, hem + 3, 3, 4, TIDE)
+        cut(-12 + lean, collar - 3, 13, 2, JADE, TEAL)
+        cut(-15 + lean, collar - 7, 3, 7, OXIDE, PLUM)
+        cut(-15 + lean, collar - 4, 3, 1, AMBER)
+        cut(-13 + lean, collar - 1, 15, 3, CLAY, OXIDE)
 
         // The ferry folk pin a split reed to a broad, upturned rain hat.
         // Sedge's earring is a tiny brass net weight.
-        cut(-12, collar + 2, 15, 10, INK)
-        cut(-7, collar + 3, 9, 8, PEACH, CLAY)
-        cut(-12, collar + 5, 6, 5, PLUM, INK)
-        cut(-13, collar + 3, 3, 5, OXIDE, PLUM)
-        cut(-10, collar + 2, 2, 4, AMBER, CLAY)
-        cut(-10, collar + 4, 2, 1, FLAX)
-        cut(-2, collar + 6, 2, if (t in 193..197) 1 else 3, INK)
-        cut(-7, collar + 4, 2, 1, CLAY)
-        cut(0, collar + 5, 3, 2, PEACH)
+        cut(lean - 12, collar + 2, 15, 10, INK)
+        cut(lean - 7, collar + 3, 9, 8, PEACH, CLAY)
+        cut(lean - 12, collar + 5, 6, 5, PLUM, INK)
+        cut(lean - 13, collar + 3, 3, 5, OXIDE, PLUM)
+        cut(lean - 10, collar + 2, 2, 4, AMBER, CLAY)
+        cut(lean - 10, collar + 4, 2, 1, FLAX)
+        cut(lean - 2, collar + 6, 2, if (t in 193..197) 1 else 3, INK)
+        cut(lean - 7, collar + 4, 2, 1, CLAY)
+        cut(lean, collar + 5, 3, 2, PEACH)
         val brim = collar + 10
-        cut(-16, brim, 24, 3, INK)
-        cut(-15, brim + 1, 22, 2, FLAX, CLAY)
-        cut(-13, brim + 3, 17, 3, TEAL, TIDE)
-        cut(-11, brim + 6, 12, 3, JADE, TEAL)
-        cut(-9, brim + 9, 7, 1, SILK)
-        cut(-12, brim + 3, 16, 1, OXIDE)
-        cut(-10, brim + 2, 4, 4, FLAX, CLAY)
-        cut(-9, brim + 3, 2, 2, OXIDE)
-        cut(-13, brim + 6, 3, 5, JADE, TEAL)
-        cut(-15, brim + 10, 3, 4, SILK, JADE)
-        cut(-10, brim + 8, 2, 5, JADE, TEAL)
+        // The reed folds back against the crown as Sedge leans toward the line.
+        val fold = (brim - 45).coerceAtLeast(0)
+        val crown = 9 - fold / 2
+        cut(lean - 16, brim, 24, 3, INK)
+        cut(lean - 15, brim + 1, 22, 2, FLAX, CLAY)
+        cut(lean - 13, brim + 3, 17, 3, TEAL, TIDE)
+        val band = minOf(6, crown - 1)
+        cut(lean - 11, brim + band, 12, crown - band, JADE, TEAL)
+        cut(lean - 9, brim + crown, 7, 1, SILK)
+        cut(lean - 12, brim + 3, 16, 1, OXIDE)
+        cut(lean - 10, brim + 2, 4, 4, FLAX, CLAY)
+        cut(lean - 9, brim + 3, 2, 2, OXIDE)
+        cut(lean - 13 - fold, brim + 6 - fold / 2, 3 + fold, 5 - fold / 2, JADE, TEAL)
+        cut(lean - 15 - fold, brim + 10 - fold, 3, 4, SILK, JADE)
+        cut(lean - 10 - fold, brim + 8 - fold, 2 + fold, 5, JADE, TEAL)
 
         if (idle) {
             // Weave the white shuttle through two rows of turquoise knots.
@@ -109,7 +127,7 @@ internal object Bankwatch {
         } else {
             // The short blue winding fork doubles as a signal mast. The
             // swallowtail opens only on a confirmed bite, even at rest.
-            val top = if (bite) 60 else 29 + abs(t % 48 - 24) / 8
+            val top = if (bite) 60 else 29 + step / 2 + abs(t % 48 - 24) / 8
             cut(10, 4, 4, top - 4, INK)
             cut(11, 5, 2, top - 6, PEACH, OXIDE)
             cut(9, top - 2, 6, 3, FLAX, CLAY)
@@ -144,22 +162,21 @@ internal object Bankwatch {
             }
         }
 
-        val wrist = if (idle) 3 + shuttle else 10
+        val wrist = if (idle) 3 + shuttle + waist else 10
         val hand = when {
             bite -> 20 + abs(t % 40 - 20) / 6
             !idle -> 14 + abs(t % 48 - 24) / 8
-            visitor -> 16
-            else -> 9 + abs(t % 30 - 15) / 3
-        }
-        val elbow = (collar - 5 + hand) / 2 - 2
-        cut(-8, elbow, 9, collar - elbow - 1, INK)
-        cut(-7, elbow + 1, 7, collar - elbow - 3, TEAL, TIDE)
-        cut(-4, elbow - 1, 9, 6, INK)
-        cut(-3, elbow, 7, 4, TEAL, TIDE)
-        cut(-6, collar - 3, 4, 1, JADE)
-        cut(1, elbow, wrist + 2, hand + 4 - elbow, INK)
-        cut(2, elbow + 1, wrist, hand + 2 - elbow, TEAL, TIDE)
-        cut(2, hand + 2, wrist - 2, 1, JADE)
+            else -> 9 + abs(t % 30 - 15) / 3 + waist
+        } + if (idle) step else step / 2
+        val elbow = minOf(hand + 1, (collar - 5 + hand) / 2 - 2)
+        cut(waist - 8, elbow, 9, collar - elbow - 1, INK)
+        cut(waist - 7, elbow + 1, 7, collar - elbow - 3, TEAL, TIDE)
+        cut(waist - 4, elbow - 1, 9, 6, INK)
+        cut(waist - 3, elbow, 7, 4, TEAL, TIDE)
+        cut(lean - 6, collar - 3, 4, 1, JADE)
+        cut(waist + 1, elbow, wrist + 2 - waist, hand + 4 - elbow, INK)
+        cut(waist + 2, elbow + 1, wrist - waist, hand + 2 - elbow, TEAL, TIDE)
+        cut(waist + 2, hand + 2, wrist - waist - 2, 1, JADE)
         cut(wrist - 3, hand - 1, 3, 4, JADE, TEAL)
         cut(wrist, hand, 4, 3, PEACH, CLAY)
         if (idle) {

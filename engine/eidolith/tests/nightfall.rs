@@ -910,6 +910,16 @@ fn cook_at_bank(harvests: i32, east: i32) {
 // damage the cabin, relocate and register it again, all through commands.
 #[test]
 fn a_repaired_loft_keeps_its_boards_through_relocation_and_reopen() {
+    fn check_roost(w: &VesperWorld, boards: i32) {
+        let before = w.encode_save();
+        let house = w.roots_frame(120);
+        assert_eq!(&house[..3], &[0x484f_4d31, 294, 7]);
+        assert_eq!(house[4], boards);
+        let tag = if boards >= 3 { 0x4c46_5431 } else { 0 };
+        assert_eq!(&house[21..23], &[tag, 0]);
+        assert_eq!(w.encode_save(), before);
+    }
+
     let key = WorldKey {
         id: [21; 16],
         seed: 2047400137,
@@ -945,21 +955,27 @@ fn a_repaired_loft_keeps_its_boards_through_relocation_and_reopen() {
         (4, 0, 1, 294, 7)
     );
     let initial = w.roots.drift.encode();
+    check_roost(&w, 0);
     let epoch = w.terrain_epoch;
     assert!(!w.roots_use(w.world_session_id + 1, home[1] as u32, 132));
     assert!(act(&mut w, 8, 132));
+    check_roost(&w, 1);
     assert!(!w.roots_use(w.world_session_id, home[1] as u32, 132));
     assert!(act(&mut w, 8, 134));
     assert_eq!(&w.roots_frame(8)[8..11], &[0, 4, 15]);
+    check_roost(&w, 4);
     assert!(!act(&mut w, 8, 132));
     assert_eq!(w.terrain_epoch, epoch);
     assert_eq!(w.roots_frame(6)[17], 1);
     assert!(act(&mut w, 8, 133));
+    check_roost(&w, 3);
     assert!(act(&mut w, 8, 135));
     assert_eq!(w.roots.drift.encode(), initial);
+    check_roost(&w, 0);
     assert_eq!(&w.roots_frame(8)[8..11], &[4, 0, 0]);
     assert!(act(&mut w, 8, 134));
     reopen(&mut w);
+    check_roost(&w, 4);
     let rev = w.roots_frame(8)[1] as u32;
     for _ in 0..10 {
         w.step_tick(-1., false);
@@ -973,13 +989,16 @@ fn a_repaired_loft_keeps_its_boards_through_relocation_and_reopen() {
     wait(&mut w, 8);
     assert!(act(&mut w, 6, 224));
     assert_eq!(w.roots_frame(8)[13], 3);
+    assert_eq!(w.roots_frame(120), [0; 28]);
     assert!(!act(&mut w, 8, 135));
     reopen(&mut w);
     assert!(act(&mut w, 6, 215));
+    check_roost(&w, 4);
     assert!(act(&mut w, 6, 219));
     assert!(!act(&mut w, 8, 135));
     reopen(&mut w);
     assert!(act(&mut w, 6, 218));
+    check_roost(&w, 4);
     assert!(act(&mut w, 8, 135));
     assert_eq!(&w.roots_frame(8)[8..11], &[4, 0, 0]);
     assert_eq!(w.roots_frame(6)[17], 1);

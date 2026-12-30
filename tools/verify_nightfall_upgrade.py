@@ -25,6 +25,7 @@ HEDGEROW = "a1692ac0eae59ae00e4335a7288fe857b229570f9621aa712836edb739e7c2a3"
 HOMEWARD = "1631d41def4ee5c3115f32c35aa239db57c5e8d587620e378a44f5f032a4bdb3"
 WINDFALL = "dd2c70bfc3a4c7a73958314f7b092915e997de4a9d5ad7cf02f29eba02109dc1"
 DIPTYCH = "29afc67d5dfe21442f8e91a212a7c8178acc05c7c6fe0bdbcba4aba48996bfbb"
+THIMBLEWICK = "f8d2a0624d86c70bb00792715a8e6af0086a60029c8479e15b9b83f4d7e77df8"
 VELVETDEEP = "13fba2cd15a75eab4be1f96ea43e9763b0b95ea1877766ad72dc2c3335fff4af"
 HEELSTRIKE = "a78d1d815c15200bb78f96af97a579f28341cc603bfa490a2b5eca885a479523"
 LACEWING = "693f83c155537f8ed28fa5619b5a75611d61c92042dea716b4b25c85a07f3c08"
@@ -82,6 +83,10 @@ def verified(apk, tools):
 def upgrade_target(previous_sha256, first):
     """Keep the APK gate and installed-version check on the same release path."""
     # Only exact published baselines can skip internal development builds.
+    if previous_sha256 == THIMBLEWICK or first == 123:
+        enforce(first == 123 and previous_sha256 == THIMBLEWICK, "Expected the published Thimblewick baseline")
+        return 124
+    enforce(first < 124, "No qualified release path from this version")
     if previous_sha256 == DIPTYCH or first == 122:
         enforce(first == 122 and previous_sha256 == DIPTYCH, "Expected the published Diptych baseline")
         return 123
@@ -161,6 +166,12 @@ def compare(previous, current):
         first = 46
         enforce(current["sha256"] not in (CONVERGENCE, OVERDRIVE, WAYFARER, RAINLINE, HEARTSTRIKE, AURELIA, PARALLAX, SPELLFLIGHT, AFTERCURRENT, RAINFORGE, MOONREACH, SKYSTEP, COUNTERLIGHT, WAYFIRE, KILNFALL, STARWEAVE, DRYSTONE, SEEDKIN, PATHLIGHT, RAINWARD, COUNTERMARK, WATERSIGN, STARDRIFT, TWINROOT, GLASSWAKE, HEARTH, KINROOT, HORIZON, WAYKEEPER, BEDROCK, CROSSROADS, VELLUM, RELIQUARY, NIGHTJAR, SWOOP, KILNWING),
                 "Expected a new Brineglass candidate")
+    elif previous["sha256"] == THIMBLEWICK:
+        first = 123
+        enforce(len(current["sha256"]) == 64 and set(current["sha256"]) <= set("0123456789abcdef"),
+                "Expected a canonical SHA-256 for Gable")
+        enforce(current["sha256"] not in (CONVERGENCE, OVERDRIVE, WAYFARER, RAINLINE, HEARTSTRIKE, AURELIA, PARALLAX, SPELLFLIGHT, AFTERCURRENT, RAINFORGE, MOONREACH, SKYSTEP, COUNTERLIGHT, WAYFIRE, KILNFALL, STARWEAVE, DRYSTONE, SEEDKIN, PATHLIGHT, RAINWARD, COUNTERMARK, WATERSIGN, STARDRIFT, TWINROOT, GLASSWAKE, HEARTH, KINROOT, HORIZON, WAYKEEPER, BEDROCK, CROSSROADS, VELLUM, RELIQUARY, NIGHTJAR, SWOOP, KILNWING, BRINEGLASS, ARCFALL, WHALEFALL, LACEWING, HEELSTRIKE, VELVETDEEP, WINGOVER, WAYSIDE, BOWER, SORREL, SQUALL, HEDGEROW, HOMEWARD, WINDFALL, DIPTYCH, THIMBLEWICK),
+                "Expected a new Gable candidate")
     elif previous["sha256"] == DIPTYCH:
         first = 122
         enforce(len(current["sha256"]) == 64 and set(current["sha256"]) <= set("0123456789abcdef"),

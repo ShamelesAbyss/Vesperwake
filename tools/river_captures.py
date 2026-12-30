@@ -181,10 +181,14 @@ def check_bankwatch(picked):
     events = []
     if key not in picked:
         raise ValueError("Missing fishing post touch trace")
-    for line in picked[key].decode().splitlines()[1:]:
+    rows = picked[key].decode().splitlines()[1:]
+    taps = []
+    for line in rows:
         _, tick, x, y, moss, lumen, stage, message = line.split("\t", 7)
         if stage == "post" and message.startswith(("flag=", "image ", "cast at post", "caught at post")):
             events.append((int(tick), float(x), float(y), int(moss), int(lumen), message.split(" rect=")[0]))
+        if stage == "post" and message.startswith(("tap Cast line Rect(", "tap Reel +1 Lumen Rect(")):
+            taps.append((message.split(" Rect(")[0], int(tick)))
     idle, flag, catch = ["image " + Path(name).name for name in pictures]
     if [row[-1] for row in events] != ["flag=false", idle, "cast at post", "flag=true", "caught at post", flag, catch]:
         raise ValueError("Missing or reordered fishing post actions")
@@ -196,6 +200,23 @@ def check_bankwatch(picked):
             raise ValueError("Unexpected bank position, tick or transaction")
     if not events[1][0] < events[2][0] < events[3][0] < events[4][0]:
         raise ValueError("Reused bank pose")
+    # The renderer can present the caption before the test driver reports
+    # the changed inventory. Bound it by the touches and the final HUD read.
+    if sum(data.count(b"BANK_HUD_PASS") for path, data in picked.items() if path.endswith(".tsv")) != 1:
+        raise ValueError("Missing or repeated fishing post HUD receipt")
+    _, tick, x, y, moss, lumen, stage, message = rows[-1].split("\t", 7)
+    hud = re.fullmatch(r"BANK_HUD_PASS flag=([1-9][0-9]{0,18}) catch=([1-9][0-9]{0,18}) "
+                       r"pick=0 glyphs=16 popup=0 history=1", message)
+    if (not hud or stage != "post" or (moss, lumen) != ("0", "1") or not 46 <= float(x) < 47
+            or not 5.19 < float(y) < 5.37 or int(tick) < events[-1][0]):
+        raise ValueError("Invalid final fishing post HUD or payment")
+    if [name for name, _ in taps] != ["tap Cast line", "tap Reel +1 Lumen"]:
+        raise ValueError("Missing or reordered fishing post touches")
+    cast, reel = (t for _, t in taps)
+    flag_tick, catch_tick = map(int, hud.groups())
+    if not (events[1][0] <= cast <= events[2][0] and events[3][0] <= reel <= events[4][0]
+            and cast <= flag_tick <= reel <= catch_tick <= int(tick) and flag_tick < catch_tick):
+        raise ValueError("Fishing post HUD outside the witnessed cast")
 
 
 def check_homeward(picked):
@@ -221,6 +242,56 @@ def check_homeward(picked):
         destinations.append(targets[0][1])
     if destinations[0] != destinations[1]:
         raise ValueError("Home bearing changed on reopen")
+
+
+def check_roost(picked):
+    """Bind the six roof observations to the two independent Moonfir saves."""
+    stages = {
+        "camp": (("empty", 0), ("one", 1), ("full", 4)),
+        "homecheck": (("restored", 4), ("three", 3), ("returned", 0)),
+    }
+    frames = {}
+    seen = set()
+    for leg, changes in stages.items():
+        journals = [name for name in picked if name.endswith(f"-{leg}-homeward.png")]
+        if len(journals) != 1:
+            raise ValueError(f"Missing {leg} return")
+        root = journals[0].removesuffix(f"-{leg}-homeward.png")
+        if not re.fullmatch(r"files/journey/\d+", root) or root in seen or root + ".tsv" not in picked:
+            raise ValueError("Reused or invalid Moonfir visit")
+        seen.add(root)
+        rows = [line.split("\t", 5) for line in picked[root + ".tsv"].decode().splitlines()
+                if f"\t{leg}\t" in line]
+        events = [row for row in rows if row[-1].startswith(("state loft-", "GABLE_TOUCH_PASS "))
+                  or (row[-1].startswith("image ") and "-loft-" in row[-1])]
+        if len(events) != 3 * len(changes) or sum(row[-1] == "manual save verified" for row in rows) != 1:
+            raise ValueError(f"Missing or repeated {leg} loft evidence")
+        previous = -1
+        for i, (stage, boards) in enumerate(changes):
+            photo = f"{root}-{leg}-loft-{stage}.png"
+            state, image, receipt = events[3*i:3*i+3]
+            if not (state[-1].startswith(f"state loft-{stage} ") and f"{boards} of 6" in state[-1]
+                    and f"Carrying {4-boards} wood" in state[-1] and f"Stored {boards}" in state[-1]
+                    and image[-1] == "image " + Path(photo).name and photo in picked):
+                raise ValueError(f"Lost loft balance or image at {stage}")
+            match = re.fullmatch(fr"GABLE_TOUCH_PASS loft-{stage} boards={boards} quads=(\d+)", receipt[-1])
+            if not match or not (60 <= int(match[1]) <= 96 if boards >= 3 else int(match[1]) == 0):
+                raise ValueError(f"Wrong roost submission at {stage}")
+            ticks = [int(row[1]) for row in (state, image, receipt)]
+            x, y = map(float, image[2:4])
+            if not (previous < ticks[0] <= ticks[1] <= ticks[2] and 294 <= x < 295 and 6.27 < y < 6.29
+                    and state[2:5] == image[2:5] == receipt[2:5]):
+                raise ValueError(f"Changed roof or stale frame at {stage}")
+            previous = ticks[2]
+            frames[photo] = (boards, x, y)
+        if rows.index(events[-1]) >= next(i for i, row in enumerate(rows) if row[-1] == "manual save verified"):
+            raise ValueError(f"Saved before the last loft action in {leg}")
+    provided = {name for name in picked if "-loft-" in name and name.endswith(".png")}
+    if set(frames) != provided:
+        raise ValueError("Unbound loft frames")
+    if len({sha256(picked[name]).digest() for name in frames}) != 6:
+        raise ValueError("Reused loft screenshot")
+    return frames
 
 
 def collect(archive, root, mode):
@@ -270,6 +341,7 @@ def collect(archive, root, mode):
             raise ValueError(f"Expected {expected} saves. Found {saves} saves and {frames} images")
         if mode=="lodge":
             check_homeward(picked)
+            check_roost(picked)
             for stage in ("empty","one","full","restored","three","returned"):
                 if not any(name.endswith("-loft-"+stage+".png") for name in picked):
                     raise ValueError(f"Missing timber loft witness {stage}")

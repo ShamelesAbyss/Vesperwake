@@ -5,9 +5,94 @@ package com.shamelessabyss.vesperwake
 internal object FieldStripChecks {
     @JvmStatic fun main(args:Array<String>) = verify()
 
+    // Exercise the production header and all three touch regions together.
+    private fun verifyTrail(b:LumenQuadBatch,font:LumenUiAtlas) {
+        var peak=0
+        for(cave in listOf(false,true)) for(d in listOf(1f,1.35f,2f,3f))
+        for(span in listOf(240,288,342)) {
+            val w=span*d
+            val h=48*d
+            val a=IntArray(28).apply {
+                this[27]=0x54524c31; this[10]=if(cave)23 else 3
+                if(cave){this[0]=66; this[2]=2}
+            }
+            val p=IntArray(28).apply {
+                this[0]=0x574c4431; this[8]=80; this[9]=if(cave)99 else 83; this[24]=2
+                if(cave)this[21]=15 else {
+                    this[1]=29; this[19]=0x42570663; this[26]=98
+                }
+            }
+            val words=p.copyOf()
+            val page=RootsPanel(0,IntArray(28).apply{this[7]=90; this[0]=RootsPanel.QUERY},IntArray(0),IntArray(0))
+            val road=WaterRoad(a,99,p,page)
+            check(road.prompt()==if(cave)"Take Mossbound pick" else "Wax garden")
+            val labels=if(cave)listOf("Cut down","Awaken Chime","") else listOf("Cut down","Chime lift","Wax -1 moss")
+            val detail=if(cave)"Depth 15 / Deep Crystal Shale" else "Briar bear / Cloudpine"
+            val expected=listOf(road.prompt()+detail)+labels
+            b.clear()
+            road.hud(b,font,0f,0f,w,h)
+            road.wildBar(b,font,0f,h,w,h)
+            check(b.dropped==0 && b.count<=128 && p.contentEquals(words))
+            peak=maxOf(peak,b.count)
+            val letters=IntArray(4)
+            val icons=IntArray(4)
+            val f=b.floats
+            for(i in 0 until b.count) {
+                val k=i*16
+                val lane=if(f[k+1]<h)0 else 1+((f[k]+f[k+2])*1.5f/w).toInt()
+                val l=if(lane==0)0f else (lane-1)*w/3
+                val r=if(lane==0)w else lane*w/3
+                check(f[k]>=l-.01f && f[k+2]<=r+.01f && f[k+1]>=0 && f[k+3]<=if(lane==0)h+.01f else 2*h+.01f)
+                check(b.flags[i] and LumenQuadBatch.FLAG_CRITICAL!=0)
+                if(b.flags[i] and 255==LumenQuadBatch.TEX_UI) {
+                    if(f[k+5]>=114f/256)icons[lane]++ else letters[lane]++
+                }
+            }
+            for(i in 0..3) {
+                check(letters[i]==expected[i].count{it!=' '}) { "${expected[i]} $span ${letters[i]} ${icons[i]}" }
+                if(i>0) {
+                    val side=road.side((i-.5f)/3,true)
+                    check(side==i+2 && road.command(side)==labels[i-1] && road.permits(side)==labels[i-1].isNotEmpty())
+                    if(labels[i-1].isEmpty())check(icons[i]==0)
+                }
+                if(span==342 && expected[i].isNotEmpty())check(icons[i]==1)
+            }
+        }
+        println("TRAIL 24 garden and cave layouts, peak $peak quads")
+    }
+
+    private fun supper() {
+        for(verb in listOf(220,221))for(slot in 3..6) {
+            val camp=IntArray(28).apply {
+                this[0]=RootsPanel.QUERY; this[slot]=verb; this[7]=60; this[8]=11
+                this[10]=if(verb==220)1 else 0
+                this[13]=1; this[15]=42; this[16]=17; this[22]= -1; this[23]= -1
+            }
+            val panel=RootsPanel(6,camp,IntArray(0),IntArray(0))
+            val price=checkNotNull(RootsPanel.thirdBowl(camp))
+            check(panel.title=="Third bowl   /   Life 60" && panel.detail==price)
+            check("1 wood" in price && ("1 moss" in price)==(verb==220))
+            check(NightStores.from(null,camp,null,null).cabin.last()=="Third bowl  ·  $price")
+            // The quarry may quote cabin materials even when the Hero has no earth.
+            val quoted=camp.copyOf().apply { this[22]=6; this[23]=3 }
+            check(NightStores.from(null,quoted,null,null).cabin.last()=="Third bowl  ·  $price")
+            quoted[slot]=0
+            check(NightStores.from(null,quoted,null,null).cabin.last()=="Cabin here  ·  6 timber + 3 earth")
+            for((i,value) in listOf(0 to 0,7 to 100,7 to 0,8 to 0,13 to 0,14 to 1,21 to 1,27 to 1,
+                slot to 0,10 to (1-camp[10]))) {
+                val changed=camp.copyOf().also { it[i]=value }
+                check(RootsPanel.thirdBowl(changed)==null)
+            }
+        }
+    }
+
     fun verify() {
+        supper()
+        PauseBorderChecks.verify()
+        PauseSealChecks.verify()
         val font=LumenUiAtlas.bake()
         val batch=LumenQuadBatch(320,320)
+        verifyTrail(batch,font)
         // Count the quads above the three action keys, independent of the
         // label ink. Moved controls can leave room for only one readout.
         fun meters(phase:Int,health:Boolean,cue:Boolean):Int {

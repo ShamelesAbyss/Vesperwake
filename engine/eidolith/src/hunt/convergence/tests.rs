@@ -8,6 +8,7 @@ use crate::{
 };
 
 mod pollenveil;
+mod shuttle;
 mod traces;
 mod wayside;
 

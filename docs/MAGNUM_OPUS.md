@@ -1,5 +1,39 @@
 # Magnum Opus · field journal
 
+## Gable · lantern light in the margins
+
+Pause draws a small scene from the last field observation beside Expedition. At the bank, look for the raised pennant and Rusk’s open wings. The two painted cave walls keep their orientation as the Hero turns. The caption and each action still occupy the same space. On narrow screens the decoration yields to the words.
+
+The host Kotlin pass checked 18 distinct seals, 23 regions, seven densities and both workshop walls. These are desktop checks. Repeat on Android with larger type, the save flow and a folded display.
+
+## Gable · the third bowl
+
+Tiny 142. Leave both beds growing and stand at column 42. Mallow offers a steaming cup. The third dish in the Journal belongs to the visitor. Follow **Around you → The third bowl → Open Camp**. The price comes from the live Camp offer. Taking a bed, blocking a workshop or losing the dry landing closes the table. Camp retains existing actions and never moves a home to the gallery.
+
+The desktop JNI journey walked to the eastern ruin at 93, took wildlife damage to 60 life and returned through the market. In separate saves one wood gave 15 life and adding one moss gave 40. Each paid save reopened with ten timber and 50 copper. Replayed offers failed. The earlier library failed at the missing offer. The host drawing checks exercised all 24 wall combinations and both survey orders. Hosted Android and signed qualification remain separate.
+
+## Gable · a quiet bank
+
+Thimblewick’s Android 15 Tiny 54 post sequence showed the pick lesson beneath a bite and two reward captions. Gable keeps the normal inventory log, suppresses the extra caption only on a matching single Lumen gain with a complete catch line drawn, and consumes that signal with the first balance sample. A later mined Lumen remains visible. The host Kotlin checks exercise both bankside stages, ordinary aim, covered text, grouped gains, other items and a new session. Repeat on Android with a visible flag, the catch and a return to mining.
+
+## Gable · the roof lookout
+
+Tiny 142, Nullbloom. Start with an empty pack and walk eleven tiles west to the exposed stone at 41, 2. Wait for the white crescents, then swing high to wake the pack. Rust and the desktop JNI bridge compared 540 and 1,000 ticks on that tile. Both trials encountered species 27. The first bolt landed at tick 65. The young plant left 98 life and the full flower left 100. The next damaging hit left 96 and 98. At the catch the bloom dropped from strength 15 to 1. The stone and stock were unchanged. Test extraction before and after a catch, regrowth and reopening. The existing live bed owns all nectar. No saved immunity, new controller input or extra scene pass.
+
+The Android test now requires SHUTTLE_JNI_PASS in Classic. Check that the face and flag stay visible when returning to Sedge and that the previous three bank visits remain distinct. The host art test exercises 1,020 perch cases, seven zooms and a worst-case 64 quads for the entire Waylights pass. Hosted Gable play and signed upgrades still need a qualified Thimblewick.
+
+Tiny 541, surface home 67, −18. Follow LanternHouseJourney from the empty pack. Keep the first two boards quiet. Fork the three-board unlit save. Set the side step at 69, −19 and climb to 67, −21. Look for the guard signal, reopen and compare. Restore the fork and place the lamp in the nest. Keep the original six-board commissions and roof repair checks intact. Tiny 54 can keep both the fishing line and the nest.
+
+At the Moonfir home in 2047400137, the floor is 294, 7 and the standing tile is 294, 6. NightLoft checks the live batch at zero, one, four, restored four, three and zero boards. Inspect the roof in all six stills and preserve the sibling slot. Compare the two wing poses and all six riverbank portraits in Around you. A paused board transfer must refresh HOM1 at the same tick and terrain epoch.
+
+A separate Tiny 18 simulation supplies the cabin and standing position beside a wild needle kite. Over 300 ticks two boards leave 95 health and three leave 100. Check the ledge, wall, leap, boss and ground exceptions. HOM1 words 21 and 22 carry the optional LFT1 tag and guard bit. Rust owns the ward even with the Journal closed. The Vulkan batch uses at most 96 quads for the nest. Desktop JNI and drawing checks are separate from Android gameplay evidence.
+
+The Journal now fits each print to the measured body of the page. Check rotation while reading both Discoveries and Around you. The field strip draws the site and available actions in the existing touch cells. Test the Wax garden and Mossbound pick at compact and unfolded widths, including a wildlife warning. The HUD checks cover 24 garden and cave cases and the existing 144 strip cases. A host replay reached 82 quads on the new cases. Android review is still due.
+
+The Moonfir reader binds the six images to their own board transactions, positions and saves. The separate image review looks for the copper tail, crown and sprig in the projected roof area. This is a test of occupancy. The roof climb and ward check use the native game interface.
+
+Before promotion, reconcile the previous official signed APK with the upgrade scripts and preserve the full chain of historical checks. Require hosted River, both displays, signed continuity and public receipt checks.
+
 ## Thimblewick · 2026-12-30 UTC · shipped
 
 [Source](https://github.com/ShamelesAbyss/Vesperwake/commit/4535038ed2779842ac36c05ca1b77b9f00572978) · [Signed build](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52674800902) · [Diptych upgrade](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52676030413) · [Release](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.123)

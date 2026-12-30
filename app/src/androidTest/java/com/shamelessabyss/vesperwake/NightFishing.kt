@@ -359,6 +359,27 @@ internal class NightFishing(
         return checkNotNull(captured)
     }
 
+    // Observe the entire bite on the presentation thread. A single late
+    // screenshot could miss a duplicate popup or outlive the catch caption.
+    private class BankHud {
+        val drawn = AtomicReference<DrawnFieldNotice>()
+        var flag = -1L
+        var paid = -1L
+        var lesson = false
+        var duplicate = false
+        var recorded = false
+
+        fun present(tick: Long, stage: Int, caption: String?, glyphs: Int, popup: FieldLabel?) {
+            if (stage == 2 && caption != null) {
+                if (flag < 0) flag = tick
+                if (caption == "Aim at a block and hold Use" ||
+                    caption == "Mossbound pick · Hold Use to mine") lesson = true
+            }
+            if (caption == "Reeled in   /   +1 Lumen" && glyphs == 16 && paid < 0) paid = tick
+            if (popup?.item == FieldItem.LUMEN && popup.count > 0) duplicate = true
+        }
+    }
+
     // The guest begins with the honest cabin save. From here on every
     // gameplay command is a touch. Leave the clock running during the bite.
     fun watchBank() {
@@ -367,7 +388,8 @@ internal class NightFishing(
             ctx.packageName == "com.shamelessabyss.vesperwake.qa.river" &&
             expeditionPreferences(ctx).getString("active", null) == "TWO")
         stage = "post"
-        observe {
+        val hud = BankHud()
+        observe(hud) {
             check(frame().nativeSeed == 54L && frame().moss == 1 && frame().lumen == 0)
             advance(12)
             keep("post-idle", pennant(false))
@@ -397,6 +419,13 @@ internal class NightFishing(
             advance(6)
             photo("post-catch")
         }
+        val painted = hud.drawn.get()?.label
+        check(hud.flag >= 0 && hud.paid > hud.flag && !hud.lesson && !hud.duplicate &&
+            !(painted?.item == FieldItem.LUMEN && painted.count > 0) && hud.recorded) {
+            "Bank HUD flag=${hud.flag} paid=${hud.paid} lesson=${hud.lesson} popup=${hud.duplicate} " +
+                "painted=${painted?.text} recorded=${hud.recorded}"
+        }
+        report("BANK_HUD_PASS flag=${hud.flag} catch=${hud.paid} pick=0 glyphs=16 popup=0 history=1")
     }
 
     fun run(reopened: Boolean) {
@@ -420,7 +449,7 @@ internal class NightFishing(
         }
     }
 
-    private fun observe(play: () -> Unit) {
+    private fun observe(bank: BankHud? = null, play: () -> Unit) {
         val ctx = test.targetContext
         folder.mkdirs()
         log.writeText("uptime_ms\ttick\tx\ty\tmoss\tlumen\tstage\tevent\n")
@@ -432,6 +461,11 @@ internal class NightFishing(
             area.bottom = pos[1]
             radius = minOf(ControlStore(ctx).read().sizeDp * field.resources.displayMetrics.density,
                 area.width() * .14f, area.height() * .17f)
+            if (bank != null) {
+                val notices = (floor.parent as NightDeck).notices
+                notices.drawWitness = bank.drawn
+                notices.bankWitness = bank::present
+            }
             field.setTag(R.id.vesper_prisma_proof, pose)
         }
         try {
@@ -442,7 +476,15 @@ internal class NightFishing(
             runCatching { photo("failure") }
             throw t
         } finally {
-            test.runOnMainSync { field.setTag(R.id.vesper_prisma_proof, null) }
+            test.runOnMainSync {
+                field.setTag(R.id.vesper_prisma_proof, null)
+                if (bank != null) {
+                    val notices = (floor.parent as NightDeck).notices
+                    notices.bankWitness = null
+                    notices.drawWitness = null
+                    bank.recorded = notices.history().firstOrNull() == "+1 Lumen"
+                }
+            }
         }
     }
 }
