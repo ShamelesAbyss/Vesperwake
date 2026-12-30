@@ -1,5 +1,15 @@
 # Magnum Opus · field journal
 
+## Spindrift · The little shelves · in development
+
+On Trail or Grove, pause near an uncut underground host and open **Pack → Journal → Around you**. Ivy’s note uses the selected stem and its open lamp socket. Try the other bank if a low ceiling, water or disturbed ground leaves you without a crown. Once the gills open, **Field guide → Mycelith** shows a print of the actual bank. Look for a dark palm, a pearl or a cap full of gold. The three fronds echo clay, sand and shale.
+
+On layouts with an upper hotbar, **Pause → HUD style → Sightline belt → Apply** can clear the middle of the roof. Swipe the belt to reach the remaining tools. Switch it off to bring back the original mapping. When the edges are occupied the game keeps the belt where it fits. Try the Tiny 142 Gillsong route below.
+
+On the surface, look at the planted foot on a ledge. Contact now follows the interpolated boot and the visible block edge. Check the same path in rain and on a dry day. The Hero’s speed and collision stay the same.
+
+Development checks cover 18 journal prints, 2,112 layout cases, 2,304 foot samples and 2,960 keeper observations on the host. The Android touch route checks the ordinary, docked and restored controls after pruning. Its result is pending.
+
 ## Gillsong · Keeper of the gills · integration
 
 Follow the [Velvetdeep route](CONVERGENCE.md) from the whalefall to a wild stem. A pearl glows in the keeper’s hand while your focus returns. When its cap flashes gold, jump again to catch the silk. Move the lamp to the other side of the stem to see whether the cave has room for a second orientation.

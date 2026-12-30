@@ -30,6 +30,19 @@ internal object Sporelight {
 
     fun lit(key:Int)=key and LIGHT!=0
 
+    // This receipt tells us which side can take light. Only Rust can
+    // certify a shelter after placement. Never promise a crown here.
+    fun fieldNote(panel:RootsPanel):String? {
+        val key=panel.spore
+        if(key==0 || lit(key) || key and BLOCKED!=0)return null
+        val left=key and LEFT!=0
+        val x=panel.p[15]+if(left)-1 else 1
+        val y=panel.p[16]-1
+        val bank=if(left)"east" else "west"
+        return "“I marked the little shelves. Three days later they were taller than the house.”   — Ivy\n\n"+
+            "Try Lumen at $x, $y before cutting. Look $bank of the lamp. In a tall, dry gallery with six steps of unbroken natural floor, the gills may open. Leave the stem standing and check the Field guide."
+    }
+
     fun hint(key:Int,p:IntArray):String {
         val x=p[15]+if(key and LEFT!=0)-1 else 1
         val y=p[16]-1

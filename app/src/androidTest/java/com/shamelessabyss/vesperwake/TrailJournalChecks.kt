@@ -12,11 +12,13 @@ internal object TrailJournalChecks {
     private fun journal(p:IntArray,earth:Int=0,stone:Int=0,river:Boolean=true,upgraded:Boolean=false,
                         stores:NightStores?=null,sites:SiteSurvey?=null,session:Long=6,
                         root:IntArray=roots(),expedition:Boolean=true,marks:List<HorizonMark> = emptyList(),
-                        room:Understory?=null,house:Homestead?=null,blight:IntArray?=null):TrailJournal? {
+                        room:Understory?=null,house:Homestead?=null,blight:IntArray?=null,
+                        velvet:Velvetdeep?=null,forest:IntArray=IntArray(0)):TrailJournal? {
         val trail=IntArray(28).apply { if(expedition)this[27]=0x54524c31; this[10]=3 }
         val flow=IntArray(28).apply { if(river)this[9]=3 }
         val stock=BackpackCatalog.fromStock(earth,0,stone,0,upgraded)
-        val road=WaterRoad(trail,session,p,RootsPanel(0,root,IntArray(0),IntArray(0),flow,blight=blight),sites,landmarks=marks,understory=room,house=house)
+        val road=WaterRoad(trail,session,p,RootsPanel(0,root,forest,IntArray(0),flow,blight=blight),sites,
+            landmarks=marks,understory=room,house=house,velvet=velvet)
         return TrailJournal.read(road,stock,stores,HuntGuide(road,stock))
     }
 
@@ -445,7 +447,93 @@ internal object TrailJournalChecks {
         check(a.contentEquals(FoxgloveInk.WAX.pixels()) && a.indices.count { a[it]!=b[it] }>200)
     }
 
+    private fun gillsong() {
+        val selection=roots()
+        intArrayOf(-19,44,2,15,3,3,1,56620).copyInto(selection,15)
+        val trees=IntArray(28)
+        selection.copyInto(trees,7,15,20)
+        trees[12]=selection[21]
+        fun shelves(id:Int):List<TrailJournal.Note> {
+            trees[13]=id
+            return checkNotNull(journal(fresh(),root=selection,forest=trees)).entries(Page.NOW)
+                .filter { "little shelves" in it.title }
+        }
+        val key=56620 or (1 shl 16)
+        if(BuildConfig.MYCELITH) {
+            val clue=shelves(key).single()
+            check("-18, 43" in clue.text && "west of the lamp" in clue.text && clue.gills==null)
+            check(clue.links==listOf(Link.Build,Link.Work(1)))
+        } else check(shelves(key).isEmpty())
+        check(shelves(key xor 1).isEmpty() && shelves(key or (1 shl 18)).isEmpty())
+
+        val raw=IntArray(28)
+        fun sample(zone:Int,state:Int,side:Int,x:Int= -19,y:Int=44,phase:Int=0):Velvetdeep {
+            intArrayOf(0x56454c31,x,y,side,x+5*side,y-10,y-8,x-side,y-1,zone,15,phase,state).copyInto(raw,15)
+            return checkNotNull(Velvetdeep.read(raw))
+        }
+        fun guide(v:Velvetdeep?):List<TrailJournal.Note> {
+            val book=checkNotNull(journal(fresh(),velvet=v))
+            check(book.entries(Page.NOW).none { it.gills!=null })
+            check(book.entries(Page.RECORD).none { it.gills!=null })
+            return book.entries(Page.GUIDE)
+        }
+        val w=GillsongInk.W
+        val h=GillsongInk.H
+        val designs=mutableListOf<IntArray>()
+        for(zone in 1..3)for(state in intArrayOf(0,1,0x4c4f4f4d)) {
+            var west:IntArray?=null
+            for(side in intArrayOf(-1,1)) {
+                val v=sample(zone,state,side)
+                val notes=guide(v)
+                val roof=notes.single { it.title.startsWith("Velvetdeep") }
+                check(roof.text==v.hint && roof.links==listOf(Link.Work(1)) && roof.gills==null)
+                val cards=notes.filter { it.title.startsWith("Mycelith") }
+                if(!BuildConfig.MYCELITH) {
+                    check(cards.isEmpty() && notes.none { it.gills!=null })
+                    continue
+                }
+                val note=cards.single()
+                check(notes.single { it.gills!=null }===note)
+                val ink=checkNotNull(note.gills)
+                val print=ink.pixels()
+                check(ink.description in note.text && (if(side<0)"east" else "west") in ink.description)
+                check(listOf("Dew","Amber","Crystal")[zone-1] in ink.description)
+                check(when(state) {
+                    0 -> "dark"
+                    1 -> "Focus"
+                    else -> "silk"
+                } in ink.description)
+                check(print.size==w*h && print.all { it ushr 24==255 })
+                // The fixed lamp, hand and cap must agree with the spoken cue on either bank.
+                fun lit(x:Int,y:Int)=print[y*w+(if(side<0)w-1-x else x)]==0xfffff4c4.toInt()
+                check(lit(27,42) && lit(137,37)==v.active && lit(122,26)==v.silk)
+                check(designs.none { it.contentEquals(print) }) { "Repeated Mycelith plate $zone/$state/$side" }
+                designs.add(print)
+                if(side<0)west=print else {
+                    val left=checkNotNull(west)
+                    for(y in 0 until h)for(x in 0 until w)check(left[y*w+x]==print[y*w+w-1-x])
+                }
+                // Reusing the native page and changing the animation phase cannot alter an open book.
+                for(other in listOf(v,sample(zone,state,side,phase=239),sample(zone,state,side,103,-27))) {
+                    val copy=GillsongInk.from(other).pixels()
+                    check(print.contentEquals(copy))
+                }
+                ink.pixels().fill(0)
+                check(print.contentEquals(ink.pixels()) && print.first()!=0)
+            }
+        }
+        check(designs.size==if(BuildConfig.MYCELITH)18 else 0)
+        // A stale room with an invalid lamp and an empty reading both clear the illustration.
+        raw[22]=raw[16]
+        repeat(2) {
+            val missing=Velvetdeep.read(raw)
+            check(missing==null && guide(missing).none { it.gills!=null || it.title.startsWith("Mycelith") })
+            raw.fill(0)
+        }
+    }
+
     fun verify() {
+        gillsong()
         foxglove()
         village()
         thread()
