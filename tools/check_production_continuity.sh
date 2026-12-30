@@ -14,12 +14,13 @@ if [[ "$home" == com.google.android.apps.nexuslauncher/* ]]; then
     "${guest[@]}" am force-stop com.google.android.apps.nexuslauncher
 fi
 mkdir -p continuity
-old=Vesperwake-v0.0.118-android.apk
+old=Vesperwake-v0.0.122-android.apk
 args=("$old")
 source_sha="$GITHUB_SHA"
 if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
     args=(signed/Vesperwake-v0.0.123-android.apk --previous "$old")
     source_sha="$(cat signed/SOURCE-COMMIT.txt)"
 fi
-trap 'adb -s emulator-5554 logcat -d -t 1200 > continuity/log.txt || true' EXIT
+# Bound diagnostics if the emulator disconnected. Keep the test exit status.
+trap 'timeout -k 5s 15s adb -s emulator-5554 logcat -d -t 1200 > continuity/log.txt || true' EXIT
 python3 tools/smoke_official_apk.py "${args[@]}" --verify-upgrade --out continuity --serial emulator-5554 --source-commit "$source_sha" --workflow-run "$GITHUB_RUN_ID"
