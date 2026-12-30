@@ -14,11 +14,11 @@ if [[ "$home" == com.google.android.apps.nexuslauncher/* ]]; then
     "${guest[@]}" am force-stop com.google.android.apps.nexuslauncher
 fi
 mkdir -p continuity
-old=Vesperwake-v0.0.125-android.apk
+old=Vesperwake-v0.0.126-android.apk
 args=("$old")
 source_sha="$GITHUB_SHA"
 if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
-    args=(signed/Vesperwake-v0.0.126-android.apk --previous "$old")
+    args=(signed/Vesperwake-v0.0.127-android.apk --previous "$old")
     source_sha="$(cat signed/SOURCE-COMMIT.txt)"
 fi
 # Bound diagnostics if the emulator disconnected. Keep the test exit status.
