@@ -335,8 +335,16 @@ class MainActivity : Activity(), MenuSaveOwner {
                 }
                 sheet.row("Controls",{ showPanel(Panel.CONTROLS) },"Audio",{ showPanel(Panel.AUDIO) })
                 sheet.section("Expedition")
-                sheet.row("Pack",{ showPanel(Panel.BACKPACK) },"Workshop",{ showPanel(Panel.WORKSHOP) })
-                sheet.row("Journal",{ showPanel(Panel.JOURNAL) },"Worlds",{ worldMenu() })
+                fun openBook(journal:Boolean) {
+                    val pause=pauseSource ?: return
+                    if(!BuildConfig.NIGHTFALL || panelOwner.packRoad()?.expedition!=true) {
+                        showPanel(if(journal)Panel.JOURNAL else Panel.BACKPACK)
+                    } else {
+                        showNightPack(destination=if(journal)13 else 11,fromPause=pause)
+                    }
+                }
+                sheet.row("Pack",{ openBook(false) },"Workshop",{ showPanel(Panel.WORKSHOP) })
+                sheet.row("Journal",{ openBook(true) },"Worlds",{ worldMenu() })
                 if(BuildConfig.NIGHTFALL)sheet.row("Save local report") { requestRiverReport() }
                 if(BuildConfig.ENGINEERING_TOOLS) {
                     sheet.section("Engineering")
@@ -2078,9 +2086,17 @@ class MainActivity : Activity(), MenuSaveOwner {
         update(null,IntArray(0))
     }
 
-    private fun showNightPack(gear:Boolean=false,destination:Int=11) {
-        if(dialog!=null || !field.gameplayAllowed) return
+    private fun showNightPack(gear:Boolean=false,destination:Int=11,fromPause:AlertDialog?=null) {
         val owner=field
+        if(fromPause==null) {
+            if(dialog!=null || !owner.gameplayAllowed) return
+        } else {
+            // Hand the paused session directly to the new sheet. A dismiss
+            // callback here would briefly resume movement and the simulation.
+            if(panel!=Panel.PAUSE || !ownsModal(fromPause) || !owner.packTransferReady) return
+            fromPause.setOnDismissListener(null)
+            fromPause.dismiss()
+        }
         hardware.reset()
         owner.setMenuOpen(true)
         val sheet=NightPack(this,backpackCatalog(),owner.mode,hero,gear,owner.packRoad(),owner.hasPatternBook())
@@ -2500,7 +2516,9 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     @Volatile private var lastReportedProof=false
     @Volatile private var lastProvenEpoch=0L
     @Volatile private var lastProvenGeneration=0L
-    val gameplayAllowed: Boolean get() = active && viewportPlaying && !menuGate.open && vulkanSurfaceAttached && vulkanProvenCurrentEpoch
+    private val hasLiveSurface get() = active && viewportPlaying && vulkanSurfaceAttached && vulkanProvenCurrentEpoch
+    val gameplayAllowed: Boolean get() = hasLiveSurface && !menuGate.open
+    val packTransferReady get() = hasLiveSurface && menuGate.open && packRoad()?.expedition==true
     fun setVulkanSurfaceAttached(attached:Boolean) {
         vulkanSurfaceAttached=attached
         if(!attached) {

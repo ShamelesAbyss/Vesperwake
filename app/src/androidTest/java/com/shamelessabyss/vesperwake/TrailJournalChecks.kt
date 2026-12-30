@@ -346,6 +346,7 @@ internal object TrailJournalChecks {
                 check(card.title.startsWith("Thimblewick") && card.links==listOf(Link.Build,Link.Work(1)))
                 check(("Mallow   “" in card.text)==(west>=0) && ("Purl   “" in card.text)==(east>=0))
                 check(notes.entries(Page.GUIDE).any { it.title.startsWith(if(stage>=2)"Goldroot" else "Understory") })
+                check(notes.entries(Page.GUIDE).none { it.title=="Smoke under stone" })
                 check(("earth in the gap" in card.text && "tuck" in card.text)==(west<0 || east<0))
                 if(west==3 && east==3)check("Count yours in Grove" in card.text)
                 val pixels=ThimblewickInk.from(room).pixels()
@@ -360,6 +361,10 @@ internal object TrailJournalChecks {
             }
         }
         check(designs.size==24)
+        val rumor=journal(fresh())!!.entries(Page.GUIDE).single { it.title=="Smoke under stone" }
+        check("Grove" in rumor.text && "stone roof" in rumor.text && "dry gallery" in rumor.text)
+        check(rumor.links==listOf(Link.Work(1),Link.Work(2)))
+        check(journal(fresh(),river=false)!!.entries(Page.GUIDE).none { it.title==rumor.title })
         check(journal(fresh())!!.entries(Page.NOW).none { it.title.startsWith("Thimblewick") })
     }
 
@@ -396,6 +401,8 @@ internal object TrailJournalChecks {
                 check(entry.links==listOf(Link.Work(3)))
                 check((if(offset<0)"6 tiles west" else "2 tiles east") in entry.text)
                 check(listOf("moving ferry","amber flag","reel in Market")[phase] in entry.text)
+                check("${-74+offset}, 13" in entry.text && "Cast here" !in entry.text)
+                if(phase==0)check("Stand at my post" in entry.text && "one moss" in entry.text)
             }
         }
         grazerTrail()

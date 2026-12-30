@@ -20,7 +20,8 @@ class GardenEvidence(unittest.TestCase):
         self.files["files/journey/123-nightfall-thimblewick.png"] = b"saved west workshop"
         self.lines.extend(["3\t14\t42.5\t16.25\tnightfall\timage 123-nightfall-thimblewick.png",
                            "3\t14\t42.5\t16.25\tnightfall\tTHIMBLEWICK_JOURNAL west=Mallow east=absent mint=67 brick=81 eastBrick=0 rubble=45"])
-        self.lines.append("4\t15\t42.5\t16.25\tnightfall\tUND1_DRAW_PASS seed=142 floor=42,17 "
+        self.lines.append("4\t15\t42.5\t16.25\tnightfall\tTHIMBLEWICK_PAUSE west=Mallow plate=Rect(11, 17 - 227, 81)")
+        self.lines.append("5\t16\t42.5\t16.25\tnightfall\tUND1_DRAW_PASS seed=142 floor=42,17 "
                           "lamp=44,16 cut=43,17 stone=12,13 lumen=1,0")
         self.files[self.key] = "\n".join(self.lines).encode()
 
@@ -49,6 +50,14 @@ class GardenEvidence(unittest.TestCase):
                 check_understory({**self.files, self.key: self.files[self.key].replace(a, b)})
         with self.assertRaises(ValueError):
             check_understory({k: v for k, v in self.files.items() if "thimblewick" not in k})
+
+    def test_pause_requires_a_readable_same_room_visit_before_return(self):
+        for a, b in [(b"THIMBLEWICK_PAUSE", b"THIMBLEWICK_OTHER"),
+                     (b"west=Mallow plate", b"west=Purl plate"),
+                     (b"227, 81", b"118, 81"), (b"227, 81", b"227, 48"),
+                     (b"5\t16", b"5\t14")]:
+            with self.subTest(mutation=b), self.assertRaises(ValueError):
+                check_understory({**self.files, self.key: self.files[self.key].replace(a, b)})
 
     def test_missing_or_foreign_receipt(self):
         for old, new in [(b"stone=12,13", b"stone=12,12"), (b"cut dir=-1", b"cut dir=1"),

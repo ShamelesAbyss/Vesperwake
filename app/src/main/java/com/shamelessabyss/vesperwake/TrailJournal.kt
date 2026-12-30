@@ -154,9 +154,9 @@ internal class TrailJournal private constructor(
             val words=when(cabin.bankStage) {
                 2 -> "There! See the amber tails? Come back to my post and reel in Market before it slips away."
                 1 -> "I’ve got your line. Walk home if you like. Keep your feet on the path and watch for my amber flag."
-                else -> "Orrin taught me this knot on a moving ferry. A board under a dry roof is luxury. Cast here in Market with moss and I’ll mind the line while you walk home."
+                else -> "Orrin taught me this knot on a moving ferry. A board under a dry roof is luxury. Stand at my post and cast in Market with one moss. I’ll mind the line while you walk home."
             }
-            add(Note("Sedge   ·   Net-mender","“$words”\n\nFishing post   ·   $distance tiles $direction of home",
+            add(Note("Sedge   ·   Net-mender","“$words”\n\nFishing post   ·   $distance tiles $direction of home   ·   ${cabin.x+cabin.bankOffset}, ${cabin.y}",
                 mossIcon,listOf(Link.Work(3)),portrait=Portrait.SEDGE))
         }
         road.house?.takeIf { river && it.roost!=0 }?.let { cabin ->
@@ -377,6 +377,9 @@ internal class TrailJournal private constructor(
                 "Across from the iron, cut out all three copper veins. Tuck moss into the low socket farthest from the iron. An awakened Chime works too if you leave all three empty. Keep both rows clear and dry. Hang a lamp one step in from the iron, one row above it. A thread of sparks means the iron holds a last fleck of copper.",mossIcon,listOf(Link.Work(2))))
         add(Note("Into the caves","Brace loose sand before digging. If sand traps you, open Dig and use Dig free. Carry a lamp and leave steps back to daylight.",0,listOf(Link.Work(2))))
         if(river) {
+            if(road.understory==null)add(Note("Smoke under stone",
+                "The woodcutters say they smell a potter’s kiln in certain shafts. Make an axe in Grove and bring a Lumen. Eight tiles or more below the surface, cut down through a stone roof into a dry gallery. Look for pale fans on the stone landing below your opening.",
+                mossIcon,listOf(Link.Work(1),Link.Work(2))))
             val boards=stores?.stall?.boards
             val inn=if(boards==null)"Set home in a cabin, then open Market inside and enter Loft." else
                 "At home   ·   $boards of 6 boards. "+LanternHouse.next(boards)+"."

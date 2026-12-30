@@ -16,6 +16,8 @@ Before promotion, reconcile the previous official signed APK with the upgrade sc
 
 ## Thimblewick · the cup and spindle
 
+Pause transfers the live expedition directly into Pack or Journal while the simulation stays paused. The old notes remain reachable from Field notes. The Field guide gives a clue to the mined roof until a local shelf offers its own advice. Sedge gives the actual fishing post coordinates. Host Journal checks passed for 160 opening inventories, both banks, the three fishing stages and the guest and empty gallery cases. The new Pause touch check still needs hosted Android verification.
+
 Tiny 54, home 42,6 and bank 46,6. From spawn, make the field axe. Fell 31 and 34, sell a log and buy two pairs of earth. Mine moss at 29,6. Build, set home, stow a board, then cast at Sedge’s post. Walk back inside without jumping. Wait for the forked amber flag, return and reel for one Lumen. The neighbouring stand at 45 cannot take the fish. Repeat after removing the board and after blocking the path. Save with a bite, then check the cabin, resident and empty line on reopening.
 
 BAN1 is an optional three-word suffix to HOM1. Old pages keep zeros. An active watch rechecks the signal every three simulation ticks, ordinary skyline reads keep their twelve-tick cadence. Each actor reserves up to 80 quads and shows the pennant with animation disabled. Kotlin only reads the watch. Rust owns the bank, deadlines, one-shot action and inventory. BankwatchJourney uses native actions through JNI. Actual Android touch evidence is still needed.
