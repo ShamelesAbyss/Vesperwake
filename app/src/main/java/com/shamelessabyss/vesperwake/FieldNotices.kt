@@ -64,7 +64,8 @@ internal class FieldNotices(private val host:View) {
     }
 
     fun present(world:UUID?,seed:Long,road:WaterRoad?,tick:Long,
-                earth:Int,moss:Int,lumen:Int,stone:Int,seam:SeamNote?) {
+                earth:Int,moss:Int,lumen:Int,stone:Int,seam:SeamNote?,
+                catchUntil:Long,shownCatch:Boolean) {
         val prior=log.visible
         val painted=log.label
         if(space.publish() && painted!=null && opacity>0 &&
@@ -90,7 +91,7 @@ internal class FieldNotices(private val host:View) {
         val signal=seam?.takeUnless { it===previousNote }
         previousNote=seam
         log.read(tick,SystemClock.uptimeMillis(),values?.get(7) ?: 100,earth,moss,lumen,stone,
-            values?.get(8) ?: 0,coins,road.duel || road.fighting,signal)
+            values?.get(8) ?: 0,coins,road.duel || road.fighting,signal,catchUntil,shownCatch)
         if(painted!==log.label && prior===log.visible)host.invalidate()
         if(prior!==log.visible || log.dirty && !queued)changed(prior)
     }

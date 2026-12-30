@@ -1,5 +1,9 @@
 # Magnum Opus · field journal
 
+## Gable · a quiet bank
+
+Thimblewick’s Android 15 Tiny 54 post sequence showed the pick lesson beneath a bite and two reward captions. Gable keeps the normal inventory log, suppresses the extra caption only on a matching single Lumen gain with a complete catch line drawn, and consumes that signal with the first balance sample. A later mined Lumen remains visible. The host Kotlin checks exercise both bankside stages, ordinary aim, covered text, grouped gains, other items and a new session. Repeat on Android with a visible flag, the catch and a return to mining.
+
 ## Gable · the roof lookout
 
 Tiny 142, Nullbloom. Start with an empty pack and walk eleven tiles west to the exposed stone at 41, 2. Wait for the white crescents, then swing high to wake the pack. Rust and the desktop JNI bridge compared 540 and 1,000 ticks on that tile. Both trials encountered species 27. The first bolt landed at tick 65. The young plant left 98 life and the full flower left 100. The next damaging hit left 96 and 98. At the catch the bloom dropped from strength 15 to 1. The stone and stock were unchanged. Test extraction before and after a catch, regrowth and reopening. The existing live bed owns all nectar. No saved immunity, new controller input or extra scene pass.

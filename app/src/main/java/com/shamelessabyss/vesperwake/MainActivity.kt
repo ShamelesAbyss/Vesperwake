@@ -2452,7 +2452,7 @@ private data class Frame(val seed:Long,val flumeDatum:Int,val area: Area, val le
                          val upgraded: Boolean, val target: Dig?, val build:BuildPreview?, val committedBuild:BuildCommitNotice?, val progress: Float,
                          val lights: LightField?, val biome: Biome, val warning: StrikeWarning?,
                          val resolve: Int, val exhausted: Boolean, val reaction: EncounterEvent, val survey: SurveyStep, val guideMode:Tile,
-                         val pins:List<Trailmark>, val route:TrailRoute?, val surveyLine:SurveyLine?, val camps:List<Dig>,val echo:EchoDiscovery?,val look:Look,val landmark:FieldLandmark?,val moths:List<MirrorMoth>,val strata:StrataSlice?,val twoLights:JournalPage,val mineNotice:String?,val mineReceipt:MiningReceipt?,val miningChips:MiningChipBurst?,val mineFocus:MiningRefusalFocus?,val seamFace:Dig?,val bell:BellView?,val wisps:List<WispView>,val heldBuild:HeldBuildWorker.Preview?,val step:StepPreview?,val lastStepCommit:SwitchbackCommit?,val campFootprint:CampFramePreview?,val grounded:Boolean=false,val visibility:PrismaVisibilityMask?=null,val road:WaterRoad?=null,val wildScene:WildScene?=null,val coastReceipt:String?=null,val grapple:GrapplePreview?=null,
+                         val pins:List<Trailmark>, val route:TrailRoute?, val surveyLine:SurveyLine?, val camps:List<Dig>,val echo:EchoDiscovery?,val look:Look,val landmark:FieldLandmark?,val moths:List<MirrorMoth>,val strata:StrataSlice?,val twoLights:JournalPage,val mineNotice:String?,val mineReceipt:MiningReceipt?,val miningChips:MiningChipBurst?,val mineFocus:MiningRefusalFocus?,val seamFace:Dig?,val bell:BellView?,val wisps:List<WispView>,val heldBuild:HeldBuildWorker.Preview?,val step:StepPreview?,val lastStepCommit:SwitchbackCommit?,val campFootprint:CampFramePreview?,val grounded:Boolean=false,val visibility:PrismaVisibilityMask?=null,val road:WaterRoad?=null,val wildScene:WildScene?=null,val coastReceipt:String?=null,val catchUntil:Long=0L,val grapple:GrapplePreview?=null,
                          val leviathan:LeviathanScene?=null,val fires:WayfirePage?=null,val vault:VaultSign?=null,val seamNote:SeamNote?=null,val hoistWork:Int=0,
                          val spearHit:Longpoint?=null,val toolWork:WorkStroke?=null,
                          val fletching:Fletching?=null,val hurtAge:Int=GuardMotion.QUIET,
@@ -3340,6 +3340,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private var coastReceipt:String?=null
     private var receiptPage=3
     private var coastUntil=0L
+    private var catchUntil=0L
     private var mineNotice:String?=null
     private var mineReceipt:MiningReceipt?=null
     private val mineralFeedback=MineralFeedback { words -> nativeWorldRuntime?.worldMineralState(words)==true }
@@ -4793,8 +4794,10 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                         175 -> action.roots?.takeIf { it.page==3 }?.let { OceanLine.receipt(it.p) }
                         else -> null
                     }
+                    catchUntil=0L
                     coastReceipt?.let { line ->
                         coastUntil=g.clockTicks+120
+                        if(verb==170)catchUntil=coastUntil
                         post { if(active && action.session==nativeWorldSessionId) announceForAccessibility(line) }
                     }
                     val acceptedSound=NightSound.accepted(verb,action.scenery?.worn ?: 0)
@@ -5661,7 +5664,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     s.castWord==0 && s.guarding==0 && s.ford==null }==true)
         latest = Frame(g.seed,g.groundElevation(Lanternfen.spill(g.seed)),a,left,top,rasterEpoch,terrainRaster,layers,raster,classicOverride,geology,rasterIndex,oreAppearance,wetLampTiles,x0,y0,g.x,g.y,strideBefore,strideAfter,surveyorStride.phase,heroPivot.frame,heroPivot.left,heroPivot.sprinting,heroPivot.travel,heroPivot.turn,heroPivot.facingLeft,highstep.frame,highstep.left,downstep.frame,sailstep.flying,floorContact,idleAge,surveyorFlight.pose,surveyorFlight.landingAge,time,stock.earth,stock.lumen,stock.moss,stock.stone,saveNotice,g.clockTicks,phase,weather,rainWindow,shelter,animals,animalMotion,gate.revision,viewport.revision,motionLifecycle,previewGeneration,reach,g.ownsMossboundPick,dig,building,buildCommitNotice,
             miningFraction,lit,RegionClimate.at(floor(g.x).toInt()),encounter.warning,encounter.resolve,encounter.isExhausted,reaction,g.currentSurveyStep(),selected,trailSnapshot,refreshTrailSurvey(g).route,surveyLine,camps,echoMark,camera,landmark,moths,strata,twoLights.page,mineNotice,mineReceipt,miningChips,mineFocus,seamFace,activeBellView,wisps.list(),holdPreview,stepPreview,lastStepCommit,campFootprint,g.isGrounded,visibility,road,wildScene,
-            coastReceipt?.takeIf { g.clockTicks<coastUntil && road?.roots?.page==receiptPage && !road.roots.dead },grapple,leviathan,fires,vault,mineralFeedback.note,
+            coastReceipt?.takeIf { g.clockTicks<coastUntil && road?.roots?.page==receiptPage && !road.roots.dead },catchUntil,grapple,leviathan,fires,vault,mineralFeedback.note,
             if(miningFraction>0f && dig!=null)hoistStroke.current(road,g.clockTicks,dig.x,dig.y) else 0,
             spearImpact?.takeIf { it.current(nativeWorldSessionId,g.clockTicks,g.terrainEpoch,leviathan) },
             lastWork?.takeIf { it.live(nativeWorldSessionId,controlsGeneration,buildModeRevision,g.clockTicks) },
@@ -6123,6 +6126,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         var understoryDir=0
         var roostQuads=0
         var shownCommit:BuildCommitNotice?=null
+        var shownCatch=false
         var heroSlot=-2
         var heroBase=-1
         var heroMoving=false
@@ -7110,6 +7114,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                             else maxOf(base,my+u*2.5f).coerceAtMost(height*.79f)
                         val glyphs=FieldCaption.status(vkFgBatch,gAtlas,status,width,scale,above?.first ?: mx,sy,
                             my-2.25f*u-sy-gap,priority,noticeSpace)
+                        if(p.catchUntil>p.clockTicks && status==p.coastReceipt)
+                            shownCatch=glyphs==status.count { it!=' ' }
                         if(BuildConfig.DEBUG && committed!=null && status==committed.label.visual &&
                             glyphs==status.count { it!=' ' }) shownCommit=committed
                     }
@@ -7237,7 +7243,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 liveField && p.controlRevision==controlsGeneration && p.bell?.site==null)
             if(liveField && p.bell==null && p.warning==null)
                 horizonSound.approach(p.road,p.clockTicks,p.x,p.y,p.leviathan,p.fires?.rooms.orEmpty(),shownDrum,p.grounded)?.let(onLandmarkSound)
-            notices?.present(oath?.world ?: noticeWorld,p.seed,p.road,p.clockTicks,p.earth,p.moss,p.lumen,p.stone,p.seamNote)
+            notices?.present(oath?.world ?: noticeWorld,p.seed,p.road,p.clockTicks,p.earth,p.moss,p.lumen,p.stone,p.seamNote,
+                p.catchUntil,shownCatch)
             if(BuildConfig.NIGHTFALL && active && !menuGate.open && viewportPlaying && atPlayerCamera())
                 nightChart.observe(nativeWorldSessionId,p.clockTicks,p.x,p.y,p.rasterEpoch,
                     p.left,p.top,p.area.cols,p.area.rows,terrainCells,p.geology,p.visibility,

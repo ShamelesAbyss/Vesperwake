@@ -71,6 +71,7 @@ internal class FieldNoticesLog {
     private var since=0L
     private var quiet=false
     private var ready=false
+    private var lastCatch=0L
     val key get()=world
     var visible:Line?=null
         private set
@@ -107,6 +108,7 @@ internal class FieldNoticesLog {
         world=id
         this.seed=seed
         session=sid
+        lastCatch=0L
         this.tick=tick
         dirty=false
         suspendReading()
@@ -144,13 +146,18 @@ internal class FieldNoticesLog {
     // Invalid, fallen or interrupted frames break the chain. A respawn or a
     // first valid inventory is a baseline, even if the native session is reused.
     fun read(at:Long,now:Long,hp:Int,earth:Int,moss:Int,lumen:Int,stone:Int,wood:Int,coins:Long,
-             quiet:Boolean,seam:SeamNote?=null) {
+             quiet:Boolean,seam:SeamNote?=null,catchUntil:Long=0L,shownCatch:Boolean=false) {
         if(session<=0 || at<tick || hp !in 1..100 || earth !in 0..8192 || moss !in 0..8192 ||
             lumen !in 0..8192 || stone !in 0..8192 || wood !in 0..999 || coins !in 0..MAX_COPPER) {
             suspendReading()
             return
         }
         tick=at
+        // Consume the receipt only on its first inventory sample. A covered
+        // caption still gets a normal pickup, and mining another Lumen
+        // during those same 120 ticks must never be silenced.
+        val caught=shownCatch && catchUntil>at && catchUntil!=lastCatch
+        if(catchUntil>at)lastCatch=catchUntil
         this.quiet=quiet
         if(quiet) { visible=null; choice=null }
         val last=balance
@@ -165,7 +172,8 @@ internal class FieldNoticesLog {
         if(changed) {
             if(earth>last.earth)add(FieldItem.EARTH,earth-last.earth.toLong(),now)
             if(moss>last.moss)add(FieldItem.MOSS,moss-last.moss.toLong(),now)
-            if(lumen>last.lumen)add(FieldItem.LUMEN,lumen-last.lumen.toLong(),now)
+            if(lumen>last.lumen)add(FieldItem.LUMEN,lumen-last.lumen.toLong(),now,
+                captioned=caught && lumen==last.lumen+1)
             if(stone>last.stone)add(FieldItem.STONE,stone-last.stone.toLong(),now)
             if(wood>last.wood)add(FieldItem.TIMBER,wood-last.wood.toLong(),now)
             if(coins>last.coins)add(FieldItem.COINS,coins-last.coins,now)
@@ -197,7 +205,7 @@ internal class FieldNoticesLog {
         if(ready && session==sid && kind.cue)add(kind,0,now)
     }
 
-    private fun add(item:FieldItem,amount:Long,now:Long,guide:SeamGuide?=null) {
+    private fun add(item:FieldItem,amount:Long,now:Long,guide:SeamGuide?=null,captioned:Boolean=false) {
         val i=lines.indexOfFirst { it.item==item && it.guide?.tool==guide?.tool }
         val prev=lines.getOrNull(i)
         var count=amount
@@ -212,7 +220,7 @@ internal class FieldNoticesLog {
         if(lines.size==LIMIT)lines.removeAt(lines.lastIndex)
         val line=Line(item,count,tick,now,guide)
         lines.add(0,line)
-        if(!quiet) { choice=null; visible=line }
+        if(!quiet && !captioned) { choice=null; visible=line }
         dirty=true
     }
 
