@@ -212,8 +212,8 @@ internal class RootsPanel(val page:Int,val p:IntArray,val forest:IntArray,val ge
     }
     val detail get()=when{
         page==8->"Carrying "+p[8]+" wood   /   Stored "+p[9]
-        page==6 && p[17]>=2->homeBearing()+"   /   "+p[8]+"W "+p[20]+"S "+p[10]+"M"
-        page==6->thirdBowl(p) ?: ("Wood "+p[8]+"   Soil "+p[20]+"   Moss "+p[10]+"   /   "+homeBearing())
+        page==6->thirdBowl(p) ?: if(p[17]>=2)homeBearing()+"   /   "+p[8]+"W "+p[20]+"S "+p[10]+"M"
+            else "Wood "+p[8]+"   Soil "+p[20]+"   Moss "+p[10]+"   /   "+homeBearing()
         page==5->kitDetail()
         page==4->waterDetail()
         dead->"Pack   "+p[23]+" wood   "+p[24]+"C   "+p[25]+" tiles"
@@ -290,6 +290,9 @@ internal class RootsPanel(val page:Int,val p:IntArray,val forest:IntArray,val ge
         page==6->when{
             p[14]!=0->"Open Dig and dig free"
             p[13]==0->"Stand on solid ground"
+            // The live price owns the strip. Give the bearing its own line
+            // instead of squeezing both into the narrow Camp heading.
+            p[17] in 2..3 && thirdBowl(p)!=null->homeBearing()+if(p[17]==3)"   /   Spawn active" else ""
             p[17]==3->"Damaged home   /   Spawn will receive you"
             (3..6).any { p[it]==220 }->"Stew costs one moss and one wood"
             (3..6).any { p[it]==221 }->"Rest costs one wood   /   Add moss for stew"
