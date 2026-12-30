@@ -1239,19 +1239,54 @@ internal object TrailSheet {
                     patch(3,29,6,9,p.lampX,p.lampY)
                     return
                 }
+                // Field jump. Work around the same sockets as KitArt, even
+                // when the tucked ankle passes behind the hip. Switch brush
+                // at the knee, not the hip. A folded calf needs its depth.
+                val flight=rolling && p.arcfall
+                fun jumpLeg(near:Boolean) {
+                    val hip=if(near)19 else 13
+                    val knee=if(near)arc.leadX else arc.rearX
+                    val row=if(near)arc.leadY else arc.rearY
+                    val x=if(near)p.toe else p.heel
+                    val foot=if(near)p.toeY else p.heelY
+                    val top=if(near)29+y else 28+y
+                    if(knee-hip>row-top)stroke(hip,top,knee,row,foldedThigh)
+                    else limb(hip,top,knee,row,if(near)"#hhcccl#" else "#hhchh#")
+                    if(kotlin.math.abs(x-knee)>foot-row-2)
+                        stroke(knee,row,x,foot-2,if(near)turnedCalf else foldedShin)
+                    else limb(knee,row,x,foot-2,if(near)"#dbbbr#" else "#ddbd#")
+                    stamp(x-2,foot-5,if(near)laces else binding,farBoot=!near)
+                    val sole=(if(near)catchFoot else trailFoot)[p.slot-84]
+                    stamp(x-3,foot+2-sole.size,sole,farBoot=!near)
+                    stamp(knee-3,row-2,if(near)catchKnee else bentKnee,farBoot=!near)
+                }
                 // Keep the rear knee behind the coat. The lifted front
                 // boot crosses the hem, then reaches out to catch the fall.
-                limb(13,28+y,arc.rearX,arc.rearY,"#hhchh#")
-                if(p.highStep in 0..4 || p.vaultStep==0 || p.vaultStep==3) {
-                    // The folded shank is nearly horizontal. Paint its
-                    // thickness across the shin and darken the underside.
-                    stroke(arc.rearX,arc.rearY,p.heel,p.heelY-1,foldedShin)
-                } else limb(arc.rearX,arc.rearY,p.heel,p.heelY-1,"#ddbd#")
-                stamp(arc.rearX-3,arc.rearY-1,rearKnee)
                 val twoHands=p.maul || p.shorthaft || p.highline || p.crosscut || p.tidehand || p.snare
                 val planted=p.buckler || p.hurt || twoHands || p.spell || p.wading || p.silk || p.crown || p.lowstep || p.pivot || p.recurve || p.shear || p.slip || p.highstep
-                if((p.wading || p.lowstep) && p.heelY<44 && p.heel>p.toe)stamp(p.heel-3,p.heelY-4,raisedToe)
-                else stamp(p.heel-3,p.heelY-2,if(planted && p.heelY<44)pivot else boot)
+                if(flight) {
+                    jumpLeg(false)
+                    // The split tail lifts before contact. The body drops
+                    // past it on compression, then the lining settles.
+                    val vent=when(p) {
+                        TrailPose.AIR_TIP -> 24
+                        TrailPose.AIR_FALL -> 22
+                        TrailPose.AIR_REACH,TrailPose.LAND_TOUCH -> 20
+                        TrailPose.LAND_SINK -> 24
+                        else -> 26+y
+                    }
+                    stamp(1,vent,if(p.slot in 88..92)loftVent else trailVent)
+                } else {
+                    limb(13,28+y,arc.rearX,arc.rearY,"#hhchh#")
+                    if(p.highStep in 0..4 || p.vaultStep==0 || p.vaultStep==3) {
+                        // The folded shank is nearly horizontal. Paint its
+                        // thickness across the shin and darken the underside.
+                        stroke(arc.rearX,arc.rearY,p.heel,p.heelY-1,foldedShin)
+                    } else limb(arc.rearX,arc.rearY,p.heel,p.heelY-1,"#ddbd#")
+                    stamp(arc.rearX-3,arc.rearY-1,rearKnee)
+                    if((p.wading || p.lowstep) && p.heelY<44 && p.heel>p.toe)stamp(p.heel-3,p.heelY-4,raisedToe)
+                    else stamp(p.heel-3,p.heelY-2,if(planted && p.heelY<44)pivot else boot)
+                }
                 // A pleat whips out behind the belt on the two heaviest
                 // changes of direction, then folds back under the lamp.
                 if(p==TrailPose.PARRY_CONTACT || p==TrailPose.PARRY_SWEEP ||
@@ -1300,15 +1335,28 @@ internal object TrailSheet {
                 } else limb(16+p.headX,15+p.headY,16,19+y,"#dhccld#")
                 patch(8,17,17,7,8,17+y)
                 patch(10,24,14,4,10,24+y)
-                limb(19,29+y,arc.leadX,arc.leadY,"#hhcccl#")
-                limb(arc.leadX,arc.leadY,p.toe,p.toeY-1,"#ddbbd#")
-                stamp(arc.leadX-3,arc.leadY-2,leadKnee)
-                if((p.wading || p.lowstep) && p.toeY<44 && p.toe<p.heel)stamp(p.toe-3,p.toeY-2,pivot)
-                else if(planted && p.toeY<44)stamp(p.toe-3,p.toeY-4,raisedToe)
-                else stamp(p.toe-3,p.toeY-2,boot)
+                if(flight)jumpLeg(true) else {
+                    limb(19,29+y,arc.leadX,arc.leadY,"#hhcccl#")
+                    limb(arc.leadX,arc.leadY,p.toe,p.toeY-1,"#ddbbd#")
+                    stamp(arc.leadX-3,arc.leadY-2,leadKnee)
+                    if((p.wading || p.lowstep) && p.toeY<44 && p.toe<p.heel)stamp(p.toe-3,p.toeY-2,pivot)
+                    else if(planted && p.toeY<44)stamp(p.toe-3,p.toeY-4,raisedToe)
+                    else stamp(p.toe-3,p.toeY-2,boot)
+                }
                 // A loose fold turns over at the apex. The tail is
                 // attached at the collar, behind the tailored braid.
-                if(p.rainruff) {
+                if(flight) {
+                    // Lift the fork in the slipstream, show its bright
+                    // stitched edge on the turn, then let it fall behind.
+                    val fold=(18+y+arc.scarfY)/2-2
+                    sleeve(12,18+y,8,fold)
+                    sleeve(8,fold,4,arc.scarfY)
+                    stamp(0,arc.scarfY-3,when(p.slot) {
+                        in 88..92 -> risingFork
+                        87 -> flipFork
+                        else -> dropFork
+                    })
+                } else if(p.rainruff) {
                     val fold=(arc.scarfY+18+y)/2-1
                     limb(11,18+y,8,fold,"#hccl#")
                     limb(8,fold,4,arc.scarfY,"#hcl#")
@@ -1494,6 +1542,7 @@ internal object TrailSheet {
                 }
                 sleeve(19,21+y,arc.elbowX,arc.elbowY)
                 sleeve(arc.elbowX,arc.elbowY,27+p.handX,24+p.handY)
+                if(flight)stamp(arc.elbowX-3,arc.elbowY-2,flightCuff)
                 if(p.highstep)stamp(arc.elbowX-3,arc.elbowY-2,stepCuff)
                 if(p.bellvault)stamp(arc.elbowX-3,arc.elbowY-2,vaultBrace)
                 if(p.silk || p.crown) {
@@ -1502,7 +1551,16 @@ internal object TrailSheet {
                     stamp(arc.elbowX-3,arc.elbowY-2,swordCuff)
                 }
                 if(twoHands)stamp(arc.backX-3,arc.backY-2,gauntlet)
-                when(p.spellStep) {
+                if(flight) {
+                    // Open the fingers on the descent. Leave the centre
+                    // of the glove under the bow and weapon pivot.
+                    val grip=when(p.slot) {
+                        in 87..90 -> balancingHand
+                        91,92 -> bracedHand
+                        else -> knuckle
+                    }
+                    stamp(24+p.handX,22+p.handY,grip)
+                } else when(p.spellStep) {
                     0,1 -> stamp(25+p.handX,20+p.handY,castPalm)
                     2,3 -> stamp(25+p.handX,21+p.handY,castCurl)
                     4 -> stamp(25+p.handX,22+p.handY,openPalm)
@@ -2374,6 +2432,86 @@ internal object TrailSheet {
         "#rgggr###.",
         "######...."
     )
+    // Arcfall. The leading boot turns up to meet the ground, then
+    // spreads at touch. The trailing toe is still pointing down.
+    private val foldedThigh=arrayOf("#","l","c","c","h","h","#")
+    private val turnedCalf=arrayOf("#","r","b","b","d","#")
+    private val laces=arrayOf("#drggd#","#bgrbd#","#drdbd#")
+    private val binding=arrayOf("#ddrgd#","#dddbd#","#dbbdd#")
+    private val bentKnee=arrayOf(".#####","#hcchd#","#dgrrd#","#dbbd#",".#####")
+    private val catchKnee=arrayOf(".#####","#lccll#","#dmmms#","#drggd#",".#####")
+    private val hangingBoot=arrayOf(
+        ".#dbbd#",
+        ".#brgb#",
+        ".#rgbbd#",
+        "..#rbbd#",
+        "..#rgrd#",
+        "..#rggg#",
+        "...####"
+    )
+    private val catchingBoot=arrayOf(
+        ".#dbd#####",
+        ".#bgr##gg#",
+        "#dbbbbgr#",
+        "#rgggr##",
+        "######"
+    )
+    private val catchFoot=arrayOf(pushOff,tucked,hangingBoot,hangingBoot,swingThrough,
+        highToe,catchingBoot,heelStrike,flatSole,flatSole)
+    private val trailFoot=arrayOf(hangingBoot,hangingBoot,tucked,tucked,pushOff,
+        pushOff,pushOff,rollingHeel,flatSole,flatSole)
+    private val trailVent=arrayOf(
+        "........####",
+        "......##lhh#",
+        "....##lcchh#",
+        "...#lccchhc#",
+        ".##lcchhhc#",
+        "#llcch#lc#",
+        ".#gr##dg#",
+        "..##..##"
+    )
+    private val loftVent=arrayOf(
+        ".##",
+        ".#l###",
+        "..#llc#####",
+        "##grlcllcch#",
+        "#lcchhhcccch#",
+        ".##ghhhhcchh#",
+        "...####glccch#",
+        ".......##cclc#",
+        ".........#cch#",
+        "..........#hh#"
+    )
+    private val risingFork=arrayOf(
+        ".###",
+        "..#lg##",
+        "###lllc#",
+        "#glcchcc#",
+        ".##hh#hc#",
+        "...##.#h#"
+    )
+    private val flipFork=arrayOf(
+        "....####",
+        "..##gllc#",
+        "##lllcch#",
+        "#gcchhh#",
+        ".##llc#",
+        "#lg###",
+        ".##"
+    )
+    private val dropFork=arrayOf(
+        "....#ll#",
+        "...#llc#",
+        "..#lcch#",
+        ".#lchhc#",
+        "#lg##ch#",
+        ".##.#g#",
+        "....##"
+    )
+    private val flightCuff=arrayOf(".#ccl#","#hcccl#","#ddmm#",".#rgd#","..###")
+    private val balancingHand=arrayOf("..#g#.##",".#gw##gg","#mgggg##","#mrrggg#",".###rr#.","....##..")
+    private val bracedHand=arrayOf("..####..",".#ggwg#.","#mgggrg#","#mr#rg#.",".##.#r#.",".....#..")
+
     private val walkSoles=arrayOf(heelStrike,flatSole,flatSole,flatSole,rollingHeel,pushOff,
         pushOff,tucked,tucked,swingThrough,highToe,highToe)
     private val runSoles=arrayOf(heelStrike,flatSole,flatSole,rollingHeel,pushOff,tucked,

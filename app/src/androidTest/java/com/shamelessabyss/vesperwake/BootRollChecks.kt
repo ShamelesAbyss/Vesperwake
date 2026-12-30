@@ -49,7 +49,62 @@ internal object BootRollChecks {
             }
             check(changes>0) { "Unchanged $p boot" }
         }
+        for(slot in 84..93) {
+            val p=TrailPose.entries[TrailPose.AIR_LAUNCH.ordinal+slot-84]
+            check(p.slot==slot && p.arcfall && HeroMotion.essential(p,true)==p)
+            jump(p,page,reference,field)
+        }
         // Includes every unrelated cell, portrait, reserved strip and gutter.
-        check(reference.contentEquals(field)) { "Boot roll escaped the lower gait cuts" }
+        check(reference.contentEquals(field)) { "Field motion escaped gait or jump cuts" }
+    }
+
+    private fun jump(p:TrailPose,page:IntArray,old:ByteArray,field:ByteArray) {
+        val stride=TrailSheet.WIDTH
+        val origin=TrailSheet.top(p)*stride+TrailSheet.left(p)
+        val arc=checkNotNull(p.arc)
+        fun ink(x:Int,y:Int)=page[origin+y*stride+x] ushr 24!=0
+        fun solid(x:Int,y:Int,width:Int,height:Int) {
+            for(j in y until y+height)for(i in x until x+width)
+                check(ink(i,j)) { "Unsupported $p equipment at $i,$j" }
+        }
+        // Exact KitArt knee plates and cuffs, even on the horizontal fold.
+        solid(arc.leadX-2,arc.leadY-2,5,5)
+        solid(arc.rearX-2,arc.rearY-2,5,5)
+        solid(p.toe-2,p.toeY-5,7,3)
+        solid(p.heel-2,p.heelY-5,7,3)
+        check(ink(27+p.handX,24+p.handY))
+        check(ink(p.toe,p.toeY+1) && ink(p.heel,p.heelY+1))
+        for(x in 0..31) {
+            val contact=when(p) {
+                TrailPose.LAND_TOUCH -> x in p.toe-3..p.toe+2
+                TrailPose.LAND_SINK,TrailPose.LAND_RISE ->
+                    x in p.heel-3..p.heel+6 || x in p.toe-3..p.toe+6
+                else -> false
+            }
+            check(ink(x,45)==contact) { "Wrong $p contact at $x" }
+        }
+        val low=maxOf(p.heelY,p.toeY)+1
+        var changes=0
+        var silhouette=0
+        for(y in 0..47)for(x in 0..31) {
+            if(y>low)check(!ink(x,y))
+            val at=(origin+y*stride+x)*4
+            if((0..3).all { old[at+it]==field[at+it] })continue
+            val scarf=x<=14 && y in minOf(arc.scarfY-3,14)..35
+            val elbow=x in arc.elbowX-3..arc.elbowX+3 && y in arc.elbowY-2..arc.elbowY+2
+            val glove=x in 24+p.handX..31+p.handX && y in 22+p.handY..27+p.handY
+            val leg=x>=3 && y in 25+p.chest..low
+            check(scarf || elbow || glove || leg) { "Drift outside $p joints at $x,$y" }
+            // Any opaque pixel in the tailored face or lamp must remain
+            // byte-identical. Empty space behind the cut may show cloth.
+            if(x in 8+p.headX..25+p.headX && y in 3+p.headY..16+p.headY)
+                check(page[(y-p.headY+2)*stride+x-p.headX+2]==0)
+            if(x in p.lampX until p.lampX+6 && y in p.lampY until p.lampY+9)
+                check(page[(y-p.lampY+31)*stride+x-p.lampX+5]==0)
+            changes++
+            if(field[at+3]!=old[at+3])silhouette++
+            old.copyInto(field,at,at,at+4)
+        }
+        check(changes>=120 && silhouette>=20) { "Missing $p redraw" }
     }
 }
