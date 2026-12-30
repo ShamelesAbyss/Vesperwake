@@ -1,5 +1,12 @@
 # Changelog
 
+## [Silkstep 0.0.129](release/v0.0.129.md)
+
+- A living Mycelith crown brings the first regrowth check for a pruned native Lacewing forward from 32 seconds of play to 16. The timer survives a save. Its wild Lumen remains a one-time find.
+- A gold Silk cue appears on Jump during the second-jump window. Highlighted Trailmarks can show a bearing and distance on the minimap.
+- The optional Sightline layout can tuck a place name beside the life display. Boots roll through 24 walking and acceleration poses. First Light has a hanging crane bucket and the distant windgrass blends across bands.
+- The Android 15 qualification build saved and reopened the Kilnwing landing. A separate signed ARM64 upgrade from Spindrift preserved Lark’s world and Wren’s Permanent Death save on an Android 14 emulator.
+
 ## [Spindrift 0.0.128](release/v0.0.128.md)
 
 - Ivy’s local note helps you light a wild stem. The Mycelith field guide shows which bank sheltered the keeper and what its pearl and cap are doing.
