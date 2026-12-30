@@ -10,13 +10,25 @@ On the surface, look at the planted foot on a ledge. Contact now follows the int
 
 Development checks cover 18 journal prints, 2,112 layout cases, 2,304 foot samples and 2,960 keeper observations on the host. The Android touch route checks the ordinary, docked and restored controls after pruning. Its result is pending.
 
+## Gillsong · 2026-12-30 UTC · shipped
+
+[Release](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.127) · [Source](https://github.com/ShamelesAbyss/Vesperwake/commit/8c2c8a2308a40e466b5d84673e09cc85b7731d9d) · [Signing run](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52765155843) · [Buttonwood upgrade](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52768494745)
+
+[River](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52756237195) passed all 19 jobs. The 98 reviewed results plus Lastwick included a [visit to Velvetdeep](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.127/android15-mycelith.png) from a prepared Tiny 142 checkpoint on the Android 15 emulator. At tick 1499, the saved picture contained 345 lilac cap pixels, 168 violet shadow pixels and 153 coat pixels. The trace and instrumentation reported the same counts. Two more frames followed the Lacewing. Pruning then raised moss from one to three, recovered one Lumen and used one point of axe durability. The game saved the harvest.
+
+That single keeper frame establishes visibility in the test build. A separate desktop replay exercised all 34 poses. The art strip adds 406,848 bytes per uncompressed atlas buffer. The game selects the pose and pearl position from live Rust state. Physical Fold transitions, frame pacing and thermals remain unmeasured.
+
+The [pull request](https://github.com/ShamelesAbyss/Vesperwake/pull/298/checks) passed 40 checks. The signed Android 14 emulator run reopened Lark’s world and Wren’s separate Permanent Death expedition after the direct update. Mica’s compact and unfolded walks recorded zero missing Hero draws.
+
+APK SHA-256 **ffa1a38d9a55e0166adc553275d6e071f898b062985d159d8fc8cbe712107447**. All 87 hosted digests matched, including 36 files downloaded without signing in. The development entries below preserve the earlier work.
+
 ## Gillsong · Keeper of the gills · integration
 
 Follow the [Velvetdeep route](CONVERGENCE.md) from the whalefall to a wild stem. A pearl glows in the keeper’s hand while your focus returns. When its cap flashes gold, jump again to catch the silk. Move the lamp to the other side of the stem to see whether the cave has room for a second orientation.
 
 Greaves now stay over the bent knee through the walk and run cycles. The cape, carried gear and sprint silhouette keep their original timing.
 
-This work is under qualification. Follow the engine pin, host evidence, Android checks and remaining work in [Convergence](CONVERGENCE.md).
+The [Convergence field guide](CONVERGENCE.md) records the lamp placements, engine revision, development experiments and their limits.
 
 ## Buttonwood · 2026-12-30 UTC · shipped
 
