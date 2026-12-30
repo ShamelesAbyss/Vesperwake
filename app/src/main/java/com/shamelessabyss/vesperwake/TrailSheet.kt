@@ -593,6 +593,21 @@ internal enum class TrailPose(
     val spear get()=slot in 48..53
     val combat get()=crown || slot in 6..11 || spear || archery || buckler || hurt || maul || spell || shorthaft || silk || crosscut || recurve || snare || courser
     val gait get()=slot in 18..41 || windrun
+
+    // Surveyor texels before mirroring. Use the same joint for the painted
+    // leg and the fitted greave, even when the boot trails the raised knee.
+    val strideLean get()=if(airborne) -1 else if(slot in 30..41) 1 else 0
+    fun strideHip(near:Boolean)=(if(near)19 else 13)+strideLean
+    fun strideKneeX(near:Boolean):Int {
+        val foot=if(near)toe else heel
+        val lift=44-(if(near)toeY else heelY)
+        return ((foot+strideHip(near))/2+2+lift*2/3+if(near)1 else 0).coerceIn(6,26)
+    }
+    fun strideKneeY(near:Boolean):Int {
+        val lift=44-(if(near)toeY else heelY)
+        return 36+(chest-lift)/2
+    }
+
     val arcfall get()=slot in 84..93
     val buckler get()=slot in 94..99
     val hurt get()=slot in 100..105
@@ -1505,14 +1520,13 @@ internal object TrailSheet {
                 val fast=p.slot in 30..41
                 val sail=p.airborne
                 val dive=p.slot>=46
-                val lean=if(sail) -1 else if(fast) 1 else 0
+                val lean=p.strideLean
                 fun leg(near:Boolean) {
                     val foot=if(near)p.toe else p.heel
                     val sole=if(near)p.toeY else p.heelY
-                    val hip=(if(near)19 else 13)+lean
-                    val lift=44-sole
-                    val knee=((foot+hip)/2+2+lift*2/3+if(near)1 else 0).coerceIn(6,26)
-                    val row=36+(y-lift)/2
+                    val hip=p.strideHip(near)
+                    val knee=p.strideKneeX(near)
+                    val row=p.strideKneeY(near)
                     limb(hip,28+y,knee,row,if(near)"#hhcccl#" else "#hhchh#")
                     limb(knee,row,foot,sole-1,if(near)"#ddbbd#" else "#ddbd#")
                     stamp(knee-3,row-2,if(near)leadKnee else rearKnee)

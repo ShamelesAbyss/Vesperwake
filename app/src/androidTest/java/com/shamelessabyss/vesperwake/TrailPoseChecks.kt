@@ -1512,6 +1512,7 @@ internal object TrailPoseChecks {
             check(strips.size==21)
         }
         if(checkLegacy) {
+            GreaveChecks.verify(page)
             // Mask just the six new cells. Retain the entire Sailstep row,
             // including transparent spacing and the remaining free area.
             val sailed=MessageDigest.getInstance("SHA-256")

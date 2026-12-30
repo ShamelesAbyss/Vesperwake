@@ -545,7 +545,10 @@ internal inline fun kitWear(worn:Int,pose:TrailPose,block:(Int,Int,Int,Int,Int)-
         val foot=(if(i==0) pose.heelY else pose.toeY)-24-pose.chest
         if(worn.hasKit(9)) {
             val arc=pose.arc
-            if(arc==null)block(cx-2,foot-(if(pose.low)8 else 11),5,5,jewel)
+            if(arc==null && pose.gait) {
+                val near=i!=0
+                block(pose.strideKneeX(near)-18,pose.strideKneeY(near)-26-pose.chest,5,5,jewel)
+            } else if(arc==null)block(cx-2,foot-(if(pose.low)8 else 11),5,5,jewel)
             else {
                 // A tucked knee can be ahead of its boot by an entire
                 // shin. Keep the knee plate on the joint, not the toe.
