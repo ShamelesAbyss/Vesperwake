@@ -193,28 +193,33 @@ impl VesperWorld {
         let mut used = 0;
         let left = self.edits.range((x - REACH, i32::MIN)..=(x - 5, i32::MAX));
         let right = self.edits.range((x + 5, i32::MIN)..=(x + REACH, i32::MAX));
-        // At most 64 edits and four unique cuts per bank, ordered outwards.
-        let mut consider = |(&(col, row), &tile): (&(i32, i32), &u8)| {
-            if tile == TILE_AIR
-                && (y - 7..=y).contains(&row)
-                && (used == 0 || candidates[used - 1] != Some(col))
-            {
-                candidates[used] = Some(col);
-                used += 1;
-                return Some(());
+        // Up to 64 edited cells on either side. Store the deepest visible
+        // cut and a mask of the edited rows below it. A player-made tunnel
+        // is not a chamber. Its cleared columns should not displace one.
+        let mut section = [(0_u8, 0_u16); 2 * REACH as usize + 1];
+        for (&(col, row), &tile) in left.rev().take(64).chain(right.take(64)) {
+            let offset = row - (y - 7);
+            if (0..=10).contains(&offset) {
+                let (cut, edits) = &mut section[(col - x + REACH) as usize];
+                *edits |= 1 << offset;
+                if tile == TILE_AIR && offset < 8 {
+                    *cut = (*cut).max(offset as u8 + 1);
+                }
             }
-            None
-        };
-        left.rev()
-            .take(64)
-            .filter_map(&mut consider)
-            .take(4)
-            .for_each(drop);
-        right.take(64).filter_map(consider).take(4).for_each(drop);
-        candidates[..used].sort_unstable_by_key(|&col| {
-            let dx = col.unwrap_or(x) - x;
-            (dx.abs(), dx > 0)
-        });
+        }
+        let mut remaining = [4, 4];
+        for distance in 5..=REACH {
+            for (side, dx) in [-distance, distance].into_iter().enumerate() {
+                let (cut, edits) = section[(dx + REACH) as usize];
+                // A shaft has at least three unedited rows below the roof.
+                // At distance, omit cuts at the player's feet or waist.
+                if (1..=6).contains(&cut) && (edits >> cut) & 7 == 0 && remaining[side] > 0 {
+                    candidates[used] = Some(x + dx);
+                    used += 1;
+                    remaining[side] -= 1;
+                }
+            }
+        }
         candidates
     }
 

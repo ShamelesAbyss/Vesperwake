@@ -55,7 +55,7 @@ fn quarry_stays_anchored_across_an_empty_tunnel_and_rechecks_each_wall() {
 fn distant_survey_is_symmetric_and_bounded_in_a_heavily_worked_tunnel() {
     let mut w = quarry();
     for d in 4..=25 {
-        for row in 10..=16 {
+        for row in 10..=13 {
             for col in [-300 - d, -300 + d] {
                 w.edits.insert((col, row), TILE_AIR);
             }
@@ -74,6 +74,31 @@ fn distant_survey_is_symmetric_and_bounded_in_a_heavily_worked_tunnel() {
             Some(-305), Some(-306), Some(-307), Some(-308), None, None, None, None
         ]
     );
+}
+
+#[test]
+fn distant_survey_skips_the_columns_dug_to_reach_the_quarry() {
+    let mut w = quarry();
+    // These approach cuts lie outside the two workshop columns. Even
+    // with a vertical cut every other step, neither camera sweep loses the room.
+    for dir in [-1, 1] {
+        for distance in 3..=15 {
+            let col = 42 + dir * distance;
+            for row in 15..=16 {
+                w.edits.insert((col, row), TILE_AIR);
+            }
+            if distance % 2 == 0 {
+                w.edits.insert((col, 13), TILE_AIR);
+            }
+        }
+        for distance in 5..=16 {
+            w.x = 42.5 + f64::from(dir * distance);
+            let mut survey = [0; 28];
+            w.understory_frame(&mut survey);
+            assert_eq!(survey[15..18], [UND1, 42, 17]);
+            assert_eq!(survey[23], DIP1);
+        }
+    }
 }
 
 #[test]
