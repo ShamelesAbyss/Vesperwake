@@ -65,6 +65,21 @@ internal class SightlineCrown(private val test:Instrumentation,private val field
         check(if(edge)mint>=8 && frost>=5 else mint<8) {
             "Unexpected crown through $slots slots at $eye mint=$mint frost=$frost"
         }
+        // Check the far gills too. With Rain in the location caption the
+        // eye could be clear while the entire east lip was still behind it.
+        if(edge) {
+            val x=eye.centerX()
+            val y=eye.centerY()
+            // Device and zoom fixed above. Project from the same glass.
+            var gills=0
+            for(j in y+20 until y+41)for(i in x+38 until x+76) {
+                val c=image.getPixel(i,j)
+                val red=c ushr 16 and 255
+                val green=c ushr 8 and 255
+                if(green>175 && (c and 255)>=176 && green>=red+40)gills++
+            }
+            check(gills>=100) { "Right rim obscured at $eye. Saw $gills gill pixels" }
+        }
         return "SIGHTLINE_VISIBLE slots=$slots belt=${boxes[1]} eye=$eye mint=$mint frost=$frost"
     }
 }

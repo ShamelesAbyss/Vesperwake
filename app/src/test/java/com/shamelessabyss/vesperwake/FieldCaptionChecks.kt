@@ -2,6 +2,7 @@
 package com.shamelessabyss.vesperwake
 
 import com.shamelessabyss.vesperwake.core.NightBox
+import com.shamelessabyss.vesperwake.core.overlaps
 import com.shamelessabyss.vesperwake.core.NightLayout
 import com.shamelessabyss.vesperwake.core.nightLayout
 
@@ -45,6 +46,37 @@ internal object FieldCaptionChecks {
             val deck=plain.dockBelt(mirror,65)
             val belt=deck.boxes[1]
             check(deck.sightline!=null && belt.w==260)
+            val name="Flooded Clay Chambers · Rain"
+            val width=font.measureWidth(name,1f)
+            val em=minOf(15f*1.35f,988*.42f/width)
+            val len=font.measureWidth(name,em)
+            val gap=4*1.35f
+            fun arrival(layout:NightLayout)=FieldCaption.arrivalX(layout,len,em,gap)
+            val x=arrival(deck)
+            val head=deck.boxes[0]
+            check(x-gap>=head.x+head.w+deck.unit*3.65f && x+len+gap<=deck.boxes[2].x)
+            check(arrival(plain)<0f)
+            check(arrival(deck.copy(boxes=deck.boxes+NightBox(490,14,60,52)))<0f)
+            check(FieldCaption.arrivalX(deck,490f,em,gap)<0f)
+            val y=head.y+(head.h-em)*.5f
+            batch.clear()
+            space.begin(988,869)
+            space.reserve(x-gap,y-gap,x+len+gap,y+em+gap)
+            FieldCaption.backing(batch,x-gap,y-gap,x+len+gap,y+em+gap,gap*.33f,FieldCaption.JADE,name.length)
+            batch.text(font,name,x,y,em,FieldCaption.PEARL,LumenQuadBatch.FLAG_CRITICAL)
+            space.publish()
+            val title=name.filter { it!=' ' }
+            check(batch.count==title.length+5 && batch.dropped==0 && batch.criticalDrops==0)
+            check(!space.blocks(checkNotNull(deck.sightline)) && !space.blocks(belt))
+            for(i in 0 until batch.count) {
+                val q=i*16
+                val f=batch.floats
+                check(f[q]>=head.x+head.w+deck.unit*3.65f && f[q+2]<=deck.boxes[2].x)
+                check(f[q+1]>=head.y && f[q+3]<=head.y+head.h)
+                if(i<5)continue
+                val glyph=font.glyph(title[i-5])
+                check(f[q+4]==glyph.u0 && f[q+5]==glyph.v0)
+            }
             batch.clear()
             space.begin(988,869)
             fun paint(layout:NightLayout)=FieldCaption.groveAside(batch,font,tip,1.35f,layout,space)
@@ -68,6 +100,37 @@ internal object FieldCaptionChecks {
                 check(f[q+4]==glyph.u0 && f[q+5]==glyph.v0)
             }
         }
+        // Sweep real portrait, unfolded and landscape decks, plus both
+        // choices of hand, permitted belt positions and button scales.
+        var docks=0
+        var clear=0
+        val place="Flooded Clay Chambers · Rain"
+        for((w,h) in listOf(720 to 1560,988 to 869,1080 to 2400,1840 to 2208,
+            2208 to 1840,1200 to 720,2560 to 1440,320 to 480))
+            for(d in floatArrayOf(1f,1.35f,2f,2.625f,3f,3.5f))
+                for(mirror in listOf(true,false))for(lower in listOf(true,false))
+                    for(size in intArrayOf(100,110,125,135)) {
+                        val minimum=kotlin.math.ceil(d*48).toInt()
+                        if(w<5*minimum || h<5*minimum)continue
+                        val deck=nightLayout(w,h,d,lower,mirror,size).dockBelt(mirror,minimum)
+                        val em=minOf(15*d,w*.42f/font.measureWidth(place,1f))
+                        val len=font.measureWidth(place,em)
+                        val gap=d*4
+                        val x=FieldCaption.arrivalX(deck,len,em,gap)
+                        if(deck.sightline!=null)docks++ else check(x<0f)
+                        if(x<0)continue
+                        val head=deck.boxes.first()
+                        val y=head.y+(head.h-em)*.5f
+                        check(x-gap>=head.x+head.w+deck.unit*3.65f && x+len+gap<=w)
+                        val banner=NightBox((x-gap).toInt(),(y-gap).toInt(),
+                            kotlin.math.ceil(len+2*gap).toInt()+1,kotlin.math.ceil(em+2*gap).toInt()+1)
+                        for(b in deck.boxes)if(b.w>0 && b.h>0)
+                            check(!b.overlaps(banner))
+                        check(!checkNotNull(deck.sightline).overlaps(banner))
+                        clear++
+                    }
+        check(docks>clear && clear>0)
+        println("ARRIVAL_WINDOW_PASS $clear of $docks docked, other layouts keep the regular caption")
         val message=lines[1]
         val ink=message.count { it!=' ' }
         val full=LumenQuadBatch(ink+1,ink+1)
