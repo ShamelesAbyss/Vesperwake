@@ -2,7 +2,7 @@
 //! Velvetdeep. The lamp feeds a wild host from one side. Its canopy
 //! grows into the empty gallery on the other. No planted or regrown
 //! stem, borrowed glow, or player-excavated room can grow a second one.
-use super::{VesperWorld, ANCIENT, COSMO_RIVER, LACEWING, LEFT, LIT, MATURE};
+use super::{Root, Stem, VesperWorld, ANCIENT, COSMO_RIVER, LACEWING, LEFT, LIT, MATURE, SPENT};
 use crate::{genesis::Matter, vesper_world::TILE_LUMEN};
 
 const VEL1: i32 = 0x5645_4c31;
@@ -117,6 +117,23 @@ impl VesperWorld {
 
     pub(crate) fn velvetdeep_active(&self) -> bool {
         self.velvetdeep_field() && self.velvetdeep_here().is_some()
+    }
+
+    // A cut on the Lacewing's bank can draw on the living host across
+    // the aisle. A spent root must still match its native ledge and
+    // species. Keeping it tended never restores its one wild bracket.
+    pub(in crate::grove) fn velvetdeep_nurses(&self, p @ (x, y): Root, t: Stem) -> bool {
+        if !self.velvetdeep_field() {
+            return false;
+        }
+        let light = self.sporelight(p, t);
+        if light & (LACEWING | SPENT) == 0 {
+            return false;
+        }
+        let zone = light & (3 << 16);
+        [1, -1].into_iter().any(|d| {
+            self.lacewing_lane(x, y, d, zone) && self.velvetdeep_host(x + 4 * d, y, -d).is_some()
+        })
     }
 
     // Follow the actual lamp, not a cursor or interpolated pose. The

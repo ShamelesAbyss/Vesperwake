@@ -497,6 +497,8 @@ internal object TrailJournalChecks {
                 val ink=checkNotNull(note.gills)
                 val print=ink.pixels()
                 check(ink.description in note.text && (if(side<0)"east" else "west") in ink.description)
+                val bank=if(side<0)"west" else "east"
+                check("three steps $bank of the stem" in note.text && "half the time" in note.text)
                 check(listOf("Dew","Amber","Crystal")[zone-1] in ink.description)
                 check(when(state) {
                     0 -> "dark"

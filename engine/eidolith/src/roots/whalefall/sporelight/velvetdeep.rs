@@ -118,6 +118,62 @@ fn lacewing_keeps_its_cut_but_a_spent_host_can_never_recharge_again() {
 }
 
 #[test]
+fn a_living_crown_feeds_the_neighbor_without_replacing_its_bracket() {
+    use crate::vesper_world::HZ;
+    let mut w = host();
+    light(&mut w, -1);
+    walk(&mut w, -22);
+    let mut bare = reopen(&w);
+    bare.step_tick(0., false);
+    build(&mut bare, -20, 41, TILE_STONE);
+    canopy(&bare, 0, false);
+    canopy(&w, -1, true);
+    for (trial, delays) in [(w, [16, 32]), (bare, [32, 16])] {
+        assert_eq!(west_tree(&trial), 1 | 4 | 64);
+        let p = trial.roots_frame(1);
+        assert_eq!(&p[15..19], &[-22, 44, 2, 15]);
+        let moss = trial.inventory[TILE_MOSS as usize];
+        let mut trial = reopen(&trial);
+        for (cut, seconds) in [1, 2].into_iter().zip(delays) {
+            let start = trial.clock_ticks;
+            let token = trial.roots_frame(1)[1] as u32;
+            act(&mut trial, 131);
+            assert_eq!(trial.inventory[4], 1);
+            assert_eq!(trial.inventory[TILE_MOSS as usize], moss + 2 * cut);
+            assert_eq!(trial.roots_frame(1)[24], p[24] - cut);
+            assert_eq!(west_tree(&trial), 1 | 8);
+            assert!(!trial.roots_use(trial.world_session_id, token, 131));
+            // Change the roof after the first cut. The stored deadline
+            // survives, then the next cut reads the new living shelter.
+            if cut == 1 {
+                if seconds == 16 {
+                    trial.step_tick(0., false);
+                    build(&mut trial, -20, 41, TILE_STONE);
+                    canopy(&reopen(&trial), 0, false);
+                } else {
+                    pick(&mut trial, -20, 41);
+                    canopy(&reopen(&trial), -1, true);
+                }
+            }
+            walk(&mut trial, -23);
+            trial = reopen(&trial);
+            while trial.clock_ticks < start + seconds * HZ - 1 {
+                trial.step_tick(0., false);
+            }
+            assert_eq!(trial.roots_frame(160)[16], 1);
+            trial = reopen(&trial);
+            for _ in 0..30 {
+                trial.step_tick(0., false);
+            }
+            assert_eq!(trial.roots_frame(160)[16], 2);
+            assert_eq!(west_tree(&trial), 1 | 8);
+            walk(&mut trial, -22);
+            assert!(trial.roots_frame(1)[3..7].contains(&131));
+        }
+    }
+}
+
+#[test]
 fn original_lumen_at_the_far_edge_is_rock_but_an_edited_floor_is_not() {
     let mut w = host();
     light(&mut w, 1);

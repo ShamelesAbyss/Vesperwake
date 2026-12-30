@@ -936,10 +936,18 @@ impl VesperWorld {
                 if root != (p[15], p[16]) {
                     return false;
                 }
+                // The living crown feeds the cut once. GRV1 remembers the
+                // deadline and the usual growth check still needs free soil.
+                let cycle = stem.grain().seconds * HZ;
+                let delay = if self.velvetdeep_nurses(root, stem) {
+                    cycle / 2
+                } else {
+                    cycle
+                };
                 stem.stage = SAPLING;
                 stem.hp = 0;
                 stem.yield_left = 0;
-                stem.due = self.clock_ticks.saturating_add(stem.grain().seconds * HZ);
+                stem.due = self.clock_ticks.saturating_add(delay);
                 let g = &mut self.roots.grove;
                 if g.stems.insert(root, stem).is_none() {
                     self.inventory[TILE_LUMEN as usize] += 1;
