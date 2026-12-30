@@ -1,6 +1,8 @@
 # Changelog
 
-## In development · [Gable 0.0.124](release/v0.0.124.md)
+## [Gable 0.0.124](release/v0.0.124.md)
+
+[Download the signed ARM64 update](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.124). Install it directly over Thimblewick v0.0.123. The signed Android 14 upgrade test reopened Lark’s world and Wren’s separate Permanent Death save.
 
 - Grow both cave beds to share Mallow and Purl’s table. Visit while injured, with wood for the fire and moss for stew. Harvesting either bed ends the invitation until it grows back.
 - Keep the pick lesson clear of Sedge’s bite. Read one reward and find it again in the field log.
