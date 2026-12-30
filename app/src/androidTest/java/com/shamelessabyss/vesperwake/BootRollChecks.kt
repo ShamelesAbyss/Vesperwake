@@ -54,8 +54,47 @@ internal object BootRollChecks {
             check(p.slot==slot && p.arcfall && HeroMotion.essential(p,true)==p)
             jump(p,page,reference,field)
         }
+        for(step in 0..5) {
+            val p=TrailPose.entries[TrailPose.LIFT_TOOL.ordinal+step]
+            check(p.slot==54+step && p.toolStep==step && HeroMotion.essential(p,true)==p)
+            workStroke(p,page,reference,field)
+        }
         // Includes every unrelated cell, portrait, reserved strip and gutter.
-        check(reference.contentEquals(field)) { "Field motion escaped gait or jump cuts" }
+        check(reference.contentEquals(field)) { "Field motion escaped gait, jump or tool cuts" }
+    }
+
+    private fun workStroke(p:TrailPose,page:IntArray,old:ByteArray,field:ByteArray) {
+        val stride=TrailSheet.WIDTH
+        val origin=TrailSheet.top(p)*stride+TrailSheet.left(p)
+        fun ink(x:Int,y:Int)=page[origin+y*stride+x] ushr 24!=0
+        // The same slots and grip drive both tools and both facing directions.
+        check(ink(27+p.handX,24+p.handY))
+        for(i in 0..1) {
+            val foot=if(i==0)p.heel else p.toe
+            val y=if(i==0)p.heelY else p.toeY
+            check(ink(foot,y+1))
+            for(row in y-11..y-7)for(x in foot-2..foot+2)check(ink(x,row)) { "Unsupported $p plate at $x,$row" }
+            for(row in y-5..y-3)for(x in foot-2..foot+4)check(ink(x,row)) { "Unsupported $p cuff at $x,$row" }
+        }
+        for(x in 0..31) {
+            val rear=p.heelY==44 && x in p.heel-3..p.heel+6
+            check(ink(x,45)==(x in 21..28 || rear)) { "Wrong $p contact at $x" }
+        }
+        var upper=0
+        var lower=0
+        for(y in 0..47)for(x in 0..31) {
+            val at=(origin+y*stride+x)*4
+            if((0..3).all { old[at+it]==field[at+it] })continue
+            val sleeve=x in 14..29 && y in 17+p.headY..34
+            val hem=x in 5..17 && y in 28+p.chest..35+p.chest
+            val leg=x in 2..30 && y in minOf(p.heelY,p.toeY)-11..45
+            check(sleeve || hem || leg) { "Outside $p joints at $x,$y" }
+            if(x in p.lampX until p.lampX+6 && y in p.lampY until p.lampY+9)
+                check(page[(y-p.lampY+31)*stride+x-p.lampX+5]==0)
+            if(y<30)upper++ else lower++
+            old.copyInto(field,at,at,at+4)
+        }
+        check(upper>=8 && lower>=50) { "Missing $p work stroke" }
     }
 
     private fun jump(p:TrailPose,page:IntArray,old:ByteArray,field:ByteArray) {
