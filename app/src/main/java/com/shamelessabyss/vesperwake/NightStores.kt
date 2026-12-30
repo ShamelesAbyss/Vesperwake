@@ -174,14 +174,17 @@ internal class NightStores private constructor(
                 val at=Location(label,p[18],p[19]-1)
                 home=at
                 cabin+="$label  ·  ${at.x}, ${at.y}"
+                // An unaffordable cabin still carries a quote on a guest landing.
+                val meal=RootsPanel.thirdBowl(p)
                 cabin+=when {
                     p[17]==1 && validate(hearth)?.let { it[7]>0 && it[27] and 129==129 }==true ->
                         "At home  ·  Open Market, then Loft, to house workers."
                     p[17]==1 -> "At home"
                     p[27]==1 -> "Cabin ready here"
+                    meal!=null -> "Third bowl  ·  $meal"
                     p[22]>=0 && p[23]>=0 -> "Cabin here  ·  ${p[22]} timber + ${p[23]} earth"
                     p[21]!=0 -> "Under cover"
-                    else -> RootsPanel.thirdBowl(p)?.let { "Third bowl  ·  $it" } ?: "No cabin here"
+                    else -> "No cabin here"
                 }
             }
             val tools=ore?.takeIf { it.size==4 && it[0] in 0..2 && it.all { value -> value>=0 } }

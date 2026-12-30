@@ -3,7 +3,48 @@ package com.shamelessabyss.vesperwake
 
 /** Host and River both exercise the submitted scene geometry. */
 internal object RuskChecks {
+    // The same session, clock, foreground epoch and stock span the entire
+    // sequence. Only the next Rust observation may remove or restore Rusk.
+    private fun pausedRoofEdits() {
+        val window = HomesteadWindow()
+        val page = IntArray(28).apply {
+            this[0] = HomesteadWindow.MAGIC
+            this[1] = -8
+            this[2] = 6
+            this[3] = 1
+            this[4] = 3
+            fill(3, 10, 13)
+            this[21] = HomesteadWindow.ROOST
+            this[22] = 1
+        }
+        var polls = 0
+        fun sample() = checkNotNull(window.sample(71L, 900L, 4L) {
+            polls++
+            page.copyInto(it)
+            true
+        })
+        fun edit(verb: Int, visible: Boolean) {
+            val before = polls
+            page[21] = if (visible) HomesteadWindow.ROOST else 0
+            page[22] = if (visible) 1 else 0
+            window.accepted(verb)
+            val current = sample()
+            check(current.roost == (if (visible) 2 else 0) && current.boards == 3)
+            check(sample() === current && polls == before + 1)
+        }
+        val original = sample()
+        // Rest, stew and sand braces change no backing or walkable boards.
+        for (verb in intArrayOf(220, 221, 222, 223)) window.accepted(verb)
+        check(sample() === original && polls == 1)
+        for ((place, remove) in listOf(150 to 151, 215 to 217, 216 to 217, 265 to 266, 278 to 278)) {
+            edit(place, false)
+            edit(remove, true)
+        }
+        check(original.roost == 2)
+    }
+
     fun verify() {
+        pausedRoofEdits()
         fun home(roost: Int) =
             Homestead(-8, 6, 3, 1, IntArray(13) { 3 }, IntArray(13), roost = roost)
         val resting = home(1)

@@ -3459,6 +3459,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 accepted>0->{
                     // Boards and backing can change without advancing the
                     // foreground terrain epoch or the paused simulation.
+                    homesteadWindow.accepted(BuildWindow.EDIT)
                     vaultReader.invalidate()
                     wayfireReader.invalidate()
                     world?.syncFromNativeSnapshot()

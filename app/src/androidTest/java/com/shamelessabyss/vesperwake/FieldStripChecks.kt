@@ -73,6 +73,11 @@ internal object FieldStripChecks {
             check(panel.title=="Third bowl   /   Life 60" && panel.detail==price)
             check("1 wood" in price && ("1 moss" in price)==(verb==220))
             check(NightStores.from(null,camp,null,null).cabin.last()=="Third bowl  ·  $price")
+            // The quarry may quote cabin materials even when the Hero has no earth.
+            val quoted=camp.copyOf().apply { this[22]=6; this[23]=3 }
+            check(NightStores.from(null,quoted,null,null).cabin.last()=="Third bowl  ·  $price")
+            quoted[slot]=0
+            check(NightStores.from(null,quoted,null,null).cabin.last()=="Cabin here  ·  6 timber + 3 earth")
             for((i,value) in listOf(0 to 0,7 to 100,7 to 0,8 to 0,13 to 0,14 to 1,21 to 1,27 to 1,
                 slot to 0,10 to (1-camp[10]))) {
                 val changed=camp.copyOf().also { it[i]=value }

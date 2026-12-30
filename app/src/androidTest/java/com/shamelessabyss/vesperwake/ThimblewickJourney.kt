@@ -142,6 +142,10 @@ internal object ThimblewickJourney {
                 val button = buttons.single()
                 check(panel.enabled(button) && panel.verb(button) == verb)
                 check(panel.label(button) == if (stew) "Stew +40" else "Rest +15")
+                val price = if (stew) "Stew   /   1 wood + 1 moss" else "Rest   /   1 wood"
+                check(panel.detail == price && panel.title == "Third bowl   /   Life 60")
+                val sign = NightStores.from(null, p, null, null).cabin.last()
+                check(sign == "Third bowl  ·  $price") { "Pack showed $sign for $price in ${p.contentToString()}" }
                 check(rt.waterRoad(sid, p[1], panel.verb(button), 0, reply) == 1)
                 val after = if (stew) 100 else 75
                 camp(after, 10, 0)
