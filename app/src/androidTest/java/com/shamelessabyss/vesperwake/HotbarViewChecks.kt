@@ -24,11 +24,11 @@ internal object HotbarViewChecks {
         val compact=belt.getChildAt(0) as HorizontalScrollView
         val row=compact.getChildAt(0) as LinearLayout
         val edge=kotlin.math.ceil(48*context.resources.displayMetrics.density).toInt()
-        fun frame() {
+        fun frame(slots:Int=8) {
             val side=edge+edge/4
-            belt.measure(View.MeasureSpec.makeMeasureSpec(8*side,View.MeasureSpec.EXACTLY),
+            belt.measure(View.MeasureSpec.makeMeasureSpec(slots*side,View.MeasureSpec.EXACTLY),
                 View.MeasureSpec.makeMeasureSpec(side,View.MeasureSpec.EXACTLY))
-            belt.layout(0,0,8*side,side)
+            belt.layout(0,0,slots*side,side)
         }
         val stock=Stock(8192,35,17,1,true)
         belt.refresh(stock,Tile.MOSS)
@@ -62,5 +62,27 @@ internal object HotbarViewChecks {
         belt.configure(3,70,76,true,true)
         check(!belt.isLayoutRequested)
         check(chosen==Tile.AIR && opens==1)
+
+        val prefs=isolated.getSharedPreferences("night_hud",Context.MODE_PRIVATE)
+        val key="layout3_0_cover_false_true_false"
+        val regular=HudStyle.recommended.copy(belt=76)
+        regular.copy(sightline=true).write(prefs,key)
+        check(HudStyle.read(prefs,key)==regular.copy(sightline=true))
+        check(!HudStyle.read(prefs,key+"_other").sightline)
+        regular.write(prefs,key)
+        check(HudStyle.read(prefs,key)==regular)
+        for(slots in listOf(4,2)) {
+            belt.configure(slots)
+            belt.refresh(stock,Tile.AIR)
+            frame(slots)
+            check(hand.left>=compact.scrollX && hand.right<=compact.scrollX+compact.width)
+            val last=row.getChildAt(7)
+            compact.scrollTo(row.width,0)
+            check(last.right==compact.scrollX+compact.width && last.width>=edge)
+            belt.refresh(stock,Tile.EARTH)
+            frame(slots)
+            check(compact.scrollX==0 && row.getChildAt(0).isSelected)
+            check((0..7).all { row.getChildAt(it).width>=edge && row.getChildAt(it).visibility==View.VISIBLE })
+        }
     }
 }

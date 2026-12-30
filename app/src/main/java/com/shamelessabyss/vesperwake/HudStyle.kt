@@ -9,7 +9,7 @@ import android.widget.*
 /** Scope follows the existing layout/profile key, including handedness and display. */
 internal data class HudStyle(val slots:Int=8,val size:Int=100,val belt:Int=100,
     val trim:Boolean=false,val tuck:Boolean=false,val noticeMs:Int=2600,val noticeAlpha:Int=100,
-    val prompt:Int=1,val promptAlpha:Int=100,val maps:Int=100) {
+    val prompt:Int=1,val promptAlpha:Int=100,val maps:Int=100,val sightline:Boolean=false) {
     companion object {
         val recommended=HudStyle()
         val minimal=HudStyle(5,85,80,true,true,1800,85,1,85,75)
@@ -19,13 +19,15 @@ internal data class HudStyle(val slots:Int=8,val size:Int=100,val belt:Int=100,
             p.getInt(key+"_belt",100).coerceIn(35,100),p.getBoolean(key+"_trim",false),
             p.getBoolean(key+"_tuck",false),p.getInt(key+"_noticeMs",2600).coerceIn(0,8000),
             p.getInt(key+"_noticeAlpha",100).coerceIn(35,100),p.getInt(key+"_prompt",1).coerceIn(0,2),
-            p.getInt(key+"_promptAlpha",100).coerceIn(35,100),p.getInt(key+"_maps",100).coerceIn(35,100))
+            p.getInt(key+"_promptAlpha",100).coerceIn(35,100),p.getInt(key+"_maps",100).coerceIn(35,100),
+            p.getBoolean(key+"_sightline",false))
     }
     fun write(p:SharedPreferences,key:String)=p.edit()
         .putInt(key+"_slots",slots).putInt(key+"_size",size).putInt(key+"_belt",belt)
         .putBoolean(key+"_trim",trim).putBoolean(key+"_tuck",tuck)
         .putInt(key+"_noticeMs",noticeMs).putInt(key+"_noticeAlpha",noticeAlpha)
-        .putInt(key+"_prompt",prompt).putInt(key+"_promptAlpha",promptAlpha).putInt(key+"_maps",maps).apply()
+        .putInt(key+"_prompt",prompt).putInt(key+"_promptAlpha",promptAlpha).putInt(key+"_maps",maps)
+        .putBoolean(key+"_sightline",sightline).apply()
 }
 
 internal fun hudStyleSheet(owner:Activity,deck:NightDeck,p:SharedPreferences,key:String):AlertDialog {
@@ -59,6 +61,10 @@ internal fun hudStyleSheet(owner:Activity,deck:NightDeck,p:SharedPreferences,key
     action("Standard"){pick=HudStyle.recommended}
     action("Expanded"){pick=HudStyle.expanded}
     label("Adjust one setting to make a custom layout. Use Edit HUD layout to move and resize controls. Holds and swipes keep their full touch area.")
+    if(deck.upperBelt) {
+        action("Sightline belt",{state(pick.sightline)}){pick=pick.copy(sightline=!pick.sightline)}
+        label("Dock up to four slots where there’s room. Swipe for the rest. Edit this layout separately, or switch off to return to your usual controls.")
+    }
     action("Slots in view",{pick.slots.toString()}){pick=pick.copy(slots=pick.slots%8+1)}
     action("Item size",{"${pick.size}%"}){pick=pick.copy(size=next(pick.size,100,85,70))}
     action("Hotbar opacity",{"${pick.belt}%"}){pick=pick.copy(belt=next(pick.belt,100,80,60,40))}

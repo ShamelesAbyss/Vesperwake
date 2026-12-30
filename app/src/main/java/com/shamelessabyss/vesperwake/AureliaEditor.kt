@@ -19,7 +19,7 @@ import kotlin.math.roundToInt
 /** Edit an isolated copy while the expedition is paused. The source views
  * supply their real sprites, stock, portrait and selection without receiving touches. */
 internal fun editAurelia(owner:Activity, deck:NightDeck, prefs:SharedPreferences,
-    key:String, defaults:NightLayout, start:NightLayout, initialAlpha:Int):AlertDialog {
+    key:String, defaults:NightLayout, start:NightLayout, initialAlpha:Int,initialHidden:Int):AlertDialog {
     val dp=owner.resources.displayMetrics.density
     val minimum=ceil(48*dp).toInt()
     val labels=listOf("Hero","Belt","Map","Pack","Pause","Jump","Attack","Guard","Hook","Mount","Ward","Interact",
@@ -30,7 +30,7 @@ internal fun editAurelia(owner:Activity, deck:NightDeck, prefs:SharedPreferences
         textSize=14f
         setPadding(0,(5*dp).toInt(),0,(5*dp).toInt())
     }
-    var hidden=prefs.getInt(key+"_hidden",0)
+    var hidden=initialHidden
     var draft=start
     var selected=6
     var alphaPct=initialAlpha

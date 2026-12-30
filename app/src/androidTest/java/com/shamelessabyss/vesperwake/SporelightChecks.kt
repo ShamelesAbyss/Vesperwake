@@ -28,6 +28,13 @@ internal object SporelightChecks {
         for(zone in 1..3) {
             val host=p[22] or (zone shl 16)
             val lit=host or (1 shl 18)
+            val east=checkNotNull(Sporelight.fieldNote(show(host,0)))
+            val west=checkNotNull(Sporelight.fieldNote(show(host or (1 shl 20))))
+            check("-18, 43" in east && "west of the lamp" in east)
+            check("-20, 43" in west && "east of the lamp" in west)
+            for(key in listOf(lit,lit or (1 shl 22),host or (1 shl 21),host or (1 shl 19),host xor 1))
+                check(Sporelight.fieldNote(show(key))==null)
+            check(Sporelight.fieldNote(show(host,2))==null)
             check(show(host).status.contains("-18, 43"))
             check(show(host or (1 shl 20)).status.contains("-20, 43"))
             check(show(host or (1 shl 21)).status.startsWith("Clear"))

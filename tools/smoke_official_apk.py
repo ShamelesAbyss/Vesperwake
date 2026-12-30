@@ -127,6 +127,33 @@ def launcher_wait(tree, *, count=0, elapsed=0.0):
     return None
 
 
+def wait_for_world_editor(nodes, label, deadline):
+    """Observe the empty planner editor twice after Android attaches its keyboard."""
+    previous = None
+    while time.monotonic() < deadline:
+        try:
+            matches = [n for n in nodes() if n.get("content-desc") == label and
+                       n.get("package") == PKG and n.get("class") == "android.widget.EditText" and
+                       n.get("focused") == n.get("enabled") == "true"]
+        except (RuntimeError, ET.ParseError, subprocess.TimeoutExpired):
+            matches = []
+        if len(matches) == 1:
+            field = matches[0]
+            value = field.get("text", "")
+            # UIAutomator can expose the slot hint as text. Never erase an
+            # existing entry, accept an anagram or send a second name.
+            need(value in ("", label) or re.fullmatch(r"World [1-9][0-9]*", value),
+                 "Unexpected initial world name")
+            current = (xy(field), value)
+            if current == previous and time.monotonic() < deadline:
+                return
+            previous = current
+        else:
+            previous = None
+        time.sleep(.2)
+    raise RuntimeError("No stable focus in the world name editor")
+
+
 def select_setting(adb, nodes, label):
     # The world planner may scroll on compact screens and after rotation.
     # A layout pass while the advanced section expands can invalidate
@@ -145,6 +172,8 @@ def select_setting(adb, nodes, label):
             l,t,r,b=xy(target)
             if b-t>=36:
                 adb("shell","input","tap",(l+r)//2,(t+b)//2)
+                if label == "World name, optional":
+                    wait_for_world_editor(nodes, label, deadline)
                 return
         if scrolls>=5:
             break

@@ -3,7 +3,13 @@ on:
   push:
     branches: [integration/main-eidolith-rust-core]
   pull_request:
-    paths: ['engine/**', '.github/workflows/eidolith-rust-core.yml']
+    # Production candidates must also exercise the exact pinned engine when
+    # the game changes without editing the engine subtree.
+    paths:
+      - 'engine/**'
+      - '.github/workflows/eidolith-rust-core.yml'
+      - '.github/workflows/android-official-v*.yml'
+      - '.github/workflows/android-upgrade-v*.yml'
 permissions:
   contents: read
 concurrency:

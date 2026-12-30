@@ -35,6 +35,20 @@ adb logcat -v threadtime -s AndroidRuntime:E WaterJourney:I HorizonView:I RiverS
 logpid=$!
 mode=${1:-35}
 previous_animator_scale=
+check_sightline() {
+  [[ $mode == bells ]] || return 0
+  python3 - <<'PY'
+from pathlib import Path
+root = Path("files/journey")
+trace, = [t for t in root.glob("*.tsv") if "SIGHTLINE_DRAW_PASS " in t.read_text()]
+events = [row.split("\t", 5)[-1] for row in trace.read_text().splitlines() if "\tnightfall\t" in row]
+frames = [f"{trace.stem}-nightfall-sightline-{name}.png" for name in ("before", "open", "restored")]
+if [e[6:] for e in events if e.startswith("image ")] != frames or any(not (root / f).is_file() for f in frames):
+    raise ValueError("Missing ordered Sightline guest captures")
+if [e.split()[1] for e in events if e.startswith("SIGHTLINE_VISIBLE ")] != ["slots=8", "slots=4", "slots=8"]:
+    raise ValueError("Missing both standard and docked crown checks")
+PY
+}
 finish() {
   local result=$? archive capture
   local -a pack=(run-as "$app" tar -cf - files)
@@ -65,7 +79,8 @@ finish() {
   for attempt in 1 2 3; do
     if timeout 45s adb shell -T "${pack[@]}" >"$archive" &&
       python3 ../tools/river_captures.py "$archive" "$mode" &&
-      [[ $mode != bells || ( -s files/journey/undertow.tsv && -s files/journey/nightUndertow.json ) ]]; then
+      [[ $mode != bells || ( -s files/journey/undertow.tsv && -s files/journey/nightUndertow.json ) ]] &&
+      check_sightline; then
       rm -f -- "$archive"
       exit "$result"
     fi
@@ -231,6 +246,7 @@ if [[ $mode == bells ]]; then
   grep -Fq 'MYCELITH_DRAW_PASS seed=142 host=-19,44 lamp=-18,43' winged.log
   grep -Fq 'MYCELITH_VISIBLE seed=142 cap=' winged.log
   grep -Fq 'SHEARLIGHT_HARVEST_PASS seed=142 receiver=-22,44 moss=1,3 lumen=0,1 axe=24,23' winged.log
+  grep -Fq 'SIGHTLINE_DRAW_PASS seed=142 receiver=-22,44 slots=8,4,8 eye=clear restored=1' winged.log
   if wait "$recorder" && adb pull /sdcard/velvetdeep.mp4 cave.tmp &&
      grep -aq moov cave.tmp && grep -aq mdat cave.tmp; then
     mv cave.tmp velvetdeep.mp4

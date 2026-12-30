@@ -5,7 +5,49 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 
 internal object FungalClearingChecks {
+    private fun crest(crowned:Boolean) {
+        val a=MycelithSheet
+        val b=LumenQuadBatch(FungalClearing.LIMIT+1).also { it.pearlFrondsReady=crowned }
+        val raw=IntArray(28)
+        val start=PearlFronds.X
+        for(i in 0..a.fungus(2))check(a.x(i)+a.w(i)+2<=start)
+        check(start+9*52<=TrailSheet.WIDTH)
+        for(side in intArrayOf(-1,1))for(zone in 1..3)for(state in intArrayOf(0,1,0x4c4f4f4d)) {
+            intArrayOf(0x56454c31,-19,44,side,-19+5*side,34,36,-19-side,43,zone,15,239,state)
+                .copyInto(raw,15)
+            val v=checkNotNull(Velvetdeep.read(raw))
+            fun still(tick:Long):Int {
+                b.clear()
+                return FungalClearing.draw(b,v,520f,340f,-18.0,42.0,48f,tick,-18.5,43.28,false)
+            }
+            val frame=still(0)
+            val data=b.floats.copyOf()
+            check(frame>=0 && frame==still(Long.MAX_VALUE) && data.contentEquals(b.floats))
+            check(b.count==if(state==0)5 else 6)
+            if(!crowned) {
+                // Uninstalled sheet. Both original halos must remain.
+                check(b.flags[0]==LumenQuadBatch.TEX_SCENE && data[4]==1160f/512f && b.flags[3]==LumenQuadBatch.TEX_SCENE)
+            } else {
+                val variant=(zone-1)*2+if(state==0)0 else 1
+                for(j in 0..1) {
+                    val n=if(j==0)variant else 6+(15*37+zone*71)%3
+                    val q=j*16
+                    check(b.flags[j]==LumenQuadBatch.TEX_SURVEYOR)
+                    check((minOf(data[q+4],data[q+6])*1956).roundToInt()==start+n*52+2)
+                    check((maxOf(data[q+4],data[q+6])*1956).roundToInt()==start+n*52+50)
+                    check((data[q+5]*572).roundToInt()==522 && data[q+7]<=1f)
+                }
+                check((data[4]<data[6])==(data[68]<data[70]))
+                check(abs(data[0]+data[2]-data[48]-data[50])<.001f)
+                check(abs(data[1]+22*48f/30f-(data[49]+data[51])/2)<.001f)
+                check(abs(data[19]-436f)<.001f)
+            }
+        }
+    }
+
     fun verify() {
+        crest(false)
+        crest(true)
         val a=MycelithSheet
         val b=LumenQuadBatch(7)
         val small=LumenQuadBatch(6)

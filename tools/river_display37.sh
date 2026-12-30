@@ -7,7 +7,25 @@ case "${1:-37}" in
   37) image='system-images;android-37.0;default;x86_64'; mode=full37 ;;
   *) exit 2 ;;
 esac
-sdkmanager "emulator" "$image" </dev/null
+# Retry only the hosted emulator archive read failure, before creating an AVD.
+# Keep SDK Manager's package selection, signature checks and live diagnostics.
+zip_warning='Warning: An error occurred while preparing SDK package Android Emulator: Error reading Zip content from a SeekableByteChannel.'
+sdk_log=$(mktemp "${RUNNER_TEMP:?}/river-sdk.XXXXXXXX")
+for attempt in 1 2 3; do
+  if sdkmanager "emulator" "$image" </dev/null 2>&1 | tee "$sdk_log"; then
+    break
+  else
+    status=("${PIPESTATUS[@]}")
+  fi
+  if (( status[1] != 0 )); then exit "${status[1]}"; fi
+  # Progress uses carriage returns. A different or additional error is terminal.
+  if (( status[0] != 1 || attempt == 3 )) ||
+     [[ $(tr '\r' '\n' <"$sdk_log" | grep -E '^(Warning|Error):') != "$zip_warning" ]]; then
+    exit "${status[0]}"
+  fi
+  echo "Retrying Android Emulator package download ($((attempt + 1))/3)" >&2
+  sleep "$((5 * attempt))"
+done
 export ANDROID_AVD_HOME="${RUNNER_TEMP:?}/river-avd"
 mkdir -p "$ANDROID_AVD_HOME"
 echo no | avdmanager create avd -n river37 --path "$ANDROID_AVD_HOME/river37.avd" --package "$image" --device pixel_7

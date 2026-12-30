@@ -29,6 +29,7 @@ THIMBLEWICK = "f8d2a0624d86c70bb00792715a8e6af0086a60029c8479e15b9b83f4d7e77df8"
 GABLE = "98b540a33967ab600c4c4b8fe35f0d0d8f502db35a16db0f94be195338298d56"
 FOXGLOVE = "e2719e09c3ff681e02e254e240122edc8be503b8853683f3fcb0cf1ea2ebd179"
 BUTTONWOOD = "0d0ffe91feaf540153f5a42ce3af936e1a00231bd9aa3e9e81b8a126afaef240"
+GILLSONG = "ffa1a38d9a55e0166adc553275d6e071f898b062985d159d8fc8cbe712107447"
 VELVETDEEP = "13fba2cd15a75eab4be1f96ea43e9763b0b95ea1877766ad72dc2c3335fff4af"
 HEELSTRIKE = "a78d1d815c15200bb78f96af97a579f28341cc603bfa490a2b5eca885a479523"
 LACEWING = "693f83c155537f8ed28fa5619b5a75611d61c92042dea716b4b25c85a07f3c08"
@@ -86,6 +87,10 @@ def verified(apk, tools):
 def upgrade_target(previous_sha256, first):
     """Keep the APK gate and installed-version check on the same release path."""
     # Only exact published baselines can skip internal development builds.
+    if previous_sha256 == GILLSONG or first == 127:
+        enforce(first == 127 and previous_sha256 == GILLSONG, "Expected the published Gillsong baseline")
+        return 128
+    enforce(first < 128, "No qualified release path from this version")
     if previous_sha256 == BUTTONWOOD or first == 126:
         enforce(first == 126 and previous_sha256 == BUTTONWOOD, "Expected the published Buttonwood baseline")
         return 127
@@ -181,6 +186,12 @@ def compare(previous, current):
         first = 46
         enforce(current["sha256"] not in (CONVERGENCE, OVERDRIVE, WAYFARER, RAINLINE, HEARTSTRIKE, AURELIA, PARALLAX, SPELLFLIGHT, AFTERCURRENT, RAINFORGE, MOONREACH, SKYSTEP, COUNTERLIGHT, WAYFIRE, KILNFALL, STARWEAVE, DRYSTONE, SEEDKIN, PATHLIGHT, RAINWARD, COUNTERMARK, WATERSIGN, STARDRIFT, TWINROOT, GLASSWAKE, HEARTH, KINROOT, HORIZON, WAYKEEPER, BEDROCK, CROSSROADS, VELLUM, RELIQUARY, NIGHTJAR, SWOOP, KILNWING),
                 "Expected a new Brineglass candidate")
+    elif previous["sha256"] == GILLSONG:
+        first = 127
+        enforce(len(current["sha256"]) == 64 and set(current["sha256"]) <= set("0123456789abcdef"),
+                "Expected a canonical SHA-256 for Spindrift")
+        enforce(current["sha256"] not in (CONVERGENCE, OVERDRIVE, WAYFARER, RAINLINE, HEARTSTRIKE, AURELIA, PARALLAX, SPELLFLIGHT, AFTERCURRENT, RAINFORGE, MOONREACH, SKYSTEP, COUNTERLIGHT, WAYFIRE, KILNFALL, STARWEAVE, DRYSTONE, SEEDKIN, PATHLIGHT, RAINWARD, COUNTERMARK, WATERSIGN, STARDRIFT, TWINROOT, GLASSWAKE, HEARTH, KINROOT, HORIZON, WAYKEEPER, BEDROCK, CROSSROADS, VELLUM, RELIQUARY, NIGHTJAR, SWOOP, KILNWING, BRINEGLASS, ARCFALL, WHALEFALL, LACEWING, HEELSTRIKE, VELVETDEEP, WINGOVER, WAYSIDE, BOWER, SORREL, SQUALL, HEDGEROW, HOMEWARD, WINDFALL, DIPTYCH, THIMBLEWICK, GABLE, FOXGLOVE, BUTTONWOOD, GILLSONG),
+                "Expected a new Spindrift candidate")
     elif previous["sha256"] == BUTTONWOOD:
         first = 126
         enforce(len(current["sha256"]) == 64 and set(current["sha256"]) <= set("0123456789abcdef"),

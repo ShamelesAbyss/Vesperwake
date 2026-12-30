@@ -1121,6 +1121,18 @@ internal class NightPack(
         }
     }
 
+    private var keeperPrint:Pair<GillsongInk,Bitmap>?=null
+    private fun keeper(ink:GillsongInk):ImageView {
+        val print=keeperPrint?.takeIf { it.first==ink }?.second ?:
+            Bitmap.createBitmap(ink.pixels(),GillsongInk.W,GillsongInk.H,Bitmap.Config.ARGB_8888)
+                .also { keeperPrint=ink to it }
+        return ImageView(owner).apply {
+            scaleType=ImageView.ScaleType.FIT_CENTER
+            setImageDrawable(BitmapDrawable(resources,print).apply { isFilterBitmap=false })
+            importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }
+    }
+
     private fun drawJournal() {
         val entries=journal() ?: return
         val discoveries=journalPage==TrailJournal.Page.RECORD
@@ -1139,6 +1151,7 @@ internal class NightPack(
             if(discoveries && index==0)showPrint(shore(entries.plate))
             note.workshop?.let { showPrint(village(it)) }
             note.pollen?.let { showPrint(pollen(it)) }
+            note.gills?.let { showPrint(keeper(it)) }
             content.full(stack().apply {
                 setPadding(dp(6),dp(4),dp(6),dp(8))
                 background=VesperSurface(owner,VesperSurface.Kind.PAGE)

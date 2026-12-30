@@ -1,5 +1,15 @@
 # Magnum Opus · field journal
 
+## Spindrift · The little shelves · in development
+
+On Trail or Grove, pause near an uncut underground host and open **Pack → Journal → Around you**. Ivy’s note uses the selected stem and its open lamp socket. Try the other bank if a low ceiling, water or disturbed ground leaves you without a crown. Once the gills open, **Field guide → Mycelith** shows a print of the actual bank. Look for a dark palm, a pearl or a cap full of gold. The three fronds echo clay, sand and shale.
+
+On layouts with an upper hotbar, **Pause → HUD style → Sightline belt → Apply** can clear the middle of the roof. Swipe the belt to reach the remaining tools. Switch it off to bring back the original mapping. When the edges are occupied the game keeps the belt where it fits. Try the Tiny 142 Gillsong route below.
+
+On the surface, look at the planted foot on a ledge. Contact now follows the interpolated boot and the visible block edge. Check the same path in rain and on a dry day. The Hero’s speed and collision stay the same.
+
+Development checks cover 18 journal prints, 2,112 layout cases, 2,304 foot samples and 2,960 keeper observations on the host. The Android touch route checks the ordinary, docked and restored controls after pruning. Its result is pending.
+
 ## Gillsong · 2026-12-30 UTC · shipped
 
 [Release](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.127) · [Source](https://github.com/ShamelesAbyss/Vesperwake/commit/8c2c8a2308a40e466b5d84673e09cc85b7731d9d) · [Signing run](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52765155843) · [Buttonwood upgrade](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52768494745)

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 package com.shamelessabyss.vesperwake
 
+import com.shamelessabyss.vesperwake.core.NightLayout
+
 /** The same stepped violet enamel and warm metal as the deck, encoded directly
  * into the existing Vulkan batch. No new touch regions or caption timers. */
 internal object FieldCaption {
@@ -49,6 +51,51 @@ internal object FieldCaption {
         if(b.canFitScene(5+glyphs))
             enamel(b,l,t,r,bottom,d,trim,0,alpha)
         else b.rect(l,t,r,bottom,((alpha*220/255) shl 24) or 0x21182f,HUD)
+    }
+
+    // A docked belt leaves the far bank clear on many layouts. Move only
+    // routine Grove guidance there. Keep the complete caption, same glyphs
+    // and a legible type size or use the original lane without clipping.
+    fun groveAside(b:LumenQuadBatch,font:LumenUiAtlas,text:String,d:Float,
+                   deck:NightLayout,space:FieldNoticeSpace?):Int? {
+        if(deck.sightline==null || !deck.upper || d<=0f || text.isBlank())return null
+        val belt=deck.boxes[1]
+        val gap=4*d
+        if(belt.y<deck.unit+gap || belt.y+belt.h>2*deck.unit+gap*2+2)return null
+        val right=belt.x<deck.width/2
+        val width=deck.width*.335f
+        val left=if(right)deck.width-gap-width else gap
+        val end=left+width
+        for(box in deck.boxes) {
+            if(box.w>0 && box.h>0 && box.x<end+gap && box.x+box.w>left-gap &&
+                box.y<belt.y+belt.h && box.y+box.h>belt.y)return null
+        }
+        val advance=font.glyph('M').advance/font.lineHeightPx
+        val preferred=12f*d
+        var longest=text.length
+        var cut=0
+        if(longest*preferred*advance>width-2*gap) {
+            for(i in 1 until text.lastIndex)if(text[i]==' ' && text[i-1]!=' ' && text[i+1]!=' ') {
+                val columns=maxOf(i,text.lastIndex-i)
+                if(columns<longest){cut=i; longest=columns}
+            }
+        }
+        val lines=if(cut==0)1f else 2.25f
+        val em=minOf(preferred,(width-2*gap)/(longest*advance),(belt.h-2*gap)/lines)
+        if(em<10.5f*d)return null
+        val step=em*advance
+        val middle=left+width*.5f
+        val x=middle-longest*step*.5f
+        val y=belt.y+(belt.h-em*lines)*.5f
+        space?.reserve(x-gap,y-gap,left+end-x+gap,y+em*lines+gap)
+        backing(b,x-gap,y-gap,left+end-x+gap,y+em*lines+gap,d,JADE,text.length)
+        val before=b.count
+        if(cut==0)b.text(font,text,x,y,em,PEARL,HUD) else {
+            b.textRun(font,text,0,cut,middle-cut*step*.5f,y,em,PEARL,HUD)
+            b.textRun(font,text,cut+1,text.length,middle-(text.lastIndex-cut)*step*.5f,
+                y+em*1.25f,em,PEARL,HUD)
+        }
+        return b.count-before
     }
 
     /** Keep every visible glyph, including the separator. On narrow displays

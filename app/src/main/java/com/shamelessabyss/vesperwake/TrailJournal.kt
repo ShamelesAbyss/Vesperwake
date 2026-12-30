@@ -26,7 +26,8 @@ internal class TrailJournal private constructor(
     enum class Portrait { SEDGE, RUSK }
     data class Note(val title:String,val text:String,val badge:Int,val links:List<Link> = emptyList(),
                     val illustration:HorizonMark?=null,val portrait:Portrait?=null,
-                    val workshop:Understory?=null,val pollen:FoxgloveInk?=null)
+                    val workshop:Understory?=null,val pollen:FoxgloveInk?=null,
+                    val gills:GillsongInk?=null)
 
     companion object {
         fun read(road:WaterRoad?,stock:BackpackCatalog.Snapshot,stores:NightStores?,guide:HuntGuide):TrailJournal? {
@@ -192,6 +193,9 @@ internal class TrailJournal private constructor(
                     "If you carry moss, the stew uses one moss too and restores 40. Leave both beds growing for your next visit.",
                     mossIcon,listOf(Link.Work(6))))
             }
+        }
+        if(BuildConfig.MYCELITH && road.velvet==null)Sporelight.fieldNote(panel)?.let {
+            add(Note("Sporelight   ·   The little shelves",it,lampIcon,listOf(Link.Build,Link.Work(1))))
         }
         road.scenery?.blight?.let { flowers ->
             val nest=BlightFlora.pip(flowers)
@@ -392,8 +396,13 @@ internal class TrailJournal private constructor(
         }
         road.velvet?.let { bower ->
             add(Note("Velvetdeep   ·   A breathing roof",bower.hint,mossIcon,listOf(Link.Work(1))))
-            if(BuildConfig.MYCELITH)add(Note("Mycelith   ·   Keeper of the gills",
-                "A pearl in its hand means the gills are feeding your focus. When the gold climbs to its cap, jump again to catch the silk. Leave the old stem and its lamp together to keep the clearing.",mossIcon))
+            if(BuildConfig.MYCELITH) {
+                val ink=GillsongInk.from(bower)
+                val silk=if(bower.silk)"" else " When the cap turns gold, jump again to catch the silk."
+                add(Note("Mycelith   ·   Keeper of the gills",
+                    ink.description+silk+" Leave the old stem and its lamp together to keep the clearing.",
+                    mossIcon,gills=ink))
+            }
         }
         road.comb?.let { forge ->
             val side=if(forge.side==1)"west" else "east"

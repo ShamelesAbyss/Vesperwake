@@ -21,6 +21,7 @@ internal fun NightLayout.noticeSpace(w:Int,h:Int,scene:FieldNoticeSpace?=null):N
     val life=NightBox(head.x,head.y,head.w+ceil(unit*3.65).toInt(),head.h)
     val taken=boxes.filterTo(ArrayList()) { it.w>0 && it.h>0 }
     taken.add(life)
+    sightline?.let { taken.add(it) }
     scene?.addTo(taken)
     val rows=(listOf(gap)+taken.map { it.y+it.h+gap }).distinct().sorted()
     val mid=(width-w)/2
@@ -36,7 +37,8 @@ internal fun NightLayout.noticeSpace(w:Int,h:Int,scene:FieldNoticeSpace?=null):N
         }
         if(best!=null)return best
     }
-    return null
+    // A narrow screen can need the window for a notice. Never lose it.
+    return if(sightline!=null)copy(sightline=null).noticeSpace(w,h,scene) else null
 }
 
 internal class FieldNoticesArt {

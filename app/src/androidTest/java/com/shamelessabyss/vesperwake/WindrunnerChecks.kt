@@ -2,7 +2,82 @@
 package com.shamelessabyss.vesperwake
 
 internal object WindrunnerChecks {
+    private fun checkContacts() {
+        val b=LumenQuadBatch(Windrunner.LIMIT+1)
+        val land=IntArray(12){1}
+        val small=LumenQuadBatch(6,2)
+        // Replay 16 presentation samples per cel at an integer world
+        // boundary. A contact cannot slide along the block with the camera.
+        for(left in listOf(false,true))for(start in listOf(TrailPose.STEP_0,TrailPose.RUN_0,TrailPose.WINDRUN_0)) {
+            val d=if(left)-1 else 1
+            for(half in 0..1)for(origin in listOf(-4.0,-4.5)) {
+                var anchor=Double.NaN
+                var launch=Double.NaN
+                for(i in 0 until 6*16) {
+                    val step=i/16
+                    val fraction=(i%16+.5)/16
+                    val pose=TrailPose.entries[start.ordinal+6*half+step]
+                    val dx=d*0.11
+                    val x=origin+dx*(step+fraction)
+                    val phase=(6*half+step+1)%12/12.0
+                    val lift=pose.windrun && step>=3
+                    fun draw(target:LumenQuadBatch,rain:Boolean,y:Double=1.278) {
+                        target.clear()
+                        Windrunner.tread(target,pose,left,100f,200f,32f,x,y,land,-6,1,4,
+                            dx,phase,fraction,rain)
+                        check(target.dropped==0 && target.criticalDrops==0)
+                    }
+                    draw(small,true)
+                    check(small.count==0)
+                    draw(b,false)
+                    if(pose==TrailPose.RUN_5 || pose==TrailPose.RUN_11) {
+                        check(b.count==0)
+                        continue
+                    }
+                    check(b.count==if(lift)6 else 2)
+                    val center=(b.floats[0]+b.floats[2])/2
+                    val world=x*32+center-100
+                    if(lift) {
+                        // Remove the ballistic offset of the first seed.
+                        val startX=world+d*(2+2*(step-3+fraction))
+                        if(launch.isNaN())launch=startX
+                        check(kotlin.math.abs(startX-launch)<.001)
+                    } else {
+                        if(anchor.isNaN())anchor=world
+                        check(kotlin.math.abs(anchor-world)<.001 && b.floats[1]==222f)
+                    }
+                    draw(b,true)
+                    if(lift)check(b.count==6)
+                    else {
+                        val distance=3+1.35*(step+fraction)
+                        val sole=if(pose.windrun)22 else 25
+                        val root=origin*32+d*(sole-15.5+1.76)
+                        val edge=kotlin.math.floor(root/32)*32
+                        val sides=(if(root-edge>=distance)1 else 0)+(if(edge+32-root>=distance)1 else 0)
+                        check(b.count==2+sides)
+                        for(j in 0 until b.count) {
+                            val px=x*32-100
+                            check(px+b.floats[j*16]>=edge-.001 && px+b.floats[j*16+2]<=edge+32.001)
+                        }
+                    }
+                    for(j in 0 until b.count) {
+                        val o=j*16
+                        check(b.floats[o+2]>b.floats[o] && b.floats[o+3]>b.floats[o+1])
+                        if(lift)check(b.floats[o+3]<=222f)
+                    }
+                    draw(b,true,1.1)
+                    check(b.count==0)
+                    land.fill(0)
+                    draw(b,true)
+                    check(b.count==0)
+                    land.fill(1)
+                }
+            }
+        }
+    }
+
     fun verify() {
+        checkContacts()
         val p=HeroPivot()
         for(d in intArrayOf(-1,1)) {
             p.clear()

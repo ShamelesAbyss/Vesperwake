@@ -1066,6 +1066,71 @@ internal class NightWalk(
         }
     }
 
+    // A separate trace, after the original visit and its saved harvest. The
+    // west receiver is spent, but the lit eastern host still owns the roof.
+    // Leave the player under it. All layout changes come from screen taps.
+    fun observeSightline():String {
+        startTrace()
+        try {
+            fun settled(after:Long) {
+                until("live west bank after tick $after",15000) {
+                    val p=drawn.get() ?: return@until false
+                    p.tick>=after+12 && p.nativeSeed==142L && p.grounded &&
+                        abs(p.x+21.5)<=.28 && abs(p.y+.72-44)<.08 &&
+                        p.moss==3 && p.lumen==1 && p.earth==16 && p.stone==8 &&
+                        p.mycelithFrame in 0..33 && p.velvetDrawn && button("Pause")!=null
+                }
+            }
+            fun change(from:String,to:String) {
+                tap("Pause")
+                tap("HUD style",scroll=true)
+                // This switch is on the first page. A speculative scroll while
+                // the dialog opens can move its bounds between down and up.
+                // Require the complete row and a stationary touch target.
+                val title="Sightline belt  ·  $from"
+                var last:Rect?=null
+                var stableAt=now()
+                until("stationary $title") {
+                    val node=button(title)
+                    val pane=node?.let { generateSequence(it.parent) { p -> p.parent }
+                        .firstOrNull { p -> p.className=="android.widget.ScrollView" } }
+                    val visible=pane?.let { Rect().also(it::getBoundsInScreen) }
+                    val area=node?.let { Rect().also(it::getBoundsInScreen) }
+                    val ready=area?.takeIf {
+                        visible!=null && visible.contains(it) && it.top>visible.top &&
+                            it.bottom<visible.bottom && it.height()>=40*field.resources.displayMetrics.density &&
+                            button("Apply")!=null
+                    }
+                    if(ready!=last) {
+                        last=ready
+                        stableAt=now()
+                    }
+                    ready!=null && now()-stableAt>=ViewConfiguration.getDoubleTapTimeout()+35L
+                }
+                tapArea(title,checkNotNull(last))
+                until("Sightline $to selected") { button("Sightline belt  ·  $to")!=null }
+                val paused=checkNotNull(drawn.get()).tick
+                tap("Apply")
+                settled(paused)
+            }
+            settled(0)
+            val start=checkNotNull(drawn.get())
+            val witness=SightlineCrown(test,field,start)
+            fun capture(name:String,edge:Boolean) {
+                val p=checkNotNull(drawn.get())
+                check(abs(start.x-p.x)<.01 && abs(start.y-p.y)<.01)
+                shot("sightline-$name",inspect={ log(witness.inspect(it,edge)) })
+            }
+            capture("before",false)
+            change("Off","On")
+            try { capture("open",true) } finally { change("On","Off") }
+            capture("restored",false)
+            return "SIGHTLINE_DRAW_PASS seed=142 receiver=-22,44 slots=8,4,8 eye=clear restored=1".also(::log)
+        } finally {
+            test.runOnMainSync { field.setTag(R.id.vesper_prisma_proof,null) }
+        }
+    }
+
     // These live expeditions follow the existing bell journey on the
     // same isolated guest. No debug drive, injected pose or paused tick.
     fun observeField(bow:Boolean,whale:Boolean=false,pan:Boolean=false,wing:Boolean=false,choir:Boolean=false):String {

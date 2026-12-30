@@ -188,12 +188,14 @@ class MainActivity : Activity(), MenuSaveOwner {
     private var signalClothUploaded=false
     private var groundCoverUploaded=false
     private var mycelithUploaded=false
+    private var pearlFrondsUploaded=false
     private var lumenUiAtlas: LumenUiAtlas? = null
     private var hero:HeroIdentity?=null
     private fun uploadPrismaSurveyorAtlasToVulkan() {
         signalClothUploaded=false
         groundCoverUploaded=false
         mycelithUploaded=false
+        pearlFrondsUploaded=false
         runCatching {
             val opts = android.graphics.BitmapFactory.Options().apply {
                 inScaled = false
@@ -225,10 +227,12 @@ class MainActivity : Activity(), MenuSaveOwner {
                     FungalClearing.install(it,sheet,compressed=plain==null)
                 }
             }.getOrDefault(false)
+            val crowned=resident && PearlFronds.install(sheet)
             val uploaded=eidolithRuntime.uploadSurveyorAtlas(TrailSheet.WIDTH,TrailSheet.HEIGHT,sheet)
             groundCoverUploaded=uploaded && fitted
             signalClothUploaded=uploaded && woven
             mycelithUploaded=uploaded && resident
+            pearlFrondsUploaded=uploaded && crowned
         }
     }
     private fun uploadLumenUiAtlasToVulkan(): LumenUiAtlas? = runCatching {
@@ -1564,7 +1568,7 @@ class MainActivity : Activity(), MenuSaveOwner {
                     hero=null
                     deck?.refreshHero(null)
                     uploadPrismaSurveyorAtlasToVulkan()
-                    field.bindSceneAtlas(fenUploaded,groundCoverUploaded,signalClothUploaded,mycelithUploaded)
+                    field.bindSceneAtlas(fenUploaded,groundCoverUploaded,signalClothUploaded,mycelithUploaded,pearlFrondsUploaded)
                 }
             },
             onWorldLoadFailed = { failed ->
@@ -1623,7 +1627,7 @@ class MainActivity : Activity(), MenuSaveOwner {
         }
         field.bindUiAtlas(lumenUiAtlas)
         measureStage("field")
-        field.bindSceneAtlas(fenUploaded,groundCoverUploaded,signalClothUploaded,mycelithUploaded)
+        field.bindSceneAtlas(fenUploaded,groundCoverUploaded,signalClothUploaded,mycelithUploaded,pearlFrondsUploaded)
         vulkanSurface=EidolithVulkanSurfaceView(this,eidolithRuntime) { attached ->
             field.setVulkanSurfaceAttached(attached)
             if (attached) {
@@ -2532,8 +2536,10 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         clearingSeen -> "Mycelith sent to Vulkan"
         else -> "Mycelith loaded · clearing unseen"
     }
-    fun bindSceneAtlas(ready:Boolean,cover:Boolean=false,cloth:Boolean=false,resident:Boolean=false) {
+    fun bindSceneAtlas(ready:Boolean,cover:Boolean=false,cloth:Boolean=false,resident:Boolean=false,
+                       crowned:Boolean=false) {
         clearingReady=resident && ready
+        vkFgBatch.pearlFrondsReady=clearingReady && crowned
         clearingSeen=false
         vkBgBatch.signalClothReady=cloth
         groundCoverReady=cover
@@ -6788,9 +6794,11 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     Bellvault.lift(vkFgBatch,pose,sx,sy,u,faceLeft,canAnimateField && !weatherMotionReduced)
                 if(pose.kestrel && !weatherMotionReduced)
                     Kestrel.seeds(vkFgBatch,pose,p.road?.nightjar,sx,sy,u,faceLeft)
-                if(pose.windrun && !weatherMotionReduced)
-                    Windrunner.kick(vkFgBatch,pose,faceLeft,sx,sy,u,playerX,playerY,
-                        p.layers.masked,p.left,p.top,cols)
+                if(pose.gait && sceneMatchesRaster && canAnimateField && !weatherMotionReduced &&
+                    p.grounded && p.floorContact && p.y==p.y0 && kit?.ford==null)
+                    Windrunner.tread(vkFgBatch,pose,faceLeft,sx,sy,u,playerX,playerY,
+                        p.layers.masked,p.left,p.top,cols,p.x-p.x0,p.gaitPhase,t.toDouble(),
+                        Tallow.exposed(p.shelter))
                 if(pose.slip && !weatherMotionReduced)
                     Slipwake.dust(vkFgBatch,pose,p.leviathan,sx,sy,u,kit?.ford!=null)
                 val beforeHero=vkFgBatch.count
@@ -7189,7 +7197,10 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                         val ceiling=my-2.25f*u-13f*scale-gap
                         val sy=if(base<=ceiling)desired.coerceIn(base,ceiling)
                             else maxOf(base,my+u*2.5f).coerceAtMost(height*.79f)
-                        val glyphs=FieldCaption.status(vkFgBatch,gAtlas,status,width,scale,above?.first ?: mx,sy,
+                        val aside=if(spec?.sightline!=null && !priority && !aiming && quiet &&
+                            road?.roots?.page==1 && road.roots.open && status==road.roots.fieldCaption)
+                            FieldCaption.groveAside(vkFgBatch,gAtlas,status,scale,spec,noticeSpace) else null
+                        val glyphs=aside ?: FieldCaption.status(vkFgBatch,gAtlas,status,width,scale,above?.first ?: mx,sy,
                             my-2.25f*u-sy-gap,priority,noticeSpace)
                         if(BuildConfig.DEBUG && BuildConfig.RIVER_REPORT)observedGlyphs=glyphs
                         if(p.catchUntil>p.clockTicks && status==p.coastReceipt)
