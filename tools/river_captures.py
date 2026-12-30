@@ -104,9 +104,9 @@ def check_understory(picked):
         if int(clock) < prior or leg != "nightfall":
             raise ValueError("Understory event order")
         prior = int(clock)
-        if event.startswith(("UND1_VISIBLE ", "DIP1_WEST ", "THIMBLEWICK_VISIBLE ", "THIMBLEWICK_JOURNAL ", "image ", "UND1_DRAW_PASS ")):
+        if event.startswith(("UND1_VISIBLE ", "DIP1_WEST ", "THIMBLEWICK_VISIBLE ", "THIMBLEWICK_JOURNAL ", "THIMBLEWICK_PAUSE ", "image ", "UND1_DRAW_PASS ")):
             events.append((int(tick), event))
-    if len(events) != 15 or events[-1][1] != receipt:
+    if len(events) != 16 or events[-1][1] != receipt:
         raise ValueError("Incomplete Understory sequence")
     digests = set()
     last_tick = -1
@@ -135,6 +135,13 @@ def check_understory(picked):
             or events[12][1] != f"image {Path(plate).name}" or plate not in picked
             or not marks or min(int(marks[1]), int(marks[2]), int(marks[3])) < 6):
         raise ValueError("Missing the post-save Thimblewick journal")
+    pause = re.fullmatch(r"THIMBLEWICK_PAUSE west=Mallow plate=Rect\(([0-9]+), ([0-9]+) - ([0-9]+), ([0-9]+)\)",
+                         events[14][1])
+    if not pause or events[14][0] > events[15][0]:
+        raise ValueError("Missing Pause journal visit or return")
+    left, top, right, bottom = map(int, pause.groups())
+    if right - left < 108 or bottom - top < 32:
+        raise ValueError("Clipped Pause journal illustration")
     digests.add(sha256(picked[plate]).digest())
     if len(digests) != 4:
         raise ValueError("Reused Understory screenshot")

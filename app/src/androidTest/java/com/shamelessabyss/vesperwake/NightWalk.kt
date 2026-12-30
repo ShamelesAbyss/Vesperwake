@@ -991,6 +991,21 @@ internal class NightWalk(
                     it.lumen == 0 && it.stone == 13 } == true
             }
             visitPotter()
+            // The pause sheet must lead to the same live woodcut as Pack.
+            tap("Pause")
+            until("paused at the kiln") { button("Resume expedition") != null }
+            tap("Journal", scroll = true)
+            until("illustrated Journal from Pause") {
+                find { it.text?.toString() == "Expedition Journal" } != null && packButton("Close") != null
+            }
+            val plate=journalBounds("Mallow at the kiln on the west wall.", plate = true)
+            val tick=checkNotNull(drawn.get()).tick
+            tap("Close")
+            until("return to the western shelf from Pause") {
+                drawn.get()?.let { it.tick > tick && it.understoryDir == -1 && it.understoryStage == 0 &&
+                    it.lumen == 0 && it.stone == 13 && button("Pause") != null } == true
+            }
+            log("THIMBLEWICK_PAUSE west=Mallow plate=$plate")
             log(receipt)
             return receipt
         } finally {
