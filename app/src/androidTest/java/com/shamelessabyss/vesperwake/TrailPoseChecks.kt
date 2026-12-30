@@ -1175,7 +1175,7 @@ internal object TrailPoseChecks {
                 check(f[0]==(if(left)-38f else 10f) && f[1]==-18f && f[2]-f[0]==60f && f[3]==30f)
                 check((f[4]*1956).roundToInt()==if(left)cut+60 else cut)
                 check((f[6]*1956).roundToInt()==if(left)cut else cut+60)
-                check((f[5]*520).roundToInt()==418 && (f[7]*520).roundToInt()==466)
+                check((f[5]*TrailSheet.HEIGHT).roundToInt()==418 && (f[7]*TrailSheet.HEIGHT).roundToInt()==466)
                 for(which in 0..2) {
                     other.clear()
                     other.artReady=foundry
@@ -1272,7 +1272,7 @@ internal object TrailPoseChecks {
         check(layer(air=true,bird=dive,t=4)==TrailPose.PLUNGE)
         check(layer(air=true,bird=dive,animate=false)==TrailPose.NORMAL)
         check(layer(air=true)==TrailPose.NORMAL)
-        check(TrailSheet.MAUL_X==1764 && TrailSheet.WIDTH==1956 && TrailSheet.HEIGHT==520)
+        check(TrailSheet.MAUL_X==1764 && TrailSheet.WIDTH==1956 && TrailSheet.CLEARING_TOP==520 && TrailSheet.HEIGHT==572)
         for(unit in listOf(9f,17.25f,32f,44.125f,72f)) for(row in 1..127) {
             val origin=-85.27f
             val body=origin+(row-.72f)*unit
@@ -1512,11 +1512,12 @@ internal object TrailPoseChecks {
             check(strips.size==21)
         }
         if(checkLegacy) {
+            GreaveChecks.verify(page)
             // Mask just the six new cells. Retain the entire Sailstep row,
             // including transparent spacing and the remaining free area.
             val sailed=MessageDigest.getInstance("SHA-256")
             val zero=ByteArray(32*4)
-            for(row in 0 until TrailSheet.HEIGHT) {
+            for(row in 0 until TrailSheet.CLEARING_TOP) {
                 var start=row*TrailSheet.WIDTH*4
                 if(row in 470..517)for(i in 0..5) {
                     val at=(row*TrailSheet.WIDTH+254+i*36)*4
@@ -1609,7 +1610,9 @@ internal object TrailPoseChecks {
             val x=i%TrailSheet.WIDTH
             val y=i/TrailSheet.WIDTH
             val color=page[i]
-            if(y>=468) {
+            if(y>=TrailSheet.CLEARING_TOP) {
+                check(color==0) { "Hero bake overwrote the clearing at $x, $y" }
+            } else if(y>=468) {
                 if(x>=468 || x%36 !in 2..33 || y !in 470..517)
                     check(color==0) { "Sailstep and Rainruff gutter at $x, $y" }
             } else if(y>=416) {

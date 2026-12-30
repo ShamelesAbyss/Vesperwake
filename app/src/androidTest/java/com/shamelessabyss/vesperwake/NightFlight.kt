@@ -176,11 +176,12 @@ internal class NightFlight(private val test: Instrumentation, private val nightj
         return ready
     }
 
-    private fun checkSail(p: DrawnPrisma) {
+    private fun checkSail(p: DrawnPrisma, captured: Boolean = true) {
         check(!p.grounded && p.heroSlot in 42..45) {
             "Expected an open sail at tick ${p.tick}, got heroSlot=${p.heroSlot}"
         }
-        report("open sail heroSlot=${p.heroSlot}", p)
+        val label = if (captured) "open sail" else "uncaptured sail"
+        report("$label heroSlot=${p.heroSlot}", p)
     }
 
     // The Android input service may hold a caller while a transaction
@@ -301,16 +302,24 @@ internal class NightFlight(private val test: Instrumentation, private val nightj
             return null
         }
 
-        // Stay on the same column until the first admissible frame. Once
-        // steering starts this attempt must pass all checks, without a retry.
+        // Measure once while centred. From that point the longest observed
+        // drag to a presented westward sail took 19 ticks. Reserve 22 ticks
+        // at the maximum descent speed, including dispatch and observation.
+        // A short glide must land on the unchanged roost before another tap.
         fun readyToSteer():Boolean {
             val first=checkNotNull(fold.get())
-            val p=await("first descent sample or landing") {
-                (!it.grounded && it.y<ground-.65 && it.heroSlot in 42..45 && slow.get()!=null) ||
-                    (it.grounded && it.tick>first.tick)
+            val p=await("presented descent with room to steer or touchdown") {
+                val a=slow.get()
+                (a!=null && it.tick>=a.tick && !it.grounded && it.heroSlot in 42..45 &&
+                    ground-it.y>=22*.043001) || (it.grounded && it.tick>first.tick)
             }
+            val sample=slow.get()
+            if(sample!=null)check(!sample.grounded && sample.heroSlot in 42..45)
             if(!p.grounded)return true
-            report("landed before steering / fold="+first.tick+" first="+slow.get()?.tick,p)
+            // A late sample can never excuse an invalid measured descent.
+            if(later.get()!=null)verify(captured=false)
+            report("landed before steering / rise="+rise.get()?.tick+" fold="+first.tick+
+                " first="+sample?.tick+" height="+sample?.let { ground-it.y },p)
             return false
         }
         // Retain the first actually drawn westward glide, even if the
@@ -358,20 +367,21 @@ internal class NightFlight(private val test: Instrumentation, private val nightj
             }
             if(later.get()!=null)return true
             check(end.grounded && end.tick>first.tick)
-            report("compact glide landed before two descent samples / fold="+first.tick+
+            report("glide landed before two descent samples / fold="+first.tick+
                 " first="+slow.get()?.tick+" landing="+end.tick,end)
             return false
         }
-        fun verify() {
+        fun verify(captured:Boolean=true) {
             val a=frame("slow fall",slow)
             val b=frame("continued slow fall",later)
             val rate=(b.y-a.y)/(b.tick-a.tick)
             check(rate>0 && rate<=.043001) { "Nightjar fall was $rate tiles/tick" }
             // These are the accepted frames used to measure the fall. The
             // first input acknowledgement can still show the jump pose.
-            checkSail(a)
-            checkSail(b)
-            report("Fold held from ${a.tick} to ${b.tick} fall=$rate")
+            checkSail(a,captured)
+            checkSail(b,captured)
+            val label=if(captured)"Fold held" else "Uncaptured Fold"
+            report("$label from ${a.tick} to ${b.tick} fall=$rate")
         }
 
         override fun close() {
@@ -530,11 +540,28 @@ internal class NightFlight(private val test: Instrumentation, private val nightj
                     // airtime on a software Vulkan guest. Keep Jump held.
                     var west: DrawnPrisma? = null
                     val screen = try {
-                        if (!cold) {
+                        if (cold) {
+                            // A readback can occupy the entire compact descent on
+                            // software Vulkan. Observe both real Fold frames first.
+                            // Only the flight that supplies them can supply the PNG.
+                            if (!trace.completeDescent()) return@flight
+                            val atCapture=checkNotNull(pose.get())
+                            if (atCapture.grounded) {
+                                // A late screenshot must never excuse a bad descent.
+                                trace.verify(captured=false)
+                                report("compact glide landed before readback",atCapture)
+                                return@flight
+                            }
+                            check(atCapture.heroSlot in 42..45) {
+                                "Lost open sail before compact capture at tick ${atCapture.tick}"
+                            }
+                        } else {
                             if (!trace.readyToSteer()) return@flight
                             trace.aimWest(start)
                             fingers.move(2 to (x - radius*.80f to y))
                             west = trace.westInFlight(start) { fingers.move(2 to (x to y)) }
+                            // A completed drag cannot replace the rate check.
+                            check(trace.completeDescent()) { "Missing descent after westward steer" }
                         }
                         checkNotNull(ui.takeScreenshot())
                     } finally { fingers.up(9) }
@@ -542,11 +569,9 @@ internal class NightFlight(private val test: Instrumentation, private val nightj
                         report("second contact issued after ${gap}ms / attempt=$attempt",rising)
                         report("Glide at ${rising.tick} / second tap after ${gap}ms / Fold at ${open.tick}",open)
                         if (west != null) report("steered west in flight",west)
-                        if(!cold || trace.completeDescent()) {
-                            trace.verify()
-                            image(if(cold)"return-flight" else "flight",screen)
-                            witnessed=true
-                        }
+                        trace.verify()
+                        image(if(cold)"return-flight" else "flight",screen)
+                        witnessed=true
                     } finally {
                         if(!screen.isRecycled)screen.recycle()
                     }

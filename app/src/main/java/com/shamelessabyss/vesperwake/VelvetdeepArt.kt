@@ -38,10 +38,13 @@ internal object VelvetdeepArt {
         fun tile(l:Int,t:Int,r:Int,d:Int,s:Int,v:Int,w:Int,h:Int,c:Int) {
             val x0=root+side*l*u/24f
             val x1=root+side*r*u/24f
-            val u0=s/512f
-            val u1=(s+w)/512f
-            b.textured(min(x0,x1),y(t),max(x0,x1),y(d),if(side>0)u0 else u1,v/512f,
-                if(side>0)u1 else u0,(v+h)/512f,c,LumenQuadBatch.TEX_SCENE)
+            // Bias nearest-neighbour ties into the cut. Changing screen edges
+            // here would leave a crack between flutes when the camera moves.
+            val inset=1f/64f
+            val u0=(s+inset)/512f
+            val u1=(s+w-inset)/512f
+            b.textured(min(x0,x1),y(t),max(x0,x1),y(d),if(side>0)u0 else u1,(v+inset)/512f,
+                if(side>0)u1 else u0,(v+h-inset)/512f,c,LumenQuadBatch.TEX_SCENE)
         }
         fun white(a:Int)=(a shl 24) or 0xffffff
         fun halo(x:Int,v:Int,r:Int,alpha:Int,gold:Boolean=false) {

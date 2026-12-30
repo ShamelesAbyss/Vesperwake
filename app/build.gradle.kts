@@ -140,6 +140,8 @@ android {
         buildConfigField("boolean", "WSI_PREVIEW", enableWsi.toString())
         buildConfigField("boolean", "EIDOLITH_NATIVE", hasEidolithFfi.toString())
         buildConfigField("boolean", "NIGHTFALL", nightfall.toString())
+        buildConfigField("boolean", "MYCELITH", (nightfall &&
+            providers.gradleProperty("vesperMycelith").orNull != "false").toString())
         buildConfigField("boolean", "RIVER_REPORT", riverReport.toString())
         buildConfigField("String", "FULL_REVISION", "\"$fullRevision\"")
         buildConfigField("String", "FORGE_REVISION", "\"$forgeSha\"")
@@ -174,7 +176,7 @@ android {
             }
         }
         testInstrumentationRunner = if(enableWsi) "com.shamelessabyss.vesperwake.WsiSmoke" else "com.shamelessabyss.vesperwake.GenesisSmoke"
-        versionCode = when { livingPlanetV -> 30046; deepCountryQa -> 30004; livingPlanetM3 -> 30003; else -> 126 }
+        versionCode = when { livingPlanetV -> 30046; deepCountryQa -> 30004; livingPlanetM3 -> 30003; else -> 127 }
         versionName = when { ascensionFixtureX64 -> "preflight-x86.$gitShortSha"
             horizonComparison -> "0.0.4-horizon.30046.$gitShortSha"
             livingPlanetV -> "0.0.4-qa.30046.$gitShortSha"
@@ -182,7 +184,7 @@ android {
             livingPlanetM3 -> "0.0.4-lp4.$gitShortSha"
             qaTester -> "$qaVersionName.$gitShortSha"
             prismaPreview -> "0.1.0-prisma-preview.dev"
-            genesisPreview -> "0.2.0-genesis-preview.dev"; else -> "0.0.126" }
+            genesisPreview -> "0.2.0-genesis-preview.dev"; else -> "0.0.127" }
     }
     buildTypes.getByName("debug") {
         manifestPlaceholders["vesperFieldExported"] = !(livingPlanetM3 || deepCountryQa || livingPlanetV)

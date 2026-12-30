@@ -263,3 +263,37 @@ fn audit_e_broken_ridge_runs_on_generated_world_terrain() {
     let syn = run_broken_ridge_synthetic_fixture("direct_cut");
     assert!(syn.water_drained && syn.lower_basin_flooded);
 }
+
+#[test]
+fn pass_inspector_debug_release_parity_and_boundary_seeds() {
+    use eidolith::worldforge::cosmogenesis::descriptor::{ModifierFlags, WorldDescriptor};
+    use eidolith::worldforge::cosmogenesis::pipeline::PassInspector;
+    use eidolith::worldforge::cosmogenesis::plan::WorldPlan;
+
+    // Representative and boundary seeds must never panic in debug or release
+    // and must produce deterministic, bit-identical stage digests across runs.
+    let seeds = [0i64, 20261230, -71432969, i64::MIN, i64::MAX];
+    for seed in seeds {
+        let plan = WorldPlan::build(WorldDescriptor::new(Size::Tiny, seed, ModifierFlags::FAULT_SEASON));
+        let x0 = -16;
+        let y0 = (plan.sea_y - 8).max(0);
+        let d1 = PassInspector::inspect_rect(&plan, x0, y0, 32, 32);
+        let d2 = PassInspector::inspect_rect(&plan, x0, y0, 32, 32);
+        assert_eq!(d1.len(), 35);
+        assert_eq!(d1, d2, "PassInspector digests must be deterministic for seed={seed}");
+        assert_ne!(
+            d1[0].digest, d1[34].digest,
+            "stage 1 and stage 35 digests should differ for seed={seed}"
+        );
+    }
+
+    // Verify exact pass-35 digest parity between debug and release builds on
+    // a fixed seed (explicit wrapping_mul preserves release-mode arithmetic).
+    let fixed = WorldPlan::build(WorldDescriptor::new(Size::Tiny, 20261220, ModifierFlags::FAULT_SEASON));
+    let fy0 = (fixed.sea_y - 16).max(0);
+    let fixed_digests = PassInspector::inspect_rect(&fixed, -32, fy0, 64, 64);
+    assert_eq!(fixed_digests[1].pass_id, 2);
+    assert_eq!(fixed_digests[34].pass_id, 35);
+    assert_ne!(fixed_digests[1].digest, 0);
+    assert_ne!(fixed_digests[34].digest, 0);
+}

@@ -195,10 +195,18 @@ internal class NightBelfry(
             try {
                 var previous = 0f
                 val deadline = now() + 16000
-                while (abs(frame().x - target) >= .085) {
-                    check(now() < deadline) { "Missed the bell at $target" }
+                while (true) {
+                    // Use one presented pose for both the release decision and
+                    // the direction. Another frame can arrive between reads.
                     val gap = target - frame().x
+                    if (abs(gap) < .085) break
+                    check(now() < deadline) { "Missed the bell at $target" }
+                    // On the lower lip, delayed UP can carry the Hero back
+                    // onto the step. Ease the same stick into its fine range.
+                    // The upper crossing still has its original flight window.
                     val strength = when {
+                        target == groundX && abs(gap) <= .80 -> .29f
+                        target == groundX && abs(gap) <= 2.20 -> .49f
                         abs(gap) > 1.40 -> 1f
                         abs(gap) > .60 -> .60f
                         else -> .405f
@@ -211,8 +219,17 @@ internal class NightBelfry(
                 }
             } finally { finger(MotionEvent.ACTION_UP) }
             advance(5)
+            if (target == groundX) {
+                var stopped = frame()
+                until("lower stick released", 2500) {
+                    val p = frame()
+                    if (p.x != stopped.x) stopped = p
+                    p.tick - stopped.tick >= 2
+                }
+                report("lower approach ${it+1} target=$target gap=${target-stopped.x}")
+            }
         }
-        check(abs(frame().x - target) < .28)
+        check(abs(frame().x - target) < .28) { "Missed $target after three releases at ${frame().x}" }
     }
 
     private fun install(remaining: Int) {

@@ -1,11 +1,11 @@
 {
   "repository": "https://github.com/ShamelesAbyss/EIDOLITH",
-  "commit": "2fd856309ec4ab59da8cbd4d62896404790d1c62",
+  "commit": "6851ad796e3737eb67159230f6e91e65a071a9bf",
   "license": "Apache-2.0",
   "patches": [
     {
       "path": "engine/eidolith/src/worldforge/cosmogenesis/pipeline.rs",
-      "source_sha256": "aa378d66f24360e0ac12084cae037f22741f79036b09de94e6433a3374dd0c6b"
+      "source_sha256": "ae22bdf3a23c7131a919c8853e35df70ab8710c0d317c43e0ffd9596ae59951e"
     },
     {
       "path": "engine/eidolith/src/worldforge/cosmogenesis/biosphere.rs",
@@ -81,6 +81,25 @@
     "cataclysm::frontier::resident"
   ],
   "files": {
+    "engine/eidolith-prometheus/Cargo.lock": "fdaea1ffcd7dc0767e3a204849ede7f03c9ddee12a0bfb00503e5466fc106dd6",
+    "engine/eidolith-prometheus/Cargo.toml": "2ca8f7f76cd0cb90b71d857c307b0b81b3d634ab65496e486439e36840f244de",
+    "engine/eidolith-prometheus/examples/demo_a_first_forest.rs": "0176eb7dd802080939b17a867efa240fd80fb9dc7f916b9b4cac42aa58f7d2dd",
+    "engine/eidolith-prometheus/examples/demo_b_first_creature.rs": "168d349cad108a1d98caf5ae18d59b8ecd99e6706589e6e7ee0fa6bb88b6c1ad",
+    "engine/eidolith-prometheus/examples/demo_c_material_library.rs": "e9479e15ddad1271d473873c4538fbdc7b1186986606ffd6533cb46df8b5a2d2",
+    "engine/eidolith-prometheus/examples/demo_d_living_diorama.rs": "dd2458ac3481b681c2e55629612f7e4a173577016b89fd9cb5ab52dbed8a8851",
+    "engine/eidolith-prometheus/examples/demo_e_reconstruction_test.rs": "81e6f97aae26e477611bb718c6e7bd2ad9f72b1fe18d5c0b7003504d20618250",
+    "engine/eidolith-prometheus/src/anima.rs": "01a21f3e63cdb0304c1c6bbf459b6ff0b88054b599dc5c28c59b56db2786736b",
+    "engine/eidolith-prometheus/src/argus.rs": "578406dacb5885e9d0e079f9534996dce45c1279a098ff6b8f303a94efa95d6d",
+    "engine/eidolith-prometheus/src/chroma.rs": "c44ec57b069119202ed303eba3f1867cda285196d24e4bfeb13477318cb7f784",
+    "engine/eidolith-prometheus/src/daedalus.rs": "9e2a74b5ffcff00d9013322f97d172f1c4261f9757e5a316ee87916604b356f6",
+    "engine/eidolith-prometheus/src/flora.rs": "47525268a7aef30ed1de62ef1aef6b17e95388166cea41c4956297328a26aef3",
+    "engine/eidolith-prometheus/src/iconograph.rs": "de51e0f23aeaf8e16268731a06f3feab77c0cc834b4d9b6c8428615987b10690",
+    "engine/eidolith-prometheus/src/lib.rs": "53d57aa95df0d4e4a1b9e63724bde78a563c2bdb1473757bd433a31a67280f2e",
+    "engine/eidolith-prometheus/src/math.rs": "bd386ca2892e920879962d90b8bfee23e96cad878b1268eeb4e1e5098d7b80a6",
+    "engine/eidolith-prometheus/src/morphos.rs": "eab2b1b57bb2a0df7c81c4c39b6c8797d62242b4de00562695eb0bafcae18488",
+    "engine/eidolith-prometheus/src/png.rs": "797facc64ecde39d906d191854abf3c945d57651ba3098b17da00bb48708c5ae",
+    "engine/eidolith-prometheus/src/sonora.rs": "0f6e9e61a45ca77ce6a451fe6f179259f123a725b727f07f23b5b39027a1b069",
+    "engine/eidolith-prometheus/tests/prometheus_core.rs": "35daedb3c843a870299e538e0caa06ef5ec263768e9b7fc606f1dfbaa1372739",
     "engine/eidolith/WORLD_FORGE_LICENSE": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
     "engine/eidolith/src/aegis_governor.rs": "f52d6d80f103dbf5164f84fa671512d4f5b6a20724326a3cd1ebfbbc11f4519c",
     "engine/eidolith/src/agent_budget.rs": "69eb0828b76abc99711a210a72446e9c728d25423eaea911f532170439318408",
@@ -161,7 +180,7 @@
     "engine/eidolith/tests/noosphere_integrated.rs": "c97d5e101a136882e8c5af9230ced23c09f60ae6921e65ea8ecad3a68e9b22ac",
     "engine/eidolith/tests/noosphere_learning_replay.rs": "e4ef67d7637430307a9db291a4cf555fe110785c99f5f79a7f56512df2dad20b",
     "engine/eidolith/tests/noosphere_slice.rs": "a78e859478bfa1f97f83e7080cb86c604e5f0d3febf9bf9ef798cf6483555b2d",
-    "engine/eidolith/tests/overdrive_core.rs": "1eb4100b5761b8455b0e13a4cc299aaef71610f546abf8a9534594f8c8ab0872",
+    "engine/eidolith/tests/overdrive_core.rs": "01a598084095214ba9dc5e8a5f27869ad5d764574b5a3f05f9085e347412e514",
     "engine/eidolith/tests/projectiles.rs": "ad6a09479c8e684feb6a0826e9b51fffa60e68f8bb62e75531426409bcf9001f",
     "engine/eidolith/tests/resonance_acoustics.rs": "aa0a0cccf6a102f411c5793b755ce11b60343e73032d3dfb4b31f31a3c9d6ab3",
     "engine/eidolith/tests/worldforge.rs": "3899c3b12d7e82c52abc034fa0564f1ae263f059b2663e32cba7b5648e257f8e",

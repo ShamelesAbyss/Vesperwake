@@ -8,6 +8,7 @@
 #include <cstring>
 #include <limits>
 #include <set>
+#include <utility>
 
 namespace rock=eidolith::lumen::strata;
 namespace beds=eidolith::lumen::beds;
@@ -148,7 +149,8 @@ static void weather() {
 
 static void flowers() {
     std::set<int> slots;
-    constexpr int heights[]={156,208,260,312,364,416,468};
+    constexpr int heights[]={156,208,260,312,364,416,468,520,572};
+    std::set<std::pair<int,int>> sheets;
     for (int height : heights) for (int width : {396,468,900,972,1116,1332,1476,1620,1956})
     for (int row=0;row<2;++row) for(int frame=0;frame<4;++frame) {
         Quad blossom{};
@@ -163,6 +165,7 @@ static void flowers() {
             assert(!water::backlight(first,blossom,{0,0,0},width,height));
             continue;
         }
+        sheets.emplace(width,height);
         assert(!water::backlight(first,blossom,{},width,height));
         assert(!water::backlight(first,blossom,{0,0,0},324,height));
         assert(!water::backlight(first,blossom,{0,0,0},width+1,height));
@@ -181,8 +184,8 @@ static void flowers() {
         for(unsigned t=0;t<=1440;++t) {
             Quad q{};
             assert(water::backlight(q,blossom,{0,0,t%1440},width,height));
-            if (height==468) {
-                // Appending the mining row changes only the input normalization.
+            if (height>=468) {
+                // Every appended row changes only the input normalization.
                 Quad old=blossom,prior{};
                 old.v0=y*(1.f/416); old.v1=(y+22)*(1.f/416);
                 assert(water::backlight(prior,old,{0,0,t%1440},width,416));
@@ -199,12 +202,12 @@ static void flowers() {
         }
         assert(same(first,last));
     }
-    assert(slots.size()==4);
+    assert(slots.size()==4 && sheets.size()==17);
     // Normalize the cut to each rejected sheet. A wrong denominator alone
     // must not be the reason an unsupported dimension fails.
     for (int width : {324,1955,1956,1957})
-    for (int height : {311,313,363,364,365,415,416,417,467,468,469,520}) {
-        if (width==1956 && (height==364 || height==416 || height==468)) continue;
+    for (int height : {311,313,363,364,365,415,416,417,467,468,469,519,520,521,571,572,573,624}) {
+        if (width==1956 && (height==364 || height==416 || height==468 || height==520 || height==572)) continue;
         Quad sprite{},mark{};
         sprite.flags=2;
         sprite.ta=sprite.ba=1;
@@ -229,11 +232,27 @@ static void flowers() {
             assert(same(mark,{}));
         }
     };
-    for (int height : {416,468}) for (int i=0;i<54;++i)
+    for (int height : {416,468,520,572}) for (int i=0;i<54;++i)
         reject(height,2+i*36,366,32); // Swimming through Kestrel
-    for (int i=0;i<6;++i) reject(468,2+i*36,418,32);
-    for (int i=0;i<12;++i) reject(468,222+i*52,418,48);
-    std::puts("NIMBUS_PASS 8 CRB1 regions on 15 sheets, 4 accents, 1440-tick wraps and alternate sheets");
+    for (int height : {468,520,572}) {
+        for (int i=0;i<6;++i) reject(height,2+i*36,418,32);
+        for (int i=0;i<12;++i) reject(height,222+i*52,418,48);
+    }
+    for (int height : {520,572}) for (int i=0;i<13;++i)
+        reject(height,2+i*36,470,32); // Sailstep and Rainruff
+    for (int i=0;i<54;++i) reject(572,2+i*36,522,32);
+    // A flower-sized cut in the new rows must not inherit the old light.
+    for (int height : {520,572}) {
+        Quad mark{},sprite{};
+        sprite.flags=2;
+        sprite.ta=sprite.ba=1;
+        sprite.x1=24; sprite.y1=22;
+        sprite.u0=217.f/1956; sprite.u1=241.f/1956;
+        sprite.v0=float(height-50)/height; sprite.v1=float(height-28)/height;
+        assert(!water::backlight(mark,sprite,{0,0,0},1956,height));
+        assert(same(mark,{}));
+    }
+    std::puts("NIMBUS_PASS 8 CRB1 regions on 17 sheets, 4 accents, 1440-tick wraps and alternate sheets");
 }
 int main() {
     pool();

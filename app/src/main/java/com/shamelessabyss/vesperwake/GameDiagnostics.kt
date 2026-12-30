@@ -24,7 +24,9 @@ internal object GameDiagnostics {
         val active=vk?.optString("active_backend","")?.takeIf { it.isNotBlank() }
         val renderer=if(rendered)"Direct Vulkan confirmed" else "Vulkan presentation unconfirmed"
         val version="Vesperwake ${BuildConfig.VERSION_NAME} · code ${BuildConfig.VERSION_CODE}"+
-            "\n${BuildConfig.BUILD_FLAVOR_LABEL} · ${BuildConfig.GIT_SHORT_SHA}"
+            "\n${BuildConfig.BUILD_FLAVOR_LABEL} · ${BuildConfig.GIT_SHORT_SHA}"+
+            if(BuildConfig.FORGE_REVISION.isEmpty())"" else
+                "\nEIDOLITH 0.7.0 · PROMETHEUS · ${BuildConfig.FORGE_REVISION.take(12)}"
         val rows=listOf("Installed build" to version,
             "Last Hero motion" to body,
             "Display" to ("${active ?: "Backend unavailable"} · $renderer\n$posture"),

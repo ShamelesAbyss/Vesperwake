@@ -1,5 +1,13 @@
 # Magnum Opus · field journal
 
+## Gillsong · Keeper of the gills · integration
+
+Follow the [Velvetdeep route](CONVERGENCE.md) from the whalefall to a wild stem. A pearl glows in the keeper’s hand while your focus returns. When its cap flashes gold, jump again to catch the silk. Move the lamp to the other side of the stem to see whether the cave has room for a second orientation.
+
+Greaves now stay over the bent knee through the walk and run cycles. The cape, carried gear and sprint silhouette keep their original timing.
+
+This work is under qualification. Follow the engine pin, host evidence, Android checks and remaining work in [Convergence](CONVERGENCE.md).
+
 ## Buttonwood · 2026-12-30 UTC · shipped
 
 [Source](https://github.com/ShamelesAbyss/Vesperwake/commit/f33141738f82f1c4da56055ff4a3a7a7116d6fc4) · [Signed build](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52735066928) · [Foxglove upgrade](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52736435938) · [Release](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.126)

@@ -392,6 +392,8 @@ internal class TrailJournal private constructor(
         }
         road.velvet?.let { bower ->
             add(Note("Velvetdeep   ·   A breathing roof",bower.hint,mossIcon,listOf(Link.Work(1))))
+            if(BuildConfig.MYCELITH)add(Note("Mycelith   ·   Keeper of the gills",
+                "A pearl in its hand means the gills are feeding your focus. When the gold climbs to its cap, jump again to catch the silk. Leave the old stem and its lamp together to keep the clearing.",mossIcon))
         }
         road.comb?.let { forge ->
             val side=if(forge.side==1)"west" else "east"

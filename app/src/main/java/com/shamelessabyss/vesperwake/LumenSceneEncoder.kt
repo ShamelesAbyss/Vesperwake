@@ -33,6 +33,7 @@ internal class LumenQuadBatch(val maxQuads: Int = MAX_QUADS, private val reserve
         private set
 
     var artReady=true
+    var signalClothReady=false
     var groundCoverCuts=0
     var attempted=0
         private set

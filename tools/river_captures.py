@@ -83,6 +83,34 @@ def check_kestrel(data):
         raise ValueError("Mismatched Kestrel or ordinary sail evidence")
 
 
+def check_mycelith(picked):
+    """Bind the keeper, both Lacewing frames and the saved harvest to one visit."""
+    witness = b"MYCELITH_DRAW_PASS seed=142 host=-19,44 lamp=-18,43"
+    traces = [n for n, data in picked.items() if n.endswith(".tsv") and witness in data]
+    if len(traces) != 1 or not re.fullmatch(r"files/journey/[0-9]+\.tsv", traces[0]):
+        raise ValueError("Expected one Mycelith visit")
+    trace = traces[0]
+    stem = trace.removesuffix(".tsv")
+    events = [r.split("\t", 5)[-1] for r in picked[trace].decode().splitlines() if "\tnightfall\t" in r]
+    last = -1
+    for prefix in ("VELVETDEEP_DRAW_PASS seed=142 host=-19,44 lamp=-18,43", witness.decode(),
+                   "mycelith", "MYCELITH_VISIBLE ", "lacewing", "lacewing-next", "LACEWING_VISIBLE ",
+                   "SHEARLIGHT_HARVEST_PASS seed=142 receiver=-22,44 "):
+        if prefix in ("mycelith", "lacewing", "lacewing-next"):
+            name = f"{stem}-nightfall-{prefix}.png"
+            if not picked.get(name):
+                raise ValueError(f"Missing {name}")
+            prefix = "image " + Path(name).name
+        hits = [i for i, row in enumerate(events) if row.startswith(prefix)]
+        if len(hits) != 1 or hits[0] <= last:
+            raise ValueError(f"Missing, duplicate or misplaced {prefix}")
+        last = hits[0]
+        if prefix == "MYCELITH_VISIBLE ":
+            counts = re.fullmatch(r"MYCELITH_VISIBLE seed=142 cap=(\d+) shade=(\d+) coat=(\d+) area=Rect\(.+\)", events[last])
+            if not counts or any(int(x) < minimum for x, minimum in zip(counts.groups(), (9, 5, 4))):
+                raise ValueError("Missing Mycelith cap, shade or coat")
+
+
 def check_understory(picked):
     """Bind the three ordered screenshots to one live, paid journey."""
     receipt = "UND1_DRAW_PASS seed=142 floor=42,17 lamp=44,16 cut=43,17 stone=12,13 lumen=1,0"
@@ -420,6 +448,7 @@ def collect(archive, root, mode):
             if not any(name.endswith(".tsv") and b"CHR1_READY seed=142 " in data and
                        b"CHR1_VISIBLE rect=" in data for name, data in picked.items()):
                 raise ValueError("Missing the live light and the stained rose in Chorusglass")
+            check_mycelith(picked)
             check_understory(picked)
             for label, stage in (("nightUnderstory","understory-dim"), ("nightUnderstory","understory-lit"),
                                  ("nightUnderstory","understory-cut"), ("nightUnderstory","thimblewick"),

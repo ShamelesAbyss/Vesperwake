@@ -3,7 +3,7 @@
 
 Verify with no arguments. To refresh, pass --source <local read-only git
 checkout> --pin <reviewed 40-digit revision> on an isolated game branch.
-Only the listed 2D modules, their tests and the license may be written.
+Only the listed 2D modules, offline art crate, tests and license may be written.
 """
 import argparse
 from hashlib import sha256
@@ -79,6 +79,32 @@ AION_TESTS = ("aegis", "atlas", "chronos", "entropy", "genesis", "lumen",
 NAMES.update(BASE + "src/" + name + ".rs" for name in AION)
 NAMES.update(BASE + "tests/aion_" + name + ".rs" for name in AION_TESTS)
 LICENSE = BASE + "WORLD_FORGE_LICENSE"
+
+# Offline art tools only. The Android FFI crate never depends on this crate.
+PROMETHEUS = "6851ad796e3737eb67159230f6e91e65a071a9bf"
+ART = "engine/eidolith-prometheus/"
+ART_FILES = {ART + name for name in (
+    "Cargo.lock",
+    "Cargo.toml",
+    "examples/demo_a_first_forest.rs",
+    "examples/demo_b_first_creature.rs",
+    "examples/demo_c_material_library.rs",
+    "examples/demo_d_living_diorama.rs",
+    "examples/demo_e_reconstruction_test.rs",
+    "src/anima.rs",
+    "src/argus.rs",
+    "src/chroma.rs",
+    "src/daedalus.rs",
+    "src/flora.rs",
+    "src/iconograph.rs",
+    "src/lib.rs",
+    "src/math.rs",
+    "src/morphos.rs",
+    "src/png.rs",
+    "src/sonora.rs",
+    "tests/prometheus_core.rs",
+)}
+NAMES.update(ART_FILES)
 PATH = re.compile(BASE + r"src/worldforge/(?:cosmogenesis|overdrive)/[a-z_]+\.rs")
 
 
@@ -89,6 +115,7 @@ def check(ok, message):
 
 def verify(record, require_all=True):
     if require_all:
+        check(record["commit"] == PROMETHEUS, "unexpected engine revision")
         check(set(record["files"]) >= NAMES | {LICENSE}, "missing modules")
     for name, digest in record["files"].items():
         check(name == LICENSE or name in NAMES or PATH.fullmatch(name), name)
@@ -105,7 +132,7 @@ def adaptations(files):
         check(files[path].count(old.encode()) == count, "review adaptation in " + path)
         files[path] = files[path].replace(old.encode(), new.encode())
 
-    edit("pipeline", "(u64::from(spec.id) * 0x9E37_79B9_7F4A_7C15)",
+    edit("pipeline", "(u64::from(spec.id).wrapping_mul(0x9E37_79B9_7F4A_7C15))",
          "u64::from(spec.id).wrapping_mul(0x9E37_79B9_7F4A_7C15)")
     edit("pipeline", "let band = match strata_coord", "match strata_coord")
     edit("pipeline", "    };\n    band\n}", "    }\n}")
@@ -203,12 +230,15 @@ def adaptations(files):
 def stage(source, pin, old):
     check(re.fullmatch("[0-9a-f]{40}", pin), "require a full SHA")
     def git(*args):
-        return subprocess.check_output(["git", "-c", "safe.directory=" + source.as_posix(),
+        return subprocess.check_output(["git", "--no-replace-objects", "--no-lazy-fetch",
+                                        "-c", "safe.directory=" + source.as_posix(),
                                         "-C", str(source), *args])
     git("merge-base", "--is-ancestor", "16680599fc2a2ba5d548c7d02d236edd7c7c2aae", pin)
     git("merge-base", "--is-ancestor", "8be5e885e94770352b965be508c9e097e6425de0", pin)
     git("merge-base", "--is-ancestor", "2fd856309ec4ab59da8cbd4d62896404790d1c62", pin)
+    check(pin == PROMETHEUS, "review a new revision before importing")
     paths = set(git("ls-tree", "-r", "--name-only", pin).decode().splitlines())
+    check({p for p in paths if p.startswith(ART)} == ART_FILES, "unexpected art crate files")
     names = NAMES | {p for p in paths if PATH.fullmatch(p)} | {LICENSE}
     check(not set(old) - names, "review upstream removals manually")
     files = {}

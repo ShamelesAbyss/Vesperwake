@@ -2,7 +2,31 @@
 package com.shamelessabyss.vesperwake
 
 internal object VelvetdeepChecks {
+    private fun continuousCrown() {
+        val batch=LumenQuadBatch(VelvetdeepArt.LIMIT)
+        batch.artReady=true
+        for(side in intArrayOf(-1,1)) for(height in 8..10) for(u in floatArrayOf(30f,40f,48f,60f)) {
+            batch.clear()
+            VelvetdeepArt.draw(batch,640.5f,360.5f,-18.5,43.25,u,-19,44,side,44-height,1,15,239,true,true)
+            check(batch.count==VelvetdeepArt.LIMIT)
+            val q=batch.floats
+            for(i in 0..5) {
+                // Three halos precede the six successive cuts of the crown.
+                val j=(3+i)*16
+                val left=(832+148*i).toFloat()
+                val a=q[j+4]*512f
+                val b=q[j+6]*512f
+                check((b-a)*side>0 && minOf(a,b)-left in 0.01f..0.02f)
+                check(left+144-maxOf(a,b) in 0.01f..0.02f)
+                check(q[j+5]*512f-66 in 0.01f..0.02f && 102-q[j+7]*512f in 0.01f..0.02f)
+                if(i>0) check(q[j+1]==q[j-16+3] && q[j]==q[j-16] && q[j+2]==q[j-16+2])
+            }
+        }
+    }
+
     fun verify() {
+        continuousCrown()
+        FungalClearingChecks.verify()
         val p=IntArray(28)
         intArrayOf(0x56454c31,-19,44,-1,-24,34,36,-18,43,1,15,239,1).copyInto(p,15)
         check(Velvetdeep.read(p.copyOf(27))==null && Velvetdeep.read(p.copyOf(29))==null)

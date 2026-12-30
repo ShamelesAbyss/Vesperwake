@@ -568,6 +568,59 @@ internal class NightWalk(
         p.heroSlot>=0 && p.choirStage==3 && abs(p.x-223.5)<.03 && abs(p.y+.72-52)<.08 &&
         p.stone==26 && p.lumen==4
 
+    // Look in the warm game surface, not the submitted quad count. Match
+    // both tones of the cap and the lower coat. The host gills alone have
+    // violet highlights, so a single bright speck is never enough.
+    private fun verifyMycelith(image:Bitmap):String {
+        var x0=0.0
+        var floor=0.0
+        var unit=0.0
+        test.runOnMainSync {
+            val p=checkNotNull(drawn.get())
+            check(p.velvetDrawn && p.mycelithFrame in 0..33 && p.nativeSeed==142L &&
+                p.grounded && abs(p.x+18.4)<.04 && abs(p.y+.72-44)<.08)
+            val input=field.tag as DoubleArray
+            val pos=IntArray(2)
+            field.getLocationOnScreen(pos)
+            unit=input[0]
+            x0=pos[0]+field.width*.5+(-18.5-p.x-input[1])*unit
+            floor=pos[1]+field.height*.5+(44-p.y-input[2])*unit
+        }
+        check(unit.isFinite() && unit>0)
+        val area=Rect((x0-4.18*unit).roundToInt(),(floor-1.67*unit).roundToInt(),
+            (x0-1.5*unit).roundToInt(),floor.roundToInt())
+        check(area.left>=0 && area.top>=0 && area.right<=image.width && area.bottom<=image.height)
+        var lilac=0
+        var violet=0
+        var coat=0
+        var centre=0L
+        val split=(floor-.69*unit).roundToInt()
+        for(y in area.top until split)for(x in area.left until area.right) {
+            val c=image.getPixel(x,y)
+            val r=c ushr 16 and 255
+            val g=c ushr 8 and 255
+            val b=c and 255
+            if(r in 160..168 && g in 104..112 && b in 192..200) {
+                lilac++
+                centre+=x.toLong()
+            }
+            if(r in 114..122 && g in 68..76 && b in 148..156)violet++
+        }
+        check(lilac>=9 && violet>=5) { "Mycelith cap missing at $area ($lilac, $violet)" }
+        val axis=centre.toDouble()/lilac
+        for(y in split until area.bottom)for(x in area.left until area.right) {
+            if(abs(x-axis)>.51*unit)continue
+            val c=image.getPixel(x,y)
+            val r=c ushr 16 and 255
+            val g=c ushr 8 and 255
+            val b=c and 255
+            if(r in 72..80 && g in 54..62 && b in 62..70 ||
+                r in 112..120 && g in 86..94 && b in 88..96)coat++
+        }
+        check(coat>=4) { "Missing Mycelith below its cap at $area" }
+        return "MYCELITH_VISIBLE seed=142 cap=$lilac shade=$violet coat=$coat area=$area"
+    }
+
     // The stained rose spans 3.70 tiles, centered 6.19 above the iron.
     // Check its cool heart and the two colors of the surrounding petals
     // separately. The lamp sockets and moving seam mark are outside both.
@@ -1053,14 +1106,26 @@ internal class NightWalk(
                 until("Lacewing clearing",15000) {
                     val p=checkNotNull(drawn.get())
                     p.tick>=first+12 && p.nativeSeed==142L && p.grounded && p.velvetDrawn &&
+                        (!BuildConfig.MYCELITH || p.mycelithFrame in 0..33) &&
                         abs(p.x+18.4)<.04 && abs(p.y+.72-44)<.08 && p.lumen==0 && p.stone==8
                 }
                 val velvet="VELVETDEEP_DRAW_PASS seed=142 host=-19,44 lamp=-18,43"
                 log(velvet)
+                // The shell reads the instrumentation stream. Keep the measured
+                // screenshot result in that stream as well as the journey log.
+                val keeper=if(BuildConfig.MYCELITH) {
+                    val draw="MYCELITH_DRAW_PASS seed=142 host=-19,44 lamp=-18,43"
+                    log(draw)
+                    var visible:String?=null
+                    shot("mycelith",inspect={ visible=verifyMycelith(it) })
+                    val pixels=checkNotNull(visible)
+                    log(pixels)
+                    "$draw\n$pixels\n"
+                } else ""
                 val evidence=LacewingPixels(test,field,drawn,folder,stamp)
                 log(evidence.visit { log("image $it") })
                 val harvest=ShearlightJourney(test,field,drawn,::log).verify()
-                return "$velvet\n$harvest\nLACEWING_DRAW_PASS seed=142 hosts=-22,-19 lamp=-18,43"
+                return "$velvet\n${keeper}$harvest\nLACEWING_DRAW_PASS seed=142 hosts=-22,-19 lamp=-18,43"
             }
             if(whale) {
                 val first=checkNotNull(drawn.get()).tick

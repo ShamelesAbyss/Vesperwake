@@ -1,0 +1,10 @@
+[package]
+name = "eidolith-prometheus"
+version = "0.7.0"
+edition = "2021"
+rust-version = "1.70"
+description = "Operation Prometheus: Computational geometry, materials, botany, skeletal motion, 3D-to-2D pixel-art baking, physical audio, and QA for EIDOLITH"
+license = "Apache-2.0"
+
+[dependencies]
+eidolith = { path = "../eidolith" }
