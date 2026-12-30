@@ -182,13 +182,23 @@ def check_bankwatch(picked):
     if key not in picked:
         raise ValueError("Missing fishing post touch trace")
     rows = picked[key].decode().splitlines()[1:]
-    taps = []
+    controls = []
+    previous = -1
     for line in rows:
         _, tick, x, y, moss, lumen, stage, message = line.split("\t", 7)
-        if stage == "post" and message.startswith(("flag=", "image ", "cast at post", "caught at post")):
+        if stage != "post" or int(tick) < previous:
+            raise ValueError("Mixed or reordered fishing post trace")
+        previous = int(tick)
+        if message.startswith(("flag=", "image ", "cast at post", "caught at post")):
             events.append((int(tick), float(x), float(y), int(moss), int(lumen), message.split(" rect=")[0]))
-        if stage == "post" and message.startswith(("tap Cast line Rect(", "tap Reel +1 Lumen Rect(")):
-            taps.append((message.split(" Rect(")[0], int(tick)))
+        # Allow any ordinary route into Fish. From the cast on, require the
+        # exact touches and the restored, clickable Trail action at home.
+        if message.startswith(("tap Cast line", "tap Trail", "full Trail", "tap Reel")) or (
+                controls and message.startswith("tap ")):
+            hit = re.fullmatch(r"(.+) Rect\((\d+), (\d+) - (\d+), (\d+)\)", message)
+            if not hit or int(hit[2]) >= int(hit[4]) or int(hit[3]) >= int(hit[5]):
+                raise ValueError("Missing or empty fishing control bounds")
+            controls.append((hit[1], int(tick), float(x), float(y), moss, lumen))
     idle, flag, catch = ["image " + Path(name).name for name in pictures]
     if [row[-1] for row in events] != ["flag=false", idle, "cast at post", "flag=true", "caught at post", flag, catch]:
         raise ValueError("Missing or reordered fishing post actions")
@@ -210,10 +220,17 @@ def check_bankwatch(picked):
     if (not hud or stage != "post" or (moss, lumen) != ("0", "1") or not 46 <= float(x) < 47
             or not 5.19 < float(y) < 5.37 or int(tick) < events[-1][0]):
         raise ValueError("Invalid final fishing post HUD or payment")
-    if [name for name, _ in taps] != ["tap Cast line", "tap Reel +1 Lumen"]:
+    if [row[0] for row in controls] != ["tap Cast line", "tap Trail", "tap Trail · Bite E 4",
+                                       "full Trail Cut down", "tap Interact · Fish", "tap Reel +1 Lumen"]:
         raise ValueError("Missing or reordered fishing post touches")
-    cast, reel = (t for _, t in taps)
+    for i, (_, _, x, y, moss, lumen) in enumerate(controls):
+        at = 42 if i in (2, 3) else 46
+        if not at <= x < at + 1 or not 5.19 < y < 5.37 or (moss, lumen) != ("1", "0"):
+            raise ValueError("Unexpected fishing control position or early payment")
+    cast, trail, bearing, full, interact, reel = (row[1] for row in controls)
     flag_tick, catch_tick = map(int, hud.groups())
+    if not (events[2][0] <= trail < events[3][0] <= bearing < full < interact < reel and flag_tick <= bearing):
+        raise ValueError("Missing Trail handoff between the pennant and the return to Fish")
     if not (events[1][0] <= cast <= events[2][0] and events[3][0] <= reel <= events[4][0]
             and cast <= flag_tick <= reel <= catch_tick <= int(tick) and flag_tick < catch_tick):
         raise ValueError("Fishing post HUD outside the witnessed cast")
