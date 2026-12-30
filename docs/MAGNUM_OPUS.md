@@ -1,12 +1,24 @@
 # Magnum Opus · field journal
 
-## Silkstep · The borrowed garden · in development
+## Silkstep · 0.0.129 · 2026-12-30 UTC
+
+[Release](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.129) · [Notes](../release/v0.0.129.md) · [Source](https://github.com/ShamelesAbyss/Vesperwake/commit/14b4c71958bfacf189d20f83b01334d84edd3747) · [Pull request](https://github.com/ShamelesAbyss/Vesperwake/pull/304)
+
+The [Android 15 qualification run](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52815714713) used prepared checkpoints. On Tiny 142 the keeper image contained 345 cap, 168 shadow and 153 coat pixels in the measured regions. The eye showed 0, 46, 0 mint pixels across the [original](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.129/android15-sightline-before.png), [docked](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.129/android15-sightline-open.png) and [restored](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.129/android15-sightline-restored.png) views. The docked view also showed 302 lit pixels on the east rim.
+
+On Tiny 21 the rider released steering at tick 1964. The [Kilnwing landing](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.129/android15-kilnwing-landing.png) held steady from tick 1967 through tick 1973. The save at tick 2016 survived a [compact cold return](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.129/android15-kilnwing-reopened.png). The two earlier save slots stayed intact.
+
+The pull request passed 40 checks. The 19 River jobs yielded 99 distinct results plus Lastwick. The [signed APK](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52821025758) passed a separate [upgrade from Spindrift](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52824318840) with 37 checkpoints on an Android 14 emulator. The public review checked all 92 assets against their digests and downloaded 41 of them anonymously. Physical fold transitions and thermal behavior remain unmeasured.
+
+APK SHA-256 **0e2b2ce1278bfa8d8f2279e3da8405bac3c40484f89238cd9ee14eaaaf00ff59**
+
+## Silkstep · The borrowed garden · field notes
 
 Leave Velvetdeep’s old stem and lamp in place. Check the Mycelith note in **Pack → Journal → Field guide → Mycelith**. A native Lacewing under the living crown gets its first regrowth check at 16 seconds instead of 32. The chosen delay survives a save. The first Lumen stays spent. Try a second jump when **Silk** catches the light on the Jump button.
 
 A highlighted Trailmark gets a lilac pennant and a bearing. With the Sightline belt enabled, a short place name can share the life header. Look for a rolling heel on the way to First Light, a bucket hanging from the crane and a continuous wash of colour across the distant windgrass.
 
-[Gameplay checks](https://github.com/ShamelesAbyss/Vesperwake/pull/302) passed after the Kilnwing test waited for the landing to settle before saving. The release still needs its own Android runs and a signed upgrade from Spindrift.
+[Gameplay checks](https://github.com/ShamelesAbyss/Vesperwake/pull/302) passed after the Kilnwing test waited for the landing to settle before saving. The release results are recorded above.
 
 ## Spindrift · 0.0.128 · 2026-12-30 UTC
 
