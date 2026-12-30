@@ -115,18 +115,129 @@ for d,i in sprite('SPAN',120,120,2):
                         d.line((a-1,h+15,a+1,h+15),ink(rng.choice([0x8a54ad,0xc378cc,0xf2b5d6])))
             if rand(4)==0: d.point((x,12),ink(0xffcf85))
 
+# Catkin adapts the crown lighting and bent reeds from codex/lantern-bloom
+# (32283d27). Keep both plants on private streams. The original WILLOW is
+# also a live Sporelight cut, and BOLE carries Buttonwood's fluted grain.
+def leaf_pad(d, r, x, y, rx, ry, palette):
+    """Overlapping sprays on an ellipsoid lit from upper left."""
+    d.ellipse((x-rx+1,y-ry+1,x+rx-1,y+ry-1),ink(palette[0]))
+    count = round(1.1*rx*ry)
+    for j in range(count):
+        a = j*2.39996323
+        radius = math.sqrt((j+.5)/count)
+        nx, ny = math.cos(a)*radius, math.sin(a)*radius
+        nz = math.sqrt(1-radius*radius)
+        light = -.48*nx - .78*ny + .38*nz + r.uniform(-.22,.22)
+        k = max(0,min(len(palette)-2, int((light+.32)*3)))
+        u, v = round(x+rx*nx), round(y+ry*ny-.13*rx*nx)
+        w = r.randint(1,3)
+        d.line((u-w,v,u+w,v),ink(palette[k]))
+        d.line((u-w+1,v-1,u,v-1),ink(palette[k+1]))
+        d.line((u,v+1,u+w-1,v+1),ink(palette[max(0,k-1)]))
+
+
+def lantern_cypress(d):
+    r = random.Random(721)
+    shade = (0x141932,0x212447,0x293858,0x2b5067,0x397079,0x69a798)
+    light = (0x1c253f,0x273e56,0x28606b,0x428783,0x7bb696,0xc5dda1)
+    bark = (0x17152e,0x2d203b,0x4e2a45,0x743c51,0xa15c53,0xd98d5c)
+    pads = [(63,27,18,12),(25,37,16,12),(49,15,17,11),
+            (74,46,16,12),(19,55,14,9),(43,42,20,13),(57,61,15,8)]
+    catkins = ((10,77),(16,84),(28,74),(39,68),(53,89),(62,82),(78,75),(84,70))
+    for x,y in catkins:
+        d.ellipse((x-3,y-3,x+3,y+3),ink(0xf98842,58))
+    for x,y,_,_ in pads:
+        # Heavy lower forks sweep out from the trunk, then turn upwards.
+        for b in range(92,y-1,-1):
+            u = (92-b)/(92-y)
+            a = round(44+(x-44)*math.sin(u*math.pi*.5))
+            span = round(3.5-2*u)
+            d.line((a-span,b,a+span,b),ink(bark[0]))
+            d.line((a-span+1,b,a,b),ink(bark[2]))
+            d.point((a-span+1,b),ink(bark[4]))
+    # Fluted heartwood opens into a skirt of submerged roots. The ribs
+    # split around the knot and turn with the axis of the tree.
+    for y in range(46,126):
+        t = (y-46)/79
+        x = 46+round(3.4*math.sin(t*6.2))
+        radius = 3+round(t*4+12*t**12)
+        for dx in range(-radius,radius+1):
+            u = dx/radius
+            rib = math.sin(13*u+t*6-2*math.exp(-((y-99)/5)**2))
+            side = math.sqrt(max(0,1-u*u))
+            sun = .58*side-.63*u+.25*rib
+            band = 0 if abs(dx)==radius else min(5,max(0,round(1+3*sun)))
+            d.point((x+dx,y),ink(bark[band]))
+    d.ellipse((40,95,45,102),ink(bark[0]),outline=ink(bark[2]))
+    d.arc((40,95,45,102),55,194,ink(bark[5]))
+    d.line((42,99,43,97),ink(bark[3]))
+    for end,heel in [(22,40),(67,47),(34,43),(55,45)]:
+        root = [(heel,108),(heel+(end-heel)//5,118),(end,125)]
+        d.line(root,ink(bark[0]),4)
+        d.line(root,ink(bark[3]),2)
+        d.line((root[1],end,124),ink(bark[4]))
+    for x,y in catkins:
+        d.line((x+2,y-28,x,y-13,x+1,y-7,x,y),ink(0x254456))
+        d.line((x+2,y-10,x+1,y-9),ink(0x69a798))
+        d.line((x-1,y-7,x+1,y-5),ink(0x428783))
+    for j,(x,y,rx,ry) in enumerate(pads):
+        for a in range(x-rx+3,x+rx-1,3):
+            length = r.randrange(5,25)
+            end = y+ry+length
+            tip = a+r.randint(-2,2)
+            d.line((a,y,a,y+ry,tip,end),ink(shade[r.randrange(1,4)]))
+            for h in range(0,length,3):
+                b = a+round((tip-a)*h/length)
+                d.line((b,y+ry+h,b+r.choice((-1,1)),y+ry+h-1),ink(shade[r.randrange(2,5)]))
+            if r.random()<.25:
+                d.point((tip,end),ink(light[-2]))
+        leaf_pad(d,r,x,y,rx,ry,light if j in (1,2,4,5) else shade)
+    # Catch the light below the fringe. Keep a bright core even at the
+    # smallest size of the cypress on the banks.
+    for x,y in catkins:
+        d.line((x-1,y-2,x-1,y+1),ink(0xc95b41))
+        d.line((x,y-3,x,y+2),ink(0xffbe60))
+        d.line((x+1,y-1,x+1,y+1),ink(0xef8b47))
+        d.line((x,y-1,x,y),ink(0xfff9b4))
+
+
+def reed_clump(d, frame):
+    # Flower frames share their roots and lengths. Bend the tips through
+    # a quadratic arc so that a gust never slides the plant off the bank.
+    flowering = frame<3
+    r = random.Random(410 if flowering else 511+frame)
+    lean = frame%3-1
+    for j in range(15):
+        a = j*2.39996323
+        x = 11+round(math.cos(a)*math.sqrt((j+.5)/15)*8)
+        h = r.randint(7,18) - abs(x-11)//2
+        bend = (x-11)*.62 + lean*2 + r.uniform(-2,2)
+        prev = x
+        for y in range(h):
+            t = y/h
+            px = min(22,max(0,round(x+bend*t*t)))
+            color = (0x306566,0x529779,0x98c881,0xe1e99a)[int(t*4)]
+            d.point((px+1,23-y),ink(0x194253))
+            d.line((prev,23-y,px,23-y),ink(color))
+            prev = px
+    if flowering:
+        x = 11+lean*2
+        d.line((11,23,11,13,x,5),ink(0xe0b77a))
+        d.ellipse((x-2,1,x+2,7),ink(0xdf774d))
+        d.line((x-1,2,x-1,5),ink(0xfff7a0),2)
+
+
 for d,_ in sprite('CYPRESS',96,126):
-    d.polygon([(28,126),(39,51),(54,19),(48,59),(47,113),(66,126)],ink(0x14142e))
-    for x,y in [(36,23),(45,16),(66,30),(20,47),(79,56),(44,45)]:
-        d.line((42,88,x,y),ink(0x13162d),5)
-        for i in range(85):
-            a,b=x+rand(-18,19),y+rand(-11,12)
-            d.ellipse((a-6,b-3,a+6,b+4),ink(rng.choice([0x141933,0x1b2241,0x16243a,0x20324a])))
-            if i%6==0:
-                d.line((a,b,a-3,b+rand(10,37)),ink(0x253551))
-            if i%3==0: d.line((a,b,a+3,b-1),ink(0x33505b))
-    for y in range(68,125):
-        d.point((47,y),ink(0x975876))
+    lantern_cypress(d)
+    # Advance past the old six crowns of 85 tufts without shifting any
+    # later sprite in the shared atlas stream.
+    for _ in range(6):
+        for j in range(85):
+            rand(37)
+            rand(23)
+            rand(4)
+            if j%6==0:
+                rand(27)
 
 for d,i in sprite('FALL',24,72,6,4):
     for x in range(24):
@@ -151,17 +262,12 @@ for d,i in sprite('BASIN',84,18,4,6):
     d.line((32,0,51,0),ink(0xfffdd7),2)
 
 for d,i in sprite('REED',24,24,6):
+    reed_clump(d,i)
+    # Keep the eight original stem samples per frame in the atlas stream.
     for j in range(8):
-        x=rand(6,19)
-        end=x+rand(-6,6)
-        y=rand(7,22)
-        d.line((x,23,end,y),ink(0x305762),2)
-        d.line((x,22,end,y),ink(0x69a884))
-        if j%3==0: d.line((end,y,end,y-2),ink(0xb6df86))
-    if i<3:
-        d.line((11,23,10+i,4),ink(0xe0b77a))
-        d.ellipse((8+i,1,12+i,7),ink(0xdf774d))
-        d.line((10+i,2,10+i,5),ink(0xfff7a0),2)
+        rand(6,19)
+        rand(-6,6)
+        rand(7,22)
 
 for d,i in sprite('SKIPPER',30,22,4,8):
     lift=[0,1,2,0][i]

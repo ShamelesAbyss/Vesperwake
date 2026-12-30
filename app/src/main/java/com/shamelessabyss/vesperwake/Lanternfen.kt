@@ -16,6 +16,26 @@ internal fun LumenQuadBatch.fen(art:FenArt, frame:Int, x:Float, y:Float, w:Float
 }
 
 internal object Lanternfen {
+    /** A single unscaled atlas window per tree. The foot of the baked trunk
+     * sits at column 45 of 96. Keep that foot over the sampled bank even
+     * when mirroring a crown. Never use camera, weather or time for shape. */
+    internal fun cypress(b:LumenQuadBatch,seed:Long,col:Int,root:Float,ground:Float,
+                         span:Float,rise:Float,shade:Int) {
+        val stock=seed xor (col.toLong()*-7046029254386353131L)
+        val z=(stock xor (stock ushr 32))*-4658895280553007687L
+        val key=(z xor (z ushr 29)).toInt()
+        val flip=key and 1!=0
+        val h=rise*(1f-((key ushr 1) and 15)*.011f)
+        val w=span*(1f-((key ushr 5) and 15)*.016f)
+        val pivot=if(flip)51f/96f else 45f/96f
+        // Independent cool and copper highlights. Preserve authored opacity.
+        val red=(shade ushr 16 and 255)*(256-((key ushr 9) and 31)) ushr 8
+        val green=(shade ushr 8 and 255)*(256-((key ushr 14) and 15)) ushr 8
+        val blue=(shade and 255)*(256-((key ushr 18) and 31)) ushr 8
+        val tint=(shade and -0x1000000) or (red shl 16) or (green shl 8) or blue
+        b.fen(FenArt.CYPRESS,0,root-w*pivot,ground-h,w,h,tint,flip)
+    }
+
     fun spill(seed:Long)=4+Math.floorMod(seed,4L).toInt()
 
     /** Stops at the first actual obstruction. Missing raster data is never assumed empty. */
@@ -75,7 +95,7 @@ internal object Lanternfen {
         for(k in -1..1 step 2) {
             val x=sx+(if(k<0) -13 else 6)*u
             if(x+u*6<0 || x>width) { b.cull(); continue }
-            b.fen(FenArt.CYPRESS,0,x,ground-7.875f*u,6*u,7.875f*u,shade,k<0)
+            cypress(b,seed,spring+(if(k<0)-10 else 9),x+3*u,ground,5.55f*u,7.875f*u,shade)
         }
         val lip=datum-4
         val impact=impact(cells,cols,top,spring-left,lip)
