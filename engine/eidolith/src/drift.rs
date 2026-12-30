@@ -801,8 +801,10 @@ impl VesperWorld {
                 offer(219);
             }
         }
-        if wall && roof && self.roots.hearth.hp < 100 && self.roots.timber > 0 {
-            offer(if self.inventory[1] > 0 { 220 } else { 221 });
+        let can_rest = self.roots.hearth.hp < 100 && self.roots.timber > 0;
+        let meal = if p[10] > 0 { 220 } else { 221 };
+        if wall && roof && can_rest {
+            offer(meal);
         }
         if self.open_dry((x, y - 1)) && self.reachable(x, y - 1) {
             if p[9] > 0 && self.roots.timber <= 999 - p[9] {
@@ -816,6 +818,13 @@ impl VesperWorld {
         }
         if let Some(verb) = self.span_offer(x, y) {
             offer(verb);
+        }
+        // Mallow and Purl share a table only while both beds are in bloom.
+        // Building, repairs and travel keep their original slots and order.
+        if can_rest && !(wall && roof) {
+            if let Some(slot) = actions.next().filter(|_| self.thimblewick_table(x, y)) {
+                *slot = meal;
+            }
         }
         p[3..7].copy_from_slice(&choices);
     }
@@ -871,7 +880,10 @@ impl VesperWorld {
                     15
                 };
                 self.roots.hearth.hp = (self.roots.hearth.hp + heal).min(100);
-                self.roots.drift.embers = Some(((x, y), self.clock_ticks.saturating_add(120)));
+                // Only the existing roofed wall has a hearth to light.
+                if self.panel(x, y - 1) && self.covered(x, y) {
+                    self.roots.drift.embers = Some(((x, y), self.clock_ticks.saturating_add(120)));
+                }
             }
             222 | 223 => {
                 let Some(q) = self.nearby_prop(x, y) else {

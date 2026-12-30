@@ -181,10 +181,14 @@ def check_bankwatch(picked):
     events = []
     if key not in picked:
         raise ValueError("Missing fishing post touch trace")
-    for line in picked[key].decode().splitlines()[1:]:
+    rows = picked[key].decode().splitlines()[1:]
+    taps = []
+    for line in rows:
         _, tick, x, y, moss, lumen, stage, message = line.split("\t", 7)
         if stage == "post" and message.startswith(("flag=", "image ", "cast at post", "caught at post")):
             events.append((int(tick), float(x), float(y), int(moss), int(lumen), message.split(" rect=")[0]))
+        if stage == "post" and message.startswith(("tap Cast line Rect(", "tap Reel +1 Lumen Rect(")):
+            taps.append((message.split(" Rect(")[0], int(tick)))
     idle, flag, catch = ["image " + Path(name).name for name in pictures]
     if [row[-1] for row in events] != ["flag=false", idle, "cast at post", "flag=true", "caught at post", flag, catch]:
         raise ValueError("Missing or reordered fishing post actions")
@@ -196,6 +200,23 @@ def check_bankwatch(picked):
             raise ValueError("Unexpected bank position, tick or transaction")
     if not events[1][0] < events[2][0] < events[3][0] < events[4][0]:
         raise ValueError("Reused bank pose")
+    # The renderer can present the caption before the test driver reports
+    # the changed inventory. Bound it by the touches and the final HUD read.
+    if sum(data.count(b"BANK_HUD_PASS") for path, data in picked.items() if path.endswith(".tsv")) != 1:
+        raise ValueError("Missing or repeated fishing post HUD receipt")
+    _, tick, x, y, moss, lumen, stage, message = rows[-1].split("\t", 7)
+    hud = re.fullmatch(r"BANK_HUD_PASS flag=([1-9][0-9]{0,18}) catch=([1-9][0-9]{0,18}) "
+                       r"pick=0 glyphs=16 popup=0 history=1", message)
+    if (not hud or stage != "post" or (moss, lumen) != ("0", "1") or not 46 <= float(x) < 47
+            or not 5.19 < float(y) < 5.37 or int(tick) < events[-1][0]):
+        raise ValueError("Invalid final fishing post HUD or payment")
+    if [name for name, _ in taps] != ["tap Cast line", "tap Reel +1 Lumen"]:
+        raise ValueError("Missing or reordered fishing post touches")
+    cast, reel = (t for _, t in taps)
+    flag_tick, catch_tick = map(int, hud.groups())
+    if not (events[1][0] <= cast <= events[2][0] and events[3][0] <= reel <= events[4][0]
+            and cast <= flag_tick <= reel <= catch_tick <= int(tick) and flag_tick < catch_tick):
+        raise ValueError("Fishing post HUD outside the witnessed cast")
 
 
 def check_homeward(picked):

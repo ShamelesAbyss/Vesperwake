@@ -39,6 +39,22 @@ internal object ThimblewickChecks {
         Thimblewick.draw(tight, pair, 256f, 192f, 42.5, 17.0, 32f, true, 42.5, 16.28)
         check(tight.attempted == 0)
 
+        // The same western potter offers a hot bowl even when the eastern
+        // shelf leads the survey. Check the real pass, including the cap.
+        for (depth in 3..5) for (dir in listOf(-1, 1)) {
+            for (tick in 0..239 step 4) {
+                draw(room(3, 3, dir, tick, depth), full)
+                fun steam() = (0 until full.count).count {
+                    val f = full.floats
+                    val o = it * 16
+                    f[o+8] == 1f && f[o+9] == 245/255f && f[o+10] == 183/255f &&
+                        f[o+11] == 175/255f && f[o+15] == 68/255f
+                }
+                check(steam() == 3)
+                draw(room(3, 0, dir, tick, depth), full)
+                check(steam() == 0)
+            }
+        }
         for (dir in listOf(-1, 1)) for (depth in 3..5) for (stage in 0..3) {
             val poses = mutableSetOf<Int>()
             for (hero in listOf(40.0, 41.5, 42.5, 43.5, 45.0)) {

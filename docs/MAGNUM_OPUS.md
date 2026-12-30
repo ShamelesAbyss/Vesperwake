@@ -1,5 +1,21 @@
 # Magnum Opus · field journal
 
+## Gable · lantern light in the margins
+
+Pause draws a small scene from the last field observation beside Expedition. At the bank, look for the raised pennant and Rusk’s open wings. The two painted cave walls keep their orientation as the Hero turns. The caption and each action still occupy the same space. On narrow screens the decoration yields to the words.
+
+The host Kotlin pass checked 18 distinct seals, 23 regions, seven densities and both workshop walls. These are desktop checks. Repeat on Android with larger type, the save flow and a folded display.
+
+## Gable · the third bowl
+
+Tiny 142. Leave both beds growing and stand at column 42. Mallow offers a steaming cup. The third dish in the Journal belongs to the visitor. Follow **Around you → The third bowl → Open Camp**. The price comes from the live Camp offer. Taking a bed, blocking a workshop or losing the dry landing closes the table. Camp retains existing actions and never moves a home to the gallery.
+
+The desktop JNI journey walked to the eastern ruin at 93, took wildlife damage to 60 life and returned through the market. In separate saves one wood gave 15 life and adding one moss gave 40. Each paid save reopened with ten timber and 50 copper. Replayed offers failed. The earlier library failed at the missing offer. The host drawing checks exercised all 24 wall combinations and both survey orders. Hosted Android and signed qualification remain separate.
+
+## Gable · a quiet bank
+
+Thimblewick’s Android 15 Tiny 54 post sequence showed the pick lesson beneath a bite and two reward captions. Gable keeps the normal inventory log, suppresses the extra caption only on a matching single Lumen gain with a complete catch line drawn, and consumes that signal with the first balance sample. A later mined Lumen remains visible. The host Kotlin checks exercise both bankside stages, ordinary aim, covered text, grouped gains, other items and a new session. Repeat on Android with a visible flag, the catch and a return to mining.
+
 ## Gable · the roof lookout
 
 Tiny 142, Nullbloom. Start with an empty pack and walk eleven tiles west to the exposed stone at 41, 2. Wait for the white crescents, then swing high to wake the pack. Rust and the desktop JNI bridge compared 540 and 1,000 ticks on that tile. Both trials encountered species 27. The first bolt landed at tick 65. The young plant left 98 life and the full flower left 100. The next damaging hit left 96 and 98. At the catch the bloom dropped from strength 15 to 1. The stone and stock were unchanged. Test extraction before and after a catch, regrowth and reopening. The existing live bed owns all nectar. No saved immunity, new controller input or extra scene pass.

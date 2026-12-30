@@ -26,13 +26,14 @@ internal fun verifyFieldworkAccessibilityForSmoke(context:Activity) = withAttach
     val pauseClicks=mutableListOf<String>()
     val pause=ExpeditionSheet(context,{ pauseLive },null)
     pause.primary { pauseClicks.add("resume") }
-    pause.row("Field diagnostics") { pauseClicks.add("diagnostics") }
+    pause.row("Field diagnostics",PauseSeal.DIAGNOSTICS) { pauseClicks.add("diagnostics") }
     fixture.mountAccessibilityFixture(pause)
     val pauseButtons=walk(pause).filterIsInstance<Button>().toList()
     check(pauseButtons.none { it.text.toString().startsWith("Save") })
     val resume=pauseButtons.single { it.text=="Resume expedition" }
     val diagnostics=pauseButtons.single { it.text=="Field diagnostics" }
     check(node(resume).isClickable && node(diagnostics).isClickable)
+    check(node(resume).className==Button::class.java.name && node(diagnostics).className==Button::class.java.name)
     check(resume.performClick() && diagnostics.performClick() && pauseClicks==listOf("resume","diagnostics"))
     pauseLive=false
     check(diagnostics.performClick() && pauseClicks==listOf("resume","diagnostics"))

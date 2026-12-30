@@ -2,6 +2,10 @@
 package com.shamelessabyss.vesperwake
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Rect
 import android.graphics.Typeface
 import android.view.View
 import android.widget.Button
@@ -32,7 +36,35 @@ internal class ExpeditionSheet(context:Context, private val live:()->Boolean,
     private fun dp(v:Int)=(v*resources.displayMetrics.density+.5f).toInt()
     init { addView(body) }
 
-    private fun action(label:String,primary:Boolean=false,run:()->Unit)=Button(context).apply {
+    // Paint in the measured gutter. An icon can never push a label onto
+    // a second line or change the player's button or scroll position.
+    private class SealButton(context:Context,seal:PauseSeal?):Button(context) {
+        private val d=resources.displayMetrics.density
+        private val ink=Paint().apply { isFilterBitmap=false }
+        private val box=Rect()
+        private val art=seal?.let { Bitmap.createBitmap(it.pixels(),20,20,Bitmap.Config.ARGB_8888) }
+
+        override fun getAccessibilityClassName():CharSequence = Button::class.java.name
+
+        override fun onDraw(canvas:Canvas) {
+            super.onDraw(canvas)
+            val bitmap=art ?: return
+            val lines=layout ?: return
+            if(lines.lineCount!=1 || scrollX!=0 || scrollY!=0)return
+            val rtl=layoutDirection==LAYOUT_DIRECTION_RTL
+            val space=if(rtl)width-compoundPaddingLeft-lines.getLineRight(0)
+                else compoundPaddingLeft+lines.getLineLeft(0)
+            val size=PauseBorder.sealSize(d,space,height)
+            if(size==0)return
+            val left=if(rtl)width-(12*d).toInt()-size else (12*d).toInt()
+            val top=(height-size)/2
+            box.set(left,top,left+size,top+size)
+            ink.alpha=if(isEnabled)255 else 95
+            canvas.drawBitmap(bitmap,null,box,ink)
+        }
+    }
+
+    private fun action(label:String,primary:Boolean=false,seal:PauseSeal?=null,run:()->Unit)=SealButton(context,seal).apply {
         text=label
         isAllCaps=false
         minWidth=0
@@ -59,8 +91,34 @@ internal class ExpeditionSheet(context:Context, private val live:()->Boolean,
             }
         },LinearLayout.LayoutParams(-1,-2))
     }
-    fun section(label:String) {
-        body.addView(TextView(context).apply {
+    fun section(label:String,field:WaterRoad?=null) {
+        val picture=field?.let {
+            Bitmap.createBitmap(PauseBorder.pixels(it),PauseBorder.W,PauseBorder.H,Bitmap.Config.ARGB_8888)
+        }
+        body.addView(object:TextView(context) {
+            private val ink=Paint().apply { isFilterBitmap=false }
+            private val box=Rect()
+            override fun onDraw(canvas:Canvas) {
+                super.onDraw(canvas)
+                val lines=layout ?: return
+                if(lines.lineCount!=1 || layoutDirection==LAYOUT_DIRECTION_RTL)return
+                val l=(compoundPaddingLeft+lines.getLineRight(0)).toInt()+dp(12)
+                val r=width-dp(4)
+                if(r-l<dp(24))return
+                val cy=(height+paddingTop-paddingBottom)/2
+                val w=if(picture==null)0 else PauseBorder.sceneWidth(resources.displayMetrics.density,r-l,height)
+                val end=if(w==0)r else r-w-dp(6)
+                ink.color=0xff775380.toInt()
+                canvas.drawRect(l.toFloat(),cy.toFloat(),end.toFloat(),(cy+dp(1)).toFloat(),ink)
+                ink.color=FieldworkSkin.amber
+                canvas.drawRect(l.toFloat(),(cy-dp(1)).toFloat(),(l+dp(3)).toFloat(),(cy+dp(2)).toFloat(),ink)
+                if(w>0 && picture!=null) {
+                    val top=cy-w/10
+                    box.set(r-w,top,r,top+w/5)
+                    canvas.drawBitmap(picture,null,box,ink)
+                }
+            }
+        }.apply {
             text=label
             setTextColor(FieldworkSkin.lilac)
             typeface=Typeface.SERIF
@@ -69,18 +127,20 @@ internal class ExpeditionSheet(context:Context, private val live:()->Boolean,
             androidx.core.view.ViewCompat.setAccessibilityHeading(this,true)
         })
     }
-    fun row(label:String,run:()->Unit) { body.addView(action(label,run=run)) }
-    fun row(a:String,first:()->Unit,b:String,second:()->Unit) {
-        pair(action(a,run=first),action(b,run=second))
+    fun row(label:String,seal:PauseSeal?=null,run:()->Unit) {
+        body.addView(action(label,seal=seal,run=run))
+    }
+    fun row(a:String,left:PauseSeal,first:()->Unit,b:String,right:PauseSeal,second:()->Unit) {
+        pair(action(a,seal=left,run=first),action(b,seal=right,run=second))
     }
     fun primary(resume:()->Unit) {
-        val back=action("Resume expedition",true,resume)
-        val save=action("Save") { save(false) }
+        val back=action("Resume expedition",true,PauseSeal.RESUME,resume)
+        val save=action("Save",seal=PauseSeal.SAVE) { save(false) }
         if(owner==null) { body.addView(back); return }
         saves.add(save)
         pair(back,save)
         if(owner.canReturnToMenu()) {
-            val exit=action("Save & Return to Main Menu") { save(true) }
+            val exit=action("Save & Return to Main Menu",seal=PauseSeal.EXIT) { save(true) }
             saves.add(exit)
             body.addView(exit)
         }

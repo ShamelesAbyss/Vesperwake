@@ -349,7 +349,14 @@ internal object TrailJournalChecks {
                 check(notes.entries(Page.GUIDE).none { it.title=="Smoke under stone" })
                 check(("earth in the gap" in card.text && "tuck" in card.text)==(west<0 || east<0))
                 if(west==3 && east==3)check("Count yours in Grove" in card.text)
+                val bowls=notes.entries(Page.NOW).filter { it.title=="The third bowl" }
+                if(west==3 && east==3) {
+                    val invite=bowls.single()
+                    check(invite.links==listOf(Link.Work(6)) && "15 life" in invite.text &&
+                        "one wood" in invite.text && "one moss" in invite.text && "40" in invite.text)
+                } else check(bowls.isEmpty())
                 val pixels=ThimblewickInk.from(room).pixels()
+                check(((105..111).all { pixels[48*216+it]==0xffffefbb.toInt() })==(west==3 && east==3))
                 val eastHalf=pixels.indices.filter { it%ThimblewickInk.W>=ThimblewickInk.W/2 }
                 check((eastHalf.count { pixels[it]==0xffdb6647.toInt() }>=6)==(east>=0))
                 check((eastHalf.count { pixels[it]==0xffb67772.toInt() }>=6)==(east<0))

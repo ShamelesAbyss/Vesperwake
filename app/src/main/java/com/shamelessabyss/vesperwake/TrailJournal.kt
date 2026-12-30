@@ -178,6 +178,13 @@ internal class TrailJournal private constructor(
                 Thimblewick.custom(bed)?.let { append("\n\n").append(it) }
             }
             add(Note("Thimblewick   ·   The cup and spindle",voices,mossIcon,listOf(Link.Build,Link.Work(1))))
+            if(bed.stage==3 && bed.sibling?.stage==3) {
+                add(Note("The third bowl",
+                    "Purl   “Two bowls for us. The little one is yours. Mallow made it the day you came.”\n\n"+
+                    "When hurt, stand between the two beds and open Camp. Bring one wood to rest for 15 life. "+
+                    "If you carry moss, the stew uses one moss too and restores 40. Leave both beds growing for your next visit.",
+                    mossIcon,listOf(Link.Work(6))))
+            }
         }
         road.scenery?.blight?.let { flowers ->
             val perch=BlightFlora.shuttle(flowers)

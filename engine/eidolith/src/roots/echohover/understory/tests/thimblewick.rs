@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 use super::*;
 
+mod hospitality;
+
 fn awaiting_lift(side: i32) -> VesperWorld {
     let mut w = seed_bed(-side);
     assert_eq!(w.roots_frame(1)[25], 1);

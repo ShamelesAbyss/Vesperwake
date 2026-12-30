@@ -109,6 +109,12 @@ internal object AfflictionChecks {
                    working:Boolean=false,upgraded:Boolean=false)=
             trail.pickLesson(tick,manual,touch,pad,pointing,resolved,working,upgraded)
         val aiming=MobileIntent(aimActive=true)
+        for(stage in 0..2) {
+            val cabin=Homestead(42,6,1,1,IntArray(13),IntArray(13),4,stage)
+            val bank=WaterRoad(this.trail,6,idle(1),panel,house=cabin)
+            for(manual in listOf(false,true))check(
+                bank.pickLesson(30L,manual,aiming,ExternalAxes(),false,parked,false,false)==(stage==0))
+        }
         check(lesson(touch=aiming) && lesson(pad=ExternalAxes(aimY=0.5)) && lesson(pointing=true))
         check(!lesson() && !lesson(touch=MobileIntent(moveAxis=1.0),resolved=aiming))
         check(!lesson(touch=aiming,working=true) && !lesson(touch=aiming,upgraded=true))

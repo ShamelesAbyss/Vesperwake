@@ -21,11 +21,12 @@ internal class HomesteadWindow {
     private var tick=-1L
     private var epoch=0L
     private var house:Homestead?=null
-    // Loft panels and home registration need not advance terrainEpoch.
-    // Market can cast or reel while the clock stands still. Read HOM1 on
-    // the very next sample after a confirmed change, even on a paused tick.
+    // A backing panel or deck can close the roost without moving either
+    // terrainEpoch or the clock. Coalesce accepted edits into one HOM1 read.
     fun accepted(verb:Int) {
-        if(verb in 132..135 || verb in 169..175 || verb==218 || verb==219)tick=-1L
+        when(verb) {
+            in 132..135, 150, 151, in 169..175, in 215..219, 265, 266, 278 -> tick=-1L
+        }
     }
 
     // World lane only. Never key residency to camera pans. Re-read paid edits

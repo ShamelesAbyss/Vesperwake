@@ -162,6 +162,9 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
                    resolved:MobileIntent,working:Boolean,upgraded:Boolean):Boolean {
         if(!expedition)return true
         if(working || resolved.mineRequested)return false
+        // The cast survives closing Market. An open Trail is not a request
+        // for a mining tutorial while Sedge is tending the line.
+        if(house?.bankStage in 1..2)return false
         // A saved tap and automatic walk-follow both set resolved.aimActive.
         val aiming=touch.aimActive || pad.aiming || pointing
         return manual || (aiming && !upgraded && tick in 0L until 900L)
