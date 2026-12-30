@@ -8,6 +8,16 @@ Greaves now stay over the bent knee through the walk and run cycles. The cape, c
 
 This work is under qualification. Follow the engine pin, host evidence, Android checks and remaining work in [Convergence](CONVERGENCE.md).
 
+## Buttonwood · 2026-12-30 UTC · shipped
+
+[Source](https://github.com/ShamelesAbyss/Vesperwake/commit/f33141738f82f1c4da56055ff4a3a7a7116d6fc4) · [Signed build](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52735066928) · [Foxglove upgrade](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52736435938) · [Release](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.126)
+
+APK SHA-256 `0d0ffe91feaf540153f5a42ce3af936e1a00231bd9aa3e9e81b8a126afaef240`. All 86 hosted digests matched. The 35 anonymous downloads included the APK, notes, both films, six roof stills and three views of Sedge’s post.
+
+[River](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52723853446/attempts/2) covered 19 jobs, 97 distinct results and Lastwick. In a native Android 15 emulator test on Tiny 541, the vine at 89, −20 paid one moss early and two with Pip at 88. Trail, the pick and Dig down each paid the bonus. Four cold reopens kept the results and a repeated request paid nothing. On a separate touchscreen trip on Tiny 54, the Hero opened Trail from Bite E 4, walked back to Sedge’s post and exchanged one moss for a Lumen.
+
+The [pull request](https://github.com/ShamelesAbyss/Vesperwake/pull/295/checks) passed 40 checks, including Rust and three fresh Vulkan checks. The signed Android 14 upgrade used the public Foxglove APK. The test reopened Lark’s expedition and Wren’s separate Permanent Death world. Mica’s movement checks recorded zero missing Hero submissions. Physical Fold transitions, sustained frame pacing and thermals remain unmeasured. The development notes below describe the original work.
+
 ## Buttonwood · Pip’s bed of gold
 
 Follow a seam of Gilded Rot to a flat stretch where several vines can grow together. Wait until one has a striped tail curled round the stem. Pip keeps the most westerly full vine that has a ripe neighbour. A better patch can draw the mouse west as the vines fill in.
