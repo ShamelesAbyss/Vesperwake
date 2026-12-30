@@ -8,6 +8,10 @@ At the Moonfir home in 2047400137, the floor is 294, 7 and the standing tile is 
 
 A separate Tiny 18 simulation supplies the cabin and standing position beside a wild needle kite. Over 300 ticks two boards leave 95 health and three leave 100. Check the ledge, wall, leap, boss and ground exceptions. HOM1 words 21 and 22 carry the optional LFT1 tag and guard bit. Rust owns the ward even with the Journal closed. The Vulkan batch uses at most 96 quads for the nest. Desktop JNI and drawing checks are separate from Android gameplay evidence.
 
+The Journal now fits each print to the measured body of the page. Check rotation while reading both Discoveries and Around you. The field strip draws the site and available actions in the existing touch cells. Test the Wax garden and Mossbound pick at compact and unfolded widths, including a wildlife warning. The HUD checks cover 24 garden and cave cases and the existing 144 strip cases. A host replay reached 82 quads on the new cases. Android review is still due.
+
+The Moonfir reader binds the six images to their own board transactions, positions and saves. The separate image review looks for the copper tail, crown and sprig in the projected roof area. This is a test of occupancy. The roof climb and ward check use the native game interface.
+
 Before promotion, reconcile the previous official signed APK with the upgrade scripts and preserve the full chain of historical checks. Require hosted River, both displays, signed continuity and public receipt checks.
 
 ## Thimblewick · the cup and spindle

@@ -424,16 +424,19 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
     internal fun displaysSkyGuide(line:String,fullStrip:Boolean):Boolean =
         fullStrip && skyNotice && (verb!=0 || extra) &&
             wild!=null && roots?.open!=true && line==wildInfo(wild)
-    private fun wildInfo(p:IntArray)=if(calling(p))boss() else fieldCue(p) ?: when{
+    private fun wildInfo(p:IntArray,strip:Boolean=false)=if(calling(p))boss() else
+        (if(strip && p[5] in 8..9) null else fieldCue(p)) ?: when{
         duel && p[11]==2 && p[13]==2 -> "Chain strikes or set Lumen"
         duel->boss()+" "+p[12]+(if(p[13]==3 && p[12]>0)"  /  Rage" else "  /  Life "+p[16])
         p[25]>60 && p[23]==6->"Sundering   /   Ascension"
         p[20]<0->"Sand shifting / wait"
-        SeamGarden.wayside(p)->SeamGarden.hint(p)
+        !strip && SeamGarden.wayside(p)->SeamGarden.hint(p)
         firstHunt->boss()+"   /   "+offering(p[11])
         p[26]==94 && p[22] and 1==0->"Lamp   /   Earth + stone"
         p[26]==84 && p[22] and 1==0->"Hollow slate   /   Cut alcove"
         SeamGarden.restored(p)->if(SeamGarden.echo(p))"Dawnwell   /   Silver echo" else "Dawnwell   /   Golden wax"
+        strip && SeamGarden.sheltered(p) && p[22] and 1==0 && p[1] in 4..43 ->
+            fauna[p[1]-4].name+"   /   "+region
         SeamGarden.sheltered(p)->if(SeamGarden.echo(p))"Quiet Choir   /   Resonator" else "Golden sanctuary   /   Living wax"
         skyNotice && p[11]==0->windGuide()
         p[8]==96->if(p[11]==7)"Nullbloom / lamp seals" else "Gilded Rot / lamp seals"
@@ -573,6 +576,10 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
             val label=command(i+3)
             if(label.isEmpty())continue
             val l=x+w*i/3
+            if(expedition && !duel && !calling(p)) {
+                FieldStrip.offer(b,font,l,y,w/3,h,slot(i+3),label)
+                continue
+            }
             val tint=if(duel && i!=2)FieldCaption.GOLD else FieldCaption.JADE
             val inset=h/24
             FieldCaption.enamel(b,l+inset,y+inset,l+w/3-inset,y+h-inset,h/32,tint,crit)
@@ -1490,6 +1497,21 @@ internal class WaterRoad(private val a:IntArray, val session:Long,val wild:IntAr
         val crit=LumenQuadBatch.FLAG_CRITICAL
         val gold=FieldCaption.GOLD
         val mid=left+w*.5f
+        if(expedition && wild!=null && !duel && !calling(wild) && (verb==0 || verb in 60..78)) {
+            val mark=when {
+                SeamGarden.sheltered(wild) -> 17
+                wild[11]>0 -> 18
+                SeamGarden.present(wild) -> 13
+                verb==65 || verb==66 -> 2
+                verb in 60..64 || verb==68 || verb==69 -> 32
+                verb in 70..74 -> 4
+                else -> 0
+            }
+            // The central alert owns "Dodge" and the timed Wayside tip.
+            // Keep the location readable during a strike or a brew.
+            FieldStrip.trail(b,font,left,top,w,h,prompt(),wildInfo(wild,strip=roots?.dead==false),mark,actionable)
+            return
+        }
         FieldCaption.enamel(b,left,top,left+w,top+h,h/32,if(actionable)gold else FieldCaption.JADE,crit)
         fun line(text:String,center:Float,y:Float,size:Float,room:Float,color:Int){
             val height=min(size,room/font.measureWidth(text,1f).coerceAtLeast(1f))

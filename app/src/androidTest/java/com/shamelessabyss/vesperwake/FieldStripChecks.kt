@@ -5,9 +5,66 @@ package com.shamelessabyss.vesperwake
 internal object FieldStripChecks {
     @JvmStatic fun main(args:Array<String>) = verify()
 
+    // Exercise the production header and all three touch regions together.
+    private fun verifyTrail(b:LumenQuadBatch,font:LumenUiAtlas) {
+        var peak=0
+        for(cave in listOf(false,true)) for(d in listOf(1f,1.35f,2f,3f))
+        for(span in listOf(240,288,342)) {
+            val w=span*d
+            val h=48*d
+            val a=IntArray(28).apply {
+                this[27]=0x54524c31; this[10]=if(cave)23 else 3
+                if(cave){this[0]=66; this[2]=2}
+            }
+            val p=IntArray(28).apply {
+                this[0]=0x574c4431; this[8]=80; this[9]=if(cave)99 else 83; this[24]=2
+                if(cave)this[21]=15 else {
+                    this[1]=29; this[19]=0x42570663; this[26]=98
+                }
+            }
+            val words=p.copyOf()
+            val page=RootsPanel(0,IntArray(28).apply{this[7]=90; this[0]=RootsPanel.QUERY},IntArray(0),IntArray(0))
+            val road=WaterRoad(a,99,p,page)
+            check(road.prompt()==if(cave)"Take Mossbound pick" else "Wax garden")
+            val labels=if(cave)listOf("Cut down","Awaken Chime","") else listOf("Cut down","Chime lift","Wax -1 moss")
+            val detail=if(cave)"Depth 15 / Deep Crystal Shale" else "Briar bear / Cloudpine"
+            val expected=listOf(road.prompt()+detail)+labels
+            b.clear()
+            road.hud(b,font,0f,0f,w,h)
+            road.wildBar(b,font,0f,h,w,h)
+            check(b.dropped==0 && b.count<=128 && p.contentEquals(words))
+            peak=maxOf(peak,b.count)
+            val letters=IntArray(4)
+            val icons=IntArray(4)
+            val f=b.floats
+            for(i in 0 until b.count) {
+                val k=i*16
+                val lane=if(f[k+1]<h)0 else 1+((f[k]+f[k+2])*1.5f/w).toInt()
+                val l=if(lane==0)0f else (lane-1)*w/3
+                val r=if(lane==0)w else lane*w/3
+                check(f[k]>=l-.01f && f[k+2]<=r+.01f && f[k+1]>=0 && f[k+3]<=if(lane==0)h+.01f else 2*h+.01f)
+                check(b.flags[i] and LumenQuadBatch.FLAG_CRITICAL!=0)
+                if(b.flags[i] and 255==LumenQuadBatch.TEX_UI) {
+                    if(f[k+5]>=114f/256)icons[lane]++ else letters[lane]++
+                }
+            }
+            for(i in 0..3) {
+                check(letters[i]==expected[i].count{it!=' '}) { "${expected[i]} $span ${letters[i]} ${icons[i]}" }
+                if(i>0) {
+                    val side=road.side((i-.5f)/3,true)
+                    check(side==i+2 && road.command(side)==labels[i-1] && road.permits(side)==labels[i-1].isNotEmpty())
+                    if(labels[i-1].isEmpty())check(icons[i]==0)
+                }
+                if(span==342 && expected[i].isNotEmpty())check(icons[i]==1)
+            }
+        }
+        println("TRAIL 24 garden and cave layouts, peak $peak quads")
+    }
+
     fun verify() {
         val font=LumenUiAtlas.bake()
         val batch=LumenQuadBatch(320,320)
+        verifyTrail(batch,font)
         // Count the quads above the three action keys, independent of the
         // label ink. Moved controls can leave room for only one readout.
         fun meters(phase:Int,health:Boolean,cue:Boolean):Int {
