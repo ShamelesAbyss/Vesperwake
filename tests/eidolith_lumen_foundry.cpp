@@ -19,6 +19,114 @@ static bool usesPose(const Q& quad,const foundry::Frame& f) {
         quad.v0==f.y/float(foundry::height) && quad.v1==(f.y+f.h)/float(foundry::height);
 }
 
+// Reassemble the complete atlas rectangle. Every leg row must meet the
+// previous row both on screen and in the texture, with no duplicated band.
+static bool usesStride(const Q* parts,const foundry::Frame& f,bool hoofed) {
+    if(!hoofed)return usesPose(parts[0],f);
+    Q whole=parts[0];
+    for(unsigned i=1;i<=6;++i) {
+        const Q& a=parts[i-1];
+        const Q& b=parts[i];
+        assert(b.flags==4 && b.u0==whole.u0 && b.u1==whole.u1);
+        assert(a.v1==b.v0 && a.y1==b.y0 && b.v1>b.v0 && b.y1>b.y0);
+        assert(b.v0==(f.y+f.oy-7+i)/float(foundry::height));
+        assert(std::abs((b.x1-b.x0)-(whole.x1-whole.x0))<.0001f);
+        assert(b.ta==1 && b.ba==1 && b.tr==1 && b.tg==1 && b.tb==1 && b.br==1 && b.bg==1 && b.bb==1);
+    }
+    whole.v1=parts[6].v1;
+    return usesPose(whole,f);
+}
+
+static void loadedHooves() {
+    using namespace foundry;
+    // Lower-leg centre and average band weight measured on the actual
+    // Foundry walk cells, from oy-3 through oy, alpha >= 32. Units are
+    // sixteenths of a tile. Test changes of pose as well as held poses.
+    struct Contact {float centre,weight;};
+    constexpr Contact goat[]={{-1.4575f,.7859f},{-3.3580f,.7826f},{-.2076f,.8084f},
+                              {-.9134f,.8054f},{-.5333f,.8068f},{-3.8172f,.7994f}};
+    constexpr Contact deer[]={{.6194f,.8685f},{1.1482f,.8423f},{2.9954f,.8610f},{1.7947f,.8548f}};
+    for(int id:{24,26})for(int dir:{-1,1})for(int intent:{1,2,5,6,7})for(float pitch:{12.f,24.f,39.5f}) {
+        Playback clock;
+        Q out[kAtlasAnimalBudget+1]{};
+        out[kAtlasAnimalBudget].flags=0xabbacafeu;
+        Q q{0,120,pitch,0,float(id),float(dir),float(intent),0,1,0,19,0,0,0,0,3,8};
+        const auto& travel=tracks[bodies[id-4][1]];
+        assert(travel.count==(id==24?6:4) && travel.west);
+        const auto& idle=tracks[bodies[id-4][0]];
+        const float scale=pitch*(id==24?2.25f:2.40f)/42.f;
+        const unsigned moving=intent==5?7u:9u;
+        auto render=[&](int world,int tick,float camera=0.f){
+            clock.begin();
+            q.x0=210+camera+world*pitch/16.f;
+            q.y1=float(tick%240);
+            q.tg=float(((world*int(q.v0))%16+16)%16);
+            const auto n=drawWild(q,out,kAtlasAnimalBudget,420,260,&clock);
+            assert(out[kAtlasAnimalBudget].flags==0xabbacafeu);
+            return n;
+        };
+        const int start=-32*dir;
+        assert(render(start-dir,233)==1);
+        const Frame* previous=nullptr;
+        float foot=0;
+        float stock[16]{},drawn[16]{};
+        unsigned held=0;
+        for(int i=0;i<16;++i) {
+            assert(render(start+i*dir,236+3*i)==moving);
+            const auto& f=pose(travel,dir<0,duration(travel)*i/16u);
+            assert(usesStride(out,f,true));
+            assert(std::abs(out[0].x0+f.ox*scale-q.x0)<.0001f);
+            const float floor=q.y0+pitch*.5f;
+            for(int j=0;j<6;++j) {
+                assert(std::abs(out[j].y1-(floor+(j-6)*scale))<.0001f);
+                assert(std::abs(out[j+1].x0-out[j].x0)<.40f*scale);
+            }
+            assert(std::abs(out[6].y1-(floor+(f.h-f.oy)*scale))<.0001f);
+            const float next=out[6].x0+f.ox*scale;
+            const float shift=(next-q.x0)*dir*16.f/pitch;
+            assert(std::abs(shift)<=1.2501f);
+            const auto index=&f-(cells+travel.start+(dir<0?travel.count:0));
+            const Contact c=(id==24 ? goat : deer)[index];
+            stock[i]=c.centre;
+            drawn[i]=c.centre+c.weight*shift;
+            if(previous==&f) {
+                ++held;
+                const float slide=(next-foot)*dir*16.f/pitch;
+                assert(slide>=-.0001f && slide<=.7501f);
+            }
+            previous=&f;
+            foot=next;
+        }
+        assert(held==16u-travel.count);
+        for(unsigned pace=1;pace<=4;++pace) {
+            float before=0,after=0,peakBefore=0,peakAfter=0;
+            for(unsigned i=0;i<16;++i) {
+                const unsigned j=(i+pace)%16;
+                const float a=float(pace)+stock[j]-stock[i],b=float(pace)+drawn[j]-drawn[i];
+                before+=a*a;
+                after+=b*b;
+                peakBefore=std::max(peakBefore,std::abs(a));
+                peakAfter=std::max(peakAfter,std::abs(b));
+            }
+            assert(after<before && peakAfter<=peakBefore+.0001f);
+        }
+        const int stop=start+15*dir;
+        for(int i=-9;i<=9;++i) {
+            assert(render(stop,281,float(i))==moving);
+            assert(std::abs(out[6].x0+previous->ox*scale-foot-i)<.0001f);
+        }
+        assert(render(stop,284)==moving && render(stop,286)==moving);
+        assert(render(stop,287)==1 && usesPose(out[0],pose(idle,dir<0,0)));
+        q.v0=-q.v0; // Resting on a nonzero phase must survive turning.
+        assert(render(stop,290)==1 && usesPose(out[0],pose(idle,dir>0,0)));
+        assert(render(stop-dir,293)==moving);
+        q.v1=1;
+        assert(render(stop-2*dir,296)==1);
+        q.tr=0; q.v1=0;
+        assert(render(stop-3*dir,299)==1 && usesPose(out[0],pose(travel,dir>0,0)));
+    }
+}
+
 static void wildlifeMotion() {
     using namespace foundry;
     Playback clock;
@@ -28,7 +136,7 @@ static void wildlifeMotion() {
         q.y1=float(tick%240);
         clock.begin();
         const auto n=drawWild(q,out,kAtlasAnimalBudget,420,260,&clock);
-        assert(n>=1 && n<=3 && out[0].flags==4);
+        assert(n>=1 && (n<=3 || ((q.u0==24 || q.u0==26) && n==9)) && out[0].flags==4);
         return n;
     };
     auto role=[&](unsigned index) -> const Track& {
@@ -84,19 +192,20 @@ static void wildlifeMotion() {
             q.u0=float(id); q.u1=1; q.tr=1; q.tg=0;
             assert(render(236)==1); // no evidence of motion yet
             const auto& walk=role(id==22 ? 2 : 1);
-            const unsigned count=(id==21 || id==30) ? 1u : 3u;
+            const bool hoofed=id==24 || id==26;
+            const unsigned count=(id==21 || id==30) ? 1u : hoofed ? 9u : 3u;
             for (unsigned step=1;step<=16;++step) {
                 q.tg=float(step%16);
                 const unsigned tick=236+step*3;
                 assert(render(tick)==count);
-                assert(usesPose(out[0],pose(walk,dir<0,duration(walk)*(step%16)/16)));
-                for (unsigned j=1;j<count;++j) {
+                assert(usesStride(out,pose(walk,dir<0,duration(walk)*(step%16)/16),hoofed));
+                for (unsigned j=hoofed?7u:1u;j<count;++j) {
                     assert(!out[j].flags && out[j].y0>=130 && out[j].y1<=146);
                     assert(dir>0 ? out[j].x1<210 : out[j].x0>210);
                 }
                 q.x0+=12;
                 assert(render(tick+1)==count);
-                assert(usesPose(out[0],pose(walk,dir<0,duration(walk)*(step%16)/16)));
+                assert(usesStride(out,pose(walk,dir<0,duration(walk)*(step%16)/16),hoofed));
                 q.x0-=12;
             }
             assert(render(290)==1 && uses(0)); // grazing pause, goal remains ahead
@@ -130,6 +239,7 @@ static void wildlifeMotion() {
 
 int main() {
     using namespace foundry;
+    loadedHooves();
     wildlifeMotion();
     static_assert(width==1792 && height==2048);
     std::vector<uint8_t> page(width * height * 4u, 0xa5);
