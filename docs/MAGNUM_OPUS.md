@@ -1,12 +1,26 @@
 # Magnum Opus · field journal
 
-## Marquetry · Who crosses after you · in development
+## Marquetry · 0.0.130 · 2026-12-31 UTC
+
+[Release](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.130) · [Notes](../release/v0.0.130.md) · [Source](https://github.com/ShamelesAbyss/Vesperwake/commit/2983363ab08c1b4b40471ffcb00b8996890f4933) · [Pull request](https://github.com/ShamelesAbyss/Vesperwake/pull/307)
+
+On Tiny −29 the Android native test followed one banner deer from its home at column −54 toward a sprig at −59. The open bank stopped it. After a plank went in at −57 and the world reopened, the animal crossed to feed. Reclaiming the plank in a separate pass dropped the deer one tile. The next load showed ten timber back in stock. The pictures below cover different routes.
+
+The [Android 15 qualification run](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52847677872) used prepared checkpoints. On Tiny 142 the keeper image contained 299 cap, 139 shadow and 117 coat pixels in the measured regions. The eye showed 0, 48, 0 mint pixels across the [original](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.130/android15-sightline-before.png), [docked](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.130/android15-sightline-open.png) and [restored](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.130/android15-sightline-restored.png) views. The docked view also showed 294 lit pixels on the east rim.
+
+On Tiny 21 the rider released steering at tick 1989. The [Kilnwing landing](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.130/android15-kilnwing-landing.png) held steady from tick 1991 through tick 1996. The save at tick 2026 survived a [compact cold return](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.130/android15-kilnwing-reopened.png). The two earlier save slots stayed intact.
+
+The pull request passed 40 checks. The 19 River jobs yielded 100 distinct results plus Lastwick. The [signed APK](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52856199372) passed a separate [upgrade from Silkstep](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52858707408) with 37 checkpoints on an Android 14 emulator. The public review checked all 92 assets against their digests and downloaded 41 of them anonymously. Physical fold transitions and thermal behavior remain unmeasured.
+
+APK SHA-256 **c80c57fcb317d4c4b26a83e2554ec500542a63a3eff3f48aa5bca3677f3c4d1e**
+
+## Marquetry · Who crosses after you · field notes
 
 Spend a timber to bridge a break in the bank. Step away and watch the banner deer. Dry platforms now carry grazing animals toward fresh sprigs and frightened animals away from danger. Find **A bridge for shy feet** in the Field guide, or try the crossing at (−57, −6) on Tiny seed −29. Reclaim the platform to change the route again.
 
 The old cranes, mills and piers have gained grain, cuts and rivets. Watch the Hero’s glove reach for balance on the way down from a jump.
 
-[Gameplay checks](https://github.com/ShamelesAbyss/Vesperwake/pull/305) cover the same deer with the bank open, bridged and reclaimed. The release still needs its own Android runs and a signed upgrade from Silkstep.
+[Gameplay checks](https://github.com/ShamelesAbyss/Vesperwake/pull/305) cover the same deer with the bank open, bridged and reclaimed. The release results are recorded above.
 
 ## Silkstep · 0.0.129 · 2026-12-30 UTC
 
