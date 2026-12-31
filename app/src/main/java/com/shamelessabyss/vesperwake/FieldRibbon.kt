@@ -16,7 +16,7 @@ internal class FieldRibbon private constructor(val items:List<Item>,private val 
             val l=x+i*unit;val r=l+unit; val d=h/20f
             val tone=if(key.side==10 || flag)FieldCaption.GOLD else FieldCaption.JADE
             FieldCaption.enamel(b,l+d,y+2*d,r-d,y+h-2*d,d*.65f,tone,tag,tab=true)
-            b.actionLabel(font,key.label,l+unit*.5f,y+h*.5f,unit-4*d,h,tone,tag)
+            b.actionLabel(font,key.label,l+unit*.5f,y+h*.5f,unit-3*d,h,tone,tag)
         }
     }
     companion object {

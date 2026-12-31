@@ -191,6 +191,26 @@ internal class LumenQuadBatch(val maxQuads: Int = MAX_QUADS, private val reserve
             return
         }
         val em = minOf(target, room / (advance*longest))
+        // At five keys across a narrow phone, keep the price and its
+        // unit legible. Reflow a three-word label only if all three lines
+        // can be larger. The glyph count and the hit region are unchanged.
+        if (room < height && em < height*.19f) {
+            val first = label.indexOf(' ')
+            val last = label.lastIndexOf(' ')
+            if (first > 0 && last == first+2 && last < label.lastIndex &&
+                label[first+1] in '0'..'9') {
+                val middle = last-first-1
+                val end = label.lastIndex-last
+                val size = minOf(height*.22f, room/(advance*maxOf(first,middle,end)))
+                if (size > em) {
+                    val dx = advance*size*.5f
+                    textRun(font,label,0,first,cx-first*dx,cy-size*1.66f,size,tone,flags)
+                    textRun(font,label,first+1,last,cx-middle*dx,cy-size*.5f,size,tone,flags)
+                    textRun(font,label,last+1,label.length,cx-end*dx,cy+size*.66f,size,tone,flags)
+                    return
+                }
+            }
+        }
         val half = advance*em*.5f
         textRun(font, label, 0, cut, cx-cut*half, cy-em*1.08f, em, tone, flags)
         textRun(font, label, cut+1, label.length, cx-(label.lastIndex-cut)*half, cy+em*.08f, em, tone, flags)

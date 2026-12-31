@@ -36,12 +36,15 @@ internal object VelvetdeepJourney {
                 check(verb in p.slice(3..6) && rt.waterRoad(sid, p[1], verb, 0, reply) == 1)
                 check(rt.waterRoad(sid, p[1], verb, 0, reply) == 0)
             }
-            var cold = 0
-            fun reopen(bytes: ByteArray) {
+            fun restart(bytes: ByteArray) {
                 runner.runOnMainSync { rt.close() }
                 rt = EidolithNativeRuntime()
                 check(rt.start())
                 open(bytes)
+            }
+            var cold = 0
+            fun reopen(bytes: ByteArray) {
+                restart(bytes)
                 cold++
             }
             fun inventory(moss: Int, lumen: Int) {
@@ -66,6 +69,72 @@ internal object VelvetdeepJourney {
                     if (pose[0] == column + .5 && meta[2] and 1L != 0L) return
                 }
                 error("Blocked before Velvetdeep column $column at ${pose.contentToString()}")
+            }
+            // Fork the same paid lamp, leaving the living host at -19 intact.
+            // Both branches stand one tile clear of the western shoot.
+            fun feedShoot() {
+                open(litBytes)
+                walk(-22)
+                val tree = page(1)
+                check(tree.slice(15..19) == listOf(-22, 44, 2, 15, 3) && tree[24] == 24)
+                check(136 !in tree.slice(3..6))
+                val cut = meta[0]
+                use(131)
+                inventory(3, 1)
+                val old = page(1)
+                check(old[3] == 136 && old[24] == 23)
+                walk(-23)
+                canopy(-1, true)
+                val ordinary = save()
+                val offered = page(1)
+                val grove = RootsPanel(1, offered, IntArray(0), IntArray(0))
+                check(grove.verb(6) == 136 && grove.label(6) == "Feed 1 moss")
+                check(old[1] != offered[1] && rt.waterRoad(sid, old[1], 136, 0, reply) == 0)
+                check(save().contentEquals(ordinary))
+
+                val fed = meta[0]
+                use(grove.verb(6))
+                inventory(2, 1)
+                check(Sporelight.tended(grove, 3, stock[1]) != null)
+                val paid = save()
+                restart(paid)
+                val spent = page(1)
+                check(meta[0] == fed && 136 !in spent.slice(3..6))
+                for (revision in intArrayOf(offered[1], spent[1])) {
+                    check(rt.waterRoad(sid, revision, 136, 0, reply) == 0)
+                    check(save().contentEquals(paid))
+                }
+
+                // Rust polls on 30-tick boundaries. Check the tick immediately
+                // before and at each poll, including the unpaid control.
+                fun waitUntil(tick: Long) {
+                    check(tick - meta[0] in 0L..960L)
+                    repeat((tick - meta[0]).toInt()) { step() }
+                    check(meta[0] == tick)
+                }
+                fun stage(mature: Boolean, moss: Int) {
+                    inventory(moss, 1)
+                    canopy(-1, true)
+                    val p = page(1)
+                    check(p.slice(15..19) == if (mature) tree.slice(15..19) else listOf(-22, 44, 1, 15, 0))
+                    check(p[8] == 0 && p[9] == 1 && p[24] == 23 && p[25] == 0)
+                    check((131 in p.slice(3..6)) == mature && 136 !in p.slice(3..6))
+                }
+                fun poll(due: Long) = (due + 29) / 30 * 30
+                val early = poll(fed + 8 * 60)
+                waitUntil(early - 1)
+                stage(false, 2)
+                step()
+                stage(true, 2)
+                use(131)
+                inventory(4, 1) // Prune again without paying out a second Lumen.
+                open(ordinary)
+                waitUntil(early)
+                stage(false, 3)
+                waitUntil(poll(cut + 16 * 60) - 1)
+                stage(false, 3)
+                step()
+                stage(true, 3)
             }
             fun takeLamp() {
                 repeat(64) {
@@ -175,6 +244,7 @@ internal object VelvetdeepJourney {
             use(124)
             check(page(1)[19] == 2)
             canopy(0, false)
+            feedShoot()
             open(litBytes)
             inventory(1, 0)
             canopy(-1, true)

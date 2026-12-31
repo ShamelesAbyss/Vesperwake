@@ -127,6 +127,7 @@ internal class RootsPanel(val page:Int,val p:IntArray,val forest:IntArray,val ge
             Sporelight.lit(spore) -> "Prune +Lumen"
             else -> "Prune +2 moss"
         }
+        Sporelight.TEND->"Feed 1 moss"
         132->"Stow 1W";133->"Take 1W";134->"Stow "+p[17]+"W";135->"Take "+p[18]+"W"
         144->"Dig down";145->"Footway";146->"Cut plug";147->"Brace 1W";148->"Unbrace"
         149->"Dig free";150->"Wall 1W";151->"Lift wall";152->"Pour sand";153->"Step up";154->"Fit lamp"
@@ -317,6 +318,8 @@ internal class RootsPanel(val page:Int,val p:IntArray,val forest:IntArray,val ge
         retired->if(p[27] and 16!=0)"No safe landing at home" else "New scout continues as the Surveyor"
         dead->"A cave-in took your pack. Your axe is safe."
         page==1 && p[9]==0->"Choose each material, then bind the axe"
+        page==1 && p[17]==1 && (3..6).any { p[it]==Sporelight.TEND }->
+            "Feed the gills to help the shoot grow sooner"
         page==1 && p[17]==1->"Stand clear while it grows, then prune for bait"
         windfall->"Prune for 1 seed and 2 moss. A shoot stays."
         page==1 && spore!=0->Sporelight.hint(spore,p)
