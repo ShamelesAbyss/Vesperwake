@@ -81,13 +81,13 @@ template<class Brush> struct Kit {
         }
     }
 
-    void hoofed() noexcept {
+    void hoofed(bool planted) noexcept {
         const bool kid=b.id==24;
         // A stride spans half a tile. The signed WLF1 distance advances
         // one sixteenth at a time, or 10/7 pixels at the young pitch.
         // Two diagonal pairs take turns carrying the body. Keep the hoof
         // grounded for four samples, then fold the knee on the return.
-        const bool trotting=!still && !b.feed && !tucked && b.action!=0;
+        const bool trotting=!planted && !still && !b.feed && !tucked && b.action!=0;
         const int beat8=trotting ? int(b.q.tg)%8 : 0;
         const int bob=trotting && (beat8%4==0 || beat8%4==3);
         const int back=-11-bob+(tucked?4:b.stalking?2:0);
@@ -270,9 +270,9 @@ template<class Brush> struct Kit {
         rect(4,h+3,1,1,'a');
     }
 
-    void paint() noexcept {
+    void paint(bool planted=false) noexcept {
         switch (b.id) {
-            case 24: case 26: hoofed(); break;
+            case 24: case 26: hoofed(planted); break;
             case 22: case 30: smallFur(); break;
             case 18: frog(); break;
             case 32: snail(); break;

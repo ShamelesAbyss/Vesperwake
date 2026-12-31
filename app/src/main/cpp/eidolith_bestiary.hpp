@@ -510,7 +510,8 @@ template<class Q> unsigned drawAtlasAnimal(const Q& q,Q* dst,unsigned room,float
     if (q.br!=0.f && (q.br!=1.f || !seedkin::coat(int(q.u0)).fur)) return 0;
     bestiary::Brush<Q> brush(q,dst);
     if (q.br==1.f) {
-        seedkin::Kit<bestiary::Brush<Q>>(brush).paint();
+        const bool planted=playback && (brush.id==24 || brush.id==26) && playback->hoovesPlanted(q);
+        seedkin::Kit<bestiary::Brush<Q>>(brush).paint(planted);
         brush.signal();
         if (playback && brush.n<kAtlasAnimalBudget &&
             habitat::draw<foundry::width,foundry::height>(q,dst[brush.n])) ++brush.n;

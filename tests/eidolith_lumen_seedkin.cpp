@@ -110,8 +110,60 @@ static void plantedHooves() {
     }
 }
 
+// WLF1 publishes displacement every third tick. A grazer can pause with
+// an outstanding goal, even as the camera or the animal turns around.
+static void grazingPause() {
+    for (int id:{24,26}) for(int dir:{-1,1}) {
+        foundry::Playback shared,adultOnly;
+        Frame young{},adult{},control{};
+        auto show=[&](int tick,int x,int face,int camera,int soles,bool arrived=false,bool animate=true) {
+            shared.begin();
+            adultOnly.begin();
+            const auto phase=[](int v){return float((v%16+16)%16);};
+            Q q{float(32+camera),24,16,float(tick%240),float(id),float(face),1,float(arrived),
+                float(animate),phase(x*face),19,0,1,0,0,3,8};
+            const auto n=drawWild(q,young.data(),kAtlasAnimalBudget,64,64,&shared);
+            assert(n>0 && n<=144 && !young[0].flags);
+            int count=0;
+            for(unsigned i=0;i<n;++i)if(young[i].y1==32) {
+                assert(young[i].y0==31 && young[i].x1-young[i].x0==2);
+                ++count;
+            }
+            assert(count==soles);
+            // The same species and home may also identify an adult with
+            // a different step. Neither cursor may disturb the other.
+            q.br=0; q.tr=1; q.v1=0; q.tg=phase(tick);
+            const auto a=drawWild(q,adult.data(),kAtlasAnimalBudget,64,64,&shared);
+            const auto b=drawWild(q,control.data(),kAtlasAnimalBudget,64,64,&adultOnly);
+            assert(a && a==b && adult[0].flags==4 && !std::memcmp(adult.data(),control.data(),a*sizeof(Q)));
+        };
+        const int stop=-27;
+        show(216,stop-6*dir,dir,0,2);
+        show(219,stop-3*dir,dir,0,2);
+        show(222,stop,dir,0,2);
+        for(int camera=-8;camera<=8;++camera)show(222,stop,dir,camera,2);
+        show(225,stop,dir,1,2);
+        show(227,stop,dir,3,2);
+        show(228,stop,dir,4,4);
+        show(231,stop,-dir,6,4); // facing changes signed phase, not displacement
+        show(234,stop,dir,0,4);
+        show(237,stop,dir,0,4);
+        show(240,stop+3*dir,dir,0,2);
+        show(243,stop+6*dir,dir,0,4,true);
+        show(246,stop+6*dir,-dir,0,4);
+        show(249,stop+3*dir,-dir,0,2);
+        show(252,stop,-dir,0,4,false,false);
+        show(255,stop-3*dir,-dir,0,2);
+        // Two quiet beats straddling the 240-tick animation wrap.
+        show(477,stop,dir,0,2);
+        show(480,stop,dir,0,2);
+        show(483,stop,dir,0,4);
+    }
+}
+
 int main() {
     plantedHooves();
+    grazingPause();
     foundry::Playback playback;
     unsigned peak=0,frames=0;
     Q q{16,16,16,0,26,1,1,0,1,0,19,0,1,0,0,3,8};
