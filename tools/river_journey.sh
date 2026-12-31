@@ -47,6 +47,17 @@ if [e[6:] for e in events if e.startswith("image ")] != frames or any(not (root 
     raise ValueError("Missing ordered Sightline guest captures")
 if [e.split()[1] for e in events if e.startswith("SIGHTLINE_VISIBLE ")] != ["slots=8", "slots=4", "slots=8"]:
     raise ValueError("Missing both standard and docked crown checks")
+feed, = [t for t in root.glob("*.tsv") if "GILL_FEED_TOUCH_PASS " in t.read_text()]
+rows = [row.split("\t", 5)[-1] for row in feed.read_text().splitlines() if "\tnightfall\t" in row]
+frames = [f"{feed.stem}-nightfall-gills-{name}.png" for name in ("paid", "settled")]
+expected = "GILL_FEED_TOUCH_PASS seed=142 receiver=-22,44 moss=3,2 lumen=1 axe=23 lamp=-18,43 saved=1 taps=1 pearls="
+if (trace == feed or len(rows) != 8 or not rows[0].startswith("tap Feed 1 moss ") or rows[1] != "paid moss=2" or
+        not rows[2].startswith("capture paid ticks=") or not rows[4].startswith("capture settled ticks=") or
+        [rows[3], rows[5]] != ["image " + f for f in frames] or not rows[6].startswith("shoot x=") or
+        rows[7] not in (expected + "visible", expected + "unobserved") or
+        Path("winged.log").read_text().splitlines().count(rows[7]) != 1 or
+        any(not (root / f).is_file() or not (root / f).stat().st_size for f in frames)):
+    raise ValueError("Missing the paid shoot, settled view or matching single tap")
 PY
 }
 finish() {

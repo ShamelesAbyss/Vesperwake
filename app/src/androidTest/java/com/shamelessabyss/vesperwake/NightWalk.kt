@@ -1127,7 +1127,9 @@ internal class NightWalk(
             change("Off","On")
             try { capture("open",true) } finally { change("On","Off") }
             capture("restored",false)
-            return "SIGHTLINE_DRAW_PASS seed=142 receiver=-22,44 slots=8,4,8 eye=clear restored=1".also(::log)
+            val belt = "SIGHTLINE_DRAW_PASS seed=142 receiver=-22,44 slots=8,4,8 eye=clear restored=1".also(::log)
+            val feed = GillTouch(test, field, drawn, folder).verify()
+            return "$belt\n$feed"
         } finally {
             test.runOnMainSync { field.setTag(R.id.vesper_prisma_proof,null) }
         }
