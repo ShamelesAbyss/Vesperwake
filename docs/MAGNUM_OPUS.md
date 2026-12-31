@@ -1,5 +1,13 @@
 # Magnum Opus · field journal
 
+## Shuttle · The long way home · in development
+
+Sit back a few steps after you lay the last plank. A fawn you have visited twice on solid ground can now cross a level walkway to a mossy stump. Open **Grove** when the young guide arrives to plant on a shorter growing cycle. On Tiny seed 50 the board goes at (167, 7) and the banner poplar grows at (170, 7).
+
+The Hero shifts weight as the tool comes down. A shield settles against the forearm as the rim turns from green to gold. The renderer divides the work of preparing a frame into smaller passes.
+
+[Gameplay checks](https://github.com/ShamelesAbyss/Vesperwake/pull/308) follow the young guide across the gap and check the tree after a cold reopen. The release still needs its own Android runs and a signed upgrade from Marquetry.
+
 ## Marquetry · Who crosses after you · in development
 
 Spend a timber to bridge a break in the bank. Step away and watch the banner deer. Dry platforms now carry grazing animals toward fresh sprigs and frightened animals away from danger. Find **A bridge for shy feet** in the Field guide, or try the crossing at (−57, −6) on Tiny seed −29. Reclaim the platform to change the route again.
