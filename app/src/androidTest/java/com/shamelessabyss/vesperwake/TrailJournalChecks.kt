@@ -336,6 +336,7 @@ internal object TrailJournalChecks {
             val note=guide(settled)
             check(pair(settled)==null && "Banner deer" in note.text && "Leave 2 moss" !in note.text)
             check("two quiet visits" in note.text && "Map → Guide → Nest" in note.text)
+            check("firm ground" in note.text && "dry timber platforms" in note.text)
             check(note.links==listOf(Link.FieldReport,Link.Work(1)))
         }
     }

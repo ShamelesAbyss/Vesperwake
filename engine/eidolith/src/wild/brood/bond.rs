@@ -121,8 +121,21 @@ impl VesperWorld {
     }
 
     pub(in crate::wild) fn walkable_bank(&self, kind: i32, x: i32, row: i32) -> bool {
-        self.visitor_cell(kind, x, row)
-            && self.visitor_cell(1, x, row - 1)
+        self.visitor_cell(kind, x, row) && self.safe_passage(x, row)
+    }
+
+    // A bonded young animal can lead across the same boards it walks on.
+    // First visits, rain shelters and nursery sites still need real ground.
+    fn guide_step(&self, kind: i32, x: i32, row: i32, trusted: bool) -> bool {
+        if trusted {
+            self.visitor_step(kind, x, row) && self.safe_passage(x, row)
+        } else {
+            self.walkable_bank(kind, x, row)
+        }
+    }
+
+    fn safe_passage(&self, x: i32, row: i32) -> bool {
+        self.visitor_cell(1, x, row - 1)
             && !self.shifting_floor(x, row + 1)
             && !self.flowing(x, row)
             && !self.flowing(x, row - 1)
@@ -133,6 +146,7 @@ impl VesperWorld {
     // or an adjacent but disconnected ledge cannot confer a visit.
     fn quiet_bank(&self, v: Visitor) -> Result<Path, i32> {
         let a = v.actor;
+        let trusted = self.roots.hearth.family.is_some_and(|f| f.bond.close());
         let hero = self.x.floor() as i32;
         let x = a.x.div_euclid(16);
         let row = a.y.div_euclid(16);
@@ -141,7 +155,7 @@ impl VesperWorld {
             || !self.is_grounded()
             || v.climb.is_some()
             || a.y != center(row)
-            || !(hero.min(x)..=hero.max(x)).all(|u| self.walkable_bank(v.kind, u, row))
+            || !(hero.min(x)..=hero.max(x)).all(|u| self.guide_step(v.kind, u, row, trusted))
         {
             return Err(2);
         }
@@ -167,6 +181,23 @@ impl VesperWorld {
         Ok(Path { x, row, hero })
     }
 
+    // A resting adult on a tile boundary can be outside both centre
+    // checks. A grazing party walking the same way can still point out
+    // food. Physical spacing always applies to the next actual step.
+    fn adult_between(&self, v: Visitor, tx: i32, allow_queue: bool) -> bool {
+        let (from, to) = (v.actor.x, center(tx));
+        self.herd().any(|other| {
+            other.kind == v.kind
+                && other.variant != YOUNG
+                && other.actor.y == v.actor.y
+                && (from.min(to)..=from.max(to)).contains(&other.actor.x)
+                && !(allow_queue
+                    && other.actor.awake
+                    && other.actor.intent == 1
+                    && (other.actor.goal.0 - other.actor.x).signum() == (to - from).signum())
+        })
+    }
+
     // Take a short walk to greet the caretaker, then point out real plants
     // on a usable shelf. Aim for two cells of separation, the treatment's
     // normal interaction distance. Never award or reserve the indicated tile.
@@ -182,7 +213,8 @@ impl VesperWorld {
                     let tx = x + sign * step;
                     if step > 0
                         && (self.predator_near(tx, row)
-                            || !self.walkable_bank(v.kind, tx, row)
+                            || !self.guide_step(v.kind, tx, row, true)
+                            || self.adult_between(v, tx, true)
                             || self.crowds_neighbour(
                                 v.kind,
                                 (center(tx), center(row)),

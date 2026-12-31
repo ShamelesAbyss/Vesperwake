@@ -27,8 +27,11 @@ internal object GuardMotion {
                 riposte in 88..90 -> TrailPose.PARRY_CONTACT
                 riposte in 85..87 -> TrailPose.PARRY_SWEEP
                 riposte in 82..84 -> TrailPose.PARRY_RECOVER
-                kit.guarding>=22 -> TrailPose.GUARD_RAISE
-                kit.guarding>=17 -> TrailPose.GUARD_PLANT
+                // Match the green rim with two half-beats, then settle
+                // as it turns gold. Even sparse draws spanning the turn
+                // must show the change. Never extend the Rust guard.
+                kit.guarding>18 -> TrailPose.GUARD_RAISE
+                kit.guarding>12 -> TrailPose.GUARD_PLANT
                 else -> TrailPose.GUARD_BRACE
             }
         }

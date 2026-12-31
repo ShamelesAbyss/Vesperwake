@@ -21,17 +21,8 @@ impl VesperWorld {
         {
             return None;
         }
-        // The steering scan tests tile centres, but a grazing adult can
-        // stand between them. Don't signal a lead through a blocked lane.
-        let (from, to) = (v.actor.x, center(x));
-        if path.x != x
-            && self.herd().any(|other| {
-                other.kind == f.kind
-                    && other.variant != YOUNG
-                    && other.actor.y == v.actor.y
-                    && (from.min(to)..=from.max(to)).contains(&other.actor.x)
-            })
-        {
+        // The fawn must be able to reach the stump itself. No queue.
+        if path.x != x && self.adult_between(v, x, false) {
             return None;
         }
         let land = self.world_plan()?.watershed.as_ref()?;

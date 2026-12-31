@@ -1,5 +1,13 @@
 # Magnum Opus · field journal
 
+## Shuttle · The long way home · in development
+
+Sit back a few steps after you lay the last plank. A fawn you have visited twice on solid ground can now cross a level walkway to a mossy stump. Open **Grove** when the young guide arrives to plant on a shorter growing cycle. On Tiny seed 50 the board goes at (167, 7) and the banner poplar grows at (170, 7).
+
+The Hero shifts weight as the tool comes down. A shield settles against the forearm as the rim turns from green to gold. The renderer divides the work of preparing a frame into smaller passes.
+
+[Gameplay checks](https://github.com/ShamelesAbyss/Vesperwake/pull/308) follow the young guide across the gap and check the tree after a cold reopen. The release still needs its own Android runs and a signed upgrade from Marquetry.
+
 ## Marquetry · 0.0.130 · 2026-12-31 UTC
 
 [Release](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.130) · [Notes](../release/v0.0.130.md) · [Source](https://github.com/ShamelesAbyss/Vesperwake/commit/2983363ab08c1b4b40471ffcb00b8996890f4933) · [Pull request](https://github.com/ShamelesAbyss/Vesperwake/pull/307)

@@ -8,6 +8,59 @@ internal object ArcfallChecks {
         fun page(onMount:Boolean=false,hook:Boolean=false,guard:Int=0,life:Int=70,low:Boolean=false)=
             RootsPanel(0,IntArray(28).apply { this[7]=life },IntArray(0),IntArray(0),
                 worn=1,riding=onMount,hooked=hook,guarding=guard,crouched=low)
+
+        // The Android 15 guest presented falling at 396, then grounded
+        // at 405. Keep the real six-tick landing and cover that gap.
+        val motion=HeroMotion()
+        val witness=motion.landing
+        fun fall(slot:Int=90,live:Boolean=true) {
+            witness.clear()
+            witness.observe(395,Pose.FALL,0,false)
+            witness.observe(396,Pose.FALL,0,false)
+            motion.record(1,1,1,396,slot,22,false,live,true)
+            repeat(6) {
+                witness.observe(397L+it,Pose.LAND,it,true)
+                check(!witness.missed(397L+it))
+            }
+        }
+        fun hold(end:Int=405) {
+            for(tick in 403L..end.toLong())witness.observe(tick,Pose.NONE,0,true)
+        }
+        fall()
+        hold()
+        check(witness.missed(405))
+        motion.record(1,1,2,405,93,22,false,true,true)
+        check(!witness.missed(405))
+        for(slot in listOf(87,91,92,93,12,-2)) {
+            fall(slot)
+            hold()
+            check(!witness.missed(405))
+        }
+        fall(live=false)
+        hold()
+        check(!witness.missed(405))
+        fall()
+        hold(409)
+        check(!witness.missed(409))
+        fall()
+        witness.observe(405,Pose.NONE,0,true)
+        check(!witness.missed(405))
+        for(pose in listOf(Pose.RISE,Pose.AIR,Pose.FALL,Pose.NONE)) {
+            fall()
+            witness.observe(403,pose,0,false)
+            witness.observe(404,Pose.NONE,0,true)
+            check(!witness.missed(404))
+        }
+        fall()
+        witness.clear()
+        witness.observe(396,Pose.FALL,0,false)
+        repeat(6) { witness.observe(397L+it,Pose.LAND,it,true) }
+        hold()
+        check(!witness.missed(405))
+        fall()
+        motion.record(1,1,2,400,93,22,false,true,true)
+        hold()
+        check(!witness.missed(405))
         val hero=page()
         val grove=RootsPanel(1,IntArray(28),IntArray(0),IntArray(0))
         check(grove.groveHands(false,false))

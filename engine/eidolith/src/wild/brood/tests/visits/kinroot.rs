@@ -221,3 +221,97 @@ fn kinroot_resumes_after_a_cold_return_to_the_western_meadow() {
     grove(&mut cold, 126);
     assert_eq!(cold.roots_frame(1)[25], 0);
 }
+
+// The nest and stump remain on intact banks. The axe sends the fawn west
+// and the gap cuts its way back. A real paid board reconnects the two.
+fn bridge(w: &mut VesperWorld, x: i32, lay: bool) {
+    let page = w.roots_frame(112);
+    let index = (7 - page[11]) * 25 + x - page[10];
+    let op = if lay { 9 } else { 10 };
+    assert!(w.roots_command(w.world_session_id, page[1] as u32, 278, (op << 10) | index));
+    assert_eq!(w.roots.timber, page[9] + if lay { -1 } else { 1 });
+    assert_eq!(w.has_platform(x, 7), lay);
+}
+
+#[test]
+fn kinroot_a_paid_bridge_restores_the_walk_but_only_planting_earns_growth() {
+    let mut w = stump(2);
+    assert!(w.mine(1, 651, 167, 7));
+    let mut gap = w.clone();
+    bridge(&mut w, 167, true);
+    let mut crossed = false;
+    let mut x = w.roots_frame(106)[16];
+    for _ in 0..440 {
+        wait(&mut gap, 1);
+        wait(&mut w, 1);
+        assert!(gap.roots_frame(108)[8] < 167);
+        let next = w.roots_frame(106)[16];
+        assert!(x.abs_diff(next) <= 4);
+        x = next;
+        let p = w.roots_frame(108);
+        if p[8] == 167 {
+            assert_eq!(&p[10..15], &[170, 7, 126, 2, 0]);
+            assert_eq!(p[9], 6);
+            assert_eq!(w.irrigation_page()[1], 0);
+            crossed = true;
+        }
+    }
+    assert!(crossed);
+    assert_eq!(gap.irrigation_page()[1..7], [0, 170, 7, 12, 2280, 2280]);
+    assert_eq!(w.irrigation_page()[1..7], [3, 170, 7, 12, 2280, 1520]);
+    assert_eq!(w.roots_frame(108)[10..15], [170, 7, 126, 2, 1]);
+    assert_eq!(w.roots_frame(1)[25], 1);
+    assert_eq!(gap.inventory, w.inventory);
+    grove(&mut gap, 126);
+    grove(&mut w, 126);
+    assert_eq!(w.roots_frame(1)[25], 0);
+    let mut cold = reopen(&w);
+    assert!(cold.has_platform(167, 7));
+    wait(&mut cold, 1550);
+    wait(&mut gap, 1550);
+    assert_eq!(cold.roots_frame(1)[17], 2);
+    assert_eq!(gap.roots_frame(1)[17], 1);
+}
+
+#[test]
+fn kinroot_removing_a_board_or_closing_headroom_breaks_the_lead() {
+    let mut w = stump(2);
+    assert!(w.mine(1, 651, 167, 7));
+    bridge(&mut w, 167, true);
+    wait(&mut w, 90);
+    let p = w.roots_frame(108);
+    assert!(p[8] < 167);
+    assert_eq!(p[2], 9);
+    let mut wall = w.clone();
+    assert!(wall.change_tile(167, 5, 3));
+    assert_eq!(wall.roots_frame(108)[2], 2);
+    bridge(&mut w, 167, false);
+    assert_eq!(w.roots_frame(108)[2], 2);
+    wait(&mut w, 360);
+    assert!(w.roots_frame(108)[8] < 167);
+    assert_ne!(w.irrigation_page()[1], 3);
+}
+
+#[test]
+fn kinroot_a_deck_cannot_buy_the_second_visit() {
+    let mut w = stump(1);
+    let mut control = reopen(&w);
+    assert!(w.mine(1, 651, 168, 7));
+    bridge(&mut w, 168, true);
+    let mut cold = reopen(&w);
+    for _ in 0..60 {
+        wait(&mut cold, 1);
+        wait(&mut control, 1);
+        if control.roots_frame(108)[2] == 5 {
+            break;
+        }
+    }
+    let p = cold.roots_frame(108);
+    let dry = control.roots_frame(108);
+    assert_eq!(dry[2..5], [5, 274, 1], "{dry:?}");
+    assert_eq!(dry[8..10], p[8..10]);
+    assert!(cold.is_grounded());
+    assert_eq!(p[2..5], [2, 0, 1], "{p:?}");
+    assert!(!cold.roots_use(cold.world_session_id, p[1] as u32, 274));
+    assert_eq!(cold.roots_frame(108)[15], 10);
+}

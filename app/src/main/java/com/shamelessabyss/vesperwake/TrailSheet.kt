@@ -1704,8 +1704,23 @@ internal object TrailSheet {
             limb(19,28+y,lead,kneeY-1,"#hhcccl#")
             limb(lead,kneeY,p.toe,43,"#ddbbd#")
             stamp(lead-3,kneeY-2,leadKnee)
-            stamp(p.heel-3,p.heelY-2,boot)
-            stamp(p.toe-3,p.toeY-2,boot)
+            val loaded=rolling && p.toolStep>=0
+            if(loaded) {
+                // Flex inside the standing boot. Its welt stays put while
+                // the weight rolls forward and the rear heel peels up.
+                stamp(p.heel-3,p.heelY-11,workGaiter,true)
+                stamp(p.toe-3,p.toeY-11,workGaiter)
+                val rear=when(p.toolStep) {
+                    0,1 -> flatSole
+                    3 -> pushOff
+                    else -> rollingHeel
+                }
+                stamp(p.heel-3,p.heelY+2-rear.size,rear,true)
+                stamp(20,p.toeY-2,workSole)
+            } else {
+                stamp(p.heel-3,p.heelY-2,boot)
+                stamp(p.toe-3,p.toeY-2,boot)
+            }
             // The off arm swings the same caged lamp. The leading cuff
             // meets the equipped grip, even in the low travelling pose.
             if(p.archery) {
@@ -1744,8 +1759,29 @@ internal object TrailSheet {
                 val high=joint<20
                 val elbow=if(high)23 else 20+p.headX/2
                 val mid=if(high)joint+7 else 25+y
-                limb(19,20+y,elbow,mid,"#hccl#")
-                limb(elbow,mid,hand,joint,"#hclm#")
+                if(loaded) {
+                    // Let the belt end lag the downswing and fold in at
+                    // recovery. Keep the far wrist and lamp in front.
+                    when(p.toolStep) {
+                        2,3 -> stamp(6,28+y,workStream)
+                        4,5 -> stamp(9,28+y,workFold)
+                        else -> stamp(7,28+y,workSweep)
+                    }
+                    // Bunch the sleeve under the raised haft, then lead
+                    // with the elbow. A one-row brush goes flat at contact.
+                    val ex=when(p.toolStep) { 0,5->17;1->21;2->22;else->24 }
+                    val ey=when(p.toolStep) { 1->21;2->24;else->26+y }
+                    val cuff=maxOf(joint,19+p.headY)
+                    stroke(19,20+y,ex,ey,workEdge)
+                    stroke(ex,ey,hand,cuff,workEdge)
+                    stroke(19,20+y,ex,ey,workSleeve)
+                    stroke(ex,ey,hand,cuff,workSleeve)
+                    if(high)limb(elbow,mid,hand,joint,"#hclm#")
+                    stamp(ex-2,ey-2,workSeam)
+                } else {
+                    limb(19,20+y,elbow,mid,"#hccl#")
+                    limb(elbow,mid,hand,joint,"#hclm#")
+                }
                 stamp(hand-2,joint-2,if(p.toolStep<0)openPalm else knuckle)
                 patch(3,29,6,9,p.lampX,p.lampY)
                 return
@@ -2294,6 +2330,57 @@ internal object TrailSheet {
         "#mggg#",
         "#mrrg#",
         ".####."
+    )
+    // The pressure point moves from 22 to 24 inside a fixed eight-pixel sole.
+    private val workSole=arrayOf(
+        "#dbbbbbd#",
+        "#dbrgbbbd#",
+        "#rggrgggr#",
+        ".########."
+    )
+    // Support the original 5x5 knee plate and 7x3 cuff even at full reach.
+    private val workGaiter=arrayOf(
+        ".#dhhh#.",
+        "#dhccch#",
+        "#bhhllh#",
+        "#dbbbbd#",
+        ".#rggd#.",
+        ".#dbbd#.",
+        ".#dbbbd#",
+        ".#rgrrd#",
+        ".#dbbbd#"
+    )
+    private val workEdge=arrayOf(".###.","#ddd#","#ddd#","#ddd#",".###.")
+    private val workSleeve=arrayOf("lll","ccc","hhc")
+    private val workSeam=arrayOf("..ll.","chlmc","hcglh",".drg.","..#..")
+    private val workSweep=arrayOf(
+        ".......#gg#",
+        "......#rlc#",
+        ".....#llch#",
+        "....#lcc##",
+        ".###cch#",
+        "#gllch#",
+        ".#rch#",
+        "..###"
+    )
+    private val workStream=arrayOf(
+        "........#gg#",
+        "......##rlc#",
+        "...###llcch#",
+        "###llcchh##",
+        "#glchh###",
+        ".#rch#",
+        "..###"
+    )
+    private val workFold=arrayOf(
+        ".....#gg#",
+        "....#rlc#",
+        "...#lcch#",
+        "..#lcch#",
+        "..#chh#",
+        ".#lcc#",
+        ".#grch#",
+        "..###"
     )
     private val wrist=arrayOf(
         "..#mmg#",

@@ -360,7 +360,7 @@ internal class TrailJournal private constructor(
                 "Find two grazers of one kind on dry, level ground. In Field report, choose Leave 2 moss and confirm a permanent nest."
             else "${herd.species} family   ·   Map → Guide → Nest."
             add(Note("Following a young grazer",
-                "$start Make two quiet visits in dry daylight. Bring a seed to a stump on the moss bank. Let the herd settle after the axe. When the young one arrives, check Field report and plant through Grove. A working wheel takes priority.",
+                "$start Make two quiet visits on firm ground in dry daylight. After that, your guide can cross level, dry timber platforms. Leave a stump on moss and let the herd settle. When the young one arrives, check Field report and plant a seed through Grove. A working wheel takes priority.",
                 mossIcon,listOf(Link.FieldReport,Link.Work(1))))
         }
         val home=stores?.home

@@ -270,3 +270,31 @@ fn visit_only_accepts_canonical_world_bound_records() {
     alter(i64::MAX, 0, true);
     alter(256, 0, false);
 }
+
+#[test]
+fn guide_cannot_lead_through_a_grazer_between_tile_centres() {
+    let mut w = family(11, 225);
+    wait(&mut w, 30);
+    visit(&mut w);
+    wait(&mut w, 120);
+    visit(&mut w);
+    let mut w = VesperWorld::decode_save(&w.encode_save(), 2).unwrap();
+    wait(&mut w, 90);
+    let before = w.roots_frame(108);
+    assert_eq!(before[10..13], [163, -14, 111]);
+    assert_ne!(before[8], 163, "{before:?}");
+    let mut adult = *w
+        .herd()
+        .find(|v| v.kind == 26 && v.variant != YOUNG)
+        .unwrap();
+    adult.actor.y = center(-15);
+    adult.actor.x = 163 * 16 + if before[8] < 163 { 0 } else { 16 };
+    adult.actor.intent = neighbours::REST;
+    adult.actor.goal = (adult.actor.x, adult.actor.y);
+    let original = w.wild.visitor.replace(adult);
+    let blocked = w.roots_frame(108);
+    assert_eq!(blocked[8], before[8]);
+    assert_ne!(blocked[10], 163, "{before:?}");
+    w.wild.visitor = original;
+    assert_eq!(w.roots_frame(108), before);
+}
