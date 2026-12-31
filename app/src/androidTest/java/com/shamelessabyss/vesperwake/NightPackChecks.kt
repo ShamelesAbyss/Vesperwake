@@ -52,7 +52,9 @@ internal object NightPackChecks {
         check(PackGeometry.forPanel(344,400,1f).stackActions)
         check(PackGeometry.forPanel(740,620,1f).split)
         for(verb in 132..135) check(NightSound.accepted(verb,0)==25)
-        check(NightSound.accepted(136,0)==null)
+        // Grove owns 136. Neither Feed nor an unused neighbour may sound like a pack transfer.
+        check(Sporelight.TEND==136 && NightSound.accepted(136,0)==18)
+        for(verb in 137..143) check(NightSound.accepted(verb,0)==null)
         val items=listOf("stock.AIR","stock.EARTH","kit.7","kit.21")
         val layout=NightArrangement("kit.0|kit.7|kit.7|stock.BEDROCK|bad|kit.29|stock.EARTH")
         check(NightArrangement("kit.26|kit.27|kit.28").encode()=="kit.26|kit.27|kit.28")
