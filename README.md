@@ -5,12 +5,12 @@
 <h1 align="center">Vesperwake</h1>
 <p align="center"><em>Follow the pennants. Build a home you can see from the ridge.</em></p>
 
-<p align="center"><strong>Silkstep · v0.0.129</strong> &nbsp; ✦ &nbsp; Single-player survival sandbox &nbsp; ✦ &nbsp; Offline on Android</p>
+<p align="center"><strong>Marquetry · v0.0.130</strong> &nbsp; ✦ &nbsp; Single-player survival sandbox &nbsp; ✦ &nbsp; Offline on Android</p>
 
 <p align="center">
-  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.129/Vesperwake-v0.0.129-android.apk"><strong>Download the signed ARM64 APK</strong></a>
-  &nbsp; · &nbsp; <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.129">Release notes</a>
-  &nbsp; · &nbsp; <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.129/SHA256SUMS.txt">Checksums</a>
+  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.130/Vesperwake-v0.0.130-android.apk"><strong>Download the signed ARM64 APK</strong></a>
+  &nbsp; · &nbsp; <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.130">Release notes</a>
+  &nbsp; · &nbsp; <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.130/SHA256SUMS.txt">Checksums</a>
 </p>
 
 <p align="center">
@@ -27,6 +27,8 @@
 [![A rider on the Crown stag at a Cloudpine trading post in the moonlight](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.93/android15-bridle.png)](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.93/android15-bridle.png)
 
 *Above, Wingover on an Android 15 test emulator. [See the signed Wayside build after reopening a world](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.115/v115-reopened.png).*
+
+**[Marquetry](release/v0.0.130.md)** gives a timber bridge a second life. Leave a path to a fresh sprig, step back and see who uses it after you.
 
 **[Silkstep](release/v0.0.129.md)** gives you a reason to tend a patch of Velvetdeep. Leave the old stem standing, light the lamp and look for a Lacewing under the gills. When the cap flashes gold, you can catch the silk.
 
@@ -66,9 +68,18 @@ Ride a Crown stag through Cloudpine. Go underground and watch a Pearl bat dip to
 
 **Android 8 or newer · ARM64 · Vulkan.** Download the APK above and play offline. No account required.
 
-> **Updating from Spindrift?** Save on solid ground and export a copy of your worlds. Install Silkstep directly over the official v0.0.128 APK and choose **Update**. Uninstalling can erase local worlds. River QA saves are separate. Builds before Bedrock cannot read VSPR v6 saves.
+> **Updating from Silkstep?** Save on solid ground and export a copy of your worlds. Install Marquetry directly over the official v0.0.129 APK and choose **Update**. Uninstalling can erase local worlds. River QA saves are separate. Builds before Bedrock cannot read VSPR v6 saves.
 
 **Pick a starting point.** In World Forge, choose **Unified → Tiny** and enter a seed below. For a first trip, leave Permanent Death off.
+
+<details>
+<summary><strong>Marquetry  /  Who crosses after you</strong></summary>
+
+1. **Watch the bank.** Look for a grazer with a fresh sprig on the other side of a gap. Check the Journal for **A bridge for shy feet**.
+2. **Lay a crossing.** Use dry timber platforms level with the banks. Leave two clear rows above the deck. A plank can carry the herd, but the sprig still needs soil.
+3. **Give it room.** Step back and watch. If you take a platform back while an animal is on it, the animal can drop through the opening.
+
+</details>
 
 <details>
 <summary><strong>Silkstep  /  The borrowed garden</strong></summary>
@@ -283,6 +294,17 @@ Back at Moonfir, light **213, 2** and tend the fir beside it. Jump again in the 
 <img src="docs/brand/divider.svg" width="100%" alt="">
 
 ## Gallery
+
+### Marquetry · from the sail to the stone
+
+| Over the crest | On the ledge | After reopening |
+| --- | --- | --- |
+| [![Sailing above Kilnwing](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.130/android15-kilnwing-flight.png)](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.130/android15-kilnwing-flight.png) | [![The rider on the ledge above column 38](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.130/android15-kilnwing-landing.png)](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.130/android15-kilnwing-landing.png) | [![The saved landing on a compact screen](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.130/android15-kilnwing-reopened.png)](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.130/android15-kilnwing-reopened.png) |
+
+These pictures come from the Android 15 qualification build on Tiny 21. For a closer look at the cave roof on Tiny 142, compare the [original belt](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.130/android15-sightline-before.png), [docked belt](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.130/android15-sightline-open.png) and [restored belt](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.130/android15-sightline-restored.png). The banner deer crossing was checked separately through the Android native game interface.
+
+[Meet the Mycelith](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.130/android15-mycelith.png) · [Explore the workshop](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.130/android15-understory.mp4) · [Follow the archer](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.130/android15-windrunner.mp4) · [Return to Lark’s world in the signed build](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.130/v130-reopened.png)
+
 
 ### Silkstep · landing at Kilnwing
 
@@ -720,11 +742,24 @@ The [Chimera Foundry](https://github.com/ShamelesAbyss/Chimera-Foundry) supplies
 
 ## Release qualification
 
+Marquetry passed [40 pull request checks](https://github.com/ShamelesAbyss/Vesperwake/pull/307/checks), including Rust, three Vulkan checks and [19 Android emulator jobs](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52847677872). The [signed upgrade from Silkstep](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52858707408) preserved Lark’s world and Wren’s separate Permanent Death save on an Android 14 emulator.
+
+The signed test sampled movement on compact and unfolded emulator displays. It did not measure physical Fold transitions, heat or sustained frame pacing.
+
+[Source at release](https://github.com/ShamelesAbyss/Vesperwake/commit/2983363ab08c1b4b40471ffcb00b8996890f4933) · [Production signing](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52856199372) · [Qualification record](release/v0.0.130.md) · [Development ledger](docs/apotheosis.md) · [Magnum Opus journal](docs/MAGNUM_OPUS.md)
+
+<details>
+<summary><strong>Silkstep · v0.0.129 qualification</strong></summary>
+
 Silkstep passed [40 pull request checks](https://github.com/ShamelesAbyss/Vesperwake/pull/304/checks), including Rust, three Vulkan checks and [19 Android emulator jobs](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52815714713). The [signed upgrade from Spindrift](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52824318840) preserved Lark’s world and Wren’s separate Permanent Death save on an Android 14 emulator.
 
 The signed test sampled movement on compact and unfolded emulator displays. It did not measure physical Fold transitions, heat or sustained frame pacing.
 
 [Source at release](https://github.com/ShamelesAbyss/Vesperwake/commit/14b4c71958bfacf189d20f83b01334d84edd3747) · [Production signing](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52821025758) · [Qualification record](release/v0.0.129.md) · [Development ledger](docs/apotheosis.md) · [Magnum Opus journal](docs/MAGNUM_OPUS.md)
+
+[Silkstep APK](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.129/Vesperwake-v0.0.129-android.apk) · [Silkstep checksums](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.129/SHA256SUMS.txt)
+
+</details>
 
 <details>
 <summary><strong>Spindrift · v0.0.128 qualification</strong></summary>
@@ -921,13 +956,14 @@ Wingover passed [40 checks](https://github.com/ShamelesAbyss/Vesperwake/pull/268
 
 ## Release record
 
-[**v0.0.129 · Silkstep**](release/v0.0.129.md) lets you tend a cave garden, catch a second jump and follow a marked ledge home. [All public builds](https://github.com/ShamelesAbyss/Vesperwake/releases) · [Development journal](docs/MAGNUM_OPUS.md)
+[**v0.0.130 · Marquetry**](release/v0.0.130.md) gives grazers a way across your bridges, picks out the joinery in old landmarks and brings more weight to a landing. [All public builds](https://github.com/ShamelesAbyss/Vesperwake/releases) · [Development journal](docs/MAGNUM_OPUS.md)
 
 <details>
-<summary><strong>From Lantern at the Threshold to Spindrift</strong></summary>
+<summary><strong>From Lantern at the Threshold to Silkstep</strong></summary>
 
 | Version | Milestone |
 | --- | --- |
+| [**0.0.129 · Silkstep**](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.129) | Tend a cave garden, catch a second jump and follow a marked ledge home. |
 | [**0.0.128 · Spindrift**](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.128) | Open the illustrated field notes and slide the Sightline belt aside to see the roof. |
 | [**0.0.127 · Gillsong**](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.127) | Light a wild stem and watch the keeper’s cap for the right moment to jump. |
 | [**0.0.126 · Buttonwood**](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.126) | Leave Pip’s nest intact, cut a ripe vine nearby and bring the extra moss to the fishing post. |
