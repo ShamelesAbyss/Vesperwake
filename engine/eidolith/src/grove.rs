@@ -989,8 +989,11 @@ impl VesperWorld {
                     && root.1 == self.surface(root.0)
                     && self.tile(root.0, root.1) == TILE_MOSS
                     && self.weather_is_rain(root.0)
-                    && !self.flowing(root.0, root.1 - 1)
+                    && self.open_dry((root.0, root.1 - 1))
                     && !self.is_sheltered_at(root.0, root.1)
+                    // The working millrace keeps its own seed reward and
+                    // growth cycle, even before the next pasture survey.
+                    && self.wheel_bed(root).is_none()
                 {
                     // Capture the shower at the cut. Regrowth uses the same
                     // saved deadline after the storm passes or the roof changes.

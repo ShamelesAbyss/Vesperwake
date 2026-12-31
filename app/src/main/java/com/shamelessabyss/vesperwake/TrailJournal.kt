@@ -332,7 +332,7 @@ internal class TrailJournal private constructor(
             else->"Collect Branch, Bark cord and Flake in Grove, then Make axe."
         }
         val shower=if(grazers!=null || panel.bankCultivation)
-            " Prune a tree you’ve grown on surface moss while it rains. Leave the crown open to the sky and the roots out of standing water. The shoot takes a quarter less time to return."
+            " Away from the millrace, prune a tree you’ve grown on surface moss while it rains. Leave the crown open to the sky and the roots out of standing water. The shoot takes a quarter less time to return."
         else ""
         add(Note("Fell and replant   ·   $timber timber",
             "$axe Chop near a trunk. Let it fall and take the logs. Plant on open ground, then stand clear as the seedling grows.$shower",
