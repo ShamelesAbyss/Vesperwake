@@ -3,13 +3,21 @@ package com.shamelessabyss.vesperwake
 
 /** One native reading, never a prediction of the next focus tick. */
 internal class Velvetdeep private constructor(val host:Int,val floor:Int,val side:Int,
-    val roof:Int,val zone:Int,val species:Int,val phase:Int,val active:Boolean,val silk:Boolean) {
+    val roof:Int,val zone:Int,val species:Int,val phase:Int,val active:Boolean,val silk:Boolean,
+    val pearls:GillPearls?=null,private val pearlTick:Long=0L) {
     val hint:String get() {
         val bank=if(side<0)"left" else "right"
         val first=if(active)"The gills are open. Focus returns twice as fast underfoot."
             else "Stand beneath the gills, $bank of the lamp at "+(host-side)+", "+(floor-1)+", to double focus recovery."
         if(silk)return "Jump again now to catch a strand. Steer through the canopy. Pruning spends this crown."
         return first+" Jump, release and jump again on the rising silk. Pruning gives two moss and a Lumen, but spends this crown."
+    }
+
+    // The working lamp, keeper and paid shoot are separate columns. A new
+    // VEL1 focus, lost shoot or second-jump offer retires the flourish.
+    fun withPearls(paid:GillPearls,sid:Long,terrain:Long,tick:Long,forest:IntArray):Velvetdeep {
+        if(silk || phase!=(tick%240L).toInt() || !paid.matches(this,sid,terrain,tick,forest))return this
+        return Velvetdeep(host,floor,side,roof,zone,species,phase,active,silk,paid,tick)
     }
 
     fun paint(b:LumenQuadBatch,back:LumenQuadBatch,start:Int,end:Int,
@@ -20,6 +28,7 @@ internal class Velvetdeep private constructor(val host:Int,val floor:Int,val sid
         // foreground is full. Its neighbours keep their own silhouettes.
         if(b.count==before)return false
         LoomThread.draw(b,this,mx,my,cx,cy,u,animate)
+        pearls?.draw(b,mx,my,cx,cy,u,pearlTick,animate)
         val x=mx+(host+.5-cx).toFloat()*u
         val y=my+(floor-cy).toFloat()*u
         for(i in start until end) {

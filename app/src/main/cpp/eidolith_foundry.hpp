@@ -88,6 +88,41 @@ class Playback {
         c.step=uint8_t(step);
         return c.quiet>=6;
     }
+    template<class Q> static unsigned worldStep(const Q& q) noexcept {
+        return (q.v0<0 ? 16u-unsigned(q.tg) : unsigned(q.tg))&15u;
+    }
+
+    // The goat carries its weight through six poses and the deer through
+    // four. Lead and trail at the sole, in 1/64 tiles. Ease off before
+    // each transfer so the authored recovery doesn't double the reach.
+    // The signed distance runs forward in both facings, never on a timer.
+    template<class Q> static unsigned carry(const Q& q,const Frame& f,float scale,Q* dst) noexcept {
+        constexpr unsigned rows=6;
+        constexpr int8_t goat[16]={2,-2,-3, 5,4,3, -1,-5, 0,-1,-2, -2,-3,-4, 4,3};
+        constexpr int8_t deer[16]={5,3,2,1,0, 3,2,1, 0,-1,-2,-4,-5, 2,-1,-3};
+        if(f.oy<=int(rows) || f.oy>f.h)return 1;
+        const float drift=(q.u0==24 ? goat : deer)[unsigned(q.tg)]*(q.v0*q.x1/64.f);
+        const Q whole=dst[0];
+        // Reuse every texel, including the banner tail. Contiguous strip
+        // edges share the same screen and atlas coordinate. The torso
+        // keeps its original pivot, as do all non-walking poses.
+        for (unsigned i=0;i<=rows;++i) {
+            auto& part=dst[i];
+            part=whole;
+            if(i) {
+                const float offset=drift*(float(i)/rows);
+                part.x0+=offset; part.x1+=offset;
+                part.y0=dst[i-1].y1;
+                part.v0=dst[i-1].v1;
+            }
+            if(i<rows) {
+                const unsigned line=f.oy-rows+i;
+                part.y1=whole.y0+line*scale;
+                part.v1=(f.y+line)/float(height);
+            }
+        }
+        return rows+1;
+    }
     uint32_t advance(unsigned key, unsigned track, unsigned tick, bool animate,
                      unsigned step=16, bool* planted=nullptr) noexcept {
         Cursor* c=cursor(key);
@@ -117,7 +152,7 @@ public:
         const unsigned key=0x800000u|(unsigned(q.tb)<<6u)|unsigned(q.u0);
         auto& c=*cursor(key);
         const unsigned tick=unsigned(q.y1);
-        const unsigned step=(q.v0<0 ? 16u-unsigned(q.tg) : unsigned(q.tg))&15u;
+        const unsigned step=worldStep(q);
         if (c.key!=key || serial-c.stamp>3) c.step=16;
         const bool planted=settled(c,step,(240u+tick-c.tick)%240u,q.v1!=0);
         c.key=key; c.tick=tick; c.stamp=serial;
@@ -172,7 +207,8 @@ public:
     }
 
     // Returns true only during an animated ground stride, for contact flecks.
-    template<class Q> bool body(const Q& q, Q& out) noexcept {
+    template<class Q> bool body(const Q& q,Q* dst,unsigned& count) noexcept {
+        Q& out=dst[0];
         const unsigned id=unsigned(q.u0);
         const unsigned intent=unsigned(q.u1), tick=unsigned(q.y1);
         const bool arrived=q.v1!=0.f, animate=q.tr!=0.f;
@@ -188,7 +224,11 @@ public:
         unsigned track=roles[role];
         const unsigned key=(unsigned(q.tb)<<6u)|id;
         bool planted=false;
-        auto ms=advance(key,track,tick,animate,walking ? unsigned(q.tg) : 16u,&planted);
+        // A grazer may turn without advancing. Keep signed distance for
+        // the pose and use the world subcell for the quiet interval.
+        const bool hoofed=id==24 || id==26;
+        const unsigned step=hoofed ? worldStep(q) : unsigned(q.tg);
+        auto ms=advance(key,track,tick,animate,walking ? step : 16u,&planted);
         if (animate) {
             if (walking) {
                 if (planted) {
@@ -226,7 +266,9 @@ public:
         out={left,top,left+f.w*scale,top+f.h*scale,
              flip?u:s,f.y/float(height),flip?s:u,(f.y+f.h)/float(height),
              1.f,1.f,1.f,1.f,1.f,1.f,1.f,1.f,4u};
-        return animate && walking && !planted;
+        const bool stride=animate && walking && !planted;
+        count=stride && hoofed ? carry(q,f,scale,dst) : 1u;
+        return stride;
     }
 };
 } // namespace eidolith::lumen::foundry

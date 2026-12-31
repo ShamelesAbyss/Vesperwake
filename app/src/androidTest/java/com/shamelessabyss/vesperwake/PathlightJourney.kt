@@ -22,7 +22,7 @@ internal object PathlightJourney {
     fun verify(runner: Instrumentation) {
         if (!BuildConfig.EIDOLITH_NATIVE) return
         kinroot(runner, fatebound = false)
-        kinroot(runner, fatebound = true)
+        val plantedGrove = kinroot(runner, fatebound = true)
         val planted = detached(runner) { rt ->
             ShuttleCrossingChecks.plant(rt, stump(rt, fatebound = false))
         }
@@ -109,6 +109,7 @@ internal object PathlightJourney {
             Files.deleteIfExists(root.resolve(slot.basename + ".new"))
             Files.deleteIfExists(root)
         }
+        rainCoppice(runner, plantedGrove)
     }
 
     /** Both walks start after the same two visits and normal poplar harvest.
@@ -149,7 +150,7 @@ internal object PathlightJourney {
     /** No injected supplies or companion state. Follow the same young animal
      * from two quiet visits to a harvested banner poplar, then carry only the
      * saved grove into new runtimes for the growth and coppice surveys. */
-    private fun kinroot(runner: Instrumentation, fatebound: Boolean) {
+    private fun kinroot(runner: Instrumentation, fatebound: Boolean): ByteArray {
         // The current Forge rolls Gilded Rot here. Preserve the uncommitted
         // history of the legacy world through both cold restarts.
         val expectedBlight = if (fatebound) 2 else 0
@@ -204,6 +205,53 @@ internal object PathlightJourney {
             }
         }
         android.util.Log.i("Pathlight", "KINROOT_COPPICE_PASS fatebound=$fatebound stale=0 moss=2 cold=2")
+        return disk
+    }
+
+    /** Cut the very same poplar just before or during its first shower.
+     * Both saves reopen under clear skies. Only the original cut can set
+     * the deadline, even though both shoots lived through the rain. */
+    private fun rainCoppice(runner: Instrumentation, planted: ByteArray) {
+        val before = detached(runner) { rt ->
+            with(Field(rt, planted)) {
+                check(tick() == 1587L && poplar() == 1)
+                repeat(5370 - 1587) { step() }
+                check(rt.worldElevation(170) == 7 && rt.worldTile(170, 7) == 1)
+                check((1..32).all { rt.worldTile(170, 7 - it) == 0 })
+                check(tick() == 5370L && poplar() == 2 && page(6)[26] and 1 == 0)
+                save()
+            }
+        }
+        for (rain in listOf(false, true)) {
+            val cut = if (rain) 5520 else 5370
+            val due = cut + if (rain) 1710 else 2280
+            val cleared = detached(runner) { rt ->
+                with(Field(rt, before)) {
+                    repeat(cut - 5370) { step() }
+                    check(tick() == cut.toLong() && (page(6)[26] and 1 != 0) == rain)
+                    check(poplar() == 2 && page(1)[24] == 21 && stock() == 0)
+                    grove(131)
+                    check(poplar() == 1 && page(1)[24] == 20 && stock() == 2)
+                    repeat(7200 - cut) { step() }
+                    check(tick() == 7200L && page(6)[26] and 1 == 0 && poplar() == 1)
+                    save()
+                }
+            }
+            detached(runner) { rt ->
+                with(Field(rt, cleared)) {
+                    check(tick() == 7200L && page(6)[26] and 1 == 0)
+                    repeat(due - 7200 - 1) { step() }
+                    check(tick() == due - 1L && poplar() == 1 && 131 !in page(1).slice(3..6))
+                    step()
+                    check(tick() == due.toLong() && poplar() == 2 && 131 in page(1).slice(3..6)) {
+                        "Tiny 50 poplar cut at $cut (rain=$rain) did not mature at $due"
+                    }
+                    val p = page(1)
+                    check(stock() == 2 && p[8] == 10 && p[24] == 20 && p[25] == 0)
+                }
+            }
+        }
+        android.util.Log.i("Pathlight", "DEWFALL_JNI_PASS seed=50 poplar=170,7 dry=5370,7650 rain=5520,7230 cold=7200 moss=2")
     }
 
     private fun <T> detached(runner: Instrumentation, run: (EidolithNativeRuntime) -> T): T {
@@ -270,6 +318,12 @@ internal object PathlightJourney {
             val stock = IntArray(6)
             check(rt.worldReadSnapshot(pose, stock, LongArray(4)) == 0)
             return stock[1]
+        }
+
+        fun tick(): Long {
+            val snapshot = LongArray(4)
+            check(rt.worldReadSnapshot(pose, IntArray(6), snapshot) == 0)
+            return snapshot[0]
         }
 
         fun visit(count: Int) {

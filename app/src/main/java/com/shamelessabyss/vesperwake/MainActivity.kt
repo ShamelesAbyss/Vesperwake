@@ -2875,6 +2875,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     private var lastShot:Fletching?=null
     private var lastWork:WorkStroke?=null
     private var lastHarvest:Shearlight?=null
+    private var paidShoot:GillPearls?=null
     private fun fieldCommand(session:Long,verb:Int,vector:Int):Boolean {
         val rt=nativeWorldRuntime ?: return false
         if(session<=0 || session!=nativeWorldSessionId || (verb!=258 && verb!=262 && verb!=267 && verb!=Sunshot.VERB) ||
@@ -3876,6 +3877,9 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
     override fun dispatchHoverEvent(event:MotionEvent):Boolean =
         roadAccessibility.explore(event) || super.dispatchHoverEvent(event)
     private fun roadSnapshot(left:Int,cols:Int):WaterRoad? {
+        // Consume the payment once. A lost publication must never replay it.
+        val paid=paidShoot
+        paidShoot=null
         val rt=nativeWorldRuntime ?: return null
         val sid=nativeWorldSessionId
         if(sid<=0 || !rt.isActive || rt.waterRoad(sid,0,0,0,roadBuffer)<0) return null
@@ -3924,7 +3928,16 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
         // invalidates the forge without a second world query or draw cache.
         val chandelier=if(cave) Chandelier.read(rootsScratch) else null
         val comb=if(cave) Cindercomb.read(rootsScratch) else null
-        val velvet=if(cave) Velvetdeep.read(rootsScratch) else null
+        val crown=if(cave) Velvetdeep.read(rootsScratch) else null
+        val last=latest
+        val pearls=paid ?: previous?.velvet?.pearls
+        val field=world
+        val velvet=if(crown!=null && pearls!=null && field!=null && last!=null &&
+            last.wildlifeLifecycle==wildlifeLifecycle && last.wildlifeMenu==menuGate.revision &&
+            last.wildlifeViewport==viewportGate.revision && !menuGate.open &&
+            previous?.session==sid && wild?.get(14)==0 && panel!=null && !panel.dead)
+            crown.withPearls(pearls,sid,field.terrainEpoch,field.clockTicks,panel.forest)
+        else crown
         val echo=if(cave) Echohover.read(rootsScratch) else null
         val choir=if(cave) Chorusglass.read(rootsScratch) else null
         val belfry=if(cave) Belfry.read(rootsScratch) else null
@@ -4838,7 +4851,9 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     receiptPage=when(verb) { 80 -> 0; 125,131,Sporelight.TEND -> 1; 144,155,156 -> 2; 265,266 -> 6; else -> 3 }
                     coastReceipt=when(verb) {
                         80,144 -> MiningReceipt.cut(g.count(Tile.MOSS)-oldMoss)
-                        Sporelight.TEND -> Sporelight.tended(action.roots,oldMoss,g.count(Tile.MOSS))
+                        Sporelight.TEND -> Sporelight.tended(action.roots,oldMoss,g.count(Tile.MOSS))?.also {
+                            paidShoot=GillPearls.paid(action.roots,oldMoss,g.count(Tile.MOSS),action.session,g.terrainEpoch,g.clockTicks)
+                        }
                         131 -> if(canopy?.windfall==true)seedReceipt else lastHarvest?.let {
                             if(it.relay)"Lacewing   /   +2 moss   +1 Lumen" else "Sporelight   /   +2 moss   +1 Lumen"
                         }

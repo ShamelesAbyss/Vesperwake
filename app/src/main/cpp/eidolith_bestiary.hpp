@@ -516,8 +516,7 @@ template<class Q> unsigned drawAtlasAnimal(const Q& q,Q* dst,unsigned room,float
         if (playback && brush.n<kAtlasAnimalBudget &&
             habitat::draw<foundry::width,foundry::height>(q,dst[brush.n])) ++brush.n;
     } else if (playback) {
-        const bool stride=playback->body(q,dst[0]);
-        brush.n=1;
+        const bool stride=playback->body(q,dst,brush.n);
         brush.signal(); // Preserve existing combat and feeding cues.
         if (stride) brush.footfall();
         if (brush.n<kAtlasAnimalBudget &&

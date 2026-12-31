@@ -331,7 +331,12 @@ internal class TrailJournal private constructor(
             panel.p[23]==7->"Choose Make axe in Grove."
             else->"Collect Branch, Bark cord and Flake in Grove, then Make axe."
         }
-        add(Note("Fell and replant   ·   $timber timber","$axe Chop near a trunk. Let it fall and take the logs. Plant on open ground, then stand clear as the seedling grows.",mossIcon,listOf(Link.Work(1))))
+        val shower=if(grazers!=null || panel.bankCultivation)
+            " Away from the millrace, prune a tree you’ve grown on surface moss while it rains. Leave the crown open to the sky and the roots out of standing water. The shoot takes a quarter less time to return."
+        else ""
+        add(Note("Fell and replant   ·   $timber timber",
+            "$axe Chop near a trunk. Let it fall and take the logs. Plant on open ground, then stand clear as the seedling grows.$shower",
+            mossIcon,listOf(Link.Work(1))))
         if(road.nightjar!=null || known.any { it.code=='1' })add(Note("Swoop   ·   The hunter’s pause",
             "Tend a fir and light the lamp at Moonfir. Glide over a hunter, then press down as you fall. Aim along the copper quill on Attack. Strike before the blue rim runs out with a spear, wire sword, knives or sickle. Feathers mark a spoiled shot. Land to try again.",
             mossIcon,listOf(Link.Work(5))))
