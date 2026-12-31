@@ -1,5 +1,13 @@
 # Magnum Opus · field journal
 
+## Pastern · A meal for the garden · in development
+
+An old stem, a lamp and a Lacewing make a garden in Velvetdeep. Leave a moss with the shoot after pruning to bring the next canopy forward. The same growth clock runs while you explore elsewhere. On Tiny seed 142, try the west bank beside the lamp at (−18, 43). Open **Grove** one step west of the shoot and look for **Feed 1 moss**.
+
+Young banner deer and snow goats now plant diagonal pairs of hooves as they travel. When a fawn stops halfway to a stump, its lifted leg settles even before it reaches its goal.
+
+The [development journeys](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52883497737) passed on [PR #311](https://github.com/ShamelesAbyss/Vesperwake/pull/311). The paid and untreated shoots were compared through the native bridge. The release still needs its own Android checks and a signed upgrade from Shuttle.
+
 ## Shuttle · The long way home · in development
 
 Sit back a few steps after you lay the last plank. A fawn you have visited twice on solid ground can now cross a level walkway to a mossy stump. Open **Grove** when the young guide arrives to plant on a shorter growing cycle. On Tiny seed 50 the board goes at (167, 7) and the banner poplar grows at (170, 7).
