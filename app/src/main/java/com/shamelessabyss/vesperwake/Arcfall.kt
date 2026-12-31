@@ -51,3 +51,50 @@ internal object Arcfall {
         }
     }
 }
+
+/** The worker follows one consecutive fall and contact. The only feedback
+ * from Vulkan is the tick of a fall still on screen. If the entire landing
+ * passed between draws, finish with the rising knee on that same floor.
+ * No delayed action, extra contact, or feedback into physics. */
+internal class LandingWitness {
+    @Volatile private var shownFall=-1L
+    private var last=-1L
+    private var fallingSince=-1L
+    private var contact=-1L
+
+    // UI thread, after proof of a live present.
+    fun presented(tick:Long,slot:Int,live:Boolean) {
+        val value=if(live && slot in 88..90)tick else -1L
+        if(shownFall!=value)shownFall=value
+    }
+
+    // World worker only, including when a menu, viewport or session resets.
+    fun clear() {
+        shownFall=-1L
+        last=-1L
+        fallingSince=-1L
+        contact=-1L
+    }
+
+    fun observe(tick:Long,pose:SurveyorFlight.Pose,age:Int,still:Boolean) {
+        if(tick==last || (last<0 && pose==SurveyorFlight.Pose.NONE))return
+        if(tick<0 || last<0 || tick-last!=1L)clear()
+        last=tick
+        when {
+            pose==SurveyorFlight.Pose.FALL -> {
+                if(contact>=0 || fallingSince<0)fallingSince=tick
+                contact=-1L
+            }
+            !still -> clear()
+            pose==SurveyorFlight.Pose.LAND && age==0 && fallingSince>=0 -> contact=tick
+            contact<0 || tick-contact>=SurveyorFlight.LAND_TICKS*2 ||
+                (pose!=SurveyorFlight.Pose.NONE && pose!=SurveyorFlight.Pose.LAND) -> clear()
+        }
+    }
+
+    fun missed(tick:Long):Boolean {
+        if(tick!=last || contact<0 || tick-contact<SurveyorFlight.LAND_TICKS)return false
+        val shown=shownFall
+        return shown>=fallingSince && shown<contact && tick-shown<=16L
+    }
+}

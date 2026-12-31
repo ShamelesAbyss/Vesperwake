@@ -5,6 +5,7 @@ package com.shamelessabyss.vesperwake
  * reduced without removing the planted and passing feet. No game state,
  * scheduling, JNI reads or per-draw allocations here. UI-thread only. */
 internal class HeroMotion {
+    val landing=LandingWitness()
     private var epoch=-1L
     private var generation=-1L
     private var presented=0L
@@ -37,6 +38,7 @@ internal class HeroMotion {
         live=eligible
         reduced=quiet
         lastTick=tick
+        landing.presented(tick,pose,eligible)
         if(pose == -2)misses++
         if(eligible && travel && pose>=-1) {
             val key=if(pose<0)1024+base else pose

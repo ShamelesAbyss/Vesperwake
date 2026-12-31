@@ -3284,6 +3284,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
 
     private fun clearFieldMotion() {
         surveyorFlight.clear()
+        heroReport.landing.clear()
         animalMotion=mosskipperMotion.clear()
         strideAfter=surveyorStride.clear()
         heroPivot.clear()
@@ -5099,6 +5100,8 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 (shown?.leviathan?.evadeDirection ?: 0)==0)
             heroPivot.observe(g.clockTicks,g.x,g.y,g.isGrounded,walking && highstep.frame<0)
             surveyorFlight.observe(g)
+            heroReport.landing.observe(g.clockTicks,surveyorFlight.pose,surveyorFlight.landingAge,
+                g.x==oldX && !launchedDodge && !lower && g.isGrounded)
             if(lastWildlife==Long.MIN_VALUE || g.clockTicks-lastWildlife>=wildlifeSampleTicks || changed) {
                 refreshWildlife(g)
             }
@@ -5725,7 +5728,15 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 (leviathan?.recovery ?: 0)==0 && (leviathan?.evadeDirection ?: 0)==0 &&
                 road.scenery?.let { s -> !s.hooked && !s.riding && !s.dead && !s.crouched &&
                     s.castWord==0 && s.guarding==0 && s.ford==null }==true)
-        latest = Frame(g.seed,g.groundElevation(Lanternfen.spill(g.seed)),a,left,top,rasterEpoch,terrainRaster,layers,raster,classicOverride,geology,rasterIndex,oreAppearance,wetLampTiles,x0,y0,g.x,g.y,strideBefore,strideAfter,surveyorStride.phase,heroPivot.frame,heroPivot.left,heroPivot.sprinting,heroPivot.travel,heroPivot.turn,heroPivot.facingLeft,highstep.frame,highstep.left,downstep.frame,sailstep.flying,floorContact,idleAge,surveyorFlight.pose,surveyorFlight.landingAge,time,stock.earth,stock.lumen,stock.moss,stock.stone,saveNotice,g.clockTicks,phase,weather,rainWindow,shelter,animals,animalMotion,gate.revision,viewport.revision,motionLifecycle,previewGeneration,reach,g.ownsMossboundPick,dig,building,buildCommitNotice,
+        val finishLanding=surveyorFlight.pose==SurveyorFlight.Pose.NONE &&
+            heroReport.landing.missed(g.clockTicks) && g.isGrounded && g.x==x0 &&
+            !gate.open && !encounter.isExhausted && miningFraction<=0f && hurtAge==GuardMotion.QUIET &&
+            road?.expedition==true && !road.duel && prior?.road?.session==road.session &&
+            road.scenery?.let { !it.dead && !it.hooked && !it.riding && !it.crouched &&
+                it.guarding==0 && it.castWord==0 }==true
+        latest = Frame(g.seed,g.groundElevation(Lanternfen.spill(g.seed)),a,left,top,rasterEpoch,terrainRaster,layers,raster,classicOverride,geology,rasterIndex,oreAppearance,wetLampTiles,x0,y0,g.x,g.y,strideBefore,strideAfter,surveyorStride.phase,heroPivot.frame,heroPivot.left,heroPivot.sprinting,heroPivot.travel,heroPivot.turn,heroPivot.facingLeft,highstep.frame,highstep.left,downstep.frame,sailstep.flying,floorContact,idleAge,
+            if(finishLanding)SurveyorFlight.Pose.LAND else surveyorFlight.pose,
+            if(finishLanding)SurveyorFlight.LAND_TICKS-1 else surveyorFlight.landingAge,time,stock.earth,stock.lumen,stock.moss,stock.stone,saveNotice,g.clockTicks,phase,weather,rainWindow,shelter,animals,animalMotion,gate.revision,viewport.revision,motionLifecycle,previewGeneration,reach,g.ownsMossboundPick,dig,building,buildCommitNotice,
             miningFraction,lit,RegionClimate.at(floor(g.x).toInt()),encounter.warning,encounter.resolve,encounter.isExhausted,reaction,g.currentSurveyStep(),selected,trailSnapshot,refreshTrailSurvey(g).route,surveyLine,camps,echoMark,camera,landmark,moths,strata,twoLights.page,mineNotice,mineReceipt,miningChips,mineFocus,seamFace,activeBellView,wisps.list(),holdPreview,stepPreview,lastStepCommit,campFootprint,g.isGrounded,visibility,road,wildScene,
             coastReceipt?.takeIf { g.clockTicks<coastUntil && road?.roots?.page==receiptPage && !road.roots.dead },catchUntil,grapple,leviathan,fires,vault,mineralFeedback.note,
             if(miningFraction>0f && dig!=null)hoistStroke.current(road,g.clockTicks,dig.x,dig.y) else 0,
