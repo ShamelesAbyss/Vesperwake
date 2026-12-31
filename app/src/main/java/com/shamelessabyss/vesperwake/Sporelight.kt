@@ -5,6 +5,17 @@ package com.shamelessabyss.vesperwake
  * The page's low key is part of the action receipt. Never send the high
  * presentation bits to a verb, or choose a nearby host by distance. */
 internal object Sporelight {
+    // An explicit Grove choice only. Rust owns the species, ceiling,
+    // shelter and remaining time. A painted keeper never grants it.
+    const val TEND=136
+    fun tended(panel:RootsPanel?,before:Int,after:Int):String? {
+        if(panel==null || panel.page!=1 || before<=0 || after!=before-1)return null
+        val p=panel.p
+        if(p.size!=28 || p[0]!=RootsPanel.QUERY || p[7]<=0 || p[17]!=1 ||
+            (3..6).none { p[it]==TEND })return null
+        return "Gills fed   /   -1 moss   /   Step clear"
+    }
+
     private const val LIGHT=1 shl 18
     private const val SPENT=1 shl 19
     private const val LEFT=1 shl 20

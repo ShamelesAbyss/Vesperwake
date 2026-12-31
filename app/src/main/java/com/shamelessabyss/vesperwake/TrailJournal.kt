@@ -404,8 +404,8 @@ internal class TrailJournal private constructor(
                 val silk=if(bower.silk)"" else " When the cap turns gold, jump again to catch the silk."
                 val bank=if(bower.side<0)"west" else "east"
                 add(Note("Mycelith   ·   Keeper of the gills",
-                    ink.description+silk+" Leave the old stem and lamp. Look three steps $bank of the stem for a Lacewing. Prune it under living gills and its shoot can return in half the time.",
-                    mossIcon,gills=ink))
+                    ink.description+silk+" Leave the old stem and lamp. Look three steps $bank of the stem for a Lacewing. Prune it under living gills and its shoot can return in half the time. Offer one moss in Grove while the shoot is fresh to help it along. Stand clear.",
+                    mossIcon,listOf(Link.Work(1)),gills=ink))
             }
         }
         road.comb?.let { forge ->

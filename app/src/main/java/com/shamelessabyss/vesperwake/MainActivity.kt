@@ -4784,7 +4784,7 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                 val canopy=action.roots?.takeIf {
                     verb==131 && it.page==1 && (it.windfall || Sporelight.lit(it.spore))
                 }
-                val oldMoss=if(canopy!=null || verb==80 || verb==144)g.count(Tile.MOSS) else 0
+                val oldMoss=if(canopy!=null || verb==80 || verb==144 || verb==Sporelight.TEND)g.count(Tile.MOSS) else 0
                 val oldLumen=if(canopy!=null)g.count(Tile.LUMEN) else 0
                 if(verb==168 && (action.session!=nativeWorldSessionId ||
                     tap.generation!=controlsGeneration || oath?.retired!=true && (!save() || oath?.retired!=true))) {
@@ -4835,9 +4835,10 @@ private class Field(context: Context, private val slot:WorldSlot, private val sl
                     }
                     // Only acknowledge an accepted, paid command. The worker owns
                     // expiry so pausing cannot consume the time to read it.
-                    receiptPage=when(verb) { 80 -> 0; 125,131 -> 1; 144,155,156 -> 2; 265,266 -> 6; else -> 3 }
+                    receiptPage=when(verb) { 80 -> 0; 125,131,Sporelight.TEND -> 1; 144,155,156 -> 2; 265,266 -> 6; else -> 3 }
                     coastReceipt=when(verb) {
                         80,144 -> MiningReceipt.cut(g.count(Tile.MOSS)-oldMoss)
+                        Sporelight.TEND -> Sporelight.tended(action.roots,oldMoss,g.count(Tile.MOSS))
                         131 -> if(canopy?.windfall==true)seedReceipt else lastHarvest?.let {
                             if(it.relay)"Lacewing   /   +2 moss   +1 Lumen" else "Sporelight   /   +2 moss   +1 Lumen"
                         }

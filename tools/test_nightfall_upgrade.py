@@ -5,7 +5,7 @@ from unittest.mock import Mock, call, patch
 from nightfall_upgrade import installed_version, hud_style, require_hand, inspect_hearth, inspect_house_plan, mine_behind, read_field, survey_summary
 from smoke_official_apk import read_stock, select_setting, close_keyboard, enter_hero_name, verified_discovery_row
 
-from verify_nightfall_upgrade import compare, CONVERGENCE, OVERDRIVE, WAYFARER, RAINLINE, HEARTSTRIKE, AURELIA, PARALLAX, SPELLFLIGHT, AFTERCURRENT, RAINFORGE, MOONREACH, SKYSTEP, COUNTERLIGHT, WAYFIRE, KILNFALL, STARWEAVE, DRYSTONE, SEEDKIN, PATHLIGHT, RAINWARD, COUNTERMARK, WATERSIGN, STARDRIFT, TWINROOT, GLASSWAKE, HEARTH, KINROOT, HORIZON, WAYKEEPER, BEDROCK, CROSSROADS, VELLUM, RELIQUARY, NIGHTJAR, SWOOP, KILNWING, BRINEGLASS, ARCFALL, WHALEFALL, LACEWING, HEELSTRIKE, VELVETDEEP, WINGOVER, WAYSIDE, BOWER, SORREL, SQUALL, HEDGEROW, HOMEWARD, WINDFALL, DIPTYCH, THIMBLEWICK, GABLE, FOXGLOVE, BUTTONWOOD, GILLSONG, SPINDRIFT, SILKSTEP, MARQUETRY, upgrade_target, PKG, OWNER_CERT, NATIVE_RELEASE_MEMBER
+from verify_nightfall_upgrade import compare, CONVERGENCE, OVERDRIVE, WAYFARER, RAINLINE, HEARTSTRIKE, AURELIA, PARALLAX, SPELLFLIGHT, AFTERCURRENT, RAINFORGE, MOONREACH, SKYSTEP, COUNTERLIGHT, WAYFIRE, KILNFALL, STARWEAVE, DRYSTONE, SEEDKIN, PATHLIGHT, RAINWARD, COUNTERMARK, WATERSIGN, STARDRIFT, TWINROOT, GLASSWAKE, HEARTH, KINROOT, HORIZON, WAYKEEPER, BEDROCK, CROSSROADS, VELLUM, RELIQUARY, NIGHTJAR, SWOOP, KILNWING, BRINEGLASS, ARCFALL, WHALEFALL, LACEWING, HEELSTRIKE, VELVETDEEP, WINGOVER, WAYSIDE, BOWER, SORREL, SQUALL, HEDGEROW, HOMEWARD, WINDFALL, DIPTYCH, THIMBLEWICK, GABLE, FOXGLOVE, BUTTONWOOD, GILLSONG, SPINDRIFT, SILKSTEP, MARQUETRY, SHUTTLE, upgrade_target, PKG, OWNER_CERT, NATIVE_RELEASE_MEMBER
 
 
 class ViewportTests(unittest.TestCase):
@@ -1258,24 +1258,92 @@ class UpgradeGateTests(unittest.TestCase):
             self.assertEqual(checkpoint.call_args_list, [call(stage, profile=saved) for stage in
                                                         ("v130-hud", "v131-hud", "v131-hud-return")])
 
+    def test_pastern_accepts_only_the_signed_shuttle_download(self):
+        old = dict(self.wayfarer, version_name="0.0.131", version_code=131,
+                   sha256="313d3ddab8185c1701f9c8b75e32bbab24c149c2d6c8ba0305de96a8a99859a7")
+        current = dict(old, version_name="0.0.132", version_code=132, sha256="d"*64)
+        self.assertEqual(old["sha256"], SHUTTLE)
+        self.assertEqual(upgrade_target(SHUTTLE, 131), 132)
+        pair = compare(old, current)
+        self.assertTrue(pair["package_upgrade_identity_valid"])
+        self.assertFalse(pair["installation_verified_by_this_check"])
+        self.assertFalse(pair["save_preservation_verified_by_this_check"])
+        prior = ((WINGOVER, 93), (WAYSIDE, 115), (BOWER, 116), (SORREL, 117),
+                 (SQUALL, 118), (HEDGEROW, 119), (HOMEWARD, 120), (WINDFALL, 121), (DIPTYCH, 122), (THIMBLEWICK, 123), (GABLE, 124), (FOXGLOVE, 125), (BUTTONWOOD, 126), (GILLSONG, 127), (SPINDRIFT, 128), (SILKSTEP, 129), (MARQUETRY, 130))
+        for digest, code in prior:
+            for wrong in ((digest, 131), (SHUTTLE, code)):
+                with self.subTest(mispaired=wrong), self.assertRaises(ValueError):
+                    upgrade_target(*wrong)
+            historical = dict(old, sha256=digest, version_code=code, version_name=f"0.0.{code}")
+            with self.subTest(baseline=code), self.assertRaises(ValueError):
+                compare(historical, current)
+        for wrong in ((SHUTTLE, 111), (SHUTTLE, 132), ("e"*64, 131), ("f"*64, 132)):
+            with self.subTest(mispaired=wrong), self.assertRaises(ValueError):
+                upgrade_target(*wrong)
+        for code in (119, 120, 121, 122, 123, 124, 125, 126, 127, 128, 129, 130, 131, 132):
+            for digest in (SQUALL, "f"*64):
+                with self.subTest(digest=digest, code=code), self.assertRaises(ValueError):
+                    upgrade_target(digest, code)
+                impostor = dict(old, version_name=f"0.0.{code}", version_code=code, sha256=digest)
+                with self.subTest(previous=impostor), self.assertRaises(ValueError):
+                    compare(impostor, current)
+        for code in (119, 120, 121, 122, 123, 124, 125, 126, 127, 128, 129, 130, 131):
+            with self.subTest(skipped=code), self.assertRaises(ValueError):
+                compare(old, dict(current, version_name=f"0.0.{code}", version_code=code))
+        for change in (dict(version_name="0.0.131-qa"), dict(version_name="0.0.0131"),
+                       *(dict(version_code=v) for v in (93,111,115,116,117,118,119,120,121,122,123,124,125,126,127,128,129,130,132)),
+                       *(dict(sha256=h) for h in (MARQUETRY,SILKSTEP,SPINDRIFT,GILLSONG,BUTTONWOOD,FOXGLOVE,GABLE,THIMBLEWICK,DIPTYCH,WINDFALL,HOMEWARD,HEDGEROW,SQUALL,SORREL,BOWER,WAYSIDE,WINGOVER,"a"*64))):
+            with self.subTest(baseline=change), self.assertRaises(ValueError):
+                compare(dict(old, **change), current)
+        for change in (dict(version_code=118), dict(version_code=119), dict(version_code=120),
+                       dict(version_code=121), dict(version_code=122), dict(version_code=123), dict(version_code=124), dict(version_code=125), dict(version_code=126), dict(version_code=127), dict(version_code=128), dict(version_code=129), dict(version_code=130), dict(version_code=131),
+                       dict(version_name="0.0.131"), dict(version_name="0.0.132-qa"), dict(version_name="0.0.0132"),
+                       *(dict(sha256=h) for h in (SHUTTLE,MARQUETRY,SILKSTEP,SPINDRIFT,GILLSONG,BUTTONWOOD,FOXGLOVE,GABLE,THIMBLEWICK,DIPTYCH,WINDFALL,HOMEWARD,HEDGEROW,SQUALL,SORREL,BOWER,WAYSIDE,WINGOVER,
+                                                  VELVETDEEP,CONVERGENCE,"wrong","A"*64))):
+            with self.subTest(candidate=change), self.assertRaises(ValueError):
+                compare(old, dict(current, **change))
+        for change in (dict(package=PKG+".qa"), dict(certificate_sha256="e"*64), dict(debuggable=True),
+                       dict(distribution="debug"), dict(native_abis=["x86_64"]), dict(native_library="other.so"),
+                       dict(native_load_alignment_min_bytes=4096), dict(requested_permissions=["android.permission.INTERNET"])):
+            with self.subTest(previous=change), self.assertRaises(ValueError):
+                compare(dict(old, **change), current)
+            with self.subTest(current=change), self.assertRaises(ValueError):
+                compare(old, dict(current, **change))
+
+    def test_pastern_keeps_the_shuttle_profile_without_reselecting(self):
+        from nightfall_upgrade import journal_button
+        self.assertEqual(journal_button(131), "The open trail")
+        self.assertEqual(journal_button(132), "The open trail")
+        for scope in ("Compact", "Unfolded"):
+            start, saved = [name+" · "+scope+" layout" for name in ("Standard", "Expanded")]
+            wait = Mock(side_effect=[{"text": title} for title in (start, saved, saved, saved)])
+            tap, setting, checkpoint = Mock(), Mock(), Mock()
+            profile = hud_style(wait, tap, setting, checkpoint, version=131)
+            hud_style(wait, tap, setting, checkpoint, profile, version=132, upgraded=True)
+            hud_style(wait, tap, setting, checkpoint, profile, version=132)
+            self.assertEqual(setting.call_args_list, [call("HUD style"), call("Expanded"),
+                                                       call("HUD style"), call("HUD style")])
+            self.assertEqual(checkpoint.call_args_list, [call(stage, profile=saved) for stage in
+                                                        ("v131-hud", "v132-hud", "v132-hud-return")])
+
     def test_bower_installed_version_fields(self):
-        for code in (93, 111, 115, 116, 117, 118, 119, 120, 121, 122, 123, 124, 125, 126, 127, 128, 129, 130, 131):
+        for code in (93, 111, 115, 116, 117, 118, 119, 120, 121, 122, 123, 124, 125, 126, 127, 128, 129, 130, 131, 132):
             package = f"    versionCode={code} minSdk=26 targetSdk=35\r\n    versionName=0.0.{code}\r\n"
             self.assertTrue(installed_version(package, code))
             for bad in (package.replace(" minSdk", "0 minSdk"), package.replace("\r\n", "-qa\r\n"),
                         package.replace("0.0.", "0.0.0"), package + f"versionName=0.0.{code}"):
                 self.assertFalse(installed_version(bad, code))
 
-    def test_shuttle_workflow_pair(self):
+    def test_pastern_workflow_pair(self):
         root = Path(__file__).resolve().parents[1]
         workflows = root / ".github/workflows"
-        candidate = (workflows / "android-official-v0131.yml").read_text(encoding="utf8")
-        upgrade = (workflows / "android-upgrade-v0131.yml").read_text(encoding="utf8")
+        candidate = (workflows / "android-official-v0132.yml").read_text(encoding="utf8")
+        upgrade = (workflows / "android-upgrade-v0132.yml").read_text(encoding="utf8")
         runner = (root / "tools/check_production_continuity.sh").read_text(encoding="utf8")
-        self.assertIn("bash tools/sign_official_apk.sh unsigned/Vesperwake-unsigned.apk signed 0.0.131", candidate)
-        self.assertIn("name: vesperwake-owner-signed-v0.0.131", candidate)
-        self.assertIn('.path==".github/workflows/android-official-v0131.yml"', upgrade)
-        self.assertIn("-n vesperwake-owner-signed-v0.0.131", upgrade)
+        self.assertIn("bash tools/sign_official_apk.sh unsigned/Vesperwake-unsigned.apk signed 0.0.132", candidate)
+        self.assertIn("name: vesperwake-owner-signed-v0.0.132", candidate)
+        self.assertIn('.path==".github/workflows/android-official-v0132.yml"', upgrade)
+        self.assertIn("-n vesperwake-owner-signed-v0.0.132", upgrade)
         self.assertIn("environment: release", candidate)
         self.assertIn("needs: unsigned", candidate)
         self.assertIn("github.event_name == 'workflow_dispatch' && github.repository == 'ShamelesAbyss/Vesperwake' && github.ref == 'refs/heads/main'", candidate)
@@ -1285,10 +1353,10 @@ class UpgradeGateTests(unittest.TestCase):
         self.assertIn("test_production_motion.py", candidate)
         self.assertIn("test_nightfall_upgrade test_production_motion", upgrade)
         self.assertIn("tools/production_motion.py", upgrade)
-        old = "Vesperwake-v0.0.130-android.apk"
-        new = "signed/Vesperwake-v0.0.131-android.apk"
-        self.assertIn(f"{MARQUETRY}  {old}", upgrade)
-        self.assertIn("releases/download/v0.0.130/" + old, upgrade)
+        old = "Vesperwake-v0.0.131-android.apk"
+        new = "signed/Vesperwake-v0.0.132-android.apk"
+        self.assertIn(f"{SHUTTLE}  {old}", upgrade)
+        self.assertIn("releases/download/v0.0.131/" + old, upgrade)
         self.assertNotIn("Vesperwake-v0.0.93-android.apk", upgrade + runner)
         self.assertNotIn("Vesperwake-v0.0.115-android.apk", upgrade + runner)
         self.assertNotIn("Vesperwake-v0.0.116-android.apk", upgrade + runner)
@@ -1306,8 +1374,9 @@ class UpgradeGateTests(unittest.TestCase):
         self.assertNotIn("Vesperwake-v0.0.127-android.apk", upgrade + runner)
         self.assertNotIn("Vesperwake-v0.0.128-android.apk", upgrade + runner)
         self.assertNotIn("Vesperwake-v0.0.129-android.apk", upgrade + runner)
+        self.assertNotIn("Vesperwake-v0.0.130-android.apk", upgrade + runner)
         self.assertEqual(upgrade.count("releases/download/"), 1)
-        self.assertIn("versionCode='131' versionName='0.0.131'", candidate)
+        self.assertIn("versionCode='132' versionName='0.0.132'", candidate)
         self.assertIn("timeout-minutes: 84", upgrade)
         self.assertIn(f"tools/verify_nightfall_upgrade.py {old} {new}", upgrade)
         self.assertIn("old=" + old, runner)
@@ -1956,7 +2025,7 @@ class InventoryProofTests(unittest.TestCase):
     def test_mining_must_increase_live_inventory_on_both_baselines(self, _sleep):
         world = {"bounds":"[0,0][1000,1000]"}
         dock = {"bounds":"[0,800][1000,1000]"}
-        for source, label in ((CONVERGENCE, "Vesperwake inventory hotbar"), (OVERDRIVE, "Jump"), (WAYFARER, "Jump"), (GLASSWAKE, "Jump"), (CROSSROADS, "Jump"), (VELLUM, "Jump"), (RELIQUARY, "Jump"), (NIGHTJAR, "Jump"), (SWOOP, "Jump"), (WINGOVER, "Jump"), (WAYSIDE, "Jump"), (BOWER, "Jump"), (SORREL, "Jump"), (SQUALL, "Jump"), (HEDGEROW, "Jump"), (HOMEWARD, "Jump"), (WINDFALL, "Jump"), (DIPTYCH, "Jump"), (THIMBLEWICK, "Jump"), (GABLE, "Jump"), (FOXGLOVE, "Jump"), (BUTTONWOOD, "Jump"), (GILLSONG, "Jump"), (SPINDRIFT, "Jump"), (SILKSTEP, "Jump"), (MARQUETRY, "Jump")):
+        for source, label in ((CONVERGENCE, "Vesperwake inventory hotbar"), (OVERDRIVE, "Jump"), (WAYFARER, "Jump"), (GLASSWAKE, "Jump"), (CROSSROADS, "Jump"), (VELLUM, "Jump"), (RELIQUARY, "Jump"), (NIGHTJAR, "Jump"), (SWOOP, "Jump"), (WINGOVER, "Jump"), (WAYSIDE, "Jump"), (BOWER, "Jump"), (SORREL, "Jump"), (SQUALL, "Jump"), (HEDGEROW, "Jump"), (HOMEWARD, "Jump"), (WINDFALL, "Jump"), (DIPTYCH, "Jump"), (THIMBLEWICK, "Jump"), (GABLE, "Jump"), (FOXGLOVE, "Jump"), (BUTTONWOOD, "Jump"), (GILLSONG, "Jump"), (SPINDRIFT, "Jump"), (SILKSTEP, "Jump"), (MARQUETRY, "Jump"), (SHUTTLE, "Jump")):
             wait = Mock(side_effect=[world, dock])
             adb = Mock()
             stock = Mock(side_effect=[{"Stone":1},{"Stone":1},{"Stone":2}])

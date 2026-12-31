@@ -50,9 +50,9 @@ class MotionTests(unittest.TestCase):
 
     def test_transport_names_each_verified_baseline(self):
         from production_motion import transport_marker
-        for code, title in ((93, "WINGOVER"), (115, "WAYSIDE"), (116, "BOWER"), (117, "SORREL"), (118, "SQUALL"), (119, "HEDGEROW"), (120, "HOMEWARD"), (121, "WINDFALL"), (122, "DIPTYCH"), (123, "THIMBLEWICK"), (124, "GABLE"), (125, "FOXGLOVE"), (126, "BUTTONWOOD"), (127, "GILLSONG"), (128, "SPINDRIFT"), (129, "SILKSTEP"), (130, "MARQUETRY")):
+        for code, title in ((93, "WINGOVER"), (115, "WAYSIDE"), (116, "BOWER"), (117, "SORREL"), (118, "SQUALL"), (119, "HEDGEROW"), (120, "HOMEWARD"), (121, "WINDFALL"), (122, "DIPTYCH"), (123, "THIMBLEWICK"), (124, "GABLE"), (125, "FOXGLOVE"), (126, "BUTTONWOOD"), (127, "GILLSONG"), (128, "SPINDRIFT"), (129, "SILKSTEP"), (130, "MARQUETRY"), (131, "SHUTTLE")):
             self.assertEqual(transport_marker(code), title + "_TRANSPORT_PASS screens=2 gestures=6")
-        for code in (None, *range(94, 115), 131):
+        for code in (None, *range(94, 115), 132):
             with self.subTest(code=code), self.assertRaises(RuntimeError):
                 transport_marker(code)
 

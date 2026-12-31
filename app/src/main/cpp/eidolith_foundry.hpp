@@ -73,24 +73,30 @@ class Playback {
     };
     Cursor slots[32]{};
     uint32_t serial=0;
-    uint32_t advance(unsigned key, unsigned track, unsigned tick, bool animate,
-                     unsigned step=16, bool* planted=nullptr) noexcept {
+    Cursor* cursor(unsigned key) noexcept {
         Cursor* c=&slots[0];
         for (auto& slot: slots) {
             if (slot.key==key) { c=&slot; break; }
             if (serial-slot.stamp > serial-c->stamp) c=&slot;
         }
+        return c;
+    }
+    // Rust can pause a grazer mid-route without clearing its goal.
+    // Wait for two unchanged wildlife beats, ignoring repeated displays.
+    static bool settled(Cursor& c,unsigned step,unsigned delta,bool reset) noexcept {
+        c.quiet=uint8_t(reset ? 6u : c.step!=step ? 0u : std::min(6u,c.quiet+delta));
+        c.step=uint8_t(step);
+        return c.quiet>=6;
+    }
+    uint32_t advance(unsigned key, unsigned track, unsigned tick, bool animate,
+                     unsigned step=16, bool* planted=nullptr) noexcept {
+        Cursor* c=cursor(key);
         const Track& t=tracks[track];
         const uint32_t span=duration(t)*60u;
         const auto delta=(240+tick-c->tick)%240;
         const bool fresh=c->key!=key || c->track!=track || serial-c->stamp>3;
-        // Rust can pause a grazer mid-route without clearing its goal.
-        // The published signed 1/16-tile step changes at most once every
-        // three ticks. Ignore repeated display frames and camera movement.
-        c->quiet=uint8_t(fresh || !animate || step>=16 || c->step>=16
-            ? 6u : c->step!=step ? 0u : std::min(6u,c->quiet+delta));
-        c->step=uint8_t(step);
-        if (planted) *planted=c->quiet>=6;
+        const bool still=settled(*c,step,delta,fresh || !animate || step>=16 || c->step>=16);
+        if (planted) *planted=still;
         if (fresh) {
             // Desynchronize established loops. Always start a one-shot on pose 0.
             c->elapsed=animate && t.loop ? ((key*15731u)%span) : 0u;
@@ -103,6 +109,20 @@ class Playback {
     }
 public:
     void begin() noexcept { ++serial; }
+
+    // A fawn and an adult can share a home. Use a separate key in the same
+    // bounded cache. Undo facing for the stillness test only: turning on
+    // the spot changes the signed gait phase but not the world subcell.
+    template<class Q> bool hoovesPlanted(const Q& q) noexcept {
+        const unsigned key=0x800000u|(unsigned(q.tb)<<6u)|unsigned(q.u0);
+        auto& c=*cursor(key);
+        const unsigned tick=unsigned(q.y1);
+        const unsigned step=(q.v0<0 ? 16u-unsigned(q.tg) : unsigned(q.tg))&15u;
+        if (c.key!=key || serial-c.stamp>3) c.step=16;
+        const bool planted=settled(c,step,(240u+tick-c.tick)%240u,q.v1!=0);
+        c.key=key; c.tick=tick; c.stamp=serial;
+        return planted;
+    }
 
     // Command 15. The counter supplies the foot position, tile pitch,
     // animation tick, role, facing, offer state and motion permission.

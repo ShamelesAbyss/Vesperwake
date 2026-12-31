@@ -2,6 +2,8 @@
 use super::*;
 use crate::roots::horizon::hike::settle;
 
+mod feed;
+
 fn light(w: &mut VesperWorld, side: i32) {
     w.step_tick(0., false);
     build(w, -19 - side, 43, TILE_LUMEN);

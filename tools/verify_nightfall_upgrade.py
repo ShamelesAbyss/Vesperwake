@@ -33,6 +33,7 @@ GILLSONG = "ffa1a38d9a55e0166adc553275d6e071f898b062985d159d8fc8cbe712107447"
 SPINDRIFT = "5afc649971d8cbd24acad341264a9579af1245d0daa27ff39a986dbb71e44a07"
 SILKSTEP = "0e2b2ce1278bfa8d8f2279e3da8405bac3c40484f89238cd9ee14eaaaf00ff59"
 MARQUETRY = "c80c57fcb317d4c4b26a83e2554ec500542a63a3eff3f48aa5bca3677f3c4d1e"
+SHUTTLE = "313d3ddab8185c1701f9c8b75e32bbab24c149c2d6c8ba0305de96a8a99859a7"
 VELVETDEEP = "13fba2cd15a75eab4be1f96ea43e9763b0b95ea1877766ad72dc2c3335fff4af"
 HEELSTRIKE = "a78d1d815c15200bb78f96af97a579f28341cc603bfa490a2b5eca885a479523"
 LACEWING = "693f83c155537f8ed28fa5619b5a75611d61c92042dea716b4b25c85a07f3c08"
@@ -90,6 +91,10 @@ def verified(apk, tools):
 def upgrade_target(previous_sha256, first):
     """Keep the APK gate and installed-version check on the same release path."""
     # Only exact published baselines can skip internal development builds.
+    if previous_sha256 == SHUTTLE or first == 131:
+        enforce(first == 131 and previous_sha256 == SHUTTLE, "Expected the published Shuttle baseline")
+        return 132
+    enforce(first < 132, "No qualified release path from this version")
     if previous_sha256 == MARQUETRY or first == 130:
         enforce(first == 130 and previous_sha256 == MARQUETRY, "Expected the published Marquetry baseline")
         return 131
@@ -201,6 +206,12 @@ def compare(previous, current):
         first = 46
         enforce(current["sha256"] not in (CONVERGENCE, OVERDRIVE, WAYFARER, RAINLINE, HEARTSTRIKE, AURELIA, PARALLAX, SPELLFLIGHT, AFTERCURRENT, RAINFORGE, MOONREACH, SKYSTEP, COUNTERLIGHT, WAYFIRE, KILNFALL, STARWEAVE, DRYSTONE, SEEDKIN, PATHLIGHT, RAINWARD, COUNTERMARK, WATERSIGN, STARDRIFT, TWINROOT, GLASSWAKE, HEARTH, KINROOT, HORIZON, WAYKEEPER, BEDROCK, CROSSROADS, VELLUM, RELIQUARY, NIGHTJAR, SWOOP, KILNWING),
                 "Expected a new Brineglass candidate")
+    elif previous["sha256"] == SHUTTLE:
+        first = 131
+        enforce(len(current["sha256"]) == 64 and set(current["sha256"]) <= set("0123456789abcdef"),
+                "Expected a canonical SHA-256 for Pastern")
+        enforce(current["sha256"] not in (CONVERGENCE, OVERDRIVE, WAYFARER, RAINLINE, HEARTSTRIKE, AURELIA, PARALLAX, SPELLFLIGHT, AFTERCURRENT, RAINFORGE, MOONREACH, SKYSTEP, COUNTERLIGHT, WAYFIRE, KILNFALL, STARWEAVE, DRYSTONE, SEEDKIN, PATHLIGHT, RAINWARD, COUNTERMARK, WATERSIGN, STARDRIFT, TWINROOT, GLASSWAKE, HEARTH, KINROOT, HORIZON, WAYKEEPER, BEDROCK, CROSSROADS, VELLUM, RELIQUARY, NIGHTJAR, SWOOP, KILNWING, BRINEGLASS, ARCFALL, WHALEFALL, LACEWING, HEELSTRIKE, VELVETDEEP, WINGOVER, WAYSIDE, BOWER, SORREL, SQUALL, HEDGEROW, HOMEWARD, WINDFALL, DIPTYCH, THIMBLEWICK, GABLE, FOXGLOVE, BUTTONWOOD, GILLSONG, SPINDRIFT, SILKSTEP, MARQUETRY, SHUTTLE),
+                "Expected a new Pastern candidate")
     elif previous["sha256"] == MARQUETRY:
         first = 130
         enforce(len(current["sha256"]) == 64 and set(current["sha256"]) <= set("0123456789abcdef"),

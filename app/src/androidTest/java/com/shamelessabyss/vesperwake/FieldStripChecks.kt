@@ -149,6 +149,51 @@ internal object FieldStripChecks {
         }
     }
 
+    private fun feedGills(b:LumenQuadBatch,font:LumenUiAtlas) {
+        // All four Grove keys can be occupied. Read the real row, including
+        // the route back to Trail. Never put this spend on the smart tool.
+        for(slot in 3..6) {
+            val p=IntArray(28).apply {
+                this[0]=RootsPanel.QUERY
+                this[7]=96; this[9]=1; this[15]=-22; this[16]=44
+                this[17]=1; this[18]=15; this[24]=23
+                for(i in 3 until slot)this[i]=intArrayOf(126,128,129)[i-3]
+                this[slot]=136
+            }
+            fun panel(index:Int)=RootsPanel(index,p,IntArray(0),IntArray(0))
+            val v=panel(1)
+            val road=WaterRoad(IntArray(28).apply { this[27]=0x54524c31 },99,
+                IntArray(28).apply { this[0]=0x574c4431 },v)
+            val keys=checkNotNull(FieldRibbon.forPage(v))
+            val key=keys.items.last()
+            check(key.id==40136 && key.side==slot+3 && key.label=="Feed 1 moss")
+            check(keys.side(1f-.5f/keys.items.size)==key.side && road.permits(key.side))
+            check(FieldStrip.actionMark(v,136)==13 && NightSound.accepted(136,0)==18)
+            check(FieldRibbon.forPage(panel(0))==null && Sporelight.tended(panel(0),3,2)==null)
+            val caption=checkNotNull(road.fieldStatus(road.quietField(false)))
+            check("grow sooner" in caption)
+            val paid=checkNotNull(Sporelight.tended(v,3,2))
+            check("-1 moss" in paid && Sporelight.tended(v,3,3)==null && Sporelight.tended(v,3,1)==null)
+            for(width in listOf(240,320,568)) {
+                b.clear()
+                keys.draw(b,font,4f,0f,minOf(width-8f,keys.items.size*48f*2.05f),48f)
+                var letters=0
+                for(i in 0 until b.count)if(b.flags[i] and 255==LumenQuadBatch.TEX_UI) {
+                    val q=i*16
+                    check(b.floats[q]>=0f && b.floats[q+2]<=width && b.floats[q+3]-b.floats[q+1]>=9f &&
+                        b.floats[q+1]>=0f && b.floats[q+3]<=48f) { "Grove key $slot width $width glyph $letters" }
+                    letters++
+                }
+                check(letters==keys.items.sumOf { item->item.label.count { it!=' ' } })
+                for(line in listOf(caption,paid))
+                    check(FieldCaption.status(b,font,line,width,1f,width*.5f,52f,40f,false,null)==line.count { it!=' ' })
+                check(b.dropped==0 && b.criticalDrops==0)
+            }
+            p[slot]=0
+            check(!panel(1).enabled(key.side) && Sporelight.tended(panel(1),3,2)==null)
+        }
+    }
+
     fun verify() {
         PauseBorderChecks.verify()
         PauseSealChecks.verify()
@@ -156,6 +201,7 @@ internal object FieldStripChecks {
         val batch=LumenQuadBatch(320,320)
         supper(batch,font)
         verifyTrail(batch,font)
+        feedGills(batch,font)
         // Count the quads above the three action keys, independent of the
         // label ink. Moved controls can leave room for only one readout.
         fun meters(phase:Int,health:Boolean,cue:Boolean):Int {

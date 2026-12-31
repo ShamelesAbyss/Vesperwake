@@ -24,6 +24,7 @@ const FALLING: u8 = 4;
 const LOGS: u8 = 5;
 const STUMP: u8 = 6;
 const STAIR: u8 = 7;
+const FEED_GILLS: i32 = 136;
 
 // Habitat discriminant + 1 in the packet, never an atlas index. Heartwood
 // density controls bite count, sawn length controls usable timber. Vigorous
@@ -697,6 +698,33 @@ impl VesperWorld {
         g.stems.get(&p).filter(|t| t.stage == STUMP).map(|_| p)
     }
 
+    // The new deadline is relative to this tap. A repeat can only move
+    // it later, so the minimum saving also prevents double charging.
+    fn gill_feeding(&self, root @ (x, y): Root) -> Option<i64> {
+        let (foot, floor) = self.grove_foot();
+        if floor != y || foot.abs_diff(x) > 1 || self.inventory[TILE_MOSS as usize] < 1 {
+            return None;
+        }
+        let shoot = *self.roots.grove.stems.get(&root)?;
+        let due = self
+            .clock_ticks
+            .saturating_add(shoot.grain().seconds * HZ / 4);
+        if shoot.stage != SAPLING
+            || shoot.due.saturating_sub(due) < 2 * HZ
+            || !self.is_grounded()
+            || self.wild.action.riding
+            || self.wild.action.anchor.is_some()
+            || !self.reachable(x, y - 1)
+            || !self.load_bearing(foot, floor)
+            || !self.load_bearing(x, y)
+            || !self.open_dry((foot, floor - 1))
+            || !self.velvetdeep_nurses(root, shoot)
+        {
+            return None;
+        }
+        Some(due)
+    }
+
     pub fn grove_frame(&self, p: &mut [i32; 28]) {
         p[3..7].fill(0);
         p[15..28].fill(0);
@@ -802,6 +830,10 @@ impl VesperWorld {
         if g.wear == 0 && self.roots.timber == 0 && wood_ground(self.tile(x, y)) {
             offer(130);
         }
+        // Never displace another action or feed an unselected neighbour.
+        if next < 7 && p[17] == i32::from(SAPLING) && self.gill_feeding((p[15], p[16])).is_some() {
+            p[next] = FEED_GILLS;
+        }
         // Only a tended tree can seed a second bank without being felled.
         // Wild sporelight brackets keep their separate Lumen reward.
         if g.seeds < 99 && p[3..7].contains(&131) {
@@ -824,7 +856,7 @@ impl VesperWorld {
     pub fn grove_use(&mut self, v: i32) -> bool {
         let mut p = [0; 28];
         self.grove_frame(&mut p);
-        if !(120..=131).contains(&v) || !p[3..7].contains(&v) {
+        if !matches!(v, 120..=131 | FEED_GILLS) || !p[3..7].contains(&v) {
             return false;
         }
         match v {
@@ -924,6 +956,17 @@ impl VesperWorld {
                 self.roots.grove.wear = 48;
             }
             130 => self.roots.grove.wear = 8,
+            FEED_GILLS => {
+                let root = (p[15], p[16]);
+                let Some(due) = self.gill_feeding(root) else {
+                    return false;
+                };
+                let Some(shoot) = self.roots.grove.stems.get_mut(&root) else {
+                    return false;
+                };
+                shoot.due = due;
+                self.inventory[TILE_MOSS as usize] -= 1;
+            }
             131 => {
                 if self.clock_ticks < self.roots.grove.next_bite {
                     return false;
