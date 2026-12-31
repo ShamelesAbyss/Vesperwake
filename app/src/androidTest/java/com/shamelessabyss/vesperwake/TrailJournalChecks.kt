@@ -291,6 +291,8 @@ internal object TrailJournalChecks {
             checkNotNull(journal(fresh(kind),stores=snapshot,river=river))
         fun guide(book:TrailJournal):TrailJournal.Note {
             val entries=book.entries(Page.GUIDE)
+            val grove=entries.single { it.title.startsWith("Fell and replant") }
+            check("surface moss" in grove.text && "quarter less" in grove.text && grove.links==listOf(Link.Work(1)))
             val crossing=entries.single { it.crossing }
             check(crossing.links==listOf(Link.Build,Link.FieldReport))
             check("sprig" in crossing.text && "two clear rows" in crossing.text)
@@ -309,6 +311,7 @@ internal object TrailJournalChecks {
             ledger(offer.copyOf(27)),ledger(offer.clone().apply { this[3]=274 }))) {
             for(river in listOf(false,true)) {
                 val book=pages(snapshot,river,0)
+                check(book.entries(Page.GUIDE).none { "quarter less" in it.text })
                 check(book.entries(Page.GUIDE).none { Link.FieldReport in it.links || "young grazer" in it.title })
                 check(pair(book)==null && Link.Work(0) in book.entries(Page.NOW).first().links)
             }

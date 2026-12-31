@@ -984,6 +984,17 @@ impl VesperWorld {
                 let cycle = stem.grain().seconds * HZ;
                 let delay = if self.velvetdeep_nurses(root, stem) {
                     cycle / 2
+                } else if self.terrain_version() == crate::worldforge::watershed::UNIFIED
+                    && self.roots.grove.stems.contains_key(&root)
+                    && root.1 == self.surface(root.0)
+                    && self.tile(root.0, root.1) == TILE_MOSS
+                    && self.weather_is_rain(root.0)
+                    && !self.flowing(root.0, root.1 - 1)
+                    && !self.is_sheltered_at(root.0, root.1)
+                {
+                    // Capture the shower at the cut. Regrowth uses the same
+                    // saved deadline after the storm passes or the roof changes.
+                    cycle * 3 / 4
                 } else {
                     cycle
                 };
