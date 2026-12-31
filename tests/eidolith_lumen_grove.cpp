@@ -244,7 +244,49 @@ static void coppice(){
                 samples,peak,kTreeBudget);
 }
 
+// Follow the same four leaf joints through a complete wind loop. Check
+// contact against the opaque core, including the wet, fully extended tip.
+static void pendants(){
+    using namespace eidolith::lumen;
+    using Batch=std::array<Instance,kTreeBudget+1>;
+    unsigned poses=0;
+    for(int sp:{2,10,12})for(int age:{2,3})for(unsigned key:{0u,127u,2899u,65535u}){
+        Batch dry{},wet{};
+        auto attached=[](const Instance& a,const Instance& b){
+            return a.x1>b.x0 && b.x1>a.x0 && a.y1>b.y0 && b.y1>a.y0;
+        };
+        float lo[4]={99,99,99,99},hi[4]={};
+        for(int tick=0;tick<240;tick++){
+            Instance tree{350,480,24,float(tick),float(age),float(sp),3,
+                          key%2?-1.f:1.f,float(key),0,0,0,0,0,0,1,9};
+            for(Batch* b:{&dry,&wet}){
+                tree.bg=b==&wet ? 1.f:0.f;
+                b->back().flags=951;
+                const unsigned n=drawTree(tree,b->data(),kTreeBudget,900,700,true);
+                assert(n==57 && b->back().flags==951);
+                for(unsigned j=0;j<4;j++){
+                    const auto* stem=b->data()+36+6*j;
+                    const auto& core=*(stem-2);
+                    assert(core.flags==0 && (stem-1)->flags==4 && stem->flags==4);
+                    assert(attached(core,stem[0]) && attached(stem[0],stem[1]) &&
+                           attached(stem[1],stem[2]));
+                    const float h=stem[2].y1-stem->y0;
+                    if(b==&wet){
+                        assert(h>=dry[38+6*j].y1-dry[36+6*j].y0-.001f);
+                        assert(stem[2].tb>stem[2].tr && stem[2].tb>dry[38+6*j].tb);
+                        lo[j]=std::min(lo[j],h);
+                        hi[j]=std::max(hi[j],h);
+                    }
+                }
+                ++poses;
+            }
+        }
+        for(int j=0;j<4;j++)assert(hi[j]-lo[j]>4.f);
+    }
+    std::printf("PETIOLE_PASS %u wet and dry poses, four attached sprays, 57/60 instances\n",poses);
+}
 int main(int argc,char** argv){
+    pendants();
     coppice();
     eden();
     crowns(argc>1 ? argv[1] : nullptr);

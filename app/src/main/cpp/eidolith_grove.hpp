@@ -50,6 +50,37 @@ inline Spray spray(unsigned key,int j,float turns,bool wet) noexcept {
             .89f+.25f*float((seed>>15)&31u)/31.f,
             flex*(wet?.083f:.058f), (seed>>20)&15u};
 }
+// A pendant starts inside the dense centre of its own spray. Travel a
+// shallow wave down the stem before the tip takes the weight of the water.
+// The existing canopy clock is already held still for reduced motion.
+template<class Part> inline void pendant(const Part& part,int species,float x,float y,
+        float w,float d,float scale,float side,float turns,float vein,int layer,bool wet) noexcept {
+    const bool poplar=species==12, pear=species==2;
+    const float phase=turns+vein*.25f+side*.12f+layer*.19f;
+    const float pulse=.5f+.5f*wave(phase*2.f);
+    const float mass=wet ? pulse : 0.f;
+    const float a=x+side*w*(.115f+.061f*vein);
+    const float start=y+.05f*d;
+    const float reach=scale*((poplar?.38f:pear?.18f:.09f)+vein*.25f+.12f*mass);
+    const float tip=start+d*(poplar?.32f:.31f)+reach;
+    const float sway=scale*(.049f*wave(phase-.055f)+side*.018f);
+    const float breadth=scale*((poplar?.15f:pear?.21f:.24f)+.029f*mass);
+    const float length=scale*((poplar?.34f:pear?.215f:.165f)+.090f*mass);
+    const float pin=a+sway;
+    // Long leaf blades break up the outline. Pull the narrow end back
+    // under the opaque fan so the fruit stays joined as the bough bends.
+    const float blade=scale*(poplar?.365f:pear?.54f:.445f);
+    part(a-blade*.5f,start-.18f*scale,blade,tip-start+.30f*scale,
+         wet?(poplar?0xff66afa4:pear?0xff82bdcc:0xffb08ea4)
+            :(poplar?0xff819e56:pear?0xff7adaba:0xffce7640),2,side<0);
+    part(pin-breadth*.5f,tip-.12f*scale,breadth,length,
+         wet?(poplar?0xff63beb9:pear?0xff7ab9d5:0xffb690d2)
+            :(poplar?0xffbf913f:pear?0xffea8d6a:0xffbe573c));
+    const float bud=breadth*(pear?.75f:.51f);
+    const float drop=scale*(.094f+.053f*mass);
+    part(pin-bud*.5f-.043f*breadth,tip-.12f*scale+length-drop*.51f,bud,drop,
+         wet?0xffc4f6fa:pear?0xffffe5bc:0xffffce75);
+}
 // Shift the light on individual fans within the original species palette.
 // Blue skylight on wet wood, amber on exposed tips. Never change coverage.
 constexpr unsigned leafTint(unsigned c,unsigned light,bool wet) noexcept {
@@ -345,6 +376,9 @@ template<class Q> unsigned drawTree(const Q& q,Q* dst,unsigned room,float width,
     // Group the sprays in pairs. Spend the remaining slots on inner
     // whorls, bronze chimes or the elbows of a few long falling limbs.
     const float scale=small?.41f:stage==3?1.15f:1.f;
+    // Only these three mature families have four free outer forks.
+    // Replace eight hidden flecks with four three-cut pendants (57/60).
+    const bool tassels=(stage==2 || stage==3) && (sp==2 || sp==10 || sp==12);
     const float sweep=left*(.18f+.08f*((variant>>9)&3));
     for(int j=0;j<(small?4:8);j++){
         const float side=j%2?1.f:-1.f;
@@ -459,7 +493,7 @@ template<class Q> unsigned drawTree(const Q& q,Q* dst,unsigned room,float width,
                 }else {
                     part(x-w*.55f,y-d*.54f,w,d*.77f,0xffeffdff,1,side<0);
                 }
-            }else{
+            }else if(!tassels){
                 part(x-.09f,y+.09f*d,.18f,.12f*d+.19f+irregular*.24f,sp==19||sp==20?0xffff6435:rim);
             }
         }
@@ -470,6 +504,8 @@ template<class Q> unsigned drawTree(const Q& q,Q* dst,unsigned room,float width,
         const unsigned core=0xff000000u|((tint&0x00fefefeu)>>1);
         part(x-w*.20f,y-d*.12f,w*.40f,d*.26f,core);
         part(x-w*.51f,y-d*.50f,w,d,tint,tree.cut,side<0);
+        if(tassels && layer>=2)
+            timber::pendant(part,sp,x,y,w,d,scale,side,turns,irregular,layer,wet);
     }
     if(chime&&!small){
         const float shoulder=axis(.55f);
