@@ -1,12 +1,36 @@
 # Magnum Opus · field journal
 
-## Shuttle · The long way home · in development
+## Pastern · A meal for the garden · in development
+
+An old stem, a lamp and a Lacewing make a garden in Velvetdeep. Leave a moss with the shoot after pruning to bring the next canopy forward. The same growth clock runs while you explore elsewhere. On Tiny seed 142, try the west bank beside the lamp at (−18, 43). Open **Grove** one step west of the shoot and look for **Feed 1 moss**.
+
+Young banner deer and snow goats now plant diagonal pairs of hooves as they travel. When a fawn stops halfway to a stump, its lifted leg settles even before it reaches its goal.
+
+The [development journeys](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52883497737) passed on [PR #311](https://github.com/ShamelesAbyss/Vesperwake/pull/311). The paid and untreated shoots were compared through the native bridge. The release still needs its own Android checks and a signed upgrade from Shuttle.
+
+## Shuttle · 0.0.131 · 2026-12-31 UTC
+
+[Release](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.131) · [Notes](../release/v0.0.131.md) · [Source](https://github.com/ShamelesAbyss/Vesperwake/commit/6282c118e6bdb6a82ac24138b7771eac570984c1) · [Pull request](https://github.com/ShamelesAbyss/Vesperwake/pull/310)
+
+On Tiny 50 an Android native test followed the fawn across a board at column 167. The growing time stayed at 2,280 ticks on the board and fell to 1,520 at the stump at column 170. The test rejected a stale offer, planted with the new offer and reopened the world to check the board and the shorter growing cycle.
+
+On Tiny −29 the Android native test followed one banner deer from its home at column −54 toward a sprig at −59. The open bank stopped it. After a plank went in at −57 and the world reopened, the animal crossed to feed. Reclaiming the plank in a separate pass dropped the deer one tile. The next load showed ten timber back in stock. The pictures below cover different routes.
+
+The [Android 15 qualification run](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52871812020) used prepared checkpoints. On Tiny 142 the keeper image contained 216 cap, 142 shadow and 89 coat pixels in the measured regions. The eye showed 0, 50, 0 mint pixels across the [original](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.131/android15-sightline-before.png), [docked](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.131/android15-sightline-open.png) and [restored](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.131/android15-sightline-restored.png) views. The docked view also showed 305 lit pixels on the east rim.
+
+On Tiny 21 the rider released steering at tick 2015. The [Kilnwing landing](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.131/android15-kilnwing-landing.png) held steady from tick 2019 through tick 2023. The save at tick 2077 survived a [compact cold return](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.131/android15-kilnwing-reopened.png). The two earlier save slots stayed intact.
+
+The pull request passed 40 checks. The 19 River jobs yielded 100 distinct results plus Lastwick. The [signed APK](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52882081259) passed a separate [upgrade from Marquetry](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52884421360) with 37 checkpoints on an Android 14 emulator. The public review checked all 92 assets against their digests and downloaded 41 of them anonymously. Physical fold transitions and thermal behavior remain unmeasured.
+
+APK SHA-256 **313d3ddab8185c1701f9c8b75e32bbab24c149c2d6c8ba0305de96a8a99859a7**
+
+## Shuttle · The long way home · field notes
 
 Sit back a few steps after you lay the last plank. A fawn you have visited twice on solid ground can now cross a level walkway to a mossy stump. Open **Grove** when the young guide arrives to plant on a shorter growing cycle. On Tiny seed 50 the board goes at (167, 7) and the banner poplar grows at (170, 7).
 
 The Hero shifts weight as the tool comes down. A shield settles against the forearm as the rim turns from green to gold. The renderer divides the work of preparing a frame into smaller passes.
 
-[Gameplay checks](https://github.com/ShamelesAbyss/Vesperwake/pull/308) follow the young guide across the gap and check the tree after a cold reopen. The release still needs its own Android runs and a signed upgrade from Marquetry.
+[Gameplay checks](https://github.com/ShamelesAbyss/Vesperwake/pull/308) follow the young guide across the gap and check the tree after a cold reopen. The release results are recorded above.
 
 ## Marquetry · 0.0.130 · 2026-12-31 UTC
 

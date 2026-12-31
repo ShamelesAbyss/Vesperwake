@@ -1,5 +1,14 @@
 # Changelog
 
+## [Shuttle 0.0.131](release/v0.0.131.md)
+
+- A young guide can follow a dry timber bridge after two quiet visits on firm ground. Wait for the fawn to reach a mossy stump. Plant while the companion offer is active to shorten the growing cycle from 2,280 ticks to 1,520.
+- The Journal now links **Following a young grazer** to Field report and Grove. Reclaiming a board or closing the headroom can break the route.
+- Six work poses shift the Hero’s weight as a tool comes down and a hand sets a block. Equipment and action timing stay in place.
+- The shield rises, plants and braces in time with the rim. Each part of the motion is easier to follow when frames arrive far apart. The guard still lasts 24 ticks.
+- If a fall was visible but the frames between touchdown and standing still were skipped, the Hero can finish straightening the knee on the next draw. Movement and jump timing stay unchanged.
+- A native Android test on Tiny 50 followed the crossing, rejected an earlier planting offer and checked growth after reopening. The signed ARM64 upgrade from Marquetry preserved Lark’s world and Wren’s Permanent Death save on an Android 14 emulator.
+
 ## [Marquetry 0.0.130](release/v0.0.130.md)
 
 - A grazer can follow a sprig across a dry timber platform. Leave two rows clear above the crossing. The Journal links the field note to building and the field report.
