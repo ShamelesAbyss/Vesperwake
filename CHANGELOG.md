@@ -1,5 +1,12 @@
 # Changelog
 
+## [Marquetry 0.0.130](release/v0.0.130.md)
+
+- A grazer can follow a sprig across a dry timber platform. Leave two rows clear above the crossing. The Journal links the field note to building and the field report.
+- Look for the grain in beams, iron collars on posts and links in the bucket chain at First Light. The light and fog still fall across the whole structure.
+- Ten airborne and landing poses show the tucked knee, reaching boot and balancing glove. Equipment keeps its place and jump timing stays the same.
+- A native Android test on Tiny −29 checked the deer’s route before and after a save, then reclaimed the plank in a separate pass. The signed ARM64 upgrade from Silkstep preserved Lark’s world and Wren’s Permanent Death save on an Android 14 emulator.
+
 ## [Silkstep 0.0.129](release/v0.0.129.md)
 
 - A living Mycelith crown brings the first regrowth check for a pruned native Lacewing forward from 32 seconds of play to 16. The timer survives a save. Its wild Lumen remains a one-time find.
