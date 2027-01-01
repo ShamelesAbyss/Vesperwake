@@ -1,5 +1,13 @@
 # Magnum Opus · field journal
 
+## Dewfall · When the rain comes · in development
+
+An axe and a shower can change the rhythm of an orchard. Prune a tree you grew on exposed surface moss while it rains. On Tiny seed 50 the poplar at (170, 7) took 28½ seconds of world time to return instead of 38. The native test opened both saves under clear skies. A working millrace still follows its own cycle.
+
+Watch the feet of a banner deer or snow goat when it slows down. In Velvetdeep a gift of one moss now draws a small crown over the shoot you fed. Reduced motion keeps the five lights still.
+
+All 19 [development journeys](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52902259458) passed on [PR #314](https://github.com/ShamelesAbyss/Vesperwake/pull/314). The crown checks cover drawing commands. Touchscreen footage and the signed Pastern upgrade still need separate verification.
+
 ## Pastern · A meal for the garden · in development
 
 An old stem, a lamp and a Lacewing make a garden in Velvetdeep. Leave a moss with the shoot after pruning to bring the next canopy forward. The same growth clock runs while you explore elsewhere. On Tiny seed 142, try the west bank beside the lamp at (−18, 43). Open **Grove** one step west of the shoot and look for **Feed 1 moss**.
