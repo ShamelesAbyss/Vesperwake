@@ -1,12 +1,26 @@
 # Magnum Opus · field journal
 
-## Pastern · A meal for the garden · in development
+## Pastern · 0.0.132 · 2026-12-31 UTC
+
+[Release](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.132) · [Notes](../release/v0.0.132.md) · [Source](https://github.com/ShamelesAbyss/Vesperwake/commit/522b2af708cd7fb46172391a11241a8665f05ecc) · [Pull request](https://github.com/ShamelesAbyss/Vesperwake/pull/313)
+
+On Tiny 142 the Android test compared two choices at the same shoot. From one step west of the Lacewing at (−22, 44), the Hero gave it one moss. After a cold restart, the shoot refused a second payment and grew at the first check due eight seconds after feeding. A second pruning left four moss and one Lumen in the pack. In the other save, the untouched shoot was still young at that check and grew at the first check after 16 seconds from pruning. The test used native game commands. The photographs show a separate visit.
+
+The [Android 15 qualification run](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52894019741) used prepared checkpoints. On Tiny 142 the keeper image contained 216 cap, 142 shadow and 89 coat pixels in the measured regions. The eye showed 0, 49, 0 mint pixels across the [original](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.132/android15-sightline-before.png), [docked](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.132/android15-sightline-open.png) and [restored](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.132/android15-sightline-restored.png) views. The docked view also showed 295 lit pixels on the east rim.
+
+On Tiny 21 the rider released steering at tick 1956. The [Kilnwing landing](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.132/android15-kilnwing-landing.png) held steady from tick 1962 through tick 1966. The save at tick 2000 survived a [compact cold return](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.132/android15-kilnwing-reopened.png). The two earlier save slots stayed intact.
+
+The pull request passed 40 checks. The 19 River jobs yielded 100 distinct results plus Lastwick. The [signed APK](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52902140923) passed a separate [upgrade from Shuttle](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52904527599) with 37 checkpoints on an Android 14 emulator. The public review checked all 92 assets against their digests and downloaded 41 of them anonymously. Physical fold transitions and thermal behavior remain unmeasured.
+
+APK SHA-256 **6550c3d1a69c5a3964bc97c1d4bf8e21472be4b3870ebfce20e5f975b51255db**
+
+## Pastern · A meal for the garden · field notes
 
 An old stem, a lamp and a Lacewing make a garden in Velvetdeep. Leave a moss with the shoot after pruning to bring the next canopy forward. The same growth clock runs while you explore elsewhere. On Tiny seed 142, try the west bank beside the lamp at (−18, 43). Open **Grove** one step west of the shoot and look for **Feed 1 moss**.
 
 Young banner deer and snow goats now plant diagonal pairs of hooves as they travel. When a fawn stops halfway to a stump, its lifted leg settles even before it reaches its goal.
 
-The [development journeys](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52883497737) passed on [PR #311](https://github.com/ShamelesAbyss/Vesperwake/pull/311). The paid and untreated shoots were compared through the native bridge. The release still needs its own Android checks and a signed upgrade from Shuttle.
+The [development journeys](https://github.com/ShamelesAbyss/Vesperwake/actions/runs/52883497737) passed on [PR #311](https://github.com/ShamelesAbyss/Vesperwake/pull/311). The paid and untreated shoots were compared through the native bridge. The release results are recorded above.
 
 ## Shuttle · 0.0.131 · 2026-12-31 UTC
 
