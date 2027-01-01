@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 420" role="img" aria-labelledby="title description">
+<title id="title">The world remains. The lantern stays lit.</title><desc id="description">One amber lantern on the mountainside, overlooking a violet valley beneath a quiet, starry sky. Original farewell illustration, not gameplay.</desc>
+<defs>
+ <linearGradient id="sky" x2="0" y2="1"><stop stop-color="#0b1028"/><stop offset=".68" stop-color="#25234b"/><stop offset="1" stop-color="#59517a"/></linearGradient>
+ <linearGradient id="vale" x2="0" y2="1"><stop stop-color="#23233b"/><stop offset="1" stop-color="#10172b"/></linearGradient>
+ <radialGradient id="glow"><stop stop-color="#ffe0a0" stop-opacity=".6"/><stop offset=".33" stop-color="#efad65" stop-opacity=".27"/><stop offset="1" stop-color="#efad65" stop-opacity="0"/></radialGradient>
+ <radialGradient id="dusk"><stop stop-color="#a874ad" stop-opacity=".36"/><stop offset="1" stop-color="#a874ad" stop-opacity="0"/></radialGradient>
+ <linearGradient id="shade"><stop stop-color="#0a1023" stop-opacity=".7"/><stop offset="1" stop-color="#0a1023" stop-opacity="0"/></linearGradient>
+</defs>
+<style>
+ .breath{animation:breath 11s ease-in-out infinite}
+ @keyframes breath{0%,100%{opacity:.62}50%{opacity:.88}}
+ @media(prefers-reduced-motion:reduce){.breath{animation:none}}
+</style>
+<path fill="url(#sky)" d="M0 0h1200v420H0z"/>
+<ellipse cx="937" cy="208" rx="385" ry="130" fill="url(#dusk)"/>
+<path d="M113 50h2m69 37h2m63-45h2m66 36h2m56-48h2m59 80h2m53-44h2m41 47h2m48-64h2m31 29h2m40-36h2m42 60h2m30-55h2m58-19h2m39 45h2m55-26h2m38 67h2m42-48h2m38 31h2m43-56h2m35 68h2m33-38h2m42-45h2m19 66h2m26-36h2" stroke="#c9caf4" stroke-width="2" stroke-linecap="round" opacity=".43"/>
+<path d="M743 76h10m-5-5v10m218 23h12m-6-6v12m95-55h8m-4-4v8" stroke="#e1d5f4" stroke-width="1" opacity=".71"/>
+<path d="M0 238l79-28 76 12 113-31 83 28 114-43 81 32 82-43 74 25 99-54 61 34 62-42 96 60 62-23 118 62v193H0z" fill="#514565"/>
+<path d="m699 190 102-54 61 34-39-11-23 13-14-9zM863 170l61-42 62 39-47-21-19 14-14-7z" fill="#807093" opacity=".46"/>
+<path d="m0 265 126-57 94 37 78 8 74-32 53 14 104 20 101-32 77 3 85-33 66 22 59 5 112-19 69 30 102-7v196H0z" fill="#39364f"/>
+<path d="m0 281 121-53 96 46 73-16 101 37 71-30 97 1 89 16 80-18 81 19 89-17 100 2 94-37 108 25v164H0z" fill="url(#vale)"/>
+<path d="M693 290c27-5 61-6 89-4-26 4-40 6-31 11 10 5 45 9 39 16-6 9-91 12-123 28-7 4-7 12 14 19h-89c-23-18 13-32 69-39 54-7 83-8 62-14-21-4-67-3-65-10 1-3 16-5 35-7z" fill="#85779c" opacity=".48"/>
+<path d="M0 333l109-21 72 18 109 4 78 20 95 14 115 52H0z" fill="#0c1526"/>
+<path d="m1200 286-88-1-58 27-55 4-51-12-64 27-96 6-81 37-48 46h541z" fill="#0b1422"/>
+<path d="m784 364 94-29 52-18 31 5-50 10-37 14-34 6z" fill="#b78971" opacity=".23"/>
+<path d="M0 0h900v420H0z" fill="url(#shade)"/>
+<g transform="translate(983 284)">
+ <circle class="breath" r="102" fill="url(#glow)" opacity=".75"/>
+ <ellipse cy="33" rx="28" ry="4" fill="#e9a16f" opacity=".3"/>
+ <path d="M-3-21v-4a3 3 0 0 1 6 0v4l11 9v4h-3v29h4v4h-30v-4h4V-8h-3v-4z" fill="#1b1925" stroke="#b58c72" stroke-width="1.2"/>
+ <path d="M-8-8H8v29H-8z" fill="#f6ac59"/>
+ <path d="M-3-8h6v29h-6z" fill="#ffe4a2"/>
+ <path d="M0-8v29m-8-6H8M-8-6 8 18M8-6-8 18" stroke="#473648" stroke-width="1.5" opacity=".72"/>
+ <path d="M-15 25h30" stroke="#ffd383" stroke-width="1" opacity=".8"/>
+</g>
+<path d="M50 44h64m-64 0v21m1100-21h-64m64 0v21M50 376h64m-64 0v-21m1100 21h-64m64 0v-21" fill="none" stroke="#a9919c" stroke-opacity=".55"/>
+<g fill="#f1e6ed" font-family="Georgia, 'DejaVu Serif', serif">
+ <text x="95" y="163" fill="#d2b3b1" font-size="19" letter-spacing="5">VESPERWAKE</text>
+ <text x="92" y="227" font-size="49">The world remains.</text>
+ <text x="94" y="282" font-size="38" font-style="italic">The lantern stays lit.</text>
+</g>
+</svg>

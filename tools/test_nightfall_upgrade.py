@@ -5,7 +5,7 @@ from unittest.mock import Mock, call, patch
 from nightfall_upgrade import installed_version, hud_style, require_hand, inspect_hearth, inspect_house_plan, mine_behind, read_field, survey_summary
 from smoke_official_apk import read_stock, select_setting, close_keyboard, enter_hero_name, verified_discovery_row
 
-from verify_nightfall_upgrade import compare, CONVERGENCE, OVERDRIVE, WAYFARER, RAINLINE, HEARTSTRIKE, AURELIA, PARALLAX, SPELLFLIGHT, AFTERCURRENT, RAINFORGE, MOONREACH, SKYSTEP, COUNTERLIGHT, WAYFIRE, KILNFALL, STARWEAVE, DRYSTONE, SEEDKIN, PATHLIGHT, RAINWARD, COUNTERMARK, WATERSIGN, STARDRIFT, TWINROOT, GLASSWAKE, HEARTH, KINROOT, HORIZON, WAYKEEPER, BEDROCK, CROSSROADS, VELLUM, RELIQUARY, NIGHTJAR, SWOOP, KILNWING, BRINEGLASS, ARCFALL, WHALEFALL, LACEWING, HEELSTRIKE, VELVETDEEP, WINGOVER, WAYSIDE, BOWER, SORREL, SQUALL, HEDGEROW, HOMEWARD, WINDFALL, DIPTYCH, THIMBLEWICK, GABLE, FOXGLOVE, BUTTONWOOD, GILLSONG, SPINDRIFT, SILKSTEP, MARQUETRY, SHUTTLE, upgrade_target, PKG, OWNER_CERT, NATIVE_RELEASE_MEMBER
+from verify_nightfall_upgrade import compare, CONVERGENCE, OVERDRIVE, WAYFARER, RAINLINE, HEARTSTRIKE, AURELIA, PARALLAX, SPELLFLIGHT, AFTERCURRENT, RAINFORGE, MOONREACH, SKYSTEP, COUNTERLIGHT, WAYFIRE, KILNFALL, STARWEAVE, DRYSTONE, SEEDKIN, PATHLIGHT, RAINWARD, COUNTERMARK, WATERSIGN, STARDRIFT, TWINROOT, GLASSWAKE, HEARTH, KINROOT, HORIZON, WAYKEEPER, BEDROCK, CROSSROADS, VELLUM, RELIQUARY, NIGHTJAR, SWOOP, KILNWING, BRINEGLASS, ARCFALL, WHALEFALL, LACEWING, HEELSTRIKE, VELVETDEEP, WINGOVER, WAYSIDE, BOWER, SORREL, SQUALL, HEDGEROW, HOMEWARD, WINDFALL, DIPTYCH, THIMBLEWICK, GABLE, FOXGLOVE, BUTTONWOOD, GILLSONG, SPINDRIFT, SILKSTEP, MARQUETRY, SHUTTLE, PASTERN, upgrade_target, PKG, OWNER_CERT, NATIVE_RELEASE_MEMBER
 
 
 class ViewportTests(unittest.TestCase):
@@ -1257,6 +1257,29 @@ class UpgradeGateTests(unittest.TestCase):
                                                        call("HUD style"), call("HUD style")])
             self.assertEqual(checkpoint.call_args_list, [call(stage, profile=saved) for stage in
                                                         ("v130-hud", "v131-hud", "v131-hud-return")])
+
+    def test_last_lantern_requires_exact_pastern_and_production_tuple(self):
+        old = dict(self.wayfarer, version_name="0.0.132", version_code=132, sha256=PASTERN)
+        current = dict(old, version_name="0.1.0", version_code=133, sha256="d" * 64)
+        self.assertEqual(upgrade_target(PASTERN, 132), 133)
+        self.assertEqual(upgrade_target(SHUTTLE, 131), 132)
+        pair = compare(old, current)
+        self.assertTrue(pair["package_upgrade_identity_valid"])
+        self.assertFalse(pair["installation_verified_by_this_check"])
+        self.assertFalse(pair["save_preservation_verified_by_this_check"])
+        for previous in (dict(old, sha256="e" * 64), dict(old, version_code=131),
+                         dict(old, version_name="0.1.0")):
+            with self.subTest(previous=previous), self.assertRaises(ValueError):
+                compare(previous, current)
+        for change in (dict(sha256=PASTERN), dict(sha256=SHUTTLE), dict(sha256="D" * 64),
+                       dict(version_code=132), dict(version_name="0.0.133"),
+                       dict(version_name="0.1.0-qa"), dict(certificate_sha256="0" * 64)):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                compare(old, {**current, **change})
+        self.assertTrue(installed_version("versionCode=133 minSdk=26\nversionName=0.1.0", 133))
+        self.assertTrue(installed_version("versionCode=132 minSdk=26\nversionName=0.0.132", 132))
+        self.assertFalse(installed_version("versionCode=133 minSdk=26\nversionName=0.0.133", 133))
+        self.assertFalse(installed_version("versionCode=133 minSdk=26\nversionName=0.1.0-qa", 133))
 
     def test_pastern_accepts_only_the_signed_shuttle_download(self):
         old = dict(self.wayfarer, version_name="0.0.131", version_code=131,

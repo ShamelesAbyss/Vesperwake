@@ -162,9 +162,12 @@ def capture_preflight(args, adb, close, open_title, tap_id, settle, wait, stock,
 
 
 def parse_diagnostics(lines, version, source, reduced):
+    from verify_nightfall_upgrade import version_name_for_code
+
+    version_name = re.escape(version_name_for_code(version))
     text = " ".join(" ".join(lines).split())
-    build = re.search(r"Vesperwake 0\.0\.(\d+) · code (\d+) standard · ([0-9a-f]{7,40})\b", text)
-    need(build and build[1] == build[2] == str(version) and source.startswith(build[3]),
+    build = re.search(rf"Vesperwake {version_name} · code (\d+) standard · ([0-9a-f]{{7,40}})\b", text)
+    need(build and build[1] == str(version) and source.startswith(build[2]),
          "Diagnostics did not identify the exact signed build")
     mode, setting = ("Essential motion", "off") if reduced else ("Full motion", "on")
     need(mode+" · " in text and "Android animators "+setting+" · weather " in text,

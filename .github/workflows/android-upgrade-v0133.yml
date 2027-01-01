@@ -1,0 +1,73 @@
+name: Official Android v0.1.0 upgrade
+run-name: The Last Lantern | Signed production Android continuity
+on:
+  workflow_dispatch:
+    inputs:
+      signing_run:
+        description: Successful main-only official v0.1.0 Actions run ID
+        required: true
+        type: string
+permissions:
+  contents: read
+  actions: read
+jobs:
+  continuity:
+    if: github.repository == 'ShamelesAbyss/Vesperwake' && (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 84
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd
+      - name: Pin the official baseline and enable KVM
+        run: |
+          set -euo pipefail
+          (cd tools && python3 -m unittest test_nightfall_upgrade test_production_motion)
+          sdkmanager "build-tools;35.0.0"
+          curl -fLsS --retry 3 -O https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.132/Vesperwake-v0.0.132-android.apk
+          echo '6550c3d1a69c5a3964bc97c1d4bf8e21472be4b3870ebfce20e5f975b51255db  Vesperwake-v0.0.132-android.apk' | sha256sum -c -
+          python3 tools/verify_apk.py Vesperwake-v0.0.132-android.apk --kind release --build-tools "$ANDROID_HOME/build-tools/35.0.0" --owner-cert 4a7206a2417cbe0369b512351d5523f12bd4766003e2646587770a4438b3b47f --result baseline-identity.json
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Verify exact signed source and identity
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          SIGN_RUN: ${{ inputs.signing_run }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "$SIGN_RUN" =~ ^[1-9][0-9]*$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SIGN_RUN" > run.json
+          jq -e '.event=="workflow_dispatch" and .head_branch=="main" and .path==".github/workflows/android-official-v0133.yml" and .conclusion=="success"' run.json
+          test "$GITHUB_SHA" = "$(jq -r .head_sha run.json)"
+          gh run download "$SIGN_RUN" -n vesperwake-owner-signed-v0.1.0 -D signed
+          (cd signed; sha256sum --strict -c SHA256SUMS.txt)
+          test "$(cat signed/SOURCE-COMMIT.txt)" = "$(jq -r .head_sha run.json)"
+          python3 tools/verify_nightfall_upgrade.py Vesperwake-v0.0.132-android.apk signed/Vesperwake-v0.1.0-android.apk --build-tools "$ANDROID_HOME/build-tools/35.0.0" --result upgrade-identity.json
+          python3 tools/verify_soundtrack.py signed/Vesperwake-v0.1.0-android.apk
+      - name: Run unmodified ARM64 packages on an isolated Android image with native bridge
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_7
+          emulator-options: -no-window -gpu software -noaudio -no-boot-anim -camera-back none -no-snapshot
+          disable-animations: true
+          script: bash tools/check_last_lantern_continuity.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: production-continuity
+          path: |
+            baseline-identity.json
+            upgrade-identity.json
+            continuity/
+          if-no-files-found: warn
+          retention-days: 14

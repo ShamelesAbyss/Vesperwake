@@ -131,6 +131,15 @@ class DiagnosticTests(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 parse_diagnostics([text], 111, self.source, False)
 
+    def test_last_lantern_preserves_version_code_and_source_binding(self):
+        final = " ".join(self.labels).replace("0.0.111", "0.1.0").replace("code 111", "code 133")
+        counts = parse_diagnostics([final], 133, self.source, True)
+        self.assertEqual((counts["changes"], counts["moving"]), (1, 2))
+        for wrong in (final.replace("0.1.0", "0.0.133"), final.replace("code 133", "code 132"),
+                      final.replace("abc1234", "def8888")):
+            with self.assertRaises(RuntimeError):
+                parse_diagnostics([wrong], 133, self.source, True)
+
     def test_scroll_and_resume(self):
         make = lambda label: dict(text=label, bounds="[10,20][330,68]")
         pane = {"class":"android.widget.ScrollView", "scrollable":"true", "bounds":"[0,60][360,640]"}
