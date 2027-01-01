@@ -47,7 +47,7 @@ static void rooted(const std::vector<unsigned char>& page,bool wet=false){
     std::vector<int> stack;
     stack.reserve(16*1024);
     unsigned poses=0;
-    auto check=[&](int sp,int age,unsigned key,int lean,int tick,float pitch){
+    auto check=[&](int sp,int age,unsigned key,int lean,int tick,float pitch,bool tight=false){
         const Instance q{w*.5f+(key&7)*.125f,h-152.f+((key>>5)&7)*.125f,pitch,float(tick),
             float(age),float(sp),3,float(lean),float(key),0,0,0,0,wet?1.f:0.f,0,1,9};
         auto ink=treeInk<w,h>(q,page);
@@ -68,6 +68,7 @@ static void rooted(const std::vector<unsigned char>& page,bool wet=false){
             }
         };
         clear((int(q.y0)-1)*w+int(q.x0));
+        if(tight)assert(ink.none());
         const auto limit=std::size_t(.1f*pitch*pitch);
         if(ink.count()>limit) for(int i=0;i<w*h;++i) if(ink.test(i)){
             clear(i);
@@ -89,6 +90,18 @@ static void rooted(const std::vector<unsigned char>& page,bool wet=false){
     check(8,4,47318,-10,103,13.65f); // transparent willow tip
     check(11,4,61260,-14,171,13.65f); // larch
     check(15,4,39799,20,33,18.55f); // horizontal bellcap
+    // No loose flecks on the three fruiting crowns. Include both leans,
+    // fractional origins and the original 32px wet poplar and cistern cases
+    // where thin detached strokes survived the rectangle overlap checks.
+    const unsigned before=poses;
+    unsigned key=54821371u;
+    for(int sp:{2,12,10})for(int lean:{-1,1}){
+        key=key*1664525u+1013904223u;
+        for(int age:{2,3})for(float pitch:{9.75f,11.2f,13.65f,18.55f,32.f})
+        for(int tick:{0,60,120,180})check(sp,age,key>>16,lean,tick,pitch,true);
+    }
+    std::printf("PETIOLE_ROOT_PASS %u %s %s poses without loose pixels\n",
+                poses-before,wet?"wet":"dry",page.empty()?"bounds":"alpha");
     if(wet) {
         std::printf("EDEN_RAIN_ROOT_PASS %u fractional %s poses\n",poses,page.empty()?"bounds":"alpha");
         return;
@@ -250,6 +263,7 @@ static void pendants(){
     using namespace eidolith::lumen;
     using Batch=std::array<Instance,kTreeBudget+1>;
     unsigned poses=0;
+    for(float pitch:{9.75f,11.2f,24.f})
     for(int sp:{2,10,12})for(int age:{2,3})for(unsigned key:{0u,127u,2899u,65535u}){
         Batch dry{},wet{};
         auto attached=[](const Instance& a,const Instance& b){
@@ -257,7 +271,7 @@ static void pendants(){
         };
         float lo[4]={99,99,99,99},hi[4]={};
         for(int tick=0;tick<240;tick++){
-            Instance tree{350,480,24,float(tick),float(age),float(sp),3,
+            Instance tree{350,480,pitch,float(tick),float(age),float(sp),3,
                           key%2?-1.f:1.f,float(key),0,0,0,0,0,0,1,9};
             for(Batch* b:{&dry,&wet}){
                 tree.bg=b==&wet ? 1.f:0.f;
@@ -270,6 +284,10 @@ static void pendants(){
                     assert(core.flags==0 && (stem-1)->flags==4 && stem->flags==4);
                     assert(attached(core,stem[0]) && attached(stem[0],stem[1]) &&
                            attached(stem[1],stem[2]));
+                    // The tip must cover a pixel centre on both axes.
+                    const auto& tip=stem[2];
+                    assert(std::ceil(tip.x0-.5f)<std::ceil(tip.x1-.5f));
+                    assert(std::ceil(tip.y0-.5f)<std::ceil(tip.y1-.5f));
                     const float h=stem[2].y1-stem->y0;
                     if(b==&wet){
                         assert(h>=dry[38+6*j].y1-dry[36+6*j].y0-.001f);
@@ -281,7 +299,7 @@ static void pendants(){
                 ++poses;
             }
         }
-        for(int j=0;j<4;j++)assert(hi[j]-lo[j]>4.f);
+        for(int j=0;j<4;j++)assert(hi[j]-lo[j]>pitch/6.f);
     }
     std::printf("PETIOLE_PASS %u wet and dry poses, four attached sprays, 57/60 instances\n",poses);
 }

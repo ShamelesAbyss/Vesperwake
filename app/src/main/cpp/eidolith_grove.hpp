@@ -50,11 +50,15 @@ inline Spray spray(unsigned key,int j,float turns,bool wet) noexcept {
             .89f+.25f*float((seed>>15)&31u)/31.f,
             flex*(wet?.083f:.058f), (seed>>20)&15u};
 }
+// The outer blades of BOUGH 2 separate into stray strokes when shrunk
+// to a few pixels. Only the pendants use the central, joined leaf veins.
+constexpr int pendantCut=sporelight::halo+sizeof(sporelight::cuts)/sizeof(sporelight::Window);
+constexpr sporelight::Window pendantVeins{62,289,9,7};
 // A pendant starts inside the dense centre of its own spray. Travel a
 // shallow wave down the stem before the tip takes the weight of the water.
 // The existing canopy clock is already held still for reduced motion.
 template<class Part> inline void pendant(const Part& part,int species,float x,float y,
-        float w,float d,float scale,float side,float turns,float vein,int layer,bool wet) noexcept {
+        float w,float d,float scale,float side,float turns,float vein,int layer,bool wet,float pixel) noexcept {
     const bool poplar=species==12, pear=species==2;
     const float phase=turns+vein*.25f+side*.12f+layer*.19f;
     const float pulse=.5f+.5f*wave(phase*2.f);
@@ -69,15 +73,17 @@ template<class Part> inline void pendant(const Part& part,int species,float x,fl
     const float pin=a+sway;
     // Long leaf blades break up the outline. Pull the narrow end back
     // under the opaque fan so the fruit stays joined as the bough bends.
-    const float blade=scale*(poplar?.365f:pear?.54f:.445f);
+    const float blade=scale*(poplar?.24f:pear?.35f:.29f);
     part(a-blade*.5f,start-.18f*scale,blade,tip-start+.30f*scale,
          wet?(poplar?0xff66afa4:pear?0xff82bdcc:0xffb08ea4)
-            :(poplar?0xff819e56:pear?0xff7adaba:0xffce7640),2,side<0);
+            :(poplar?0xff819e56:pear?0xff7adaba:0xffce7640),pendantCut,side<0);
     part(pin-breadth*.5f,tip-.12f*scale,breadth,length,
          wet?(poplar?0xff63beb9:pear?0xff7ab9d5:0xffb690d2)
             :(poplar?0xffbf913f:pear?0xffea8d6a:0xffbe573c));
-    const float bud=breadth*(pear?.75f:.51f);
-    const float drop=scale*(.094f+.053f*mass);
+    // A subpixel highlight blinks as the camera pans. Keep one sample
+    // on compact views, bounded by the fruit itself at extreme zoom.
+    const float bud=std::min(breadth,std::max(pixel,breadth*(pear?.75f:.51f)));
+    const float drop=std::min(length,std::max(pixel,scale*(.094f+.053f*mass)));
     part(pin-bud*.5f-.043f*breadth,tip-.12f*scale+length-drop*.51f,bud,drop,
          wet?0xffc4f6fa:pear?0xffffe5bc:0xffffce75);
 }
@@ -238,7 +244,7 @@ template<class Q> unsigned drawTree(const Q& q,Q* dst,unsigned room,float width,
         float l=q.x0+x*u,t=q.y0+y*u;
         float a=0,b=0,c=0,d=0;
         if(art>=sporelight::halo) {
-            const auto uv=sporelight::cuts[art-sporelight::halo];
+            const auto uv=art==timber::pendantCut ? timber::pendantVeins : sporelight::cuts[art-sporelight::halo];
             a=uv.x/512.f; b=uv.y/512.f; c=(uv.x+uv.w)/512.f; d=(uv.y+uv.h)/512.f;
             if(flip)std::swap(a,c);
         } else if(art>=0){
@@ -505,7 +511,7 @@ template<class Q> unsigned drawTree(const Q& q,Q* dst,unsigned room,float width,
         part(x-w*.20f,y-d*.12f,w*.40f,d*.26f,core);
         part(x-w*.51f,y-d*.50f,w,d,tint,tree.cut,side<0);
         if(tassels && layer>=2)
-            timber::pendant(part,sp,x,y,w,d,scale,side,turns,irregular,layer,wet);
+            timber::pendant(part,sp,x,y,w,d,scale,side,turns,irregular,layer,wet,1.f/u);
     }
     if(chime&&!small){
         const float shoulder=axis(.55f);
