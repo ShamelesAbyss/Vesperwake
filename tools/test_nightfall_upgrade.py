@@ -1,14 +1,48 @@
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import Mock, call, patch
 
-from nightfall_upgrade import installed_version, hud_style, require_hand, inspect_hearth, inspect_house_plan, mine_behind, read_field, survey_summary
+from nightfall_upgrade import exercise, install_official, installed_version, hud_style, require_hand, inspect_hearth, inspect_house_plan, mine_behind, read_field, survey_summary
 from smoke_official_apk import read_stock, select_setting, close_keyboard, enter_hero_name, verified_discovery_row
 
 from verify_nightfall_upgrade import compare, CONVERGENCE, OVERDRIVE, WAYFARER, RAINLINE, HEARTSTRIKE, AURELIA, PARALLAX, SPELLFLIGHT, AFTERCURRENT, RAINFORGE, MOONREACH, SKYSTEP, COUNTERLIGHT, WAYFIRE, KILNFALL, STARWEAVE, DRYSTONE, SEEDKIN, PATHLIGHT, RAINWARD, COUNTERMARK, WATERSIGN, STARDRIFT, TWINROOT, GLASSWAKE, HEARTH, KINROOT, HORIZON, WAYKEEPER, BEDROCK, CROSSROADS, VELLUM, RELIQUARY, NIGHTJAR, SWOOP, KILNWING, BRINEGLASS, ARCFALL, WHALEFALL, LACEWING, HEELSTRIKE, VELVETDEEP, WINGOVER, WAYSIDE, BOWER, SORREL, SQUALL, HEDGEROW, HOMEWARD, WINDFALL, DIPTYCH, THIMBLEWICK, GABLE, FOXGLOVE, BUTTONWOOD, GILLSONG, SPINDRIFT, SILKSTEP, MARQUETRY, SHUTTLE, PASTERN, upgrade_target, PKG, OWNER_CERT, NATIVE_RELEASE_MEMBER
 
 
 class ViewportTests(unittest.TestCase):
+    def test_real_exercise_routes_pastern_to_its_modern_installer(self):
+        class BaselineReached(Exception):
+            pass
+        old, final = Path("old.apk"), Path("final.apk")
+        args = SimpleNamespace(previous=old, apk=final, source_commit="f"*40, workflow_run="1")
+        adb = Mock(return_value="x86_64,arm64-v8a")
+        with patch("nightfall_upgrade.digest", return_value=PASTERN), patch(
+                "nightfall_upgrade.install_official", side_effect=BaselineReached) as install:
+            with self.assertRaises(BaselineReached):
+                exercise(args, adb, *(Mock() for _ in range(8)))
+        install.assert_called_once_with(adb, old, 132, replacing=False)
+
+    def test_pastern_to_last_lantern_installs_real_version_names_in_place(self):
+        old, final = Path("old.apk"), Path("final.apk")
+        uid = f"package:{PKG} uid:10123"
+        baseline_info = "versionCode=132 minSdk=26\nversionName=0.0.132"
+        candidate_info = "versionCode=133 minSdk=26\nversionName=0.1.0"
+        adb = Mock(side_effect=["Success", baseline_info, uid, "Success", candidate_info, uid])
+        self.assertEqual(install_official(adb, old, 132), uid)
+        self.assertEqual(install_official(adb, final, upgrade_target(PASTERN, 132), replacing=True), uid)
+        self.assertEqual([c for c in adb.call_args_list if c.args[0]=="install"],
+                         [call("install", old, limit=150), call("install", "-r", final, limit=150)])
+        mismatched = Mock(side_effect=["Success", "versionCode=133 minSdk=26\nversionName=0.0.133"])
+        with self.assertRaisesRegex(RuntimeError, "Wrong installed game version"):
+            install_official(mismatched, final, 133, replacing=True)
+
+    @patch("nightfall_upgrade.time.sleep")
+    def test_pastern_baseline_mining_uses_modern_jump_dock(self, _):
+        wait = Mock(return_value={"bounds":"[0,0][100,100]"})
+        adb = Mock()
+        mine_behind(PASTERN, adb, wait, Mock(side_effect=[{"Moss":0},{"Moss":1}]), radial=True)
+        self.assertEqual(wait.call_args_list,[call("Vesperwake world",prefix=True), call("Jump"), call("Use")])
+
     def test_hand_needs_live_game_hold_and_visible_bounds(self):
         hand = {"package": PKG, "class": "android.widget.Button", "enabled": "true",
                 "clickable": "true", "long-clickable": "true", "bounds": "[10,20][60,70]",
