@@ -747,13 +747,42 @@ internal class NightWalk(
         log("COROLLA_VISIBLE tick=${p.tick} heroSlot=${p.heroSlot} $counts")
     }
 
+    // Keep only one original exposure. The elapsed time of PNG compression
+    // on a software-rendered guest must not consume the shoot's Feed offer.
+    private class SightlinePng {
+        private var held: Pair<File, Bitmap>? = null
+
+        fun hold(file: File, image: Bitmap) {
+            check(held == null)
+            held = file to image
+        }
+
+        fun flush() {
+            val (file, image) = held ?: return
+            held = null
+            try {
+                check(file.createNewFile())
+                file.outputStream().use { check(image.compress(Bitmap.CompressFormat.PNG, 100, it)) }
+            } finally { image.recycle() }
+        }
+    }
+
     private fun shot(name: String, bolt: Bolt? = null, briar: Briar? = null,
+                     sightline: SightlinePng? = null,
                      inspect: ((Bitmap) -> Unit)? = null) {
         SystemClock.sleep(200)
         val bitmap = checkNotNull(ui.takeScreenshot())
+        var held = false
         try {
             val file = File(folder, "$stamp-nightfall-$name.png")
-            file.outputStream().use { check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) }
+            if (sightline == null) {
+                file.outputStream().use { check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) }
+            } else {
+                sightline.hold(file, bitmap)
+                held = true
+            }
+            // Timestamp the exposure and inspect its live layout here, never
+            // against the later pause sheet or the post-payment scene.
             log("image ${file.name}")
             if (inspect != null || bolt != null || name=="hollow-sun" || name=="whalefall" || name=="siltbell" || name=="briar-return" || name=="chorusglass") {
                 val pixels = if (bitmap.config == Bitmap.Config.HARDWARE)
@@ -773,7 +802,7 @@ internal class NightWalk(
                 } finally { if (pixels !== bitmap) pixels.recycle() }
             }
         } finally {
-            bitmap.recycle()
+            if (!held) bitmap.recycle()
         }
     }
     private fun find(matches: (AccessibilityNodeInfo) -> Boolean): AccessibilityNodeInfo? {
@@ -1070,6 +1099,7 @@ internal class NightWalk(
     // west receiver is spent, but the lit eastern host still owns the roof.
     // Leave the player under it. All layout changes come from screen taps.
     fun observeSightline():String {
+        val exposure = SightlinePng()
         startTrace()
         try {
             fun settled(after:Long) {
@@ -1108,6 +1138,8 @@ internal class NightWalk(
             }
             fun change(from:String,to:String) {
                 tap("Pause")
+                until("paused for belt settings") { button("Resume expedition") != null }
+                exposure.flush()
                 tapSettledRow("HUD style","Resume expedition")
                 tapSettledRow("Sightline belt  ·  $from","Apply")
                 until("Sightline $to selected") { button("Sightline belt  ·  $to")!=null }
@@ -1121,7 +1153,7 @@ internal class NightWalk(
             fun capture(name:String,edge:Boolean) {
                 val p=checkNotNull(drawn.get())
                 check(abs(start.x-p.x)<.01 && abs(start.y-p.y)<.01)
-                shot("sightline-$name",inspect={ log(witness.inspect(it,edge)) })
+                shot("sightline-$name", sightline = exposure) { log(witness.inspect(it,edge)) }
             }
             capture("before",false)
             change("Off","On")
@@ -1131,7 +1163,10 @@ internal class NightWalk(
             val feed = GillTouch(test, field, drawn, folder).verify()
             return "$belt\n$feed"
         } finally {
-            test.runOnMainSync { field.setTag(R.id.vesper_prisma_proof,null) }
+            // The restored view has no intervening Pause. Wait until the
+            // live tap and both pearl captures finish, even on failure.
+            try { exposure.flush() }
+            finally { test.runOnMainSync { field.setTag(R.id.vesper_prisma_proof,null) } }
         }
     }
 
