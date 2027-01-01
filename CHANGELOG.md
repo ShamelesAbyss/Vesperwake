@@ -1,5 +1,12 @@
 # Changelog
 
+## [Pastern 0.0.132](release/v0.0.132.md)
+
+- Under a living Mycelith crown, a freshly pruned Lacewing can take one moss. Feeding brings the next growth check to eight seconds from feeding. Left alone, the shoot gets its first check 16 seconds after pruning.
+- Look for **Feed 1 moss** in Grove. The offer closes when it would save less than two seconds. The shoot remembers a feeding through a save and refuses a second payment. Pruning it again gives moss without another Lumen.
+- Young banner deer and snow goats reach with opposite pairs of legs as they move. When they pause, their feet settle under them.
+- A native Android test compared both growing times on Tiny 142. The signed ARM64 upgrade from Shuttle preserved Lark’s world on an Android 14 emulator. After the upgrade, Wren’s separate Permanent Death world reopened and Lark could return to the original save.
+
 ## [Shuttle 0.0.131](release/v0.0.131.md)
 
 - A young guide can follow a dry timber bridge after two quiet visits on firm ground. Wait for the fawn to reach a mossy stump. Plant while the companion offer is active to shorten the growing cycle from 2,280 ticks to 1,520.
