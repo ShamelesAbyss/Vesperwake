@@ -10,7 +10,7 @@
   &nbsp;·&nbsp; <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.1.0">GitHub release</a>
 </p>
 
-Vesperwake’s last release preserves Pastern’s playable world. The change is in how the project is presented and preserved, not in the game itself. Its landscapes, artwork, sound, world generation, mechanics and existing memorial remain where they were.
+Active development has concluded. This archive keeps Pastern’s world as it was, with its landscapes, creatures, music and unfinished stories intact.
 
 # VESPERWAKE — The Last Lantern
 
@@ -153,42 +153,55 @@ Shameless Abyss · EIDOLITH
 
 An offline, single-player survival sandbox. Follow the pennants into a world of woodland camps, underwater passages, crystal halls and open skies. Build a shelter that can be seen from a ridge. Plant, fish, make things, and return to a place that remembers what you left there.
 
-That is the world this release keeps: generated expeditions, building and crafting, wildlife and its companions, distinct regional climates, and a world that can carry your used hearths, plantings and changes forward. The [original field guides and technical README](PASTERN_README.md) describe the individual routes, systems and limits.
+Each seed shapes a different expedition. The climate changes as you travel. A hearth you used or a garden you planted can still be there when you find your way home. The [original field guides and technical README](PASTERN_README.md) describe the individual routes, systems and limits.
 
 ## A few places to return to
 
-These authentic captures come from **Pastern**’s instrumented Android emulator runs. They are not new illustrations or Fold benchmarks.
+Four moments from [Pastern](https://github.com/ShamelesAbyss/Vesperwake/releases/tag/v0.0.132), preserved from instrumented Android 15 emulator runs. Some scenes used prepared checkpoints. Select a frame to see it at full size.
 
 <p align="center">
-  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.132/android15-bridle.png"><img src="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.132/android15-bridle.png" width="48%" alt="A crowned stag near moonlit falls in Vesperwake"></a>
-  <a href="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.132/android15-mycelith.png"><img src="https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.132/android15-mycelith.png" width="48%" alt="A lamplit Mycelith cave in Vesperwake"></a>
+  <a href="docs/gallery/pastern/android15-bridle.png"><img src="docs/gallery/pastern/android15-bridle.png" width="48%" alt="A moonlit crossing with a crowned stag and a waterfall"></a>
+  <a href="docs/gallery/pastern/android15-mycelith.png"><img src="docs/gallery/pastern/android15-mycelith.png" width="48%" alt="A luminous Mycelith crown above a flooded clay chamber"></a>
 </p>
 
-[Kilnwing landing](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.132/android15-kilnwing-landing.png) · [Lamplit understory](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.132/android15-understory-lit.png) · [World reopened after the historical signed upgrade](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.132/v132-reopened.png)
+<p align="center">
+  <a href="docs/gallery/pastern/android15-kilnwing-landing.png"><img src="docs/gallery/pastern/android15-kilnwing-landing.png" width="48%" alt="A timber landing silhouetted against an amber moon"></a>
+  <a href="docs/gallery/pastern/android15-understory-lit.png"><img src="docs/gallery/pastern/android15-understory-lit.png" width="48%" alt="Two figures in the light beneath a narrow shaft"></a>
+</p>
+
+[Earlier journeys](docs/gallery/afterglow/README.md) · [Pastern gallery checksums](docs/gallery/pastern/SHA256SUMS.txt) · [Reopening a world after the signed upgrade to Pastern](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.0.132/v132-reopened.png)
 
 ## From the first lantern to this one
 
 [Development history](DEVELOPMENT_HISTORY.md) follows the published releases and their records. [The archived Pastern README](PASTERN_README.md) preserves the former introduction, historical galleries, field guides and technical documentation in full. [The changelog](CHANGELOG.md) and [Magnum Opus journal](docs/MAGNUM_OPUS.md) retain the finer detail.
 
-Vesperwake uses [EIDOLITH v0.7.0 PROMETHEUS](https://github.com/ShamelesAbyss/EIDOLITH/commit/6851ad796e3737eb67159230f6e91e65a071a9bf). The vendored engine and its source lock are preserved in this archive. Rust owns the persistent expedition; Android handles the controls, and Vulkan draws the landscape. EIDOLITH continues independently.
+Vesperwake uses [EIDOLITH v0.7.0 PROMETHEUS](https://github.com/ShamelesAbyss/EIDOLITH/commit/6851ad796e3737eb67159230f6e91e65a071a9bf). The vendored engine and its source lock are preserved in this archive. Rust keeps the expedition state, Android handles the controls and Vulkan draws the landscape. EIDOLITH continues independently.
 
 ## The score and the art
 
-[The Well of Stars](soundtrack/runtime/well-of-stars.ogg) accompanies the [opening film](assets/cinematics/vesperwake-opening-cinematic.mp4). [House at the Rainline](soundtrack/runtime/house-at-the-rainline.ogg) belongs to the title screen, and the theme returns across the regions in [The Long Crossing](soundtrack/README.md). These are the recordings already in the game, unchanged. [Asset provenance](docs/ASSET_PROVENANCE.md) and the [score manifest](soundtrack/manifest.json) document their sources. The lantern banners on this page are original farewell illustrations, not game captures.
+[The Well of Stars](soundtrack/runtime/well-of-stars.ogg) accompanies the [opening film](assets/cinematics/vesperwake-opening-cinematic.mp4). [House at the Rainline](soundtrack/runtime/house-at-the-rainline.ogg) belongs to the title screen, and the theme returns across the regions in [The Long Crossing](soundtrack/README.md). These are the recordings already in the game, unchanged. [Asset provenance](docs/ASSET_PROVENANCE.md) and the [score manifest](soundtrack/manifest.json) document their sources. The lantern illustrations were made for this farewell.
+
+<p align="center">
+  <img src="docs/brand/stillwater.svg" width="100%" alt="Stillwater. A solitary lantern burns on the pier, reflected in a violet lake.">
+</p>
 
 ## Install and preserve an expedition
 
 1. In your current official build, save on firm ground. Use **Pause → Worlds → Export save copy** to keep a separate `.vwse` backup.
-2. Download the signed ARM64 APK from GitHub. Android 8.0 or newer and Vulkan are required. Open the APK over the installed official game and choose **Update**, not **Uninstall**.
-3. Reopen your world after updating. The River and other QA builds use separate packages; their saves do not automatically move into production. Builds older than Bedrock do not read VSPR v6. Keep the separate export if you need to restore it.
+2. Download the signed ARM64 APK from GitHub. Android 8.0 or newer and Vulkan are required. Open the APK over the installed official game and choose **Update**. Keep the existing app installed.
+3. Reopen your world after updating. The River and other QA builds use separate packages. Their saves do not automatically move into production. Builds older than Bedrock do not read VSPR v6. Keep the separate export if you need to restore it.
 
 [Preservation, integrity and build instructions](PRESERVATION.md) · [Final release notes](FINAL_RELEASE_NOTES.md) · [Final handoff](FINAL_HANDOFF.md) · [Checksums](https://github.com/ShamelesAbyss/Vesperwake/releases/download/v0.1.0/SHA256SUMS.txt)
 
 ## Known limits
 
-Vesperwake is deliberately unfinished. Optional systems, expeditions and stories remain incomplete; this release adds no new content or fixes. The terrain edit map and renderer budgets remain as documented in the [technical archive](PASTERN_README.md#eidolith). Historical emulator captures do not establish physical-device performance, temperature, or frame pacing. The repository and its [Apache-2.0 license](LICENSE) remain available.
+Vesperwake is deliberately unfinished. Optional systems, expeditions and stories remain incomplete. The terrain edit map and renderer budgets remain as documented in the [technical archive](PASTERN_README.md#eidolith). Historical emulator captures do not establish physical-device performance, temperature, or frame pacing. The repository and its [Apache-2.0 license](LICENSE) remain available.
 
 [Memorial documents](IN_ETERNAL_MEMORY.md) · [The final letter](THE_LAST_LANTERN.md)
+
+<p align="center">
+  <img src="docs/brand/the-last-lantern-farewell.svg" width="100%" alt="The world remains. The lantern stays lit.">
+</p>
 
 ## In memory
 
@@ -205,7 +218,3 @@ For the beautiful woman who listened to my passions, believed in me, and made my
 Every creation, every discovery, and every milestone reached carries a piece of my heart dedicated to you.
 
 **Forever loved. Forever missed. Forever remembered.** 💜
-
-<p align="center">
-  <img src="docs/brand/the-last-lantern-farewell.svg" width="100%" alt="The world remains. The lantern stays lit.">
-</p>
